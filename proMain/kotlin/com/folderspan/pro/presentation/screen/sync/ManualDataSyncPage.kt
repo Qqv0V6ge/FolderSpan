@@ -4,6 +4,8 @@ import strings.AppStrings
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Sync
@@ -14,11 +16,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.folderspan.pro.core.ui.components.AuthStatusTone
 import com.folderspan.pro.core.ui.components.ProSnackbarEffect
 import com.folderspan.pro.core.ui.components.ProSnackbarHost
 import com.folderspan.pro.core.ui.components.proSnackbarPrompt
+import com.folderspan.pro.domain.usecase.ManualSyncCategory
+import com.folderspan.ui.components.grid.GridList
+import com.folderspan.ui.components.grid.GridListFabPadding
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -27,7 +33,7 @@ fun ManualDataSyncPage(
     state: ManualDataSyncUiState,
     categories: List<ManualDataSyncCategoryItem> = ManualDataSyncCategoryItem.defaultItems(),
     onNavigateBack: () -> Unit = {},
-    onToggleCategory: (com.folderspan.pro.domain.usecase.ManualSyncCategory) -> Unit = {},
+    onToggleCategory: (ManualSyncCategory) -> Unit = {},
     onSync: () -> Unit = {},
 ) {
     val canSync = !state.isSyncing && state.selectedCategories.isNotEmpty()
@@ -82,14 +88,16 @@ fun ManualDataSyncPage(
             )
         },
     ) { padding ->
-        Column(
+        GridList(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .padding(bottom = 96.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(padding),
+            isEmpty = categories.isEmpty(),
+            floatingActionButtonPadding = GridListFabPadding,
+            verticalSpacing = 12.dp,
+            horizontalSpacing = 12.dp,
         ) {
-            categories.forEach { item ->
+            items(categories, key = { it.category.name }) { item ->
                 ManualDataSyncCategoryRow(
                     item = item,
                     checked = item.category in state.selectedCategories,
@@ -98,12 +106,27 @@ fun ManualDataSyncPage(
                 )
             }
 
-            Spacer(Modifier.weight(1f))
-
             if (state.isSyncing) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                item(key = "sync-progress", span = { GridItemSpan(maxLineSpan) }) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
             }
         }
+    }
+}
+
+@Preview(name = "Compact", widthDp = 360, heightDp = 800)
+@Preview(name = "Short landscape", widthDp = 640, heightDp = 360)
+@Preview(name = "Medium", widthDp = 720, heightDp = 900)
+@Preview(name = "Expanded", widthDp = 1024, heightDp = 768)
+@Preview(name = "Large", widthDp = 1366, heightDp = 900)
+@Preview(name = "Extra-large", widthDp = 1600, heightDp = 900)
+@Composable
+private fun ManualDataSyncPagePreview() {
+    MaterialTheme {
+        ManualDataSyncPage(
+            state = ManualDataSyncUiState(selectedCategories = ManualSyncCategory.entries.toSet()),
+        )
     }
 }
 
