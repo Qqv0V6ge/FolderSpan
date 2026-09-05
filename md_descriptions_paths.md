@@ -24,3 +24,10 @@
 - ui/screen/network/form / 网络表单：app/shared/src/commonMain/kotlin/com/folderspan/ui/screen/network/form/README.md
 - ui / UI Agents 概览：app/shared/src/commonMain/kotlin/com/folderspan/ui/AGENTS.md
 - ui/components / 组件规范：app/shared/src/commonMain/kotlin/com/folderspan/ui/components/README.md
+- openspec/changes/archive/2026-09-05-handle-pasted-url-downloads / 复用既有分享入口、URL 元数据进入侧栏来源与粘贴确认下载的变更提案：openspec/changes/archive/2026-09-05-handle-pasted-url-downloads/proposal.md
+- openspec/changes/archive/2026-09-05-handle-pasted-url-downloads / 移除独立导入桥接、URL 文件浏览与目标交付、延迟分享、任务数据映射及成功清理设计：openspec/changes/archive/2026-09-05-handle-pasted-url-downloads/design.md
+- openspec/changes/archive/2026-09-05-handle-pasted-url-downloads / 分享入口复用、URL 交付与任务清理、桥接移除回归及跨端编译、验收范围、用户确认收尾和归档记录：openspec/changes/archive/2026-09-05-handle-pasted-url-downloads/tasks.md
+- openspec/changes/archive/2026-09-05-handle-pasted-url-downloads/specs/open-clipboard-items / URL 元数据文件列表、复制粘贴下载确认与隐私日志增量规范：openspec/changes/archive/2026-09-05-handle-pasted-url-downloads/specs/open-clipboard-items/spec.md
+- openspec/changes/archive/2026-09-05-handle-pasted-url-downloads/specs/paste-clipboard-files / 多平台剪贴板文件优先及非编辑态文字转交增量规范：openspec/changes/archive/2026-09-05-handle-pasted-url-downloads/specs/paste-clipboard-files/spec.md
+- openspec/changes/archive/2026-09-05-handle-pasted-url-downloads/specs/pasted-url-downloads / 主动粘贴 URL 下载任务、响应检查、重试、请求头、线程、通用任务数据映射、结果交付与成功任务清理规范：openspec/changes/archive/2026-09-05-handle-pasted-url-downloads/specs/pasted-url-downloads/spec.md
+- openspec/changes/archive/2026-09-05-handle-pasted-url-downloads/specs/share-list-drop-import / 外部文件分享导入、URL 系统分享文件列表、下载结果合并与资源生命周期规范：openspec/changes/archive/2026-09-05-handle-pasted-url-downloads/specs/share-list-drop-import/spec.md
