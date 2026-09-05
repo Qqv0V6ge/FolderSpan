@@ -7,7 +7,7 @@ import com.folderspan.service.http.clipboard.ClipboardStagedDownload
 import com.folderspan.service.http.clipboard.ClipboardUrlDownloadError
 import com.folderspan.service.http.clipboard.ClipboardUrlShareInspectionResult
 import com.folderspan.service.http.clipboard.ClipboardUrlShareInspector
-import kotlinx.coroutines.runBlocking
+import com.folderspan.test.runSuspendTest
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -20,7 +20,7 @@ class ClipboardUrlShareFilesTest {
     fun cleanup() = ClipboardUrlShareFiles.clear()
 
     @Test
-    fun systemShareRootListsUrlFilesWhenPlatformHasNoContentUris() = runBlocking {
+    fun systemShareRootListsUrlFilesWhenPlatformHasNoContentUris() = runSuspendTest {
         var releases = 0
         val original = FileSimpleInfo("download.bin", isDirectory = false, isHidden = false,
             path = "/.folderspan-url-share/one/download.bin", mineType = "application/octet-stream",
@@ -39,7 +39,7 @@ class ClipboardUrlShareFilesTest {
     }
 
     @Test
-    fun openingAnotherUrlKeepsBothEntriesAvailable() = runBlocking {
+    fun openingAnotherUrlKeepsBothEntriesAvailable() = runSuspendTest {
         for (name in listOf("first.bin", "second.bin")) {
             val file = FileSimpleInfo(name, isDirectory = false, isHidden = false,
                 path = "/.folderspan-url-share/$name", mineType = "application/octet-stream",
@@ -88,7 +88,7 @@ class ClipboardUrlShareFilesTest {
     }
 
     @Test
-    fun openedUrlMetadataAppearsInSystemShareFileList() = runBlocking {
+    fun openedUrlMetadataAppearsInSystemShareFileList() = runSuspendTest {
         var inspections = 0
         var releases = 0
         val remoteFile = FileSimpleInfo(
@@ -118,7 +118,7 @@ class ClipboardUrlShareFilesTest {
     }
 
     @Test
-    fun failedUrlInspectionDoesNotChangeShareList() = runBlocking {
+    fun failedUrlInspectionDoesNotChangeShareList() = runSuspendTest {
         val existing = FileSimpleInfo("existing.bin", isDirectory = false, isHidden = false,
             path = "/existing.bin", mineType = "application/octet-stream",
             size = 1L, createdDate = 0L, updatedDate = 0L)

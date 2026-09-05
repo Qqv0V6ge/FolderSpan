@@ -9,7 +9,7 @@ import kotlin.test.assertEquals
 
 class WebRtcConnectionDisplayStatusTest {
     @Test
-    fun `waiting approval takes precedence over generic connecting`() {
+    fun waitingApprovalTakesPrecedenceOverGenericConnecting() {
         assertEquals(
             WebRtcPeerSessionDisplayStatus.WaitingForApproval,
             resolveWebRtcPeerSessionDisplayStatus(
@@ -22,7 +22,7 @@ class WebRtcConnectionDisplayStatusTest {
     }
 
     @Test
-    fun `connected peer connection without channel maps to establishing data channel`() {
+    fun connectedPeerConnectionWithoutChannelMapsToEstablishingDataChannel() {
         assertEquals(
             WebRtcPeerSessionDisplayStatus.EstablishingDataChannel,
             resolveWebRtcPeerSessionDisplayStatus(
@@ -35,7 +35,7 @@ class WebRtcConnectionDisplayStatusTest {
     }
 
     @Test
-    fun `generic connecting maps to ice negotiating`() {
+    fun genericConnectingMapsToIceNegotiating() {
         assertEquals(
             WebRtcPeerSessionDisplayStatus.IceNegotiating,
             resolveWebRtcPeerSessionDisplayStatus(

@@ -8,7 +8,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteReadChannel
-import kotlinx.coroutines.runBlocking
+import com.folderspan.test.runSuspendTest
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -26,7 +26,7 @@ class ClipboardUrlShareInspectorTest {
     }
 
     @Test
-    fun inspectionRequestsOnlyAProbeAndBuildsAFileSimpleInfo(): Unit = runBlocking {
+    fun inspectionRequestsOnlyAProbeAndBuildsAFileSimpleInfo()= runSuspendTest {
         val ranges = mutableListOf<String?>()
         val inspector = DefaultClipboardUrlShareInspector(
             clientProvider = {
@@ -65,7 +65,7 @@ class ClipboardUrlShareInspectorTest {
     }
 
     @Test
-    fun registeredSourceStreamsOnlyTheRequestedRange(): Unit = runBlocking {
+    fun registeredSourceStreamsOnlyTheRequestedRange()= runSuspendTest {
         val ranges = mutableListOf<String?>()
         val inspector = DefaultClipboardUrlShareInspector(
             clientProvider = {
@@ -114,7 +114,7 @@ class ClipboardUrlShareInspectorTest {
     }
 
     @Test
-    fun invalidOrCredentialedUrlIsRejectedBeforeCreatingAClient(): Unit = runBlocking {
+    fun invalidOrCredentialedUrlIsRejectedBeforeCreatingAClient()= runSuspendTest {
         var clients = 0
         val inspector = DefaultClipboardUrlShareInspector(
             clientProvider = {

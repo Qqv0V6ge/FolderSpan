@@ -6,7 +6,7 @@ import kotlin.test.assertEquals
 
 class WebRtcIceConfigTest {
     @Test
-    fun `buildWebRtcIceServers uses stun only by default`() {
+    fun buildWebRtcIceServersUsesStunOnlyByDefault() {
         val servers = buildWebRtcIceServers()
 
         assertEquals(
@@ -16,7 +16,7 @@ class WebRtcIceConfigTest {
     }
 
     @Test
-    fun `buildWebRtcIceServers skips blank urls and keeps turn credentials`() {
+    fun buildWebRtcIceServersSkipsBlankUrlsAndKeepsTurnCredentials() {
         val servers = buildWebRtcIceServers(
             stunUrl = " ",
             turnUrl = "turn:119.91.209.238:3478",
@@ -37,7 +37,7 @@ class WebRtcIceConfigTest {
     }
 
     @Test
-    fun `buildWebRtcIceServerAttempts removes credentialless turn before stun only fallback`() {
+    fun buildWebRtcIceServerAttemptsRemovesCredentiallessTurnBeforeStunOnlyFallback() {
         val servers = listOf(
             WebRtcIceServerConfig(urls = listOf("stun:119.91.209.238:3478")),
             WebRtcIceServerConfig(urls = listOf("turn:119.91.209.238:3478"))
@@ -65,7 +65,7 @@ class WebRtcIceConfigTest {
     }
 
     @Test
-    fun `buildWebRtcIceServers keeps blank turn credentials blank`() {
+    fun buildWebRtcIceServersKeepsBlankTurnCredentialsBlank() {
         val servers = buildWebRtcIceServers(
             stunUrl = " ",
             turnUrl = "turn:119.91.209.238:3478",

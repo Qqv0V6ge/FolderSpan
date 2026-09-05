@@ -15,7 +15,7 @@ class HttpServerStartErrorTest {
     }
 
     @Test
-    fun `returns fixed port occupied message`() {
+    fun returnsFixedPortOccupiedMessage() {
         LibresSettings.languageCode = "zhHans"
         val result = portInUseMessage(1204)
 
@@ -23,7 +23,7 @@ class HttpServerStartErrorTest {
     }
 
     @Test
-    fun `returns generic message with detail when no bind hint`() {
+    fun returnsGenericMessageWithDetailWhenNoBindHint() {
         LibresSettings.languageCode = "zhHans"
         val error = RuntimeException("network init timeout")
 
@@ -34,7 +34,7 @@ class HttpServerStartErrorTest {
     }
 
     @Test
-    fun `returns port occupied message for bind failure`() {
+    fun returnsPortOccupiedMessageForBindFailure() {
         LibresSettings.languageCode = "zhHans"
         val error = RuntimeException("java.net.BindException: Address already in use")
 
@@ -44,7 +44,7 @@ class HttpServerStartErrorTest {
     }
 
     @Test
-    fun `renders server start messages in English`() {
+    fun rendersServerStartMessagesInEnglish() {
         LibresSettings.languageCode = "en"
 
         assertEquals(

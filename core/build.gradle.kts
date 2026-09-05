@@ -376,6 +376,15 @@ kotlin {
         withHostTest {
             isIncludeAndroidResources = true
         }
+        withDeviceTest {
+            instrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+            execution = "HOST"
+        }
+        packaging.resources {
+            excludes += "/META-INF/{AL2.0,LGPL2.1,DEPENDENCIES}"
+            excludes += "/META-INF/INDEX.LIST"
+            pickFirsts += "/META-INF/LICENSE.md"
+        }
     }
 
     val iosArm64Target = iosArm64()
@@ -526,12 +535,22 @@ kotlin {
     }
 
     js {
-        browser()
+        browser {
+            testTask {
+                useKarma { useChromeHeadless() }
+            }
+        }
+        binaries.executable()
     }
 
     @OptIn(ExperimentalWasmDsl::class)
     wasmJs {
-        browser()
+        browser {
+            testTask {
+                useKarma { useChromeHeadless() }
+            }
+        }
+        binaries.executable()
         compilerOptions {
             freeCompilerArgs.add("-Xwasm-use-new-exception-proposal")
         }
@@ -540,6 +559,11 @@ kotlin {
     applyDefaultHierarchyTemplate()
 
     sourceSets {
+        // The two interop endpoints must run together; keep them out of standalone suites.
+        if (providers.gradleProperty("webrtcInterop").isPresent) {
+            getByName("jvmTest").kotlin.srcDirs("src/webrtcInteropCommonTest/kotlin", "src/webrtcInteropJvmTest/kotlin")
+            getByName("jsTest").kotlin.srcDirs("src/webrtcInteropCommonTest/kotlin", "src/webrtcInteropJsTest/kotlin")
+        }
         val commonMain = getByName("commonMain")
         val androidMain = getByName("androidMain")
         val jvmMain = getByName("jvmMain")
@@ -552,6 +576,9 @@ kotlin {
         }
         val nonJvmMain = maybeCreate("nonJvmMain").apply {
             dependsOn(commonMain)
+        }
+        val kmpWebRtcMain = maybeCreate("kmpWebRtcMain").apply {
+            dependsOn(nonJvmMain)
         }
         val fileStagingMain = maybeCreate("fileStagingMain").apply {
             dependsOn(commonMain)
@@ -572,14 +599,14 @@ kotlin {
         jvmMain.dependsOn(fileStagingMain)
         jvmMain.dependsOn(zstdMain)
         iosMain.dependsOn(skiaMain)
-        iosMain.dependsOn(nonJvmMain)
+        iosMain.dependsOn(kmpWebRtcMain)
         iosMain.dependsOn(serverRouteMain)
         iosMain.dependsOn(fileStagingMain)
         iosMain.dependsOn(zstdMain)
         jsMain.dependsOn(skiaMain)
-        jsMain.dependsOn(nonJvmMain)
+        jsMain.dependsOn(kmpWebRtcMain)
         wasmJsMain.dependsOn(skiaMain)
-        wasmJsMain.dependsOn(nonJvmMain)
+        wasmJsMain.dependsOn(kmpWebRtcMain)
 
         commonMain.dependencies {
             // put your Multiplatform dependencies here
@@ -643,6 +670,13 @@ kotlin {
             implementation(libs.kotlinx.coroutines.test)
             implementation(libs.ktor.client.mock)
             implementation(libs.multiplatform.settings.test)
+        }
+        getByName("androidDeviceTest").apply {
+            dependsOn(getByName("commonTest"))
+            dependencies {
+                implementation(libs.androidx.test.ext.junit)
+                implementation(libs.androidx.test.runner)
+            }
         }
         androidMain.dependencies {
             implementation(libs.commons.net)
@@ -728,7 +762,7 @@ val iosSimulatorWebRtcFramework = iosNativeFrameworksFor("iosSimulatorArm64")
 val copyIosSimulatorWebRtcFrameworkForTests =
     tasks.register<Sync>("copyIosSimulatorWebRtcFrameworkForTests") {
         description = "Copies the WebRTC framework into the iOS simulator test bundle."
-        onlyIf { iosSimulatorWebRtcFramework != null }
+        enabled = iosSimulatorWebRtcFramework != null
         iosSimulatorWebRtcFramework?.let { framework ->
             from(framework)
             into(layout.buildDirectory.dir("bin/iosSimulatorArm64/debugTest/Frameworks/WebRTC.framework"))

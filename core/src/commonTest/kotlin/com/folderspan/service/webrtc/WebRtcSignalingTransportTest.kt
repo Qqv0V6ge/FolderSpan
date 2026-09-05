@@ -8,24 +8,24 @@ import kotlin.test.assertTrue
 
 class WebRtcSignalingTransportTest {
     @Test
-    fun `http urls use http signaling transport`() {
+    fun httpUrlsUseHttpSignalingTransport() {
         assertEquals(WebRtcSignalingTransport.Http, resolveWebRtcSignalingTransport("http://127.0.0.1:12040"))
     }
 
     @Test
-    fun `websocket urls use websocket signaling transport`() {
+    fun websocketUrlsUseWebsocketSignalingTransport() {
         assertEquals(WebRtcSignalingTransport.WebSocket, resolveWebRtcSignalingTransport("ws://127.0.0.1:8443/ws"))
         assertEquals(WebRtcSignalingTransport.WebSocket, resolveWebRtcSignalingTransport("wss://example.test/ws"))
         assertEquals(WebRtcSignalingTransport.WebSocket, resolveWebRtcSignalingTransport("https://example.test/webrtc"))
     }
 
     @Test
-    fun `room config never accepts empty room id`() {
+    fun roomConfigNeverAcceptsEmptyRoomId() {
         assertFalse(isWebRtcConfigRoomIdValidForTransport(""))
     }
 
     @Test
-    fun `browser http config uses http signaling url`() {
+    fun browserHttpConfigUsesHttpSignalingUrl() {
         val config = buildBrowserWebRtcConfig(" http://127.0.0.1:12040 ")
 
         assertEquals("http://127.0.0.1:12040", config.wssUrl)
@@ -34,7 +34,7 @@ class WebRtcSignalingTransportTest {
     }
 
     @Test
-    fun `browser device signaling base url always uses http signaling`() {
+    fun browserDeviceSignalingBaseUrlAlwaysUsesHttpSignaling() {
         assertEquals(
             "http://192.168.1.20:12040",
             buildBrowserWebRtcDeviceBaseUrl("192.168.1.20", 12040)
@@ -56,7 +56,7 @@ class WebRtcSignalingTransportTest {
     }
 
     @Test
-    fun `browser signaling base url accepts only http device ports`() {
+    fun browserSignalingBaseUrlAcceptsOnlyHttpDevicePorts() {
         assertTrue(isAllowedBrowserWebRtcSignalingBaseUrl("http://192.168.1.20:12040"))
         assertTrue(isAllowedBrowserWebRtcSignalingBaseUrl("http://localhost:12040"))
         assertTrue(isAllowedBrowserWebRtcSignalingBaseUrl("http://127.0.0.1:12040"))
@@ -68,7 +68,7 @@ class WebRtcSignalingTransportTest {
     }
 
     @Test
-    fun `browser signaling enable also requires secure browser context`() {
+    fun browserSignalingEnableAlsoRequiresSecureBrowserContext() {
         assertTrue(canEnableBrowserWebRtcSignaling("http://192.168.1.20:12040", browserSecureContext = true))
         assertFalse(canEnableBrowserWebRtcSignaling("http://192.168.1.20:12040", browserSecureContext = false))
         assertFalse(canEnableBrowserWebRtcSignaling("https://192.168.1.20:12040", browserSecureContext = true))

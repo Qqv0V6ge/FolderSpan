@@ -13,7 +13,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteReadChannel
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.runBlocking
+import com.folderspan.test.runSuspendTest
 import kotlinx.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -24,7 +24,7 @@ import kotlin.test.assertFailsWith
 
 class ClipboardUrlDownloadEngineTest {
     @Test
-    fun singleGetStreamsToStagingWithTaskHeaders(): Unit = runBlocking {
+    fun singleGetStreamsToStagingWithTaskHeaders()= runSuspendTest {
         val requests = mutableListOf<Map<String, String>>()
         val client = mockClient { request ->
             requests += request.headers.entries().associate { (name, values) -> name to values.joinToString() }
@@ -55,7 +55,7 @@ class ClipboardUrlDownloadEngineTest {
     }
 
     @Test
-    fun missingContentLengthIsRejectedWithoutPublishing(): Unit = runBlocking {
+    fun missingContentLengthIsRejectedWithoutPublishing()= runSuspendTest {
         val body = "stream-without-size".encodeToByteArray()
         val progress = mutableListOf<ClipboardUrlDownloadProgress>()
         val staging = TrackingStagingFactory()
@@ -84,7 +84,7 @@ class ClipboardUrlDownloadEngineTest {
     }
 
     @Test
-    fun unknownRangeTotalFallsBackAndRejectsFullResponseWithoutLength(): Unit = runBlocking {
+    fun unknownRangeTotalFallsBackAndRejectsFullResponseWithoutLength()= runSuspendTest {
         val body = "unknown-range-total".encodeToByteArray()
         var fullGets = 0
         val progress = mutableListOf<ClipboardUrlDownloadProgress>()
@@ -129,7 +129,7 @@ class ClipboardUrlDownloadEngineTest {
     }
 
     @Test
-    fun retryableStatusUsesBoundedRetryThenSucceeds(): Unit = runBlocking {
+    fun retryableStatusUsesBoundedRetryThenSucceeds()= runSuspendTest {
         var calls = 0
         val waits = mutableListOf<Long>()
         val client = mockClient {
@@ -159,7 +159,7 @@ class ClipboardUrlDownloadEngineTest {
     }
 
     @Test
-    fun retryableStatusStopsAfterConfiguredRetryCount(): Unit = runBlocking {
+    fun retryableStatusStopsAfterConfiguredRetryCount()= runSuspendTest {
         var calls = 0
         val client = mockClient {
             calls++
@@ -180,7 +180,7 @@ class ClipboardUrlDownloadEngineTest {
     }
 
     @Test
-    fun transportFailureIsRetried(): Unit = runBlocking {
+    fun transportFailureIsRetried()= runSuspendTest {
         var calls = 0
         val client = mockClient {
             calls++
@@ -204,7 +204,7 @@ class ClipboardUrlDownloadEngineTest {
     }
 
     @Test
-    fun htmlAndAuthenticationAreNotRetried(): Unit = runBlocking {
+    fun htmlAndAuthenticationAreNotRetried()= runSuspendTest {
         var calls = 0
         val client = mockClient {
             calls++
@@ -223,7 +223,7 @@ class ClipboardUrlDownloadEngineTest {
     }
 
     @Test
-    fun knownSizeIsDownloadedWithoutAFixedPolicyLimit(): Unit = runBlocking {
+    fun knownSizeIsDownloadedWithoutAFixedPolicyLimit()= runSuspendTest {
         val result = ClipboardUrlDownloadEngine(
             clientProvider = {
                 mockClient {
@@ -244,7 +244,7 @@ class ClipboardUrlDownloadEngineTest {
     }
 
     @Test
-    fun declaredSizeAboveFormerNativeLimitIsNotRejectedBeforeStreaming(): Unit = runBlocking {
+    fun declaredSizeAboveFormerNativeLimitIsNotRejectedBeforeStreaming()= runSuspendTest {
         val declaredSize = 4L * 1024L * 1024L * 1024L + 1L
         val progress = mutableListOf<ClipboardUrlDownloadProgress>()
         val client = mockClient {
@@ -271,7 +271,7 @@ class ClipboardUrlDownloadEngineTest {
     }
 
     @Test
-    fun rangeProbeUsesContentRangeTotalWhenContentLengthIsMissing(): Unit = runBlocking {
+    fun rangeProbeUsesContentRangeTotalWhenContentLengthIsMissing()= runSuspendTest {
         val client = mockClient { request ->
             when (request.headers[HttpHeaders.Range]) {
                 "bytes=0-0" -> respond(
@@ -303,7 +303,7 @@ class ClipboardUrlDownloadEngineTest {
     }
 
     @Test
-    fun validRangesAreDownloadedAndMergedInOrder(): Unit = runBlocking {
+    fun validRangesAreDownloadedAndMergedInOrder()= runSuspendTest {
         val seenRanges = mutableListOf<String>()
         val client = mockClient { request ->
             val range = request.headers[HttpHeaders.Range].orEmpty()
@@ -327,7 +327,7 @@ class ClipboardUrlDownloadEngineTest {
     }
 
     @Test
-    fun ignoredRangeCleansSegmentsAndFallsBackToSingleGet(): Unit = runBlocking {
+    fun ignoredRangeCleansSegmentsAndFallsBackToSingleGet()= runSuspendTest {
         var fullGets = 0
         val client = mockClient { request ->
             when (request.headers[HttpHeaders.Range]) {
@@ -361,7 +361,7 @@ class ClipboardUrlDownloadEngineTest {
     }
 
     @Test
-    fun changedRangeValidatorCleansSegmentsAndFallsBackToSingleGet(): Unit = runBlocking {
+    fun changedRangeValidatorCleansSegmentsAndFallsBackToSingleGet()= runSuspendTest {
         var fullGets = 0
         val client = mockClient { request ->
             when (request.headers[HttpHeaders.Range]) {
@@ -394,7 +394,7 @@ class ClipboardUrlDownloadEngineTest {
     }
 
     @Test
-    fun manualRedirectDropsCookieAcrossOriginsAndDoesNotAdoptSetCookie(): Unit = runBlocking {
+    fun manualRedirectDropsCookieAcrossOriginsAndDoesNotAdoptSetCookie()= runSuspendTest {
         val seen = mutableListOf<Triple<String, String?, String?>>()
         val client = mockClient { request ->
             seen += Triple(
@@ -432,7 +432,7 @@ class ClipboardUrlDownloadEngineTest {
     }
 
     @Test
-    fun cancellationIsPropagatedAndStagingIsCleaned(): Unit = runBlocking {
+    fun cancellationIsPropagatedAndStagingIsCleaned()= runSuspendTest {
         val client = mockClient { throw CancellationException("test") }
         val staging = TrackingStagingFactory()
         assertFailsWith<CancellationException> {

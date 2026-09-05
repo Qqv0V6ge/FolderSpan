@@ -7,7 +7,7 @@ import kotlin.test.assertNull
 
 class WebRtcRoomEntriesTest {
     @Test
-    fun `parseWebRtcRoomEntries builds host room combinations`() {
+    fun parseWebRtcRoomEntriesBuildsHostRoomCombinations() {
         val entries = parseWebRtcRoomEntries(
             wssUrl = "wss://a.example/ws, wss://b.example/ws",
             roomId = "room-a, room-b, room-c"
@@ -30,7 +30,7 @@ class WebRtcRoomEntriesTest {
     }
 
     @Test
-    fun `parseWebRtcRoomEntries keeps blank side as single dimension`() {
+    fun parseWebRtcRoomEntriesKeepsBlankSideAsSingleDimension() {
         val entries = parseWebRtcRoomEntries(
             wssUrl = "wss://a.example/ws, wss://b.example/ws",
             roomId = ""

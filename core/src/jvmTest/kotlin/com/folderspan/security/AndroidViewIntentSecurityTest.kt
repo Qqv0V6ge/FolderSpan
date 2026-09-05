@@ -11,7 +11,7 @@ import kotlin.test.assertTrue
 
 class AndroidViewIntentSecurityTest : ChineseLocalizationTest() {
     @Test
-    fun externalTextKeepsTheExistingShareHandlerWithoutOpeningTheClipboardDialog() {
+    fun externalTextUsesTheCommonTextEntryAndKeepsFilesInTheShareList() {
         val handler = Files.readString(
             projectRoot().resolve(
                 "app/shared/src/androidMain/kotlin/com/folderspan/share/ShareIntentHandler.android.kt"
@@ -21,7 +21,9 @@ class AndroidViewIntentSecurityTest : ChineseLocalizationTest() {
             .substringAfter("private fun handleSend(")
             .substringBefore("private fun handleSendMultiple(")
 
-        assertTrue("ShareHandler.handleSharedText(activity, fileState, sharedText, onComplete)" in sendHandler)
+        assertTrue("ClipboardTextOpenBus.publish(sharedText)" in sendHandler)
+        assertTrue("openHomeScreen()" in sendHandler)
+        assertTrue("onComplete()" in sendHandler)
         assertFalse("clipboardUrlDownloadCoordinator" in sendHandler)
         assertTrue("fileShareState.updateIncomingFiles(normalizeShareListDropFiles(files))" in handler)
         assertTrue("mainState.requestOpenScreen(FileShareScreen)" in handler)

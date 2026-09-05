@@ -13,7 +13,7 @@ import kotlin.test.assertTrue
 
 class HttpWebRtcSignalingHubTest {
     @Test
-    fun `preapproved bootstrap authorization is routed only to its target`() {
+    fun preapprovedBootstrapAuthorizationIsRoutedOnlyToItsTarget() {
         val hub = HttpWebRtcSignalingHub()
         val app = SignalingDevice(id = "app")
         val browserA = SignalingDevice(id = "browser-a")
@@ -53,7 +53,7 @@ class HttpWebRtcSignalingHubTest {
     }
 
     @Test
-    fun `browser join exposes app host only`() {
+    fun browserJoinExposesAppHostOnly() {
         val hub = HttpWebRtcSignalingHub()
         val app = SignalingDevice(id = "app", name = "Desktop")
         val browserA = SignalingDevice(id = "browser-a", name = "Browser A")
@@ -73,7 +73,7 @@ class HttpWebRtcSignalingHubTest {
     }
 
     @Test
-    fun `browser joins are capped to avoid unbounded peer growth`() {
+    fun browserJoinsAreCappedToAvoidUnboundedPeerGrowth() {
         val hub = HttpWebRtcSignalingHub()
         hub.registerHost(SignalingDevice(id = "app"))
 
@@ -87,7 +87,7 @@ class HttpWebRtcSignalingHubTest {
     }
 
     @Test
-    fun `send throttles a browser that floods host signaling`() {
+    fun sendThrottlesABrowserThatFloodsHostSignaling() {
         val hub = HttpWebRtcSignalingHub()
         val app = SignalingDevice(id = "app")
         val browser = SignalingDevice(id = "browser")
@@ -123,7 +123,7 @@ class HttpWebRtcSignalingHubTest {
     }
 
     @Test
-    fun `browser cannot send connect approved signal`() {
+    fun browserCannotSendConnectApprovedSignal() {
         val hub = HttpWebRtcSignalingHub()
         val app = SignalingDevice(id = "app")
         val browser = SignalingDevice(id = "browser")
@@ -151,7 +151,7 @@ class HttpWebRtcSignalingHubTest {
     }
 
     @Test
-    fun `oversized device and message fields are rejected`() {
+    fun oversizedDeviceAndMessageFieldsAreRejected() {
         val hub = HttpWebRtcSignalingHub()
         val app = SignalingDevice(id = "app")
         val browser = SignalingDevice(id = "browser")
@@ -177,7 +177,7 @@ class HttpWebRtcSignalingHubTest {
     }
 
     @Test
-    fun `joining new host replaces previous host`() {
+    fun joiningNewHostReplacesPreviousHost() {
         val hub = HttpWebRtcSignalingHub()
         val oldApp = SignalingDevice(id = "app-old", name = "Old Desktop")
         val newApp = SignalingDevice(id = "app-new", name = "New Desktop")
@@ -191,7 +191,7 @@ class HttpWebRtcSignalingHubTest {
     }
 
     @Test
-    fun `discover host returns app without joining browser`() {
+    fun discoverHostReturnsAppWithoutJoiningBrowser() {
         val hub = HttpWebRtcSignalingHub()
         val app = SignalingDevice(
             id = "app",
@@ -214,7 +214,7 @@ class HttpWebRtcSignalingHubTest {
     }
 
     @Test
-    fun `external join cannot register host role`() {
+    fun externalJoinCannotRegisterHostRole() {
         val hub = HttpWebRtcSignalingHub()
         val result = hub.join(HttpWebRtcSignalingRole.Host, SignalingDevice(id = "fake-host"))
 
@@ -223,7 +223,7 @@ class HttpWebRtcSignalingHubTest {
     }
 
     @Test
-    fun `browser join cannot reuse an existing peer id`() {
+    fun browserJoinCannotReuseAnExistingPeerId() {
         val hub = HttpWebRtcSignalingHub()
         val app = SignalingDevice(id = "app", name = "Desktop")
         val browser = SignalingDevice(id = "browser")
@@ -243,7 +243,7 @@ class HttpWebRtcSignalingHubTest {
     }
 
     @Test
-    fun `poll and leave require matching client token`() {
+    fun pollAndLeaveRequireMatchingClientToken() {
         val hub = HttpWebRtcSignalingHub()
         val app = SignalingDevice(id = "app")
         val browser = SignalingDevice(id = "browser")
@@ -258,7 +258,7 @@ class HttpWebRtcSignalingHubTest {
     }
 
     @Test
-    fun `send requires matching client id and token`() {
+    fun sendRequiresMatchingClientIdAndToken() {
         val hub = HttpWebRtcSignalingHub()
         val app = SignalingDevice(id = "app")
         val browser = SignalingDevice(id = "browser")
@@ -293,7 +293,7 @@ class HttpWebRtcSignalingHubTest {
     }
 
     @Test
-    fun `browser cannot send signaling to another browser`() {
+    fun browserCannotSendSignalingToAnotherBrowser() {
         val hub = HttpWebRtcSignalingHub()
         val app = SignalingDevice(id = "app")
         val browserA = SignalingDevice(id = "browser-a")
@@ -320,7 +320,7 @@ class HttpWebRtcSignalingHubTest {
     }
 
     @Test
-    fun `app routes signaling to the selected browser only`() {
+    fun appRoutesSignalingToTheSelectedBrowserOnly() {
         val hub = HttpWebRtcSignalingHub()
         val app = SignalingDevice(id = "app")
         val browserA = SignalingDevice(id = "browser-a")
@@ -347,7 +347,7 @@ class HttpWebRtcSignalingHubTest {
     }
 
     @Test
-    fun `browser leave notifies host but not other browsers`() {
+    fun browserLeaveNotifiesHostButNotOtherBrowsers() {
         val hub = HttpWebRtcSignalingHub()
         val app = SignalingDevice(id = "app")
         val browserA = SignalingDevice(id = "browser-a")
