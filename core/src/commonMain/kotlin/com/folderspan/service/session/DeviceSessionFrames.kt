@@ -62,6 +62,12 @@ internal sealed class DeviceSessionDecodeResult {
     ) : DeviceSessionDecodeResult()
 }
 
+internal data class DeviceSessionFrameHeader(
+    val type: DeviceSessionFrameType,
+    val streamId: Int,
+    val payloadLength: Int,
+)
+
 internal object DeviceSessionFrames {
     fun encode(frame: DeviceSessionFrame): ByteArray {
         require(frame.streamId >= 0) { "streamId must be non-negative" }
@@ -107,23 +113,12 @@ internal object DeviceSessionFrames {
         startIndex: Int = 0,
         endIndexExclusive: Int = buffer.size,
     ): DeviceSessionDecodeResult {
-        if (startIndex < 0 || endIndexExclusive > buffer.size || startIndex > endIndexExclusive) {
-            return DeviceSessionDecodeResult.Invalid(DeviceSessionProtocolError.Truncated)
+        val header = try {
+            readHeader(buffer, startIndex, endIndexExclusive)
+        } catch (error: DeviceSessionFrameException) {
+            return DeviceSessionDecodeResult.Invalid(error.error)
         }
-        val available = endIndexExclusive - startIndex
-        if (available < DEVICE_SESSION_HEADER_SIZE) {
-            return DeviceSessionDecodeResult.Invalid(DeviceSessionProtocolError.Truncated)
-        }
-        val type = DeviceSessionFrameType.fromCode(buffer[startIndex].toInt() and 0xFF)
-            ?: return DeviceSessionDecodeResult.Invalid(DeviceSessionProtocolError.UnknownType)
-        val streamId = readIntLe(buffer, startIndex + 1)
-        if (streamId < 0) {
-            return DeviceSessionDecodeResult.Invalid(DeviceSessionProtocolError.InvalidStreamId)
-        }
-        val payloadLength = readIntLe(buffer, startIndex + 5)
-        if (payloadLength < 0 || payloadLength > DEVICE_SESSION_MAX_PAYLOAD_BYTES) {
-            return DeviceSessionDecodeResult.Invalid(DeviceSessionProtocolError.OversizedPayload)
-        }
+        val payloadLength = header.payloadLength
         val frameEnd = startIndex + DEVICE_SESSION_HEADER_SIZE + payloadLength
         if (frameEnd > endIndexExclusive) {
             return DeviceSessionDecodeResult.Invalid(DeviceSessionProtocolError.Truncated)
@@ -134,9 +129,35 @@ internal object DeviceSessionFrames {
             buffer.copyOfRange(startIndex + DEVICE_SESSION_HEADER_SIZE, frameEnd)
         }
         return DeviceSessionDecodeResult.Frame(
-            frame = DeviceSessionFrame(type = type, streamId = streamId, payload = payload),
+            frame = DeviceSessionFrame(type = header.type, streamId = header.streamId, payload = payload),
             nextIndex = frameEnd,
         )
+    }
+
+    // Validate metadata before a streaming reader allocates or waits for the payload.
+    fun readHeader(
+        buffer: ByteArray,
+        startIndex: Int = 0,
+        endIndexExclusive: Int = buffer.size,
+    ): DeviceSessionFrameHeader {
+        if (startIndex < 0 || endIndexExclusive > buffer.size || startIndex > endIndexExclusive) {
+            throw DeviceSessionFrameException(DeviceSessionProtocolError.Truncated)
+        }
+        val available = endIndexExclusive - startIndex
+        if (available < DEVICE_SESSION_HEADER_SIZE) {
+            throw DeviceSessionFrameException(DeviceSessionProtocolError.Truncated)
+        }
+        val type = DeviceSessionFrameType.fromCode(buffer[startIndex].toInt() and 0xFF)
+            ?: throw DeviceSessionFrameException(DeviceSessionProtocolError.UnknownType)
+        val streamId = readIntLe(buffer, startIndex + 1)
+        if (streamId < 0) {
+            throw DeviceSessionFrameException(DeviceSessionProtocolError.InvalidStreamId)
+        }
+        val payloadLength = readIntLe(buffer, startIndex + 5)
+        if (payloadLength < 0 || payloadLength > DEVICE_SESSION_MAX_PAYLOAD_BYTES) {
+            throw DeviceSessionFrameException(DeviceSessionProtocolError.OversizedPayload)
+        }
+        return DeviceSessionFrameHeader(type, streamId, payloadLength)
     }
 
     fun decodeAll(buffer: ByteArray): List<DeviceSessionFrame> {

@@ -36,32 +36,9 @@ internal object DeviceSessionIo {
     }
 
     suspend fun readFrame(channel: DeviceSessionByteChannel): DeviceSessionFrame {
-        val header = readExact(channel, DEVICE_SESSION_HEADER_SIZE)
-        return when (val decoded = DeviceSessionFrames.decode(header)) {
-            is DeviceSessionDecodeResult.Invalid -> {
-                if (decoded.error == DeviceSessionProtocolError.Truncated) {
-                    val payloadLength = DeviceSessionFrames.readIntLe(header, 5)
-                    if (payloadLength < 0 || payloadLength > DEVICE_SESSION_MAX_PAYLOAD_BYTES) {
-                        throw DeviceSessionFrameException(DeviceSessionProtocolError.OversizedPayload)
-                    }
-                    val payload = if (payloadLength == 0) {
-                        ByteArray(0)
-                    } else {
-                        readExact(channel, payloadLength)
-                    }
-                    val complete = ByteArray(header.size + payload.size)
-                    header.copyInto(complete)
-                    payload.copyInto(complete, destinationOffset = header.size)
-                    when (val full = DeviceSessionFrames.decode(complete)) {
-                        is DeviceSessionDecodeResult.Frame -> full.frame
-                        is DeviceSessionDecodeResult.Invalid -> throw DeviceSessionFrameException(full.error)
-                    }
-                } else {
-                    throw DeviceSessionFrameException(decoded.error)
-                }
-            }
-            is DeviceSessionDecodeResult.Frame -> decoded.frame
-        }
+        val header = DeviceSessionFrames.readHeader(readExact(channel, DEVICE_SESSION_HEADER_SIZE))
+        val payload = readExact(channel, header.payloadLength)
+        return DeviceSessionFrame(header.type, header.streamId, payload)
     }
 
     suspend fun writeFrame(channel: DeviceSessionByteChannel, frame: DeviceSessionFrame) {

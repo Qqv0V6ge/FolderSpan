@@ -5,6 +5,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.nio.ByteBuffer
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -12,6 +13,7 @@ private class JvmDataChannel(private val channel: RTCDataChannel) : WebRtcDataCh
     private val _onOpen = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private val _onClose = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private val _onMessage = Channel<ByteArray>(capacity = 512)
+    private val observedState = AtomicReference(RTCDataChannelState.CONNECTING)
     private val safeLabel = runCatching { channel.label }.getOrDefault("unknown")
 
     @Volatile
@@ -27,7 +29,7 @@ private class JvmDataChannel(private val channel: RTCDataChannel) : WebRtcDataCh
             }
 
             override fun onStateChange() {
-                when (nativeStateOrClosed()) {
+                when (refreshObservedState()) {
                     RTCDataChannelState.OPEN -> _onOpen.tryEmit(Unit)
                     RTCDataChannelState.CLOSED -> {
                         markReleased()
@@ -46,13 +48,18 @@ private class JvmDataChannel(private val channel: RTCDataChannel) : WebRtcDataCh
                 }
             }
         })
+        refreshObservedState()
     }
 
     override val label: String
         get() = safeLabel
 
     override val state: WebRtcDataChannelState
-        get() = nativeStateOrClosed().toWebRtcState()
+        get() = when {
+            released -> WebRtcDataChannelState.Closed
+            closing -> WebRtcDataChannelState.Closing
+            else -> observedState.get().toWebRtcState()
+        }
 
     override val bufferedAmount: Long
         get() = if (released) 0L else runCatching { channel.bufferedAmount }.getOrDefault(0L)
@@ -83,6 +90,15 @@ private class JvmDataChannel(private val channel: RTCDataChannel) : WebRtcDataCh
             if (markReleased()) {
                 _onClose.tryEmit(Unit)
             }
+        }
+    }
+
+    private fun refreshObservedState(): RTCDataChannelState {
+        val next = nativeStateOrClosed()
+        // A DataChannel only advances CONNECTING -> OPEN -> CLOSING -> CLOSED. Keep a
+        // late initial sample from overwriting a newer native observer notification.
+        return observedState.updateAndGet { current ->
+            if (next.ordinal > current.ordinal) next else current
         }
     }
 

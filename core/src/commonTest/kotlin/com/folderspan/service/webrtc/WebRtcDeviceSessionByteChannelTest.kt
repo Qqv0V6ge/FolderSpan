@@ -6,6 +6,7 @@ import com.folderspan.service.webrtc.models.WebRtcDataChannel
 import com.folderspan.service.webrtc.models.WebRtcDataChannelState
 import com.folderspan.test.runSuspendTest
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
@@ -105,6 +106,31 @@ class WebRtcDeviceSessionByteChannelTest {
 
         assertEquals(1, dataChannel.sent.size)
         channel.close()
+    }
+
+    @Test
+    fun bufferedLimitStillAppliesAcrossBatchesAndConcurrentWriters() = runSuspendTest {
+        val scope = CoroutineScope(currentCoroutineContext())
+        val dataChannel = FakeDataChannel().apply { accountSentBytes = true }
+        val channel = WebRtcDeviceSessionByteChannel(
+            dataChannel, scope, testLimits(messageBytes = 3, highBytes = 8, lowBytes = 2),
+        )
+        try {
+            channel.write(ByteArray(6), 0, 6)
+            val nextBatch = scope.async(start = CoroutineStart.UNDISPATCHED) { channel.write(ByteArray(6), 0, 6) }
+            val competingWriter = scope.async { channel.write(ByteArray(3), 0, 3) }
+            yield()
+            assertEquals(9L, dataChannel.bufferedAmountValue)
+            assertEquals(9, dataChannel.sent.sumOf { it.size })
+            assertFalse(nextBatch.isCompleted)
+            assertFalse(competingWriter.isCompleted)
+            dataChannel.bufferedAmountValue = 2
+            withTimeout(500L) { nextBatch.await(); competingWriter.await() }
+            assertEquals(15, dataChannel.sent.sumOf { it.size })
+            assertEquals(8L, dataChannel.bufferedAmountValue)
+        } finally {
+            channel.close()
+        }
     }
 
     @Test
@@ -266,6 +292,7 @@ class WebRtcDeviceSessionByteChannelTest {
 
         var stateValue = WebRtcDataChannelState.Open
         var bufferedAmountValue = 0L
+        var accountSentBytes = false
         var allowSend = true
         var wasClosed = false
         val sent = mutableListOf<ByteArray>()
@@ -282,6 +309,7 @@ class WebRtcDeviceSessionByteChannelTest {
         override fun send(data: ByteArray): Boolean {
             if (!allowSend || stateValue != WebRtcDataChannelState.Open) return false
             sent += data.copyOf()
+            if (accountSentBytes) bufferedAmountValue += data.size
             return true
         }
 
