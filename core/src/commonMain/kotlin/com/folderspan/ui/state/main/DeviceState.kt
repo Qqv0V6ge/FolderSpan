@@ -2330,41 +2330,47 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
             val resolvedSavePath = if (shouldSave) resolveDeviceShareSavePath(device.id, savePath) else ""
             pendingShareConnectionIds.update { ids -> ids + device.id }
             try {
-                DeviceShareTransferCoordinator(
-                    connectShare = ::connectShareGrantedSession,
-                    loadSharedEntries = ::loadShareEntries,
-                    copyEntriesToLocal = ::copyShareEntriesToLocal,
-                    openShareDesk = ::openShareDesk,
-                    disconnectShare = ::disconnectShareConnection,
-                ).execute(
-                    device = device,
-                    action = action,
-                    savePath = resolvedSavePath,
+                runDeviceShareConnectionAttempt(
+                    block = {
+                        DeviceShareTransferCoordinator(
+                            connectShare = ::connectShareGrantedSession,
+                            loadSharedEntries = ::loadShareEntries,
+                            copyEntriesToLocal = ::copyShareEntriesToLocal,
+                            openShareDesk = ::openShareDesk,
+                            disconnectShare = ::disconnectShareConnection,
+                        ).execute(
+                            device = device,
+                            action = action,
+                            savePath = resolvedSavePath,
+                        )
+                        if (shouldSave) {
+                            postDeviceShareSaveNotification(
+                                deviceName = device.name,
+                                savePath = resolvedSavePath,
+                                isAutoSave = action == DeviceShareRequestAction.AutoSave,
+                                success = true,
+                                errorMessage = null,
+                            )
+                        }
+                    },
+                    onFailure = { e ->
+                        publishShareConnectionResult(device.id, FileShareStatus.ERROR, e.message.orEmpty())
+                        disconnectPendingShareConnection(device.id)
+                        if (shouldSave) {
+                            postDeviceShareSaveNotification(
+                                deviceName = device.name,
+                                savePath = resolvedSavePath,
+                                isAutoSave = action == DeviceShareRequestAction.AutoSave,
+                                success = false,
+                                errorMessage = e.message,
+                            )
+                        } else {
+                            postDeviceShareViewFailureNotification(device.name, e.message)
+                        }
+                        LogKit.e(AppStrings.ui_connection_sharing_failed_arg0.format(arg0 = (e.message).toString()), e)
+                    },
+                    onCancelled = { disconnectPendingShareConnection(device.id) },
                 )
-                if (shouldSave) {
-                    postDeviceShareSaveNotification(
-                        deviceName = device.name,
-                        savePath = resolvedSavePath,
-                        isAutoSave = action == DeviceShareRequestAction.AutoSave,
-                        success = true,
-                        errorMessage = null,
-                    )
-                }
-            } catch (e: Exception) {
-                publishShareConnectionResult(device.id, FileShareStatus.ERROR, e.message.orEmpty())
-                disconnectPendingShareConnection(device.id)
-                if (shouldSave) {
-                    postDeviceShareSaveNotification(
-                        deviceName = device.name,
-                        savePath = resolvedSavePath,
-                        isAutoSave = action == DeviceShareRequestAction.AutoSave,
-                        success = false,
-                        errorMessage = e.message,
-                    )
-                } else {
-                    postDeviceShareViewFailureNotification(device.name, e.message)
-                }
-                LogKit.e(AppStrings.ui_connection_sharing_failed_arg0.format(arg0 = (e.message).toString()), e)
             } finally {
                 pendingShareConnectionIds.update { ids -> ids - device.id }
             }

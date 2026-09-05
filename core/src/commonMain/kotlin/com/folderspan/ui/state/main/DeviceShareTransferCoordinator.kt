@@ -4,6 +4,7 @@ import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.main.share.Share
 import com.folderspan.notification.DeviceShareRequestAction
 import com.folderspan.service.data.SocketDevice
+import kotlinx.coroutines.CancellationException
 
 internal class DeviceShareTransferCoordinator(
     private val connectShare: suspend (SocketDevice) -> Share,
@@ -29,5 +30,20 @@ internal class DeviceShareTransferCoordinator(
         } finally {
             disconnectShare(connectedShare)
         }
+    }
+}
+
+internal suspend fun runDeviceShareConnectionAttempt(
+    block: suspend () -> Unit,
+    onFailure: (Exception) -> Unit,
+    onCancelled: () -> Unit,
+) {
+    try {
+        block()
+    } catch (error: CancellationException) {
+        onCancelled()
+        throw error
+    } catch (error: Exception) {
+        onFailure(error)
     }
 }
