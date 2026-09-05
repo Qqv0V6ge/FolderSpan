@@ -502,8 +502,11 @@ internal class WebDavNetworkClient(
             val hrefPath = extractHrefPath(href)
             val relativeEncoded = stripBasePath(hrefPath)
             val decodedPath = decodePath(relativeEncoded)
-            val normalizedPath = normalizeRemotePath(decodedPath)
-            if (containsUnsafeNetworkPathSegment(normalizedPath)) continue
+            val normalizedPath = try {
+                normalizeRemotePath(decodedPath)
+            } catch (_: IllegalArgumentException) {
+                continue
+            }
             val comparable = normalizeComparablePath(normalizedPath)
             if (comparable == requestedComparable) continue
 

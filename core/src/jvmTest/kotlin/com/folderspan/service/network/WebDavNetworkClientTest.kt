@@ -179,6 +179,77 @@ class WebDavNetworkClientTest {
     }
 
     @Test
+    fun listSkipsEncodedUnsafeHrefEntriesAndKeepsFollowingValidEntry() = runBlocking {
+        val hrefs = listOf(
+            "/webdav/%2e%2e/secret.txt",
+            "/webdav/folder%2F..%2Fsecret.txt",
+            "/webdav/folder%5C..%5Csecret.txt",
+            "/webdav/empty//file.txt",
+            "/webdav/null%00.txt",
+            "/webdav/safe%20file.txt",
+        )
+        val xml = """
+            <d:multistatus xmlns:d="DAV:">
+                ${hrefs.joinToString("\n") { href -> "<d:response><d:href>$href</d:href></d:response>" }}
+            </d:multistatus>
+        """.trimIndent()
+        val engine = MockEngine {
+            respond(
+                content = ByteReadChannel(xml),
+                status = HttpStatusCode.MultiStatus,
+                headers = headersOf(HttpHeaders.ContentType, "application/xml"),
+            )
+        }
+        val client = WebDavNetworkClient(
+            buildNetwork(WebDavDriveExtras()),
+            HttpClient(engine),
+        )
+
+        val entries = client.list("/").getOrThrow()
+
+        assertEquals(listOf("safe file.txt"), entries.map { it.name })
+        assertEquals(listOf("/safe file.txt"), entries.map { it.path })
+    }
+
+    @Test
+    fun writeOperationsRejectUnsafePathsWithoutSendingRequests() = runBlocking {
+        val requests = mutableListOf<HttpRequestData>()
+        val engine = MockEngine { request ->
+            requests += request
+            respond(
+                content = ByteReadChannel.Empty,
+                status = HttpStatusCode.Created,
+                headers = headersOf(),
+            )
+        }
+        val client = WebDavNetworkClient(
+            buildNetwork(WebDavDriveExtras()),
+            HttpClient(engine),
+        )
+        val unsafePath = "/../secret.txt"
+        val operations: List<suspend () -> Result<Boolean>> = listOf(
+            { client.copyFile("/file.txt", unsafePath) },
+            { client.rename("/file.txt", unsafePath) },
+            { client.delete(unsafePath, isDirectory = false) },
+            { client.createFolder(unsafePath) },
+            {
+                client.uploadFromSource(
+                    remotePath = unsafePath,
+                    size = 0L,
+                    onProgress = { _, _ -> },
+                    readChunk = { null },
+                )
+            },
+        )
+
+        for (operation in operations) {
+            val failure = runCatching { operation().getOrThrow() }.exceptionOrNull()
+            assertIs<IllegalArgumentException>(failure)
+        }
+        assertTrue(requests.isEmpty())
+    }
+
+    @Test
     fun uploadFromSourcePutsStreamingBodyFromChunks() = runBlocking {
         var capturedMethod: HttpMethod? = null
         var capturedPath: String? = null
