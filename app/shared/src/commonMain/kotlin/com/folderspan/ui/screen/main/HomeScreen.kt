@@ -52,7 +52,7 @@ import com.folderspan.ui.navigation.AppScreenRoute
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
-import com.folderspan.pro.di.UserNotificationRuntime
+import com.folderspan.proNotificationUnreadCount
 
 object HomeScreen : AppScreenRoute {
     @Composable
@@ -63,14 +63,14 @@ object HomeScreen : AppScreenRoute {
         val editPath by mainState.isEditPath.collectAsState()
         val expandDrawer by mainState.isExpandDrawer.collectAsState()
         val notificationState = koinInject<NotificationState>()
-        val accountNotificationState by koinInject<UserNotificationRuntime>().state.collectAsState()
+        val accountUnreadCount = proNotificationUnreadCount()
         val notificationRevision = notificationState.revision
         val localUnreadCount = remember(notificationRevision) {
             notificationState.notifications.count { item -> !item.isRead && item.shouldShowInBell() }
         }
         val unreadCount = notificationBellUnreadCount(
             localUnread = localUnreadCount,
-            accountUnread = accountNotificationState.unreadTotal,
+            accountUnread = accountUnreadCount,
         )
 
         val fileState = koinInject<FileState>()

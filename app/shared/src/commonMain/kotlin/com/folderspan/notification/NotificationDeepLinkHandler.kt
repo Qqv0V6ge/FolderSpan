@@ -2,16 +2,15 @@ package com.folderspan.notification
 
 import com.folderspan.data.main.device.DeviceConnectType
 import com.folderspan.db.FolderSpanDatabase
+import com.folderspan.handleProNotificationClick
+import com.folderspan.proFeedbackScreen
 import com.folderspan.openUrl
-import com.folderspan.notification.ErrorLogReporter
-import com.folderspan.pro.presentation.screen.feedback.ErrorLogFeedbackLaunch
 import com.folderspan.ui.screen.main.NotificationScreen
 import com.folderspan.ui.screen.settings.PermissionSettingsScreen
 import com.folderspan.ui.state.file.FileShareState
 import com.folderspan.ui.state.main.DeviceState
 import com.folderspan.ui.state.main.MainState
 import com.folderspan.ui.state.main.NotificationState
-import com.folderspan.pro.domain.model.AccountNotificationPayloadKeys
 import com.folderspan.utils.LogKit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -38,13 +37,7 @@ object NotificationDeepLinkHandler : KoinComponent {
         if (registered) return
         registered = true
         LocalNotifier.addClickListener { data: NotificationPayload ->
-            if (data[AccountNotificationPayloadKeys.Source] == AccountNotificationPayloadKeys.SourceAccount) {
-                openAccountNotification(
-                    mainState = mainState,
-                    action = primaryAccountNotificationActionFromPayload(data),
-                )
-                return@addClickListener
-            }
+            if (handleProNotificationClick(data, mainState)) return@addClickListener
             val actionId = data[NotificationActionKeys.ACTION_ID]?.trim()
                 ?: NotificationActionKeys.ACTION_DEFAULT
             val requestId = data[RequestNotificationFactory.META_REQUEST_ID]?.trim().orEmpty()
@@ -240,12 +233,9 @@ object NotificationDeepLinkHandler : KoinComponent {
     ) {
         val resolvedRequestId = requestId.ifEmpty { RequestNotificationFactory.ERROR_LOG_REQUEST_ID }
         notificationState.markAsRead(RequestNotificationFactory.notificationIdFor(resolvedRequestId))
-        ErrorLogFeedbackLaunch.offer(
-            ErrorLogReporter.consumePendingFeedback(
-                RequestNotificationFactory.errorLogSummary(data),
-            ),
-        )
-        mainState.requestOpenScreen(AppNotificationRouteScreenFactory().feedbackForm())
+        val screen = proFeedbackScreen(RequestNotificationFactory.errorLogSummary(data))
+        if (screen != null) mainState.requestOpenScreen(screen)
+        else openNotification(resolvedRequestId, notificationState, mainState)
     }
 
     private fun openNotification(

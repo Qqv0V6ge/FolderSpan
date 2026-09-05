@@ -13,7 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import com.folderspan.permission.PlatformPermissionProvider
-import com.folderspan.pro.presentation.navigation.ProRoutes
+import com.folderspan.proManualDataSyncScreen
 import com.folderspan.ui.components.grid.GridList
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.navigation.AppScreenRoute
@@ -30,7 +30,7 @@ class SettingsScreen : AppScreenRoute {
     override fun Content() {
         val navigator = LocalAppNavigator.currentOrThrow
         val permissions = remember { PlatformPermissionProvider.permissions() }
-        val settingsItems = listOf(
+        val settingsItems = listOfNotNull(
             SettingItem(
                 id = "appearance-language",
                 title = AppStrings.settings_appearance_language_title,
@@ -43,12 +43,14 @@ class SettingsScreen : AppScreenRoute {
                 subtitle = AppStrings.ui_configure_sidebar_display_switch,
                 onClick = { navigator.push(PageSettingsScreen()) }
             ),
-            SettingItem(
-                id = "data-sync",
-                title = AppStrings.ui_data_synchronization,
-                subtitle = AppStrings.ui_manually_select_bookmarks_devices_roles_settings_other_data_sync,
-                onClick = { navigator.push(ProRoutes.manualDataSyncScreen()) }
-            ),
+            proManualDataSyncScreen()?.let { syncScreen ->
+                SettingItem(
+                    id = "data-sync",
+                    title = AppStrings.ui_data_synchronization,
+                    subtitle = AppStrings.ui_manually_select_bookmarks_devices_roles_settings_other_data_sync,
+                    onClick = { navigator.push(syncScreen) }
+                )
+            },
             SettingItem(
                 id = "file-share",
                 title = AppStrings.ui_file_sharing,

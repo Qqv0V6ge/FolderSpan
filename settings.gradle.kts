@@ -40,4 +40,7 @@ include(":app:desktopApp")
 include(":app:shared")
 include(":app:webApp")
 include(":core")
-include(":proMain")
+// 开发默认包含 Pro；商店打包传入 -PincludeProMain=false，从项目图中移除模块。
+if (providers.gradleProperty("includeProMain").orNull != "false") {
+    include(":proMain")
+}

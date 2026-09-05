@@ -4,31 +4,30 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
-import com.folderspan.pro.di.UserNotificationRuntime
 import platform.Foundation.NSNotificationCenter
 import platform.UIKit.UIApplicationDidEnterBackgroundNotification
 import platform.UIKit.UIApplicationWillEnterForegroundNotification
 
 @Composable
-actual fun UserNotificationLifecycleEffect(runtime: UserNotificationRuntime) {
-    val currentRuntime by rememberUpdatedState(runtime)
+actual fun UserNotificationLifecycleEffect(onForegroundChanged: (Boolean) -> Unit) {
+    val currentOnForegroundChanged by rememberUpdatedState(onForegroundChanged)
     DisposableEffect(Unit) {
-        currentRuntime.enterForeground()
+        currentOnForegroundChanged(true)
         val center = NSNotificationCenter.defaultCenter
         val background = center.addObserverForName(
             UIApplicationDidEnterBackgroundNotification,
             null,
             null,
-        ) { currentRuntime.enterBackground() }
+        ) { currentOnForegroundChanged(false) }
         val foreground = center.addObserverForName(
             UIApplicationWillEnterForegroundNotification,
             null,
             null,
-        ) { currentRuntime.enterForeground() }
+        ) { currentOnForegroundChanged(true) }
         onDispose {
             center.removeObserver(background)
             center.removeObserver(foreground)
-            currentRuntime.enterBackground()
+            currentOnForegroundChanged(false)
         }
     }
 }

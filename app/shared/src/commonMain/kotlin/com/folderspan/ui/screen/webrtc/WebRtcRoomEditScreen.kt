@@ -19,7 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.folderspan.data.main.webrtc.*
-import com.folderspan.pro.core.datastore.SessionManager
+import com.folderspan.isProAuthenticated
 import com.folderspan.service.webrtc.WebRtcRoomConnectionTestResult
 import com.folderspan.service.webrtc.WebRtcRoomConnectionTester
 import com.folderspan.service.webrtc.signaling.generateRoomId
@@ -51,8 +51,7 @@ class WebRtcRoomEditScreen(
         val connectionTester = remember { WebRtcRoomConnectionTester() }
         val snackbarHostState = remember { SnackbarHostState() }
         val roomKey = room?.id ?: -1L
-        val session by SessionManager.session.collectAsState()
-        val canUseOfficialGateway = session != null
+        val canUseOfficialGateway = isProAuthenticated()
         val initialSource = room?.source ?: WebRtcRoomSource.Other
 
         var name by rememberSaveable(roomKey) { mutableStateOf(room?.name ?: "") }

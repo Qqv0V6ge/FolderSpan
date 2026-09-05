@@ -28,14 +28,16 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.folderspan.appDrawerAccountHeaderClickRoute
+import com.folderspan.rememberProAccountHeader
+import com.folderspan.PRO_AVAILABLE
+import com.folderspan.isProAuthenticated
+import com.folderspan.proFeedbackScreen
 import com.folderspan.PlatformType
 import com.folderspan.clipboard.rememberClipboardFilePasteController
 import com.folderspan.crash.exitApp
 import com.folderspan.extensions.DeviceIcon
-import com.folderspan.pro.core.datastore.AuthSession
-import com.folderspan.pro.core.datastore.SessionManager
-import com.folderspan.pro.di.UserNotificationRuntime
-import com.folderspan.pro.presentation.navigation.ProRoutes
+import com.folderspan.proNotificationUnreadCount
 import com.folderspan.service.http.server.SocketClientIPEnum
 import com.folderspan.service.http.server.getAllIPAddresses
 import com.folderspan.service.http.clipboard.ClipboardUrlShareInspector
@@ -60,9 +62,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
 import org.koin.compose.koinInject
 import com.folderspan.ui.state.main.DrawerState as MainDrawerState
 
@@ -110,9 +109,8 @@ fun AppDrawerContainer() {
     val isShowWebRtc by drawerState.isShowWebRtc.collectAsState()
     val isShowNetwork by drawerState.isShowNetwork.collectAsState()
     val isShowSync by drawerState.isShowSync.collectAsState()
-    val session by SessionManager.session.collectAsState()
-    val accountHeader = remember(session) { appDrawerAccountHeader(session) }
-    val showSignInPrompt = rememberAppDrawerSignInPrompt(enabled = session == null)
+    val accountHeader = rememberProAccountHeader()
+    val showSignInPrompt = rememberAppDrawerSignInPrompt(enabled = PRO_AVAILABLE && !isProAuthenticated())
     val bookmarkUiState = rememberAppDrawerBookmarkUiState()
     val deviceUiState = if (isShowDevice) rememberAppDrawerDeviceUiState() else null
     val webRtcUiState = if (isShowWebRtc) rememberAppDrawerWebRtcUiState() else null
@@ -131,13 +129,13 @@ fun AppDrawerContainer() {
         }
     }
     val revision = notificationState.revision
-    val accountNotificationState by koinInject<UserNotificationRuntime>().state.collectAsState()
+    val accountUnreadCount = proNotificationUnreadCount()
     val localUnreadCount = remember(revision) {
         notificationState.notifications.count { item -> !item.isRead && item.shouldShowInBell() }
     }
     val unreadCount = notificationBellUnreadCount(
         localUnread = localUnreadCount,
-        accountUnread = accountNotificationState.unreadTotal,
+        accountUnread = accountUnreadCount,
     )
     val clipboardOpenState = rememberClipboardOpenState(
         fileState,
@@ -147,7 +145,7 @@ fun AppDrawerContainer() {
     )
     val clipboardFilePasteController = rememberClipboardFilePasteController(fileState, fileOperationState)
     fun navigateToAccount() {
-        mainState.pushScreen(appDrawerAccountHeaderClickRoute())
+        appDrawerAccountHeaderClickRoute()?.let(mainState::pushScreen)
     }
 
     ModalDrawerSheet {
@@ -156,15 +154,17 @@ fun AppDrawerContainer() {
                 AppDrawerAccountTitle(
                     header = accountHeader,
                     showSignInPrompt = showSignInPrompt,
-                    onClick = ::navigateToAccount,
+                    onClick = if (PRO_AVAILABLE) ::navigateToAccount else null,
                 )
             },
             navigationIcon = {
-                IconButton(onClick = ::navigateToAccount) {
+                if (PRO_AVAILABLE) IconButton(onClick = ::navigateToAccount) {
                     AppDrawerAccountNavigationIcon(
                         header = accountHeader,
                         showSignInPrompt = showSignInPrompt,
                     )
+                } else {
+                    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { PlatformType.DeviceIcon() }
                 }
             },
             actions = {
@@ -186,7 +186,7 @@ fun AppDrawerContainer() {
                             clipboardOpenState.dispatchContent(content, ClipboardTextEntryMode.Open)
                         }
                     },
-                    onOpenFeedback = { mainState.pushScreen(ProRoutes.feedbackScreen()) },
+                    onOpenFeedback = if (PRO_AVAILABLE) { { proFeedbackScreen()?.let(mainState::pushScreen) } } else null,
                     onOpenSettings = { mainState.pushScreen(SettingsScreen()) },
                     onExit = ::exitApp,
                 )
@@ -409,46 +409,6 @@ data class AppDrawerAccountHeader(
     val avatarUrl: String? = null,
 )
 
-fun appDrawerAccountHeaderClickRoute(): AppScreenRoute =
-    ProRoutes.userProfileScreen()
-
-fun appDrawerAccountHeader(session: AuthSession?): AppDrawerAccountHeader {
-    if (session == null) return AppDrawerAccountHeader(title = AppStrings.app_name)
-
-    val loginData = session.loginData
-    val profileSnapshot = loginData.objectValue("profile")
-    val name = profileSnapshot.stringValue("name")
-        ?: profileSnapshot.stringValue("nickname")
-        ?: profileSnapshot.stringValue("username")
-        ?: loginData.stringValue("name")
-        ?: loginData.stringValue("nickname")
-        ?: loginData.stringValue("username")
-        ?: loginData.objectValue("user").stringValue("name")
-        ?: loginData.objectValue("user").stringValue("nickname")
-        ?: loginData.objectValue("user").stringValue("username")
-    val email = profileSnapshot.stringValue("email")
-        ?: session.userEmail
-        ?: loginData.stringValue("email")
-        ?: loginData.stringValue("userEmail")
-        ?: loginData.objectValue("user").stringValue("email")
-    val title = name ?: email ?: AppStrings.ui_logged_user
-    val avatarUrl = if (profileSnapshot?.containsKey("avatar") == true) {
-        profileSnapshot.stringValue("avatar")
-    } else {
-        loginData.stringValue("avatar")
-            ?: loginData.stringValue("avatarUrl")
-            ?: loginData.objectValue("user").stringValue("avatar")
-            ?: loginData.objectValue("user").stringValue("avatarUrl")
-    }
-
-    return AppDrawerAccountHeader(
-        title = title,
-        subtitle = email?.takeIf { it != title },
-        avatarLabel = accountAvatarLabel(title),
-        avatarUrl = avatarUrl,
-    )
-}
-
 internal const val APP_DRAWER_SIGN_IN_PROMPT_INTERVAL_MS = 2_500L
 @Composable
 internal fun rememberAppDrawerSignInPrompt(enabled: Boolean): Boolean {
@@ -470,10 +430,10 @@ internal fun rememberAppDrawerSignInPrompt(enabled: Boolean): Boolean {
 @Composable
 internal fun AppDrawerAccountTitle(
     header: AppDrawerAccountHeader,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
     showSignInPrompt: Boolean = false,
 ) {
-    val modifier = Modifier.clickable(onClick = onClick)
+    val modifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
     if (header.subtitle == null) {
         AppDrawerSignInPromptSwitcher(
             showSignInPrompt = showSignInPrompt,
@@ -614,22 +574,10 @@ internal fun AppDrawerAccountNavigationIcon(
     }
 }
 
-private fun accountAvatarLabel(title: String): String =
-    title.trim().firstOrNull()?.toString()?.uppercase() ?: "#"
-
-private fun JsonObject?.stringValue(name: String): String? =
-    (this?.get(name) as? JsonPrimitive)
-        ?.contentOrNull
-        ?.trim()
-        ?.takeIf { it.isNotEmpty() }
-
-private fun JsonObject?.objectValue(name: String): JsonObject? =
-    this?.get(name) as? JsonObject
-
 @Composable
 internal fun MoreOptionsDropdown(
     onOpenFromClipboard: () -> Unit,
-    onOpenFeedback: () -> Unit,
+    onOpenFeedback: (() -> Unit)?,
     onOpenSettings: () -> Unit,
     onExit: () -> Unit,
 ) {
@@ -652,14 +600,16 @@ internal fun MoreOptionsDropdown(
                     showDropdownMenu = false
                 }
             )
-            DropdownMenuItem(
-                leadingIcon = { Icon(Icons.Default.Feedback, null) },
-                text = { Text(AppStrings.ui_feedback_and_suggestions) },
-                onClick = {
-                    onOpenFeedback()
-                    showDropdownMenu = false
-                }
-            )
+            if (onOpenFeedback != null) {
+                DropdownMenuItem(
+                    leadingIcon = { Icon(Icons.Default.Feedback, null) },
+                    text = { Text(AppStrings.ui_feedback_and_suggestions) },
+                    onClick = {
+                        onOpenFeedback()
+                        showDropdownMenu = false
+                    }
+                )
+            }
             DropdownMenuItem(
                 leadingIcon = { Icon(Icons.Default.Settings, null) },
                 text = { Text(AppStrings.settings_title) },

@@ -1,17 +1,16 @@
 package com.folderspan.di
 
+import com.folderspan.proBindings
 import com.folderspan.createSettings
 import com.folderspan.cleanup.ApplicationDataCleanupState
 import com.folderspan.data.file.ShareHistoryStore
 import com.folderspan.data.file.TempShareHistoryStore
-import com.folderspan.notification.RequestNotificationDispatcher
 import com.folderspan.service.DriverFactory
 import com.folderspan.service.createDatabase
 import com.folderspan.service.bookmark.BookmarkSourceAvailability
 import com.folderspan.service.bookmark.ScopedBookmarkRepository
 import com.folderspan.service.account.AccountDeviceAutomation
 import com.folderspan.service.account.AccountDeviceNonceReplayCache
-import com.folderspan.service.account.AccountDeviceTrustRefreshTrigger
 import com.folderspan.service.account.AccountDeviceTrustRegistry
 import com.folderspan.service.account.InMemoryAccountDeviceTrustRegistry
 import com.folderspan.service.http.server.HttpShareFileServer
@@ -58,11 +57,6 @@ import com.folderspan.ui.state.file.*
 import com.folderspan.ui.state.main.*
 import com.folderspan.ui.state.settings.SettingsState
 import com.folderspan.utils.SettingsUtils
-import com.folderspan.pro.di.AccountDeviceTrustRuntime
-import com.folderspan.pro.di.AnnouncementRuntime
-import com.folderspan.pro.di.AppUpdateRuntime
-import com.folderspan.pro.di.UserNotificationRuntime
-import com.folderspan.pro.domain.model.AppUpdateChannel
 import com.russhwolf.settings.Settings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -143,22 +137,7 @@ val commonScreenModule = module {
     single { FileRecentState() }
     single { FileShareState() }
     single { SettingsState(get()) }
-    single { AccountDeviceTrustRuntime(get(), get(), get()) }
-    single {
-        UserNotificationRuntime(
-            onForegroundChanged = RequestNotificationDispatcher::setAppInForeground,
-        )
-    }
-    single { AnnouncementRuntime() }
-    single {
-        get<Settings>()
-        AppUpdateRuntime(
-            notificationState = get(),
-            readChannel = { AppUpdateChannel.fromToken(SettingsUtils.appUpdateChannel()) },
-            writeChannel = { channel -> SettingsUtils.setAppUpdateChannel(channel.token) },
-        )
-    }
-    single<AccountDeviceTrustRefreshTrigger> { get<AccountDeviceTrustRuntime>() }
+    proBindings()
     single { ApplicationDataCleanupState() }
     single { DeviceRoleState(get()) }
     single { DevicePermissionState(get()) }

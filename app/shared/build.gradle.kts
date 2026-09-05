@@ -12,6 +12,7 @@ plugins {
 
 val kotlinVersion = libs.versions.kotlin.get()
 val sqlDelightVersion = libs.versions.sqldelight.get()
+val includeProMain = findProject(":proMain") != null
 
 fun iosNativeTargetSuffix(targetName: String): String =
     targetName.replaceFirstChar { it.uppercase() }
@@ -176,6 +177,33 @@ kotlin {
 
     applyDefaultHierarchyTemplate()
 
+    if (!includeProMain) {
+        sourceSets.configureEach {
+            // Pro 文件留在原目录；关闭模块时排除接入代码，并使用本地功能入口。
+            kotlin.exclude(
+                "**/ProIntegration.kt",
+                "**/ui/components/avatar/**",
+                "**/notification/AccountNotification*.kt",
+                "**/notification/AppNotificationRouteRegistry.kt",
+                "**/ui/components/dialog/FeedbackAttachmentPicker*.kt",
+                "**/ui/components/filter/FeedbackTicketFilterSheetProvider*.kt",
+                "**/ui/components/notification/NotificationMarkdownContent*.kt",
+                "**/ui/screen/main/UnifiedNotificationScreen.kt",
+                "**/ui/screen/settings/AboutSoftwareScreen*.kt",
+                "**/ui/screen/settings/AppUpdateHistoryScreen*.kt",
+                "**/AppProAuthSessionInitializationTest.kt",
+                "**/ui/components/drawer/AppDrawerAccountHeaderTest.kt",
+                "**/ui/components/drawer/AppDrawerMenuTest.kt",
+                "**/ui/components/drawer/AppDrawerSignInPromptTest.kt",
+                "**/ui/screen/main/AccountNotificationActionRowTest.kt",
+                "**/ui/screen/main/NotificationPageStateTest.kt",
+                "**/ui/screen/main/NotificationRowColorsTest.kt",
+                "**/ui/screen/main/NotificationScreenNavigationTest.kt",
+            )
+            kotlin.srcDir("src/noPro/$name/kotlin")
+        }
+    }
+
     sourceSets {
         val commonMain = getByName("commonMain")
         val commonTest = getByName("commonTest")
@@ -188,7 +216,9 @@ kotlin {
 
         commonMain.dependencies {
             api(projects.core)
-            api(projects.proMain)
+            if (includeProMain) {
+                api(project(":proMain"))
+            }
             api(libs.kmpnotifier.core)
             api(libs.kmpnotifier.local)
             implementation(libs.compose.components.resources)

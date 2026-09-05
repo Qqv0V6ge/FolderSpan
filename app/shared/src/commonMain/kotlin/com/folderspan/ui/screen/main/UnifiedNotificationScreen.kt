@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -50,6 +51,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -126,6 +128,7 @@ import com.folderspan.ui.components.pagestate.PageViewState
 import com.folderspan.ui.components.pagestate.pageAppendFooter
 import com.folderspan.ui.components.pagestate.resolvePageViewState
 import com.folderspan.ui.navigation.AppScreenRoute
+import com.folderspan.ui.navigation.AppNavigator
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.currentOrThrow
 import com.folderspan.ui.navigation.pushSafe
@@ -142,8 +145,6 @@ import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import strings.AppStrings
 import kotlin.time.Clock
-
-internal enum class NotificationTab { Local, Account, Announcement }
 
 internal enum class NotificationReadFilter { All, Unread, Read }
 
@@ -180,9 +181,6 @@ internal fun selectedNotificationTabIndex(
 ): Int = visibleNotificationTabs(loggedIn)
     .indexOf(effectiveNotificationTab(selected, loggedIn))
     .coerceAtLeast(0)
-
-internal fun notificationBellUnreadCount(localUnread: Int, accountUnread: Int): Int =
-    localUnread + accountUnread
 
 private val NotificationSplitPaneMinWidth = 840.dp
 private val NotificationListPaneMinWidth = 360.dp
@@ -1538,4 +1536,224 @@ internal fun AccountNotificationActionRow(
             }
         }
     }
+}
+
+// 通知详情页面：设备消息与账号消息共用同一页面。
+data class NotificationDetailScreen(
+    val notification: Notification? = null,
+    val accountNotification: AccountNotification? = null,
+    val announcement: AnnouncementMessage? = null,
+) : AppScreenRoute {
+    init {
+        require(listOfNotNull(notification, accountNotification, announcement).size == 1) {
+            "NotificationDetailScreen requires exactly one of notification, accountNotification, or announcement"
+        }
+    }
+
+    @Composable
+    override fun Content() {
+        val deviceNotification = notification
+        val account = accountNotification
+        val catalog = announcement
+        when {
+            catalog != null -> AnnouncementDetailContent(catalog)
+            account != null -> AccountNotificationDetailContent(account)
+            deviceNotification != null -> DeviceNotificationDetailContent(deviceNotification)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AccountNotificationDetailContent(notification: AccountNotification) {
+    val navigator = LocalAppNavigator.currentOrThrow
+    val runtime = koinInject<UserNotificationRuntime>()
+    val mainState = koinInject<MainState>()
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val palette = accountNotificationPalette(notification.type)
+    LaunchedEffect(notification.id) {
+        if (notification.status == UserNotificationStatus.Unread) runtime.markRead(listOf(notification.id))
+    }
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(AppStrings.ui_notification_details) },
+                navigationIcon = {
+                    IconButton(
+                        onClick = {
+                            navigateBackToNotificationList(
+                                navigator = navigator,
+                                targetTab = NotificationTab.Account,
+                            )
+                        },
+                    ) {
+                        Icon(Icons.AutoMirrored.Default.ArrowBack, contentDescription = null)
+                    }
+                },
+                actions = {
+                    IconButton(onClick = {
+                        scope.launch {
+                            val result = snackbarHostState.showSnackbar(
+                                message = AppStrings.ui_notification_delete_selected_arg0.format(arg0 = "1"),
+                                actionLabel = AppStrings.ui_delete,
+                                withDismissAction = true,
+                            )
+                            if (result == SnackbarResult.ActionPerformed) {
+                                runtime.delete(listOf(notification.id))
+                                navigator.pop()
+                            }
+                        }
+                    }) {
+                        Icon(Icons.Default.Delete, contentDescription = AppStrings.ui_delete)
+                    }
+                },
+            )
+        },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+    ) { padding ->
+        NotificationDetailLayout(
+            icon = palette.icon,
+            iconColor = palette.contentColor,
+            category = notification.displayCategory(),
+            timestampText = notification.createdAtEpochMillis.timestampToSyncDate(),
+            title = notification.title,
+            modifier = Modifier.padding(padding).fillMaxSize(),
+            footer = {
+                if (notification.actions.isNotEmpty()) {
+                    AccountNotificationActionRow(
+                        actions = notification.actions,
+                        onAction = { action -> performAccountNotificationAction(mainState, action) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 24.dp),
+                    )
+                } else {
+                    FilledTonalButton(
+                        onClick = {
+                            val markRead = notification.status != UserNotificationStatus.Read
+                            scope.launch {
+                                val result = snackbarHostState.showSnackbar(
+                                    message = if (markRead) {
+                                        AppStrings.ui_notification_mark_selected_read_arg0.format(arg0 = "1")
+                                    } else {
+                                        AppStrings.ui_notification_mark_selected_unread_arg0.format(arg0 = "1")
+                                    },
+                                    actionLabel = if (markRead) {
+                                        AppStrings.ui_mark_read
+                                    } else {
+                                        AppStrings.ui_mark_unread
+                                    },
+                                    withDismissAction = true,
+                                )
+                                if (result == SnackbarResult.ActionPerformed) {
+                                    if (markRead) {
+                                        runtime.markRead(listOf(notification.id))
+                                    } else {
+                                        runtime.markUnread(listOf(notification.id))
+                                    }
+                                    navigator.pop()
+                                }
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 24.dp),
+                    ) {
+                        Icon(
+                            if (notification.status == UserNotificationStatus.Read) {
+                                Icons.Default.Markunread
+                            } else {
+                                Icons.Default.Done
+                            },
+                            contentDescription = null,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            if (notification.status == UserNotificationStatus.Read) {
+                                AppStrings.ui_mark_unread
+                            } else {
+                                AppStrings.ui_mark_read
+                            },
+                        )
+                    }
+                }
+            },
+        ) {
+            NotificationMarkdownContent(
+                content = notification.content,
+                onAction = { action -> performAccountNotificationAction(mainState, action) },
+                modifier = Modifier.fillMaxWidth(),
+                style = typography.bodyLarge,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AnnouncementDetailContent(announcement: AnnouncementMessage) {
+    val navigator = LocalAppNavigator.currentOrThrow
+    val mainState = koinInject<MainState>()
+    val palette = announcementNotificationPalette()
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(AppStrings.ui_notification_details) },
+                navigationIcon = {
+                    IconButton(
+                        onClick = {
+                            navigateBackToNotificationList(
+                                navigator = navigator,
+                                targetTab = NotificationTab.Announcement,
+                            )
+                        },
+                    ) {
+                        Icon(Icons.AutoMirrored.Default.ArrowBack, contentDescription = null)
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        NotificationDetailLayout(
+            icon = palette.icon,
+            iconColor = palette.contentColor,
+            category = AppStrings.ui_notification_tab_announcement,
+            timestampText = announcement.publishedAtEpochMillis.timestampToSyncDate(),
+            title = announcement.title,
+            modifier = Modifier.padding(padding).fillMaxSize(),
+            footer = {
+                if (announcement.actions.isNotEmpty()) {
+                    AccountNotificationActionRow(
+                        actions = announcement.actions,
+                        onAction = { action -> performAccountNotificationAction(mainState, action) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 24.dp),
+                    )
+                }
+            },
+        ) {
+            NotificationMarkdownContent(
+                content = announcement.content,
+                onAction = { action -> performAccountNotificationAction(mainState, action) },
+                modifier = Modifier.fillMaxWidth(),
+                style = typography.bodyLarge,
+            )
+        }
+    }
+}
+
+internal fun openAccountNotificationDetail(
+    navigator: AppNavigator,
+    notification: AccountNotification,
+) {
+    navigator.pushSafe(NotificationDetailScreen(accountNotification = notification))
+}
+
+internal fun openAnnouncementDetail(
+    navigator: AppNavigator,
+    announcement: AnnouncementMessage,
+) {
+    navigator.pushSafe(NotificationDetailScreen(announcement = announcement))
 }

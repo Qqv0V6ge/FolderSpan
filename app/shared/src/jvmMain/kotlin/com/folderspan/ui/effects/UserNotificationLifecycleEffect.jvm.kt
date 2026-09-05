@@ -2,14 +2,13 @@ package com.folderspan.ui.effects
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import com.folderspan.pro.di.UserNotificationRuntime
 
 @Composable
-actual fun UserNotificationLifecycleEffect(runtime: UserNotificationRuntime) {
-    DisposableEffect(runtime) {
-        runtime.enterForeground()
+actual fun UserNotificationLifecycleEffect(onForegroundChanged: (Boolean) -> Unit) {
+    DisposableEffect(onForegroundChanged) {
+        onForegroundChanged(true)
         onDispose {
-            runtime.enterBackground()
+            onForegroundChanged(false)
         }
     }
 }

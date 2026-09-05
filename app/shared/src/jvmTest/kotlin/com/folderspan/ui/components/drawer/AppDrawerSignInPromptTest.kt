@@ -1,5 +1,6 @@
 package com.folderspan.ui.components.drawer
 
+import com.folderspan.appDrawerAccountHeader
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed

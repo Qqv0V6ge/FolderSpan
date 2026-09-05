@@ -7,25 +7,24 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.folderspan.pro.di.UserNotificationRuntime
 
 @Composable
-actual fun UserNotificationLifecycleEffect(runtime: UserNotificationRuntime) {
+actual fun UserNotificationLifecycleEffect(onForegroundChanged: (Boolean) -> Unit) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val currentRuntime by rememberUpdatedState(runtime)
+    val currentOnForegroundChanged by rememberUpdatedState(onForegroundChanged)
     DisposableEffect(lifecycle) {
-        currentRuntime.enterForeground()
+        currentOnForegroundChanged(true)
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_START -> currentRuntime.enterForeground()
-                Lifecycle.Event.ON_STOP -> currentRuntime.enterBackground()
+                Lifecycle.Event.ON_START -> currentOnForegroundChanged(true)
+                Lifecycle.Event.ON_STOP -> currentOnForegroundChanged(false)
                 else -> Unit
             }
         }
         lifecycle.addObserver(observer)
         onDispose {
             lifecycle.removeObserver(observer)
-            currentRuntime.enterBackground()
+            currentOnForegroundChanged(false)
         }
     }
 }

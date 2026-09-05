@@ -24,14 +24,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.folderspan.PRO_AVAILABLE
+import com.folderspan.proFeedbackScreen
 import com.folderspan.data.main.device.DeviceConnectType
 import com.folderspan.db.FolderSpanDatabase
 import com.folderspan.extensions.timestampToAdaptiveDateTime
 import com.folderspan.extensions.timestampToLocalDateTime
 import com.folderspan.notification.*
-import com.folderspan.pro.domain.model.AccountNotification
-import com.folderspan.pro.domain.model.Announcement
-import com.folderspan.pro.presentation.screen.feedback.ErrorLogFeedbackLaunch
 import com.folderspan.service.data.SocketDevice
 import com.folderspan.service.http.client.HttpRouteClientManager.Companion.CONNECT_TIMEOUT
 import com.folderspan.ui.components.combinedClickableWithContextClick
@@ -60,7 +59,7 @@ import org.koin.compose.koinInject
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
-private class LegacyNotificationScreen : AppScreenRoute {
+internal class LocalNotificationScreen : AppScreenRoute {
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content() {
@@ -548,34 +547,20 @@ internal fun openLocalNotification(
     navigator: AppNavigator,
     notification: Notification,
 ) {
-    if (!shouldOpenLocalNotificationDirectly(notification)) {
-        openNotificationDetail(navigator, notification)
-        return
-    }
-    ErrorLogFeedbackLaunch.offer(
-        ErrorLogReporter.consumePendingFeedback(
-            RequestNotificationFactory.errorLogSummary(notification.metadata),
-        ),
-    )
-    navigator.pushSafe(AppNotificationRouteScreenFactory().feedbackForm())
+    val feedbackScreen = if (shouldOpenLocalNotificationDirectly(notification)) {
+        proFeedbackScreen(RequestNotificationFactory.errorLogSummary(notification.metadata))
+    } else null
+    if (feedbackScreen != null) navigator.pushSafe(feedbackScreen)
+    else openNotificationDetail(navigator, notification)
 }
 
 internal fun shouldOpenLocalNotificationDirectly(notification: Notification): Boolean =
-    RequestNotificationFactory.isErrorLogMetadata(notification.metadata)
+    PRO_AVAILABLE && RequestNotificationFactory.isErrorLogMetadata(notification.metadata)
 
-internal fun openAccountNotificationDetail(
-    navigator: AppNavigator,
-    notification: AccountNotification,
-) {
-    navigator.pushSafe(NotificationDetailScreen(accountNotification = notification))
-}
+internal enum class NotificationTab { Local, Account, Announcement }
 
-internal fun openAnnouncementDetail(
-    navigator: AppNavigator,
-    announcement: Announcement,
-) {
-    navigator.pushSafe(NotificationDetailScreen(announcement = announcement))
-}
+internal fun notificationBellUnreadCount(localUnread: Int, accountUnread: Int): Int =
+    localUnread + accountUnread
 
 internal fun navigateBackToNotificationList(
     navigator: AppNavigator,

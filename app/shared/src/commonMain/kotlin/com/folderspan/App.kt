@@ -10,24 +10,11 @@ import com.folderspan.crash.installPlatformCrashHandler
 import com.folderspan.data.main.device.DeviceType
 import com.folderspan.data.main.share.Share
 import com.folderspan.data.main.share.ShareProtocol
-import com.folderspan.notification.AppNotificationRouteScreenFactory
 import com.folderspan.notification.ErrorLogReporter
 import com.folderspan.notification.NotificationDeepLinkHandler
 import com.folderspan.notification.StartupPermissionReminderCoordinator
 import com.folderspan.notification.initializeNotifications
-import com.folderspan.pro.presentation.screen.feedback.ErrorLogFeedbackLaunch
 import com.folderspan.utils.LogCapture
-import com.folderspan.pro.core.datastore.AuthSessionStore
-import com.folderspan.pro.core.datastore.SessionManager
-import com.folderspan.pro.core.datastore.SettingsAuthSessionStore
-import com.folderspan.pro.core.network.installProWebRtcOfficialGatewayProvider
-import com.folderspan.pro.di.AppServices
-import com.folderspan.pro.di.AccountDeviceTrustRuntime
-import com.folderspan.pro.di.AnnouncementRuntime
-import com.folderspan.pro.di.AppUpdateRuntime
-import com.folderspan.pro.di.UserNotificationRuntime
-import com.folderspan.pro.presentation.screen.sync.registerProDeviceSettingChangeSync
-import com.folderspan.pro.presentation.screen.sync.registerProSnapshotChangeSync
 import com.folderspan.service.http.client.HttpRouteClientManager.Companion.PORT
 import com.folderspan.service.http.server.SocketClientIPEnum
 import com.folderspan.service.http.server.getAllIPAddresses
@@ -40,7 +27,6 @@ import com.folderspan.ui.components.dialog.HttpDeviceConnectionFailureDialog
 import com.folderspan.ui.components.image.ImagePreviewHost
 import com.folderspan.ui.effects.OnAppResumeEffect
 import com.folderspan.ui.effects.McpServerLifecycleEffect
-import com.folderspan.ui.effects.UserNotificationLifecycleEffect
 import com.folderspan.ui.navigation.AppRoute
 import com.folderspan.ui.navigation.matchesScreen
 import com.folderspan.ui.navigator.rememberHomeNavigatorContent
@@ -75,10 +61,7 @@ private data class AppRuntimeDependencies(
     val settings: Settings,
     val mcpHttpService: McpHttpServiceInterface,
     val mcpSettingsStore: McpServerSettingsStore,
-    val accountDeviceTrustRuntime: AccountDeviceTrustRuntime,
-    val userNotificationRuntime: UserNotificationRuntime,
-    val announcementRuntime: AnnouncementRuntime,
-    val appUpdateRuntime: AppUpdateRuntime,
+    val pro: ProRuntimeDependencies,
 )
 
 private suspend fun loadAppRuntimeDependencies(koin: Koin): AppRuntimeDependencies =
@@ -91,10 +74,7 @@ private suspend fun loadAppRuntimeDependencies(koin: Koin): AppRuntimeDependenci
             settings = koin.get(),
             mcpHttpService = koin.get(),
             mcpSettingsStore = koin.get(),
-            accountDeviceTrustRuntime = koin.get(),
-            userNotificationRuntime = koin.get(),
-            announcementRuntime = koin.get(),
-            appUpdateRuntime = koin.get(),
+            pro = loadProRuntimeDependencies(koin),
         )
     }
 
@@ -187,26 +167,6 @@ internal fun shouldShowWelcomeAgreement(): Boolean =
 internal fun shouldShowStandaloneOnboarding(): Boolean =
     SettingsUtils.isWelcomeAgreementAccepted() && !SettingsUtils.isOnboardingCompleted()
 
-internal fun initializeProAuthSession(settings: Settings) {
-    initializeProAuthSession(SettingsAuthSessionStore(settings))
-}
-
-internal fun initializeProAuthSession(store: AuthSessionStore) {
-    SessionManager.initialize(store)
-}
-
-internal suspend fun pullProDeviceSettingsIfLoggedIn(
-    settings: Settings,
-    servicesProvider: () -> AppServices = { AppServices(settings) },
-) {
-    val token = SessionManager.currentToken()?.takeIf { it.isNotBlank() } ?: return
-    val services = withContext(Dispatchers.Default) { servicesProvider() }
-    runCatching {
-        services.deviceSettingsSyncService.sync(settings, token)
-    }
-    withContext(NonCancellable + Dispatchers.Default) { services.close() }
-}
-
 @Composable
 fun App(
     overlayContent: @Composable () -> Unit = {},
@@ -251,15 +211,12 @@ fun App(
                 CrashScreen(
                     state = crashScreenState,
                     onRestart = { crashState.requestRestart() },
-                    showFeedback = autoCaptureLogs,
+                    showFeedback = PRO_AVAILABLE && autoCaptureLogs,
                     onFeedback = {
-                        ErrorLogFeedbackLaunch.offer(
-                            ErrorLogReporter.consumePendingFeedback(crashScreenState.reportText),
-                        )
-                        crashState.clearCrash()
-                        mainState.requestOpenScreen(
-                            AppNotificationRouteScreenFactory().feedbackForm(),
-                        )
+                        proFeedbackScreen(crashScreenState.reportText)?.let { screen ->
+                            crashState.clearCrash()
+                            mainState.requestOpenScreen(screen)
+                        }
                     },
                 )
             } else {
@@ -333,10 +290,6 @@ private fun AppRuntimeEffects(
     val settings = dependencies.settings
     val mcpHttpService = dependencies.mcpHttpService
     val mcpSettingsStore = dependencies.mcpSettingsStore
-    val accountDeviceTrustRuntime = dependencies.accountDeviceTrustRuntime
-    val userNotificationRuntime = dependencies.userNotificationRuntime
-    val announcementRuntime = dependencies.announcementRuntime
-    val appUpdateRuntime = dependencies.appUpdateRuntime
     val scope = rememberCoroutineScope()
     val triggeredDeviceDiscovery = PlatformType.usesTriggeredDeviceDiscovery()
     val loadingDevices by deviceState.loadingDevices.collectAsState()
@@ -349,34 +302,9 @@ private fun AppRuntimeEffects(
     }
 
     McpServerLifecycleEffect(mcpServiceLifecycle)
-    UserNotificationLifecycleEffect(userNotificationRuntime)
-
-    DisposableEffect(accountDeviceTrustRuntime, scope) {
-        accountDeviceTrustRuntime.start(scope)
-        onDispose(accountDeviceTrustRuntime::cancel)
-    }
-
-    DisposableEffect(userNotificationRuntime, scope) {
-        userNotificationRuntime.start(scope)
-        onDispose(userNotificationRuntime::cancel)
-    }
-
-    DisposableEffect(announcementRuntime, scope) {
-        announcementRuntime.start(scope)
-        onDispose(announcementRuntime::cancel)
-    }
-
-    DisposableEffect(appUpdateRuntime, scope) {
-        appUpdateRuntime.start(scope)
-        onDispose(appUpdateRuntime::cancel)
-    }
+    ProRuntimeEffects(dependencies.pro, settings)
 
     LaunchedEffect(Unit) {
-        installProWebRtcOfficialGatewayProvider()
-        initializeProAuthSession(settings)
-        registerProDeviceSettingChangeSync(settings, scope)
-        registerProSnapshotChangeSync(settings, scope)
-        pullProDeviceSettingsIfLoggedIn(settings)
         ErrorLogReporter.attach(notificationState)
         LogCapture.setEnabled(SettingsUtils.getBoolean(SettingsUtils.KEY_AUTO_CAPTURE_LOGS, false))
         installPlatformCrashHandler { item -> crashState.recordCrash(item) }
@@ -384,12 +312,6 @@ private fun AppRuntimeEffects(
 
     // 浏览器从后台/隐藏恢复时刷新 WebRTC 设备发现；原生端持续监听 LAN beacon。
     OnAppResumeEffect {
-        scope.launch(Dispatchers.Default) {
-            accountDeviceTrustRuntime.refreshIfNeeded(force = false)
-        }
-        if (!ignoreFirstResume) {
-            scope.launch { announcementRuntime.refresh(reset = true) }
-        }
         val isFirstResume = ignoreFirstResume
         if (ignoreFirstResume) {
             ignoreFirstResume = false

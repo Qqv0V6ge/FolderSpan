@@ -1,11 +1,14 @@
 package com.folderspan.ui.components.drawer
 
+import com.folderspan.appDrawerAccountHeader
+import com.folderspan.appDrawerAccountHeaderClickRoute
 import com.folderspan.pro.core.datastore.AuthSession
 import com.folderspan.pro.core.datastore.withUserProfileSnapshot
 import com.folderspan.pro.presentation.navigation.ProRoutes
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlin.test.Test
+import kotlin.test.assertNotNull
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
@@ -99,7 +102,7 @@ class AppDrawerAccountHeaderTest {
 
     @Test
     fun appDrawerAccountHeaderClickRoute_returnsUserProfileRoute() {
-        val route = appDrawerAccountHeaderClickRoute()
+        val route = assertNotNull(appDrawerAccountHeaderClickRoute())
 
         assertEquals(ProRoutes.userProfileScreen().routeKey, route.routeKey)
     }
