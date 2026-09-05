@@ -29,7 +29,11 @@ import javax.net.ssl.SSLException
 import javax.net.ssl.SSLServerSocket
 import javax.net.ssl.SSLSocket
 
-class RawTlsHttpServer {
+class RawTlsHttpServer internal constructor(
+    private val allocateInternalPort: (IntArray) -> Int,
+) {
+    constructor() : this(::allocateInternalRawHttpServerPort)
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val dispatcher = RawHttpApiDispatcher()
     private val shareApprovalServer = LinkShareRawHttpServer(
@@ -57,8 +61,10 @@ class RawTlsHttpServer {
             return
         }
         try {
-            val internalHttpPort = allocateInternalRawHttpServerPort(port)
-            val internalTlsPort = allocateInternalRawHttpServerPort(port, internalHttpPort)
+            // 先绑定审批端口，避免内部临时监听器占用 Session 派生出的审批端口。
+            shareApprovalServer.start(defaultDeviceShareApprovalPort(port), tls = true)
+            val internalHttpPort = allocateInternalPort(intArrayOf(port))
+            val internalTlsPort = allocateInternalPort(intArrayOf(port, internalHttpPort))
             schemeSwitchingProxy.start(
                 publicHttpPort = port,
                 internalHttpPort = internalHttpPort,
@@ -68,7 +74,6 @@ class RawTlsHttpServer {
             )
             startPlainHttpServer(internalHttpPort)
             startTlsHttpServer(internalTlsPort)
-            shareApprovalServer.start(defaultDeviceShareApprovalPort(port), tls = true)
             beaconAdvertiser.start(port)
             LogKit.i(AppStrings.ui_raw_tls_http_file_sharing_service_starts_listening_arg0.format(arg0 = (port).toString()))
         } catch (error: Throwable) {
@@ -493,12 +498,12 @@ class RawTlsHttpServer {
         private const val MAX_BUFFERED_REQUEST_BODY_BYTES = 8 * 1024 * 1024
         private const val REQUEST_BODY_DISCARD_BUFFER_BYTES = 64 * 1024
     }
+}
 
-    private fun allocateInternalRawHttpServerPort(vararg reservedPorts: Int): Int {
-        var candidate: Int
-        do {
-            candidate = ServerSocket(0).use { socket -> socket.localPort }
-        } while (reservedPorts.contains(candidate))
-        return candidate
-    }
+internal fun allocateInternalRawHttpServerPort(vararg reservedPorts: Int): Int {
+    var candidate: Int
+    do {
+        candidate = ServerSocket(0).use { socket -> socket.localPort }
+    } while (reservedPorts.contains(candidate))
+    return candidate
 }

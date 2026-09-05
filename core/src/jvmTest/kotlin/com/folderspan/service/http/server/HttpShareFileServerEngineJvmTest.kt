@@ -7,6 +7,7 @@ import com.folderspan.ui.state.file.FileShareState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import java.net.BindException
 import java.net.ConnectException
 import java.net.InetSocketAddress
 import java.net.ServerSocket
@@ -82,11 +83,11 @@ class HttpShareFileServerEngineJvmTest {
 
     @Test
     fun rawServerStopClosesIdleClientWithoutWaitingForSocketTimeout() = runBlocking {
-        val port = allocateLocalPort()
         val server = healthServer("http")
         val client = Socket()
 
         try {
+            val port = allocateLocalPort()
             server.start(port)
             client.connect(java.net.InetSocketAddress("127.0.0.1", port))
             delay(100.milliseconds)
@@ -300,11 +301,16 @@ class HttpShareFileServerEngineJvmTest {
     }
 
     private fun allocateLocalPort(vararg except: Int): Int {
-        var port: Int
-        do {
-            port = ServerSocket(0).use { socket -> socket.localPort }
-        } while (except.contains(port))
-        return port
+        // 避开临时出站端口，防止并行网络请求在探测后、监听前占用测试端口。
+        for (port in 18_240..18_367) {
+            if (port in except) continue
+            try {
+                ServerSocket(port).use { return port }
+            } catch (_: BindException) {
+                // 已占用的候选不用于本次测试；实际 server.start 不重试。
+            }
+        }
+        error("Unable to allocate HTTP server test port")
     }
 
     private val trustAllSslContext: SSLContext by lazy {
