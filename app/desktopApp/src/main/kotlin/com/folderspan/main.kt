@@ -1,5 +1,6 @@
 package com.folderspan
 
+import com.folderspan.clipboard.ClipboardTextOpenBus
 import androidx.compose.runtime.*
 import androidx.compose.ui.ComposeUiFlags
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -163,7 +164,9 @@ fun main(args: Array<String>) {
                     val homeState = remember(koin) { koin.get<HomeState>() }
 
                     DisposableEffect(fileState, homeState, window) {
-                        val dispose = DesktopFileDropHandler.install(window, fileState, homeState)
+                        val dispose = DesktopFileDropHandler.install(
+                            window, fileState, homeState, ClipboardTextOpenBus::publish,
+                        )
                         onDispose { dispose() }
                     }
                 }

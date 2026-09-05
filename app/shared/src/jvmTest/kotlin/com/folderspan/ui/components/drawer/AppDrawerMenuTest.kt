@@ -16,11 +16,11 @@ class AppDrawerMenuTest {
     @Test
     fun globalMenuShowsFeedbackAndMovesToolsOut() = runComposeUiTest {
         val navigator = MutableAppNavigator(AppRoute.Home)
+        var clipboardRequests = 0
         setContent {
             MaterialTheme {
                 MoreOptionsDropdown(
-                    onOpenFromClipboard = {},
-                    onPasteClipboardFiles = {},
+                    onOpenFromClipboard = { clipboardRequests++ },
                     onOpenFeedback = { navigator.push(ProRoutes.feedbackScreen()) },
                     onOpenSettings = {},
                     onExit = {},
@@ -31,11 +31,15 @@ class AppDrawerMenuTest {
         onNodeWithContentDescription(AppStrings.ui_more_options).performClick()
 
         onNodeWithText(AppStrings.ui_feedback_and_suggestions).assertIsDisplayed()
-        onNodeWithText(AppStrings.ui_paste_clipboard_files).assertIsDisplayed()
+        onNodeWithText(AppStrings.ui_open_clipboard).assertIsDisplayed()
+        onNodeWithText(AppStrings.ui_paste_clipboard_files).assertDoesNotExist()
         onNodeWithText(AppStrings.ui_filter_type).assertDoesNotExist()
         onNodeWithText(AppStrings.ui_equipment).assertDoesNotExist()
         onNodeWithText(AppStrings.ui_share).assertDoesNotExist()
 
+        onNodeWithText(AppStrings.ui_open_clipboard).performClick()
+        assertEquals(1, clipboardRequests)
+        onNodeWithContentDescription(AppStrings.ui_more_options).performClick()
         onNodeWithText(AppStrings.ui_feedback_and_suggestions).performClick()
 
         val route = assertIs<AppRoute.Payload>(navigator.currentRoute)

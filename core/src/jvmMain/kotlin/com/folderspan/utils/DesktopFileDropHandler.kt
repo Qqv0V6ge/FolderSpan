@@ -17,6 +17,7 @@ import com.folderspan.ui.state.main.HomeState
 import com.folderspan.ui.state.main.Task
 import com.folderspan.ui.state.main.TaskType
 import java.awt.datatransfer.DataFlavor
+import java.awt.datatransfer.Transferable
 import java.awt.dnd.DnDConstants
 import java.awt.dnd.DropTarget
 import java.awt.dnd.DropTargetAdapter
@@ -30,9 +31,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * 负责为 Compose Desktop 窗口安装文件拖拽处理逻辑。
+ * 负责为 Compose Desktop 窗口安装文件和文本拖拽处理逻辑。
  *
- * 当用户拖入文件夹或文件时：
+ * 文本交给“从剪贴板打开”流程处理；文件夹或文件按以下规则处理：
  * - 本地磁盘自动切换到目标目录（文件则使用其父目录）。
  * - 远程磁盘若支持粘贴权限，则将拖拽内容复制到当前目录。
  */
@@ -45,10 +46,15 @@ object DesktopFileDropHandler {
      * @param fileState 用于更新路径的文件状态实例。
      * @return 在不再需要监听器时调用的清理函数。
      */
-    fun install(window: ComposeWindow, fileState: FileState, homeState: HomeState): () -> Unit {
+    fun install(
+        window: ComposeWindow,
+        fileState: FileState,
+        homeState: HomeState,
+        onTextDrop: (String) -> Boolean,
+    ): () -> Unit {
         val dropListener = object : DropTargetAdapter() {
             override fun dragEnter(dtde: DropTargetDragEvent) {
-                if (dtde.isFileDrag()) {
+                if (supportsDesktopDrop(dtde.currentDataFlavors)) {
                     dtde.acceptDrag(DnDConstants.ACTION_COPY)
                     LogKit.d(AppStrings.ui_file_drag_dragenter_accepted)
                 } else {
@@ -58,7 +64,7 @@ object DesktopFileDropHandler {
             }
 
             override fun dragOver(dtde: DropTargetDragEvent) {
-                if (dtde.isFileDrag()) {
+                if (supportsDesktopDrop(dtde.currentDataFlavors)) {
                     dtde.acceptDrag(DnDConstants.ACTION_COPY)
                 } else {
                     dtde.rejectDrag()
@@ -66,7 +72,7 @@ object DesktopFileDropHandler {
             }
 
             override fun drop(dtde: DropTargetDropEvent) {
-                if (!dtde.isFileDrop()) {
+                if (!supportsDesktopDrop(dtde.currentDataFlavors)) {
                     LogKit.d(AppStrings.ui_file_drag_drop_drop_rejected_non_file_type)
                     dtde.rejectDrop()
                     return
@@ -74,7 +80,12 @@ object DesktopFileDropHandler {
 
                 dtde.acceptDrop(DnDConstants.ACTION_COPY)
                 val success = runCatching {
-                    val files = dtde.transferable.getTransferData(DataFlavor.javaFileListFlavor) as? List<*>
+                    val transferable = dtde.transferable
+                    if (!transferable.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) {
+                        val text = readDesktopDropText(transferable) ?: return@runCatching false
+                        return@runCatching onTextDrop(text)
+                    }
+                    val files = transferable.getTransferData(DataFlavor.javaFileListFlavor) as? List<*>
                         ?: return@runCatching false
                     val droppedFiles = files.filterIsInstance<File>()
                     val preparedBatch = prepareDesktopExternalFiles(droppedFiles)
@@ -266,8 +277,10 @@ private suspend fun startDropUpload(
     }
 }
 
-private fun DropTargetDragEvent.isFileDrag(): Boolean =
-    transferable.isDataFlavorSupported(DataFlavor.javaFileListFlavor)
+internal fun supportsDesktopDrop(flavors: Array<DataFlavor>): Boolean =
+    DataFlavor.javaFileListFlavor in flavors || DataFlavor.selectBestTextFlavor(flavors) != null
 
-private fun DropTargetDropEvent.isFileDrop(): Boolean =
-    transferable.isDataFlavorSupported(DataFlavor.javaFileListFlavor)
+internal fun readDesktopDropText(transferable: Transferable): String? {
+    val flavor = DataFlavor.selectBestTextFlavor(transferable.transferDataFlavors) ?: return null
+    return flavor.getReaderForText(transferable).use { it.readText() }.takeIf { it.isNotBlank() }
+}

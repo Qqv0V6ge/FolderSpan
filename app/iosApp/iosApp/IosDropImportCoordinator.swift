@@ -16,12 +16,30 @@ enum IosDropImportCoordinator {
     ]
 
     static func handle(providers: [NSItemProvider]) -> Bool {
-        prepare(providers: providers, requireFileIdentity: false) { completedURLs, _ in
+        let textProviders = providers.filter { ExternalTextProvider.typeIdentifier(for: $0) != nil }
+        let fileProviders = providers.filter { ExternalTextProvider.typeIdentifier(for: $0) == nil }
+        let filesStarted = prepare(providers: fileProviders, requireFileIdentity: false) { completedURLs, _ in
             guard !completedURLs.isEmpty else { return }
-            IosDropImportHandlerKt.handleIosDroppedFiles(
-                urls: completedURLs.map { $0 as Any }
-            )
+            IosDropImportHandlerKt.handleIosDroppedFiles(urls: completedURLs.map { $0 as Any })
         }
+        if !textProviders.isEmpty {
+            let group = DispatchGroup()
+            let lock = NSLock()
+            var texts = Array<String?>(repeating: nil, count: textProviders.count)
+            for (index, provider) in textProviders.enumerated() {
+                group.enter()
+                ExternalTextProvider.load(provider) { text in
+                    lock.lock()
+                    texts[index] = text
+                    lock.unlock()
+                    group.leave()
+                }
+            }
+            group.notify(queue: .main) {
+                _ = ClipboardTextOpenBus.shared.publish(text: texts.compactMap { $0 }.joined(separator: "\n"))
+            }
+        }
+        return filesStarted || !textProviders.isEmpty
     }
 
     static func prepareClipboardItems(

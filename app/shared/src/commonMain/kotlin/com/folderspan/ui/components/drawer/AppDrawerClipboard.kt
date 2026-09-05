@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import com.folderspan.clipboard.ClipboardContent
 import com.folderspan.clipboard.ClipboardTextDispatch
 import com.folderspan.clipboard.ClipboardTextPasteBus
+import com.folderspan.clipboard.ClipboardTextOpenBus
 import com.folderspan.clipboard.dispatchClipboardTextSnapshot
 import com.folderspan.clipboard.parseClipboardContent
 import com.folderspan.clipboard.readClipboardContent
@@ -219,6 +220,11 @@ internal fun rememberClipboardOpenState(
     LaunchedEffect(state) {
         ClipboardTextPasteBus.events.collect { content ->
             state.dispatchContent(content, ClipboardTextEntryMode.Paste)
+        }
+    }
+    LaunchedEffect(state) {
+        ClipboardTextOpenBus.events.collect { content ->
+            state.dispatchContent(content, ClipboardTextEntryMode.Open)
         }
     }
     return state

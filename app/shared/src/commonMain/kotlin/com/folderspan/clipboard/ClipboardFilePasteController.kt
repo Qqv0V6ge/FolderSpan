@@ -8,6 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import com.folderspan.ui.state.file.ExternalFileImportFailure
+import com.folderspan.ui.state.file.ExternalFileResourceLeaseRegistry
 import com.folderspan.ui.state.file.ExternalFileImportResult
 import com.folderspan.ui.state.file.ExternalFileImportTarget
 import com.folderspan.ui.state.file.ExternalFileImportTargetCapture
@@ -42,6 +43,33 @@ internal suspend fun executeClipboardFilePaste(
         return ExternalFileImportResult(failure = ExternalFileImportFailure.ReadFailed)
     }
     return importBatch(target, batch)
+}
+
+internal suspend fun executeClipboardOpen(
+    captureTarget: suspend () -> ExternalFileImportTargetCapture,
+    readFiles: ClipboardFileBatchReader,
+    readText: suspend () -> ClipboardContent?,
+    importBatch: suspend (ExternalFileImportTarget, PreparedExternalFileBatch) -> ExternalFileImportResult,
+    openText: (ClipboardContent) -> Unit,
+): ExternalFileImportResult? {
+    val capture = captureTarget()
+    val batch = readFiles()
+    try {
+        if (batch.files.isEmpty() && batch.skipped.isEmpty()) {
+            val content = readText()
+            if (content != null && (content.texts.any(String::isNotBlank) || content.filePaths.isNotEmpty())) {
+                openText(content)
+                return null
+            }
+            return ExternalFileImportResult(failure = ExternalFileImportFailure.NoFiles)
+        }
+        val target = capture.target ?: return ExternalFileImportResult(
+            failure = capture.failure ?: ExternalFileImportFailure.TargetUnavailable,
+        )
+        return importBatch(target, batch)
+    } finally {
+        batch.lease?.let { ExternalFileResourceLeaseRegistry.releaseProducer(it.id) }
+    }
 }
 
 private object ClipboardFilePasteRequestGate {
@@ -103,6 +131,32 @@ class ClipboardFilePasteController internal constructor(
 ) {
     var isRunning by mutableStateOf(false)
         private set
+
+    fun openFromClipboard(onText: (ClipboardContent) -> Unit) {
+        if (isRunning || !ClipboardFilePasteRequestGate.tryEnter()) return
+        isRunning = true
+        scope.launch {
+            try {
+                executeClipboardOpen(
+                    captureTarget = fileState::captureExternalFileImportTarget,
+                    readFiles = ::readClipboardFileBatch,
+                    readText = ::readClipboardContent,
+                    importBatch = { target, batch ->
+                        fileState.pasteExternalFiles(target, batch, fileOperationState)
+                    },
+                    openText = onText,
+                )?.let(ClipboardFilePasteFeedbackBus::publish)
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                ClipboardFilePasteFeedbackBus.publish(
+                    ExternalFileImportResult(failure = ExternalFileImportFailure.ReadFailed),
+                )
+            } finally {
+                isRunning = false
+                ClipboardFilePasteRequestGate.exit()
+            }
+        }
+    }
 
     fun pasteFromClipboard() {
         pasteFiles(::readClipboardFileBatch)

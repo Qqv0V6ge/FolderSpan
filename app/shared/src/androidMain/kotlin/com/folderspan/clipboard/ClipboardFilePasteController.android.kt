@@ -16,7 +16,9 @@ actual suspend fun readClipboardFileBatch(): PreparedExternalFileBatch {
     val clipData = clipboard.primaryClip ?: return PreparedExternalFileBatch()
     val uris = buildList {
         repeat(clipData.itemCount) { index ->
-            clipData.getItemAt(index).uri?.let(::add)
+            clipData.getItemAt(index).uri
+                ?.takeUnless { it.scheme.equals("http", true) || it.scheme.equals("https", true) }
+                ?.let(::add)
         }
     }
     if (uris.isEmpty()) return PreparedExternalFileBatch()

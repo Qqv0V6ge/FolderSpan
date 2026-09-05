@@ -8,23 +8,26 @@ enum IosSharedImportCoordinator {
 
     static func importPendingFiles() {
         queue.async {
-            let urls = claimPendingFiles()
-            guard !urls.isEmpty else { return }
+            let (urls, texts) = claimPendingFiles()
+            guard !urls.isEmpty || !texts.isEmpty else { return }
 
             DispatchQueue.main.async {
-                IosDocumentOpenHandlerKt.handleIosShareExtensionFiles(
-                    urls: urls
-                )
+                if !urls.isEmpty {
+                    IosDocumentOpenHandlerKt.handleIosShareExtensionFiles(urls: urls)
+                }
+                if !texts.isEmpty {
+                    _ = ClipboardTextOpenBus.shared.publish(text: texts.joined(separator: "\n"))
+                }
             }
         }
     }
 
-    private static func claimPendingFiles() -> [URL] {
+    private static func claimPendingFiles() -> ([URL], [String]) {
         let fileManager = FileManager.default
         guard let groupURL = fileManager.containerURL(
             forSecurityApplicationGroupIdentifier: appGroupIdentifier
         ) else {
-            return []
+            return ([], [])
         }
 
         let pendingRoot = groupURL
@@ -35,7 +38,7 @@ enum IosSharedImportCoordinator {
             includingPropertiesForKeys: [.isDirectoryKey],
             options: [.skipsHiddenFiles]
         ) else {
-            return []
+            return ([], [])
         }
 
         let applicationSupport = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -45,6 +48,7 @@ enum IosSharedImportCoordinator {
         try? fileManager.createDirectory(at: claimedRoot, withIntermediateDirectories: true)
 
         var importedURLs: [URL] = []
+        var importedTexts: [String] = []
         for batchURL in batchURLs.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
             let destinationBatch = uniqueBatchURL(in: claimedRoot, preferredName: batchURL.lastPathComponent)
             do {
@@ -59,14 +63,23 @@ enum IosSharedImportCoordinator {
                 }
             }
 
+            let textURL = destinationBatch.appendingPathComponent(".folderspan-texts.json")
+            if let data = try? Data(contentsOf: textURL),
+               let texts = try? JSONDecoder().decode([String].self, from: data) {
+                importedTexts.append(contentsOf: texts)
+                try? fileManager.removeItem(at: textURL)
+            }
             let files = (try? fileManager.contentsOfDirectory(
                 at: destinationBatch,
                 includingPropertiesForKeys: nil,
                 options: [.skipsHiddenFiles]
             )) ?? []
             importedURLs.append(contentsOf: files.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }))
+            if files.isEmpty {
+                try? fileManager.removeItem(at: destinationBatch)
+            }
         }
-        return importedURLs
+        return (importedURLs, importedTexts)
     }
 
     private static func uniqueBatchURL(in root: URL, preferredName: String) -> URL {

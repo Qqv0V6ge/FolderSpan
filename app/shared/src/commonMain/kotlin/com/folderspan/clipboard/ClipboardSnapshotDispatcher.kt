@@ -1,8 +1,10 @@
 package com.folderspan.clipboard
 
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 
 sealed interface ClipboardTextDispatch {
     data object Empty : ClipboardTextDispatch
@@ -52,4 +54,13 @@ object ClipboardTextPasteBus {
             )
         )
     }
+}
+
+/** 将外部拖入或分享的文本交给“从剪贴板打开”，保留接收时的内容。 */
+object ClipboardTextOpenBus {
+    private val channel = Channel<ClipboardContent>(capacity = 8)
+    val events = channel.receiveAsFlow()
+
+    fun publish(text: String): Boolean =
+        text.isNotBlank() && channel.trySend(ClipboardContent(texts = listOf(text))).isSuccess
 }

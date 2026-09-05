@@ -222,10 +222,17 @@ final class ShareViewController: UIViewController {
     }
 
     private func importAttachments() {
-        let providers = extensionContext?.inputItems
-            .compactMap { $0 as? NSExtensionItem }
-            .flatMap { $0.attachments ?? [] }
-            .filter { ShareAttachmentLoader.typeIdentifier(for: $0) != nil } ?? []
+        let items = extensionContext?.inputItems.compactMap { $0 as? NSExtensionItem } ?? []
+        let providers = items.flatMap { item -> [NSItemProvider] in
+            let attachments = item.attachments ?? []
+            if !attachments.isEmpty { return attachments }
+            guard let text = item.attributedContentText?.string,
+                  !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return [] }
+            return [NSItemProvider(object: text as NSString)]
+        }.filter {
+            ExternalTextProvider.typeIdentifier(for: $0) != nil
+                || ShareAttachmentLoader.typeIdentifier(for: $0) != nil
+        }
 
         guard !providers.isEmpty else {
             showResult(
@@ -251,9 +258,9 @@ final class ShareViewController: UIViewController {
         var importedCount = 0
         var failedCount = 0
 
-        providers.forEach { provider in
+        for (index, provider) in providers.enumerated() {
             group.enter()
-            ShareAttachmentLoader.load(provider, writer: writer) { succeeded in
+            ShareAttachmentLoader.load(provider, index: index, writer: writer) { succeeded in
                 resultLock.lock()
                 if succeeded {
                     importedCount += 1
@@ -333,9 +340,16 @@ private enum ShareAttachmentLoader {
 
     static func load(
         _ provider: NSItemProvider,
+        index: Int,
         writer: SharedImportBatchWriter,
         completion: @escaping (Bool) -> Void
     ) {
+        if ExternalTextProvider.typeIdentifier(for: provider) != nil {
+            ExternalTextProvider.load(provider) { text in
+                completion(writer.write(text: text, index: index))
+            }
+            return
+        }
         guard let typeIdentifier = typeIdentifier(for: provider) else {
             completion(false)
             return
@@ -369,7 +383,8 @@ private final class SharedImportBatchWriter {
     private let lock = NSLock()
     private let stagingURL: URL
     private let pendingURL: URL
-    private var reservedNames = Set<String>()
+    private var reservedNames: Set<String> = [".folderspan-texts.json"]
+    private var texts: [Int: String] = [:]
 
     init?() {
         guard let groupURL = fileManager.containerURL(
@@ -428,8 +443,21 @@ private final class SharedImportBatchWriter {
         }
     }
 
+    func write(text: String?, index: Int) -> Bool {
+        guard let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        lock.lock()
+        defer { lock.unlock() }
+        texts[index] = text
+        return true
+    }
+
     func finish() -> Bool {
         do {
+            if !texts.isEmpty {
+                let orderedTexts = texts.keys.sorted().compactMap { texts[$0] }
+                let data = try JSONEncoder().encode(orderedTexts)
+                try data.write(to: stagingURL.appendingPathComponent(".folderspan-texts.json"), options: .atomic)
+            }
             try fileManager.moveItem(at: stagingURL, to: pendingURL)
             return true
         } catch {

@@ -181,8 +181,11 @@ fun AppDrawerContainer() {
                 }
 
                 MoreOptionsDropdown(
-                    onOpenFromClipboard = clipboardOpenState::openFromClipboard,
-                    onPasteClipboardFiles = clipboardFilePasteController::pasteFromClipboard,
+                    onOpenFromClipboard = {
+                        clipboardFilePasteController.openFromClipboard { content ->
+                            clipboardOpenState.dispatchContent(content, ClipboardTextEntryMode.Open)
+                        }
+                    },
                     onOpenFeedback = { mainState.pushScreen(ProRoutes.feedbackScreen()) },
                     onOpenSettings = { mainState.pushScreen(SettingsScreen()) },
                     onExit = ::exitApp,
@@ -626,7 +629,6 @@ private fun JsonObject?.objectValue(name: String): JsonObject? =
 @Composable
 internal fun MoreOptionsDropdown(
     onOpenFromClipboard: () -> Unit,
-    onPasteClipboardFiles: () -> Unit,
     onOpenFeedback: () -> Unit,
     onOpenSettings: () -> Unit,
     onExit: () -> Unit,
@@ -647,14 +649,6 @@ internal fun MoreOptionsDropdown(
                 text = { Text(AppStrings.ui_open_clipboard) },
                 onClick = {
                     onOpenFromClipboard()
-                    showDropdownMenu = false
-                }
-            )
-            DropdownMenuItem(
-                leadingIcon = { Icon(Icons.Default.FileCopy, null) },
-                text = { Text(AppStrings.ui_paste_clipboard_files) },
-                onClick = {
-                    onPasteClipboardFiles()
                     showDropdownMenu = false
                 }
             )

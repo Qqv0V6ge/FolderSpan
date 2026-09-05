@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A20000000000000000000001 /* ExternalTextProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000003; };
+		A20000000000000000000002 /* ExternalTextProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000003; };
 		A1000000000000000000000B /* ShareExtension.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = A10000000000000000000001 /* ShareExtension.appex */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		D5913594B93B3335B2699EB8 /* Pods_iosApp.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 220D4018A5B47037E7C2AA99 /* Pods_iosApp.framework */; };
 /* End PBXBuildFile section */
@@ -36,6 +38,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		A20000000000000000000003 /* ExternalTextProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared/ExternalTextProvider.swift; sourceTree = SOURCE_ROOT; };
 		08861047BCC92BFE869F50C9 /* FolderSpan.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FolderSpan.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		220D4018A5B47037E7C2AA99 /* Pods_iosApp.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_iosApp.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		A10000000000000000000001 /* ShareExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ShareExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -144,6 +147,7 @@
 				A0855094FB12A87F6B8C6B99 /* Configuration */,
 				A37A75EC439FEB26F7DDE57A /* iosApp */,
 				A10000000000000000000002 /* ShareExtension */,
+				A20000000000000000000003 /* ExternalTextProvider.swift */,
 				49B1C8E4624264BE7AD43E2F /* Products */,
 				412AE692AE2C9501E8FF53C6 /* Pods */,
 				C9F37871B51B608F856EE6BF /* Frameworks */,
@@ -201,6 +205,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				A10000000000000000000002 /* ShareExtension */,
+				A20000000000000000000003 /* ExternalTextProvider.swift */,
 			);
 			name = ShareExtension;
 			productName = ShareExtension;
@@ -339,6 +344,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A20000000000000000000001 /* ExternalTextProvider.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -346,6 +352,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A20000000000000000000002 /* ExternalTextProvider.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

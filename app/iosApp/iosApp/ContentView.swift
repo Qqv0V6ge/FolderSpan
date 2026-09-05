@@ -12,6 +12,8 @@ struct ComposeView: UIViewControllerRepresentable {
 
 struct ContentView: View {
     private let acceptedDropTypes = [
+        "public.plain-text",
+        "public.url",
         "public.folder",
         "public.file-url",
         "public.content",

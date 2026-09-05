@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Build
 import android.view.DragAndDropPermissions
 import android.view.DragEvent
+import com.folderspan.clipboard.ClipboardTextOpenBus
 import com.folderspan.ui.navigation.AppRoute
 import com.folderspan.ui.navigation.matchesScreen
 import com.folderspan.ui.screen.file.share.FileShareScreen
@@ -50,8 +51,7 @@ class ShareIntentHandler(
     fun opensFileShareScreen(intent: Intent?): Boolean {
         return intent != null && when (intent.action) {
             Intent.ACTION_SEND ->
-                intent.type?.startsWith("text/") != true &&
-                    grantedShareUri(intent, intent.getParcelableUriExtra(Intent.EXTRA_STREAM)) != null
+                grantedShareUri(intent, intent.getParcelableUriExtra(Intent.EXTRA_STREAM)) != null
             Intent.ACTION_SEND_MULTIPLE -> hasSendMultipleData(intent)
             else -> false
         }
@@ -100,12 +100,12 @@ class ShareIntentHandler(
             }
 
             DragEvent.ACTION_DROP -> {
-                val permission = requestDropPermissions(event) ?: return false
                 val uris = extractGrantedContentUris(event.clipData)
                 if (uris.isEmpty()) {
-                    runCatching { permission.release() }
-                    false
-                } else if (ShareListDropRegistry.hasReceiver()) {
+                    return ClipboardTextOpenBus.publish(extractSharedClipText(event.clipData).orEmpty())
+                }
+                val permission = requestDropPermissions(event) ?: return false
+                if (ShareListDropRegistry.hasReceiver()) {
                     ShareHandler.handleDroppedFilesForShare(activity, fileState, uris) { result ->
                         when {
                             result.deliveredToShareList -> {
@@ -134,15 +134,16 @@ class ShareIntentHandler(
      * 响应 ACTION_SEND：区分文本分享及单文件分享。
      */
     private fun handleSend(intent: Intent, onComplete: () -> Unit): Boolean {
-        if (intent.type?.startsWith("text/") == true) {
-            val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return false
-            openHomeScreen()
-            ShareHandler.handleSharedText(activity, fileState, sharedText, onComplete)
+        val uri = grantedShareUri(intent, intent.getParcelableUriExtra(Intent.EXTRA_STREAM))
+        if (uri != null) {
+            handleSharedFiles(listOf(uri), onComplete)
             return true
         }
-        val uri = grantedShareUri(intent, intent.getParcelableUriExtra(Intent.EXTRA_STREAM)) ?: return false
-        handleSharedFiles(listOf(uri), onComplete)
-        return true
+        val sharedText = extractSharedIntentText(intent) ?: return false
+        openHomeScreen()
+        val submitted = ClipboardTextOpenBus.publish(sharedText)
+        onComplete()
+        return submitted
     }
 
     /**
@@ -208,13 +209,9 @@ class ShareIntentHandler(
         }
     }
 
-    private fun hasSendData(intent: Intent): Boolean {
-        return if (intent.type?.startsWith("text/") == true) {
-            intent.getStringExtra(Intent.EXTRA_TEXT)?.isNotBlank() == true
-        } else {
-            grantedShareUri(intent, intent.getParcelableUriExtra(Intent.EXTRA_STREAM)) != null
-        }
-    }
+    private fun hasSendData(intent: Intent): Boolean =
+        grantedShareUri(intent, intent.getParcelableUriExtra(Intent.EXTRA_STREAM)) != null ||
+            extractSharedIntentText(intent) != null
 
     private fun hasSendMultipleData(intent: Intent): Boolean {
         return grantedShareUris(intent, intent.getParcelableUriListExtra(Intent.EXTRA_STREAM)).isNotEmpty()
@@ -272,3 +269,17 @@ class ShareIntentHandler(
         }
     }
 }
+
+// 不使用 coerceToText，避免把无权限 content URI 当作普通文本打开。
+internal fun extractSharedClipText(clipData: ClipData?): String? {
+    if (clipData == null) return null
+    return (0 until clipData.itemCount).mapNotNull { index ->
+        val item = clipData.getItemAt(index)
+        item.text?.toString()?.takeIf(String::isNotBlank)
+            ?: item.uri?.takeIf { it.scheme == "http" || it.scheme == "https" }?.toString()
+    }.joinToString("\n").takeIf(String::isNotBlank)
+}
+
+internal fun extractSharedIntentText(intent: Intent): String? =
+    intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.takeIf(String::isNotBlank)
+        ?: extractSharedClipText(intent.clipData)
