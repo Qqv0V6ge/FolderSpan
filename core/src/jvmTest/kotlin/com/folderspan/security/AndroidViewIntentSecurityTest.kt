@@ -11,6 +11,23 @@ import kotlin.test.assertTrue
 
 class AndroidViewIntentSecurityTest : ChineseLocalizationTest() {
     @Test
+    fun externalTextKeepsTheExistingShareHandlerWithoutOpeningTheClipboardDialog() {
+        val handler = Files.readString(
+            projectRoot().resolve(
+                "app/shared/src/androidMain/kotlin/com/folderspan/share/ShareIntentHandler.android.kt"
+            )
+        )
+        val sendHandler = handler
+            .substringAfter("private fun handleSend(")
+            .substringBefore("private fun handleSendMultiple(")
+
+        assertTrue("ShareHandler.handleSharedText(activity, fileState, sharedText, onComplete)" in sendHandler)
+        assertFalse("clipboardUrlDownloadCoordinator" in sendHandler)
+        assertTrue("fileShareState.updateIncomingFiles(normalizeShareListDropFiles(files))" in handler)
+        assertTrue("mainState.requestOpenScreen(FileShareScreen)" in handler)
+    }
+
+    @Test
     fun exportedViewIntentAcceptsAnyGrantedContentUriWithoutLoadingIt() {
         val manifest = Files.readString(
             projectRoot().resolve("app/androidApp/src/main/AndroidManifest.xml")
@@ -53,11 +70,11 @@ class AndroidViewIntentSecurityTest : ChineseLocalizationTest() {
         val shareHandler = Files.readString(
             projectRoot().resolve("core/src/androidMain/kotlin/com/folderspan/utils/ShareHandler.kt")
         )
-        val externalReceivePath = shareHandler
-            .substringAfter("fun prepareExternalSharedFiles(")
+        val shareListPath = shareHandler
+            .substringAfter("fun handleSharedFilesForShare(")
             .substringBefore(AppStrings.ui_test_android_view_intent_security_process_drag_and_drop_import_across)
-        assertTrue("getFileInfoFromUri(activity.contentResolver, uri)" in externalReceivePath)
-        assertFalse("openInputStream" in externalReceivePath)
+        assertTrue("getFileInfoFromUri(activity.contentResolver, uri)" in shareListPath)
+        assertFalse("openInputStream" in shareListPath)
     }
 
     private fun projectRoot(): Path {

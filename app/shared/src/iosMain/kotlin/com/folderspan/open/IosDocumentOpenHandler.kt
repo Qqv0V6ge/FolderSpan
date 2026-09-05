@@ -4,13 +4,11 @@ package com.folderspan.open
 
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.di.initKoin
-import com.folderspan.ui.navigation.AppRoute
-import com.folderspan.ui.state.file.ExternalFileReceiveCoordinator
-import com.folderspan.ui.state.file.ExternalReceiveBatch
-import com.folderspan.ui.state.file.ExternalReceiveEntry
-import com.folderspan.ui.state.file.ExternalReceiveFileStatePresenter
-import com.folderspan.ui.state.file.ExternalReceiveSourceType
-import com.folderspan.ui.state.file.newExternalReceiveBatchId
+import com.folderspan.ui.navigation.matchesScreen
+import com.folderspan.ui.screen.file.share.FileShareScreen
+import com.folderspan.ui.state.file.FileShareState
+import com.folderspan.ui.state.file.ShareListDropResourceRegistry
+import com.folderspan.ui.state.file.normalizeShareListDropFiles
 import com.folderspan.ui.state.main.MainState
 import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
@@ -31,21 +29,21 @@ private val openScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immedi
 fun handleIosDocumentOpen(url: NSURL?) {
     handleIosDocumentOpenSources(
         urls = listOfNotNull(url),
-        sourceType = ExternalReceiveSourceType.IosDocumentOpen,
+        sourceType = IosOpenSource.Document,
     )
 }
 
 fun handleIosDocumentOpenUrls(urls: NSArray) {
     handleIosDocumentOpenSources(
         urls = urls.toNsUrlList(),
-        sourceType = ExternalReceiveSourceType.IosDocumentOpen,
+        sourceType = IosOpenSource.Document,
     )
 }
 
 fun handleIosShareExtensionFiles(urls: NSArray) {
     handleIosDocumentOpenSources(
         urls = urls.toNsUrlList(),
-        sourceType = ExternalReceiveSourceType.IosShareExtension,
+        sourceType = IosOpenSource.ShareExtension,
     )
 }
 
@@ -57,7 +55,7 @@ private fun NSArray.toNsUrlList(): List<NSURL> = buildList {
 
 private fun handleIosDocumentOpenSources(
     urls: List<NSURL>,
-    sourceType: ExternalReceiveSourceType,
+    sourceType: IosOpenSource,
 ) {
     val sources = urls.mapNotNull { sourceUrl ->
         val sourcePath = sourceUrl.path?.trim().orEmpty()
@@ -69,8 +67,7 @@ private fun handleIosDocumentOpenSources(
 
     initKoin()
     val koin = KoinPlatformTools.defaultContext().get()
-    val receiveCoordinator = koin.get<ExternalFileReceiveCoordinator>()
-    val receivePresenter = koin.get<ExternalReceiveFileStatePresenter>()
+    val fileShareState = koin.get<FileShareState>()
     val mainState = koin.get<MainState>()
 
     openScope.launch {
@@ -90,7 +87,7 @@ private fun handleIosDocumentOpenSources(
         }
         val failedPaths = sourceResults.mapNotNull { (path, file) -> path.takeIf { file == null } }
         IosSecurityScopeStore.unregister(failedPaths)
-        if (sourceType == ExternalReceiveSourceType.IosShareExtension) {
+        if (sourceType == IosOpenSource.ShareExtension) {
             failedPaths.forEach { path ->
                 FileUtils.deleteFile(FileAccessPermission.Allowed, path)
             }
@@ -99,38 +96,22 @@ private fun handleIosDocumentOpenSources(
         if (openedFiles.isEmpty()) return@launch
 
         val retainedPaths = openedFiles.map { item -> item.path }
-        val batch = ExternalReceiveBatch(
-            id = newExternalReceiveBatchId(
-                if (sourceType == ExternalReceiveSourceType.IosShareExtension) {
-                    "ios-share-extension"
-                } else {
-                    "ios-open"
-                }
-            ),
-            entries = openedFiles.map { file ->
-                ExternalReceiveEntry(
-                    sourceIdentity = "ios-security-scope:${file.path}",
-                    path = file.path,
-                    displayName = file.name,
-                    size = file.size,
-                    contentType = file.mineType,
-                    sourceType = sourceType,
-                )
-            },
-            sourceType = sourceType,
+        fileShareState.updateIncomingFiles(normalizeShareListDropFiles(openedFiles))
+        ShareListDropResourceRegistry.register(
+            referencedPaths = fileShareState.incomingFiles.map { it.path },
             release = {
                 IosSecurityScopeStore.unregister(retainedPaths)
-                if (sourceType == ExternalReceiveSourceType.IosShareExtension) {
+                if (sourceType == IosOpenSource.ShareExtension) {
                     retainedPaths.forEach { path ->
                         FileUtils.deleteFile(FileAccessPermission.Allowed, path)
                     }
                 }
             },
         )
-        val result = receiveCoordinator.submit(batch)
-        if (result.failure == null && result.acceptedCount > 0) {
-            mainState.requestOpenScreen(AppRoute.Home)
-            receiveCoordinator.currentBatch.value?.let(receivePresenter::open)
+        if (fileShareState.incomingFiles.isNotEmpty() &&
+            !mainState.currentRoute.matchesScreen(FileShareScreen)
+        ) {
+            mainState.requestOpenScreen(FileShareScreen)
         }
     }
 }
@@ -139,3 +120,8 @@ private data class IosDocumentSource(
     val url: NSURL,
     val path: String,
 )
+
+private enum class IosOpenSource {
+    Document,
+    ShareExtension,
+}

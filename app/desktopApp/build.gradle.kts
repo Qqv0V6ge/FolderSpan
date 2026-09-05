@@ -78,6 +78,7 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.compose.components.resources)
     implementation(libs.compose.native.tray)
+    implementation(libs.androidx.navigation3.runtime)
     implementation(libs.koin.compose)
     implementation(libs.kotlinx.coroutines.swing)
     implementation(libs.napier)

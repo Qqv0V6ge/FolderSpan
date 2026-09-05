@@ -384,7 +384,7 @@ object ShareHandler : KoinComponent {
     /**
      * 把 ACTION_SEND / ACTION_SEND_MULTIPLE 的文件 URI 归一化为分享列表条目。
      */
-    fun prepareExternalSharedFiles(
+    fun handleSharedFilesForShare(
         activity: Activity,
         uris: List<Uri>,
         onComplete: (List<FileSimpleInfo>) -> Unit,
