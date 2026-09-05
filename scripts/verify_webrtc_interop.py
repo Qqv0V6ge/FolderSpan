@@ -15,7 +15,8 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "build" / "webrtc-interop"
 GRADLE = [
-    str(ROOT / "gradlew"), "--no-daemon", "--console=plain", "--max-workers=2",
+    str(ROOT / "gradlew"), "--no-daemon", "--console=plain", "--max-workers=1",
+    "-Dorg.gradle.jvmargs=-Xmx4g",
     "-Pkotlin.compiler.execution.strategy=in-process", "-PwebrtcInterop",
 ]
 
