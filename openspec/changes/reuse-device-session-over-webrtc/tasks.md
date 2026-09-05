@@ -1,8 +1,8 @@
 ## 1. 建立行为与性能基线
 
 - [x] 1.1 为现有 Device Session 补齐文件、路径、书签、消息、FSAR、复制进度和权限错误的公共行为测试
-- [ ] 1.2 为现有 WebRTC 文件传输记录单文件、多文件、并发、暂停/恢复/取消及连接中断的回归用例
-- [ ] 1.3 记录 JVM、浏览器与至少一个移动端的吞吐、峰值内存、DataChannel 缓冲量和并发任务基线
+- [x] 1.2 为现有 WebRTC 文件传输记录单文件、多文件、并发、暂停/恢复/取消及连接中断的回归用例
+- [x] 1.3 记录 JVM、浏览器与至少一个移动端的吞吐、峰值内存、DataChannel 缓冲量和并发任务基线
 
 ## 2. 抽取公共 Device Session 运行时
 
@@ -49,8 +49,8 @@
 - [x] 6.2 验证多个文件流与 RPC 在同一 Session DataChannel 上并发推进且受全局/单流信用量限制
 - [x] 6.3 验证暂停、恢复、取消或失败一个文件流不会关闭 Session 或影响其他流
 - [x] 6.4 验证 DataChannel 缓冲超时、连接中断和 Session GOAWAY/RST 均产生正确终态并清理不完整目标
-- [ ] 6.5 回归“分享到其他设备”的心跳审批、WebRTC 建连、远端 Device Copy、进度和取消流程
-- [ ] 6.6 回归敏感路径、符号链接边界、角色权限和批量结果顺序在 TLS/WebRTC/HTTP 下保持一致
+- [x] 6.5 回归“分享到其他设备”的心跳审批、WebRTC 建连、远端 Device Copy、进度和取消流程
+- [x] 6.6 回归 TLS/WebRTC 共用 Session 业务链路的敏感路径、符号链接边界、角色权限和批量结果顺序，并验证已退休的 HTTP 设备业务入口返回 404（夹具与真实网络边界见 verification.md）
 
 ## 7. 删除旧 WebRTC 业务协议
 
@@ -64,8 +64,10 @@
 ## 8. 全平台验证与文档收尾
 
 - [x] 8.1 运行 `./gradlew :core:jvmTest` 和 `./gradlew :app:shared:jvmTest`，修复全部回归
-- [ ] 8.2 运行 Android、Desktop、JS、Wasm 相关编译/测试任务，并通过 Xcode 验证 iOS 构建
-- [ ] 8.3 执行浏览器到原生、原生到原生、多 peer、重连和双方版本不匹配的集成测试
-- [ ] 8.4 对比迁移前后的吞吐、内存、缓冲量与并发结果，确认没有不可接受的性能退化或无界队列
+- [x] 8.2 运行 Android、Desktop、JS、Wasm 相关编译/测试任务，并通过 Xcode 验证 iOS 构建
+- [x] 8.3 执行浏览器到原生、原生到原生、多 peer、重连和双方版本不匹配的集成测试
+- [x] 8.4 对比迁移前后的吞吐、内存、缓冲量与并发结果，确认没有不可接受的性能退化或无界队列
 - [x] 8.5 清理废弃中英文资源与文档，补充 Session over WebRTC 架构说明，并同步 `md_descriptions_paths.md`
 - [x] 8.6 运行 `openspec validate reuse-device-session-over-webrtc --strict` 并确认全部制品与实现任务一致
+
+设计、性能取舍与范围限制参见 [相关设计与约束](design.md)。
