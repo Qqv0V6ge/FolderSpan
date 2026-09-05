@@ -684,11 +684,13 @@ private fun TaskResultSummary(
             TaskType.Copy -> MaterialTheme.colorScheme.primaryContainer
             TaskType.Move -> MaterialTheme.colorScheme.tertiaryContainer
             TaskType.Delete -> MaterialTheme.colorScheme.errorContainer
+            TaskType.Download -> MaterialTheme.colorScheme.secondaryContainer
         }
         val iconContentColor = when (task.taskType) {
             TaskType.Copy -> MaterialTheme.colorScheme.onPrimaryContainer
             TaskType.Move -> MaterialTheme.colorScheme.onTertiaryContainer
             TaskType.Delete -> MaterialTheme.colorScheme.onErrorContainer
+            TaskType.Download -> MaterialTheme.colorScheme.onSecondaryContainer
         }
         Surface(
             modifier = Modifier.size(TaskResultTokens.taskIconContainerSize),

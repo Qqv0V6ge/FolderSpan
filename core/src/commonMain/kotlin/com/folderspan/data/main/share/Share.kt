@@ -12,6 +12,7 @@ import com.folderspan.exception.AuthorityException
 import com.folderspan.exception.TimeoutException
 import com.folderspan.service.network.isUnsafeRemoteListEntry
 import com.folderspan.ui.state.file.FileState
+import com.folderspan.ui.state.file.ClipboardUrlShareFiles
 import com.folderspan.ui.state.main.DeviceState
 import com.folderspan.ui.state.main.Task
 import com.folderspan.utils.LogKit
@@ -67,7 +68,10 @@ data class Share(
     private val fileState: FileState by inject()
     private val deviceState: DeviceState by inject()
 
-    fun disconnect(): Boolean = session?.disconnect() ?: false
+    fun disconnect(): Boolean = if (protocol == ShareProtocol.System) {
+        ClipboardUrlShareFiles.clear()
+        true
+    } else session?.disconnect() ?: false
 
     private fun handleError() {
         deviceState.shares.remove(this)

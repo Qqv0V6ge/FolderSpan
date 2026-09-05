@@ -151,7 +151,9 @@ object TaskListScreen : AppScreenRoute {
             value = retainedCounts + loadedCounts
         }
         val recoverableTasks = remember(tasks) {
-            tasks.filter { task -> task.status == StatusEnum.FAILURE }
+            tasks.filter { task ->
+                task.status == StatusEnum.FAILURE && task.taskType != TaskType.Download
+            }
         }
         val taskRecoverySnapshot by produceState(
             initialValue = TaskRecoverySnapshot(),
@@ -190,7 +192,9 @@ object TaskListScreen : AppScreenRoute {
             selectedTasks.mapNotNull(taskListSnapshot.tasksByKey::get)
         }
         val canPauseSelectedTasks = remember(selectedTaskItems) {
-            selectedTaskItems.any { item -> item.status == StatusEnum.LOADING }
+            selectedTaskItems.any { item ->
+                item.status == StatusEnum.LOADING && item.taskType != TaskType.Download
+            }
         }
         val canResumeSelectedTasks = remember(selectedTaskItems) {
             selectedTaskItems.any { item -> item.status == StatusEnum.PAUSE }
@@ -270,7 +274,7 @@ object TaskListScreen : AppScreenRoute {
                             FloatingActionButton(
                                 onClick = {
                                     selectedTaskItems.forEach { task ->
-                                        if (task.status == StatusEnum.LOADING) {
+                                        if (task.status == StatusEnum.LOADING && task.taskType != TaskType.Download) {
                                             taskState.requestPause(task)
                                         }
                                     }
@@ -521,6 +525,7 @@ private fun TaskListItem(
                                 TaskType.Copy -> colorScheme.primaryContainer
                                 TaskType.Move -> colorScheme.tertiaryContainer
                                 TaskType.Delete -> colorScheme.errorContainer.copy(alpha = 0.7f)
+                                TaskType.Download -> colorScheme.secondaryContainer
                             },
                             tonalElevation = 2.dp
                         ) {
@@ -533,6 +538,7 @@ private fun TaskListItem(
                                         TaskType.Copy -> colorScheme.onPrimaryContainer
                                         TaskType.Move -> colorScheme.onTertiaryContainer
                                         TaskType.Delete -> colorScheme.onErrorContainer
+                                        TaskType.Download -> colorScheme.onSecondaryContainer
                                     }
                                 ) {
                                     task.ToIcon()
@@ -575,7 +581,7 @@ private fun TaskListItem(
                     ) {
                         // 暂停/继续按钮
                         when (task.status) {
-                            StatusEnum.LOADING -> {
+                            StatusEnum.LOADING if task.taskType != TaskType.Download -> {
                                 FilledTonalButton(
                                     onClick = { onPause(task) },
                                     modifier = Modifier.weight(1f),
@@ -594,7 +600,7 @@ private fun TaskListItem(
                                 }
                             }
 
-                            StatusEnum.PAUSE -> {
+                            StatusEnum.PAUSE if task.taskType != TaskType.Download -> {
                                 FilledTonalButton(
                                     onClick = { onResume(task) },
                                     modifier = Modifier.weight(1f),

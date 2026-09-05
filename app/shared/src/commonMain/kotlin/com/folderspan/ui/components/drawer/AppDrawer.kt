@@ -38,6 +38,7 @@ import com.folderspan.pro.di.UserNotificationRuntime
 import com.folderspan.pro.presentation.navigation.ProRoutes
 import com.folderspan.service.http.server.SocketClientIPEnum
 import com.folderspan.service.http.server.getAllIPAddresses
+import com.folderspan.service.http.clipboard.ClipboardUrlShareInspector
 import com.folderspan.ui.components.dialog.TextFieldDialog
 import com.folderspan.ui.components.dialog.TaskInfoDialogContainer
 import com.folderspan.ui.components.model.StringListUiState
@@ -75,6 +76,7 @@ fun AppDrawerContainer() {
     val fileState = koinInject<FileState>()
     val fileOperationState = koinInject<FileOperationState>()
     val clipboardUrlDownloadCoordinator = koinInject<ClipboardUrlDownloadCoordinator>()
+    val clipboardUrlShareInspector = koinInject<ClipboardUrlShareInspector>()
     val clipboardUrlDownloadState by clipboardUrlDownloadCoordinator.state.collectAsState()
     val homeState = koinInject<HomeState>()
     val notificationState = koinInject<NotificationState>()
@@ -141,6 +143,7 @@ fun AppDrawerContainer() {
         fileState,
         homeState,
         clipboardUrlDownloadCoordinator,
+        clipboardUrlShareInspector,
     )
     val clipboardFilePasteController = rememberClipboardFilePasteController(fileState, fileOperationState)
     fun navigateToAccount() {

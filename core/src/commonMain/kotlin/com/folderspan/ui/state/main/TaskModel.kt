@@ -7,6 +7,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.PauseCircle
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.FileCopy
@@ -101,7 +102,8 @@ internal val orderedRuntimeStages = listOf(
 enum class TaskType {
     Copy,
     Move,
-    Delete
+    Delete,
+    Download,
 }
 
 
@@ -169,12 +171,14 @@ data class Task(
                     TaskType.Copy -> Text(AppStrings.ui_copy_completed_partial_failure, style = style)
                     TaskType.Move -> Text(AppStrings.ui_move_completed_partially_failed, style = style)
                     TaskType.Delete -> Text(AppStrings.ui_deletion_completed_partial_failure, style = style)
+                    TaskType.Download -> Text(AppStrings.ui_download_failed, style = style)
                 }
             }
             return when (taskType) {
                 TaskType.Copy -> Text(AppStrings.ui_copied_successfully, style = style)
                 TaskType.Move -> Text(AppStrings.ui_moved_successfully, style = style)
                 TaskType.Delete -> Text(AppStrings.ui_delete_successfully, style = style)
+                TaskType.Download -> Text(AppStrings.ui_download_completed, style = style)
             }
         }
         if (status == StatusEnum.PAUSE) {
@@ -182,6 +186,7 @@ data class Task(
                 TaskType.Copy -> Text(AppStrings.ui_replication_paused, style = style)
                 TaskType.Move -> Text(AppStrings.ui_mobile_hold, style = style)
                 TaskType.Delete -> Text(AppStrings.ui_delete_pending, style = style)
+                TaskType.Download -> Text(AppStrings.ui_download_paused, style = style)
             }
         }
         if (status == StatusEnum.FAILURE) {
@@ -189,6 +194,7 @@ data class Task(
                 TaskType.Copy -> Text(AppStrings.ui_copy_failed, style = style)
                 TaskType.Move -> Text(AppStrings.ui_move_failed, style = style)
                 TaskType.Delete -> Text(AppStrings.ui_delete_failed, style = style)
+                TaskType.Download -> Text(AppStrings.ui_download_failed, style = style)
             }
         }
 
@@ -196,6 +202,7 @@ data class Task(
             TaskType.Copy -> Text(AppStrings.ui_copying, style = style)
             TaskType.Move -> Text(AppStrings.task_status_moving, style = style)
             TaskType.Delete -> Text(AppStrings.ui_deleting, style = style)
+            TaskType.Download -> Text(AppStrings.ui_clipboard_url_download_downloading, style = style)
         }
     }
 
@@ -205,6 +212,7 @@ data class Task(
             TaskType.Copy -> Icon(Icons.Outlined.FileCopy, null)
             TaskType.Move -> Icon(Icons.Default.ContentCut, null)
             TaskType.Delete -> Icon(Icons.Default.Delete, null)
+            TaskType.Download -> Icon(Icons.Default.Download, null)
         }
     }
 

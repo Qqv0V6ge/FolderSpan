@@ -19,6 +19,7 @@ import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.PathUtils
+import com.folderspan.service.http.clipboard.ClipboardStagedDownload
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -39,6 +40,10 @@ internal class FilePasteTaskExecutor(
     private val currentDesk: () -> DiskBase,
     private val resolveDevice: (DiskBase?, String) -> Device?,
     private val resolveNetworkAccess: (DiskBase?, String) -> NetworkAccess?,
+    private val downloadUrlForCopy: suspend (
+        String,
+        suspend (Task, ClipboardStagedDownload) -> Result<Boolean>,
+    ) -> Boolean,
 ) {
     suspend fun pasteCopyFile(
         destFileInfo: FileSimpleInfo,
@@ -60,8 +65,30 @@ internal class FilePasteTaskExecutor(
         }
 
         val fileOperations = resolvePasteOperations(destFileInfo, srcFiles, fileOperationState) ?: return
+        val urlOperations = fileOperations.filter { ClipboardUrlShareFiles.downloadUrl(it.src) != null }
+        if (urlOperations.isNotEmpty()) {
+            for (operation in urlOperations) {
+                val url = ClipboardUrlShareFiles.downloadUrl(operation.src) ?: continue
+                val copied = downloadUrlForCopy(url) { task, staged ->
+                    val path = staged.localPath ?: return@downloadUrlForCopy Result.success(false)
+                    val replace = deleteReplaceTargetIfNeeded(task, operation.replaceTarget)
+                    if (replace.isFailure || !replace.getOrDefault(false)) return@downloadUrlForCopy replace
+                    val localFile = operation.src.withCopy(
+                        path = path,
+                        size = staged.size,
+                        mineType = staged.contentType.orEmpty(),
+                        protocol = FileProtocol.Local,
+                        protocolId = "",
+                    )
+                    executeCopyTask(task, localFile, operation.dest).also { result ->
+                        if (result.getOrDefault(false)) updateFileAndFolder()
+                    }
+                }
+                if (!copied) return
+            }
+        }
         enqueuePasteOperations(
-            fileOperations = fileOperations,
+            fileOperations = fileOperations - urlOperations.toSet(),
             taskType = TaskType.Copy,
             fallbackMessage = AppStrings.ui_file_copy_failed,
             execute = executeCopyTask,

@@ -10,6 +10,7 @@ import com.folderspan.data.main.Local
 import com.folderspan.data.main.device.Device
 import com.folderspan.data.main.network.NetworkAccess
 import com.folderspan.data.main.share.SYSTEM_SHARE_DESK_ID
+import com.folderspan.data.main.share.buildSystemShareDesk
 import com.folderspan.db.FolderSpanDatabase
 import com.folderspan.editor.FileEditorContentSource
 import com.folderspan.exception.EmptyDataException
@@ -200,6 +201,9 @@ class FileState : KoinComponent {
             currentDesk = { _deskType.value },
             resolveDevice = { preferredDesk, deviceId -> resolveDevice(preferredDesk, deviceId) },
             resolveNetworkAccess = { preferredDesk, protocolId -> resolveNetworkAccess(preferredDesk, protocolId) },
+            downloadUrlForCopy = { url, copy ->
+                inject<ClipboardUrlDownloadCoordinator>().value.downloadForCopy(url, copy)
+            },
         )
     }
     private val externalFileImportCoordinator by lazy {
@@ -315,6 +319,16 @@ class FileState : KoinComponent {
     fun endExternalShareHandling() {
         externalShareHandlingDepth = (externalShareHandlingDepth - 1).coerceAtLeast(0)
         _isExternalShareHandling.value = externalShareHandlingDepth > 0
+    }
+
+    suspend fun openSystemShareFiles() {
+        val desk = deviceState.shares.firstOrNull { it.id == SYSTEM_SHARE_DESK_ID }
+            ?: buildSystemShareDesk().also { deviceState.shares.add(it) }
+        if (deskType.value === desk && path.value == "/") {
+            updateFileAndFolder()
+        } else {
+            updateDesk(FileProtocol.Share, desk, pathOverride = "/")
+        }
     }
 
     // 切换桌面类型并刷新路径与主题

@@ -2578,6 +2578,12 @@
     <string name="ui_clipboard_url_download_failed">The link could not be downloaded.</string>
     <string name="ui_clipboard_content_title">Clipboard content</string>
     <string name="ui_clipboard_url_download_progress_accessibility">Link download progress</string>
+    <string name="ui_clipboard_url_download_task_progress_arg0_arg1">Downloading… Attempt ${arg0}/${arg1}</string>
+    <string name="ui_clipboard_url_download_received_arg0_arg1_arg2">Downloaded ${arg0} / ${arg1} (${arg2})</string>
+    <string name="ui_clipboard_url_download_received_unknown_arg0">Downloaded ${arg0}, total size unknown</string>
+    <string name="ui_clipboard_url_download_task_single_thread_arg0_arg1">The server requires one thread. Downloading… Attempt ${arg0}/${arg1}</string>
+    <string name="ui_download_completed">Download completed</string>
+    <string name="ui_download_paused">Download paused</string>
     <string name="ui_clipboard_url_error_authentication">The server requires authentication.</string>
     <string name="ui_clipboard_url_error_html">The target returned a web page, so it was not saved as a file.</string>
     <string name="ui_clipboard_url_error_file_identity">The response does not identify a downloadable file.</string>

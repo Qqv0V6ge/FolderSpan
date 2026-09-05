@@ -23,18 +23,12 @@ import com.folderspan.service.http.clipboard.ClipboardUrlDownloadState
 import com.folderspan.service.http.clipboard.ClipboardUrlDownloadTaskConfig
 import com.folderspan.service.http.clipboard.ClipboardUrlDownloader
 import com.folderspan.ui.state.file.ClipboardUrlDownloadCoordinator
-import com.folderspan.ui.state.file.ExternalFileReceiveCoordinator
-import com.folderspan.ui.state.file.ExternalReceiveBatch
-import com.folderspan.ui.state.file.ExternalReceivePresenter
-import kotlinx.coroutines.CoroutineScope
+import com.folderspan.ui.state.file.ClipboardUrlDownloadResultPresenter
+import com.folderspan.ui.state.main.TaskState
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.awaitCancellation
 import strings.AppStrings
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class ClipboardUrlDownloadDialogsTest {
@@ -134,37 +128,31 @@ class ClipboardUrlDownloadDialogsTest {
     }
 
     @Test
-    fun downloadingPopupCancelsTheActiveRequest() = runComposeUiTest {
-        val downloader = RecordingDownloader(waitForCancellation = true)
-        val coordinator = createCoordinator(downloader, NATIVE_CAPABILITIES)
-        coordinator.openUrl("https://example.test/file.bin", "https://example.test/file.bin")
-        val draft = (coordinator.state.value as ClipboardUrlDownloadState.Configuring).draft
-        coordinator.confirm(draft)
-        waitUntil { downloader.requests == 1 }
+    fun downloadingStateDoesNotRenderAnIndependentPopup() = runComposeUiTest {
+        val coordinator = createCoordinator(RecordingDownloader(), NATIVE_CAPABILITIES)
+        val progress = ClipboardUrlDownloadProgress(
+            bytesReceived = 8L,
+            totalBytes = 32L,
+            attempt = 1,
+            maxAttempts = 1,
+        )
 
         setContent {
-            val state by coordinator.state.collectAsState()
             MaterialTheme {
-                ClipboardUrlDownloadDialogHost(state, coordinator)
+                ClipboardUrlDownloadDialogHost(ClipboardUrlDownloadState.Downloading(progress), coordinator)
             }
         }
 
-        onNodeWithTag(CLIPBOARD_URL_PROGRESS_CANCEL_TAG).performClick()
-        waitUntil { downloader.cancellationObserved }
-        assertTrue(coordinator.state.value is ClipboardUrlDownloadState.Cancelled)
-        assertFalse(coordinator.state.value is ClipboardUrlDownloadState.Downloading)
+        onAllNodesWithText(AppStrings.ui_clipboard_url_download_downloading).assertCountEquals(0)
+        onAllNodesWithText(AppStrings.ui_cancel).assertCountEquals(0)
         coordinator.teardown()
     }
 }
 
-private class RecordingDownloader(
-    private val waitForCancellation: Boolean = false,
-) : ClipboardUrlDownloader {
+private class RecordingDownloader : ClipboardUrlDownloader {
     var requests: Int = 0
         private set
     var lastConfig: ConfigSnapshot? = null
-        private set
-    var cancellationObserved: Boolean = false
         private set
 
     override suspend fun download(
@@ -180,21 +168,6 @@ private class RecordingDownloader(
             automaticHeaders = config.automaticHeaders,
             threads = config.threads,
         )
-        if (waitForCancellation) {
-            onProgress(
-                ClipboardUrlDownloadProgress(
-                    bytesReceived = 8L,
-                    totalBytes = 32L,
-                    attempt = 1,
-                    maxAttempts = config.retries + 1,
-                )
-            )
-            try {
-                awaitCancellation()
-            } finally {
-                cancellationObserved = true
-            }
-        }
         return ClipboardUrlDownloadResult.Failure(
             error = ClipboardUrlDownloadError.HttpFailure,
             rawText = config.rawText,
@@ -216,12 +189,8 @@ private fun createCoordinator(
     capabilities: ClipboardUrlDownloadPlatformCapabilities,
 ): ClipboardUrlDownloadCoordinator = ClipboardUrlDownloadCoordinator(
     engine = downloader,
-    receiveCoordinator = ExternalFileReceiveCoordinator(),
-    receivePresenter = object : ExternalReceivePresenter {
-        override fun open(batch: ExternalReceiveBatch) = Unit
-        override fun teardown() = Unit
-    },
-    workerScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+    taskState = TaskState(),
+    resultPresenter = ClipboardUrlDownloadResultPresenter { false },
     uiDispatcher = Dispatchers.Unconfined,
     capabilities = capabilities,
 )

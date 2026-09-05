@@ -37,6 +37,7 @@ internal fun shouldUseChunkOverallProgressForSingleFileTask(
         TaskType.Copy -> totalEntries == 1
         TaskType.Move -> totalEntries == 2 && stage == TaskRuntimeStage.COPY
         TaskType.Delete -> false
+        TaskType.Download -> false
     }
 }
 

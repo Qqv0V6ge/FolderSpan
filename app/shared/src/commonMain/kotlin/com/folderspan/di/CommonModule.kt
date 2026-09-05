@@ -20,7 +20,8 @@ import com.folderspan.service.http.server.SocketClientIPEnum
 import com.folderspan.service.http.server.getAllIPAddresses
 import com.folderspan.service.http.clipboard.ClipboardUrlDownloadEngine
 import com.folderspan.service.http.clipboard.ClipboardUrlDownloader
-import com.folderspan.service.http.clipboard.clipboardUrlDownloadWorkerDispatcher
+import com.folderspan.service.http.clipboard.ClipboardUrlShareInspector
+import com.folderspan.service.http.clipboard.DefaultClipboardUrlShareInspector
 import com.folderspan.service.mcp.McpServerSettingsStore
 import com.folderspan.service.mcp.auth.McpTokenRepository
 import com.folderspan.service.mcp.automation.DeviceScanOperationStore
@@ -66,6 +67,7 @@ import com.russhwolf.settings.Settings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import org.koin.dsl.module
 
 val commonModule = module {
@@ -95,16 +97,24 @@ val commonScreenModule = module {
     single { SyncState(get()) }
     single { FileState() }
     single { HomeState() }
-    single { ExternalFileReceiveCoordinator() }
-    single { ExternalReceiveFileStatePresenter(get(), get()) }
-    single<ExternalReceivePresenter> { get<ExternalReceiveFileStatePresenter>() }
     single<ClipboardUrlDownloader> { ClipboardUrlDownloadEngine() }
+    single<ClipboardUrlShareInspector> { DefaultClipboardUrlShareInspector() }
+    single<ClipboardUrlDownloadResultPresenter> {
+        val fileState = get<FileState>()
+        ClipboardUrlDownloadResultPresenter { staged ->
+            if (ClipboardUrlShareFiles.add(staged)) {
+                fileState.mainScope.launch { fileState.openSystemShareFiles() }
+                true
+            } else {
+                false
+            }
+        }
+    }
     single {
         ClipboardUrlDownloadCoordinator(
             engine = get(),
-            receiveCoordinator = get(),
-            receivePresenter = get<ExternalReceivePresenter>(),
-            workerScope = CoroutineScope(SupervisorJob() + clipboardUrlDownloadWorkerDispatcher),
+            taskState = get(),
+            resultPresenter = get(),
         )
     }
     single { FileFilterState(get()) }

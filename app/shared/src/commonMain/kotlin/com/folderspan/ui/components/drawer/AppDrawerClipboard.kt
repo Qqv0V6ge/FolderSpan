@@ -38,6 +38,8 @@ import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.file.ClipboardUrlDownloadCoordinator
 import com.folderspan.ui.state.main.HomeState
 import com.folderspan.service.http.clipboard.ClipboardUrlDraftOpenResult
+import com.folderspan.service.http.clipboard.ClipboardUrlShareInspector
+import com.folderspan.ui.state.file.ClipboardUrlShareFiles
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.PathUtils
@@ -52,6 +54,7 @@ internal class ClipboardOpenState(
     private val homeState: HomeState,
     private val scope: CoroutineScope,
     private val downloadCoordinator: ClipboardUrlDownloadCoordinator,
+    private val urlShareInspector: ClipboardUrlShareInspector,
 ) {
     var showDialog by mutableStateOf(false)
         private set
@@ -64,11 +67,14 @@ internal class ClipboardOpenState(
     fun openFromClipboard() {
         scope.launch {
             val content = readClipboardContent() ?: return@launch
-            dispatchContent(content)
+            dispatchContent(content, ClipboardTextEntryMode.Open)
         }
     }
 
-    fun dispatchContent(content: ClipboardContent) {
+    fun dispatchContent(
+        content: ClipboardContent,
+        entryMode: ClipboardTextEntryMode = ClipboardTextEntryMode.Paste,
+    ) {
         val snapshot = ClipboardContent(
             texts = content.texts.toList(),
             filePaths = content.filePaths.toList(),
@@ -92,10 +98,22 @@ internal class ClipboardOpenState(
             ) {
                 ClipboardTextDispatch.Empty -> Unit
                 is ClipboardTextDispatch.DownloadUrl -> {
-                    if (downloadCoordinator.openUrl(dispatch.rawText, dispatch.url) ==
-                        ClipboardUrlDraftOpenResult.AlreadyRunning
-                    ) {
-                        showAlreadyRunningDialog = true
+                    when (clipboardUrlAction(entryMode)) {
+                        ClipboardUrlAction.AddToShare -> {
+                            if (ClipboardUrlShareFiles.inspectAndAdd(dispatch.url, urlShareInspector)) {
+                                fileState.openSystemShareFiles()
+                            } else {
+                                LogKit.w("Clipboard URL metadata inspection failed")
+                            }
+                        }
+
+                        ClipboardUrlAction.ConfigureDownload -> {
+                            if (downloadCoordinator.openUrl(dispatch.rawText, dispatch.url) ==
+                                ClipboardUrlDraftOpenResult.AlreadyRunning
+                            ) {
+                                showAlreadyRunningDialog = true
+                            }
+                        }
                     }
                 }
                 is ClipboardTextDispatch.ShowContent -> {
@@ -192,15 +210,33 @@ internal fun rememberClipboardOpenState(
     fileState: FileState,
     homeState: HomeState,
     downloadCoordinator: ClipboardUrlDownloadCoordinator,
+    urlShareInspector: ClipboardUrlShareInspector,
 ): ClipboardOpenState {
     val scope = rememberCoroutineScope()
-    val state = remember(fileState, homeState, scope, downloadCoordinator) {
-        ClipboardOpenState(fileState, homeState, scope, downloadCoordinator)
+    val state = remember(fileState, homeState, scope, downloadCoordinator, urlShareInspector) {
+        ClipboardOpenState(fileState, homeState, scope, downloadCoordinator, urlShareInspector)
     }
     LaunchedEffect(state) {
-        ClipboardTextPasteBus.events.collect(state::dispatchContent)
+        ClipboardTextPasteBus.events.collect { content ->
+            state.dispatchContent(content, ClipboardTextEntryMode.Paste)
+        }
     }
     return state
+}
+
+internal enum class ClipboardTextEntryMode {
+    Open,
+    Paste,
+}
+
+internal enum class ClipboardUrlAction {
+    AddToShare,
+    ConfigureDownload,
+}
+
+internal fun clipboardUrlAction(entryMode: ClipboardTextEntryMode): ClipboardUrlAction = when (entryMode) {
+    ClipboardTextEntryMode.Open -> ClipboardUrlAction.AddToShare
+    ClipboardTextEntryMode.Paste -> ClipboardUrlAction.ConfigureDownload
 }
 
 @Composable

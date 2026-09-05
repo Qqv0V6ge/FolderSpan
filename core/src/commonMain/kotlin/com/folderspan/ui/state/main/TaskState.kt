@@ -1309,6 +1309,7 @@ class TaskState(
                 TaskType.Copy -> AppStrings.ui_copy_failed
                 TaskType.Move -> AppStrings.ui_move_failed
                 TaskType.Delete -> AppStrings.ui_delete_failed
+                TaskType.Download -> AppStrings.ui_download_failed
             }
         }
         val message = resolveTaskFailureMessage(

@@ -30,6 +30,17 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 
+internal suspend fun readSystemShareFiles(
+    readPlatformFiles: suspend () -> Result<List<FileSimpleInfo>> = {
+        "content://".getFileAndFolder(FileAccessPermission.Allowed)
+    },
+): Result<List<FileSimpleInfo>> {
+    val urls = ClipboardUrlShareFiles.list()
+    val platformFiles = readPlatformFiles()
+    return if (urls.isEmpty()) platformFiles
+    else Result.success(platformFiles.getOrDefault(emptyList()) + urls)
+}
+
 internal class FileStateEntryReader(
     private val currentDesk: () -> DiskBase,
     private val directoryCollector: FileStateDirectoryCollector,
@@ -64,10 +75,7 @@ internal class FileStateEntryReader(
                 is Share -> {
                     if (desk.protocol == ShareProtocol.System) {
                         when {
-                            ExternalReceiveDeskRegistry.isRoot(path) -> Result.success(
-                                ExternalReceiveDeskRegistry.list(path).orEmpty()
-                            )
-                            path == "/" -> "content://".getFileAndFolder(FileAccessPermission.Allowed)
+                            path == "/" -> readSystemShareFiles()
                             path.startsWith("content://") -> path.getFileAndFolder(FileAccessPermission.Allowed)
                             else -> Result.failure(AuthorityException(AppStrings.ui_the_system_does_not_support_accessing_the_specified_path))
                         }
@@ -100,17 +108,21 @@ internal class FileStateEntryReader(
                 is Local -> FileUtils.getFileInfo(FileAccessPermission.Allowed, path)
                 is Device -> desk.files.getInfo(path)
                 is Share -> if (desk.protocol == ShareProtocol.System) {
-                    when {
-                        ExternalReceiveDeskRegistry.isRoot(path) -> Result.success(
+                    ClipboardUrlShareFiles.find(path)?.let { file ->
+                        return@withContext Result.success(
                             FileInfo.pathFileInfo(path).copy(
-                                protocol = FileProtocol.Share,
-                                protocolId = SYSTEM_SHARE_DESK_ID,
+                                name = file.name,
+                                isDirectory = file.isDirectory,
+                                size = file.size,
+                                mineType = file.mineType,
+                                createdDate = file.createdDate,
+                                updatedDate = file.updatedDate,
+                                protocol = file.protocol,
+                                protocolId = file.protocolId,
                             )
                         )
-
-                        ExternalReceiveDeskRegistry.find(path) != null ->
-                            FileUtils.getFileInfo(FileAccessPermission.Allowed, path)
-
+                    }
+                    when {
                         path == "/" -> Result.success(
                             FileInfo.pathFileInfo("/").copy(
                                 protocol = FileProtocol.Share,
@@ -185,10 +197,8 @@ internal class FileStateEntryReader(
                 is Local -> FileUtils.getFile(FileAccessPermission.Allowed, path)
                 is Device -> desk.files.get(path)
                 is Share -> if (desk.protocol == ShareProtocol.System) {
+                    ClipboardUrlShareFiles.find(path)?.let { return@withContext Result.success(it) }
                     when {
-                        ExternalReceiveDeskRegistry.find(path) != null ->
-                            Result.success(requireNotNull(ExternalReceiveDeskRegistry.find(path)))
-
                         path == "/" -> Result.success(
                             FileSimpleInfo.pathFileSimpleInfo("/").withCopy(
                                 protocol = FileProtocol.Share,

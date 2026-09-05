@@ -7,8 +7,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -22,21 +20,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import com.folderspan.clipboard.writeClipboardText
 import com.folderspan.service.http.clipboard.ClipboardUrlDownloadDraft
 import com.folderspan.service.http.clipboard.ClipboardUrlDownloadError
 import com.folderspan.service.http.clipboard.ClipboardUrlDownloadFieldError
-import com.folderspan.service.http.clipboard.ClipboardUrlDownloadProgress
 import com.folderspan.service.http.clipboard.ClipboardUrlDownloadState
 import com.folderspan.ui.state.file.ClipboardUrlDownloadCoordinator
 import kotlinx.coroutines.launch
@@ -46,7 +37,6 @@ import strings.AppStrings
 internal fun ClipboardUrlDownloadDialogHost(
     state: ClipboardUrlDownloadState,
     coordinator: ClipboardUrlDownloadCoordinator,
-    modifier: Modifier = Modifier,
     copyText: suspend (String) -> Boolean = ::writeClipboardText,
 ) {
     when (state) {
@@ -57,30 +47,10 @@ internal fun ClipboardUrlDownloadDialogHost(
             onDismiss = coordinator::dismiss,
         )
 
-        is ClipboardUrlDownloadState.Inspecting -> ClipboardUrlDownloadStatusPopup(
-            message = AppStrings.ui_clipboard_url_download_inspecting,
-            onCancel = coordinator::cancel,
-            modifier = modifier,
-        )
-
-        is ClipboardUrlDownloadState.Downloading -> ClipboardUrlDownloadStatusPopup(
-            message = AppStrings.ui_clipboard_url_download_downloading,
-            progress = state.progress,
-            onCancel = coordinator::cancel,
-            modifier = modifier,
-        )
-
-        is ClipboardUrlDownloadState.RetryWaiting -> ClipboardUrlDownloadStatusPopup(
-            message = AppStrings.ui_clipboard_url_download_retrying_arg0.format(state.attempt.toString()),
-            onCancel = coordinator::cancel,
-            modifier = modifier,
-        )
-
-        is ClipboardUrlDownloadState.Succeeded -> ClipboardUrlDownloadTerminalPopup(
-            message = AppStrings.ui_clipboard_url_download_succeeded_arg0.format(state.displayName),
-            onDismiss = coordinator::dismiss,
-            modifier = modifier,
-        )
+        is ClipboardUrlDownloadState.Inspecting,
+        is ClipboardUrlDownloadState.Downloading,
+        is ClipboardUrlDownloadState.RetryWaiting,
+        is ClipboardUrlDownloadState.Succeeded -> Unit
 
         is ClipboardUrlDownloadState.Fallback -> ClipboardContentFallbackDialog(
             state = state,
@@ -88,11 +58,7 @@ internal fun ClipboardUrlDownloadDialogHost(
             copyText = copyText,
         )
 
-        ClipboardUrlDownloadState.Cancelled -> ClipboardUrlDownloadTerminalPopup(
-            message = AppStrings.ui_clipboard_url_error_cancelled,
-            onDismiss = coordinator::dismiss,
-            modifier = modifier,
-        )
+        ClipboardUrlDownloadState.Cancelled -> Unit
     }
 }
 
@@ -230,85 +196,6 @@ private fun ClipboardUrlDownloadSettingsDialog(
 }
 
 @Composable
-private fun ClipboardUrlDownloadStatusPopup(
-    message: String,
-    onCancel: () -> Unit,
-    modifier: Modifier = Modifier,
-    progress: ClipboardUrlDownloadProgress? = null,
-) {
-    Popup(
-        alignment = Alignment.BottomEnd,
-        properties = PopupProperties(focusable = false),
-    ) {
-        Card(
-            modifier = modifier
-                .padding(20.dp)
-                .widthIn(min = 280.dp, max = 380.dp)
-                .semantics {
-                    liveRegion = LiveRegionMode.Polite
-                    contentDescription = AppStrings.ui_clipboard_url_download_progress_accessibility
-                },
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(message, style = MaterialTheme.typography.titleMedium)
-                val totalBytes = progress?.totalBytes
-                if (totalBytes != null && totalBytes > 0L) {
-                    val fraction = (progress.bytesReceived.toFloat() / totalBytes.toFloat())
-                        .coerceIn(0f, 1f)
-                    LinearProgressIndicator(
-                        progress = { fraction },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                } else {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                }
-                if (progress?.fellBackToSingleThread == true) {
-                    Text(
-                        AppStrings.ui_clipboard_url_download_single_thread_fallback,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-                TextButton(
-                    onClick = onCancel,
-                    modifier = Modifier
-                        .align(Alignment.End)
-                        .testTag(CLIPBOARD_URL_PROGRESS_CANCEL_TAG),
-                ) {
-                    Text(AppStrings.ui_cancel)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ClipboardUrlDownloadTerminalPopup(
-    message: String,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Popup(alignment = Alignment.BottomEnd) {
-        Card(
-            modifier = modifier
-                .padding(20.dp)
-                .widthIn(min = 280.dp, max = 380.dp)
-                .semantics { liveRegion = LiveRegionMode.Polite },
-        ) {
-            Row(
-                modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(message, modifier = Modifier.weight(1f))
-                TextButton(onClick = onDismiss) { Text(AppStrings.ui_close) }
-            }
-        }
-    }
-}
-
-@Composable
 private fun ClipboardContentFallbackDialog(
     state: ClipboardUrlDownloadState.Fallback,
     onDismiss: () -> Unit,
@@ -412,5 +299,4 @@ internal const val CLIPBOARD_URL_USER_AGENT_TAG = "clipboard-url-user-agent"
 internal const val CLIPBOARD_URL_AUTOMATIC_HEADERS_TAG = "clipboard-url-automatic-headers"
 internal const val CLIPBOARD_URL_THREADS_TAG = "clipboard-url-threads"
 internal const val CLIPBOARD_URL_CONFIRM_TAG = "clipboard-url-confirm"
-internal const val CLIPBOARD_URL_PROGRESS_CANCEL_TAG = "clipboard-url-progress-cancel"
 internal const val CLIPBOARD_CONTENT_COPY_TAG = "clipboard-content-copy"
