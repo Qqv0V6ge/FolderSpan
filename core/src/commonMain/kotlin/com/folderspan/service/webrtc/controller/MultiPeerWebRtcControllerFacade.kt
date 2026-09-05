@@ -518,6 +518,7 @@ class MultiPeerWebRtcController(
 
             "connect-approved" -> {
                 val remote = message.from ?: return
+                if (remote.id !in pendingOutboundApprovalIds) return
                 val session = ensureSession(remote.id, remote)
                 val authorization = message.bootstrapAuthorization
                 if (
@@ -596,12 +597,18 @@ class MultiPeerWebRtcController(
         _suggestedRemoteId.value = remote.id
         if (_selectedPeerId.value.isNullOrBlank()) _selectedPeerId.value = remote.id
         if (session.peerConnection == null) setupPeerConnection(session)
+        val peerConnection = session.peerConnection ?: return
+        val generation = session.generation
+        val attemptId = session.connectionAttemptId
         scope.launch {
-            val peerConnection = session.peerConnection ?: return@launch
+            if (!session.isCurrent(peerConnection, generation)) return@launch
             runCatching {
                 peerConnection.setRemoteDescription(WebRtcSessionDescription(WebRtcSdpType.Offer, sdp))
+                if (!session.isCurrent(peerConnection, generation)) return@launch
                 val answer = peerConnection.createAnswer()
+                if (!session.isCurrent(peerConnection, generation)) return@launch
                 peerConnection.setLocalDescription(answer)
+                if (!session.isCurrent(peerConnection, generation)) return@launch
                 sendSignaling(
                     SignalingMessage(
                         type = "answer",
@@ -609,11 +616,16 @@ class MultiPeerWebRtcController(
                         from = resolveLocalDevice(config),
                         to = session.peer.asTargetDevice(),
                         sdp = answer.sdp,
-                        connectionAttemptId = session.connectionAttemptId,
+                        connectionAttemptId = attemptId,
                         ts = nowMs(),
                     )
                 )
-            }.onFailure { error -> failPeerSession(session, error, AppStrings.ui_process_offer_failure) }
+            }.onFailure { error ->
+                if (error is CancellationException) throw error
+                if (session.isCurrent(peerConnection, generation)) {
+                    failPeerSession(session, error, AppStrings.ui_process_offer_failure)
+                }
+            }
         }
     }
 
@@ -626,12 +638,20 @@ class MultiPeerWebRtcController(
             session.connectionAttemptId.isBlank() ||
             message.connectionAttemptId != session.connectionAttemptId
         ) return
+        val peerConnection = session.peerConnection ?: return
+        val generation = session.generation
         scope.launch {
+            if (!session.isCurrent(peerConnection, generation)) return@launch
             runCatching {
-                session.peerConnection?.setRemoteDescription(
+                peerConnection.setRemoteDescription(
                     WebRtcSessionDescription(WebRtcSdpType.Answer, sdp)
                 )
-            }.onFailure { error -> failPeerSession(session, error, AppStrings.ui_processing_answer_failed) }
+            }.onFailure { error ->
+                if (error is CancellationException) throw error
+                if (session.isCurrent(peerConnection, generation)) {
+                    failPeerSession(session, error, AppStrings.ui_processing_answer_failed)
+                }
+            }
         }
     }
 
@@ -645,13 +665,19 @@ class MultiPeerWebRtcController(
             message.connectionAttemptId != session.connectionAttemptId
         ) return
         if (session.peerConnection == null) setupPeerConnection(session)
+        val peerConnection = session.peerConnection ?: return
+        val generation = session.generation
         scope.launch {
+            if (!session.isCurrent(peerConnection, generation)) return@launch
             runCatching {
-                session.peerConnection?.addIceCandidate(
+                peerConnection.addIceCandidate(
                     WebRtcIceCandidate(candidate.sdpMid, candidate.sdpMLineIndex, candidate.candidate)
                 )
             }.onFailure { error ->
-                LogKit.w("Adding WebRTC ICE candidate failed: remote=${session.remoteId}", error)
+                if (error is CancellationException) throw error
+                if (session.isCurrent(peerConnection, generation)) {
+                    LogKit.w("Adding WebRTC ICE candidate failed: remote=${session.remoteId}", error)
+                }
             }
         }
     }
@@ -784,12 +810,17 @@ class MultiPeerWebRtcController(
         val peerConnection = session.peerConnection ?: return
         session.offerStarted = true
         val generation = session.generation
+        val attemptId = session.connectionAttemptId
         val options = WebRtcDeviceSessionChannelOptions()
         val channel = peerConnection.createDataChannel(
             label = options.label,
             ordered = options.ordered,
             maxRetransmits = options.maxRetransmits,
         )
+        if (!session.isCurrent(peerConnection, generation)) {
+            runCatching { channel?.close() }
+            return
+        }
         if (channel == null) {
             session.offerStarted = false
             failPeerSession(session, IllegalStateException("Creating Device Session DataChannel failed"), AppStrings.ui_connection_failed)
@@ -797,9 +828,12 @@ class MultiPeerWebRtcController(
         }
         attachSessionChannel(session, channel, generation)
         scope.launch {
+            if (!session.isCurrent(peerConnection, generation)) return@launch
             runCatching {
                 val offer = peerConnection.createOffer()
+                if (!session.isCurrent(peerConnection, generation)) return@launch
                 peerConnection.setLocalDescription(offer)
+                if (!session.isCurrent(peerConnection, generation)) return@launch
                 sendSignaling(
                     SignalingMessage(
                         type = "offer",
@@ -807,22 +841,32 @@ class MultiPeerWebRtcController(
                         from = resolveLocalDevice(config),
                         to = session.peer.asTargetDevice(),
                         sdp = offer.sdp,
-                        connectionAttemptId = session.connectionAttemptId,
+                        connectionAttemptId = attemptId,
                         ts = nowMs(),
                     )
                 )
             }.onFailure { error ->
-                session.offerStarted = false
-                failPeerSession(session, error, AppStrings.ui_create_offer_failure)
+                if (error is CancellationException) throw error
+                if (session.isCurrent(peerConnection, generation)) {
+                    session.offerStarted = false
+                    failPeerSession(session, error, AppStrings.ui_create_offer_failure)
+                }
             }
         }
     }
+
+    private fun PeerSession.isCurrent(connection: WebRtcPeerConnection, capturedGeneration: Int): Boolean =
+        generation == capturedGeneration && peerConnection === connection
 
     private fun attachSessionChannel(
         session: PeerSession,
         channel: WebRtcDataChannel,
         generation: Int,
     ) {
+        if (generation != session.generation) {
+            runCatching { channel.close() }
+            return
+        }
         if (channel.label != WEB_RTC_DEVICE_SESSION_CHANNEL_LABEL) {
             runCatching { channel.close() }
             failPeerSession(
@@ -988,17 +1032,26 @@ class MultiPeerWebRtcController(
     }
 
     private fun failSessionProtocol(session: PeerSession, error: Throwable) {
-        session.status = WebRtcConnectionStatus.Error
-        _lastError.value = AppStrings.ui_webrtc_session_protocol_error_arg0.format(
-            arg0 = error.message ?: AppStrings.ui_connection_failed,
+        failPeerSession(
+            session,
+            error,
+            AppStrings.ui_webrtc_session_protocol_error_arg0.format(
+                arg0 = error.message ?: AppStrings.ui_connection_failed,
+            ),
         )
-        publishPeerSessionStates()
-        session.byteChannel?.close()
     }
 
     private fun failPeerSession(session: PeerSession, error: Throwable, fallback: String) {
+        pendingOutboundApprovalIds.remove(session.remoteId)
+        pendingInboundApprovalIds.remove(session.remoteId)
+        approvedPeerIds.remove(session.remoteId)
+        session.connectRequested = false
+        session.bootstrapAuthorization = null
+        session.connectionAttemptId = ""
+        // Invalidate collectors before closing so late carrier events cannot replace the error.
+        closePeerConnection(session)
         session.status = WebRtcConnectionStatus.Error
-        _lastError.value = error.message?.takeIf(String::isNotBlank) ?: fallback
+        _lastError.value = fallback
         LogKit.w("WebRTC peer session failed: remote=${session.remoteId}", error)
         publishPeerSessionStates()
     }
