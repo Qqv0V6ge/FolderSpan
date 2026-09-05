@@ -13,6 +13,7 @@ import com.folderspan.data.main.device.DeviceConnectType
 import com.folderspan.data.main.device.DeviceType
 import com.folderspan.db.*
 import com.folderspan.exception.AuthorityException
+import com.folderspan.extensions.getFileAndFolder
 import com.folderspan.service.data.CreateDirectoryRequest
 import com.folderspan.service.data.ListRequest
 import com.folderspan.testing.grantTestAdministratorAccess
@@ -46,7 +47,8 @@ class DevicePathServiceTest {
         val certificateState = DeviceCertificateState(database)
         val service = DevicePathService(certificateState) { "local-device" }
         val token = "share-scope-token"
-        val parent = Files.createTempDirectory("device-share-path-scope")
+        // macOS 临时目录可能经过 /var 链接，共享授权夹具必须使用真实路径。
+        val parent = Files.createTempDirectory("device-share-path-scope").toRealPath()
         val shared = Files.createDirectory(parent.resolve("shared"))
         Files.writeString(shared.resolve("photo.jpg"), "photo")
         Files.writeString(parent.resolve("private.txt"), "private")
@@ -79,6 +81,51 @@ class DevicePathServiceTest {
         } finally {
             parent.toFile().deleteRecursively()
         }
+    }
+
+    @Test
+    fun deviceShareScopeRejectsListingThroughIntermediateSymbolicLink() = runBlocking {
+        val database = createInMemoryDatabase()
+        val certificateState = DeviceCertificateState(database)
+        val listedPaths = mutableListOf<String>()
+        val service = DevicePathService(
+            deviceCertificateState = certificateState,
+            localDeviceIdProvider = { "local-device" },
+            listDirectory = { path ->
+                listedPaths += path
+                path.getFileAndFolder(FileAccessPermission.Allowed)
+            },
+            listLimiter = FixedDirectoryListLimiter(1),
+        )
+        val token = "share-scope-link-token"
+        val parent = Files.createTempDirectory("device-share-path-link-boundary").toRealPath()
+        val shared = Files.createDirectory(parent.resolve("shared"))
+        val outside = Files.createDirectory(parent.resolve("outside"))
+        val nestedOutside = Files.createDirectory(outside.resolve("nested"))
+        Files.writeString(nestedOutside.resolve("secret.txt"), "secret")
+        val link = shared.resolve("escape")
+        try {
+            Files.createSymbolicLink(link, outside)
+            certificateState.setTokenPermission(token, 1L)
+            certificateState.setDeviceSharePathScope(
+                token,
+                DeviceSharePathScope(
+                    listOf(DeviceSharePathGrant(shared.absolutePathString(), isDirectory = true))
+                ),
+            )
+
+            val sharedListing = service.list(token, ListRequest("/shared"))
+            assertTrue(sharedListing.isSuccess)
+            listOf("/shared/escape", "/shared/escape/nested", "/shared/escape/missing").forEach { path ->
+                val escapedListing = service.list(token, ListRequest(path))
+                assertIs<AuthorityException>(escapedListing.exceptionOrNull(), "必须拒绝链接路径：$path")
+            }
+            assertEquals(listOf(shared.absolutePathString()), listedPaths)
+        } finally {
+            Files.deleteIfExists(link)
+            parent.toFile().deleteRecursively()
+        }
+        Unit
     }
 
     @Test

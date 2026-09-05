@@ -41,7 +41,8 @@ class DeviceFileServiceTest {
         val certificateState = DeviceCertificateState(database)
         val service = DeviceFileService(certificateState) { "device-a" }
         val token = "share-file-scope-token"
-        val parent = Files.createTempDirectory("device-share-file-scope")
+        // macOS 临时目录可能经过 /var 链接，共享授权夹具必须使用真实路径。
+        val parent = Files.createTempDirectory("device-share-file-scope").toRealPath()
         val sharedDirectory = Files.createDirectory(parent.resolve("shared"))
         val allowedFile = Files.writeString(sharedDirectory.resolve("allowed.txt"), "allowed")
         val privateFile = Files.writeString(parent.resolve("private.txt"), "private")

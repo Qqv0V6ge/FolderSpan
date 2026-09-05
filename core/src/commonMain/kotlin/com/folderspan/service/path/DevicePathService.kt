@@ -176,7 +176,7 @@ class DevicePathService internal constructor(
         SensitiveFileAccessPolicy.deniedException(physicalPath)?.let { error ->
             return Result.failure(error)
         }
-        if (!deviceCertificateState.isDeviceShareListingAllowed(authToken, physicalPath)) {
+        if (deviceCertificateState.checkPermission(FileAccessPermission.Allowed, authToken, physicalPath, "read")) {
             return Result.failure(AuthorityException(AppStrings.error_path_access_denied))
         }
         val children = listLimiter.withPermit { listDirectory(physicalPath) }
