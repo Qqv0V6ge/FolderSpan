@@ -3,7 +3,9 @@ package com.folderspan.service.session
 import com.folderspan.service.operation.HttpTransferRuntimeMemoryStatus
 import com.folderspan.service.operation.HttpTransferRuntimeMemoryStatusProvider
 import com.folderspan.service.operation.HttpTransferStatus
-import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -128,7 +130,7 @@ internal class DeviceSessionCredit(
     val plan: DeviceSessionWindowPlan,
 ) {
     private val mutex = Mutex()
-    private val wake = Channel<Unit>(capacity = Channel.CONFLATED)
+    private val creditVersion = MutableStateFlow(0L)
     private val streamInFlight = HashMap<Int, Int>()
     private var sessionInFlight = 0
 
@@ -152,22 +154,28 @@ internal class DeviceSessionCredit(
         remainingStreamLocked(streamId)
     }
 
-    suspend fun awaitAndConsume(streamId: Int, bytes: Int) {
+    suspend fun awaitAndConsume(
+        streamId: Int,
+        bytes: Int,
+        checkActive: suspend () -> Unit = {},
+    ) {
         require(bytes >= 0) { "bytes must be non-negative" }
         if (bytes == 0) return
         require(bytes <= DEVICE_SESSION_MAX_PAYLOAD_BYTES) { "frame exceeds payload cap" }
         require(bytes <= plan.streamWindowBytes) { "frame exceeds stream window" }
         while (true) {
-            val consumed = mutex.withLock {
+            val version = mutex.withLock {
                 if (canConsumeLocked(streamId, bytes)) {
                     consumeLocked(streamId, bytes)
-                    true
-                } else {
-                    false
+                    return
                 }
+                creditVersion.value
             }
-            if (consumed) return
-            wake.receive()
+            // Each writer must recheck its own stream and the shared session budget.
+            // Capture the version under the same lock as that check so a grant between
+            // unlocking and subscribing cannot be lost or consumed by another writer.
+            checkActive()
+            creditVersion.first { it != version }
         }
     }
 
@@ -198,16 +206,20 @@ internal class DeviceSessionCredit(
             if ((streamInFlight[streamId] ?: 0) == 0) {
                 streamInFlight.remove(streamId)
             }
+            if (released > 0) wakeWaiters()
         }
-        wake.trySend(Unit)
     }
 
     suspend fun closeStream(streamId: Int) {
         mutex.withLock {
             val released = streamInFlight.remove(streamId) ?: 0
             sessionInFlight = (sessionInFlight - released).coerceAtLeast(0)
+            wakeWaiters()
         }
-        wake.trySend(Unit)
+    }
+
+    fun wakeWaiters() {
+        creditVersion.update { it + 1 }
     }
 
     private fun remainingStreamLocked(streamId: Int): Int {

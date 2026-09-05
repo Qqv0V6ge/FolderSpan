@@ -174,6 +174,7 @@ internal class DeviceSessionConnection(
             openStreams.clear()
             pendingPings.values.toList().also { pendingPings.clear() }
         }
+        sendCredit.wakeWaiters()
         waiters.forEach { waiter ->
             waiter.completeExceptionally(DeviceSessionClosedException())
         }
@@ -272,7 +273,7 @@ internal class DeviceSessionConnection(
     private suspend fun sendDataFrame(streamId: Int, payload: ByteArray) {
         ensureStreamOpen(streamId)
         val acquired = withTimeoutOrNull(creditWaitTimeoutMillis) {
-            sendCredit.awaitAndConsume(streamId, payload.size)
+            sendCredit.awaitAndConsume(streamId, payload.size) { ensureStreamOpen(streamId) }
             true
         } ?: false
         if (!acquired) {
