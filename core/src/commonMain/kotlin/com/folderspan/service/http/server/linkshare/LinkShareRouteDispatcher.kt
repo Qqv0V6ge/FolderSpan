@@ -17,6 +17,8 @@ import com.folderspan.extensions.parsePath
 import com.folderspan.extensions.withSharedProtocol
 import com.folderspan.service.file.DeviceFileClient
 import com.folderspan.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
+import com.folderspan.service.http.clipboard.ClipboardUrlShareSource
+import com.folderspan.service.http.clipboard.ClipboardUrlShareSourceRegistry
 import com.folderspan.service.http.server.AdvertisedHostProvider
 import com.folderspan.service.http.server.DefaultAdvertisedHostProvider
 import com.folderspan.service.http.server.LinkSharePageConfig
@@ -1142,6 +1144,9 @@ class LinkShareRouteDispatcher(
         request: LinkShareHttpRequest,
         delivery: LinkShareFileDelivery = request.resolveFileDelivery(),
     ): LinkShareHttpResponse {
+        ClipboardUrlShareSourceRegistry.find(root.path)?.let { source ->
+            return respondClipboardUrlShareFile(source, file, request, delivery)
+        }
         return when (disk) {
             is Local -> platformFileResponder.downloadLocalFile(path, file, request, delivery)
             is Device,
@@ -1153,6 +1158,47 @@ class LinkShareRouteDispatcher(
                 delivery = delivery,
             )
             else -> LinkShareHttpResponse.text(400, AppStrings.ui_the_disk_does_not_support_link_downloads)
+        }
+    }
+
+    private fun respondClipboardUrlShareFile(
+        source: ClipboardUrlShareSource,
+        file: FileSimpleInfo,
+        request: LinkShareHttpRequest,
+        delivery: LinkShareFileDelivery,
+    ): LinkShareHttpResponse {
+        val presentation = resolveLinkShareFilePresentation(
+            fileName = file.name,
+            requestedDelivery = delivery,
+            fileMimeTypeHint = file.mineType,
+        )
+        val headers = presentation.headers.toMutableList()
+        val fileSize = source.totalBytes.coerceAtLeast(0L)
+        val range = parseRangeHeader(request.header("Range"), fileSize)
+        if (fileSize == 0L) {
+            headers += LinkShareHttpHeader("Content-Length", "0")
+            return LinkShareHttpResponse.bytes(
+                bytes = byteArrayOf(),
+                contentType = presentation.contentType,
+                headers = headers,
+            )
+        }
+
+        val start = range?.first ?: 0L
+        val endInclusive = range?.last ?: (fileSize - 1L)
+        val contentLength = endInclusive - start + 1L
+        val statusCode = if (range == null) 200 else 206
+        if (range != null) {
+            headers += LinkShareHttpHeader("Content-Range", "bytes $start-$endInclusive/$fileSize")
+        }
+        headers += LinkShareHttpHeader("Content-Length", contentLength.toString())
+        return LinkShareHttpResponse.stream(
+            statusCode = statusCode,
+            contentType = presentation.contentType,
+            contentLength = contentLength,
+            headers = headers,
+        ) {
+            source.streamRange(start, endInclusive + 1L, this)
         }
     }
 
@@ -1286,6 +1332,13 @@ class LinkShareRouteDispatcher(
         path: String,
         relativeSegments: List<String>,
     ): Result<FileSimpleInfo> {
+        if (ClipboardUrlShareSourceRegistry.find(root.path) != null) {
+            return if (relativeSegments.isEmpty()) {
+                Result.success(root)
+            } else {
+                Result.failure(IllegalArgumentException("URL share source has no child path"))
+            }
+        }
         if (relativeSegments.isEmpty()) {
             if (disk is Share && disk.protocol == ShareProtocol.Remote) {
                 return Result.success(root.withSharedProtocol(root))
@@ -1369,6 +1422,9 @@ class LinkShareRouteDispatcher(
         allowNonExistentLeaf: Boolean = false,
     ): Boolean {
         if (!relativeSegments.isSafeSharedRelativeSegments()) return false
+        if (ClipboardUrlShareSourceRegistry.find(root.path) != null) {
+            return relativeSegments.isEmpty() && !allowNonExistentLeaf
+        }
         if (isContentUriShareRoot(root, disk)) {
             return isRegisteredContentUriPath(root, disk, relativeSegments, allowNonExistentLeaf)
         }

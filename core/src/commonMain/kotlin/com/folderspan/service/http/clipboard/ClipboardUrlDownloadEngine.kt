@@ -236,45 +236,7 @@ class ClipboardUrlDownloadEngine(
         range: LongRange? = null,
         ifRange: String? = null,
         consume: suspend (HttpResponse, finalUrl: String) -> T,
-    ): T {
-        var currentUrl = config.url
-        var redirects = 0
-        while (true) {
-            var redirectLocation: String? = null
-            var consumed: T? = null
-            client.prepareGet(currentUrl) {
-                val requestHeaders = buildClipboardUrlRequestHeaders(config, currentUrl, range = range, ifRange = ifRange)
-                headers {
-                    requestHeaders.values.forEach { (name, value) -> append(name, value) }
-                }
-            }.execute { response ->
-                val status = response.status.value
-                if (!config.capabilities.isBrowser && status in 300..399) {
-                    redirectLocation = response.headers[HttpHeaders.Location]
-                } else {
-                    val finalUrl = response.call.request.url.toString()
-                    val parsedFinal = runCatching { Url(finalUrl) }.getOrNull()
-                    if (
-                        parsedFinal == null ||
-                        parsedFinal.protocol.name !in setOf("http", "https") ||
-                        parsedFinal.user != null ||
-                        parsedFinal.password != null
-                    ) {
-                        throw ClipboardDownloadException(ClipboardUrlDownloadError.RedirectRejected)
-                    }
-                    consumed = consume(response, finalUrl)
-                }
-            }
-            consumed?.let { return it }
-            if (redirects >= policy.maximumRedirects) {
-                throw ClipboardDownloadException(ClipboardUrlDownloadError.RedirectLimit)
-            }
-            val next = redirectLocation?.let { location -> validateClipboardRedirect(currentUrl, location) }
-                ?: throw ClipboardDownloadException(ClipboardUrlDownloadError.RedirectRejected)
-            currentUrl = next
-            redirects++
-        }
-    }
+    ): T = executeClipboardUrlGet(client, config, policy, range, ifRange, consume)
 
     private fun requireDownloadableResponse(
         response: HttpResponse,
@@ -386,6 +348,53 @@ class ClipboardUrlDownloadEngine(
     }
 }
 
+internal suspend fun <T> executeClipboardUrlGet(
+    client: HttpClient,
+    config: ClipboardUrlDownloadTaskConfig,
+    policy: ClipboardUrlDownloadPolicy,
+    range: LongRange? = null,
+    ifRange: String? = null,
+    consume: suspend (HttpResponse, finalUrl: String) -> T,
+): T {
+    var currentUrl = config.url
+    var redirects = 0
+    while (true) {
+        var redirectLocation: String? = null
+        var consumed: T? = null
+        client.prepareGet(currentUrl) {
+            val requestHeaders = buildClipboardUrlRequestHeaders(config, currentUrl, range = range, ifRange = ifRange)
+            headers {
+                requestHeaders.values.forEach { (name, value) -> append(name, value) }
+            }
+        }.execute { response ->
+            val status = response.status.value
+            if (!config.capabilities.isBrowser && status in 300..399) {
+                redirectLocation = response.headers[HttpHeaders.Location]
+            } else {
+                val finalUrl = response.call.request.url.toString()
+                val parsedFinal = runCatching { Url(finalUrl) }.getOrNull()
+                if (
+                    parsedFinal == null ||
+                    parsedFinal.protocol.name !in setOf("http", "https") ||
+                    parsedFinal.user != null ||
+                    parsedFinal.password != null
+                ) {
+                    throw ClipboardDownloadException(ClipboardUrlDownloadError.RedirectRejected)
+                }
+                consumed = consume(response, finalUrl)
+            }
+        }
+        consumed?.let { return it }
+        if (redirects >= policy.maximumRedirects) {
+            throw ClipboardDownloadException(ClipboardUrlDownloadError.RedirectLimit)
+        }
+        val next = redirectLocation?.let { location -> validateClipboardRedirect(currentUrl, location) }
+            ?: throw ClipboardDownloadException(ClipboardUrlDownloadError.RedirectRejected)
+        currentUrl = next
+        redirects++
+    }
+}
+
 private data class DownloadMetadata(
     val displayName: String,
     val contentType: String?,
@@ -424,7 +433,7 @@ private class ClipboardRetryableHttpException(val status: Int, val retryAfter: S
 private class ClipboardTransportInterruptedException : Exception()
 private class ClipboardRangeFallbackException : Exception()
 
-private fun Throwable.toClipboardDownloadError(): ClipboardUrlDownloadError = when (this) {
+internal fun Throwable.toClipboardDownloadError(): ClipboardUrlDownloadError = when (this) {
     is ClipboardDownloadException -> error
     is ClipboardDownloadStagingException -> ClipboardUrlDownloadError.StagingFailure
     is ClipboardDownloadLengthMismatchException -> ClipboardUrlDownloadError.ResponseChanged

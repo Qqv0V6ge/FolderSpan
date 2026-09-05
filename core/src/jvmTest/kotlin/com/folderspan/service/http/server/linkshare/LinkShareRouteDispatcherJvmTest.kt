@@ -4,6 +4,10 @@ import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.main.Local
 import com.folderspan.data.main.device.Device
 import com.folderspan.data.main.device.DeviceType
+import com.folderspan.service.http.clipboard.ClipboardUrlDownloadPlatformCapabilities
+import com.folderspan.service.http.clipboard.ClipboardUrlShareInspectionResult
+import com.folderspan.service.http.clipboard.ClipboardUrlShareSourceRegistry
+import com.folderspan.service.http.clipboard.DefaultClipboardUrlShareInspector
 import com.folderspan.ui.state.file.FileShareState
 import com.folderspan.ui.state.file.ShareTokenFingerprint
 import com.folderspan.ui.state.main.NotificationState
@@ -14,6 +18,13 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import io.ktor.utils.io.ByteReadChannel
 import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
 import org.koin.dsl.module
@@ -28,6 +39,81 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class LinkShareRouteDispatcherJvmTest : ChineseLocalizationTest() {
+    @Test
+    fun inspectedUrlFileStreamsThroughTheShareRouteWithoutLocalFileAccess() = runBlocking(Dispatchers.IO) {
+        withTestKoin {
+            val upstreamRanges = mutableListOf<String?>()
+            val inspector = DefaultClipboardUrlShareInspector(
+                clientProvider = {
+                    HttpClient(MockEngine { request ->
+                        val range = request.headers[HttpHeaders.Range]
+                        upstreamRanges += range
+                        when (range) {
+                            "bytes=0-0" -> respond(
+                                content = ByteReadChannel("A".encodeToByteArray()),
+                                status = HttpStatusCode.PartialContent,
+                                headers = headersOf(
+                                    HttpHeaders.ContentLength to listOf("1"),
+                                    HttpHeaders.ContentRange to listOf("bytes 0-0/8"),
+                                    HttpHeaders.ContentType to listOf("application/octet-stream"),
+                                    HttpHeaders.ContentDisposition to listOf("attachment; filename=data.bin"),
+                                ),
+                            )
+
+                            "bytes=2-4" -> respond(
+                                content = ByteReadChannel("CDE".encodeToByteArray()),
+                                status = HttpStatusCode.PartialContent,
+                                headers = headersOf(
+                                    HttpHeaders.ContentLength to listOf("3"),
+                                    HttpHeaders.ContentRange to listOf("bytes 2-4/8"),
+                                    HttpHeaders.ContentType to listOf("application/octet-stream"),
+                                ),
+                            )
+
+                            else -> error("unexpected upstream range: $range")
+                        }
+                    }) {
+                        expectSuccess = false
+                        followRedirects = false
+                    }
+                },
+                capabilities = ClipboardUrlDownloadPlatformCapabilities(
+                    platformName = "Desktop",
+                    canSetCookie = true,
+                    canSetUserAgent = true,
+                    canControlAutomaticHeaders = true,
+                    browserCredentialsOmitted = false,
+                ),
+            )
+            val inspected = inspector.inspect("https://example.test/data.bin")
+                as ClipboardUrlShareInspectionResult.Success
+            try {
+                val state = FileShareState()
+                val session = state.issueLinkShareSession(
+                    clientId = CLIENT_ID,
+                    fingerprint = ShareTokenFingerprint(clientIp = CLIENT_IP, userAgent = USER_AGENT),
+                    allowHidden = false,
+                    files = listOf(inspected.file),
+                )
+
+                val response = dispatcher(state).dispatch(
+                    authorizedRequest("/${inspected.file.name}", session.token, range = "bytes=2-4")
+                )
+                val body = response.body as LinkShareHttpResponseBody.Stream
+                val writer = RecordingResponseWriter()
+                body.writer(writer)
+
+                assertEquals(206, response.statusCode)
+                assertEquals("bytes 2-4/8", response.header("Content-Range"))
+                assertContentEquals("CDE".encodeToByteArray(), writer.bytes())
+                assertEquals(listOf<String?>("bytes=0-0", "bytes=2-4"), upstreamRanges)
+            } finally {
+                inspected.release()
+                ClipboardUrlShareSourceRegistry.releaseAll()
+            }
+        }
+    }
+
     @Test
     fun previewFileUsesBrowserMediaTypeAndInlineDisposition() = runBlocking(Dispatchers.IO) {
         withTestKoin {
@@ -1314,6 +1400,18 @@ class LinkShareRouteDispatcherJvmTest : ChineseLocalizationTest() {
             LinkShareHttpResponseBody.Empty -> ""
             is LinkShareHttpResponseBody.Stream -> "<stream>"
         }
+    }
+
+    private class RecordingResponseWriter : LinkShareHttpResponseBodyWriter {
+        private val chunks = mutableListOf<ByteArray>()
+
+        override suspend fun write(bytes: ByteArray, offset: Int, length: Int) {
+            chunks += bytes.copyOfRange(offset, offset + length)
+        }
+
+        override suspend fun flush() = Unit
+
+        fun bytes(): ByteArray = chunks.fold(byteArrayOf()) { result, chunk -> result + chunk }
     }
 
     private fun assertRejectedHostSecurityHeaders(response: LinkShareHttpResponse) {
