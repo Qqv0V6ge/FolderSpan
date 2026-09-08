@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -26,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -179,7 +179,7 @@ internal fun AboutSoftwareIdentitySection(
 
 @Composable
 internal fun aboutSoftwareListItemColors() = ListItemDefaults.colors(
-    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    containerColor = Color.Transparent,
 )
 
 
@@ -197,7 +197,6 @@ internal fun AboutSoftwareLinks(
             onClick = { onOpenDocument(WelcomeAgreementDocumentType.UserAgreement) },
             modifier = Modifier.fillMaxWidth(),
         )
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         AboutSoftwareNavigationItem(
             title = AppStrings.ui_privacy_policy,
             supportingText = AppStrings.settings_about_software_privacy_policy_subtitle,
@@ -205,7 +204,6 @@ internal fun AboutSoftwareLinks(
             onClick = { onOpenDocument(WelcomeAgreementDocumentType.PrivacyPolicy) },
             modifier = Modifier.fillMaxWidth(),
         )
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         AboutSoftwareExternalLinkItem(
             title = AppStrings.settings_about_software_website,
             url = ABOUT_SOFTWARE_WEBSITE_URL,
@@ -213,7 +211,6 @@ internal fun AboutSoftwareLinks(
             onOpenLink = onOpenLink,
             modifier = Modifier.fillMaxWidth(),
         )
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         AboutSoftwareExternalLinkItem(
             title = AppStrings.settings_about_software_github,
             url = ABOUT_SOFTWARE_GITHUB_URL,
@@ -221,7 +218,6 @@ internal fun AboutSoftwareLinks(
             onOpenLink = onOpenLink,
             modifier = Modifier.fillMaxWidth(),
         )
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         AboutSoftwareExternalLinkItem(
             title = AppStrings.settings_about_software_download_other_platforms,
             url = ABOUT_SOFTWARE_OTHER_PLATFORMS_URL,
@@ -229,7 +225,6 @@ internal fun AboutSoftwareLinks(
             onOpenLink = onOpenLink,
             modifier = Modifier.fillMaxWidth(),
         )
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         AboutSoftwareAutoCaptureLogsItem(
             checked = autoCaptureLogs,
             onCheckedChange = onAutoCaptureLogsChange,

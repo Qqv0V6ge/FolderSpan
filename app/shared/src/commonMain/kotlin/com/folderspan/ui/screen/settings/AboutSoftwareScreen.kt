@@ -168,11 +168,7 @@ internal fun AboutSoftwareContent(
                 .fillMaxWidth()
                 .widthIn(max = AboutSoftwareContentMaxWidth)
                 .verticalScroll(rememberScrollState())
-                .padding(
-                    start = aboutSoftwareHorizontalPadding(maxWidth),
-                    end = aboutSoftwareHorizontalPadding(maxWidth),
-                    bottom = aboutSoftwareVerticalPadding(maxHeight),
-                ),
+                .padding(bottom = aboutSoftwareVerticalPadding(maxHeight)),
             verticalArrangement = Arrangement.spacedBy(AboutSoftwareSpacingMd),
         ) {
             AboutSoftwareIdentitySection(
@@ -240,7 +236,6 @@ private fun AboutSoftwareActionsSection(
                 onChannelChange = onChannelChange,
                 modifier = Modifier.fillMaxWidth(),
             )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             AboutSoftwareCheckItem(
                 snapshot = snapshot,
                 onCheck = onCheck,
@@ -275,7 +270,6 @@ private fun AboutSoftwareActionsSection(
             onOpenHistory = onOpenHistory,
             modifier = Modifier.fillMaxWidth(),
         )
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         AboutSoftwareLinks(onOpenLink, autoCaptureLogs, onAutoCaptureLogsChange, onOpenDocument)
     }
 }
