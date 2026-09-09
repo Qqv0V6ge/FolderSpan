@@ -19,6 +19,7 @@ import kotlinx.cinterop.cstr
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.pointed
 import kotlinx.cinterop.ptr
+import kotlinx.cinterop.readBytes
 import kotlinx.cinterop.refTo
 import kotlinx.cinterop.set
 import kotlinx.cinterop.toKString
@@ -399,6 +400,9 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
     }
 
     private suspend fun <T> withSftp(block: (CPointer<LIBSSH2_SFTP>) -> Result<T>): Result<T> =
+        SftpHostKeyTrust.shared.withTrust { withSftpAttempt(block) }
+
+    private suspend fun <T> withSftpAttempt(block: (CPointer<LIBSSH2_SFTP>) -> Result<T>): Result<T> =
         withContext(Dispatchers.Default) {
         var socketFd = -1
         var session: CPointer<LIBSSH2_SESSION>? = null
@@ -411,13 +415,8 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
         val port = resolved.port ?: 22
         val sftpExtras = network.extras.sftp
         val authHint = if (sftpExtras.privateKey.isNotBlank()) "key" else "password"
-        val knownHostsHint = if (sftpExtras.knownHosts.isNotBlank()) "known_hosts=provided" else "known_hosts=missing"
+        val knownHostsHint = if (sftpExtras.knownHosts.isNotBlank()) "known_hosts=provided" else "known_hosts=automatic"
         LogKit.i(AppStrings.ui_sftp_connection_arg0_arg1_user_arg2_auth_arg3_arg4.format(arg0 = host, arg1 = (port).toString(), arg2 = network.username, arg3 = authHint, arg4 = knownHostsHint))
-        if (sftpExtras.knownHosts.isBlank()) {
-            return@withContext Result.failure(
-                IllegalStateException(AppStrings.ui_sftp_known_hosts_missing_connection_rejected)
-            )
-        }
         try {
             if (libssh2_init(0) != 0) {
                 return@withContext Result.failure(Exception(AppStrings.ui_sftp_initialization_failed))
@@ -438,7 +437,16 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
                     Exception(sessionError(session, AppStrings.ui_sftp_handshake_failed))
                 )
             }
-            if (sftpExtras.knownHosts.isNotBlank()) {
+            if (sftpExtras.knownHosts.isBlank()) {
+                memScoped {
+                    val keyLen = alloc<size_tVar>()
+                    val keyType = alloc<IntVar>()
+                    val hostKey = libssh2_session_hostkey(session, keyLen.ptr, keyType.ptr)
+                        ?: return@withContext Result.failure(Exception(AppStrings.ui_sftp_host_key_fetch_failed))
+                    check(keyLen.value in 1UL..65536UL) { AppStrings.ui_sftp_host_key_fetch_failed }
+                    SftpHostKeyTrust.shared.verify(sftpHostKey(host, port, hostKey.readBytes(keyLen.value.toInt())))
+                }
+            } else {
                 knownHostsPath = writeTempFile("known_hosts", sftpExtras.knownHosts)
                 knownHosts = libssh2_knownhost_init(session)
                 if (knownHosts == null) {
@@ -508,7 +516,9 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
             LogKit.i(AppStrings.ui_sftp_connected_arg0_arg1.format(arg0 = host, arg1 = port.toString()))
             block(sftp)
         } catch (e: Exception) {
-            LogKit.w(AppStrings.ui_sftp_operation_failed_arg0.format(arg0 = (e.message).toString()), e)
+            if (e.sftpUnknownHostKeyOrNull() == null) {
+                LogKit.w(AppStrings.ui_sftp_operation_failed_arg0.format(arg0 = (e.message).toString()), e)
+            }
             Result.failure(e)
         } finally {
             if (sftp != null) {

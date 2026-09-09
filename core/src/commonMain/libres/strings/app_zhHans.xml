@@ -224,7 +224,8 @@
     <string name="ui_official">官方</string>
     <string name="ui_web_client">Web 客户端</string>
     <string name="ui_ignore_file">ignore 文件</string>
-    <string name="ui_known_hosts_optional">known_hosts(可选)</string>
+    <string name="ui_known_hosts_optional">known_hosts（可选，高级）</string>
+    <string name="ui_sftp_known_hosts_help">留空时，首次连接会提示确认服务器指纹并保存在本机。也可手动填写已核验的 known_hosts 条目。</string>
     <string name="ui_bookmark">} - 书签</string>
     <string name="ui_support_small_range_text_replacement">• 支持小范围文本替换</string>
     <string name="ui_newline">↵ 换行</string>
@@ -2475,7 +2476,7 @@
     <string name="ui_file_selector_selection_not_allowed">此项目不可选择</string>
     <string name="ui_invalid_discovery_device_id">无效的发现设备 ID</string>
     <string name="ui_sftp_known_hosts_unparseable_connection_rejected">known_hosts 无法解析，拒绝连接</string>
-    <string name="ui_sftp_known_hosts_missing_connection_rejected">缺少 known_hosts，拒绝 SFTP 连接</string>
+    <string name="ui_sftp_host_key_confirmation_required">首次连接需要确认服务器指纹，请打开应用确认，或填写已核验的 known_hosts 条目。</string>
     <string name="ui_webrtc_only_host_can_approve_browser_connection">只有应用主机可以批准浏览器连接</string>
     <string name="ui_webrtc_configured_file_share_access_key_required">需要已配置的文件分享访问密钥</string>
     <string name="ui_webrtc_client_token_header_required">信令客户端令牌必须通过请求头发送</string>
@@ -3985,4 +3986,8 @@
     <string name="ui_webrtc_session_protocol_incompatible">对端使用了不兼容的 WebRTC Device Session 协议，请更新两端设备。</string>
     <string name="ui_webrtc_session_authentication_timeout">WebRTC Device Session 认证超时。</string>
     <string name="ui_webrtc_session_protocol_error_arg0">WebRTC Device Session 协议错误：${arg0}</string>
+    <string name="ui_sftp_host_key_changed">SFTP 服务器主机密钥已变化，已拒绝连接。请核验变更后再在 known_hosts 中填写新公钥。</string>
+    <string name="ui_sftp_host_key_not_trusted">未信任服务器主机密钥，已取消 SFTP 连接。</string>
+    <string name="ui_sftp_trust_host_title">信任此 SFTP 服务器？</string>
+    <string name="ui_sftp_trust_host_description">这是首次连接此服务器，请向管理员核对以上 SHA-256 指纹。确认信任后会将指纹保存在本机，后续连接时若密钥变化会拒绝连接。</string>
 </resources>

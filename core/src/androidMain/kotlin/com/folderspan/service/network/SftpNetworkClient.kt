@@ -11,12 +11,13 @@ import com.folderspan.utils.NetworkHostUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.apache.sshd.client.SshClient
+import org.apache.sshd.client.config.hosts.HostConfigEntryResolver
 import org.apache.sshd.client.config.hosts.KnownHostEntry
-import org.apache.sshd.client.keyverifier.RejectAllServerKeyVerifier
 import org.apache.sshd.client.keyverifier.ServerKeyVerifier
 import org.apache.sshd.client.session.ClientSession
 import org.apache.sshd.common.NamedResource
 import org.apache.sshd.common.config.keys.KeyUtils
+import org.apache.sshd.common.config.keys.PublicKeyEntry
 import org.apache.sshd.common.util.security.SecurityUtils
 import org.apache.sshd.sftp.client.SftpClient
 import org.apache.sshd.sftp.client.SftpClientFactory
@@ -28,9 +29,16 @@ import java.io.ByteArrayInputStream
 import java.security.KeyPair
 import java.security.Security
 import kotlin.time.Instant
+import kotlin.io.encoding.Base64
 
-internal class SftpNetworkClient(private val network: Network) : NetworkClient, ChunkReadableNetworkClient {
-    private suspend fun <T> withClient(block: suspend (SftpClient) -> T): Result<T> = withContext(Dispatchers.IO) {
+internal class SftpNetworkClient(
+    private val network: Network,
+    private val hostKeyTrust: SftpHostKeyTrust = SftpHostKeyTrust.shared,
+) : NetworkClient, ChunkReadableNetworkClient {
+    private suspend fun <T> withClient(block: suspend (SftpClient) -> T): Result<T> =
+        hostKeyTrust.withTrust { withClientAttempt(block) }
+
+    private suspend fun <T> withClientAttempt(block: suspend (SftpClient) -> T): Result<T> = withContext(Dispatchers.IO) {
         ensureBouncyCastleProvider()
         var client: SshClient? = null
         var session: ClientSession? = null
@@ -40,16 +48,20 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient, 
         val port = resolved.port ?: 22
         val sftpExtras = network.extras.sftp
         val authHint = if (sftpExtras.privateKey.isNotBlank()) "key" else "password"
-        val knownHostsHint = if (sftpExtras.knownHosts.isNotBlank()) "known_hosts=provided" else "known_hosts=missing"
+        val knownHostsHint = if (sftpExtras.knownHosts.isNotBlank()) "known_hosts=provided" else "known_hosts=automatic"
         LogKit.i(AppStrings.ui_sftp_connection_arg0_arg1_user_arg2_auth_arg3_arg4.format(arg0 = host, arg1 = (port).toString(), arg2 = network.username, arg3 = authHint, arg4 = knownHostsHint))
         try {
-            client = SshClient.setUpDefaultClient()
-            client.start()
-            client.serverKeyVerifier = resolveSftpServerKeyVerifier(
+            val serverKeyVerifier = resolveSftpServerKeyVerifier(
                 knownHosts = sftpExtras.knownHosts,
                 host = host,
                 port = port,
+                hostKeyTrust = hostKeyTrust,
             )
+            client = SshClient.setUpDefaultClient()
+            // The form supplies the endpoint; unrelated SSH config must not rewrite it.
+            client.hostConfigEntryResolver = HostConfigEntryResolver.EMPTY
+            client.serverKeyVerifier = serverKeyVerifier
+            client.start()
             session = client.connect(network.username, host, port)
                 .verify(10_000)
                 .session
@@ -71,7 +83,9 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient, 
             LogKit.w(AppStrings.ui_sftp_initialization_failed_arg0.format(arg0 = (e.cause?.message ?: e.message).toString()), e)
             Result.failure(e)
         } catch (e: Exception) {
-            LogKit.w(AppStrings.ui_sftp_operation_failed_arg0.format(arg0 = (e.message).toString()), e)
+            if (e.sftpUnknownHostKeyOrNull() == null) {
+                LogKit.w(AppStrings.ui_sftp_operation_failed_arg0.format(arg0 = (e.message).toString()), e)
+            }
             Result.failure(e)
         } finally {
             runCatching { sftp?.close() }
@@ -270,8 +284,14 @@ internal fun resolveSftpServerKeyVerifier(
     knownHosts: String,
     host: String,
     port: Int,
+    hostKeyTrust: SftpHostKeyTrust = SftpHostKeyTrust.shared,
 ): ServerKeyVerifier {
-    if (knownHosts.isBlank()) return RejectAllServerKeyVerifier.INSTANCE
+    if (knownHosts.isBlank()) {
+        return ServerKeyVerifier { _, _, key ->
+            val encodedKey = Base64.decode(PublicKeyEntry.toString(key).substringAfter(' '))
+            hostKeyTrust.verify(sftpHostKey(host, port, encodedKey))
+        }
+    }
     val entries = loadSftpKnownHostEntries(knownHosts)
     require(entries.isNotEmpty()) { AppStrings.ui_sftp_known_hosts_unparseable_connection_rejected }
     return buildSftpKnownHostsVerifier(entries, host, port)

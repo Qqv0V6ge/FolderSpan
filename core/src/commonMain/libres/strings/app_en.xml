@@ -224,7 +224,8 @@
     <string name="ui_official">Official</string>
     <string name="ui_web_client">Web client</string>
     <string name="ui_ignore_file">Ignore file</string>
-    <string name="ui_known_hosts_optional">known_hosts(optional)</string>
+    <string name="ui_known_hosts_optional">known_hosts (optional, advanced)</string>
+    <string name="ui_sftp_known_hosts_help">Leave blank to confirm the server fingerprint on first connection and save it on this device. You can also paste verified known_hosts entries.</string>
     <string name="ui_bookmark">} - Bookmark</string>
     <string name="ui_support_small_range_text_replacement">• Support small range text replacement</string>
     <string name="ui_newline">↵ Newline</string>
@@ -2475,7 +2476,7 @@
     <string name="ui_file_selector_selection_not_allowed">This item cannot be selected</string>
     <string name="ui_invalid_discovery_device_id">Invalid discovery device ID</string>
     <string name="ui_sftp_known_hosts_unparseable_connection_rejected">Unable to parse known_hosts; connection rejected</string>
-    <string name="ui_sftp_known_hosts_missing_connection_rejected">Missing known_hosts; SFTP connection rejected</string>
+    <string name="ui_sftp_host_key_confirmation_required">Confirm the server fingerprint in the app before connecting, or provide verified known_hosts entries.</string>
     <string name="ui_webrtc_only_host_can_approve_browser_connection">Only the app host can approve a browser connection</string>
     <string name="ui_webrtc_configured_file_share_access_key_required">A configured file-share access key is required</string>
     <string name="ui_webrtc_client_token_header_required">The signaling client token must be sent in a request header</string>
@@ -3985,4 +3986,8 @@
     <string name="ui_webrtc_session_protocol_incompatible">The peer uses an incompatible Device Session over WebRTC protocol. Update both devices.</string>
     <string name="ui_webrtc_session_authentication_timeout">Device Session over WebRTC authentication timed out.</string>
     <string name="ui_webrtc_session_protocol_error_arg0">Device Session over WebRTC protocol error: ${arg0}</string>
+    <string name="ui_sftp_host_key_changed">The SFTP server host key has changed; connection rejected. Verify the change before entering the new key in known_hosts.</string>
+    <string name="ui_sftp_host_key_not_trusted">The server host key was not trusted; SFTP connection cancelled.</string>
+    <string name="ui_sftp_trust_host_title">Trust this SFTP server?</string>
+    <string name="ui_sftp_trust_host_description">This is the first connection to this server. Verify this SHA-256 fingerprint with the administrator. Trusting it saves the host key fingerprint on this device; future connections are rejected if the key changes.</string>
 </resources>
