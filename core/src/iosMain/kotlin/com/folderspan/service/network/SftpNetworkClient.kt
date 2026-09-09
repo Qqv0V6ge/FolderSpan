@@ -42,11 +42,13 @@ import platform.libssh2.LIBSSH2_SESSION
 import platform.libssh2.LIBSSH2_SFTP
 import platform.libssh2.LIBSSH2_SFTP_ATTRIBUTES
 import platform.libssh2.LIBSSH2_SFTP_ATTR_ACMODTIME
+import platform.libssh2.LIBSSH2_SFTP_ATTR_PERMISSIONS
 import platform.libssh2.LIBSSH2_SFTP_ATTR_SIZE
 import platform.libssh2.LIBSSH2_SFTP_OPENDIR
 import platform.libssh2.LIBSSH2_SFTP_OPENFILE
 import platform.libssh2.LIBSSH2_SFTP_RENAME_OVERWRITE
 import platform.libssh2.LIBSSH2_SFTP_S_IFDIR
+import platform.libssh2.LIBSSH2_SFTP_S_IFLNK
 import platform.libssh2.LIBSSH2_SFTP_S_IFMT
 import platform.libssh2.libssh2_exit
 import platform.libssh2.libssh2_init
@@ -132,7 +134,12 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
                     if (rc < 1024) nameBuf[rc] = 0
                     val name = nameBuf.toKString()
                     if (isUnsafeNetworkPathSegment(name)) continue
-                    val isDir = (attrs.permissions.toInt() and LIBSSH2_SFTP_S_IFMT) == LIBSSH2_SFTP_S_IFDIR
+                    val fileType = if (attrs.flags.toInt() and LIBSSH2_SFTP_ATTR_PERMISSIONS != 0) {
+                        attrs.permissions.toInt() and LIBSSH2_SFTP_S_IFMT
+                    } else {
+                        0
+                    }
+                    val isDir = fileType == LIBSSH2_SFTP_S_IFDIR
                     val size = if (isDir) {
                         -1L
                     } else if (attrs.flags.toInt() and LIBSSH2_SFTP_ATTR_SIZE != 0) {
@@ -153,7 +160,9 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
                             size = size,
                             createdDate = modified,
                             updatedDate = modified,
-                            isHidden = name.startsWith(".")
+                            isHidden = name.startsWith("."),
+                            isSymbolicLink = fileType == LIBSSH2_SFTP_S_IFLNK,
+                            isSymbolicLinkKnown = fileType != 0,
                         )
                     )
                 }

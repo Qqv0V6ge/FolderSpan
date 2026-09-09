@@ -76,7 +76,9 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient, C
                         size = if (file.isDirectory) -1 else file.size,
                         createdDate = file.timestamp?.time?.time ?: 0L,
                         updatedDate = file.timestamp?.time?.time ?: 0L,
-                        isHidden = file.name.startsWith(".")
+                        isHidden = file.name.startsWith("."),
+                        isSymbolicLink = file.isSymbolicLink,
+                        isSymbolicLinkKnown = !file.isUnknown,
                     )
                 }
             LogKit.i(AppStrings.ui_ftp_list_arg0_count_arg1.format(arg0 = target, arg1 = (entries.size).toString()))

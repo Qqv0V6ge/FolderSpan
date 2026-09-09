@@ -166,7 +166,7 @@
     <string name="file_read_failed">Failed to read the file</string>
     <string name="task_transfer_failed">Transfer failed</string>
     <string name="task_finalize_copy_failed">Failed to finalize the copy result</string>
-    <string name="network_untrusted_symbolic_link_metadata">The remote endpoint did not provide trustworthy symbolic-link metadata. Upgrade or use another protocol and try again.</string>
+    <string name="network_untrusted_symbolic_link_metadata">Cannot determine whether remote entries are symbolic links. Recursive operation stopped. Check whether the server or protocol provides this metadata.</string>
     <string name="network_same_endpoint_directory_copy_requires_file_tasks">Directory copies within the same network endpoint must be performed as file tasks.</string>
     <string name="network_source_target_endpoint_mismatch">The source and destination do not belong to the same network endpoint.</string>
     <string name="network_endpoint_copy_failed">Copying on the network endpoint failed</string>
@@ -3115,7 +3115,7 @@
     <string name="ui_data_channel_empty_timeout">Data channel empty timeout</string>
     <string name="ui_shared_list_business_failed_path_arg0">Shared list business failed: path=${arg0}</string>
     <string name="legacy_permission_unauthorized_marker">Not authorized</string>
-    <string name="ui_no_trustworthy_metadata_for_remote_links_please_upgrade_the_remote_and_retry">No trustworthy metadata for remote links, please upgrade the remote and retry.</string>
+    <string name="ui_no_trustworthy_metadata_for_remote_links_please_upgrade_the_remote_and_retry">Cannot determine whether remote entries are symbolic links. Recursive operation stopped. Check whether the server or protocol provides this metadata.</string>
     <string name="ui_create_a_bookmark_failure_arg0">Create a bookmark failure: ${arg0}</string>
     <string name="ui_opponent_is_preparing_a_file_please_wait_a_moment">Opponent is preparing a file, please wait a moment.</string>
     <string name="ui_adjusting_bookmark_order_failed_http_arg0_arg1">Adjusting bookmark order failed: HTTP ${arg0} ${arg1}</string>

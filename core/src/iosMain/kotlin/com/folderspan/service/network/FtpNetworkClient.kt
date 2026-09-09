@@ -740,7 +740,9 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
                     if (idx <= 0) null else it.substring(0, idx).lowercase() to it.substring(idx + 1)
                 }.toMap()
             val type = facts["type"]?.lowercase().orEmpty()
-            val isDir = type == "dir" || type == "cdir" || type == "pdir"
+            if (type == "cdir" || type == "pdir") continue
+            val isDir = type == "dir"
+            val isLink = type.substringBefore(':') in setOf("os.unix=slink", "os.unix=symlink")
             val size = if (isDir) -1L else (facts["size"]?.toLongOrNull() ?: 0L)
             val modified = facts["modify"]?.let { parseMlsdTime(it) } ?: 0L
             entries.add(
@@ -751,7 +753,9 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
                     size = size,
                     createdDate = modified,
                     updatedDate = modified,
-                    isHidden = name.startsWith(".")
+                    isHidden = name.startsWith("."),
+                    isSymbolicLink = isLink,
+                    isSymbolicLinkKnown = isDir || type == "file" || isLink,
                 )
             )
         }
@@ -785,7 +789,9 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
                                 size = size,
                                 createdDate = modified,
                                 updatedDate = modified,
-                                isHidden = name.startsWith(".")
+                                isHidden = name.startsWith("."),
+                                isSymbolicLink = kind == 'l',
+                                isSymbolicLinkKnown = true,
                             )
                         )
                         continue
@@ -813,7 +819,8 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
                                 size = size ?: 0L,
                                 createdDate = modified,
                                 updatedDate = modified,
-                                isHidden = name.startsWith(".")
+                                isHidden = name.startsWith("."),
+                                isSymbolicLinkKnown = true,
                             )
                         )
                         continue

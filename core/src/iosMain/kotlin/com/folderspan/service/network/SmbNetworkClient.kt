@@ -17,6 +17,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import platform.posix.*
 import platform.smb2.SMB2_TYPE_DIRECTORY
+import platform.smb2.SMB2_TYPE_FILE
+import platform.smb2.SMB2_TYPE_LINK
 import platform.smb2.smb2_close
 import platform.smb2.smb2_closedir
 import platform.smb2.smb2_connect_share
@@ -62,7 +64,10 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient {
                         size = if (isDir) -1L else stat.smb2_size.toLong(),
                         createdDate = mtime,
                         updatedDate = mtime,
-                        isHidden = name.startsWith(".")
+                        isHidden = name.startsWith("."),
+                        isSymbolicLink = stat.smb2_type.toInt() == SMB2_TYPE_LINK,
+                        isSymbolicLinkKnown = stat.smb2_type.toInt() in
+                            setOf(SMB2_TYPE_FILE, SMB2_TYPE_DIRECTORY, SMB2_TYPE_LINK),
                     )
                 )
             }

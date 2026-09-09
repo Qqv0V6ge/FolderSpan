@@ -76,7 +76,10 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient, C
                         size = if (isDir) -1 else entry.endOfFile,
                         createdDate = entry.lastWriteTime.toEpochMillis(),
                         updatedDate = entry.lastWriteTime.toEpochMillis(),
-                        isHidden = isHidden
+                        isHidden = isHidden,
+                        // ponytail: 重解析点保守视为链接；需要支持云占位文件时再读取 reparse tag。
+                        isSymbolicLink = attrs and FileAttributes.FILE_ATTRIBUTE_REPARSE_POINT.value != 0L,
+                        isSymbolicLinkKnown = true,
                     )
                 }
             LogKit.i(AppStrings.ui_smb_list_arg0_count_arg1.format(arg0 = target, arg1 = (files.size).toString()))

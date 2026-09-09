@@ -127,7 +127,9 @@ internal class SftpNetworkClient(
                         size = if (attrs.isDirectory) -1L else attrs.size,
                         createdDate = modified,
                         updatedDate = modified,
-                        isHidden = entry.filename.startsWith(".")
+                        isHidden = entry.filename.startsWith("."),
+                        isSymbolicLink = attrs.isSymbolicLink,
+                        isSymbolicLinkKnown = attrs.type != SftpConstants.SSH_FILEXFER_TYPE_UNKNOWN,
                     )
                 }
             LogKit.i(AppStrings.ui_sftp_list_arg0_count_arg1.format(arg0 = target, arg1 = (entries.size).toString()))

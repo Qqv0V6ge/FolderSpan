@@ -166,7 +166,7 @@
     <string name="file_read_failed">读取文件失败</string>
     <string name="task_transfer_failed">传输失败</string>
     <string name="task_finalize_copy_failed">完成复制结果失败</string>
-    <string name="network_untrusted_symbolic_link_metadata">远端未提供可信的符号链接元数据，请升级或更换协议后重试。</string>
+    <string name="network_untrusted_symbolic_link_metadata">无法确认远端条目是否为符号链接，已停止递归操作。请检查服务器或所用协议是否提供相关元数据。</string>
     <string name="network_same_endpoint_directory_copy_requires_file_tasks">同一网络端点的目录复制必须按文件任务执行。</string>
     <string name="network_source_target_endpoint_mismatch">来源和目标不属于同一个网络端点。</string>
     <string name="network_endpoint_copy_failed">网络端复制失败</string>
@@ -3115,7 +3115,7 @@
     <string name="ui_data_channel_empty_timeout">数据通道排空超时</string>
     <string name="ui_shared_list_business_failed_path_arg0">共享列表业务失败: path=${arg0}, </string>
     <string name="legacy_permission_unauthorized_marker">无权</string>
-    <string name="ui_no_trustworthy_metadata_for_remote_links_please_upgrade_the_remote_and_retry">远端未提供可信的符号链接元数据，请升级远端后重试</string>
+    <string name="ui_no_trustworthy_metadata_for_remote_links_please_upgrade_the_remote_and_retry">无法确认远端条目是否为符号链接，已停止递归操作。请检查服务器或所用协议是否提供相关元数据。</string>
     <string name="ui_create_a_bookmark_failure_arg0">创建书签失败: ${arg0}</string>
     <string name="ui_opponent_is_preparing_a_file_please_wait_a_moment">对方正在准备文件，请稍候片刻...</string>
     <string name="ui_adjusting_bookmark_order_failed_http_arg0_arg1">调整书签顺序失败: HTTP ${arg0} ${arg1}</string>
