@@ -7,7 +7,7 @@ import com.folderspan.data.main.device.DeviceType
 import com.folderspan.data.main.network.Network
 import com.folderspan.exception.NetworkUnsupportedException
 import com.folderspan.utils.LogKit
-import com.folderspan.utils.NetworkHostUtils
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.apache.sshd.client.SshClient
@@ -26,6 +26,7 @@ import org.apache.sshd.sftp.common.SftpConstants
 import org.apache.sshd.sftp.common.SftpException
 import org.bouncycastle.jce.provider.BouncyCastleProvider
 import java.io.ByteArrayInputStream
+import java.io.IOException
 import java.security.KeyPair
 import java.security.Security
 import kotlin.time.Instant
@@ -39,18 +40,35 @@ internal class SftpNetworkClient(
         hostKeyTrust.withTrust { withClientAttempt(block) }
 
     private suspend fun <T> withClientAttempt(block: suspend (SftpClient) -> T): Result<T> = withContext(Dispatchers.IO) {
+        try {
+            val key = networkSessionKey(network, 22, hostKeyTrust)
+            Result.success(sessions.use(key, { connectSession(key) }) { block(it.sftp) })
+        } catch (error: CancellationException) {
+            throw error
+        } catch (e: ExceptionInInitializerError) {
+            LogKit.w(AppStrings.ui_sftp_initialization_failed_arg0.format(arg0 = (e.cause?.message ?: e.message).toString()), e)
+            Result.failure(e)
+        } catch (e: Exception) {
+            if (e.sftpUnknownHostKeyOrNull() == null) {
+                LogKit.w(AppStrings.ui_sftp_operation_failed_arg0.format(arg0 = (e.message).toString()), e)
+            }
+            Result.failure(e)
+        }
+    }
+
+    private fun connectSession(key: NetworkSessionKey): AuthenticatedSftpSession {
         ensureBouncyCastleProvider()
         var client: SshClient? = null
         var session: ClientSession? = null
         var sftp: SftpClient? = null
-        val resolved = NetworkHostUtils.resolveHostPort(network.host, 22)
-        val host = resolved.host
-        val port = resolved.port ?: 22
+        var connected = false
+        val host = key.host
+        val port = key.port
         val sftpExtras = network.extras.sftp
         val authHint = if (sftpExtras.privateKey.isNotBlank()) "key" else "password"
         val knownHostsHint = if (sftpExtras.knownHosts.isNotBlank()) "known_hosts=provided" else "known_hosts=automatic"
-        LogKit.i(AppStrings.ui_sftp_connection_arg0_arg1_user_arg2_auth_arg3_arg4.format(arg0 = host, arg1 = (port).toString(), arg2 = network.username, arg3 = authHint, arg4 = knownHostsHint))
         try {
+            LogKit.i(AppStrings.ui_sftp_connection_arg0_arg1_user_arg2_auth_arg3_arg4.format(arg0 = host, arg1 = port.toString(), arg2 = network.username, arg3 = authHint, arg4 = knownHostsHint))
             val serverKeyVerifier = resolveSftpServerKeyVerifier(
                 knownHosts = sftpExtras.knownHosts,
                 host = host,
@@ -65,33 +83,41 @@ internal class SftpNetworkClient(
             session = client.connect(network.username, host, port)
                 .verify(10_000)
                 .session
-
             if (sftpExtras.privateKey.isNotBlank()) {
-                val keyPairs = loadPrivateKeyPairs(sftpExtras.privateKey, session)
-                keyPairs.forEach { keyPair ->
-                    session!!.addPublicKeyIdentity(keyPair)
-                }
+                loadPrivateKeyPairs(sftpExtras.privateKey, session).forEach(session::addPublicKeyIdentity)
             } else {
-                session!!.addPasswordIdentity(network.password)
+                session.addPasswordIdentity(network.password)
             }
-
-            session!!.auth().verify(10_000)
+            session.auth().verify(10_000)
             sftp = SftpClientFactory.instance().createSftpClient(session)
-            LogKit.i(AppStrings.ui_sftp_connected_arg0_arg1.format(arg0 = host, arg1 = (port).toString()))
-            Result.success(block(sftp!!))
-        } catch (e: ExceptionInInitializerError) {
-            LogKit.w(AppStrings.ui_sftp_initialization_failed_arg0.format(arg0 = (e.cause?.message ?: e.message).toString()), e)
-            Result.failure(e)
-        } catch (e: Exception) {
-            if (e.sftpUnknownHostKeyOrNull() == null) {
-                LogKit.w(AppStrings.ui_sftp_operation_failed_arg0.format(arg0 = (e.message).toString()), e)
-            }
-            Result.failure(e)
+            LogKit.i(AppStrings.ui_sftp_connected_arg0_arg1.format(arg0 = host, arg1 = port.toString()))
+            return AuthenticatedSftpSession(client, session, sftp).also { connected = true }
         } finally {
-            runCatching { sftp?.close() }
-            runCatching { session?.close() }
-            runCatching { client?.stop() }
+            if (!connected) {
+                runCatching { sftp?.close() }
+                runCatching { session?.close() }
+                runCatching { client?.stop() }
+            }
         }
+    }
+
+    private class AuthenticatedSftpSession(val client: SshClient, val session: ClientSession, val sftp: SftpClient) {
+        val isOpen: Boolean get() = session.isOpen && session.isAuthenticated && sftp.isOpen
+
+        fun close() {
+            runCatching { sftp.close() }
+            runCatching { session.close() }
+            runCatching { client.stop() }
+        }
+    }
+
+    companion object {
+        // SSHD 2.19 的 SftpClient 支持并发请求，每次操作分别管理文件句柄和流。
+        private val sessions = NetworkSessionCache<AuthenticatedSftpSession>(
+            isOpen = { it.isOpen },
+            close = { withContext(Dispatchers.IO) { it.close() } },
+            isConnectionFailure = { error -> error is IOException && error !is SftpException },
+        )
     }
 
     private fun ensureBouncyCastleProvider() {

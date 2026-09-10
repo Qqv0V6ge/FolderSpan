@@ -5,6 +5,7 @@ import com.russhwolf.settings.MapSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -18,6 +19,7 @@ import org.apache.sshd.common.keyprovider.KeyPairProvider
 import org.apache.sshd.server.SshServer
 import org.apache.sshd.server.auth.password.PasswordAuthenticator
 import org.apache.sshd.sftp.server.SftpSubsystemFactory
+import strings.AppStrings
 import java.net.InetSocketAddress
 import java.nio.file.Files
 import java.security.KeyPairGenerator
@@ -92,7 +94,18 @@ class SftpServerKeyVerifierTest {
             assertEquals(2, authentications.get())
 
             server.keyPairProvider = KeyPairProvider.wrap(keyGenerator.generateKeyPair())
-            assertTrue(client.list("/").isFailure)
+            // 现有会话仍使用已校验的密钥；断开后，新握手必须拒绝服务器的新密钥。
+            assertTrue(client.list("/").isSuccess)
+            server.activeSessions.forEach { it.close(true).await(5_000) }
+            withTimeout(10_000) {
+                while (true) {
+                    val error = client.list("/").exceptionOrNull()
+                    if (generateSequence(error) { it.cause }.take(8).any {
+                        it.message?.contains(AppStrings.ui_sftp_host_key_changed) == true
+                    }) break
+                    delay(20)
+                }
+            }
             assertEquals(2, authentications.get())
             assertNull(trust.request.value)
         } finally {
