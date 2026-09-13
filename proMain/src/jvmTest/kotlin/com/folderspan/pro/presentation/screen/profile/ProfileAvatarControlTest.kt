@@ -83,7 +83,7 @@ class ProfileAvatarControlTest {
         }
 
         onAllNodesWithText("alice@example.test").assertCountEquals(0)
-        onNodeWithText(AppStrings.ui_personal_data).assertIsDisplayed()
+        onNodeWithText(AppStrings.ui_nickname).assertIsDisplayed()
         onAllNodesWithText(AppStrings.ui_profile_avatar).assertCountEquals(0)
     }
 

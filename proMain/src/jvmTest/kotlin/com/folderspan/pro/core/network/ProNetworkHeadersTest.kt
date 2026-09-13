@@ -376,11 +376,16 @@ class ProNetworkHeadersTest : ChineseLocalizationTest() {
     }
 
     @Test
-    fun gatewayBaseUrlComesFromBuildConfigAndUsesHttps() {
-        val url = Url(AppBuildConfig.GATEWAY_BASE_URL)
+    fun gatewayBaseUrlComesFromBuildConfigAndMatchesBuildType() {
+        val baseUrl = GatewayConfig().baseUrl
+        val url = Url(baseUrl)
         val host = url.host
 
-        assertEquals(URLProtocol.HTTPS, url.protocol)
+        assertEquals(AppBuildConfig.GATEWAY_BASE_URL, baseUrl)
+        assertEquals(
+            if (AppBuildConfig.BUILD_TYPE == "debug") URLProtocol.HTTP else URLProtocol.HTTPS,
+            url.protocol,
+        )
         assertNotNull(host)
         if (host.firstOrNull()?.isDigit() == true) {
             assertTrue(host.matches(Regex("""\d{1,3}(\.\d{1,3}){3}""")))
