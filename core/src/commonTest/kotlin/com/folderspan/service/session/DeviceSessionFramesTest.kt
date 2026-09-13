@@ -156,6 +156,29 @@ class DeviceSessionCreditTest {
     }
 
     @Test
+    fun smallHeapKeepsAFullStreamWindowUntilAvailableMemoryIsTight() {
+        fun plan(availableMiB: Long, lowMemory: Boolean = false) = DeviceSessionWindowPlan.fromMemory(
+            HttpTransferRuntimeMemoryStatus(
+                availableHeapBytes = availableMiB * 1024L * 1024L,
+                maxHeapBytes = 256L * 1024L * 1024L,
+                lowMemory = lowMemory,
+            ),
+        )
+
+        for (availableMiB in listOf(16L, 64L, 128L)) {
+            val healthy = plan(availableMiB)
+            assertEquals(1024 * 1024, healthy.streamWindowBytes)
+            assertEquals(4 * 1024 * 1024, healthy.sessionWindowBytes)
+            assertEquals(4, healthy.maxFileStreams)
+            assertEquals(16, healthy.streamFrameQueueCapacity())
+        }
+        assertEquals(256 * 1024, plan(15).streamWindowBytes)
+        assertEquals(1024 * 1024, plan(15).sessionWindowBytes)
+        assertEquals(256 * 1024, plan(7).sessionWindowBytes)
+        assertEquals(256 * 1024, plan(128, lowMemory = true).sessionWindowBytes)
+    }
+
+    @Test
     fun memoryPlansGiveEachStreamAFairShareOfTheSessionWindow() {
         val tight = DeviceSessionWindowPlan.fromMemory(
             HttpTransferRuntimeMemoryStatus(

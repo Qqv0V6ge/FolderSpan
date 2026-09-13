@@ -364,6 +364,7 @@ kotlin {
 
     android {
         namespace = "com.folderspan.core"
+        testNamespace = providers.gradleProperty("deviceTestApplicationId").orNull
         compileSdk = libs.versions.android.compileSdk.get().toInt()
         minSdk = libs.versions.android.minSdk.get().toInt()
 
@@ -377,6 +378,7 @@ kotlin {
             isIncludeAndroidResources = true
         }
         withDeviceTest {
+            applicationId = providers.gradleProperty("deviceTestApplicationId").orNull
             instrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
             execution = "HOST"
         }
