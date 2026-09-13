@@ -546,6 +546,8 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
     }
 
     companion object {
+        private const val ONE_DAY_MILLIS = 24L * 60L * 60L * 1000L
+
         private val sessions = NetworkSessionCache<COpaquePointer>(
             // libcurl 自行检查、淘汰和重建失效连接；同一 easy handle 不并发使用。
             isOpen = { true },
@@ -932,10 +934,6 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
             "dec" -> 12
             else -> null
         }
-    }
-
-    private companion object {
-        const val ONE_DAY_MILLIS = 24L * 60L * 60L * 1000L
     }
 
     private fun parseMlsdTime(value: String): Long {
