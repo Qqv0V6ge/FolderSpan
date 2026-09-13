@@ -24,6 +24,8 @@ captures
 !*.xcworkspace/contents.xcworkspacedata
 **/xcshareddata/WorkspaceSettings.xcsettings
 node_modules/
+kotlin-js-store/
+__pycache__/
 .flatpak-builder/
 app/iosApp/DerivedData/
 app/iosApp/Pods/
