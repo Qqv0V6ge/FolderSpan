@@ -13,23 +13,28 @@ import com.folderspan.test.runSuspendTest
 import com.folderspan.ui.state.device.DeviceSharePathGrant
 import com.folderspan.ui.state.device.DeviceSharePathScope
 import com.folderspan.utils.ProtoBufCodec
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.yield
-import kotlinx.serialization.ExperimentalSerializationApi
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.protobuf.ProtoNumber
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineName
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.protobuf.ProtoNumber
 
 class DeviceSessionFramesTest {
     @Test
@@ -316,6 +321,31 @@ class DeviceSessionCreditTest {
 }
 
 class DeviceSessionConnectionTest {
+    @Test
+    fun cancelledWriterDoesNotConsumeAvailableCredit() = runSuspendTest {
+        coroutineScope {
+            val outgoing = Channel<DeviceSessionFrame>(Channel.UNLIMITED)
+            val credit = DeviceSessionCredit(DeviceSessionWindowPlan(8, 8, 1))
+            val connection = DeviceSessionConnection(
+                outgoing, Channel(Channel.UNLIMITED), credit, isClient = true,
+            )
+            try {
+                val stream = connection.openStream()
+                outgoing.receive()
+                var failure: Throwable? = null
+                launch {
+                    currentCoroutineContext().cancel()
+                    failure = runCatching { connection.sendData(stream, byteArrayOf(1)) }.exceptionOrNull()
+                }.join()
+                assertIs<CancellationException>(failure)
+                assertEquals(0, credit.inFlightBytes())
+                assertTrue(outgoing.tryReceive().isFailure)
+            } finally {
+                connection.close()
+            }
+        }
+    }
+
     @Test
     fun missingWindowUpdateFailsInsteadOfBlockingForever() = runSuspendTest {
         val plan = DeviceSessionWindowPlan(
@@ -768,9 +798,13 @@ class DeviceSessionTransportBatchTest {
             )
             transport.connection.sendTrailer(streamId)
 
-            while (channel.writes.isEmpty()) yield()
+            withTimeout(1_000) {
+                while (channel.writes.isEmpty() || channel.readContextName == null) yield()
+            }
             transportJob.cancelAndJoin()
 
+            assertEquals("session-io", channel.readContextName)
+            assertEquals("session-io", channel.writeContextName)
             assertEquals(1, channel.writes.size)
             assertEquals(1, channel.flushes)
             val frames = DeviceSessionFrames.decodeAll(channel.writes.single())
@@ -793,12 +827,19 @@ class DeviceSessionTransportBatchTest {
 }
 
 private class RecordingDeviceSessionByteChannel : DeviceSessionByteChannel {
+    override val ioContext = CoroutineName("session-io")
+    var readContextName: String? = null
+    var writeContextName: String? = null
     val writes = mutableListOf<ByteArray>()
     var flushes = 0
 
-    override suspend fun read(buffer: ByteArray, offset: Int, length: Int): Int = awaitCancellation()
+    override suspend fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+        readContextName = currentCoroutineContext()[CoroutineName]?.name.orEmpty()
+        awaitCancellation()
+    }
 
     override suspend fun write(buffer: ByteArray, offset: Int, length: Int) {
+        writeContextName = currentCoroutineContext()[CoroutineName]?.name.orEmpty()
         writes += buffer.copyOfRange(offset, offset + length)
     }
 
