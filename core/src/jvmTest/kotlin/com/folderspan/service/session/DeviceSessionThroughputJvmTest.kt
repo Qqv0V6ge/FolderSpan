@@ -30,10 +30,13 @@ import org.junit.Assume.assumeTrue
  * Uses the real file download path with DeviceSessionThroughputAndroidTest on the phone.
  * Export SESSION_BENCHMARK_HOST and SESSION_BENCHMARK_FINGERPRINT for Wi-Fi,
  * or SESSION_BENCHMARK_LOCAL=1 for loopback TLS and a real file on the build volume.
- * SESSION_BENCHMARK_WINDOWS=0,0 keeps the 1 MiB window fixed across all four transfers;
+ * SESSION_BENCHMARK_WINDOWS=1048576,1048576 fixes the stream window at 1 MiB;
+ * a zero window uses the server default.
  * SESSION_BENCHMARK_BLOCKS sets the number of 256 KiB blocks per file (default 2048).
  * SESSION_BENCHMARK_IO_CONTEXT=0 restores per-read dispatcher switching for comparison.
- * SESSION_BENCHMARK_NO_DELAY=1 enables TCP_NODELAY on the test client only.
+ * SESSION_BENCHMARK_NO_DELAY=1 enables TCP_NODELAY; alternate compares it per connection.
+ * SESSION_BENCHMARK_PORTS and WINDOWS compare combinations in alternating order.
+ * SESSION_BENCHMARK_REPETITIONS defaults to 2; match the Android connections count.
  * Run with the selected environment:
  * ./gradlew --no-daemon :core:jvmTest --rerun --tests '*DeviceSessionThroughputJvmTest'.
  */
@@ -47,20 +50,29 @@ class DeviceSessionThroughputJvmTest {
         val fingerprint = if (local) DeviceTlsIdentity.loadOrCreate().fingerprintSha256
         else checkNotNull(System.getenv("SESSION_BENCHMARK_FINGERPRINT"))
         val port = localServer?.localPort ?: (System.getenv("SESSION_BENCHMARK_PORT")?.toInt() ?: 15241)
+        val ports = System.getenv("SESSION_BENCHMARK_PORTS")?.split(',')?.map(String::toInt) ?: listOf(port)
+        val repetitions = System.getenv("SESSION_BENCHMARK_REPETITIONS")?.toInt() ?: 2
         val file = Files.createTempFile(Path.of("build"), "folderspan-transfer-benchmark-", ".bin")
         val blocks = System.getenv("SESSION_BENCHMARK_BLOCKS")?.toInt() ?: 2048
         val windows = System.getenv("SESSION_BENCHMARK_WINDOWS")?.split(',')?.map(String::toInt)
             ?: listOf(256 * 1024, 0)
+        val ranges = ports.flatMap { endpoint -> windows.map { endpoint to it } }
         val total = blocks * 256L * 1024L
         val block = ByteArray(256 * 1024) { it.toByte() }
         val expected = CRC32().apply { repeat(blocks) { update(block) } }.value
         try {
-            repeat(2) { repetition ->
-                for (window in windows) {
+            repeat(repetitions) { repetition ->
+                val ordered = if (repetition % 2 == 0) ranges else ranges.reversed()
+                for ((index, range) in ordered.withIndex()) {
+                    val (endpoint, window) = range
+                    val noDelay = when (System.getenv("SESSION_BENCHMARK_NO_DELAY")) {
+                        "alternate" -> (repetition + index) % 2 == 1
+                        else -> System.getenv("SESSION_BENCHMARK_NO_DELAY") == "1"
+                    }
                     coroutineScope {
-                        val socket = createPinnedDeviceSessionSocket(host, port, fingerprint)
+                        val socket = createPinnedDeviceSessionSocket(host, endpoint, fingerprint)
                         socket.soTimeout = 30_000
-                        socket.tcpNoDelay = System.getenv("SESSION_BENCHMARK_NO_DELAY") == "1"
+                        socket.tcpNoDelay = noDelay
                         DataOutputStream(socket.outputStream).apply {
                             writeInt(2)
                             writeInt(window)
@@ -99,7 +111,7 @@ class DeviceSessionThroughputJvmTest {
                                 }
                             }
                             assertEquals(expected, crc.value)
-                            println("SESSION_FILE_BENCHMARK repetition=$repetition window=$window bytes=$written seconds=$seconds MBps=${written / seconds / 1e6} crc32=${crc.value} cpuSeconds=$cpuSeconds local=$local")
+                            println("SESSION_FILE_BENCHMARK repetition=$repetition window=$window bytes=$written seconds=$seconds MBps=${written / seconds / 1e6} crc32=${crc.value} cpuSeconds=$cpuSeconds local=$local port=$endpoint noDelay=$noDelay")
                         } finally {
                             peer.close()
                             job.cancelAndJoin()
