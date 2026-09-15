@@ -123,6 +123,11 @@ class WebRtcSignalingClient(
             "candidate(mid=${it.sdpMid}, index=${it.sdpMLineIndex}, len=${it.candidate.length})"
         } ?: "candidate=-"
         val peersCount = message.peers?.size ?: 0
-        return "type=${message.type} room=$room from=$fromId to=$toId sdpLen=$sdpLen peers=$peersCount $candidate"
+        val error = buildList {
+            message.code?.takeIf(String::isNotBlank)?.let { add("code=$it") }
+            message.errorMessage?.takeIf(String::isNotBlank)?.let { add("message=$it") }
+        }.joinToString(" ")
+        val errorPart = if (error.isBlank()) "" else " $error"
+        return "type=${message.type} room=$room from=$fromId to=$toId sdpLen=$sdpLen peers=$peersCount $candidate$errorPart"
     }
 }

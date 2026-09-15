@@ -2554,6 +2554,7 @@
     <string name="ui_browser_webrtc_secure_page_requires_http_signaling">浏览器 WebRTC 页面必须是安全上下文，设备信令地址必须使用 HTTP</string>
     <string name="ui_join_webrtc_room_first">请先加入 WebRTC 房间</string>
     <string name="ui_device_no_longer_in_current_room">设备已不在当前房间中</string>
+    <string name="ui_cannot_connect_webrtc_device_rejoin_room">暂时无法连接这台设备，请重新加入房间后再试。</string>
     <string name="ui_share_short_poll_failed">共享短轮询失败</string>
     <string name="ui_paste_clipboard_files">粘贴剪贴板文件</string>
     <string name="ui_clipboard_file_paste_permission_denied">当前位置不允许粘贴文件</string>
