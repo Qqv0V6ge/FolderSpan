@@ -461,6 +461,7 @@
     <string name="ui_transmission_between_devices_same_network">Transmission between devices on the same network</string>
     <string name="ui_name">Name</string>
     <string name="ui_name_cannot_empty">Name cannot be empty</string>
+    <string name="ui_name_cannot_exceed_arg0_characters">Name cannot exceed ${arg0} characters</string>
     <string name="ui_start">Start</string>
     <string name="ui_enable_ftps">Enable FTPS</string>
     <string name="ui_after_enabling_password_you_can_clear_old_authorization_require">After enabling a password, you can clear the old authorization and require the device to re-authenticate; you can also keep the old authorization and authorized devices will continue to be exempt from entering a new password.</string>
@@ -1549,6 +1550,7 @@
     <string name="ui_request_root_startup_arg0">Request Root at startup: ${arg0}</string>
     <string name="ui_failed_start_simple_sharing_service_arg0">Failed to start simple sharing service: ${arg0}</string>
     <string name="ui_online_arg0_station">Online ${arg0} station</string>
+    <string name="ui_max_devices_arg0">Up to ${arg0} devices</string>
     <string name="ui_basic_statistics_arg0">Basic statistics · ${arg0}</string>
     <string name="ui_failed_arg0">Failed (${arg0})</string>
     <string name="ui_will_use_arg0">Will use ${arg0}</string>
