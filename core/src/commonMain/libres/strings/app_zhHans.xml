@@ -461,6 +461,7 @@
     <string name="ui_transmission_between_devices_same_network">同网设备传输</string>
     <string name="ui_name">名称</string>
     <string name="ui_name_cannot_empty">名称不能为空</string>
+    <string name="ui_name_cannot_exceed_arg0_characters">名称不能超过 ${arg0} 个字符</string>
     <string name="ui_start">启动</string>
     <string name="ui_enable_ftps">启用 FTPS</string>
     <string name="ui_after_enabling_password_you_can_clear_old_authorization_require">启用密码后，可以清理旧授权并要求设备重新验证；也可以保留旧授权，已授权设备将继续无需输入新密码。</string>
@@ -1549,6 +1550,7 @@
     <string name="ui_request_root_startup_arg0">启动时请求 Root: ${arg0}</string>
     <string name="ui_failed_start_simple_sharing_service_arg0">启动简易分享服务失败: ${arg0}</string>
     <string name="ui_online_arg0_station">在线 ${arg0} 台</string>
+    <string name="ui_max_devices_arg0">最多 ${arg0} 台设备</string>
     <string name="ui_basic_statistics_arg0">基础统计 · ${arg0}</string>
     <string name="ui_failed_arg0">失败 (${arg0})</string>
     <string name="ui_will_use_arg0">将使用 ${arg0}</string>
@@ -2552,6 +2554,7 @@
     <string name="ui_browser_webrtc_secure_page_requires_http_signaling">浏览器 WebRTC 页面必须是安全上下文，设备信令地址必须使用 HTTP</string>
     <string name="ui_join_webrtc_room_first">请先加入 WebRTC 房间</string>
     <string name="ui_device_no_longer_in_current_room">设备已不在当前房间中</string>
+    <string name="ui_cannot_connect_webrtc_device_rejoin_room">暂时无法连接这台设备，请重新加入房间后再试。</string>
     <string name="ui_share_short_poll_failed">共享短轮询失败</string>
     <string name="ui_paste_clipboard_files">粘贴剪贴板文件</string>
     <string name="ui_clipboard_file_paste_permission_denied">当前位置不允许粘贴文件</string>
