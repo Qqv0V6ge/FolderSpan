@@ -115,7 +115,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
                         curl_easy_setopt(curl, CURLOPT_WRITEDATA, ref.asCPointer())
                         val res = curl_easy_perform(curl)
                         if (res != CURLE_OK) {
-                            Result.failure(Exception(AppStrings.ui_ftp_download_failed_arg0.format(arg0 = (curlError(res)).toString())))
+                            Result.failure(Exception(AppStrings.ui_ftp_download_failed_arg0.format(arg0 = curlError(res))))
                         } else {
                             Result.success(true)
                         }
@@ -156,7 +156,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
                         curl_easy_setopt(curl, CURLOPT_READDATA, ref.asCPointer())
                         val res = curl_easy_perform(curl)
                         if (res != CURLE_OK) {
-                            Result.failure(Exception(AppStrings.ui_ftp_upload_failed_arg0.format(arg0 = (curlError(res)).toString())))
+                            Result.failure(Exception(AppStrings.ui_ftp_upload_failed_arg0.format(arg0 = curlError(res))))
                         } else {
                             Result.success(true)
                         }
@@ -193,7 +193,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
                             context.failure ?: Exception(AppStrings.ui_ftp_upload_failed_arg0.format(arg0 = "read"))
                         )
                         res != CURLE_OK -> Result.failure(
-                            Exception(AppStrings.ui_ftp_upload_failed_arg0.format(arg0 = (curlError(res)).toString()))
+                            Exception(AppStrings.ui_ftp_upload_failed_arg0.format(arg0 = curlError(res)))
                         )
                         else -> Result.success(true)
                     }
@@ -247,7 +247,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
             curl_easy_setopt(curl, CURLOPT_READFUNCTION, staticCFunction(::curlEmptyReadCallback))
             val res = curl_easy_perform(curl)
             if (res != CURLE_OK) {
-                Result.failure(Exception(AppStrings.ui_ftp_creates_file_failed_arg0.format(arg0 = (curlError(res)).toString())))
+                Result.failure(Exception(AppStrings.ui_ftp_creates_file_failed_arg0.format(arg0 = curlError(res))))
             } else {
                 Result.success(true)
             }
@@ -382,7 +382,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
                 }
                 val res = curl_easy_perform(curl)
                 if (res != CURLE_OK) {
-                    Result.failure(Exception(AppStrings.ui_ftp_list_failed_arg0.format(arg0 = (curlError(res)).toString())))
+                    Result.failure(Exception(AppStrings.ui_ftp_list_failed_arg0.format(arg0 = curlError(res))))
                 } else {
                     Result.success(buffer.asString())
                 }
@@ -433,7 +433,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
                 }
                 val res = curl_easy_perform(curl)
                 if (res != CURLE_OK) {
-                    Result.failure(Exception(AppStrings.ui_ftp_list_failed_arg0.format(arg0 = (curlError(res)).toString())))
+                    Result.failure(Exception(AppStrings.ui_ftp_list_failed_arg0.format(arg0 = curlError(res))))
                 } else {
                     Result.success(buffer.asString())
                 }
@@ -497,7 +497,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
                         )
                     )
                 } else if (res != CURLE_OK) {
-                    Result.failure(Exception(AppStrings.ui_ftp_command_failed_arg0.format(arg0 = (curlError(res)).toString())))
+                    Result.failure(Exception(AppStrings.ui_ftp_command_failed_arg0.format(arg0 = curlError(res))))
                 } else {
                     Result.success(true)
                 }
