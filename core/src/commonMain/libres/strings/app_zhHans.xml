@@ -3990,4 +3990,18 @@
     <string name="ui_sftp_host_key_not_trusted">未信任服务器主机密钥，已取消 SFTP 连接。</string>
     <string name="ui_sftp_trust_host_title">信任此 SFTP 服务器？</string>
     <string name="ui_sftp_trust_host_description">这是首次连接此服务器，请向管理员核对以上 SHA-256 指纹。确认信任后会将指纹保存在本机，后续连接时若密钥变化会拒绝连接。</string>
+    <string name="ui_device_identity_unverified">身份未验证</string>
+    <string name="ui_device_identity_trusted">身份已信任</string>
+    <string name="ui_device_identity_confirm">确认身份</string>
+    <string name="ui_device_identity_title">是否信任此设备？</string>
+    <string name="ui_device_identity_description">此设备的发现广播签名未通过验证。请与对方设备上显示的证书指纹核对一致后再信任；确认前无法连接或分享文件。信任后将在本机保存此指纹。</string>
+    <string name="ui_device_identity_changed">此设备的证书指纹已发生变化，可能是设备重装，也可能有人冒充此设备。请先在对方设备上核对新指纹，再决定是否重新信任。</string>
+    <string name="ui_device_identity_fingerprint">证书指纹（SHA-256）</string>
+    <string name="ui_device_identity_previous_fingerprint">之前信任的指纹（SHA-256）</string>
+    <string name="ui_device_identity_trust_continue">信任并继续</string>
+    <string name="ui_device_identity_not_trusted">未信任此设备，已取消操作。</string>
+    <string name="ui_device_identity_confirmation_required">请打开应用，确认设备证书指纹。</string>
+    <string name="ui_device_identity_mismatch">响应设备的身份与所选设备不一致。</string>
+    <string name="ui_device_identity_invalid_fingerprint">设备返回的证书指纹无效。</string>
+    <string name="ui_device_identity_trust_changed">等待确认时，已信任的证书发生了变化，请重试。</string>
 </resources>

@@ -3990,4 +3990,18 @@
     <string name="ui_sftp_host_key_not_trusted">The server host key was not trusted; SFTP connection cancelled.</string>
     <string name="ui_sftp_trust_host_title">Trust this SFTP server?</string>
     <string name="ui_sftp_trust_host_description">This is the first connection to this server. Verify this SHA-256 fingerprint with the administrator. Trusting it saves the host key fingerprint on this device; future connections are rejected if the key changes.</string>
+    <string name="ui_device_identity_unverified">Identity unverified</string>
+    <string name="ui_device_identity_trusted">Identity trusted</string>
+    <string name="ui_device_identity_confirm">Verify identity</string>
+    <string name="ui_device_identity_title">Trust this device?</string>
+    <string name="ui_device_identity_description">The discovery signature could not be verified. Compare this certificate fingerprint with the one shown on the other device before trusting it. Until then, connection and file sharing are blocked. Trust saves the fingerprint on this device.</string>
+    <string name="ui_device_identity_changed">The certificate fingerprint has changed. This may mean the device was reinstalled or someone is impersonating it. Verify the new fingerprint on the other device before trusting it again.</string>
+    <string name="ui_device_identity_fingerprint">Certificate fingerprint (SHA-256)</string>
+    <string name="ui_device_identity_previous_fingerprint">Previously trusted fingerprint (SHA-256)</string>
+    <string name="ui_device_identity_trust_continue">Trust and continue</string>
+    <string name="ui_device_identity_not_trusted">Device identity was not trusted; operation cancelled.</string>
+    <string name="ui_device_identity_confirmation_required">Open the app to confirm the device certificate fingerprint.</string>
+    <string name="ui_device_identity_mismatch">The responding device does not match the selected device.</string>
+    <string name="ui_device_identity_invalid_fingerprint">The device returned an invalid certificate fingerprint.</string>
+    <string name="ui_device_identity_trust_changed">The trusted certificate changed while awaiting confirmation. Try again.</string>
 </resources>
