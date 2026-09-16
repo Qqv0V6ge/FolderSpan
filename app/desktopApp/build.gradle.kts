@@ -155,6 +155,7 @@ compose.desktop {
             release {
                 proguard {
                     isEnabled.set(desktopProguardEnabled)
+                    configurationFiles.from(project.file("proguard-rules.pro"))
                 }
             }
         }

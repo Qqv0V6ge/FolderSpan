@@ -62,6 +62,7 @@ smbj = "0.15.0"
 # 实时通信 (WebRTC)
 webrtc-java = "0.16.0"
 webrtc-kmp = "0.125.11"
+jna = "5.19.0"
 
 # 日志
 napier = "2.7.1"
@@ -186,6 +187,7 @@ smbj = { module = "com.hierynomus:smbj", version.ref = "smbj" }
 # 实时通信 (WebRTC)
 webrtc-java = { module = "dev.onvoid.webrtc:webrtc-java", version.ref = "webrtc-java" }
 webrtc-kmp = { module = "com.shepeliev:webrtc-kmp", version.ref = "webrtc-kmp" }
+jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }
 
 # 日志
 napier = { module = "io.github.aakira:napier", version.ref = "napier" }
