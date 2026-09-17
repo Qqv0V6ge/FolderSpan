@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">FolderSpan</string>
+    <string name="device_role_admin_name">Super administrator</string>
+    <string name="device_role_admin_comment">Grants all permissions to the device. Use only for trusted devices.</string>
+    <string name="device_role_guest_name">Guest</string>
+    <string name="device_role_guest_comment">This role can be assigned to any device.</string>
+    <string name="device_permission_bookmarks_comment">Allows access to bookmarks.</string>
+    <string name="device_permission_root_paths_comment">Allows access to root paths.</string>
+    <string name="device_permission_full_access_comment">Assign this permission only to the super administrator role.</string>
+    <string name="device_permission_read_only_comment">Allows reading files and folders under the root directory.</string>
     <string name="settings_title">Settings</string>
     <string name="settings_appearance_language_title">Appearance &amp; language</string>
     <string name="settings_appearance_language_subtitle">Configure the theme and app language</string>

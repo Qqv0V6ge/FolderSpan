@@ -32,6 +32,7 @@ import com.folderspan.data.main.device.DeviceConnectType.*
 import com.folderspan.data.main.device.DeviceType
 import com.folderspan.data.main.share.Share
 import com.folderspan.db.FolderSpanDatabase
+import com.folderspan.localization.localizedRoleName
 import com.folderspan.extensions.DeviceIcon
 import com.folderspan.service.data.ConnectType
 import com.folderspan.service.data.ConnectType.*
@@ -1171,7 +1172,7 @@ internal fun DeviceAccessBlock(
 
             if (category == DeviceCategory.SERVER) {
                 Text(
-                    text = AppStrings.ui_role_arg0.format(arg0 = device?.roleName?.takeIf { roleName -> roleName.isNotBlank() } ?: AppStrings.ui_not_set),
+                    text = AppStrings.ui_role_arg0.format(arg0 = device?.localizedRoleName?.takeIf { roleName -> roleName.isNotBlank() } ?: AppStrings.ui_not_set),
                     style = typography.bodySmall,
                     color = colorScheme.onSurfaceVariant
                 )

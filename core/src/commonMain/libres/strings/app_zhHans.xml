@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">FolderSpan</string>
+    <string name="device_role_admin_name">超级管理员</string>
+    <string name="device_role_admin_comment">设置后设备将拥有所有权限，请仅授予可信设备。</string>
+    <string name="device_role_guest_name">游客</string>
+    <string name="device_role_guest_comment">该角色可以分配给任意设备。</string>
+    <string name="device_permission_bookmarks_comment">允许访问书签。</string>
+    <string name="device_permission_root_paths_comment">允许获取根目录。</string>
+    <string name="device_permission_full_access_comment">请仅将此权限分配给超级管理员角色。</string>
+    <string name="device_permission_read_only_comment">允许读取根目录下的文件和文件夹。</string>
     <string name="settings_title">设置</string>
     <string name="settings_appearance_language_title">外观与语言</string>
     <string name="settings_appearance_language_subtitle">配置主题外观与应用语言</string>

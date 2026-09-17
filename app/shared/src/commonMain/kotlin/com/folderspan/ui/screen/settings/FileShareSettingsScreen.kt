@@ -35,6 +35,7 @@ import com.folderspan.utils.PathUtils
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import strings.AppStrings
+import com.folderspan.localization.localizedName
 
 private const val GENERATED_FILE_SHARE_ACCESS_KEY_LENGTH = 32
 
@@ -63,7 +64,7 @@ class FileShareSettingsScreen : AppScreenRoute {
         val displayDownloadDirectory = remoteOpenDownloadDirectory.ifBlank { PathUtils.getCachePath() }
         val autoAuthorizeRoleName = roleState.roles
             .firstOrNull { item -> item.id == fileShareAutoAuthorizeRoleId }
-            ?.name
+            ?.localizedName
             ?: AppStrings.ui_tourists
 
         val showEditPortDialog = remember { mutableStateOf(false) }

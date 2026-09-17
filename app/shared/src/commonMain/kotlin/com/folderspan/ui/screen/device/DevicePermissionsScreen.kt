@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.folderspan.db.DevicePermission
+import com.folderspan.localization.localizedComment
 import com.folderspan.ui.components.dialog.DevicePermissionEditDialog
 import com.folderspan.ui.components.grid.GridList
 import com.folderspan.ui.components.grid.GridListFabPadding
@@ -54,7 +55,7 @@ class DevicePermissionScreen : AppScreenRoute {
                 } else {
                     state.permissions.filter { permission ->
                         permission.path.contains(searchText, ignoreCase = true) ||
-                                permission.comment?.contains(searchText, ignoreCase = true) ?: false
+                                permission.localizedComment?.contains(searchText, ignoreCase = true) ?: false
                     }
                 }
             }
@@ -210,7 +211,7 @@ class DevicePermissionScreen : AppScreenRoute {
                                 text = permission.path,
                                 style = typography.titleMedium
                             )
-                            val comment = permission.comment
+                            val comment = permission.localizedComment
                             if (comment != null) {
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
