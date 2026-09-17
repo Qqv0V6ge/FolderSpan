@@ -85,6 +85,27 @@ private data class AccessStatusUi(
     val tint: Color,
 )
 
+internal suspend fun confirmDeviceDeletion(
+    snackbarHostState: SnackbarHostState,
+    deviceIds: List<String>,
+    message: String = AppStrings.ui_you_sure_you_want_delete_selected_arg0_devices.format(
+        arg0 = deviceIds.size.toString()
+    ),
+    onConfirm: suspend (List<String>) -> Unit,
+) {
+    val pendingIds = deviceIds.toList()
+    if (pendingIds.isEmpty()) return
+    snackbarHostState.currentSnackbarData?.dismiss()
+    val result = snackbarHostState.showSnackbar(
+        message = message,
+        actionLabel = AppStrings.ui_delete,
+        withDismissAction = true,
+    )
+    if (result == SnackbarResult.ActionPerformed) {
+        onConfirm(pendingIds)
+    }
+}
+
 @Immutable
 internal data class DeviceDisplayItem(
     val id: String,
@@ -133,9 +154,7 @@ class DeviceScreen : AppScreenRoute {
         var devices by remember { mutableStateOf(emptyList<DbDevice>()) }
         var clientAccessDevices by remember { mutableStateOf(emptyList<DeviceJoinDeviceRole>()) }
         var showEditDialog by remember { mutableStateOf(false) }
-        var showDeleteDialog by remember { mutableStateOf(false) }
         var selectedDevice by remember { mutableStateOf<DbDevice?>(null) }
-        var selectedDeleteItem by remember { mutableStateOf<DeviceDisplayItem?>(null) }
         var selectedManagedItem by remember { mutableStateOf<DeviceDisplayItem?>(null) }
         var editedName by remember { mutableStateOf("") }
         var deviceType by remember { mutableStateOf<DeviceType?>(null) }
@@ -143,10 +162,10 @@ class DeviceScreen : AppScreenRoute {
         var selectedDeviceIds by remember { mutableStateOf<Set<String>>(emptySet()) }
         var showBatchServerAccessDialog by remember { mutableStateOf(false) }
         var showBatchClientAccessDialog by remember { mutableStateOf(false) }
-        var showBatchDeleteDialog by remember { mutableStateOf(false) }
         var incomingConnectedDevices by remember { mutableStateOf(emptyList<DbDevice>()) }
 
         val scope = rememberCoroutineScope()
+        val snackbarHostState = remember { SnackbarHostState() }
         val accessDevicesById = deviceSettingsState.devices.associateBy { item -> item.id }
         val displayItems = buildDeviceDisplayItems(
             devices = devices,
@@ -306,14 +325,6 @@ class DeviceScreen : AppScreenRoute {
             deviceSettingsState.refresh()
         }
 
-        suspend fun deleteSelectedDevice() {
-            selectedDeleteItem?.let { item ->
-                deleteDevices(listOf(item.id))
-                showDeleteDialog = false
-                selectedDeleteItem = null
-            }
-        }
-
         LaunchedEffect(Unit) {
             refreshDevices()
         }
@@ -342,17 +353,6 @@ class DeviceScreen : AppScreenRoute {
             if (selectionMode && selectableDeviceIds.isEmpty()) {
                 clearSelection(exitSelectionMode = true)
             }
-        }
-
-        if (showDeleteDialog && selectedDeleteItem != null) {
-            DeleteDeviceDialog(
-                deviceName = selectedDeleteItem!!.name,
-                onConfirm = { scope.launch { deleteSelectedDevice() } },
-                onDismiss = {
-                    showDeleteDialog = false
-                    selectedDeleteItem = null
-                }
-            )
         }
 
         if (showEditDialog && selectedDevice != null) {
@@ -509,21 +509,8 @@ class DeviceScreen : AppScreenRoute {
             )
         }
 
-        if (showBatchDeleteDialog) {
-            DeviceBatchDeleteDialog(
-                count = selectedDeviceIds.size,
-                onDismissRequest = { showBatchDeleteDialog = false },
-                onConfirm = {
-                    scope.launch {
-                        deleteDevices(selectedDisplayItems.map { item -> item.id })
-                        clearSelection()
-                        showBatchDeleteDialog = false
-                    }
-                }
-            )
-        }
-
         AppScaffold(
+            snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = {
                 TopAppBar(
                     title = {
@@ -583,7 +570,15 @@ class DeviceScreen : AppScreenRoute {
                         DeviceBatchActionsFab(
                             onBatchServerAccess = { showBatchServerAccessDialog = true },
                             onBatchClientAccess = { showBatchClientAccessDialog = true },
-                            onBatchDelete = { showBatchDeleteDialog = true }
+                            onBatchDelete = {
+                                val deviceIds = selectedDisplayItems.map { item -> item.id }
+                                scope.launch {
+                                    confirmDeviceDeletion(snackbarHostState, deviceIds) { pendingIds ->
+                                        deleteDevices(pendingIds)
+                                        clearSelection()
+                                    }
+                                }
+                            }
                         )
                     }
 
@@ -659,8 +654,14 @@ class DeviceScreen : AppScreenRoute {
                                 }
                             },
                             onDeleteClick = {
-                                selectedDeleteItem = item
-                                showDeleteDialog = true
+                                scope.launch {
+                                    confirmDeviceDeletion(
+                                        snackbarHostState = snackbarHostState,
+                                        deviceIds = listOf(item.id),
+                                        message = AppStrings.dialog_delete_device.format(deviceName = item.name),
+                                        onConfirm = ::deleteDevices,
+                                    )
+                                }
                             },
                             onForceCloseIncoming = {
                                 disconnectIncomingDevice(item.id)
