@@ -1992,7 +1992,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
         val allowedPaths = fileShareState.shareToDevices[device.id]
             ?.second
             .orEmpty()
-            .map { file -> DeviceSharePathGrant(file.path, file.isDirectory) }
+            .map { file -> DeviceSharePathGrant(file.path, file.isDirectory, displayName = file.name) }
         if (allowedPaths.isEmpty()) return
         val grant = DeviceShareConnectionGrant(
             deviceId = device.id,
