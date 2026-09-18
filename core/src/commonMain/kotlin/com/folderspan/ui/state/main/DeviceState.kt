@@ -914,13 +914,10 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
         }
     }
 
+    // 手动指定发现地址，设备保存和连接策略与自动发现共用同一流程。
     suspend fun connectDeviceByAddress(ip: String, port: Int): SocketDevice? {
         return when (resolveDeviceAddressConnectMode(PlatformType)) {
-            DeviceAddressConnectMode.BrowserWebRtc -> {
-                val device = discoverBrowserWebRtcDevice(ip, port) ?: return null
-                connectBrowserWebRtcDevice(device)
-                device
-            }
+            DeviceAddressConnectMode.BrowserWebRtc -> discoverBrowserWebRtcDevice(ip, port)
 
             DeviceAddressConnectMode.SessionPort -> {
                 LogKit.i(AppStrings.ui_manual_ip_session_connection_host_arg0_port_arg1.format(arg0 = (ip), arg1 = (port).toString()))
@@ -930,14 +927,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
                     knownDevices = snapshotSocketDevices(DeviceTransportType.Session),
                     identify = ::identifyDeviceSessionEndpoint,
                 )
-                withContext(Dispatchers.Main) {
-                    upsertDiscoveredSocketDevice(
-                        socketDevices = socketDevices,
-                        device = socketDevice,
-                        browserWebRtcTransport = false,
-                    )
-                }
-                connect(socketDevice)
+                ingestDiscoveredLanDevice(socketDevice, getLocalIpv4Set())
                 socketDevice
             }
         }
