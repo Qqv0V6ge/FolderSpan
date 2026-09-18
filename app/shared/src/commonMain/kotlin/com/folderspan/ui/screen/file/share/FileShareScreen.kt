@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
@@ -67,7 +68,9 @@ import com.folderspan.ui.state.settings.SettingsState
 import com.folderspan.utils.DeviceRequestLogUtils
 import com.folderspan.utils.PathUtils
 import com.folderspan.utils.SettingsUtils
+import com.folderspan.utils.WindowSizeClass
 import com.folderspan.utils.calculateGridColumnCount
+import com.folderspan.utils.calculateWindowSizeClass
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.currentOrThrow
@@ -385,12 +388,16 @@ object FileShareScreen : AppScreenRoute {
             },
             snackbarHost = { SnackbarHost(snackbarHostState) },
         ) { paddingValues ->
-            BoxWithConstraints(Modifier.fillMaxWidth().padding(paddingValues)) {
-                val columnCount = calculateGridColumnCount(maxWidth, maxHeight)
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(columnCount),
-                    contentPadding = PaddingValues(bottom = GridListFabPadding)
-                ) {
+            BoxWithConstraints(Modifier.fillMaxSize().padding(paddingValues)) {
+                val isCompact = calculateWindowSizeClass(maxWidth, maxHeight) == WindowSizeClass.Compact
+                val listContentPadding = PaddingValues(bottom = GridListFabPadding)
+                val deviceStatusList = when (category) {
+                    WAITING -> fileShareState.pendingLinkShareDevices
+                    RUNNING -> fileShareState.authorizedLinkShareDevices.keys
+                    REJECTED -> fileShareState.rejectedLinkShareDevices
+                }.toList().distinctBy { device -> device.id }
+
+                fun LazyGridScope.fileShareLinkShareItems(columnCount: Int) {
                     item(span = { GridItemSpan(columnCount) }) {
                         Column {
                             AppDrawerHeader(
@@ -445,11 +452,6 @@ object FileShareScreen : AppScreenRoute {
                         }
                     }
 
-                    val deviceStatusList = when (category) {
-                        WAITING -> fileShareState.pendingLinkShareDevices
-                        RUNNING -> fileShareState.authorizedLinkShareDevices.keys
-                        REJECTED -> fileShareState.rejectedLinkShareDevices
-                    }.toList().distinctBy { device -> device.id }
                     items(
                         items = deviceStatusList,
                         key = { device -> device.id }
@@ -517,15 +519,26 @@ object FileShareScreen : AppScreenRoute {
                             }
                         )
                     }
+                }
 
+                fun LazyGridScope.fileShareOtherDeviceItems(columnCount: Int, showSectionDivider: Boolean) {
                     item(span = { GridItemSpan(columnCount) }) {
                         Column {
-                            if (deviceStatusList.isEmpty()) {
+                            if (showSectionDivider) {
+                                if (deviceStatusList.isEmpty()) {
+                                    Spacer(Modifier.height(16.dp))
+                                }
+                                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                                 Spacer(Modifier.height(16.dp))
                             }
-                            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                            Spacer(Modifier.height(16.dp))
-                            AppDrawerHeader(title = AppStrings.ui_share_other_devices, actions = {
+                            AppDrawerHeader(
+                                title = AppStrings.ui_share_other_devices,
+                                modifier = if (showSectionDivider) null else Modifier.padding(
+                                    start = 16.dp,
+                                    end = 16.dp,
+                                    bottom = 12.dp,
+                                ),
+                            ) {
                                 Row {
                                     Icon(
                                         Icons.Default.Add,
@@ -598,7 +611,7 @@ object FileShareScreen : AppScreenRoute {
                                         }
                                     )
                                 }
-                            })
+                            }
                         }
                     }
                     items(
@@ -660,6 +673,38 @@ object FileShareScreen : AppScreenRoute {
                                 showBottomSheet = true
                             }
                         )
+                    }
+                }
+
+                if (isCompact) {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(1),
+                        contentPadding = listContentPadding,
+                    ) {
+                        fileShareLinkShareItems(columnCount = 1)
+                        fileShareOtherDeviceItems(columnCount = 1, showSectionDivider = true)
+                    }
+                } else {
+                    val paneColumnCount = calculateGridColumnCount(maxWidth / 2, maxHeight)
+                    Row(Modifier.fillMaxSize()) {
+                        LazyVerticalGrid(
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                            columns = GridCells.Fixed(paneColumnCount),
+                            contentPadding = listContentPadding,
+                        ) {
+                            fileShareLinkShareItems(columnCount = paneColumnCount)
+                        }
+                        VerticalDivider()
+                        LazyVerticalGrid(
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                            columns = GridCells.Fixed(paneColumnCount),
+                            contentPadding = listContentPadding,
+                        ) {
+                            fileShareOtherDeviceItems(
+                                columnCount = paneColumnCount,
+                                showSectionDivider = false,
+                            )
+                        }
                     }
                 }
             }
