@@ -891,11 +891,10 @@ object FileShareScreen : AppScreenRoute {
                         }
 
                         if (files.isNotEmpty()) {
-                            val selectionButtons: @Composable (Modifier) -> Unit = { modifier ->
-                                SingleChoiceSegmentedButtonRow(modifier = modifier) {
+                            val selectionButtons: @Composable () -> Unit = {
+                                SingleChoiceSegmentedButtonRow {
                                     listOf(AppStrings.ui_select_all, AppStrings.ui_counter_election).forEachIndexed { index, label ->
                                         SegmentedButton(
-                                            modifier = Modifier.weight(1f),
                                             selected = selectFileType == index,
                                             onClick = {
                                                 selectFileType = index
@@ -963,7 +962,7 @@ object FileShareScreen : AppScreenRoute {
                                         modifier = Modifier.fillMaxWidth(),
                                         verticalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        selectionButtons(Modifier.fillMaxWidth())
+                                        selectionButtons()
                                         optionChips(Modifier.fillMaxWidth())
                                     }
                                 } else {
@@ -972,7 +971,7 @@ object FileShareScreen : AppScreenRoute {
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        selectionButtons(Modifier.weight(1f))
+                                        selectionButtons()
                                         optionChips(Modifier.align(Alignment.CenterVertically))
                                     }
                                 }
