@@ -124,6 +124,7 @@ object FileShareScreen : AppScreenRoute {
         var previousShareFiles by remember { mutableStateOf<List<FileSimpleInfo>?>(null) }
 
         val snackbarHostState = remember { SnackbarHostState() }
+        val sheetSnackbarHostState = remember { SnackbarHostState() }
 
         fun synchronizeCurrentShareFiles() {
             val fileSnapshot = fileShareState.files.toList()
@@ -256,6 +257,33 @@ object FileShareScreen : AppScreenRoute {
             }
         }
 
+        fun toggleFileSelection(file: FileSimpleInfo) {
+            if (!checkedFiles.remove(file)) {
+                checkedFiles.add(file)
+            }
+            refreshSelectionState()
+        }
+
+        fun requestFileRemoval(filesToRemove: List<FileSimpleInfo>) {
+            val removalSnapshot = filesToRemove.distinct().filter { file -> file in files }
+            if (removalSnapshot.isEmpty()) return
+
+            scope.launch {
+                val result = sheetSnackbarHostState.showSnackbar(
+                    message = AppStrings.ui_delete_selected_arg0_items.format(
+                        arg0 = removalSnapshot.size.toString()
+                    ),
+                    actionLabel = AppStrings.ui_remove,
+                    withDismissAction = true,
+                )
+                if (result == SnackbarResult.ActionPerformed) {
+                    files.removeAll(removalSnapshot.toSet())
+                    checkedFiles.removeAll(removalSnapshot.toSet())
+                    refreshSelectionState()
+                }
+            }
+        }
+
         LaunchedEffect(Unit) {
             isHideFile = SettingsUtils.easyFileShare.getHideFile()
             fileShareState.updateAllowUpload(SettingsUtils.easyFileShare.getAllowUpload())
@@ -299,49 +327,53 @@ object FileShareScreen : AppScreenRoute {
             }
         }
 
+        fun stopServiceAndExit() {
+            scope.launch {
+                val closingSnackbar = launch {
+                    snackbarHostState.showSnackbar(
+                        message = AppStrings.ui_service_shutting_down,
+                        duration = SnackbarDuration.Indefinite
+                    )
+                }
+                try {
+                    yield()
+                    withContext(Dispatchers.Default) {
+                        httpShareFileServer.stop()
+                    }
+                    fileShareState.clearLinkShareRuntimeAuthorizations()
+                    navigator.pop()
+                } finally {
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                    closingSnackbar.cancelAndJoin()
+                }
+            }
+        }
+
         AppScaffold(
             topBar = {
                 TopAppBar(
                     title = { Text(AppStrings.ui_share) },
                     navigationIcon = {
                         IconButton({
-                            if (httpShareFileServer.isRunning()) {
-                                if (SettingsUtils.easyFileShare.getAutoStopOnExit()) {
-                                    scope.launch {
-                                        val closingSnackbar = launch {
-                                            snackbarHostState.showSnackbar(
-                                                message = AppStrings.ui_service_shutting_down,
-                                                duration = SnackbarDuration.Indefinite
-                                            )
-                                        }
-                                        try {
-                                            yield()
-                                            withContext(Dispatchers.Default) {
-                                                httpShareFileServer.stop()
-                                            }
-                                            fileShareState.clearLinkShareRuntimeAuthorizations()
-                                            navigator.pop()
-                                        } finally {
-                                            snackbarHostState.currentSnackbarData?.dismiss()
-                                            closingSnackbar.cancelAndJoin()
-                                        }
-                                    }
-                                } else {
-                                    scope.launch {
-                                        when (snackbarHostState.showSnackbar(
-                                            message = AppStrings.ui_link_based_file_sharing_service_still_running_do_you,
-                                            actionLabel = AppStrings.ui_confirm,
-                                        )) {
-                                            SnackbarResult.Dismissed -> {}
-                                            SnackbarResult.ActionPerformed -> {
-                                                navigator.pop()
-                                            }
-                                        }
-                                    }
-                                }
+                            if (!httpShareFileServer.isRunning()) {
+                                navigator.pop()
                                 return@IconButton
                             }
-                            navigator.pop()
+                            if (SettingsUtils.easyFileShare.getAutoStopOnExit()) {
+                                stopServiceAndExit()
+                                return@IconButton
+                            }
+                            scope.launch {
+                                when (snackbarHostState.showSnackbar(
+                                    message = AppStrings.ui_you_sure_you_want_turn_off_file_sharing_service,
+                                    actionLabel = AppStrings.ui_confirm,
+                                    withDismissAction = true,
+                                    duration = SnackbarDuration.Indefinite,
+                                )) {
+                                    SnackbarResult.ActionPerformed -> stopServiceAndExit()
+                                    SnackbarResult.Dismissed -> navigator.pop()
+                                }
+                            }
                         }) {
                             Icon(Icons.AutoMirrored.Default.ArrowBack, null)
                         }
@@ -356,6 +388,8 @@ object FileShareScreen : AppScreenRoute {
                                 curLinkDevice = null
                                 curDevice = null
                                 fileShareType = FileShareType.NONE
+                                checkedFiles.clear()
+                                refreshSelectionState()
                             }) {
                                 Icon(if (!showBottomSheet) Icons.Default.Description else Icons.Default.Close, null)
                             }
@@ -364,27 +398,10 @@ object FileShareScreen : AppScreenRoute {
                 )
             },
             floatingActionButton = {
-                Row(
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    FloatingActionButton(
-                        onClick = { launchFileSelector() },
-                        content = { Icon(Icons.Default.Add, contentDescription = null) },
-                    )
-
-                    Spacer(Modifier.width(12.dp))
-
-                    ExtendedFloatingActionButton(
-                        onClick = {
-                            curLinkDevice = null
-                            curDevice = null
-                            fileShareType = FileShareType.SYSTEM
-                            showBottomSheet = true
-                        },
-                        icon = { Icon(Icons.Default.Share, contentDescription = null) },
-                        text = { Text(AppStrings.ui_open_method) }
-                    )
-                }
+                FloatingActionButton(
+                    onClick = { launchFileSelector() },
+                    content = { Icon(Icons.Default.Add, contentDescription = null) },
+                )
             },
             snackbarHost = { SnackbarHost(snackbarHostState) },
         ) { paddingValues ->
@@ -685,23 +702,24 @@ object FileShareScreen : AppScreenRoute {
                         fileShareOtherDeviceItems(columnCount = 1, showSectionDivider = true)
                     }
                 } else {
-                    val paneColumnCount = calculateGridColumnCount(maxWidth / 2, maxHeight)
+                    val linkSharePaneWidth = 360.dp
+                    val deviceColumnCount = calculateGridColumnCount(maxWidth - linkSharePaneWidth, maxHeight)
                     Row(Modifier.fillMaxSize()) {
                         LazyVerticalGrid(
-                            modifier = Modifier.weight(1f).fillMaxHeight(),
-                            columns = GridCells.Fixed(paneColumnCount),
+                            modifier = Modifier.width(linkSharePaneWidth).fillMaxHeight(),
+                            columns = GridCells.Fixed(1),
                             contentPadding = listContentPadding,
                         ) {
-                            fileShareLinkShareItems(columnCount = paneColumnCount)
+                            fileShareLinkShareItems(columnCount = 1)
                         }
                         VerticalDivider()
                         LazyVerticalGrid(
                             modifier = Modifier.weight(1f).fillMaxHeight(),
-                            columns = GridCells.Fixed(paneColumnCount),
+                            columns = GridCells.Fixed(deviceColumnCount),
                             contentPadding = listContentPadding,
                         ) {
                             fileShareOtherDeviceItems(
-                                columnCount = paneColumnCount,
+                                columnCount = deviceColumnCount,
                                 showSectionDivider = false,
                             )
                         }
@@ -767,6 +785,7 @@ object FileShareScreen : AppScreenRoute {
                         showFileSelector = false
                         isAllowUpload = false
                         fileSelectorSelection.clear()
+                        sheetSnackbarHostState.currentSnackbarData?.dismiss()
                     },
                     sheetState = sheetState
                 ) {
@@ -781,6 +800,17 @@ object FileShareScreen : AppScreenRoute {
                             }
 
                             Spacer(Modifier.weight(1f))
+
+                            if (checkedFiles.isNotEmpty()) {
+                                IconButton(
+                                    onClick = { requestFileRemoval(checkedFiles.toList()) }
+                                ) {
+                                    Icon(
+                                        Icons.Default.Delete,
+                                        contentDescription = AppStrings.ui_remove_shared_files
+                                    )
+                                }
+                            }
 
                             if (isFileShareReady) {
                                 val canShareSystem = fileShareType != FileShareType.SYSTEM || checkedFiles.isNotEmpty()
@@ -860,11 +890,12 @@ object FileShareScreen : AppScreenRoute {
                             }
                         }
 
-                        if (isFileShareReady) {
-                            val selectionButtons: @Composable () -> Unit = {
-                                SingleChoiceSegmentedButtonRow {
+                        if (files.isNotEmpty()) {
+                            val selectionButtons: @Composable (Modifier) -> Unit = { modifier ->
+                                SingleChoiceSegmentedButtonRow(modifier = modifier) {
                                     listOf(AppStrings.ui_select_all, AppStrings.ui_counter_election).forEachIndexed { index, label ->
                                         SegmentedButton(
+                                            modifier = Modifier.weight(1f),
                                             selected = selectFileType == index,
                                             onClick = {
                                                 selectFileType = index
@@ -891,7 +922,7 @@ object FileShareScreen : AppScreenRoute {
                             }
 
                             val optionChips: @Composable (Modifier) -> Unit = { modifier ->
-                                if (fileShareType != FileShareType.SYSTEM) {
+                                if (isFileShareReady && fileShareType != FileShareType.SYSTEM) {
                                     Row(
                                         modifier = modifier,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -932,7 +963,7 @@ object FileShareScreen : AppScreenRoute {
                                         modifier = Modifier.fillMaxWidth(),
                                         verticalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        selectionButtons()
+                                        selectionButtons(Modifier.fillMaxWidth())
                                         optionChips(Modifier.fillMaxWidth())
                                     }
                                 } else {
@@ -941,7 +972,7 @@ object FileShareScreen : AppScreenRoute {
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        selectionButtons()
+                                        selectionButtons(Modifier.weight(1f))
                                         optionChips(Modifier.align(Alignment.CenterVertically))
                                     }
                                 }
@@ -952,7 +983,12 @@ object FileShareScreen : AppScreenRoute {
 
                     }
 
-                    LazyColumn {
+                    SnackbarHost(
+                        hostState = sheetSnackbarHostState,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                    )
+
+                    LazyColumn(Modifier.fillMaxWidth()) {
                         items(
                             items = files,
                             key = { file -> "${file.protocol}:${file.protocolId}:${file.path}" }
@@ -963,6 +999,7 @@ object FileShareScreen : AppScreenRoute {
                             val createdDateText = remember(file.createdDate) {
                                 file.createdDate.timestampToSyncDate()
                             }
+                            val isSelected = checkedFiles.contains(file)
                             ListItem(
                                 headlineContent = { Text(file.name) },
                                 supportingContent = {
@@ -978,42 +1015,25 @@ object FileShareScreen : AppScreenRoute {
                                     }
                                 },
                                 leadingContent = {
-                                    Box(
-                                        modifier = Modifier.padding(16.dp),
-                                        contentAlignment = Alignment.Center
+                                    IconToggleButton(
+                                        checked = isSelected,
+                                        onCheckedChange = { toggleFileSelection(file) }
                                     ) {
-                                        if (!isFileShareReady) {
-                                            FileIcon(file)
-                                            return@Box
-                                        }
-                                        if (!checkedFiles.contains(file)) {
-                                            FileIcon(file)
+                                        if (isSelected) {
+                                            Icon(Icons.Default.CheckBox, contentDescription = null)
                                         } else {
-                                            Checkbox(checkedFiles.contains(file), onCheckedChange = null)
+                                            FileIcon(file)
                                         }
                                     }
                                 },
                                 trailingContent = {
                                     IconButton(
-                                        onClick = {
-                                            fileShareState.files.remove(file)
-                                            fileShareState.checkedFiles.remove(file)
-                                            refreshSelectionState()
-                                        }
+                                        onClick = { requestFileRemoval(listOf(file)) }
                                     ) {
                                         Icon(Icons.Default.Delete, contentDescription = AppStrings.ui_remove_shared_files)
                                     }
                                 },
-                                modifier = Modifier.clickable {
-                                    if (!isFileShareReady) return@clickable
-
-                                    if (checkedFiles.contains(file)) {
-                                        fileShareState.checkedFiles.remove(file)
-                                    } else {
-                                        fileShareState.checkedFiles.add(file)
-                                    }
-                                    refreshSelectionState()
-                                }
+                                modifier = Modifier.clickable { toggleFileSelection(file) }
                             )
                         }
                     }
