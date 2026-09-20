@@ -183,6 +183,7 @@ internal fun DeviceNotificationDetailContent(notification: Notification) {
                                         message = AppStrings.ui_notification_delete_selected_arg0.format(arg0 = "1"),
                                         actionLabel = AppStrings.ui_delete,
                                         withDismissAction = true,
+                                        duration = SnackbarDuration.Short,
                                     )
                                     if (result == SnackbarResult.ActionPerformed) {
                                         notificationState.delete(notification.id)
@@ -243,6 +244,7 @@ internal fun DeviceNotificationDetailContent(notification: Notification) {
                                             AppStrings.ui_mark_unread
                                         },
                                         withDismissAction = true,
+                                        duration = SnackbarDuration.Short,
                                     )
                                     if (result == SnackbarResult.ActionPerformed) {
                                         if (markRead) {

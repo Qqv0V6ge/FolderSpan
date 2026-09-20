@@ -340,6 +340,7 @@ data class DeviceMessageScreen(
                                         message = AppStrings.device_message_delete_confirm_body,
                                         actionLabel = AppStrings.ui_delete,
                                         withDismissAction = true,
+                                        duration = SnackbarDuration.Short,
                                     )
                                     if (snackbarResult == SnackbarResult.ActionPerformed) {
                                         deviceState.deleteDeviceMessageConversation(peerDeviceId)

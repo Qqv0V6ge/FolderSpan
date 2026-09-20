@@ -298,7 +298,8 @@ class FavoriteScreen : AppScreenRoute {
                 val result = snackbarHostState.showSnackbar(
                     message = AppStrings.ui_delete_collection_arg0.format(arg0 = favorite.name),
                     actionLabel = AppStrings.ui_delete,
-                    withDismissAction = true
+                    withDismissAction = true,
+                    duration = SnackbarDuration.Short,
                 )
                 if (result == SnackbarResult.ActionPerformed) {
                     fileFavoriteState.delete(favorite)
@@ -318,7 +319,8 @@ class FavoriteScreen : AppScreenRoute {
                 val result = snackbarHostState.showSnackbar(
                     message = AppStrings.ui_delete_selected_arg0_items.format(arg0 = (selectedFavorites.size).toString()),
                     actionLabel = AppStrings.ui_delete,
-                    withDismissAction = true
+                    withDismissAction = true,
+                    duration = SnackbarDuration.Short,
                 )
 
                 if (result != SnackbarResult.ActionPerformed) {

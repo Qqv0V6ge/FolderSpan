@@ -25,6 +25,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -204,7 +205,8 @@ class RecentScreen : AppScreenRoute {
                 val result = snackbarHostState.showSnackbar(
                     message = AppStrings.ui_clear_all_recent_records,
                     actionLabel = AppStrings.ui_clear,
-                    withDismissAction = true
+                    withDismissAction = true,
+                    duration = SnackbarDuration.Short,
                 )
                 if (result == SnackbarResult.ActionPerformed) {
                     fileRecentState.clear()
@@ -219,7 +221,8 @@ class RecentScreen : AppScreenRoute {
                 val result = snackbarHostState.showSnackbar(
                     message = AppStrings.ui_delete_selected_arg0_records.format(arg0 = (selectedIds.size).toString()),
                     actionLabel = AppStrings.ui_delete,
-                    withDismissAction = true
+                    withDismissAction = true,
+                    duration = SnackbarDuration.Short,
                 )
                 if (result == SnackbarResult.ActionPerformed) {
                     fileRecentState.deleteByIds(selectedIds.toList())

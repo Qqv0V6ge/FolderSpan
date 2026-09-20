@@ -83,7 +83,8 @@ class FileShareHistoryScreen : AppScreenRoute {
                             scope.launch(Dispatchers.Default) {
                                 when (snackbarHostState.showSnackbar(
                                     message = AppStrings.ui_you_sure_you_want_clear_all_history,
-                                    actionLabel = AppStrings.ui_clear
+                                    actionLabel = AppStrings.ui_clear,
+                                    duration = SnackbarDuration.Short,
                                 )) {
                                     SnackbarResult.Dismissed -> {}
                                     SnackbarResult.ActionPerformed -> {
@@ -173,7 +174,8 @@ class FileShareHistoryScreen : AppScreenRoute {
                                 scope.launch(Dispatchers.Default) {
                                     when (snackbarHostState.showSnackbar(
                                         message = AppStrings.ui_you_sure_delete_this_record,
-                                        actionLabel = AppStrings.ui_delete
+                                        actionLabel = AppStrings.ui_delete,
+                                        duration = SnackbarDuration.Short,
                                     )) {
                                     SnackbarResult.Dismissed -> {}
                                     SnackbarResult.ActionPerformed -> {

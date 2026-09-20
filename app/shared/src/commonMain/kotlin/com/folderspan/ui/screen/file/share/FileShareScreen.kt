@@ -275,6 +275,7 @@ object FileShareScreen : AppScreenRoute {
                     ),
                     actionLabel = AppStrings.ui_remove,
                     withDismissAction = true,
+                    duration = SnackbarDuration.Short,
                 )
                 if (result == SnackbarResult.ActionPerformed) {
                     files.removeAll(removalSnapshot.toSet())

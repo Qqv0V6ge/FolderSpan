@@ -351,7 +351,8 @@ class NetworkManageScreen : AppScreenRoute {
                                 scope.launch {
                                     val result = snackbarHostState.showSnackbar(
                                         message = AppStrings.ui_connected_arg0.format(arg0 = entry.network.name),
-                                        actionLabel = AppStrings.ui_close
+                                        actionLabel = AppStrings.ui_close,
+                                        duration = SnackbarDuration.Short,
                                     )
                                     if (result == SnackbarResult.ActionPerformed) {
                                         disconnectEntry(entry)

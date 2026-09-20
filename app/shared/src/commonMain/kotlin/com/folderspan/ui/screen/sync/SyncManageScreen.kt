@@ -307,6 +307,7 @@ object SyncManageScreen : AppScreenRoute {
                                         message = AppStrings.ui_you_sure_you_want_delete_arg0_tasks.format(arg0 = (targets.size).toString()),
                                         actionLabel = AppStrings.ui_delete,
                                         withDismissAction = true,
+                                        duration = SnackbarDuration.Short,
                                     )
                                     if (snackbarResult == SnackbarResult.ActionPerformed) {
                                         targets.forEach { task ->
@@ -391,6 +392,7 @@ object SyncManageScreen : AppScreenRoute {
                                     message = AppStrings.ui_confirm_deletion_task_arg0.format(arg0 = task.name.ifBlank { AppStrings.ui_unnamed_sync }),
                                     actionLabel = AppStrings.ui_delete,
                                     withDismissAction = true,
+                                    duration = SnackbarDuration.Short,
                                 )
                                 if (snackbarResult == SnackbarResult.ActionPerformed) {
                                     syncState.deleteTask(task.id)

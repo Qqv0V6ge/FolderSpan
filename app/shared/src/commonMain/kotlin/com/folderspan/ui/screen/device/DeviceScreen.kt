@@ -101,6 +101,7 @@ internal suspend fun confirmDeviceDeletion(
         message = message,
         actionLabel = AppStrings.ui_delete,
         withDismissAction = true,
+        duration = SnackbarDuration.Short,
     )
     if (result == SnackbarResult.ActionPerformed) {
         onConfirm(pendingIds)

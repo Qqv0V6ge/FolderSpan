@@ -312,6 +312,7 @@ class WebRtcRoomManageScreen : AppScreenRoute {
                                         message = webRtcRoomBatchDeleteConfirmMessage(roomsToDelete.size),
                                         actionLabel = WebRtcRoomDeleteActionLabel,
                                         withDismissAction = true,
+                                        duration = SnackbarDuration.Short,
                                     )
                                     if (snackbarResult == SnackbarResult.ActionPerformed) {
                                         deleteRooms(roomsToDelete)
@@ -408,6 +409,7 @@ class WebRtcRoomManageScreen : AppScreenRoute {
                                     message = webRtcRoomDeleteConfirmMessage(room.name),
                                     actionLabel = WebRtcRoomDeleteActionLabel,
                                     withDismissAction = true,
+                                    duration = SnackbarDuration.Short,
                                 )
                                 if (snackbarResult == SnackbarResult.ActionPerformed) {
                                     deleteRoom(room)

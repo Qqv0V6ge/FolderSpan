@@ -54,6 +54,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -558,6 +559,7 @@ class NotificationScreen internal constructor(
                                             message = AppStrings.ui_notification_loaded_all_read,
                                             actionLabel = AppStrings.ui_mark_read,
                                             withDismissAction = true,
+                                            duration = SnackbarDuration.Short,
                                         )
                                         if (result == SnackbarResult.ActionPerformed) {
                                             when (effectiveTab) {
@@ -606,6 +608,7 @@ class NotificationScreen internal constructor(
                                     ),
                                     actionLabel = AppStrings.ui_mark_read,
                                     withDismissAction = true,
+                                    duration = SnackbarDuration.Short,
                                 )
                                 if (result == SnackbarResult.ActionPerformed) {
                                     val localIds = itemsToMarkRead.filterIsInstance<TimelineNotification.Local>()
@@ -629,6 +632,7 @@ class NotificationScreen internal constructor(
                                     ),
                                     actionLabel = AppStrings.ui_mark_unread,
                                     withDismissAction = true,
+                                    duration = SnackbarDuration.Short,
                                 )
                                 if (result == SnackbarResult.ActionPerformed) {
                                     val localIds = itemsToMarkUnread.filterIsInstance<TimelineNotification.Local>()
@@ -652,6 +656,7 @@ class NotificationScreen internal constructor(
                                     ),
                                     actionLabel = AppStrings.ui_delete,
                                     withDismissAction = true,
+                                    duration = SnackbarDuration.Short,
                                 )
                                 if (result == SnackbarResult.ActionPerformed) {
                                     val local = itemsToDelete.filterIsInstance<TimelineNotification.Local>()
@@ -1598,6 +1603,7 @@ private fun AccountNotificationDetailContent(notification: AccountNotification) 
                                 message = AppStrings.ui_notification_delete_selected_arg0.format(arg0 = "1"),
                                 actionLabel = AppStrings.ui_delete,
                                 withDismissAction = true,
+                                duration = SnackbarDuration.Short,
                             )
                             if (result == SnackbarResult.ActionPerformed) {
                                 runtime.delete(listOf(notification.id))
@@ -1645,6 +1651,7 @@ private fun AccountNotificationDetailContent(notification: AccountNotification) 
                                         AppStrings.ui_mark_unread
                                     },
                                     withDismissAction = true,
+                                    duration = SnackbarDuration.Short,
                                 )
                                 if (result == SnackbarResult.ActionPerformed) {
                                     if (markRead) {
