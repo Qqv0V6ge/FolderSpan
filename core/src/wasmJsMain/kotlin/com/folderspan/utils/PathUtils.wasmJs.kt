@@ -48,14 +48,43 @@ actual object PathUtils {
 
     actual fun getAppPath(): String = "/"
 
-    actual fun getHomePath(): String = "/"
+    actual fun getHomePath(): String =
+        if (com.folderspan.service.webui.WebUiAttachment.isAttached &&
+            com.folderspan.service.webui.WebUiAttachment.homePath.isNotBlank()
+        ) {
+            com.folderspan.service.webui.WebUiAttachment.homePath
+        } else {
+            "/"
+        }
 
-    actual fun getCachePath(): String = "/tmp"
+    actual fun getCachePath(): String =
+        if (com.folderspan.service.webui.WebUiAttachment.isAttached &&
+            com.folderspan.service.webui.WebUiAttachment.cachePath.isNotBlank()
+        ) {
+            com.folderspan.service.webui.WebUiAttachment.cachePath
+        } else {
+            "/tmp"
+        }
 
-    actual fun getPathSeparator(): String = "/"
+    actual fun getPathSeparator(): String =
+        if (com.folderspan.service.webui.WebUiAttachment.isAttached &&
+            com.folderspan.service.webui.WebUiAttachment.pathSeparator.isNotBlank()
+        ) {
+            com.folderspan.service.webui.WebUiAttachment.pathSeparator
+        } else {
+            "/"
+        }
 
     actual fun getRootPaths(permission: FileAccessPermission): Result<List<PathInfo>> =
-        if (hasFileAccess(permission)) Result.success(listOf(PathInfo("/", 0, 0))) else deniedFileAccessResult()
+        if (!hasFileAccess(permission)) {
+            deniedFileAccessResult()
+        } else if (com.folderspan.service.webui.WebUiAttachment.isAttached &&
+            com.folderspan.service.webui.WebUiAttachment.rootPaths.isNotEmpty()
+        ) {
+            Result.success(com.folderspan.service.webui.WebUiAttachment.rootPaths)
+        } else {
+            Result.success(listOf(PathInfo("/", 0, 0)))
+        }
 
     actual fun traverse(permission: FileAccessPermission, path: String): Flow<Result<List<FileSimpleInfo>>> =
         if (hasFileAccess(permission)) WebInMemoryFileStore.traverse(path) else kotlinx.coroutines.flow.flowOf(deniedFileAccessResult())

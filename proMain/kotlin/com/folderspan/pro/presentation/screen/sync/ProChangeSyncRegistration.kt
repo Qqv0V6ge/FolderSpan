@@ -19,6 +19,18 @@ private const val SNAPSHOT_UPLOAD_DEBOUNCE_MS = 300L
 
 private typealias ProManualSyncAction = suspend (Settings, Set<ManualSyncCategory>) -> Unit
 
+fun unregisterProChangeSync() {
+    SettingsChangeSync.setHandler(null)
+    SyncSnapshotChangeNotifier.setBookmarkHandler(null)
+    SyncSnapshotChangeNotifier.setFavoriteHandler(null)
+    SyncSnapshotChangeNotifier.setEditorSearchHistoryHandler(null)
+    SyncSnapshotChangeNotifier.setDeviceConfigurationHandler(null)
+    SyncSnapshotChangeNotifier.setRoleConfigurationHandler(null)
+    SyncSnapshotChangeNotifier.setNetworkConfigurationHandler(null)
+    SyncSnapshotChangeNotifier.setWebRtcConfigurationHandler(null)
+    SyncSnapshotChangeNotifier.setSyncTasksConfigurationHandler(null)
+}
+
 fun registerProDeviceSettingChangeSync(
     settings: Settings,
     scope: CoroutineScope,

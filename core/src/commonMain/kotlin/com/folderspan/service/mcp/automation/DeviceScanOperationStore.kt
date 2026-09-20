@@ -6,6 +6,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -75,6 +77,8 @@ class DeviceScanOperationStore(
 ) {
     private val mutex = Mutex()
     private val operations = mutableMapOf<String, DeviceScanOperation>()
+
+    suspend fun stop() { scope.coroutineContext[Job]?.cancelAndJoin() }
 
     suspend fun start(subnet: String?, port: Int): DeviceScanOperation {
         require(port in 1..65535) { "port must be between 1 and 65535" }

@@ -5,6 +5,8 @@ import com.folderspan.data.main.Local
 import com.folderspan.data.main.device.Device
 import com.folderspan.data.main.network.NetworkAccess
 import com.folderspan.service.data.RenameInfo
+import com.folderspan.service.webui.WebUiAttachment
+import com.folderspan.service.webui.webUiEndpoint
 import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.PathUtils
@@ -18,7 +20,14 @@ internal class FileStateBasicOperations(
 ) {
     suspend fun rename(path: String, oldName: String, newName: String): Result<Boolean> {
         return withContext(Dispatchers.Default) {
-            val result = when (val desk = currentDesk()) {
+            val desk = currentDesk()
+            WebUiAttachment.activeHost()?.let { host ->
+                val endpoint = desk.webUiEndpoint()
+                val renamed = host.rename(path, oldName, newName, endpoint.protocol.name, endpoint.sourceId)
+                if (renamed.getOrNull() == true) updateFileAndFolder()
+                return@withContext renamed
+            }
+            val result = when (desk) {
                 is Local -> FileUtils.rename(FileAccessPermission.Allowed, path, oldName, newName)
                 is Device -> {
                     val renameResults = desk.files.rename(listOf(RenameInfo(path, oldName, newName)))
@@ -43,11 +52,16 @@ internal class FileStateBasicOperations(
 
     suspend fun createFolder(path: String, name: String): Result<Boolean> {
         return withContext(Dispatchers.Default) {
-            when (val desk = currentDesk()) {
+            val desk = currentDesk()
+            WebUiAttachment.activeHost()?.let { host ->
+                val endpoint = desk.webUiEndpoint()
+                return@withContext host.createDirectory(path, name, endpoint.protocol.name, endpoint.sourceId)
+            }
+            when (desk) {
                 is Local -> FileUtils.createFolder(
-                    FileAccessPermission.Allowed,
-                    "$path${PathUtils.getPathSeparator()}$name",
-                )
+                        FileAccessPermission.Allowed,
+                        "$path${PathUtils.getPathSeparator()}$name",
+                    )
                 is Device -> {
                     val createResults = desk.files.createFolders(listOf("$path${desk.pathSeparator}$name"))
                     createResults.fold(
@@ -67,11 +81,16 @@ internal class FileStateBasicOperations(
 
     suspend fun createFile(path: String, name: String): Result<Boolean> {
         return withContext(Dispatchers.Default) {
-            when (val desk = currentDesk()) {
+            val desk = currentDesk()
+            WebUiAttachment.activeHost()?.let { host ->
+                val endpoint = desk.webUiEndpoint()
+                return@withContext host.createFile(path, name, endpoint.protocol.name, endpoint.sourceId)
+            }
+            when (desk) {
                 is Local -> FileUtils.createFile(
-                    FileAccessPermission.Allowed,
-                    "$path${PathUtils.getPathSeparator()}$name",
-                )
+                        FileAccessPermission.Allowed,
+                        "$path${PathUtils.getPathSeparator()}$name",
+                    )
                 is Device -> {
                     val createResults = desk.files.createFiles(listOf("$path${desk.pathSeparator}$name"))
                     createResults.fold(

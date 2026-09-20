@@ -25,6 +25,15 @@ internal data class BrowserExternalStageResult(
     val skipped: List<ExternalFileSkip>,
 )
 
+internal suspend fun readBrowserExternalItemBytes(item: BrowserExternalItem): ByteArray? {
+    val source = item.source ?: return null
+    val size = item.size?.toLong()?.coerceAtLeast(0L) ?: 0L
+    val base64 = runCatching {
+        readBrowserExternalFileRangeBase64(source, 0.0, size.toDouble()).await()
+    }.getOrNull() ?: return null
+    return runCatching { Base64.decode(base64) }.getOrNull()
+}
+
 internal fun stageBrowserExternalItems(
     basePath: String,
     items: List<BrowserExternalItem>,

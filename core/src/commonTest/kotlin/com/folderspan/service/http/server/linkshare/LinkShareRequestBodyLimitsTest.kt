@@ -20,6 +20,8 @@ class LinkShareRequestBodyLimitsTest {
     fun shareUploadStillStreamsAndDoesNotMaterializeBodyArray() {
         assertTrue(LinkShareRequestBodyLimits.isStreamingUploadPath("/api/share/upload"))
         assertTrue(LinkShareRequestBodyLimits.isStreamingUploadPath("/api/share/upload?name=a.txt"))
+        assertTrue(LinkShareRequestBodyLimits.isStreamingUploadPath("/api/web-ui/files"))
+        assertTrue(LinkShareRequestBodyLimits.isStreamingUploadPath("/api/web-ui/files?path=/tmp/a.bin"))
         assertFalse(LinkShareRequestBodyLimits.isStreamingUploadPath("/"))
         assertFalse(LinkShareRequestBodyLimits.isStreamingUploadPath("/auth"))
         assertFalse(LinkShareRequestBodyLimits.allowsNonEmptyBody("GET"))
@@ -34,6 +36,10 @@ class LinkShareRequestBodyLimitsTest {
         assertEquals(
             LinkShareRequestBodyLimits.MAX_STREAMING_REQUEST_BODY_BYTES,
             LinkShareRequestBodyLimits.maxBodyBytes("/api/share/upload", buffered),
+        )
+        assertEquals(
+            LinkShareRequestBodyLimits.MAX_STREAMING_REQUEST_BODY_BYTES,
+            LinkShareRequestBodyLimits.maxBodyBytes("/api/web-ui/files", buffered),
         )
         assertEquals(
             buffered,

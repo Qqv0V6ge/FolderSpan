@@ -131,6 +131,8 @@ class TaskState(
         restorePersistedTasks()
     }
 
+    suspend fun stop() = taskScheduler.stop()
+
     private fun notifyChanged() {
         revision++
     }
@@ -152,6 +154,17 @@ class TaskState(
         runtimeStore.saveTaskSnapshot(newTask)
         notifyChanged()
         return true
+    }
+
+    /** Remote presentation state must never create browser-local task records or workers. */
+    fun applyWebUiTasks(remote: List<Task>) {
+        withMutableTaskSnapshot {
+            if (tasks.toList() != remote) {
+                tasks.clear()
+                tasks.addAll(remote)
+                notifyChanged()
+            }
+        }
     }
 
     fun addOrUpdate(task: Task) {
@@ -231,14 +244,29 @@ class TaskState(
     }
 
     fun requestPause(task: Task) {
+        val host = com.folderspan.service.webui.WebUiAttachment.activeHost()
+        if (host != null) {
+            host.pauseTask(task.key)
+            return
+        }
         taskScheduler.requestPause(task)
     }
 
     fun requestResume(task: Task) {
+        val host = com.folderspan.service.webui.WebUiAttachment.activeHost()
+        if (host != null) {
+            host.resumeTask(task.key)
+            return
+        }
         taskScheduler.requestResume(task)
     }
 
     fun requestCancel(task: Task, reason: String = AppStrings.ui_user_cancels_task) {
+        val host = com.folderspan.service.webui.WebUiAttachment.activeHost()
+        if (host != null) {
+            host.cancelTask(task.key)
+            return
+        }
         taskScheduler.requestCancel(task, reason)
     }
 

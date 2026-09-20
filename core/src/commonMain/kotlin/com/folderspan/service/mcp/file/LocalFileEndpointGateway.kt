@@ -19,6 +19,15 @@ class LocalFileEndpointGateway : FileEndpointGateway {
     override val pathSeparator: String = PathUtils.getPathSeparator()
     override val permissions = FileEndpointPermissions.from(Local().menuPermission)
 
+    override suspend fun roots() = PathUtils.getRootPaths(FileAccessPermission.Allowed)
+
+    override suspend fun details(path: String) = withContext(Dispatchers.Default) {
+        runCatching {
+            val entry = info(path).getOrThrow()
+            FileUtils.getFileInfo(FileAccessPermission.Allowed, entry.path).getOrThrow()
+        }
+    }
+
     override suspend fun list(path: String): Result<List<FileEndpointEntry>> = withContext(Dispatchers.Default) {
         runCatching {
             val resolved = requireOrdinaryPath(path)
@@ -27,7 +36,7 @@ class LocalFileEndpointGateway : FileEndpointGateway {
             if (!parent.isDirectory) throw FileEndpointException(FileEndpointErrorCode.InvalidArgument, "path is not a directory")
             resolved.getFileAndFolder(FileAccessPermission.Allowed).getOrThrow().map { child ->
                 val classification = SensitiveFileAccessPolicy.classify(child.path)
-                if (!classification.isProtected) rejectUnsafeLocalEntry(child)
+                // Listing returns metadata; target access is still checked by info/read/write.
                 child.withCopy(
                     protocol = FileProtocol.Local,
                     protocolId = "",

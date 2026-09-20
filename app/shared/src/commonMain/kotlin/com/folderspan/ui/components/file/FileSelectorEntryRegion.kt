@@ -31,6 +31,8 @@ import com.folderspan.data.main.device.Device
 import com.folderspan.data.main.network.NetworkAccess
 import com.folderspan.db.FileFilter
 import com.folderspan.extensions.*
+import com.folderspan.service.webui.WebUiAttachment
+import com.folderspan.service.webui.webUiEndpoint
 import com.folderspan.ui.components.appbar.PathSwitchContainer
 import com.folderspan.ui.components.buttons.FileFilterButtonGroup
 import com.folderspan.ui.components.buttons.SortButton
@@ -55,15 +57,26 @@ data class FileSelectorDependencies(
 
 val LocalFileSelectorDependencies = staticCompositionLocalOf { FileSelectorDependencies() }
 
-private class FileSelectorDataSource(
+internal class FileSelectorDataSource(
     val sessionKey: String,
     val pathSeparator: String,
     val loadRootPaths: suspend () -> Result<List<PathInfo>>,
     val loadFiles: suspend (String) -> Result<List<FileSimpleInfo>>,
 )
 
-private fun createFileSelectorDataSource(deskType: DiskBase): FileSelectorDataSource {
+internal fun createFileSelectorDataSource(deskType: DiskBase): FileSelectorDataSource {
     val pathSeparator = deskType.pathSeparator.ifBlank { PathUtils.getPathSeparator() }
+    if (WebUiAttachment.isAttached) {
+        val endpoint = deskType.webUiEndpoint()
+        return FileSelectorDataSource(
+            sessionKey = "attached:${endpoint.protocol}:${endpoint.sourceId}:$pathSeparator",
+            pathSeparator = pathSeparator,
+            loadRootPaths = { runCatching { requireNotNull(WebUiAttachment.activeHost()).fileRoots(endpoint).getOrThrow() } },
+            loadFiles = { path -> runCatching {
+                requireNotNull(WebUiAttachment.activeHost()).list(endpoint.protocol.name, endpoint.sourceId, path).getOrThrow()
+            } },
+        )
+    }
     return when (deskType) {
         is Local -> FileSelectorDataSource(
             sessionKey = "local:${deskType.name}:$pathSeparator",
@@ -212,7 +225,7 @@ fun FileSelectorEntryRegion(
     val currentOnPathChanged by rememberUpdatedState(onPathChanged)
     val currentOnFilesSelected by rememberUpdatedState(onFilesSelected)
 
-    val dataSource = remember(deskType) { createFileSelectorDataSource(deskType) }
+    val dataSource = remember(deskType, WebUiAttachment.isAttached) { createFileSelectorDataSource(deskType) }
     val pathSeparator = dataSource.pathSeparator
     val selectorSessionKey = dataSource.sessionKey
 

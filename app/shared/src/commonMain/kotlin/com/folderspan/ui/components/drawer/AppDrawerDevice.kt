@@ -20,10 +20,7 @@ import com.folderspan.PlatformType
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.main.DiskBase
 import com.folderspan.data.main.device.Device
-import com.folderspan.data.main.device.DeviceCategory
-import com.folderspan.data.main.device.DeviceConnectType
 import com.folderspan.data.main.device.DeviceType
-import com.folderspan.db.FolderSpanDatabase
 import com.folderspan.extensions.DeviceIcon
 import com.folderspan.service.data.ConnectType
 import com.folderspan.service.data.ConnectType.*
@@ -31,6 +28,7 @@ import com.folderspan.service.data.DeviceTransportType
 import com.folderspan.service.data.SocketDevice
 import com.folderspan.service.http.server.SocketClientIPEnum
 import com.folderspan.service.http.server.getAllIPAddresses
+import com.folderspan.service.webui.WebUiAttachment
 import com.folderspan.service.session.usesTriggeredDeviceDiscovery
 import com.folderspan.ui.components.buttons.IpsButton
 import com.folderspan.ui.screen.device.DeviceScreen
@@ -40,7 +38,6 @@ import com.folderspan.ui.state.main.DrawerState
 import com.folderspan.ui.state.main.MainState
 import com.folderspan.ui.state.main.NetworkState
 import com.folderspan.utils.SettingsUtils
-import com.folderspan.utils.awaitDatabaseReady
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -116,14 +113,13 @@ internal fun rememberAppDrawerDeviceUiState(): AppDrawerDeviceUiState {
 
     val deviceState = koinInject<DeviceState>()
     val networkState = koinInject<NetworkState>()
-    val database = koinInject<FolderSpanDatabase>()
     val scope = rememberCoroutineScope()
     val loadingDevices by deviceState.loadingDevices.collectAsState()
     val scanIpAddresses by produceState<List<String>>(
         initialValue = emptyList(),
         key1 = isExpandDevice,
     ) {
-        if (!PlatformType.usesTriggeredDeviceDiscovery()) return@produceState
+        if (WebUiAttachment.isAttached || !PlatformType.usesTriggeredDeviceDiscovery()) return@produceState
         value = withContext(Dispatchers.Default) {
             getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP)
         }
@@ -203,13 +199,7 @@ internal fun rememberAppDrawerDeviceUiState(): AppDrawerDeviceUiState {
         onDismissNewDeviceDialog = { pendingSocketDevice = null },
         onConnectNewDevice = { socketDevice, isAuto ->
             scope.launch {
-                database.deviceConnectQueries.upsert(
-                    id = socketDevice.id,
-                    connectionType = if (isAuto) DeviceConnectType.AUTO_CONNECT else DeviceConnectType.WAITING,
-                    category = DeviceCategory.CLIENT,
-                    roleId = -1L,
-                ).awaitDatabaseReady()
-                updateDeviceStateAndConnect(deviceState, socketDevice, Loading, shouldConnect = true)
+                deviceState.confirmNewDeviceConnection(socketDevice, isAuto)
                 pendingSocketDevice = null
             }
         },

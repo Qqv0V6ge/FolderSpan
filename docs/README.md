@@ -25,6 +25,7 @@
 - [HTTP 客户端请求取消](networking/http-client-request-cancel.md)
 - [iOS 原生网络依赖](networking/ios-native-libs.md)
 - [MCP HTTP 服务](networking/mcp-http-server.md)
+- [Web UI 与无界面运行时](networking/web-ui.md)
 - [网络协议新增与维护需求](networking/network-protocol-requirements.md)
 
 ### 产品行为

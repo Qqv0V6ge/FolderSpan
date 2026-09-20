@@ -35,6 +35,7 @@ import com.folderspan.db.FolderSpanDatabase
 import com.folderspan.extensions.DeviceIcon
 import com.folderspan.service.data.ConnectType
 import com.folderspan.service.data.ConnectType.*
+import com.folderspan.service.webui.WebUiAttachment
 import com.folderspan.service.data.SocketDevice
 import com.folderspan.service.http.tls.TrustedDeviceCertificateStore
 import com.folderspan.ui.components.dialog.*
@@ -148,13 +149,14 @@ class DeviceScreen : AppScreenRoute {
         val scope = rememberCoroutineScope()
         val accessDevicesById = deviceSettingsState.devices.associateBy { item -> item.id }
         val displayItems = buildDeviceDisplayItems(
-            devices = devices,
-            serverAccessById = accessDevicesById,
-            clientAccessDevices = clientAccessDevices,
+            devices = if (WebUiAttachment.isAttached) emptyList() else devices,
+            serverAccessById = if (WebUiAttachment.isAttached) emptyMap() else accessDevicesById,
+            clientAccessDevices = if (WebUiAttachment.isAttached) emptyList() else clientAccessDevices,
             socketDevices = deviceState.socketDevices,
-            incomingConnectedDevices = incomingConnectedDevices,
+            incomingConnectedDevices = if (WebUiAttachment.isAttached) emptyList() else incomingConnectedDevices,
             searchQuery = searchQuery,
-            deviceType = deviceType
+            deviceType = deviceType,
+            includeDiscovered = WebUiAttachment.isAttached,
         )
         val selectableDeviceIds = displayItems
             .filter { item -> item.isManageable }
@@ -586,7 +588,7 @@ class DeviceScreen : AppScreenRoute {
                         )
                     }
 
-                    !selectionMode -> {
+                    !selectionMode && !WebUiAttachment.isAttached -> {
                         ExtendedFloatingActionButton(
                             onClick = { navigator.push(DeviceRoleScreen()) },
                             icon = { Icon(Icons.Default.Person, contentDescription = null) },
@@ -717,18 +719,7 @@ class DeviceScreen : AppScreenRoute {
                 onConnect = { isAuto ->
                     val socketDevice = pendingNewDevice!!
                     scope.launch {
-                        database.deviceConnectQueries.upsert(
-                            id = socketDevice.id,
-                            connectionType = if (isAuto) {
-                                AUTO_CONNECT
-                            } else {
-                                WAITING
-                            },
-                            category = DeviceCategory.CLIENT,
-                            roleId = -1L,
-                        ).awaitDatabaseReady()
-                        deviceState.updateSocketDeviceConnectType(socketDevice, Loading)
-                        deviceState.connectInBackground(socketDevice)
+                        deviceState.confirmNewDeviceConnection(socketDevice, isAuto)
                         deviceState.consumeConnectNewDevice()
                     }
                 },
@@ -916,7 +907,7 @@ private fun DeviceOutgoingConnectionBlock(
 ) {
     val status = rememberSocketConnectionStatus(connection)
     val actionLabel = when (connection.connectType) {
-        Connect -> null
+        Connect -> AppStrings.ui_disconnect
         Loading -> AppStrings.ui_cancel
         New -> AppStrings.ui_process
         else -> AppStrings.ui_connect
@@ -948,14 +939,14 @@ private fun DeviceOutgoingConnectionBlock(
                 ConnectionStatusIndicator(status)
             }
 
-            actionLabel?.takeIf { label -> label != AppStrings.ui_connect }?.let { label ->
+            actionLabel.let { label ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.End
                 ) {
                     TextButton(
-                        onClick = onPrimaryAction,
+                        onClick = if (connection.connectType == Connect) onDisconnect else onPrimaryAction,
                         enabled = enabled
                     ) {
                         Text(label)
@@ -1288,7 +1279,8 @@ private fun buildDeviceDisplayItems(
     socketDevices: List<SocketDevice>,
     incomingConnectedDevices: List<DbDevice>,
     searchQuery: String,
-    deviceType: DeviceType?
+    deviceType: DeviceType?,
+    includeDiscovered: Boolean = false,
 ): List<DeviceDisplayItem> {
     val devicesById = devices.associateBy { device -> device.id }
     val clientAccessById = clientAccessDevices.associateBy { device -> device.id }
@@ -1297,10 +1289,11 @@ private fun buildDeviceDisplayItems(
     val drawerDeviceOrderById = buildDrawerDeviceOrderById(socketDevices)
     val orderedIds = linkedSetOf<String>().apply {
         addAll(devices.map { device -> device.id })
+        if (includeDiscovered) addAll(socketDevicesById.keys)
     }
 
     return orderedIds.mapNotNull { deviceId ->
-        val device = devicesById[deviceId] ?: return@mapNotNull null
+        val device = devicesById[deviceId]
         val serverAccess = serverAccessById[deviceId]
         val clientAccess = clientAccessById[deviceId]
         val outgoingConnections = socketDevicesById[deviceId]
@@ -1310,9 +1303,11 @@ private fun buildDeviceDisplayItems(
                     .thenBy { connection -> connection.transportType.name }
             )
         val incomingConnected = incomingConnectedById.containsKey(deviceId)
-        val resolvedName = device.name.takeIf { storedName -> storedName.isNotBlank() }
+        val discovered = outgoingConnections.firstOrNull()
+        val resolvedName = device?.name?.takeIf { it.isNotBlank() }
+            ?: discovered?.name?.takeIf { it.isNotBlank() }
             ?: return@mapNotNull null
-        val resolvedType = device.type
+        val resolvedType = device?.type ?: discovered?.type ?: return@mapNotNull null
 
         if (deviceType != null && resolvedType != deviceType) {
             return@mapNotNull null

@@ -1,5 +1,7 @@
 package com.folderspan.cleanup
 
+import com.folderspan.runtime.FolderSpanInstanceLock
+
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.UUID
@@ -84,6 +86,29 @@ class ApplicationDataCleanupJvmTest {
             assertFalse(Files.exists(home.resolve(".folderspan-cleanup-pending")))
         } finally {
             runCatching { preferences.removeNode() }
+            deleteRecursivelyForTest(root)
+        }
+    }
+
+    @Test
+    fun cleanupRetainsTheOwnedInstanceLock() {
+        val root = Files.createTempDirectory("folderspan-cleanup-lock")
+        val preferences = Preferences.userRoot().node("folderspan-cleanup-lock-${UUID.randomUUID()}")
+        try {
+            val appData = Files.createDirectories(root.resolve("app-data"))
+            val environment = DesktopCleanupEnvironment(root, appData, root, root.resolve("cache"), preferences, {})
+            val cleaner = DesktopApplicationDataCleaner()
+            FolderSpanInstanceLock.tryAcquire(appData)!!.use {
+                Files.writeString(appData.resolve("folderspan.db"), "database")
+                cleaner.requestCleanup(root, setOf(ApplicationDataCleanupCategory.ApplicationData)).getOrThrow()
+                assertTrue(cleaner.completePendingCleanup(environment).getOrThrow())
+                assertFalse(Files.exists(appData.resolve("folderspan.db")))
+                assertTrue(Files.exists(appData.resolve(FolderSpanInstanceLock.FILE_NAME)))
+                assertNull(FolderSpanInstanceLock.tryAcquire(appData))
+            }
+            FolderSpanInstanceLock.tryAcquire(appData)!!.close()
+        } finally {
+            preferences.removeNode()
             deleteRecursivelyForTest(root)
         }
     }

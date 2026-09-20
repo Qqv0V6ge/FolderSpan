@@ -196,7 +196,6 @@ object WebRtcShareWorkflowEndpoint {
             val state = koin.get<DeviceState>().also { devices = it }
             // Discovery is supplied by the peer descriptor; no multicast discovery in this fixture.
             val beacon = field(state, "lanBeaconListener")
-            beacon.javaClass.getDeclaredMethod("stop").apply { isAccessible = true }.invoke(beacon)
             files = koin.get<FileState>()
             (field(files, "mainScope") as CoroutineScope).coroutineContext.cancelChildren()
             val controller = field(state, "webRtcController") as MultiPeerWebRtcController
@@ -207,6 +206,8 @@ object WebRtcShareWorkflowEndpoint {
             ))
             setField(controller, "currentLocalDeviceId", getSocketDevice().id)
             Dispatchers.setMain(mainDispatcher)
+            state.start()
+            beacon.javaClass.getDeclaredMethod("stop").apply { isAccessible = true }.invoke(beacon)
             bootstrap.scheduler.runCurrent()
             val self = getSocketDevice().withCopy(host = "127.0.0.1")
             if (role == "receiver") server = RawTlsHttpServer().also {

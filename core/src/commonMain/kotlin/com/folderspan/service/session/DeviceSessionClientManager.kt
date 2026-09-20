@@ -331,6 +331,20 @@ class DeviceSessionClientManager(
         return true
     }
 
+    suspend fun stop() {
+        active = false
+        deviceMessageClient = null
+        val current = runtime
+        runtime = null
+        try {
+            current?.close()
+        } finally {
+            val job = scope.coroutineContext[Job]
+            job?.cancel()
+            job?.join()
+        }
+    }
+
     suspend fun ping(): ByteArray {
         return runtime?.peer?.ping(byteArrayOf(1, 2, 3, 4)) ?: throw DeviceSessionClosedException()
     }

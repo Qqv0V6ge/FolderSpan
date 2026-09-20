@@ -3,6 +3,7 @@ package com.folderspan.service.mcp.automation
 import com.folderspan.data.StatusEnum
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
+import com.folderspan.data.file.PathInfo
 import com.folderspan.db.FileFavorite
 import com.folderspan.db.FileRecent
 import com.folderspan.db.FolderSpanDatabase
@@ -21,6 +22,7 @@ import com.folderspan.service.mcp.file.FileEndpointEntry
 import com.folderspan.service.mcp.file.FileEndpointErrorCode
 import com.folderspan.service.mcp.file.FileEndpointException
 import com.folderspan.service.mcp.file.FileEndpointResolver
+import com.folderspan.service.mcp.file.FileEndpointRef
 import com.folderspan.service.mcp.file.FileGatewayTaskSubmitter
 import com.folderspan.service.mcp.file.FileLocator
 import com.folderspan.service.mcp.file.FileContentEncoding
@@ -535,6 +537,12 @@ class McpFileFacade(
     private val sharing: McpFileSharing? = null,
     private val writer: FileContentWriter = FileContentWriter(resolver),
 ) {
+    suspend fun roots(endpoint: FileEndpointRef): List<PathInfo> = catchingSuspend {
+        val gateway = resolver.resolve(endpoint)
+        if (!gateway.permissions.read) throw FileEndpointException(FileEndpointErrorCode.PermissionDenied, "endpoint does not allow reading")
+        gateway.roots().getOrThrow()
+    }
+
     suspend fun list(locator: FileLocator, cursor: String?, limit: Int?): McpPage<FileEndpointEntry> = catchingSuspend {
         val (gateway, path) = resolver.resolve(locator)
         if (!gateway.permissions.read) throw FileEndpointException(FileEndpointErrorCode.PermissionDenied, "endpoint does not allow reading")
@@ -546,6 +554,14 @@ class McpFileFacade(
         if (!gateway.permissions.read) throw FileEndpointException(FileEndpointErrorCode.PermissionDenied, "endpoint does not allow reading")
         gateway.info(path).getOrThrow()
     }
+
+    suspend fun details(locator: FileLocator) = catchingSuspend {
+        val (gateway, path) = resolver.resolve(locator)
+        if (!gateway.permissions.read) throw FileEndpointException(FileEndpointErrorCode.PermissionDenied, "endpoint does not allow reading")
+        gateway.details(path).getOrThrow()
+    }
+
+    fun pathSeparator(endpoint: FileEndpointRef): String = resolver.resolve(endpoint).pathSeparator
 
     suspend fun read(
         locator: FileLocator,
@@ -567,6 +583,10 @@ class McpFileFacade(
 
     suspend fun createDirectory(locator: FileLocator): FileEndpointEntry = catchingSuspend {
         writer.createDirectory(locator).getOrThrow()
+    }
+
+    suspend fun createFile(locator: FileLocator): FileEndpointEntry = catchingSuspend {
+        writer.createFile(locator).getOrThrow()
     }
 
     suspend fun rename(locator: FileLocator, newName: String): FileEndpointEntry = catchingSuspend {

@@ -1,5 +1,8 @@
 package com.folderspan.ui.components.drawer
 
+import com.folderspan.service.webui.WebUiBrowserHttp
+import com.folderspan.service.webui.WebUiAttachment
+
 import strings.AppStrings
 
 import androidx.compose.animation.core.Animatable
@@ -93,12 +96,14 @@ fun AppDrawerContainer() {
             LocalIpAddressState(
                 isLoaded = true,
                 addresses = runCatching {
-                    getAllIPAddresses(type = SocketClientIPEnum.ALL)
+                    if (WebUiAttachment.isAttached) WebUiAttachment.devices.value.localAddresses
+                    else getAllIPAddresses(type = SocketClientIPEnum.ALL)
                 }.getOrDefault(emptyList()),
                 subnetOptions = StringListUiState(
                     runCatching {
                         appDrawerDeviceAddressInputPrefixes(
-                            getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP)
+                            if (WebUiAttachment.isAttached) WebUiAttachment.devices.value.localAddresses
+                            else getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP)
                         )
                     }.getOrDefault(emptyList())
                 ),
@@ -189,6 +194,10 @@ fun AppDrawerContainer() {
                     onOpenFeedback = if (PRO_AVAILABLE) { { proFeedbackScreen()?.let(mainState::pushScreen) } } else null,
                     onOpenSettings = { mainState.pushScreen(SettingsScreen()) },
                     onExit = ::exitApp,
+                    onSelectRuntime = if (WebUiBrowserHttp.origin().isNotEmpty()) {
+                        { WebUiAttachment.showConnectionDialog = true }
+                    } else null,
+                    runtimeAddress = WebUiAttachment.target?.origin,
                 )
             },
             colors = TopAppBarDefaults.topAppBarColors(
@@ -360,7 +369,9 @@ fun AppDrawerContainer() {
                 try {
                     deviceState.connectDeviceByAddress(
                         ip = ip,
-                        port = (port ?: SettingsUtils.fileShare.getPort()).toString().toInt(),
+                        port = port?.toInt() ?: if (WebUiAttachment.isAttached) {
+                            WebUiAttachment.devices.value.port
+                        } else SettingsUtils.fileShare.getPort(),
                     )
                 } catch (t: Throwable) {
                     if (t is CancellationException) throw t
@@ -580,6 +591,8 @@ internal fun MoreOptionsDropdown(
     onOpenFeedback: (() -> Unit)?,
     onOpenSettings: () -> Unit,
     onExit: () -> Unit,
+    onSelectRuntime: (() -> Unit)? = null,
+    runtimeAddress: String? = null,
 ) {
     Box {
         var showDropdownMenu by remember { mutableStateOf(false) }
@@ -618,6 +631,29 @@ internal fun MoreOptionsDropdown(
                     showDropdownMenu = false
                 }
             )
+            if (onSelectRuntime != null) {
+                DropdownMenuItem(
+                    leadingIcon = { Icon(Icons.Default.Dns, null) },
+                    text = {
+                        Column {
+                            Text(AppStrings.ui_web_ui_runtime_select)
+                            runtimeAddress?.let {
+                                Text(
+                                    text = it,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    },
+                    onClick = {
+                        showDropdownMenu = false
+                        onSelectRuntime()
+                    },
+                )
+            }
             HorizontalDivider()
             DropdownMenuItem(
                 leadingIcon = { Icon(Icons.AutoMirrored.Filled.ExitToApp, null) },

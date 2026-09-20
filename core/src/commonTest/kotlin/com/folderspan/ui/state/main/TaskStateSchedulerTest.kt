@@ -11,9 +11,63 @@ import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
 class TaskStateSchedulerTest {
+    @Test
+    fun remoteSnapshotsDoNotOverwriteLocalTaskPersistence() = runSuspendTest {
+        val store = TestTaskRuntimePersistenceStore()
+        val state = TaskState(runtimeStore = store)
+        val local = task(key = 801L)
+        state.addOrUpdate(local)
+        try {
+            val remote = task(key = 802L)
+            state.applyWebUiTasks(listOf(remote))
+            assertEquals(listOf(remote), state.snapshotTasks())
+            assertEquals(mapOf(local.key to local), store.taskSnapshots)
+            state.applyWebUiTasks(emptyList())
+            assertTrue(state.snapshotTasks().isEmpty())
+            assertEquals(mapOf(local.key to local), store.taskSnapshots)
+        } finally { state.stop() }
+    }
+
+    @Test
+    fun stopWaitsForActiveWorkAndRetainsCheckpointsWithoutStartingQueuedWork() = runSuspendTest {
+        withTimeout(5_000.milliseconds) {
+            val store = TestTaskRuntimePersistenceStore()
+            val state = TaskState(runtimeStore = store)
+            val active = task(key = 901L)
+            val queued = task(key = 902L)
+            val started = CompletableDeferred<Unit>()
+            var finalized = false
+            var queuedStarted = false
+            val checkpoint = TaskRuntimeTransferCheckpoint(
+                taskKey = active.key, entryId = "entry", destPath = "/target",
+                fileSize = 100, chunkSize = 10, completedChunks = 4, createdAt = 1,
+            )
+            state.addOrUpdate(active)
+            state.saveRuntimeTransferCheckpoint(checkpoint)
+            state.registerTaskHandler(active) {
+                started.complete(Unit)
+                try {
+                    awaitCancellation()
+                } finally {
+                    finalized = true
+                }
+            }
+            started.await()
+            state.addOrUpdate(queued)
+            state.registerTaskHandler(queued) { queuedStarted = true }
+            state.stop()
+            assertTrue(finalized)
+            assertFalse(queuedStarted)
+            assertEquals(checkpoint, store.loadTransferCheckpoint(active.key, "entry"))
+            assertEquals(setOf(active.key, queued.key), store.taskSnapshots.keys)
+        }
+    }
+
     @Test
     fun pausedTaskAllowsNextQueuedTaskToRunAndResumeAfterCurrentTask() = runSuspendTest {
         withTimeout(5_000.milliseconds) {

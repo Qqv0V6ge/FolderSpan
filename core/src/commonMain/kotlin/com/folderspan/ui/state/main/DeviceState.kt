@@ -2,6 +2,7 @@ package com.folderspan.ui.state.main
 
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
+import com.folderspan.runtime.RuntimeServiceFailures
 import com.folderspan.PlatformType
 import com.folderspan.data.StatusEnum
 import com.folderspan.data.file.FileProtocol
@@ -108,6 +109,10 @@ import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.protobuf.ProtoBuf
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
+import com.folderspan.service.webui.WebUiAttachment
+import com.folderspan.service.webui.WebUiDevicesSnapshot
+import com.folderspan.service.webui.WebUiIntent
+import com.folderspan.service.webui.WebUiIntentType
 import strings.AppStrings
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
@@ -200,7 +205,9 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
     private val accountDeviceTrustRegistry by inject<AccountDeviceTrustRegistry>()
     private val accountDeviceTrustRefreshTrigger by inject<AccountDeviceTrustRefreshTrigger>()
     private val accountDeviceNonceReplayCache by inject<AccountDeviceNonceReplayCache>()
-    private val mainScope = MainScope()
+    private val mainScope = MainScope() + CoroutineExceptionHandler { _, error ->
+        RuntimeServiceFailures.report("devices", error)
+    }
     internal val deviceMessageStore by lazy { SqlDelightDeviceMessageStore(database) }
     internal val deviceMessageEndpointRegistry = DeviceMessageLiveEndpointRegistry()
     private val _deviceMessageConversations = MutableStateFlow<List<DeviceConversationSummary>>(emptyList())
@@ -383,10 +390,18 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
         _httpDeviceConnectionFailure
 
     fun consumeHttpDeviceConnectionFailure() {
+        if (WebUiAttachment.isAttached) {
+            sendWebUiFailureIntent(WebUiIntentType.DismissDeviceFailure)
+            return
+        }
         _httpDeviceConnectionFailure.value = null
     }
 
     fun trustHttpDeviceConnectionFailureNewCertificateAndConnect() {
+        if (WebUiAttachment.isAttached) {
+            sendWebUiFailureIntent(WebUiIntentType.TrustDeviceCertificate)
+            return
+        }
         val failure = _httpDeviceConnectionFailure.value ?: return
         if (!failure.error.containsMessage(DEVICE_CERTIFICATE_FINGERPRINT_MISMATCH_MESSAGE)) return
         val device = failure.device
@@ -586,7 +601,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
             getAllIPAddresses(SocketClientIPEnum.IPV4_UP).toSet()
         },
         onNetworkChanged = ::handleLocalNetworkChanged,
-    ).also { item -> item.start() }
+    )
 
     private suspend fun handleStaleHttpDevices(staleIds: Set<String>) {
         removeSessionSocketDevices(candidateIds = staleIds)
@@ -658,7 +673,14 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
             ?: device
     }
 
-    init {
+    private var started = false
+
+    suspend fun start() = withContext(Dispatchers.Main) {
+        check(!WebUiAttachment.isAttached) { "Attached clients cannot start device services" }
+        check(mainScope.isActive) { "Device services have stopped" }
+        if (started) return@withContext
+        started = true
+        presenceMonitor.start()
         mainScope.launch {
             deviceMessageStore.recoverInterruptedSends()
             refreshDeviceMessageConversations()
@@ -698,7 +720,25 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
             .launchIn(mainScope)
     }
 
+    suspend fun stop() = withContext(Dispatchers.Main) {
+        val sessionClients = (socketDevices.mapNotNull { it.sessionClient } + shareSessionManagers.values).distinct()
+        val httpClients = socketDevices.mapNotNull { it.httpClient }.distinct()
+        RuntimeServiceFailures.observe("device-presence-stop") { presenceMonitor.stop() }
+        RuntimeServiceFailures.observe("device-monitor-stop") { remoteDeviceConnectionMonitor.stop() }
+        RuntimeServiceFailures.observe("device-beacon-stop") { lanBeaconListener.stop() }
+        mainScope.coroutineContext[Job]?.cancelAndJoin()
+        RuntimeServiceFailures.observe("webrtc-stop") { webRtcController.stop() }
+        RuntimeServiceFailures.observe("browser-webrtc-stop") { browserWebRtcController.stop() }
+        sessionClients.forEach { session -> RuntimeServiceFailures.observe("device-session-stop") { session.stop() } }
+        httpClients.forEach { http -> RuntimeServiceFailures.observe("device-http-stop") { http.disconnect(notifyCancel = false) } }
+        client.close()
+    }
+
     suspend fun scanner(address: List<String>, port: Int, resumeIfPaused: Boolean = false) {
+        if (WebUiAttachment.isAttached) {
+            if (WebUiAttachment.hasSession) WebUiAttachment.activeHost()?.refreshSnapshot()
+            return
+        }
         if (!PlatformType.usesTriggeredDeviceDiscovery()) return
         if (resumeIfPaused) {
             _scannerPaused.value = false
@@ -868,6 +908,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
     }
 
     fun updateSocketDeviceConnectType(device: SocketDevice, connectType: ConnectType) {
+        if (WebUiAttachment.isAttached) return
         val shouldKeepHttpDevice =
             device.transportType == DeviceTransportType.WebRtc &&
                 socketDevices.any { item ->
@@ -894,6 +935,10 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
     }
 
     fun disconnectSocketDevice(device: SocketDevice): Boolean {
+        if (WebUiAttachment.isAttached) {
+            sendWebUiDeviceIntent(WebUiIntent(type = WebUiIntentType.DisconnectDevice, deviceId = device.id, deviceTransport = device.transportType))
+            return false // The next runtime snapshot removes the connection.
+        }
         return when (device.transportType) {
             DeviceTransportType.Session -> {
                 val disconnected = device.sessionClient?.disconnect() == true ||
@@ -913,7 +958,13 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
         }
     }
 
-    suspend fun connectDeviceByAddress(ip: String, port: Int): SocketDevice? {
+    suspend fun connectDeviceByAddress(ip: String, port: Int, background: Boolean = false): SocketDevice? {
+        if (WebUiAttachment.isAttached) {
+            requireNotNull(WebUiAttachment.activeHost()).deviceIntent(
+                WebUiIntent(type = WebUiIntentType.ConnectDevice, deviceHost = ip, devicePort = port),
+            )
+            return null
+        }
         return when (resolveDeviceAddressConnectMode(PlatformType)) {
             DeviceAddressConnectMode.BrowserWebRtc -> {
                 val device = discoverBrowserWebRtcDevice(ip, port) ?: return null
@@ -936,7 +987,12 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
                         browserWebRtcTransport = false,
                     )
                 }
-                connect(socketDevice)
+                if (background) {
+                    updateSocketDeviceConnectType(socketDevice, ConnectType.Loading)
+                    connectInBackground(socketDevice)
+                } else {
+                    connect(socketDevice)
+                }
                 socketDevice
             }
         }
@@ -1193,10 +1249,72 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
         }
     }
 
+    suspend fun confirmNewDeviceConnection(device: SocketDevice, autoConnect: Boolean) {
+        if (WebUiAttachment.isAttached) {
+            requireNotNull(WebUiAttachment.activeHost()).deviceIntent(
+                WebUiIntent(type = WebUiIntentType.ConnectDevice, deviceId = device.id, deviceTransport = device.transportType, autoConnect = autoConnect),
+            )
+            return
+        }
+        database.deviceConnectQueries.upsert(
+            id = device.id,
+            connectionType = if (autoConnect) DeviceConnectType.AUTO_CONNECT else DeviceConnectType.WAITING,
+            category = DeviceCategory.CLIENT,
+            roleId = -1L,
+        ).awaitDatabaseReady()
+        updateSocketDeviceConnectType(device, ConnectType.Loading)
+        connectInBackground(device)
+    }
+
+    fun applyWebUiSnapshot(snapshot: WebUiDevicesSnapshot) {
+        if (!WebUiAttachment.isAttached) return
+        if (socketDevices.toList() != snapshot.discovered) {
+            socketDevices.clear()
+            socketDevices.addAll(snapshot.discovered)
+        }
+        val connected = snapshot.discovered.filter { it.connectType == ConnectType.Connect }.map { it.toDevice() }
+        if (devices.toList() != connected) {
+            devices.clear()
+            devices.addAll(connected)
+        }
+        connectionRequest.clear()
+        snapshot.requests.forEach { request ->
+            connectionRequest[request.device.id] = DeviceConnectType.WAITING to request.requestedAt
+        }
+        val failure = snapshot.failureDevice?.let { device ->
+            val previous = _httpDeviceConnectionFailure.value
+            previous?.takeIf { it.device == device && it.error.message == snapshot.failureMessage }
+                ?: HttpDeviceConnectionFailure(device, IllegalStateException(snapshot.failureMessage))
+        }
+        _httpDeviceConnectionFailure.value = failure
+        val fileState = inject<FileState>().value
+        val desk = fileState.deskType.value as? Device
+        if (desk != null && connected.none { it.id == desk.id }) {
+            fileState.updateDesk(FileProtocol.Local, Local())
+        }
+    }
+
+    private fun sendWebUiDeviceIntent(intent: WebUiIntent) {
+        mainScope.launch {
+            runCatching { requireNotNull(WebUiAttachment.activeHost()).deviceIntent(intent) }
+        }
+    }
+
+    private fun sendWebUiFailureIntent(type: String) {
+        val failure = _httpDeviceConnectionFailure.value ?: return
+        sendWebUiDeviceIntent(WebUiIntent(type = type, deviceId = failure.device.id, deviceFingerprint = failure.device.tlsFingerprintSha256))
+    }
+
     suspend fun connect(
         connectDevice: SocketDevice,
         accountDeviceAuthorization: Boolean = false,
     ) {
+        if (WebUiAttachment.isAttached) {
+            requireNotNull(WebUiAttachment.activeHost()).deviceIntent(
+                WebUiIntent(type = WebUiIntentType.ConnectDevice, deviceId = connectDevice.id, deviceTransport = connectDevice.transportType),
+            )
+            return
+        }
         LogKit.i(
             AppStrings.ui_device_connection_id_arg0_transport_arg1.format(arg0 = (connectDevice.id), arg1 = (connectDevice.transportType).toString()) +
                 "host=${connectDevice.host}:${connectDevice.httpsPort} accountAuth=$accountDeviceAuthorization"

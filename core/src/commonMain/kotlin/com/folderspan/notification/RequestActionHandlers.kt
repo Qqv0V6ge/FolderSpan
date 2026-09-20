@@ -32,7 +32,7 @@ suspend fun handleDeviceConnectRequest(
     val requestedAt = deviceState.connectionRequest[socketDevice.id]?.second
         ?: Clock.System.now().toEpochMilliseconds()
 
-    if (deviceConnect == null || deviceConnect.roleId == -1L) {
+    if (deviceConnect == null || deviceConnect.roleId == -1L || (roleId != null && roleId != deviceConnect.roleId)) {
         if (connectionType == DeviceConnectType.PERMANENTLY_BANNED) {
             database.deviceConnectQueries.upsert(
                 id = socketDevice.id,

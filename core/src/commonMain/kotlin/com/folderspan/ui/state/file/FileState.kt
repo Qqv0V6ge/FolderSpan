@@ -17,6 +17,7 @@ import com.folderspan.exception.EmptyDataException
 import com.folderspan.extensions.*
 import com.folderspan.service.operation.TraversalScanProgress
 import com.folderspan.ui.state.main.*
+import com.folderspan.service.webui.WebUiAttachment
 import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.PathUtils
 import com.folderspan.utils.PlatformMemoryManager
@@ -219,6 +220,7 @@ class FileState : KoinComponent {
     private val taskSubmissionCoordinator by lazy {
         FileStateTaskSubmissionCoordinator(
             taskState = taskState,
+            scope = mainScope,
             webRtcBrowserZipDownloader = webRtcBrowserZipDownloader,
             executeCopyTask = { task, src, dest -> executeCopyTask(task, src, dest) },
             executeDeleteTask = { task, target -> executeDeleteTask(task, target) },
@@ -383,7 +385,7 @@ class FileState : KoinComponent {
             }
             if (!canLoad) return
 
-            val fileAndFolderResult = getFileAndFolder(request.path)
+            val fileAndFolderResult = entryReader.getFileAndFolder(request.desk, request.path)
             val fileListError = fileAndFolderResult.exceptionOrNull()
             if (fallbackToLocalAfterFileListFailure(request, fileListError)) return
 
@@ -455,6 +457,7 @@ class FileState : KoinComponent {
         request: FileListRequestContext,
         error: Throwable?,
     ): Boolean = withContext(Dispatchers.Main) {
+        if (WebUiAttachment.isAttached) return@withContext false
         fileListRequestMutex.withLock {
             if (
                 !isCurrentFileListRequest(request) ||
@@ -475,8 +478,19 @@ class FileState : KoinComponent {
 
     // 获取当前桌面的根路径列表
     suspend fun getRootPaths(): List<PathInfo> {
-        val roots = entryReader.getRootPaths()
-        _rootPaths.value = roots
+        val desk = _deskType.value
+        val roots = try {
+            entryReader.getRootPaths(desk)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            if (_deskType.value == desk) {
+                _exception.value = error
+                if (WebUiAttachment.isAttached) WebUiAttachment.deviceError.value = error.message
+            }
+            emptyList()
+        }
+        if (_deskType.value == desk) _rootPaths.value = roots
         return roots
     }
 
@@ -509,7 +523,9 @@ class FileState : KoinComponent {
     init {
         mainScope.launch {
             withContext(Dispatchers.Default) {
-                // 预热根路径，避免依赖 AppBar 首项进入可见区后才初始化 rootPath。
+                if (WebUiAttachment.isAttached && !WebUiAttachment.hasSession) {
+                    return@withContext
+                }
                 getRootPaths()
                 updateFileAndFolder()
             }
@@ -545,7 +561,18 @@ class FileState : KoinComponent {
         targetDesk = targetDesk,
     )
 
-    fun continueTask(task: Task) = runtimeTaskExecutor.continueTask(task)
+    fun applyWebUiNetworks(networksJson: String) {
+        networkState.applyWebUiSnapshot(networksJson)
+    }
+
+    fun continueTask(task: Task) {
+        val host = WebUiAttachment.activeHost()
+        if (host != null) {
+            host.retryTask(task.key)
+            return
+        }
+        runtimeTaskExecutor.continueTask(task)
+    }
 
     internal suspend fun executeCopyTask(
         task: Task,

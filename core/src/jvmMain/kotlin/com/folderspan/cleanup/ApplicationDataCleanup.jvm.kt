@@ -1,6 +1,7 @@
 package com.folderspan.cleanup
 
 import com.folderspan.permission.DesktopLoginStartupManager
+import com.folderspan.runtime.FolderSpanInstanceLock
 import com.folderspan.settings.DESKTOP_SECURE_SETTINGS_DIRECTORY
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -94,7 +95,17 @@ internal class DesktopApplicationDataCleaner {
         if (!Files.exists(marker)) return@runCatching false
 
         val categories = decodeApplicationDataCleanupRequest(Files.readString(marker))
-        cleanupTargets(environment, categories).forEach(::deleteRecursively)
+        val lockPath = environment.applicationDataDirectory.resolve(FolderSpanInstanceLock.FILE_NAME)
+        cleanupTargets(environment, categories).forEach { target ->
+            // The running process owns this inode. Unlinking it would allow a second instance.
+            if (target == environment.applicationDataDirectory && Files.exists(lockPath)) {
+                Files.list(target).use { children ->
+                    children.filter { it != lockPath }.forEach(::deleteRecursively)
+                }
+            } else {
+                deleteRecursively(target)
+            }
+        }
         if (ApplicationDataCleanupCategory.PreferencesAndAccount in categories) {
             clearFolderSpanPreferences(environment.preferences)
             deleteRecursively(

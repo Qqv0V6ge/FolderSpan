@@ -3,6 +3,7 @@
 package com.folderspan
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -14,6 +15,8 @@ import com.folderspan.notification.initializeWebNotificationBackend
 import com.folderspan.service.webrtc.download.WebRtcBrowserDownloadRegistry
 import com.folderspan.service.webrtc.download.WebRtcBrowserDownloadSupport
 import com.folderspan.ui.effects.ExternalFileDropEffect
+import com.folderspan.ui.screen.webui.WebUiAttachedOverlay
+import com.folderspan.ui.screen.webui.detectWebUiAttachment
 import com.folderspan.ui.state.file.FileState
 import com.mmk.kmpnotifier.KMPNotifier
 import com.mmk.kmpnotifier.local.LocalNotifications
@@ -74,9 +77,16 @@ fun main() {
 
 @Composable
 private fun WebApp() {
+    var bootstrapReady by remember { mutableStateOf(false) }
     var platformRuntimeReady by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        detectWebUiAttachment()
+        bootstrapReady = true
+    }
+    if (!bootstrapReady) return
     App(
         overlayContent = {
+            WebUiAttachedOverlay()
             if (platformRuntimeReady) {
                 ExternalFileDropEffect(koinInject<FileState>())
             }

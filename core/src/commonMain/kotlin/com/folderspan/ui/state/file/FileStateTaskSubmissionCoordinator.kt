@@ -1,6 +1,9 @@
 package com.folderspan.ui.state.file
 
 import strings.AppStrings
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 import com.folderspan.data.StatusEnum
 import com.folderspan.data.file.FileProtocol
@@ -9,6 +12,7 @@ import com.folderspan.ui.state.main.Task
 import com.folderspan.ui.state.main.TaskState
 import com.folderspan.ui.state.main.TaskType
 import com.folderspan.ui.state.main.resolveTaskFailureMessage
+import com.folderspan.service.webui.WebUiAttachment
 import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
@@ -16,6 +20,7 @@ import com.folderspan.utils.PathUtils
 
 internal class FileStateTaskSubmissionCoordinator(
     private val taskState: TaskState,
+    private val scope: CoroutineScope,
     private val webRtcBrowserZipDownloader: FileStateWebRtcBrowserZipDownloader,
     private val executeCopyTask: suspend (Task, FileSimpleInfo, FileSimpleInfo) -> Result<Boolean>,
     private val executeDeleteTask: suspend (Task, FileSimpleInfo) -> Result<Boolean>,
@@ -23,6 +28,15 @@ internal class FileStateTaskSubmissionCoordinator(
     private val updateFileAndFolder: suspend () -> Unit,
 ) {
     fun deleteFile(task: Task, deleteFileSimpleInfo: FileSimpleInfo) {
+        val attached = WebUiAttachment.activeHost()
+        if (attached != null) {
+            submitAttached { attached.submitDelete(
+                paths = listOf(deleteFileSimpleInfo.path),
+                protocol = deleteFileSimpleInfo.protocol.name,
+                sourceId = deleteFileSimpleInfo.protocolId,
+            ) }
+            return
+        }
         LogKit.i(AppStrings.ui_start_deleting_files_arg0.format(arg0 = deleteFileSimpleInfo.path))
         taskState.addOrUpdate(task)
         taskState.registerTaskHandler(task) {
@@ -52,6 +66,18 @@ internal class FileStateTaskSubmissionCoordinator(
         srcFileSimpleInfo: FileSimpleInfo,
         destFileSimpleInfo: FileSimpleInfo,
     ) {
+        val attached = WebUiAttachment.activeHost()
+        if (attached != null) {
+            submitAttached { attached.submitCopy(
+                sources = listOf(srcFileSimpleInfo.path),
+                targetPath = destFileSimpleInfo.path,
+                protocol = srcFileSimpleInfo.protocol.name,
+                sourceId = srcFileSimpleInfo.protocolId,
+                targetProtocol = destFileSimpleInfo.protocol.name,
+                targetSourceId = destFileSimpleInfo.protocolId,
+            ) }
+            return
+        }
         LogKit.i(AppStrings.ui_start_copying_files_arg0_arg1.format(arg0 = srcFileSimpleInfo.path, arg1 = destFileSimpleInfo.path))
         taskState.addOrUpdate(task)
         taskState.registerTaskHandler(task) {
@@ -72,6 +98,18 @@ internal class FileStateTaskSubmissionCoordinator(
                 }
             } finally {
                 taskState.clearSignals(task.key)
+            }
+        }
+    }
+
+    private fun submitAttached(block: suspend () -> Long) {
+        scope.launch {
+            try {
+                block()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                WebUiAttachment.deviceError.value = failure.message
             }
         }
     }

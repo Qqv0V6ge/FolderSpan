@@ -36,14 +36,14 @@ actual class McpHttpService actual constructor(
             httpServer = LinkShareRawHttpServer(
                 "http",
                 McpHttpRequestHandler.MAX_REQUEST_BODY_BYTES.toLong(),
-                handler::handle,
+                handler = handler::handle,
             ).also { server ->
                 server.start(httpPort, "127.0.0.1", tls = false)
             }
             httpsServer = LinkShareRawHttpServer(
                 "https",
                 McpHttpRequestHandler.MAX_REQUEST_BODY_BYTES.toLong(),
-                handler::handle,
+                handler = handler::handle,
             ).also { server ->
                 server.start(httpsPort, "127.0.0.1", tls = true)
             }

@@ -1,7 +1,9 @@
 package com.folderspan.service.mcp.file
 
+import com.folderspan.data.file.FileInfo
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
+import com.folderspan.data.file.PathInfo
 import com.folderspan.data.main.DiskMenuPermission
 import com.folderspan.utils.FileSensitivity
 import kotlinx.serialization.Serializable
@@ -129,8 +131,16 @@ interface FileEndpointGateway {
     val pathSeparator: String
     val permissions: FileEndpointPermissions
 
+    suspend fun roots(): Result<List<PathInfo>> = Result.success(listOf(PathInfo(pathSeparator, 0L, 0L)))
     suspend fun list(path: String): Result<List<FileEndpointEntry>>
     suspend fun info(path: String): Result<FileEndpointEntry>
+    suspend fun details(path: String): Result<FileInfo> = info(path).map { entry ->
+        FileInfo.pathFileInfo(entry.path).copy(
+            name = entry.name, isDirectory = entry.isDirectory, isHidden = entry.isHidden,
+            mineType = entry.mimeType, size = entry.size, createdDate = entry.createdAt,
+            updatedDate = entry.updatedAt, protocol = entry.endpoint.protocol, protocolId = entry.endpoint.sourceId,
+        )
+    }
     suspend fun readRange(path: String, offset: Long, length: Int): Result<FileRangeResult>
     suspend fun rename(path: String, newName: String): Result<FileEndpointEntry>
     suspend fun createDirectory(path: String): Result<FileEndpointEntry>
@@ -140,6 +150,14 @@ interface FileEndpointGateway {
     suspend fun abortWrite(path: String): Result<Boolean> = delete(path)
     fun availableBytes(path: String): Long? = null
 }
+
+fun FileEndpointEntry.toFileSimpleInfo(): FileSimpleInfo = FileSimpleInfo(
+    name = name, path = path, isDirectory = isDirectory, isHidden = isHidden,
+    mineType = mimeType, size = size, createdDate = createdAt, updatedDate = updatedAt,
+    protocol = endpoint.protocol, protocolId = endpoint.sourceId,
+    isSymbolicLink = isSymbolicLink, isSymbolicLinkKnown = isSymbolicLinkKnown,
+    sensitivity = sensitivity, sensitivityCategory = sensitivityCategory,
+)
 
 class FileEndpointResolver(
     providers: Map<FileProtocol, (String) -> FileEndpointGateway?> = emptyMap(),

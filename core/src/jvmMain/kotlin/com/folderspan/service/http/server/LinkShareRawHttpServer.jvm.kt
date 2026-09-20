@@ -38,6 +38,7 @@ import javax.net.ssl.SSLSocket
 internal class LinkShareRawHttpServer(
     private val scheme: String,
     private val maxRequestBodyBytes: Long = DEFAULT_MAX_REQUEST_BODY_BYTES,
+    private val upgrade: (suspend (LinkShareHttpRequest, Socket) -> Boolean)? = null,
     private val handler: suspend (LinkShareHttpRequest) -> LinkShareHttpResponse,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -158,6 +159,7 @@ internal class LinkShareRawHttpServer(
                         } catch (_: EOFException) {
                             break
                         }
+                        if (upgrade?.invoke(request, client) == true) break
                         var keepAlive = request.shouldKeepAliveConnection()
                         val response = handler(request)
                         if (keepAlive) {
@@ -169,6 +171,8 @@ internal class LinkShareRawHttpServer(
                         writeResponse(output, response, keepAlive)
                         if (!keepAlive) break
                     }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
                 } catch (_: EOFException) {
                     // 客户端提前断开，忽略。
                 } catch (_: LinkShareRequestBodyTooLargeException) {

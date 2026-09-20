@@ -3,6 +3,7 @@ package com.folderspan.service.http.server
 import strings.AppStrings
 
 import com.folderspan.createSettings
+import com.folderspan.runtime.RuntimeServiceFailures
 import com.folderspan.service.http.server.raw.RawTlsHttpServer
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.SettingsUtils
@@ -35,6 +36,7 @@ actual suspend fun startFileShareService() {
         } catch (error: CancellationException) {
             throw error
         } catch (error: Throwable) {
+            RuntimeServiceFailures.report("file-sharing", error)
             val message = error.toServerStartFailureMessage(port)
             LogKit.e(AppStrings.ui_file_share_raw_tls_service_startup_failed_jvm_arg0.format(arg0 = message), error)
             if (error.isPortInUseFailure()) {

@@ -8,7 +8,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import com.folderspan.browser.BrowserExternalItem
+import com.folderspan.browser.normalizeBrowserExternalRelativePath
+import com.folderspan.browser.readBrowserExternalItemBytes
 import com.folderspan.browser.stageBrowserExternalItems
+import com.folderspan.service.webui.WebUiAttachment
+import com.folderspan.service.webui.WebUiAttachedHost
+import com.folderspan.service.webui.webUiEndpoint
+import com.folderspan.service.mcp.file.FileLocator
+import com.folderspan.service.webui.joinWebUiRelative
 import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.file.ShareListDropRegistry
 import com.folderspan.ui.state.file.ShareListDropResourceRegistry
@@ -95,6 +102,11 @@ private suspend fun applyDroppedItems(fileState: FileState, droppedItems: List<B
         return
     }
     val deliverToShareList = ShareListDropRegistry.hasReceiver()
+    val attachedHost = WebUiAttachment.activeHost()
+    if (!deliverToShareList && attachedHost != null) {
+        uploadAttachedDroppedItems(fileState, attachedHost, droppedItems)
+        return
+    }
     val dropRootName = ".folderspan-share-drop-${Clock.System.now().toEpochMilliseconds()}"
     val basePath = if (deliverToShareList) "/$dropRootName" else fileState.path.value.ifBlank { "/" }
     if (deliverToShareList) {
@@ -122,6 +134,40 @@ private suspend fun applyDroppedItems(fileState: FileState, droppedItems: List<B
     } else {
         fileState.updateFileAndFolder()
     }
+}
+
+private suspend fun uploadAttachedDroppedItems(
+    fileState: FileState,
+    host: WebUiAttachedHost,
+    droppedItems: List<BrowserExternalItem>,
+) {
+    val desk = fileState.deskType.value
+    val endpoint = desk.webUiEndpoint()
+    val separator = desk.pathSeparator
+    val directory = fileState.path.value.ifBlank { WebUiAttachment.homePath.ifBlank { "/" } }
+    droppedItems
+        .filter { item -> item.isDirectory == true }
+        .mapNotNull { item -> normalizeBrowserExternalRelativePath(item.relativePath) }
+        .sortedBy { path -> path.count { character -> character == '/' } }
+        .forEach { relative ->
+            val parent = relative.substringBeforeLast('/', missingDelimiterValue = "")
+            val name = relative.substringAfterLast('/')
+            host.createDirectory(
+                path = if (parent.isBlank()) directory else joinWebUiRelative(directory, parent, separator),
+                name = name, protocol = endpoint.protocol.name, sourceId = endpoint.sourceId,
+            ).getOrThrow()
+        }
+    droppedItems.filter { item -> item.isDirectory != true }.forEach { item ->
+        val relative = normalizeBrowserExternalRelativePath(item.relativePath) ?: return@forEach
+        val bytes = readBrowserExternalItemBytes(item) ?: return@forEach
+        host.uploadDropped(
+            target = FileLocator(endpoint, joinWebUiRelative(directory, relative, separator)),
+            bytes = bytes,
+            size = bytes.size.toLong(),
+            lastModified = item.lastModified?.toLong() ?: 0L,
+        )
+    }
+    fileState.updateFileAndFolder()
 }
 
 private fun droppedItemsFromJs(value: JsAny?): Array<BrowserExternalItem> {

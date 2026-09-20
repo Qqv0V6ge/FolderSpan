@@ -13,11 +13,14 @@ import com.folderspan.data.main.network.buildProtocolId
 import com.folderspan.ignore.SupportedIgnoreFileNames
 import com.folderspan.ignore.findExistingSupportedIgnoreFileNames
 import com.folderspan.ignore.normalizeSupportedIgnoreFileNames
+import com.folderspan.service.webui.WebUiAttachment
+import com.folderspan.runtime.RuntimeServiceFailures
 import com.folderspan.ui.state.file.FileState
 import com.folderspan.utils.PathUtils
 import com.folderspan.utils.SyncSnapshotChangeNotifier
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import kotlin.time.Duration.Companion.milliseconds
@@ -34,8 +37,10 @@ class SyncState(
     private val endpointFiles = SyncEndpointFileOperations()
 
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val mainScope = MainScope()
+    private val lifecycleMutex = Mutex()
+    private var started = false
     private val runLocks = mutableMapOf<Long, Mutex>()
+    private val runLocksMutex = Mutex()
     private val runningOperationTasks = mutableMapOf<Long, Task>()
 
     val tasks = androidx.compose.runtime.mutableStateListOf<SyncTask>()
@@ -44,11 +49,18 @@ class SyncState(
     var revision by mutableIntStateOf(0)
         private set
 
-    init {
-        mainScope.launch {
-            loadTasks()
+    suspend fun start() = lifecycleMutex.withLock {
+        check(!WebUiAttachment.isAttached) { "Attached clients cannot start the sync scheduler" }
+        check(scope.isActive) { "Sync scheduler has stopped" }
+        if (!started) {
+            loadTasks(recoverInterrupted = true)
+            startScheduler()
+            started = true
         }
-        startScheduler()
+    }
+
+    suspend fun stop() {
+        scope.coroutineContext[Job]?.cancelAndJoin()
     }
 
     private fun notifyChanged() {
@@ -318,7 +330,7 @@ class SyncState(
             updatedAt = now,
         )
 
-        mainScope.launch {
+        scope.launch(Dispatchers.Main) {
             createOrUpdateTask(duplicate)
         }
     }
@@ -435,7 +447,7 @@ class SyncState(
     }
 
     private suspend fun runTaskInternal(task: SyncTask, trigger: String) {
-        val lock = runLocks.getOrPut(task.id) { Mutex() }
+        val lock = runLocksMutex.withLock { runLocks.getOrPut(task.id) { Mutex() } }
         if (!lock.tryLock()) {
             updateTaskStatus(task.id, SyncRunStatus.Queued, AppStrings.ui_task_already_running_repeated_triggering_ignored)
             return
@@ -1620,7 +1632,7 @@ class SyncState(
                 }
 
                 dueTasks.forEach { dueTask ->
-                    runTaskInternal(dueTask, trigger = "schedule")
+                    RuntimeServiceFailures.observe("sync") { runTaskInternal(dueTask, trigger = "schedule") }
                 }
             }
         }
@@ -1668,9 +1680,19 @@ class SyncState(
         }
     }
 
-    private suspend fun loadTasks() {
+    private suspend fun loadTasks(recoverInterrupted: Boolean = false) {
         val reloaded = withContext(Dispatchers.Default) {
-            taskStore.loadTasks()
+            taskStore.loadTasks().map { task ->
+                if (recoverInterrupted && task.lastStatus in listOf(SyncRunStatus.Running, SyncRunStatus.Queued)) {
+                    taskStore.saveTask(task.copy(
+                        lastStatus = SyncRunStatus.Failure,
+                        lastMessage = AppStrings.ui_task_interrupted_after_application_exits_task_can_continued,
+                        nextRunAt = if (task.enabled && task.scheduleType == SyncScheduleType.Interval) {
+                            task.nextRunAt.takeIf { it > 0 } ?: nowMillis()
+                        } else 0,
+                    ))
+                } else task
+            }
         }
         val reloadedRunHistory = withContext(Dispatchers.Default) {
             reloaded.associate { task -> task.id to taskStore.loadRuns(task.id) }

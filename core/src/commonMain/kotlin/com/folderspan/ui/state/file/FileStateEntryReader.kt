@@ -17,6 +17,8 @@ import com.folderspan.exception.AuthorityException
 import com.folderspan.exception.EmptyDataException
 import com.folderspan.extensions.*
 import com.folderspan.service.operation.TraversalScanProgress
+import com.folderspan.service.webui.WebUiAttachment
+import com.folderspan.service.webui.webUiEndpoint
 import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.PathUtils
@@ -69,6 +71,10 @@ internal class FileStateEntryReader(
 
     suspend fun getFileAndFolder(desk: DiskBase, path: String): Result<List<FileSimpleInfo>> {
         return withContext(Dispatchers.Default) {
+            WebUiAttachment.activeHost()?.let { host ->
+                val endpoint = desk.webUiEndpoint()
+                return@withContext host.list(endpoint.protocol.name, endpoint.sourceId, path)
+            }
             when (desk) {
                 is Local -> path.getFileAndFolder(FileAccessPermission.Allowed)
                 is Device -> desk.paths.getList(path, batchId = buildListRequestBatchId(desk))
@@ -90,21 +96,26 @@ internal class FileStateEntryReader(
         }
     }
 
-    suspend fun getRootPaths(): List<PathInfo> {
-        return withContext(Dispatchers.Default) {
-            when (val desk = currentDesk()) {
-                is Local -> PathUtils.getRootPaths(FileAccessPermission.Allowed).getOrDefault(listOf())
-                is Device -> desk.paths.getRootPaths().getOrDefault(listOf())
-                is Share -> listOf(PathInfo("/", 0L, 0L))
-                is NetworkAccess -> desk.getRootPaths()
-                else -> listOf()
-            }
+    suspend fun getRootPaths(desk: DiskBase = currentDesk()): List<PathInfo> = withContext(Dispatchers.Default) {
+        WebUiAttachment.activeHost()?.let { host ->
+            return@withContext host.fileRoots(desk.webUiEndpoint()).getOrThrow()
+        }
+        when (desk) {
+            is Local -> PathUtils.getRootPaths(FileAccessPermission.Allowed).getOrDefault(emptyList())
+            is Device -> desk.paths.getRootPaths().getOrDefault(emptyList())
+            is Share -> listOf(PathInfo("/", 0L, 0L))
+            is NetworkAccess -> desk.getRootPaths()
+            else -> emptyList()
         }
     }
 
     suspend fun getFileInfo(path: String): Result<FileInfo> {
         return withContext(Dispatchers.Default) {
-            when (val desk = currentDesk()) {
+            val desk = currentDesk()
+            WebUiAttachment.activeHost()?.let { host ->
+                return@withContext host.fileDetails(desk.webUiEndpoint(), path)
+            }
+            when (desk) {
                 is Local -> FileUtils.getFileInfo(FileAccessPermission.Allowed, path)
                 is Device -> desk.files.getInfo(path)
                 is Share -> if (desk.protocol == ShareProtocol.System) {
@@ -193,6 +204,9 @@ internal class FileStateEntryReader(
 
     suspend fun getFile(desk: DiskBase, path: String): Result<FileSimpleInfo> {
         return withContext(Dispatchers.Default) {
+            WebUiAttachment.activeHost()?.let { host ->
+                return@withContext host.fileInfo(desk.webUiEndpoint(), path)
+            }
             when (desk) {
                 is Local -> FileUtils.getFile(FileAccessPermission.Allowed, path)
                 is Device -> desk.files.get(path)

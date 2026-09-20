@@ -193,6 +193,9 @@ class FileGatewayTransferCoordinator(
         val children = sourceGateway.list(sourcePath).getOrThrow()
         children.forEach { child ->
             control.ensureActive()
+            if (!child.isSymbolicLinkKnown || child.isSymbolicLink) {
+                throw FileEndpointException(FileEndpointErrorCode.PermissionDenied, "symbolic links cannot be traversed")
+            }
             childResults += copyTree(
                 source = FileLocator(source.endpoint, child.path),
                 targetGateway = targetGateway,

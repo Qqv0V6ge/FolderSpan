@@ -94,6 +94,8 @@ class AppLanguageController(
         apply(initialMode)
     }
 
+    fun applyRemoteMode(mode: AppLanguageMode) = apply(mode, updatePlatform = false)
+
     fun setMode(mode: AppLanguageMode) {
         settings.putString(KEY_APPEARANCE_LANGUAGE, mode.name)
         apply(mode)
