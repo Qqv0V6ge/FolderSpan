@@ -51,6 +51,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.folderspan.db.DevicePermission
 import com.folderspan.localization.localizedComment
+import com.folderspan.ui.components.showLatestSnackbar
 import com.folderspan.ui.components.dialog.DevicePermissionEditDialog
 import com.folderspan.ui.components.dialog.SearchDialog
 import com.folderspan.ui.components.grid.GridList
@@ -121,7 +122,7 @@ class DevicePermissionScreen : AppScreenRoute {
             onDelete = { permission ->
                 scope.launch {
                     when (
-                        snackbarHostState.showSnackbar(
+                        snackbarHostState.showLatestSnackbar(
                             message = permission.path,
                             actionLabel = AppStrings.ui_delete,
                             withDismissAction = true,

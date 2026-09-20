@@ -24,6 +24,7 @@ import com.folderspan.db.DevicePermission
 import com.folderspan.db.FolderSpanDatabase
 import com.folderspan.localization.localizedComment
 import com.folderspan.localization.localizedName
+import com.folderspan.ui.components.showLatestSnackbar
 import com.folderspan.ui.components.grid.GridList
 import com.folderspan.ui.components.grid.GridListFabPadding
 import com.folderspan.ui.components.dialog.SearchDialog
@@ -127,7 +128,7 @@ class DeviceRoleScreen : AppScreenRoute {
                         },
                         onDelete = {
                             scope.launch(Dispatchers.Default) {
-                                when (snackbarHostState.showSnackbar(
+                                when (snackbarHostState.showLatestSnackbar(
                                     message = role.localizedName,
                                     actionLabel = AppStrings.ui_delete,
                                     withDismissAction = true,
@@ -236,7 +237,7 @@ class EditRoleScreen(
                         IconButton(onClick = {
                             if (isNotSave(name, comment)) {
                                 scope.launch(Dispatchers.Default) {
-                                    when (snackbarHostState.showSnackbar(
+                                    when (snackbarHostState.showLatestSnackbar(
                                         message = AppStrings.ui_data_not_saved,
                                         actionLabel = AppStrings.ui_abandon,
                                         withDismissAction = true,

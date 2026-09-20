@@ -27,6 +27,7 @@ import com.folderspan.data.main.network.Network
 import com.folderspan.data.main.network.NetworkEntry
 import com.folderspan.data.main.network.NetworkProtocol
 import com.folderspan.data.main.network.NetworkShare
+import com.folderspan.ui.components.showLatestSnackbar
 import com.folderspan.ui.components.dialog.*
 import com.folderspan.ui.components.filter.FilterOptionChip
 import com.folderspan.ui.components.filter.FilterSectionCard
@@ -341,7 +342,7 @@ class NetworkManageScreen : AppScreenRoute {
                             scope.launch {
                                 val copied = duplicateNetwork(entry.network)
                                 networkState.addNetwork(copied, entry.isPersisted)
-                                snackbarHostState.showSnackbar(AppStrings.ui_arg0_copied.format(arg0 = copied.name))
+                                snackbarHostState.showLatestSnackbar(AppStrings.ui_arg0_copied.format(arg0 = copied.name))
                             }
                         },
                         onDelete = { pendingDelete = entry },
@@ -349,7 +350,7 @@ class NetworkManageScreen : AppScreenRoute {
                             val isConnected = entry.id in connectedIds
                             if (isConnected) {
                                 scope.launch {
-                                    val result = snackbarHostState.showSnackbar(
+                                    val result = snackbarHostState.showLatestSnackbar(
                                         message = AppStrings.ui_connected_arg0.format(arg0 = entry.network.name),
                                         actionLabel = AppStrings.ui_close,
                                         duration = SnackbarDuration.Short,
@@ -368,7 +369,7 @@ class NetworkManageScreen : AppScreenRoute {
                             if (!entry.isPersisted) {
                                 scope.launch {
                                     networkState.updatePersisted(entry, true)
-                                    snackbarHostState.showSnackbar(AppStrings.ui_saved_arg0.format(arg0 = entry.network.name))
+                                    snackbarHostState.showLatestSnackbar(AppStrings.ui_saved_arg0.format(arg0 = entry.network.name))
                                 }
                             }
                         }
@@ -400,7 +401,7 @@ class NetworkManageScreen : AppScreenRoute {
                         if (currentDesk is Network && currentDesk == entry.network) {
                             fileState.updateDesk(FileProtocol.Local, Local())
                         }
-                        snackbarHostState.showSnackbar(AppStrings.ui_arg0_deleted.format(arg0 = entry.network.name))
+                        snackbarHostState.showLatestSnackbar(AppStrings.ui_arg0_deleted.format(arg0 = entry.network.name))
                     }
                 }
             )
@@ -441,7 +442,7 @@ class NetworkManageScreen : AppScreenRoute {
                         }
                         selectedEntryIds = emptySet()
                         selectionMode = false
-                        snackbarHostState.showSnackbar(AppStrings.ui_arg0_items_deleted.format(arg0 = (selectedEntries.size).toString()))
+                        snackbarHostState.showLatestSnackbar(AppStrings.ui_arg0_items_deleted.format(arg0 = (selectedEntries.size).toString()))
                     }
                 }
             )
@@ -463,7 +464,7 @@ class NetworkManageScreen : AppScreenRoute {
                         }
                         selectedEntryIds = emptySet()
                         selectionMode = false
-                        snackbarHostState.showSnackbar(AppStrings.ui_pinned_arg0_items.format(arg0 = (selectedEntries.size).toString()))
+                        snackbarHostState.showLatestSnackbar(AppStrings.ui_pinned_arg0_items.format(arg0 = (selectedEntries.size).toString()))
                     }
                 }
             )

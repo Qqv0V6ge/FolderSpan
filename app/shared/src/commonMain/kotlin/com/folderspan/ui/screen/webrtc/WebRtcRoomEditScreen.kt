@@ -24,6 +24,7 @@ import com.folderspan.service.webrtc.WebRtcRoomConnectionTestResult
 import com.folderspan.service.webrtc.WebRtcRoomConnectionTester
 import com.folderspan.service.webrtc.signaling.generateRoomId
 import com.folderspan.service.webrtc.signaling.isValidRoomId
+import com.folderspan.ui.components.showLatestSnackbar
 import com.folderspan.ui.components.buttons.TestConnectionButton
 import com.folderspan.ui.components.fields.PasswordOutlinedTextField
 import com.folderspan.ui.components.grid.GridList
@@ -102,7 +103,7 @@ class WebRtcRoomEditScreen(
             officialDetailLoading = false
             if (live == null) {
                 officialDetailReady = false
-                snackbarHostState.showSnackbar(
+                snackbarHostState.showLatestSnackbar(
                     AppStrings.ui_failed_load_webrtc_room_arg0.format(
                         arg0 = AppStrings.ui_operation_failed_please_try_again_later,
                     )
@@ -170,7 +171,7 @@ class WebRtcRoomEditScreen(
                 if (saved) {
                     navigator.pop()
                 } else {
-                    snackbarHostState.showSnackbar(AppStrings.ui_operation_failed_please_try_again_later)
+                    snackbarHostState.showLatestSnackbar(AppStrings.ui_operation_failed_please_try_again_later)
                 }
             }
         }
@@ -196,7 +197,7 @@ class WebRtcRoomEditScreen(
                 } finally {
                     isTestingWebSocket = false
                 }
-                snackbarHostState.showSnackbar(message)
+                snackbarHostState.showLatestSnackbar(message)
             }
         }
 

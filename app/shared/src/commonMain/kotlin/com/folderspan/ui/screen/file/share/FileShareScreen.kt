@@ -42,6 +42,7 @@ import com.folderspan.service.http.server.getAllIPAddresses
 import com.folderspan.service.session.usesTriggeredDeviceDiscovery
 import com.folderspan.share.SystemShareItem
 import com.folderspan.share.shareSystemItems
+import com.folderspan.ui.components.showLatestSnackbar
 import com.folderspan.ui.components.buttons.IpsButton
 import com.folderspan.ui.components.dialog.FileShareDeviceLogDialog
 import com.folderspan.ui.components.dialog.FileShareMergeDialog
@@ -159,7 +160,7 @@ object FileShareScreen : AppScreenRoute {
                 )
             previousShareFiles = currentShareFiles
             if (hasUnsynchronizedDevices) {
-                snackbarHostState.showSnackbar(
+                snackbarHostState.showLatestSnackbar(
                     message = AppStrings.ui_share_list_updated_auto_update_disabled_devices_keep_previous_files,
                     duration = SnackbarDuration.Long
                 )
@@ -269,7 +270,7 @@ object FileShareScreen : AppScreenRoute {
             if (removalSnapshot.isEmpty()) return
 
             scope.launch {
-                val result = sheetSnackbarHostState.showSnackbar(
+                val result = sheetSnackbarHostState.showLatestSnackbar(
                     message = AppStrings.ui_delete_selected_arg0_items.format(
                         arg0 = removalSnapshot.size.toString()
                     ),
@@ -331,7 +332,7 @@ object FileShareScreen : AppScreenRoute {
         fun stopServiceAndExit() {
             scope.launch {
                 val closingSnackbar = launch {
-                    snackbarHostState.showSnackbar(
+                    snackbarHostState.showLatestSnackbar(
                         message = AppStrings.ui_service_shutting_down,
                         duration = SnackbarDuration.Indefinite
                     )
@@ -365,7 +366,7 @@ object FileShareScreen : AppScreenRoute {
                                 return@IconButton
                             }
                             scope.launch {
-                                when (snackbarHostState.showSnackbar(
+                                when (snackbarHostState.showLatestSnackbar(
                                     message = AppStrings.ui_you_sure_you_want_turn_off_file_sharing_service,
                                     actionLabel = AppStrings.ui_confirm,
                                     withDismissAction = true,
@@ -437,7 +438,7 @@ object FileShareScreen : AppScreenRoute {
                                     onClickOpenQRCode = { item -> openQrCodeDialog = item },
                                     onShowMessage = { message ->
                                         scope.launch {
-                                            snackbarHostState.showSnackbar(message)
+                                            snackbarHostState.showLatestSnackbar(message)
                                         }
                                     }
                                 )
@@ -654,7 +655,7 @@ object FileShareScreen : AppScreenRoute {
                                     val selectedFiles = fileShareState.files.toList()
                                     if (selectedFiles.isEmpty()) {
                                         scope.launch {
-                                            snackbarHostState.showSnackbar(AppStrings.ui_please_select_file_you_want_share_first)
+                                            snackbarHostState.showLatestSnackbar(AppStrings.ui_please_select_file_you_want_share_first)
                                         }
                                         return@ShareToDeviceListItem
                                     }
@@ -666,7 +667,7 @@ object FileShareScreen : AppScreenRoute {
                                     ) {
                                         deviceState.share(device)
                                         scope.launch {
-                                            snackbarHostState.showSnackbar(
+                                            snackbarHostState.showLatestSnackbar(
                                                 AppStrings.ui_sent_arg0_items.format(arg0 = (selectedFiles.size).toString())
                                             )
                                         }
@@ -858,13 +859,13 @@ object FileShareScreen : AppScreenRoute {
                                                 val items = resolveSystemShareItems()
                                                 if (items.isEmpty()) {
                                                     scope.launch {
-                                                        snackbarHostState.showSnackbar(AppStrings.ui_no_files_share)
+                                                        snackbarHostState.showLatestSnackbar(AppStrings.ui_no_files_share)
                                                     }
                                                     return@Button
                                                 }
                                                 if (!shareSystemItems(items)) {
                                                     scope.launch {
-                                                        snackbarHostState.showSnackbar(AppStrings.ui_current_platform_does_not_support_system_sharing)
+                                                        snackbarHostState.showLatestSnackbar(AppStrings.ui_current_platform_does_not_support_system_sharing)
                                                     }
                                                     return@Button
                                                 }

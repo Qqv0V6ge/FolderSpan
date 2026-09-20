@@ -18,6 +18,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.folderspan.db.FolderSpanDatabase
 import com.folderspan.extensions.timestampToYMDHM
+import com.folderspan.ui.components.showLatestSnackbar
 import com.folderspan.ui.components.grid.GridList
 import com.folderspan.ui.components.grid.GridListFabPadding
 import com.folderspan.ui.components.model.StringMapUiState
@@ -162,7 +163,7 @@ class SyncRunDetailScreen(
                                 onRetry = {
                                     syncState.retryFailedItems(task.id, record.runId)
                                     scope.launch {
-                                        snackbarHostState.showSnackbar(AppStrings.ui_retry_failed_item_triggered)
+                                        snackbarHostState.showLatestSnackbar(AppStrings.ui_retry_failed_item_triggered)
                                     }
                                 }
                             )
@@ -186,7 +187,7 @@ class SyncRunDetailScreen(
                             syncState.clearRunRecords(task.id)
                             confirmClearRecords = false
                             scope.launch {
-                                snackbarHostState.showSnackbar(AppStrings.ui_execution_records_cleared)
+                                snackbarHostState.showLatestSnackbar(AppStrings.ui_execution_records_cleared)
                             }
                         },
                         colors = ButtonDefaults.textButtonColors(

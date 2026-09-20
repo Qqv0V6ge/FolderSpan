@@ -103,6 +103,7 @@ import com.folderspan.service.mcp.auth.McpTokenScope
 import com.folderspan.service.mcp.http.McpAdvertisedEndpoint
 import com.folderspan.service.mcp.http.McpHttpServiceInterface
 import com.folderspan.service.mcp.http.McpHttpServiceStatus
+import com.folderspan.ui.components.showLatestSnackbar
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
@@ -140,7 +141,7 @@ internal object McpManageScreen : AppScreenRoute {
         var qrCodeUrl by remember { mutableStateOf<String?>(null) }
 
         fun showMessage(message: String) {
-            scope.launch { snackbarHostState.showSnackbar(message) }
+            scope.launch { snackbarHostState.showLatestSnackbar(message) }
         }
 
         fun refreshTokens() {

@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.folderspan.data.main.Local
 import com.folderspan.data.main.device.Device
+import com.folderspan.ui.components.showLatestSnackbar
 import com.folderspan.ui.components.bookmark.BookmarkListItem
 import com.folderspan.ui.components.dialog.BookmarkBatchDeleteDialog
 import com.folderspan.ui.components.dialog.BookmarkEditorDialog
@@ -222,7 +223,7 @@ class BookmarkManageScreen : AppScreenRoute {
                                         }
                                         .onFailure {
                                             withContext(Dispatchers.Main) {
-                                                snackbarHostState.showSnackbar(
+                                                snackbarHostState.showLatestSnackbar(
                                                     message = AppStrings.ui_failed_save_sort,
                                                 )
                                             }
@@ -328,7 +329,7 @@ class BookmarkManageScreen : AppScreenRoute {
                                     }
                                     IconButton(onClick = {
                                         scope.launch(Dispatchers.Default) {
-                                            val result = snackbarHostState.showSnackbar(
+                                            val result = snackbarHostState.showLatestSnackbar(
                                                 message = AppStrings.dialog_delete_bookmark.format(
                                                     bookmarkName = bookmark.name,
                                                 ),
@@ -340,7 +341,7 @@ class BookmarkManageScreen : AppScreenRoute {
                                                 bookmarkState.delete(bookmark.id)
                                                     .onFailure { error ->
                                                         scope.launch(Dispatchers.Default) {
-                                                            snackbarHostState.showSnackbar(
+                                                            snackbarHostState.showLatestSnackbar(
                                                                 message = error.message ?: AppStrings.ui_delete_failed
                                                             )
                                                         }
@@ -432,7 +433,7 @@ class BookmarkManageScreen : AppScreenRoute {
                         bookmarkState.add(name, type, path)
                             .onFailure { error ->
                                 scope.launch {
-                                    snackbarHostState.showSnackbar(
+                                    snackbarHostState.showLatestSnackbar(
                                         message = error.message ?: AppStrings.ui_failed_add,
                                     )
                                 }
@@ -462,7 +463,7 @@ class BookmarkManageScreen : AppScreenRoute {
                         bookmarkState.update(bookmark.id, name, type, path, bookmark.icon)
                             .onFailure { error ->
                                 scope.launch {
-                                    snackbarHostState.showSnackbar(
+                                    snackbarHostState.showLatestSnackbar(
                                         message = error.message ?: AppStrings.ui_update_failed,
                                     )
                                 }
@@ -497,11 +498,11 @@ class BookmarkManageScreen : AppScreenRoute {
                             withContext(Dispatchers.Main) {
                                 selectedIds.clear()
                                 isSelectionMode = false
-                                snackbarHostState.showSnackbar(AppStrings.ui_arg0_bookmarks_deleted.format(arg0 = (idsToDelete.size).toString()))
+                                snackbarHostState.showLatestSnackbar(AppStrings.ui_arg0_bookmarks_deleted.format(arg0 = (idsToDelete.size).toString()))
                             }
                         } else {
                             withContext(Dispatchers.Main) {
-                                snackbarHostState.showSnackbar(failure.message ?: AppStrings.ui_delete_failed)
+                                snackbarHostState.showLatestSnackbar(failure.message ?: AppStrings.ui_delete_failed)
                             }
                         }
                     }

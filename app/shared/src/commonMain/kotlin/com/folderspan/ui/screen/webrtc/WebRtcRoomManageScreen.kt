@@ -24,6 +24,7 @@ import com.folderspan.isProAuthenticated
 import com.folderspan.service.webrtc.models.WebRtcConfig
 import com.folderspan.service.webrtc.models.WebRtcConnectionStatus
 import com.folderspan.service.webrtc.models.toRoomDisplayLabel
+import com.folderspan.ui.components.showLatestSnackbar
 import com.folderspan.ui.components.filter.FilterOptionChip
 import com.folderspan.ui.components.filter.FilterSectionCard
 import com.folderspan.ui.components.filter.FilterSheetFrame
@@ -158,7 +159,7 @@ class WebRtcRoomManageScreen : AppScreenRoute {
         suspend fun performBatchPinned(pinned: Boolean) {
             val updated = roomState.setPinned(selectedRooms.map { room -> room.id }, pinned)
             clearSelection()
-            snackbarHostState.showSnackbar(
+            snackbarHostState.showLatestSnackbar(
                 when {
                     updated > 0 && pinned -> AppStrings.ui_pinned_arg0_items.format(arg0 = (updated).toString())
                     updated > 0 -> AppStrings.ui_arg0_items_unpinned.format(arg0 = (updated).toString())
@@ -177,7 +178,7 @@ class WebRtcRoomManageScreen : AppScreenRoute {
             }
             val deleted = roomState.deleteRooms(roomsToDelete)
             clearSelection()
-            snackbarHostState.showSnackbar(
+            snackbarHostState.showLatestSnackbar(
                 if (deleted > 0) {
                     AppStrings.ui_arg0_items_deleted.format(arg0 = (deleted).toString())
                 } else {
@@ -191,7 +192,7 @@ class WebRtcRoomManageScreen : AppScreenRoute {
                 deviceState.disconnectWebRtcRoom()
             }
             roomState.deleteRoom(room)
-            snackbarHostState.showSnackbar(AppStrings.ui_arg0_deleted.format(arg0 = room.name))
+            snackbarHostState.showLatestSnackbar(AppStrings.ui_arg0_deleted.format(arg0 = room.name))
         }
 
         LaunchedEffect(Unit) {
@@ -308,7 +309,7 @@ class WebRtcRoomManageScreen : AppScreenRoute {
                             val roomsToDelete = selectedRooms.toList()
                             if (roomsToDelete.isNotEmpty()) {
                                 scope.launch {
-                                    val snackbarResult = snackbarHostState.showSnackbar(
+                                    val snackbarResult = snackbarHostState.showLatestSnackbar(
                                         message = webRtcRoomBatchDeleteConfirmMessage(roomsToDelete.size),
                                         actionLabel = WebRtcRoomDeleteActionLabel,
                                         withDismissAction = true,
@@ -405,7 +406,7 @@ class WebRtcRoomManageScreen : AppScreenRoute {
                         onEdit = { navigator.push(WebRtcRoomEditScreen(room)) },
                         onDelete = {
                             scope.launch {
-                                val snackbarResult = snackbarHostState.showSnackbar(
+                                val snackbarResult = snackbarHostState.showLatestSnackbar(
                                     message = webRtcRoomDeleteConfirmMessage(room.name),
                                     actionLabel = WebRtcRoomDeleteActionLabel,
                                     withDismissAction = true,
@@ -492,7 +493,7 @@ class WebRtcRoomManageScreen : AppScreenRoute {
                                     target
                                 }
                                 if (liveRoom == null) {
-                                    snackbarHostState.showSnackbar(
+                                    snackbarHostState.showLatestSnackbar(
                                         AppStrings.ui_failed_load_webrtc_room_arg0.format(
                                             arg0 = AppStrings.ui_operation_failed_please_try_again_later,
                                         )

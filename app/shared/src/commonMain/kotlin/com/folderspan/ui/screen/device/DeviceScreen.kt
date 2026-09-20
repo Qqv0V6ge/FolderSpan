@@ -39,6 +39,7 @@ import com.folderspan.service.data.ConnectType.*
 import com.folderspan.service.data.DeviceDiscoveryStatus
 import com.folderspan.service.data.SocketDevice
 import com.folderspan.service.http.tls.TrustedDeviceCertificateStore
+import com.folderspan.ui.components.showLatestSnackbar
 import com.folderspan.ui.components.dialog.*
 import com.folderspan.ui.components.drawer.DeviceConnectNewDialog
 import com.folderspan.ui.components.drawer.appDrawerSocketDevicesInDisplayOrder
@@ -96,8 +97,7 @@ internal suspend fun confirmDeviceDeletion(
 ) {
     val pendingIds = deviceIds.toList()
     if (pendingIds.isEmpty()) return
-    snackbarHostState.currentSnackbarData?.dismiss()
-    val result = snackbarHostState.showSnackbar(
+    val result = snackbarHostState.showLatestSnackbar(
         message = message,
         actionLabel = AppStrings.ui_delete,
         withDismissAction = true,
