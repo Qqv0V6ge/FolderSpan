@@ -60,8 +60,10 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -136,7 +138,6 @@ internal object McpManageScreen : AppScreenRoute {
         var showTokenEditor by remember { mutableStateOf(false) }
         var editingToken by remember { mutableStateOf<McpTokenRecord?>(null) }
         var rotatingToken by remember { mutableStateOf<McpTokenRecord?>(null) }
-        var deletingToken by remember { mutableStateOf<McpTokenRecord?>(null) }
         var oneTimeSecret by remember { mutableStateOf<McpOneTimeTokenSecret?>(null) }
         var qrCodeUrl by remember { mutableStateOf<String?>(null) }
 
@@ -328,7 +329,15 @@ internal object McpManageScreen : AppScreenRoute {
                             }
                         },
                         onRotate = { rotatingToken = it },
-                        onDelete = { deletingToken = it },
+                        onDelete = { token ->
+                            scope.launch {
+                                confirmMcpTokenDeletion(snackbarHostState) {
+                                    runCatching { tokenRepository.delete(token.lookupId) }
+                                        .onSuccess { refreshTokens() }
+                                        .onFailure { showMessage(AppStrings.ui_mcp_action_failed) }
+                                }
+                            }
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("mcp_token_card"),
@@ -387,23 +396,6 @@ internal object McpManageScreen : AppScreenRoute {
             )
         }
 
-        deletingToken?.let { token ->
-            McpConfirmationDialog(
-                title = AppStrings.ui_mcp_delete_token,
-                message = AppStrings.ui_mcp_delete_confirmation,
-                confirmText = AppStrings.ui_delete,
-                onDismiss = { deletingToken = null },
-                onConfirm = {
-                    deletingToken = null
-                    scope.launch {
-                        runCatching { tokenRepository.delete(token.lookupId) }
-                            .onSuccess { refreshTokens() }
-                            .onFailure { showMessage(AppStrings.ui_mcp_action_failed) }
-                    }
-                },
-            )
-        }
-
         oneTimeSecret?.let { secret ->
             McpOneTimeSecretDialog(
                 secret = secret.token,
@@ -429,6 +421,21 @@ internal object McpManageScreen : AppScreenRoute {
                 onDismiss = { qrCodeUrl = null },
             )
         }
+    }
+}
+
+internal suspend fun confirmMcpTokenDeletion(
+    snackbarHostState: SnackbarHostState,
+    onConfirm: suspend () -> Unit,
+) {
+    val result = snackbarHostState.showLatestSnackbar(
+        message = AppStrings.ui_mcp_delete_confirmation,
+        actionLabel = AppStrings.ui_delete,
+        withDismissAction = true,
+        duration = SnackbarDuration.Short,
+    )
+    if (result == SnackbarResult.ActionPerformed) {
+        onConfirm()
     }
 }
 
