@@ -13,3 +13,19 @@ internal suspend fun SnackbarHostState.showLatestSnackbar(
     currentSnackbarData?.dismiss()
     return showSnackbar(message, actionLabel, withDismissAction, duration)
 }
+
+internal suspend fun SnackbarHostState.confirmSnackbarAction(
+    message: String,
+    actionLabel: String,
+    onConfirm: suspend () -> Unit,
+) {
+    if (
+        showLatestSnackbar(
+            message = message,
+            actionLabel = actionLabel,
+            withDismissAction = true,
+        ) == SnackbarResult.ActionPerformed
+    ) {
+        onConfirm()
+    }
+}

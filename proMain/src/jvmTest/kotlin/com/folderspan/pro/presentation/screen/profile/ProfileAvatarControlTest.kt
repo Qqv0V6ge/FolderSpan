@@ -88,6 +88,24 @@ class ProfileAvatarControlTest {
     }
 
     @Test
+    fun avatarRemovalConfirmationUsesSnackbar() = runComposeUiTest {
+        var confirmations = 0
+        setContent {
+            MaterialTheme {
+                EditProfilePage(
+                    state = EditProfileUiState(isAvatarRemovalConfirmationVisible = true),
+                    onConfirmAvatarRemoval = { confirmations += 1 },
+                )
+            }
+        }
+
+        onNodeWithText(AppStrings.ui_profile_avatar_remove_confirm_message).assertIsDisplayed()
+        onAllNodesWithText(AppStrings.ui_profile_avatar_remove_confirm_title).assertCountEquals(0)
+        onNodeWithText(AppStrings.ui_profile_avatar_remove).performClick()
+        runOnIdle { assertEquals(1, confirmations) }
+    }
+
+    @Test
     fun externalAvatarOffersReplaceAndRemoveWithoutAddressField() = runComposeUiTest {
         var outcome: AvatarPictureOutcome? = null
         setContent {

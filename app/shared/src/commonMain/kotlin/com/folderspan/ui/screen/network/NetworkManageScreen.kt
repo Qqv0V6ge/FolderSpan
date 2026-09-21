@@ -27,6 +27,7 @@ import com.folderspan.data.main.network.Network
 import com.folderspan.data.main.network.NetworkEntry
 import com.folderspan.data.main.network.NetworkProtocol
 import com.folderspan.data.main.network.NetworkShare
+import com.folderspan.ui.components.confirmSnackbarAction
 import com.folderspan.ui.components.showLatestSnackbar
 import com.folderspan.ui.components.dialog.*
 import com.folderspan.ui.components.filter.FilterOptionChip
@@ -88,9 +89,7 @@ class NetworkManageScreen : AppScreenRoute {
         var sortOption by rememberSaveable { mutableStateOf(NetworkSortOption.Name) }
         var sortAscending by rememberSaveable { mutableStateOf(true) }
         var pendingConnect by remember { mutableStateOf<NetworkEntry?>(null) }
-        var pendingDelete by remember { mutableStateOf<NetworkEntry?>(null) }
         var pendingBatchConnect by rememberSaveable { mutableStateOf(false) }
-        var pendingBatchDelete by rememberSaveable { mutableStateOf(false) }
         var pendingBatchPin by rememberSaveable { mutableStateOf(false) }
         val normalizedQuery = remember(filterQuery) { filterQuery.trim() }
         val activeFilterCount = remember(normalizedQuery, protocolFilter, filterByName, filterByHost) {
@@ -308,7 +307,32 @@ class NetworkManageScreen : AppScreenRoute {
                         colorScheme = colorScheme,
                         onBatchConnect = { pendingBatchConnect = true },
                         onBatchPin = { pendingBatchPin = true },
-                        onBatchDelete = { pendingBatchDelete = true }
+                        onBatchDelete = {
+                            val entriesToDelete = selectedEntries.toList()
+                            scope.launch {
+                                snackbarHostState.confirmSnackbarAction(
+                                    message = AppStrings.dialog_delete_selected_network_devices.format(
+                                        count = entriesToDelete.size.toString(),
+                                    ),
+                                    actionLabel = AppStrings.ui_delete,
+                                ) {
+                                    entriesToDelete.forEach { entry ->
+                                        networkState.removeEntry(entry)
+                                    }
+                                    val currentDesk = fileState.deskType.value
+                                    if (currentDesk is Network && entriesToDelete.any { it.network == currentDesk }) {
+                                        fileState.updateDesk(FileProtocol.Local, Local())
+                                    }
+                                    selectedEntryIds = emptySet()
+                                    selectionMode = false
+                                    snackbarHostState.showLatestSnackbar(
+                                        AppStrings.ui_arg0_items_deleted.format(
+                                            arg0 = entriesToDelete.size.toString(),
+                                        ),
+                                    )
+                                }
+                            }
+                        }
                     )
                     showAddAction -> AddEntryFab(onClick = { navigator.push(NetworkAddEntryScreen()) })
                 }
@@ -345,7 +369,25 @@ class NetworkManageScreen : AppScreenRoute {
                                 snackbarHostState.showLatestSnackbar(AppStrings.ui_arg0_copied.format(arg0 = copied.name))
                             }
                         },
-                        onDelete = { pendingDelete = entry },
+                        onDelete = {
+                            scope.launch {
+                                snackbarHostState.confirmSnackbarAction(
+                                    message = AppStrings.dialog_delete_device.format(
+                                        deviceName = entry.network.name,
+                                    ),
+                                    actionLabel = AppStrings.ui_delete,
+                                ) {
+                                    networkState.removeEntry(entry)
+                                    val currentDesk = fileState.deskType.value
+                                    if (currentDesk is Network && currentDesk == entry.network) {
+                                        fileState.updateDesk(FileProtocol.Local, Local())
+                                    }
+                                    snackbarHostState.showLatestSnackbar(
+                                        AppStrings.ui_arg0_deleted.format(arg0 = entry.network.name),
+                                    )
+                                }
+                            }
+                        },
                         onClick = {
                             val isConnected = entry.id in connectedIds
                             if (isConnected) {
@@ -389,24 +431,6 @@ class NetworkManageScreen : AppScreenRoute {
             )
         }
 
-        pendingDelete?.let { entry ->
-            NetworkDeleteDialog(
-                name = entry.network.name,
-                onDismissRequest = { pendingDelete = null },
-                onConfirm = {
-                    pendingDelete = null
-                    scope.launch {
-                        networkState.removeEntry(entry)
-                        val currentDesk = fileState.deskType.value
-                        if (currentDesk is Network && currentDesk == entry.network) {
-                            fileState.updateDesk(FileProtocol.Local, Local())
-                        }
-                        snackbarHostState.showLatestSnackbar(AppStrings.ui_arg0_deleted.format(arg0 = entry.network.name))
-                    }
-                }
-            )
-        }
-
         if (pendingBatchConnect) {
             NetworkBatchConnectDialog(
                 count = selectedEntries.size,
@@ -419,31 +443,6 @@ class NetworkManageScreen : AppScreenRoute {
                     selectedEntryIds = emptySet()
                     selectionMode = false
                     navigator.pop()
-                }
-            )
-        }
-
-        if (pendingBatchDelete) {
-            NetworkBatchDeleteDialog(
-                count = selectedEntries.size,
-                onDismissRequest = { pendingBatchDelete = false },
-                onConfirm = {
-                    pendingBatchDelete = false
-                    scope.launch {
-                        selectedEntries.forEach { entry ->
-                            networkState.removeEntry(entry)
-                        }
-                        val currentDesk = fileState.deskType.value
-                        if (currentDesk is Network) {
-                            val isCurrentRemoved = selectedEntries.any { entry -> entry.network == currentDesk }
-                            if (isCurrentRemoved) {
-                                fileState.updateDesk(FileProtocol.Local, Local())
-                            }
-                        }
-                        selectedEntryIds = emptySet()
-                        selectionMode = false
-                        snackbarHostState.showLatestSnackbar(AppStrings.ui_arg0_items_deleted.format(arg0 = (selectedEntries.size).toString()))
-                    }
                 }
             )
         }

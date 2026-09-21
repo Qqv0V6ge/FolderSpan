@@ -29,4 +29,24 @@ class SnackbarTest {
         hostState.currentSnackbarData?.dismiss()
         assertEquals(SnackbarResult.Dismissed, second.await())
     }
+
+    @Test
+    fun confirmationRunsOnlyAfterAction() = runTest {
+        val hostState = SnackbarHostState()
+        var confirmations = 0
+
+        val dismissed = async(start = CoroutineStart.UNDISPATCHED) {
+            hostState.confirmSnackbarAction("confirm", "delete") { confirmations++ }
+        }
+        assertNotNull(hostState.currentSnackbarData).dismiss()
+        dismissed.await()
+        assertEquals(0, confirmations)
+
+        val confirmed = async(start = CoroutineStart.UNDISPATCHED) {
+            hostState.confirmSnackbarAction("confirm", "delete") { confirmations++ }
+        }
+        assertNotNull(hostState.currentSnackbarData).performAction()
+        confirmed.await()
+        assertEquals(1, confirmations)
+    }
 }
