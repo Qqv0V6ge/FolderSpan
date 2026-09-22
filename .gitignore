@@ -24,7 +24,8 @@ captures
 !*.xcworkspace/contents.xcworkspacedata
 **/xcshareddata/WorkspaceSettings.xcsettings
 node_modules/
-kotlin-js-store/
+kotlin-js-store/*
+!kotlin-js-store/yarn.lock
 __pycache__/
 .flatpak-builder/
 app/iosApp/DerivedData/
