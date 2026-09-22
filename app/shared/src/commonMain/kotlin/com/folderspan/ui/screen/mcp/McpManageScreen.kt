@@ -471,7 +471,6 @@ internal fun mcpPresetScopes(preset: McpTokenPreset): Set<McpTokenScope> {
             McpTokenScope.FavoritesWrite,
             McpTokenScope.RecentsWrite,
             McpTokenScope.TasksControl,
-            McpTokenScope.DevicesScan,
             McpTokenScope.DevicesConnect,
             McpTokenScope.NetworksConnect,
             McpTokenScope.SyncRun,
@@ -521,7 +520,6 @@ internal fun McpTokenScope.permissionArea(): McpPermissionArea = when (this) {
     McpTokenScope.TasksRead,
     McpTokenScope.TasksControl -> McpPermissionArea.Tasks
     McpTokenScope.DevicesRead,
-    McpTokenScope.DevicesScan,
     McpTokenScope.DevicesConnect -> McpPermissionArea.Devices
     McpTokenScope.NetworksRead,
     McpTokenScope.NetworksConnect -> McpPermissionArea.Networks
@@ -1191,7 +1189,6 @@ private fun McpTokenScope.actionTitle(): String = when (this) {
     McpTokenScope.FavoritesWrite,
     McpTokenScope.RecentsWrite -> AppStrings.ui_mcp_action_manage
     McpTokenScope.TasksControl -> AppStrings.ui_mcp_action_control
-    McpTokenScope.DevicesScan -> AppStrings.ui_mcp_action_scan
     McpTokenScope.DevicesConnect,
     McpTokenScope.NetworksConnect -> AppStrings.ui_mcp_action_connect
     McpTokenScope.SyncRun -> AppStrings.ui_mcp_action_run
