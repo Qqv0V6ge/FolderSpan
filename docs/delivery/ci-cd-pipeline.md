@@ -18,11 +18,11 @@
 | 触发方式 | 共享测试 | Android | Web | Desktop | GitHub Release |
 | --- | --- | --- | --- | --- | --- |
 | 推送 `main` / Pull Request 到 `main` | 执行 | 不执行 | 不执行 | 不执行 | 不创建 |
-| 推送 `develop` | 执行 | Debug APK | Development ZIP | 全平台 Debug 预览包 | 不创建 |
-| Pull Request 到 `develop` | 执行 | Debug APK | Development ZIP | 不执行 | 不创建 |
-| 手动运行 `Build Preview` | 执行 | Debug APK | Development ZIP | 全平台 Debug 预览包 | 不创建 |
-| 手动运行 `Build and Release` | 执行 | 签名 APK/AAB | 生产 ZIP | 全平台 Release 包 | 默认创建草稿，可取消 |
-| 推送 `v*` 标签 | 执行 | 签名 APK/AAB | 生产 ZIP | 全平台 | 创建或更新草稿 |
+| 推送 `develop` | 执行 | Debug APK | JS / Wasm 独立 Development ZIP | 全平台 Debug 预览包 | 不创建 |
+| Pull Request 到 `develop` | 执行 | Debug APK | JS / Wasm 独立 Development ZIP | 不执行 | 不创建 |
+| 手动运行 `Build Preview` | 执行 | Debug APK | JS / Wasm 独立 Development ZIP | 全平台 Debug 预览包 | 不创建 |
+| 手动运行 `Build and Release` | 执行 | 签名 APK/AAB | JS / Wasm 独立生产 ZIP | 全平台 Release 包 | 默认创建草稿，可取消 |
+| 推送 `v*` 标签 | 执行 | 签名 APK/AAB | JS / Wasm 独立生产 ZIP | 全平台 | 创建或更新草稿 |
 
 共享测试包含：
 
@@ -38,9 +38,13 @@ JVM 测试限制 Gradle 为 2 个 worker，Gradle 堆为 3 GiB，Kotlin 编译�
 
 共享质量检查在推送或手动运行时保存 Gradle 缓存，避免发布分支每次都冷编译；Pull Request 和合并队列只读缓存。缓存仍遵循 GitHub 的分支隔离规则。
 
-共享测试和正式打包显式设置 `folderspanBuildType=release`，使用正式网关且不启用本地开发代理。Web 的 `composeCompatibilityBrowserDistribution` 任务名不含 `release` / `production`，不能依赖任务名自动推断构建类型。
+共享测试和正式打包显式设置 `folderspanBuildType=release`，使用正式网关且不启用本地开发代理。Web 的 `jsBrowserDistribution` / `wasmJsBrowserDistribution` 任务名不含 `release` / `production`，不能依赖任务名自动推断构建类型。
 
-正式 Web 打包通过 `NODE_OPTIONS=--max-old-space-size=8192` 为生产压缩提供 8 GiB Node.js 堆，避免默认堆限制导致 `ERR_WORKER_OUT_OF_MEMORY`。该任务使用 `--max-workers=1`，防止 JS 和 Wasm 构建同时占用高峰内存。
+Web 预览与正式打包均采用 `js` / `wasm` × `pro` / `no-pro` 矩阵，共四个独立 Job。每个 Job 只构建对应目标；Wasm 对应 Gradle 的 `wasmJs` 目标。矩阵设置 `fail-fast: false`，一个组合失败不会取消其他组合；Release 草稿仍需全部 Web 组合成功后才能创建。
+
+预览分别执行 `jsBrowserDevelopmentExecutableDistribution` / `wasmJsBrowserDevelopmentExecutableDistribution`，上传 `preview-web-<js|wasm>-<pro|no-pro>`。正式构建分别执行 `jsBrowserDistribution` / `wasmJsBrowserDistribution`，上传 `release-web-<js|wasm>-<pro|no-pro>`。ZIP 文件名同样包含目标和版本类型，压缩包根目录直接包含 `index.html` 及完整部署资源。
+
+正式 Web 打包通过 `NODE_OPTIONS=--max-old-space-size=8192` 为生产压缩提供 8 GiB Node.js 堆，避免默认堆限制导致 `ERR_WORKER_OUT_OF_MEMORY`。各 Job 使用 `--max-workers=1`，限制单个 Runner 内的构建并发。
 
 Web 冷构建在托管 Linux Runner 上可能超过 40 分钟，因此正式 Web Job 预留 60 分钟。生产压缩保持启用。
 
@@ -53,13 +57,16 @@ Web 冷构建在托管 Linux Runner 上可能超过 40 分钟，因此正式 Web
 | 平台 | 架构 | 产物 |
 | --- | --- | --- |
 | Android | `arm64-v8a`、`armeabi-v7a`、`x86`、`x86_64`、通用包 | APK、AAB |
-| Web | JS + Wasm 兼容分发 | ZIP |
+| Web JS | `pro`、`no-pro` | 独立 JS ZIP |
+| Web Wasm | `pro`、`no-pro` | 独立 Wasm ZIP |
 | Linux | x64 | DEB、RPM、TAR.GZ、Flatpak |
 | Linux | ARM64 | DEB、RPM、TAR.GZ、Flatpak |
 | Windows | x64 | MSI、EXE |
 | Windows | ARM64 | 便携 ZIP |
 | macOS | Intel x64 | DMG、PKG |
 | macOS | Apple Silicon arm64 | DMG、PKG |
+
+自动发布提供 JS 和 Wasm 独立分发，不包含自动选择后端的兼容合包。需要兼容合包时，可按[本地 Web 打包指南](release-packaging.md#js--wasm-兼容合包可选)执行 `composeCompatibilityBrowserDistribution`。
 
 发布任务会下载各构建任务的产物，为重名文件添加平台和架构前缀，并生成：
 

@@ -144,7 +144,7 @@ jobs:
           fi
 
   web:
-    name: Package Web (${{ matrix.edition }})
+    name: Package Web (${{ matrix.platform.label }}, ${{ matrix.edition }})
     needs: quality
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -152,6 +152,11 @@ jobs:
       fail-fast: false
       matrix:
         edition: [pro, no-pro]
+        platform:
+          - label: js
+            target: js
+          - label: wasm
+            target: wasmJs
     env:
       ORG_GRADLE_PROJECT_includeProMain: ${{ matrix.edition == 'pro' }}
       NODE_OPTIONS: --max-old-space-size=8192
@@ -168,21 +173,24 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
-      - name: Build JS and Wasm production distribution
-        run: ./gradlew --no-daemon --max-workers=1 :app:webApp:composeCompatibilityBrowserDistribution --stacktrace
+      - name: Build Web production distribution
+        run: >-
+          ./gradlew --no-daemon --max-workers=1
+          :app:webApp:${{ matrix.platform.target }}BrowserDistribution
+          --stacktrace
 
       - name: Create Web release archive
         shell: bash
         run: |
-          archive="$GITHUB_WORKSPACE/folderspan-web-${ORG_GRADLE_PROJECT_releaseVersion#v}.zip"
-          cd app/webApp/build/dist/composeWebCompatibility/productionExecutable
+          archive="$GITHUB_WORKSPACE/folderspan-web-${{ matrix.platform.label }}-${{ matrix.edition }}-${ORG_GRADLE_PROJECT_releaseVersion#v}.zip"
+          cd app/webApp/build/dist/${{ matrix.platform.target }}/productionExecutable
           zip -q -r "$archive" .
 
       - name: Upload Web package
         uses: actions/upload-artifact@v7
         with:
-          name: release-web-${{ matrix.edition }}
-          path: folderspan-web-*.zip
+          name: release-web-${{ matrix.platform.label }}-${{ matrix.edition }}
+          path: folderspan-web-${{ matrix.platform.label }}-${{ matrix.edition }}-*.zip
           if-no-files-found: error
           retention-days: 30
 

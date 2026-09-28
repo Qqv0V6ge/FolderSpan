@@ -329,6 +329,22 @@ app/webApp/build/releases/folderspan-web-js.tar.gz
 app/webApp/build/releases/folderspan-web-wasm.tar.gz
 ```
 
+### JS + Wasm 兼容合包（可选）
+
+CI/CD 默认分别构建并发布 JS、Wasm 的 Pro 与普通版 ZIP。需要部署包含两个后端、可按浏览器能力选择后端的兼容包时，可在本地执行：
+
+```bash
+./gradlew --no-daemon --max-workers=1 \
+  :app:webApp:composeCompatibilityBrowserDistribution \
+  -PfolderspanBuildType=release
+```
+
+完整部署以下目录：
+
+```text
+app/webApp/build/dist/composeWebCompatibility/productionExecutable/
+```
+
 ## 发布检查清单
 
 - 各平台版本号一致，Android `versionCode` 和 iOS `CURRENT_PROJECT_VERSION` 已递增。
