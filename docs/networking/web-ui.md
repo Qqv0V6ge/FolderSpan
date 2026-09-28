@@ -10,7 +10,7 @@ FolderSpan Desktop 与 `app/headlessRuntime` 保留 `instance.lock` 排他锁，
 ./gradlew --no-daemon :app:headlessRuntime:run
 ```
 
-本地 `run` 使用 JS 开发版资源（`jsBrowserDevelopmentExecutableDistribution`），跳过生产版 Kotlin/JS 优化与 Webpack 压缩；首次仍需编译，后续可复用 Gradle 增量构建结果。开发版 JS 体积较大，发行包继续使用生产版资源。
+本地 `run` 和 IDEA 的 `[hot]` 启动（`hotRun` / `hotRunAsync`）使用 JS 开发版资源（`jsBrowserDevelopmentExecutableDistribution`），跳过生产版 Kotlin/JS 优化与 Webpack 压缩；首次仍需编译，后续可复用 Gradle 增量构建结果。开发版 JS 体积较大，发行包继续使用生产版资源。开发启动不应执行 `jsBrowserProductionWebpack`；如果 IDEA 仍显示该任务，停止旧构建、重新加载 Gradle 项目后再启动。
 
 Headless 进程仅启动平台 HTTP 与鉴权服务，不初始化业务数据库、任务、同步或分享业务调度器。登录后，共享业务在浏览器执行，宿主监听器按客户端请求创建。stdout 会先打印 HTTPS 地址，再打印 HTTP 地址；首次启动还会打印一次性 Web UI 密钥（`fwui_` 前缀），完整密钥只出现这一次。
 
@@ -39,7 +39,7 @@ Web 打开后直接显示“登录 FolderSpan”，不再提供独立 Web 内存
 - Web UI 默认端口 `12043`，全部网卡、同端口 HTTP/HTTPS，HTTPS 使用设备 TLS 身份。
 - 这不是设备 TLS 端口 `12040`，也不是 MCP 端口 `52137`。浏览器不要把 `12040` 当 HTTP 使用。
 - `GET /api/web-ui/bootstrap` 返回 attached 模式及协议能力。Web 始终作为 runtime 客户端；来源没有 bootstrap 时仍可在登录界面选择其他目标。
-- 本地 `run` 的 `GET /` 从 `app/webApp/build/dist/js/developmentExecutable` 提供资源；发行包嵌入 JS `productionExecutable` 文档根。未知静态路径返回 404，不会把 URL 映射成本机任意文件。
+- 本地 `run` / `hotRun` / `hotRunAsync` 的 `GET /` 从 `app/webApp/build/dist/js/developmentExecutable` 提供资源；发行包嵌入 JS `productionExecutable` 文档根。未知静态路径返回 404，不会把 URL 映射成本机任意文件。
 
 发行包通过 `:app:headlessRuntime:embedWebUiDistribution` 把 `app/webApp/build/dist/js/productionExecutable` 拷进 runtime 的 `web-ui/` 资源目录。命令与产物路径见 [Release 打包指南](../delivery/release-packaging.md)。
 

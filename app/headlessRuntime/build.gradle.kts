@@ -68,14 +68,7 @@ val embedWebUi = tasks.register<Copy>("embedWebUiDistribution") {
     into(layout.buildDirectory.dir("generated/web-ui"))
 }
 
-tasks.named<ProcessResources>("processResources") {
-    dependsOn(embedWebUi)
-    from(layout.buildDirectory.dir("generated/web-ui")) {
-        into("web-ui")
-        duplicatesStrategy = DuplicatesStrategy.EXCLUDE
-    }
-}
-
+// Embed production assets only when packaging; IDE hot runs also consume processResources.
 tasks.named<Jar>("jar") {
     dependsOn(embedWebUi)
     from(layout.buildDirectory.dir("generated/web-ui")) {
@@ -111,12 +104,19 @@ compose.desktop {
 // Local development needs only JVM classes and the unminified browser distribution.
 afterEvaluate {
     tasks.named<JavaExec>("run") {
-        setDependsOn(listOf("prepareAppResources", ":app:webApp:jsBrowserDevelopmentExecutableDistribution"))
-        classpath = files(sourceSets.main.get().output.classesDirs, configurations.runtimeClasspath)
+        setDependsOn(listOf("prepareAppResources"))
+        classpath = files(sourceSets.main.get().output, configurations.runtimeClasspath)
+    }
+    tasks.withType<JavaExec>().matching { it.name == "run" || it.name == "hotRun" }.configureEach {
+        dependsOn(":app:webApp:jsBrowserDevelopmentExecutableDistribution")
         systemProperty(
             "folderspan.webUi.root",
             project(":app:webApp").layout.buildDirectory.dir("dist/js/developmentExecutable").get().asFile.absolutePath,
         )
+    }
+    // The IDE can also launch hotRunAsync through this argument-file task.
+    tasks.matching { it.name == "hotRunArgfile" }.configureEach {
+        dependsOn(":app:webApp:jsBrowserDevelopmentExecutableDistribution")
     }
 }
 
