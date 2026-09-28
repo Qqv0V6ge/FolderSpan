@@ -26,6 +26,29 @@ import kotlin.test.assertTrue
 
 class FileEndpointGatewayTest {
     @Test
+    fun localDirectoryReadsMetadataLazilyAndDoesNotCountDescendants() = runBlocking(Dispatchers.IO) {
+        val root = Files.createTempDirectory("mcp-lazy-directory-")
+        val child = Files.createDirectory(root.resolve("child"))
+        val file = Files.writeString(root.resolve("file.txt"), "before")
+        Files.writeString(child.resolve("nested.txt"), "nested")
+        try {
+            val gateway = LocalFileEndpointGateway()
+            assertEquals(-1L, gateway.info(root.toString()).getOrThrow().size)
+            assertEquals(-1L, gateway.details(root.toString()).getOrThrow().size)
+            gateway.openDirectory(root.toString()).use { directory ->
+                Files.writeString(file, "changed after opening")
+                val entries = buildList {
+                    while (true) add(directory.next()?.getOrThrow() ?: break)
+                }
+                assertEquals(21L, entries.single { !it.isDirectory }.size)
+                assertEquals(-1L, entries.single { it.isDirectory }.size)
+            }
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
     fun localAndStagingGatewaysAllowOrdinaryAuthorizedFileAccess() = runBlocking(Dispatchers.IO) {
         val directory = Files.createTempDirectory("mcp-file-authorized-").toFile()
         try {

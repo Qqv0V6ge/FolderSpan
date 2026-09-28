@@ -8,6 +8,7 @@ import io.ktor.websocket.Frame
 import io.ktor.websocket.close
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
@@ -18,6 +19,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
@@ -25,6 +27,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlin.random.Random
@@ -35,6 +38,8 @@ internal class WebUiWebSocketSessions(
 ) {
     private val connectionsMutex = Mutex()
     private val connections = mutableMapOf<String, Job>()
+    // Bound expensive reads across all pages; writes and heartbeats use neither permit.
+    private val fileQuerySlots = Semaphore(2)
 
     suspend fun stop() {
         val jobs = connectionsMutex.withLock { connections.values.toList() }
@@ -45,7 +50,7 @@ internal class WebUiWebSocketSessions(
     suspend fun serve(socket: DefaultWebSocketSession): Unit = coroutineScope {
         val auth = withTimeout(5_000) { receive(socket) }
         if (auth.version != WEB_UI_PROTOCOL_VERSION || auth.kind != WebUiEnvelopeKind.Authenticate) {
-            socket.sendError(auth.requestId, "protocol_version", "WebSocket v2 authentication is required")
+            socket.sendError(auth.requestId, "protocol_version", "WebSocket v$WEB_UI_PROTOCOL_VERSION authentication is required")
             return@coroutineScope
         }
         val page = try {
@@ -66,6 +71,7 @@ internal class WebUiWebSocketSessions(
         val sendMutex = Mutex()
         val commandMutex = Mutex()
         val pending = Semaphore(WEB_UI_MAX_PENDING_COMMANDS)
+        val queries = MutableStateFlow<Map<String, FileQuery>>(emptyMap())
         var sent = 0L
         var acknowledged = 0L
         var received = 0L
@@ -80,6 +86,7 @@ internal class WebUiWebSocketSessions(
             if (!output.trySend(message).isSuccess) {
                 throw CancellationException("slow Web UI connection").also(connectionJob::cancel)
             }
+            message.sequence
         }
         fun error(requestId: String, code: String, message: String) = WebUiEnvelope(
             kind = WebUiEnvelopeKind.Error, requestId = requestId,
@@ -135,10 +142,14 @@ internal class WebUiWebSocketSessions(
                     break
                 }
                 when (message.kind) {
-                    WebUiEnvelopeKind.Acknowledge -> sendMutex.withLock {
-                        require(message.acknowledgedSequence in 0..sent) { "invalid acknowledgement" }
-                        acknowledged = maxOf(acknowledged, message.acknowledgedSequence)
+                    WebUiEnvelopeKind.Acknowledge -> {
+                        sendMutex.withLock {
+                            require(message.acknowledgedSequence in 0..sent) { "invalid acknowledgement" }
+                            acknowledged = maxOf(acknowledged, message.acknowledgedSequence)
+                        }
+                        queries.value[message.requestId]?.acknowledged?.value = message.acknowledgedSequence
                     }
+                    WebUiEnvelopeKind.Cancel -> queries.value[message.requestId]?.job?.cancel()
                     WebUiEnvelopeKind.Ping -> send(WebUiEnvelope(kind = WebUiEnvelopeKind.Pong), ordered = false)
                     WebUiEnvelopeKind.Intent -> {
                         // A repeated client sequence never executes a write twice.
@@ -152,6 +163,38 @@ internal class WebUiWebSocketSessions(
                         }
                         if (!pending.tryAcquire()) {
                             send(error(message.requestId, "busy", "too many pending commands"))
+                            continue
+                        }
+                        if (message.intent.type == WebUiIntentType.SummarizeFiles || message.intent.type == WebUiIntentType.StreamFiles) {
+                            if (queries.value.containsKey(message.requestId)) {
+                                pending.release()
+                                send(error(message.requestId, "busy", "file query already running"))
+                                continue
+                            }
+                            val progressAcknowledged = MutableStateFlow(0L)
+                            val querySession = page.copy()
+                            val queryJob = launch(Dispatchers.Default, start = CoroutineStart.LAZY) {
+                                try {
+                                    val result = fileQuerySlots.withPermit {
+                                        facade.apply(querySession, message.intent) { progress ->
+                                            val sequence = send(progress.copy(requestId = message.requestId))
+                                            // Consume one batch before producing the next; slow clients cannot accumulate results.
+                                            withTimeout(30_000) { progressAcknowledged.first { it >= sequence } }
+                                        }
+                                    }
+                                    send(result.copy(requestId = message.requestId))
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (failure: Exception) {
+                                    send(error(message.requestId, failure.toMcpAutomationException().code, "query could not be completed"))
+                                }
+                            }
+                            queries.update { it + (message.requestId to FileQuery(queryJob, progressAcknowledged)) }
+                            queryJob.invokeOnCompletion {
+                                queries.update { it - message.requestId }
+                                pending.release()
+                            }
+                            queryJob.start()
                             continue
                         }
                         launch(start = CoroutineStart.UNDISPATCHED) {
@@ -187,6 +230,8 @@ internal class WebUiWebSocketSessions(
         require(frame is Frame.Binary && frame.data.size <= socket.maxFrameSize) { "protobuf binary message required" }
         return ProtoBufCodec.decode(frame.data)
     }
+
+    private data class FileQuery(val job: Job, val acknowledged: MutableStateFlow<Long>)
 
     private suspend fun DefaultWebSocketSession.sendError(requestId: String, code: String, message: String) {
         send(Frame.Binary(true, ProtoBufCodec.encode(WebUiEnvelope(

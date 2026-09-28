@@ -56,7 +56,7 @@ internal class WebUiConnection(
     }
     val ready = CompletableDeferred<Unit>()
     private val mutex = Mutex()
-    private val pending = mutableMapOf<String, CompletableDeferred<WebUiEnvelope>>()
+    private val pending = mutableMapOf<String, Channel<WebUiEnvelope>>()
     private var socket: DefaultWebSocketSession? = null
     private var pageId = ""
     private var connectionId = ""
@@ -88,9 +88,12 @@ internal class WebUiConnection(
         }
     }
 
-    suspend fun command(intent: WebUiIntent): WebUiEnvelope {
-        val reply = CompletableDeferred<WebUiEnvelope>()
-        val id = mutex.withLock {
+    suspend fun command(
+        intent: WebUiIntent,
+        onProgress: suspend (WebUiEnvelope) -> Unit = {},
+    ): WebUiEnvelope {
+        val reply = Channel<WebUiEnvelope>(1)
+        val (id, active, commandConnectionId) = mutex.withLock {
             val active = checkNotNull(socket) { "连接未同步，请等待重连" }
             check(pending.size < WEB_UI_MAX_PENDING_COMMANDS) { "请求过多，请稍后再试" }
             val id = (++requestNumber).toString()
@@ -108,14 +111,32 @@ internal class WebUiConnection(
                 active.cancel(CancellationException("command send failed", failure))
                 throw failure
             }
-            id
+            Triple(id, active, connectionId)
         }
-        return try {
-            withTimeout(30_000) { reply.await() }
+        try {
+            while (true) {
+                // Active scans may take minutes; only an idle request times out.
+                val message = withTimeout(30_000) { reply.receive() }
+                if (message.kind != WebUiEnvelopeKind.Progress) return message
+                onProgress(message)
+                active.sendAck(message.sequence, id, commandConnectionId)
+            }
         } catch (timeout: TimeoutCancellationException) {
             throw IllegalStateException("请求超时，操作结果待确认；请查询后再重试", timeout)
         } finally {
-            withContext(NonCancellable) { mutex.withLock { pending.remove(id) } }
+            withContext(NonCancellable) {
+                val abandoned = mutex.withLock { pending.remove(id) != null }
+                if (abandoned && (intent.type == WebUiIntentType.SummarizeFiles || intent.type == WebUiIntentType.StreamFiles)) {
+                    runCatching {
+                        withTimeout(1_000) {
+                            active.send(Frame.Binary(true, ProtoBufCodec.encode(WebUiEnvelope(
+                                kind = WebUiEnvelopeKind.Cancel, requestId = id, connectionId = commandConnectionId,
+                            ))))
+                        }
+                    }
+                }
+                reply.cancel()
+            }
         }
     }
 
@@ -184,11 +205,23 @@ internal class WebUiConnection(
                                 when (message.kind) {
                                     WebUiEnvelopeKind.Snapshot, WebUiEnvelopeKind.Result -> {
                                         if (message.snapshotIncluded) applySnapshot(message.snapshot)
-                                        mutex.withLock { pending.remove(message.requestId) }?.complete(message)
+                                        mutex.withLock {
+                                            pending.remove(message.requestId)?.let { reply ->
+                                                check(reply.trySend(message).isSuccess) { "请求结果队列已满" }
+                                                reply.close()
+                                            }
+                                        }
+                                    }
+                                    WebUiEnvelopeKind.Progress -> {
+                                        mutex.withLock {
+                                            pending[message.requestId]?.let { reply ->
+                                                check(reply.trySend(message).isSuccess) { "请求进度队列已满" }
+                                            }
+                                        }
                                     }
                                     WebUiEnvelopeKind.Error -> {
                                         val failure = WebUiCommandException(message.requestId, message.error.code, message.error.message)
-                                        mutex.withLock { pending.remove(message.requestId) }?.completeExceptionally(failure)
+                                        mutex.withLock { pending.remove(message.requestId) }?.close(failure)
                                         if (message.error.code == "unauthorized") {
                                             expired = true
                                             throw failure
@@ -219,7 +252,7 @@ internal class WebUiConnection(
                     withContext(NonCancellable) {
                         mutex.withLock {
                             socket = null
-                            pending.values.forEach { it.completeExceptionally(IllegalStateException("连接中断，操作结果待确认")) }
+                            pending.values.forEach { it.close(IllegalStateException("连接中断，操作结果待确认")) }
                             pending.clear()
                         }
                     }
@@ -246,9 +279,14 @@ internal class WebUiConnection(
         }
     }
 
-    private suspend fun DefaultWebSocketSession.sendAck(sequence: Long) {
+    private suspend fun DefaultWebSocketSession.sendAck(
+        sequence: Long,
+        requestId: String = "",
+        acknowledgedConnectionId: String = connectionId,
+    ) {
         send(Frame.Binary(true, ProtoBufCodec.encode(WebUiEnvelope(
-            kind = WebUiEnvelopeKind.Acknowledge, connectionId = connectionId, acknowledgedSequence = sequence,
+            kind = WebUiEnvelopeKind.Acknowledge, connectionId = acknowledgedConnectionId,
+            acknowledgedSequence = sequence, requestId = requestId,
         ))))
     }
 }

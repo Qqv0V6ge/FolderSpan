@@ -54,6 +54,8 @@ data class WebUiEnvelope(
 )
 
 object WebUiEnvelopeKind {
+    const val Progress: String = "progress"
+    const val Cancel: String = "cancel"
     const val Authenticate: String = "authenticate"
     const val Result: String = "result"
     const val Update: String = "update"
@@ -101,6 +103,7 @@ data class WebUiIntent(
 )
 
 object WebUiIntentType {
+    const val StreamFiles: String = "streamFiles"
     const val Ping: String = "ping"
     const val Navigate: String = "navigate"
     const val List: String = "list"

@@ -37,8 +37,12 @@ class WebUiFacade(
     private val plaintextHttp: () -> Boolean = { true },
     val changes: Flow<List<String>> = emptyFlow(),
 ) {
-    suspend fun apply(session: WebUiSession, intent: WebUiIntent): WebUiEnvelope {
-        if (intent.type in setOf(WebUiIntentType.List, WebUiIntentType.QueryFiles, WebUiIntentType.FileInfo, WebUiIntentType.FileDetails)) {
+    suspend fun apply(
+        session: WebUiSession,
+        intent: WebUiIntent,
+        onProgress: suspend (WebUiEnvelope) -> Unit = {},
+    ): WebUiEnvelope {
+        if (intent.type in setOf(WebUiIntentType.List, WebUiIntentType.QueryFiles, WebUiIntentType.StreamFiles, WebUiIntentType.FileInfo, WebUiIntentType.FileDetails)) {
             require(intent.path.isNotBlank()) { "path is required" }
         }
         var taskKey = 0L
@@ -64,6 +68,13 @@ class WebUiFacade(
                 return WebUiEnvelope(kind = WebUiEnvelopeKind.Result, snapshotIncluded = false,
                     resultJson = json.encodeToString(page.items.map { it.toFileSimpleInfo() }), cursor = page.nextCursor.orEmpty())
             }
+            WebUiIntentType.StreamFiles -> {
+                files.streamEntries(locator(operationSession, intent.path)) { batch ->
+                    onProgress(WebUiEnvelope(kind = WebUiEnvelopeKind.Progress, snapshotIncluded = false,
+                        resultJson = json.encodeToString(batch.map { it.toFileSimpleInfo() })))
+                }
+                return WebUiEnvelope(kind = WebUiEnvelopeKind.Result, snapshotIncluded = false, resultJson = "[]")
+            }
             WebUiIntentType.FileInfo -> return WebUiEnvelope(kind = WebUiEnvelopeKind.Result, snapshotIncluded = false,
                 resultJson = json.encodeToString(files.info(locator(operationSession, intent.path)).toFileSimpleInfo()))
             WebUiIntentType.FileDetails -> return WebUiEnvelope(kind = WebUiEnvelopeKind.Result, snapshotIncluded = false,
@@ -72,7 +83,10 @@ class WebUiFacade(
                 resultJson = json.encodeToString(files.roots(FileEndpointRef(FileProtocol.valueOf(intent.protocol), intent.sourceId))))
             WebUiIntentType.SummarizeFiles -> {
                 require(intent.sources.isNotEmpty()) { "sources are required" }
-                val summary = files.summarize(intent.sources.map { path -> locator(operationSession, path) })
+                val summary = files.summarize(intent.sources.map { path -> locator(operationSession, path) }) { progress ->
+                    onProgress(WebUiEnvelope(kind = WebUiEnvelopeKind.Progress, snapshotIncluded = false,
+                        resultJson = json.encodeToString(progress)))
+                }
                 return WebUiEnvelope(
                     kind = WebUiEnvelopeKind.Result,
                     snapshotIncluded = false,

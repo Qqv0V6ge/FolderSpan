@@ -53,7 +53,7 @@ class WebUiRequestHandler(
             request.method == "GET" && path == WEB_UI_BOOTSTRAP_PATH -> bootstrap()
             request.method == "POST" && path == WEB_UI_LOGIN_PATH -> login(request)
             request.method == "POST" && path == WEB_UI_LOGOUT_PATH -> logout(request)
-            path == WEB_UI_SESSION_PATH -> jsonError(426, "upgrade_required", "WebSocket v2 is required")
+            path == WEB_UI_SESSION_PATH -> jsonError(426, "upgrade_required", "WebSocket v$WEB_UI_PROTOCOL_VERSION is required")
             path == WEB_UI_FILES_PATH -> files(request)
             request.method == "GET" || request.method == "HEAD" -> staticAsset(request)
             else -> jsonError(404, "not_found", "not found")

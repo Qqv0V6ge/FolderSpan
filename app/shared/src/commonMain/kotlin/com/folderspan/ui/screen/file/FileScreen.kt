@@ -350,7 +350,7 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
 
     val pageException = exception.takeIf { isCurrentLocationContent }
     GridList(
-        isLoading = isLoading && cachedEntries.isEmpty(),
+        isLoading = isLoading && displayEntries.isEmpty(),
         errorState = pageException?.toGridListErrorState(),
         isEmpty = pageException is EmptyDataException,
         emptyMessage = (pageException as? EmptyDataException)?.message,

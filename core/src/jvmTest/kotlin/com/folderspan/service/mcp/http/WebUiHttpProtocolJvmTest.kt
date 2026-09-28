@@ -7,6 +7,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -25,6 +26,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import com.folderspan.service.webui.WEB_UI_WEBSOCKET_PROTOCOL
+import com.folderspan.service.webui.WEB_UI_PROTOCOL_VERSION
 import com.folderspan.service.webui.WEB_UI_SESSION_PATH
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import kotlinx.serialization.json.Json
@@ -52,6 +54,8 @@ import com.folderspan.service.mcp.file.FileContentReader
 import com.folderspan.service.mcp.file.FileEndpointResolver
 import com.folderspan.service.mcp.file.FileEndpointGateway
 import com.folderspan.service.mcp.file.FileEndpointEntry
+import com.folderspan.service.mcp.file.FileEndpointDirectory
+import com.folderspan.service.mcp.file.asEndpointDirectory
 import com.folderspan.service.mcp.file.FileEndpointTreeSummary
 import com.folderspan.service.mcp.file.FileGatewayTaskSubmitter
 import com.folderspan.service.mcp.file.FileGatewayTransferCoordinator
@@ -614,6 +618,161 @@ class WebUiHttpProtocolJvmTest {
     }
 
     @Test
+    fun summaryStreamsProgressWithoutBlockingCommandsAndCancellationStopsTraversal() = runBlocking {
+        val directory = Files.createTempDirectory("webui-progress")
+        val nested = Files.createDirectory(directory.resolve("nested"))
+        Files.writeString(directory.resolve("top.txt"), "123")
+        Files.writeString(nested.resolve("child.txt"), "12345")
+        val entered = CompletableDeferred<Unit>()
+        val stopped = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val rootReads = AtomicLong()
+        val rootCloses = AtomicLong()
+        val local = LocalFileEndpointGateway()
+        val gateway = object : FileEndpointGateway by local {
+            override suspend fun openDirectory(path: String): FileEndpointDirectory {
+                if (path == directory.toString()) {
+                    val entries = local.list(path).getOrThrow().sortedBy { it.isDirectory }.asEndpointDirectory()
+                    return object : FileEndpointDirectory by entries {
+                        override suspend fun next(): Result<FileEndpointEntry>? {
+                            rootReads.incrementAndGet()
+                            delay(150) // Cross the progress throttle interval while reading an entry.
+                            return entries.next()
+                        }
+                        override fun close() { entries.close(); rootCloses.incrementAndGet() }
+                    }
+                }
+                if (path == nested.toString() && !release.isCompleted) {
+                    entered.complete(Unit)
+                    try { release.await() } finally { stopped.complete(Unit) }
+                }
+                return local.openDirectory(path)
+            }
+        }
+        val env = createEnv(localGateway = gateway)
+        val token = sessionToken(env.handler.handle(loginRequest(env.secret, "https://independent.example")))
+        val connection = WebUiConnection(
+            WebUiRuntimeAddress.parse("127.0.0.1:${env.start()}"), token,
+            applySnapshot = {}, invalidate = {}, onConnection = {}, onExpired = {}, onError = {},
+        )
+        val job = launch(Dispatchers.Default) { connection.run() }
+        try {
+            withTimeout(10_000) { connection.ready.await() }
+            val partial = CompletableDeferred<FileEndpointTreeSummary>()
+            val intent = WebUiIntent(type = WebUiIntentType.SummarizeFiles, sources = listOf(directory.toString()))
+            val scan = async {
+                connection.command(intent) { progress ->
+                    val summary = Json.decodeFromString<FileEndpointTreeSummary>(progress.resultJson)
+                    if (summary.fileCount > 0) partial.complete(summary)
+                }
+            }
+            withTimeout(5_000) { entered.await() }
+            assertEquals(3L, withTimeout(5_000) { partial.await() }.totalSize)
+            assertFalse(scan.isCompleted)
+            assertEquals(2L, rootReads.get()) // Descend immediately; do not drain the parent first.
+            assertEquals(WebUiEnvelopeKind.Result, withTimeout(3_000) {
+                connection.command(WebUiIntent(domains = listOf("settings")))
+            }.kind)
+            connection.checkConnection()
+            scan.cancelAndJoin()
+            withTimeout(3_000) { stopped.await() }
+            withTimeout(3_000) { while (rootCloses.get() != 1L) delay(10) }
+            release.complete(Unit)
+            val finished = Json.decodeFromString<FileEndpointTreeSummary>(connection.command(intent).resultJson)
+            assertEquals(8L, finished.totalSize)
+            assertEquals(2, finished.fileCount)
+            assertEquals(2, finished.folderCount)
+        } finally {
+            release.complete(Unit)
+            job.cancelAndJoin()
+            directory.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun fileBatchesReadTheDirectoryOnceAndSlowConsumersDoNotBlockOtherCommands() = runBlocking {
+        val directory = Files.createTempDirectory("webui-batches")
+        Files.writeString(directory.resolve("template.txt"), "x")
+        val local = LocalFileEndpointGateway()
+        val template = local.list(directory.toString()).getOrThrow().single()
+        val reads = AtomicLong()
+        val pulled = AtomicLong()
+        val closed = AtomicLong()
+        val gateway = object : FileEndpointGateway by local {
+            override suspend fun openDirectory(path: String): FileEndpointDirectory {
+                if (path != directory.toString()) return local.openDirectory(path)
+                reads.incrementAndGet()
+                return object : FileEndpointDirectory {
+                    var index = 0
+                    override suspend fun next(): Result<FileEndpointEntry>? {
+                        if (index == 3_501) return null
+                        index++
+                        pulled.incrementAndGet()
+                        return Result.success(template.copy(name = "$index.txt", path = directory.resolve("$index.txt").toString()))
+                    }
+                    override fun close() { closed.incrementAndGet() }
+                }
+            }
+        }
+        val env = createEnv(localGateway = gateway)
+        val token = sessionToken(env.handler.handle(loginRequest(env.secret, "https://independent.example")))
+        val connection = WebUiConnection(
+            WebUiRuntimeAddress.parse("127.0.0.1:${env.start()}"), token,
+            applySnapshot = {}, invalidate = {}, onConnection = {}, onExpired = {}, onError = {},
+        )
+        val job = launch(Dispatchers.Default) { connection.run() }
+        val firstBatch = CompletableDeferred<Unit>()
+        val consume = CompletableDeferred<Unit>()
+        try {
+            withTimeout(10_000) { connection.ready.await() }
+            val page = connection.command(WebUiIntent(type = WebUiIntentType.QueryFiles, path = directory.toString()))
+            assertEquals(100, Json.decodeFromString<List<FileSimpleInfo>>(page.resultJson).size)
+            assertTrue(page.cursor.isNotEmpty())
+            assertEquals(101L, pulled.get()) // A page only reads its entries plus one look-ahead entry.
+            assertEquals(1L, closed.get())
+            reads.set(0)
+            pulled.set(0)
+            closed.set(0)
+            val entries = mutableListOf<FileSimpleInfo>()
+            val listing = async {
+                connection.command(WebUiIntent(type = WebUiIntentType.StreamFiles, path = directory.toString())) { progress ->
+                    entries += Json.decodeFromString<List<FileSimpleInfo>>(progress.resultJson)
+                    firstBatch.complete(Unit)
+                    consume.await()
+                }
+            }
+            withTimeout(5_000) { firstBatch.await() }
+            assertEquals(100, entries.size)
+            assertEquals(100L, pulled.get()) // No eager materialization or read-ahead while the consumer waits.
+            assertFalse(listing.isCompleted)
+            assertEquals(WebUiEnvelopeKind.Result, withTimeout(3_000) {
+                connection.command(WebUiIntent(domains = listOf("settings")))
+            }.kind)
+            connection.checkConnection()
+            consume.complete(Unit)
+            assertFalse(withTimeout(10_000) { listing.await() }.snapshotIncluded)
+            assertEquals(3_501, entries.map { it.path }.toSet().size)
+            assertEquals(1L, reads.get())
+            assertEquals(1L, closed.get())
+            val cancelBatch = CompletableDeferred<Unit>()
+            val cancelled = async {
+                connection.command(WebUiIntent(type = WebUiIntentType.StreamFiles, path = directory.toString())) {
+                    cancelBatch.complete(Unit)
+                    CompletableDeferred<Unit>().await()
+                }
+            }
+            withTimeout(5_000) { cancelBatch.await() }
+            cancelled.cancelAndJoin()
+            withTimeout(5_000) { while (closed.get() != 2L) delay(10) }
+            assertEquals(3_601L, pulled.get())
+        } finally {
+            consume.complete(Unit)
+            job.cancelAndJoin()
+            directory.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
     fun contentRequestsNeverFallBackToLocalOrInheritNavigation() = runBlocking {
         val env = createEnv()
         val token = sessionToken(env.handler.handle(loginRequest(env.secret, "https://independent.example")))
@@ -753,8 +912,9 @@ class WebUiHttpProtocolJvmTest {
         val first = AtomicBoolean(true)
         val local = LocalFileEndpointGateway()
         val gateway = object : FileEndpointGateway by local {
-            override suspend fun list(path: String): Result<List<FileEndpointEntry>> {
-                val result = local.list(path)
+            override suspend fun openDirectory(path: String): FileEndpointDirectory {
+                // Freeze this initial snapshot before allowing the concurrent invalidation.
+                val result = local.list(path).getOrThrow().asEndpointDirectory()
                 if (first.getAndSet(false)) {
                     entered.complete(Unit)
                     release.await()
@@ -875,7 +1035,7 @@ class WebUiHttpProtocolJvmTest {
             assertEquals("unauthorized", peer.initial.error.code)
             assertTrue(peer.initial.snapshot.tasksJson == "[]")
         }
-        WebUiTestPeer(port, token, version = 1).use { peer ->
+        WebUiTestPeer(port, token, version = WEB_UI_PROTOCOL_VERSION - 1).use { peer ->
             assertEquals("protocol_version", peer.initial.error.code)
         }
         val http = HttpClient.newHttpClient()
@@ -1146,7 +1306,7 @@ private fun freePort(): Int =
     ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { socket -> socket.localPort }
 
 private class WebUiTestPeer(
-    port: Int, token: String, pageId: String = "", version: Int = 2,
+    port: Int, token: String, pageId: String = "", version: Int = WEB_UI_PROTOCOL_VERSION,
     firstMessage: WebUiEnvelope? = null, cookie: String = "", authenticate: Boolean = true,
 ) : AutoCloseable {
     private val frames = LinkedBlockingQueue<ByteArray>()
@@ -1192,7 +1352,7 @@ private class WebUiTestPeer(
         while (true) {
             val reply = receive()
             if (acknowledge) acknowledge(reply)
-            if (reply.requestId == id) return reply
+            if (reply.requestId == id && reply.kind != WebUiEnvelopeKind.Progress) return reply
         }
     }
 
@@ -1206,7 +1366,8 @@ private class WebUiTestPeer(
 
     fun acknowledge(reply: WebUiEnvelope) {
         if (reply.sequence > 0) send(WebUiEnvelope(kind = WebUiEnvelopeKind.Acknowledge,
-            connectionId = reply.connectionId, acknowledgedSequence = reply.sequence))
+            connectionId = reply.connectionId, acknowledgedSequence = reply.sequence,
+            requestId = reply.requestId.takeIf { reply.kind == WebUiEnvelopeKind.Progress }.orEmpty()))
     }
 
     fun sendFragments(bytes: ByteArray) {

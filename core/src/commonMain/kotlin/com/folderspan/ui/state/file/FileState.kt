@@ -247,6 +247,7 @@ class FileState : KoinComponent {
     val contentLocation: StateFlow<FileScrollLocation?> = _contentLocation
     private val fileListRequestMutex = Mutex()
     private var activeFileListRequest: Any? = null
+    private var activeFileListJob: Job? = null
 
     private val _rootPath: MutableStateFlow<PathInfo> = MutableStateFlow(PathInfo("", 0, 0))
     val rootPath: StateFlow<PathInfo> = _rootPath
@@ -362,6 +363,14 @@ class FileState : KoinComponent {
 
     // 刷新当前路径的文件列表
     suspend fun updateFileAndFolder() {
+        try {
+            coroutineScope { updateFileAndFolder(currentCoroutineContext().job) }
+        } catch (cancelled: CancellationException) {
+            currentCoroutineContext().ensureActive()
+        }
+    }
+
+    private suspend fun updateFileAndFolder(requestJob: Job) {
         val request = fileListRequestMutex.withLock {
             val desk = _deskType.value
             val path = _path.value
@@ -373,6 +382,8 @@ class FileState : KoinComponent {
                 previousContentLocation = _contentLocation.value,
                 previousException = _exception.value,
             ).also { context ->
+                activeFileListJob?.cancel()
+                activeFileListJob = requestJob
                 activeFileListRequest = context.token
                 _isLoading.value = true
                 _contentLocation.value = null
@@ -381,6 +392,7 @@ class FileState : KoinComponent {
         }
 
         var wasCancelled = false
+        var receivedBatch = false
         try {
             cancelListRequestsForDesk(request.desk)
             val canLoad = fileListRequestMutex.withLock {
@@ -388,7 +400,17 @@ class FileState : KoinComponent {
             }
             if (!canLoad) return
 
-            val fileAndFolderResult = entryReader.getFileAndFolder(request.desk, request.path)
+            val fileAndFolderResult = entryReader.getFileAndFolder(request.desk, request.path) { batch ->
+                withContext(Dispatchers.Main) {
+                    fileListRequestMutex.withLock {
+                        if (!isCurrentFileListRequest(request)) throw CancellationException("file list superseded")
+                        if (!receivedBatch) fileAndFolder.clear()
+                        receivedBatch = true
+                        fileAndFolder.addAll(batch)
+                        _contentLocation.value = request.location
+                    }
+                }
+            }
             val fileListError = fileAndFolderResult.exceptionOrNull()
             if (fallbackToLocalAfterFileListFailure(request, fileListError)) return
 
@@ -444,11 +466,12 @@ class FileState : KoinComponent {
             withContext(NonCancellable) {
                 fileListRequestMutex.withLock {
                     if (activeFileListRequest === request.token) {
-                        if (wasCancelled) {
+                        if (wasCancelled && !receivedBatch) {
                             _contentLocation.value = request.previousContentLocation
                             _exception.value = request.previousException
                         }
                         activeFileListRequest = null
+                        activeFileListJob = null
                         _isLoading.value = false
                     }
                 }
@@ -640,20 +663,20 @@ class FileState : KoinComponent {
             if (files.isEmpty()) onProgress(summary)
             files.groupBy { file -> file.protocol to file.protocolId }.forEach { (endpoint, entries) ->
                 val (protocol, sourceId) = endpoint
-                val remote = host.summarizeFiles(
+                val completed = summary
+                host.summarizeFiles(
                     endpoint = FileEndpointRef(protocol, sourceId),
                     paths = entries.map { it.path },
-                ).getOrThrow()
-                summary += FilePropertySummary(
-                    totalSize = remote.totalSize,
-                    fileCount = remote.fileCount,
-                    folderCount = remote.folderCount,
-                    skippedItemCount = remote.skippedItemCount,
-                    scanIssues = remote.scanIssues.map { issue ->
-                        FilePropertyScanIssue(issue.path, issue.message)
-                    },
-                )
-                onProgress(summary)
+                ) { remote ->
+                    summary = completed + FilePropertySummary(
+                        totalSize = remote.totalSize,
+                        fileCount = remote.fileCount,
+                        folderCount = remote.folderCount,
+                        skippedItemCount = remote.skippedItemCount,
+                        scanIssues = remote.scanIssues.map { issue -> FilePropertyScanIssue(issue.path, issue.message) },
+                    )
+                    onProgress(summary)
+                }.getOrThrow()
             }
             Result.success(summary)
         } catch (cancelled: CancellationException) {

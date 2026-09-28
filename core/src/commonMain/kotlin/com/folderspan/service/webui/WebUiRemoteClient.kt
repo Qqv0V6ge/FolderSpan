@@ -143,18 +143,25 @@ class WebUiRemoteClient(
 
     override suspend fun refreshSnapshot(): WebUiSnapshot = send(WebUiIntent(type = WebUiIntentType.Ping))
 
-    override suspend fun list(protocol: String, sourceId: String, path: String): Result<List<FileSimpleInfo>> =
-        runCatching {
-            buildList {
-                var cursor = ""
-                do {
-                    val page = command(WebUiIntent(type = WebUiIntentType.QueryFiles,
-                        path = path, protocol = protocol, sourceId = sourceId, cursor = cursor))
-                    addAll(json.decodeFromString<List<FileSimpleInfo>>(page.resultJson))
-                    cursor = page.cursor
-                } while (cursor.isNotEmpty())
+    override suspend fun list(
+        protocol: String,
+        sourceId: String,
+        path: String,
+        onBatch: suspend (List<FileSimpleInfo>) -> Unit,
+    ): Result<List<FileSimpleInfo>> = try {
+        Result.success(buildList {
+            command(WebUiIntent(type = WebUiIntentType.StreamFiles,
+                path = path, protocol = protocol, sourceId = sourceId)) { progress ->
+                val batch = json.decodeFromString<List<FileSimpleInfo>>(progress.resultJson)
+                addAll(batch)
+                onBatch(batch)
             }
-        }
+        })
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (failure: Exception) {
+        Result.failure(failure)
+    }
 
     override suspend fun fileInfo(endpoint: FileEndpointRef, path: String): Result<FileSimpleInfo> = runCatching {
         json.decodeFromString(command(WebUiIntent(type = WebUiIntentType.FileInfo,
@@ -174,17 +181,21 @@ class WebUiRemoteClient(
     override suspend fun summarizeFiles(
         endpoint: FileEndpointRef,
         paths: List<String>,
-    ): Result<FileEndpointTreeSummary> = runCatching {
-        json.decodeFromString(
-            command(
-                WebUiIntent(
-                    type = WebUiIntentType.SummarizeFiles,
-                    protocol = endpoint.protocol.name,
-                    sourceId = endpoint.sourceId,
-                    sources = paths,
-                ),
-            ).resultJson,
-        )
+        onProgress: suspend (FileEndpointTreeSummary) -> Unit,
+    ): Result<FileEndpointTreeSummary> = try {
+        val result = command(WebUiIntent(
+            type = WebUiIntentType.SummarizeFiles,
+            protocol = endpoint.protocol.name,
+            sourceId = endpoint.sourceId,
+            sources = paths,
+        )) { progress -> onProgress(json.decodeFromString(progress.resultJson)) }
+        val summary = json.decodeFromString<FileEndpointTreeSummary>(result.resultJson)
+        onProgress(summary)
+        Result.success(summary)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (failure: Exception) {
+        Result.failure(failure)
     }
 
     override suspend fun createDirectory(
@@ -364,8 +375,10 @@ class WebUiRemoteClient(
         }
     }
 
-    private suspend fun command(intent: WebUiIntent): WebUiEnvelope =
-        checkNotNull(connection) { "尚未登录 runtime" }.command(intent)
+    private suspend fun command(
+        intent: WebUiIntent,
+        onProgress: suspend (WebUiEnvelope) -> Unit = {},
+    ): WebUiEnvelope = checkNotNull(connection) { "尚未登录 runtime" }.command(intent, onProgress)
 
     private suspend fun send(intent: WebUiIntent): WebUiSnapshot = command(intent).snapshot
 

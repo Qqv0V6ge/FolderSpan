@@ -6,6 +6,9 @@ import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.file.PathInfo
 import com.folderspan.data.main.DiskMenuPermission
 import com.folderspan.utils.FileSensitivity
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -148,6 +151,9 @@ interface FileEndpointGateway {
 
     suspend fun roots(): Result<List<PathInfo>> = Result.success(listOf(PathInfo(pathSeparator, 0L, 0L)))
     suspend fun list(path: String): Result<List<FileEndpointEntry>>
+    // ponytail: legacy remote APIs return a whole directory; override when the protocol offers a cursor.
+    suspend fun openDirectory(path: String): FileEndpointDirectory =
+        list(path).getOrThrow().asEndpointDirectory()
     suspend fun info(path: String): Result<FileEndpointEntry>
     suspend fun details(path: String): Result<FileInfo> = info(path).map { entry ->
         FileInfo.pathFileInfo(entry.path).copy(
@@ -164,6 +170,28 @@ interface FileEndpointGateway {
     suspend fun writeRange(path: String, fileSize: Long, offset: Long, bytes: ByteArray): Result<Boolean>
     suspend fun abortWrite(path: String): Result<Boolean> = delete(path)
     fun availableBytes(path: String): Long? = null
+}
+
+/** A request-owned directory cursor. null means EOF; an entry failure can be skipped. */
+interface FileEndpointDirectory : AutoCloseable {
+    suspend fun next(): Result<FileEndpointEntry>?
+}
+
+internal suspend fun FileEndpointDirectory.nextEntry(): FileEndpointEntry? {
+    while (true) {
+        currentCoroutineContext().ensureActive()
+        val result = next() ?: return null
+        result.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+        result.getOrNull()?.let { return it }
+    }
+}
+
+internal fun List<FileEndpointEntry>.asEndpointDirectory(): FileEndpointDirectory {
+    val entries = iterator()
+    return object : FileEndpointDirectory {
+        override suspend fun next() = if (entries.hasNext()) Result.success(entries.next()) else null
+        override fun close() = Unit
+    }
 }
 
 fun FileEndpointEntry.toFileSimpleInfo(): FileSimpleInfo = FileSimpleInfo(

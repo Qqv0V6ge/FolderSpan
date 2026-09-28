@@ -19,6 +19,8 @@ import com.folderspan.service.mcp.file.FileConflictPolicy
 import com.folderspan.service.mcp.file.FileContentReader
 import com.folderspan.service.mcp.file.FileContentWriter
 import com.folderspan.service.mcp.file.FileEndpointEntry
+import com.folderspan.service.mcp.file.FileEndpointDirectory
+import com.folderspan.service.mcp.file.nextEntry
 import com.folderspan.service.mcp.file.FileEndpointScanIssue
 import com.folderspan.service.mcp.file.FileEndpointTreeSummary
 import com.folderspan.service.mcp.file.FileEndpointErrorCode
@@ -31,11 +33,6 @@ import com.folderspan.service.mcp.file.FileContentEncoding
 import com.folderspan.service.mcp.file.FileReadResult
 import com.folderspan.service.mcp.file.FileWriteMode
 import com.folderspan.service.mcp.file.FileWriteResult
-import com.folderspan.service.mcp.file.toFileSimpleInfo
-import com.folderspan.service.operation.TraversalEndpointKind
-import com.folderspan.service.operation.collectDirectoryEntriesAdaptive
-import com.folderspan.service.operation.resolveTraversalParallelism
-import com.folderspan.service.operation.resolveTraversalRuntimeMaxParallelism
 import com.folderspan.service.http.server.HttpShareFileServerInterface
 import com.folderspan.service.http.tls.currentDeviceTlsFingerprint
 import com.folderspan.ui.state.file.DrawerBookmarkType
@@ -52,8 +49,14 @@ import com.folderspan.utils.SettingsUtils
 import com.folderspan.utils.awaitDatabaseReady
 import com.folderspan.utils.executeAsListAwait
 import com.folderspan.utils.executeAsOneOrNullAwait
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.Serializable
+import strings.AppStrings
 import kotlin.time.Clock
+import kotlin.time.TimeSource
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.io.encoding.Base64
 
 @Serializable
@@ -541,9 +544,40 @@ class McpFileFacade(
     }
 
     suspend fun list(locator: FileLocator, cursor: String?, limit: Int?): McpPage<FileEndpointEntry> = catchingSuspend {
+        val offset = McpOpaqueCursor.offset(cursor)
+        val pageLimit = McpOpaqueCursor.limit(limit)
         val (gateway, path) = resolver.resolve(locator)
         if (!gateway.permissions.read) throw FileEndpointException(FileEndpointErrorCode.PermissionDenied, "endpoint does not allow reading")
-        McpOpaqueCursor.page(gateway.list(path).getOrThrow(), cursor, limit)
+        gateway.openDirectory(path).use { directory ->
+            repeat(offset) {
+                if (directory.nextEntry() == null) throw McpAutomationException("invalid_argument", "cursor is out of range")
+            }
+            val page = ArrayList<FileEndpointEntry>(pageLimit)
+            while (page.size < pageLimit) page.add(directory.nextEntry() ?: break)
+            val hasMore = directory.nextEntry() != null
+            McpPage(page, McpOpaqueCursor.next(offset, page.size, offset + page.size + if (hasMore) 1 else 0))
+        }
+    }
+
+    suspend fun streamEntries(
+        locator: FileLocator,
+        onBatch: suspend (List<FileEndpointEntry>) -> Unit,
+    ) = catchingSuspend {
+        val (gateway, path) = resolver.resolve(locator)
+        if (!gateway.permissions.read) throw FileEndpointException(FileEndpointErrorCode.PermissionDenied, "endpoint does not allow reading")
+        gateway.openDirectory(path).use { directory ->
+            var batch = ArrayList<FileEndpointEntry>(100)
+            var lastBatch = TimeSource.Monotonic.markNow()
+            while (true) {
+                batch.add(directory.nextEntry() ?: break)
+                if (batch.size == 100 || lastBatch.elapsedNow() >= 100.milliseconds) {
+                    onBatch(batch)
+                    batch = ArrayList(100)
+                    lastBatch = TimeSource.Monotonic.markNow()
+                }
+            }
+            if (batch.isNotEmpty()) onBatch(batch)
+        }
     }
 
     suspend fun info(locator: FileLocator): FileEndpointEntry = catchingSuspend {
@@ -558,73 +592,99 @@ class McpFileFacade(
         gateway.details(path).getOrThrow()
     }
 
-    suspend fun summarize(locators: List<FileLocator>): FileEndpointTreeSummary = catchingSuspend {
+    suspend fun summarize(
+        locators: List<FileLocator>,
+        onProgress: suspend (FileEndpointTreeSummary) -> Unit = {},
+    ): FileEndpointTreeSummary = catchingSuspend {
         var totalSize = 0L
         var fileCount = 0
         var folderCount = 0
         var skippedItemCount = 0
         val scanIssues = mutableListOf<FileEndpointScanIssue>()
+        fun summary() = FileEndpointTreeSummary(totalSize, fileCount, folderCount, skippedItemCount, scanIssues.toList())
+        var lastProgress = TimeSource.Monotonic.markNow()
+        suspend fun reportProgress(force: Boolean = false) {
+            currentCoroutineContext().ensureActive()
+            if (force || lastProgress.elapsedNow() >= 100.milliseconds) {
+                onProgress(summary())
+                lastProgress = TimeSource.Monotonic.markNow()
+            }
+        }
 
-        fun include(entries: Iterable<FileSimpleInfo>) {
-            entries.forEach { entry ->
-                if (entry.isDirectory) {
-                    folderCount++
-                } else {
-                    fileCount++
-                    totalSize += entry.size.coerceAtLeast(0L)
-                }
+        fun include(entry: FileEndpointEntry) {
+            if (entry.isDirectory) {
+                folderCount++
+            } else {
+                fileCount++
+                totalSize += entry.size.coerceAtLeast(0L)
+            }
+        }
+
+        fun recordIssue(path: String, error: Throwable) {
+            if (error is CancellationException) throw error
+            skippedItemCount++
+            if (scanIssues.size < 20) {
+                scanIssues += FileEndpointScanIssue(path, error.message?.takeIf(String::isNotBlank)
+                    ?: error::class.simpleName ?: "Error")
             }
         }
 
         locators.forEach { locator ->
+            currentCoroutineContext().ensureActive()
             val (gateway, path) = resolver.resolve(locator)
             if (!gateway.permissions.read) {
                 throw FileEndpointException(FileEndpointErrorCode.PermissionDenied, "endpoint does not allow reading")
             }
-            val root = gateway.info(path).getOrThrow().toFileSimpleInfo()
-            include(listOf(root))
+            val root = gateway.info(path).getOrThrow()
+            include(root)
+            reportProgress(force = true)
             if (!root.isDirectory || root.isSymbolicLink) return@forEach
-            val endpointKind = when (locator.endpoint.protocol) {
-                FileProtocol.Local -> TraversalEndpointKind.Local
-                FileProtocol.Device -> TraversalEndpointKind.Device
-                FileProtocol.Share -> TraversalEndpointKind.Share
-                FileProtocol.Network -> TraversalEndpointKind.Network
+            // Keep only the current ancestor cursors, never a whole level of pending children.
+            val directories = ArrayDeque<Pair<String, FileEndpointDirectory>>()
+            val visited = if (locator.endpoint.protocol == FileProtocol.Local) null else mutableSetOf<String>()
+            suspend fun openDirectory(entry: FileEndpointEntry) {
+                if (!entry.isDirectory || entry.isSymbolicLink) return
+                check(entry.isSymbolicLinkKnown) {
+                    AppStrings.ui_no_trustworthy_metadata_for_remote_links_please_upgrade_the_remote_and_retry
+                }
+                if (visited != null && !visited.add(entry.path.trimEnd('/', '\\'))) return
+                try {
+                    directories.addLast(entry.path to gateway.openDirectory(entry.path))
+                } catch (error: Exception) {
+                    recordIssue(entry.path, error)
+                }
             }
-            collectDirectoryEntriesAdaptive(
-                root = root,
-                config = resolveTraversalParallelism(endpointKind),
-                pathSeparator = gateway.pathSeparator,
-                dynamicMaxParallelismProvider = { resolveTraversalRuntimeMaxParallelism(endpointKind) },
-                maxParallelismLimit = 8,
-                retainDiscoveredEntries = false,
-                deduplicateDirectories = locator.endpoint.protocol != FileProtocol.Local,
-                depthFirst = locator.endpoint.protocol == FileProtocol.Local,
-                requireKnownSymbolicLinkMetadata = true,
-                continueOnDirectoryError = true,
-                onEntriesDiscovered = ::include,
-                onDirectoryError = { directory, error ->
-                    skippedItemCount++
-                    if (scanIssues.size < 20) {
-                        scanIssues += FileEndpointScanIssue(
-                            path = directory.path,
-                            message = error.message?.takeIf(String::isNotBlank)
-                                ?: error::class.simpleName
-                                ?: "Error",
-                        )
+            try {
+                openDirectory(root)
+                while (directories.isNotEmpty()) {
+                    reportProgress()
+                    val (directoryPath, directory) = directories.last()
+                    val result = try {
+                        directory.next()
+                    } catch (error: Exception) {
+                        recordIssue(directoryPath, error)
+                        null
                     }
-                },
-            ) { directory ->
-                gateway.list(directory.path).map { entries -> entries.map { it.toFileSimpleInfo() } }
+                    if (result == null) {
+                        directories.removeLast().second.close()
+                        continue
+                    }
+                    val entry = result.getOrElse { error ->
+                        recordIssue(directoryPath, error)
+                        return@getOrElse null
+                    } ?: continue
+                    if (entry.isDirectory && visited?.contains(entry.path.trimEnd('/', '\\')) == true) continue
+                    include(entry)
+                    reportProgress()
+                    openDirectory(entry)
+                }
+            } finally {
+                // Close all ancestors on completion, cancellation, or progress callback failure.
+                directories.reversed().forEach { (_, directory) -> runCatching { directory.close() } }
             }
         }
 
-        FileEndpointTreeSummary(
-            totalSize = totalSize,
-            fileCount = fileCount,
-            folderCount = folderCount,
-            skippedItemCount = skippedItemCount,
-            scanIssues = scanIssues,
-        )
+        summary()
     }
 
     fun pathSeparator(endpoint: FileEndpointRef): String = resolver.resolve(endpoint).pathSeparator
@@ -834,6 +894,8 @@ private inline fun <T> catchingSync(block: () -> T): T = try {
 
 private suspend inline fun <T> catchingSuspend(crossinline block: suspend () -> T): T = try {
     block()
+} catch (cancelled: CancellationException) {
+    throw cancelled
 } catch (error: Throwable) {
     throw error.toMcpAutomationException()
 }

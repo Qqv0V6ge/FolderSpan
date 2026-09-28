@@ -116,11 +116,16 @@ interface WebUiAttachedHost {
         protocol: String,
         sourceId: String,
         path: String,
+        onBatch: suspend (List<FileSimpleInfo>) -> Unit = {},
     ): Result<List<FileSimpleInfo>>
     suspend fun fileInfo(endpoint: FileEndpointRef, path: String): Result<FileSimpleInfo>
     suspend fun fileDetails(endpoint: FileEndpointRef, path: String): Result<FileInfo>
     suspend fun fileRoots(endpoint: FileEndpointRef): Result<List<PathInfo>>
-    suspend fun summarizeFiles(endpoint: FileEndpointRef, paths: List<String>): Result<FileEndpointTreeSummary>
+    suspend fun summarizeFiles(
+        endpoint: FileEndpointRef,
+        paths: List<String>,
+        onProgress: suspend (FileEndpointTreeSummary) -> Unit = {},
+    ): Result<FileEndpointTreeSummary>
 
     suspend fun createDirectory(path: String, name: String, protocol: String = "Local", sourceId: String = ""): Result<Boolean>
     suspend fun createFile(path: String, name: String, protocol: String = "Local", sourceId: String = ""): Result<Boolean>

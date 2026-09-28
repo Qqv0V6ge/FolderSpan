@@ -31,7 +31,12 @@ class AttachedFileSelectorDataSourceTest {
                 return Result.success(listOf(PathInfo("/runtime-only", 10, 20)))
             }
 
-            override suspend fun list(protocol: String, sourceId: String, path: String): Result<List<FileSimpleInfo>> {
+            override suspend fun list(
+                protocol: String,
+                sourceId: String,
+                path: String,
+                onBatch: suspend (List<FileSimpleInfo>) -> Unit,
+            ): Result<List<FileSimpleInfo>> {
                 calls += FileEndpointRef(FileProtocol.valueOf(protocol), sourceId) to path
                 return failure?.let { Result.failure(it) } ?: Result.success(listOf(
                     FileSimpleInfo.pathFileSimpleInfo("$path/from-runtime.txt"),

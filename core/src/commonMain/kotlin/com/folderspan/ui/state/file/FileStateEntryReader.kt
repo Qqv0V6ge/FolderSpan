@@ -69,11 +69,15 @@ internal class FileStateEntryReader(
     suspend fun getFileAndFolder(path: String): Result<List<FileSimpleInfo>> =
         getFileAndFolder(currentDesk(), path)
 
-    suspend fun getFileAndFolder(desk: DiskBase, path: String): Result<List<FileSimpleInfo>> {
+    suspend fun getFileAndFolder(
+        desk: DiskBase,
+        path: String,
+        onBatch: suspend (List<FileSimpleInfo>) -> Unit = {},
+    ): Result<List<FileSimpleInfo>> {
         return withContext(Dispatchers.Default) {
             WebUiAttachment.activeHost()?.let { host ->
                 val endpoint = desk.webUiEndpoint()
-                return@withContext host.list(endpoint.protocol.name, endpoint.sourceId, path)
+                return@withContext host.list(endpoint.protocol.name, endpoint.sourceId, path, onBatch)
             }
             when (desk) {
                 is Local -> path.getFileAndFolder(FileAccessPermission.Allowed)
