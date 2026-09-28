@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">FolderSpan</string>
+    <string name="device_role_admin_name">超级管理员</string>
+    <string name="device_role_admin_comment">设置后设备将拥有所有权限，请仅授予可信设备。</string>
+    <string name="device_role_guest_name">游客</string>
+    <string name="device_role_guest_comment">该角色可以分配给任意设备。</string>
+    <string name="device_permission_bookmarks_comment">允许访问书签。</string>
+    <string name="device_permission_root_paths_comment">允许获取根目录。</string>
+    <string name="device_permission_full_access_comment">请仅将此权限分配给超级管理员角色。</string>
+    <string name="device_permission_read_only_comment">允许读取根目录下的文件和文件夹。</string>
     <string name="settings_title">设置</string>
     <string name="settings_appearance_language_title">外观与语言</string>
     <string name="settings_appearance_language_subtitle">配置主题外观与应用语言</string>
@@ -613,7 +621,6 @@
     <string name="ui_mcp_action_view">查看</string>
     <string name="ui_mcp_action_manage">管理</string>
     <string name="ui_mcp_action_control">控制</string>
-    <string name="ui_mcp_action_scan">扫描</string>
     <string name="ui_mcp_action_connect">连接</string>
     <string name="ui_mcp_action_run">运行</string>
     <string name="ui_mcp_action_modify">修改</string>
@@ -2554,6 +2561,7 @@
     <string name="ui_browser_webrtc_secure_page_requires_http_signaling">浏览器 WebRTC 页面必须是安全上下文，设备信令地址必须使用 HTTP</string>
     <string name="ui_join_webrtc_room_first">请先加入 WebRTC 房间</string>
     <string name="ui_device_no_longer_in_current_room">设备已不在当前房间中</string>
+    <string name="ui_cannot_connect_webrtc_device_rejoin_room">暂时无法连接这台设备，请重新加入房间后再试。</string>
     <string name="ui_share_short_poll_failed">共享短轮询失败</string>
     <string name="ui_paste_clipboard_files">粘贴剪贴板文件</string>
     <string name="ui_clipboard_file_paste_permission_denied">当前位置不允许粘贴文件</string>
@@ -3538,7 +3546,6 @@
     <string name="ui_replace_the_range_that_exceeds_the_file">替换范围超出文件</string>
     <string name="ui_the_editor_is_busy">文件编辑器正忙</string>
     <string name="ui_s3_access_key_cannot_be_empty">S3 Access Key 不能为空</string>
-    <string name="ui_mcp_device_scan_failed_arg0">MCP 设备扫描失败: ${arg0}</string>
     <string name="ui_get_from_device_id_arg0_name_arg1_type_arg2">链接分享请求 GET / 来自设备: id=${arg0}, name=${arg1}, type=${arg2}</string>
     <string name="ui_length_of_the_read_data_does_not_match_the_request_range">读取的数据长度与请求范围不匹配</string>
     <string name="ui_ftp_login_failed">FTP 登录失败</string>
@@ -4008,4 +4015,18 @@
     <string name="ui_web_ui_runtime_switch_note">切换将重新加载页面并丢弃未保存的编辑。请先保存需要保留的内容；原 runtime 已接受的任务会继续运行。</string>
     <string name="ui_web_ui_runtime_reconnecting">正在重新连接；未确认的操作不会自动重试</string>
     <string name="ui_web_ui_runtime_logout">退出管理登录</string>
+    <string name="ui_device_identity_unverified">身份未验证</string>
+    <string name="ui_device_identity_trusted">身份已信任</string>
+    <string name="ui_device_identity_confirm">确认身份</string>
+    <string name="ui_device_identity_title">是否信任此设备？</string>
+    <string name="ui_device_identity_description">此设备的发现广播签名未通过验证。请与对方设备上显示的证书指纹核对一致后再信任；确认前无法连接或分享文件。信任后将在本机保存此指纹。</string>
+    <string name="ui_device_identity_changed">此设备的证书指纹已发生变化，可能是设备重装，也可能有人冒充此设备。请先在对方设备上核对新指纹，再决定是否重新信任。</string>
+    <string name="ui_device_identity_fingerprint">证书指纹（SHA-256）</string>
+    <string name="ui_device_identity_previous_fingerprint">之前信任的指纹（SHA-256）</string>
+    <string name="ui_device_identity_trust_continue">信任并继续</string>
+    <string name="ui_device_identity_not_trusted">未信任此设备，已取消操作。</string>
+    <string name="ui_device_identity_confirmation_required">请打开应用，确认设备证书指纹。</string>
+    <string name="ui_device_identity_mismatch">响应设备的身份与所选设备不一致。</string>
+    <string name="ui_device_identity_invalid_fingerprint">设备返回的证书指纹无效。</string>
+    <string name="ui_device_identity_trust_changed">等待确认时，已信任的证书发生了变化，请重试。</string>
 </resources>

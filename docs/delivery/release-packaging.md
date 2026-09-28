@@ -177,13 +177,13 @@ app/desktopApp/build/compose/binaries/main-release/msi/
 app/desktopApp/build/compose/binaries/main-release/exe/
 ```
 
-CI 的 Windows ARM64 任务运行在 `windows-11-arm`，使用 Microsoft OpenJDK 17 执行 `packageReleaseAppImage`，随后将可运行目录压缩为：
+CI 的 Windows ARM64 任务运行在 `windows-11-arm`，使用 Microsoft OpenJDK 17 执行 `createReleaseDistributable`，随后将可运行目录压缩为：
 
 ```text
 app/desktopApp/build/compose/binaries/main-release/zip/FolderSpan-<version>-windows-arm64.zip
 ```
 
-该 ZIP 不依赖 WiX，解压后直接运行 `FolderSpan.exe`。`webrtc-java 0.14.0` 暂无 Windows ARM64 原生库，因此 ARM64 便携包暂不支持本机 WebRTC；Windows x64 MSI/EXE 不受此限制。
+该 ZIP 不依赖 WiX，解压后直接运行 `FolderSpan.exe`。项目当前的 WebRTC 依赖配置未提供 Windows ARM64 原生库，因此 ARM64 便携包暂不支持本机 WebRTC；Windows x64 MSI/EXE 不受此限制。
 
 ### macOS
 
@@ -328,6 +328,22 @@ tar -czf app/webApp/build/releases/folderspan-web-wasm.tar.gz \
 ```text
 app/webApp/build/releases/folderspan-web-js.tar.gz
 app/webApp/build/releases/folderspan-web-wasm.tar.gz
+```
+
+### JS + Wasm 兼容合包（可选）
+
+CI/CD 默认分别构建并发布 JS、Wasm 的 Pro 与普通版 ZIP。需要部署包含两个后端、可按浏览器能力选择后端的兼容包时，可在本地执行：
+
+```bash
+./gradlew --no-daemon --max-workers=1 \
+  :app:webApp:composeCompatibilityBrowserDistribution \
+  -PfolderspanBuildType=release
+```
+
+完整部署以下目录：
+
+```text
+app/webApp/build/dist/composeWebCompatibility/productionExecutable/
 ```
 
 ## Headless Runtime

@@ -3,12 +3,12 @@
 本文件用于汇总仓库中的专项 Markdown 文件及其路径；同步范围排除根目录其他通用文档和 `server/`，`openspec/` 仅登记主规范、活跃变更与已归档变更；描述按“目录名 + 文档内容”生成。
 
 - docs / 跨模块文档分类、主题索引与维护约定：docs/README.md
-- docs/delivery / FolderSpan Android、Desktop（含双架构 Linux 与 Windows ARM64 便携包）、Headless Runtime 开发启动与生产打包、iOS 与 Web Release 打包命令、体积优化与字体回退、Web 编译内存、签名准备及产物位置：docs/delivery/release-packaging.md
-- docs/delivery / FolderSpan develop 预览与正式 Release 工作流、Android 临时签名 Secrets、多平台产物、版本发布及故障排查：docs/delivery/ci-cd-pipeline.md
+- docs/delivery / FolderSpan Android、Desktop（含双架构 Linux 与 Windows ARM64 createReleaseDistributable 便携包及原生 WebRTC 限制）、Headless Runtime 开发启动与生产打包、iOS 与 Web Release 打包命令、JS/Wasm 独立分发与可选兼容合包、体积优化与字体回退、Web 编译内存、签名准备及产物位置：docs/delivery/release-packaging.md
+- docs/delivery / FolderSpan 主分支 CI、共享 Linux 虚拟显示与音频测试环境、X11 输入扩展运行库及分支缓存、正式网关与 Web 内存/超时配置、JS/Wasm 与 Pro/普通版独立构建矩阵及产物、跨平台 Bash 打包、预览与 Release 草稿工作流、Android 临时签名 Secrets、私钥解密排查及源码/R8 配置、多平台产物和故障排查：docs/delivery/ci-cd-pipeline.md
 - docs/networking / 网络协议新增/维护需求清单（含 S3 Ktor 实现、iOS/Web 与断点续传）：docs/networking/network-protocol-requirements.md
 - docs/networking / iOS 原生网络依赖（FTP/SFTP/SMB）：docs/networking/ios-native-libs.md
 - docs/networking / Device HTTP 路由客户端 requestId、batchId 请求取消说明（Remote Share 使用 Session，不在此范围）：docs/networking/http-client-request-cancel.md
-- docs/networking / MCP Streamable HTTP 服务（含 Token Scope、本机默认监听与可选局域网、HTTP/HTTPS 端点、工具清单、四数据源跨源操作、4 MiB 范围读取、512 KiB 直接写入/追加、目录创建、乐观并发条件、敏感度标记与安全说明）：docs/networking/mcp-http-server.md
+- docs/networking / MCP Streamable HTTP 服务（含 Token Scope、本机默认监听与可选局域网、HTTP/HTTPS 端点、仅列出和连接已发现设备的工具、四数据源跨源操作、4 MiB 范围读取、512 KiB 直接写入/追加、目录创建、乐观并发条件、敏感度标记与安全说明）：docs/networking/mcp-http-server.md
 - docs/networking / Headless/Desktop Web UI（开发版资源快速启动、访问密钥离线重置与存储位置、端口 12043、统一 runtime 登录与内联目标切换、移除 standalone、显式会话令牌、跨源接入、明文 HTTP 风险、WebSocket protobuf 会话协议与设备连接授权）：docs/networking/web-ui.md
 - docs/networking / 同账号设备局域网自动连接（含本机默认关闭开关、五分钟可信快照、严格身份字段、显式授权模式、发现/连接签名证明、防重放与临时授权撤销）：docs/networking/account-device-lan-auto-connect.md
 - docs/networking / WebRTC 作为统一 Device Session 字节载体的建连审批、一次性授权、可靠有序通道、背压上限、关闭链路、平台装配及验证说明：docs/networking/device-session-over-webrtc.md
@@ -43,23 +43,6 @@
 - openspec/changes/reuse-device-session-over-webrtc/specs/webrtc-device-path-rpc / webrtc-device-path-rpc 增量规范：openspec/changes/reuse-device-session-over-webrtc/specs/webrtc-device-path-rpc/spec.md
 - openspec/changes/reuse-device-session-over-webrtc/specs/webrtc-device-rpc / webrtc-device-rpc 增量规范：openspec/changes/reuse-device-session-over-webrtc/specs/webrtc-device-rpc/spec.md
 - openspec/changes/reuse-device-session-over-webrtc / 实现任务及全平台验证收尾状态：openspec/changes/reuse-device-session-over-webrtc/tasks.md
-- openspec/changes/achieve-headless-gui-feature-parity / GUI 全量业务对等、独立 Web 连接任意兼容 headless、统一登录并移除 standalone、WebSocket 管理及 HTTP 文件传输提案：openspec/changes/achieve-headless-gui-feature-parity/proposal.md
-- openspec/changes/achieve-headless-gui-feature-parity / 16 组功能对照、共享生命周期、Web 统一登录及内联切换、默认跨源令牌鉴权与整页重载隔离设计：openspec/changes/achieve-headless-gui-feature-parity/design.md
-- openspec/changes/achieve-headless-gui-feature-parity / 全量业务实施进度、统一 Web 登录及目标切换、已完成的目标隔离、协议结果/鉴权/资源边界/心跳重连与显式文件端点查询及待完成的领域功能和发行验收任务：openspec/changes/achieve-headless-gui-feature-parity/tasks.md
-- openspec/changes/achieve-headless-gui-feature-parity/specs/headless-gui-feature-parity / GUI 全量能力覆盖、跨领域操作、平台替代、Web 统一登录与逐项验收规范：openspec/changes/achieve-headless-gui-feature-parity/specs/headless-gui-feature-parity/spec.md
-- openspec/changes/achieve-headless-gui-feature-parity/specs/headless-runtime / 独立业务生命周期、共享启停恢复及脱离源码的发行包资源增量规范：openspec/changes/achieve-headless-gui-feature-parity/specs/headless-runtime/spec.md
-- openspec/changes/achieve-headless-gui-feature-parity/specs/headless-management-api / 默认跨源接入、显式令牌与首消息鉴权、WebSocket 状态流及 HTTP 文件端点增量规范：openspec/changes/achieve-headless-gui-feature-parity/specs/headless-management-api/spec.md
-- openspec/changes/achieve-headless-gui-feature-parity/specs/web-management-client / Web 必须登录 runtime、内联目标选择及隔离切换、状态推送与全量 GUI 动作远程化增量规范：openspec/changes/achieve-headless-gui-feature-parity/specs/web-management-client/spec.md
-- openspec/specs/headless-runtime / 无窗口 JVM 运行时、实例锁、12043 Web UI 监听与发行包文档根：openspec/specs/headless-runtime/spec.md
-- openspec/specs/headless-management-api / Web UI 鉴权、会话、LAN Origin、设备管理与意图/快照协议：openspec/specs/headless-management-api/spec.md
-- openspec/specs/web-management-client / Compose Web attached/standalone 客户端行为与设备连接控制：openspec/specs/web-management-client/spec.md
-- openspec/changes/archive/2026-09-15-split-web-ui-from-headless-runtime / 无界面运行时与浏览器 Web UI 拆分提案：openspec/changes/archive/2026-09-15-split-web-ui-from-headless-runtime/proposal.md
-- openspec/changes/archive/2026-09-15-split-web-ui-from-headless-runtime / headless 模块、12043 监听器、会话协议与 thin client 设计：openspec/changes/archive/2026-09-15-split-web-ui-from-headless-runtime/design.md
-- openspec/changes/archive/2026-09-15-split-web-ui-from-headless-runtime / 实现任务（runtime、监听器、鉴权、Facade、attached 客户端、发行与验证）：openspec/changes/archive/2026-09-15-split-web-ui-from-headless-runtime/tasks.md
-- openspec/changes/archive/2026-09-15-split-web-ui-from-headless-runtime/specs/headless-runtime / 无界面 JVM 运行时与实例锁增量规范：openspec/changes/archive/2026-09-15-split-web-ui-from-headless-runtime/specs/headless-runtime/spec.md
-- openspec/changes/archive/2026-09-15-split-web-ui-from-headless-runtime/specs/headless-management-api / Web UI 端口、鉴权、Origin 与会话协议增量规范：openspec/changes/archive/2026-09-15-split-web-ui-from-headless-runtime/specs/headless-management-api/spec.md
-- openspec/changes/archive/2026-09-15-split-web-ui-from-headless-runtime/specs/web-management-client / attached Compose Web 客户端增量规范：openspec/changes/archive/2026-09-15-split-web-ui-from-headless-runtime/specs/web-management-client/spec.md
-- openspec/changes/archive/2026-09-15-split-web-ui-from-headless-runtime/specs/access-network-drives / attached 网盘走 JVM 客户端增量规范：openspec/changes/archive/2026-09-15-split-web-ui-from-headless-runtime/specs/access-network-drives/spec.md
-- openspec/changes/archive/2026-09-15-split-web-ui-from-headless-runtime/specs/manage-file-operation-tasks / attached 任务在 runtime 执行增量规范：openspec/changes/archive/2026-09-15-split-web-ui-from-headless-runtime/specs/manage-file-operation-tasks/spec.md
-- openspec/changes/archive/2026-09-15-split-web-ui-from-headless-runtime/specs/mcp-http-server / headless 启动 MCP、浏览器不绑定 52137 增量规范：openspec/changes/archive/2026-09-15-split-web-ui-from-headless-runtime/specs/mcp-http-server/spec.md
-- openspec/changes/archive/2026-09-15-split-web-ui-from-headless-runtime/specs/store-web-inmemory-files / attached Local 离开内存盘、standalone 保持增量规范：openspec/changes/archive/2026-09-15-split-web-ui-from-headless-runtime/specs/store-web-inmemory-files/spec.md
+- openspec/specs/lan-device-beacon / 局域网签名广播、未验证设备展示、手动证书指纹信任确认与连接限制规范：openspec/specs/lan-device-beacon/spec.md
+- openspec/specs/mcp-automation-tools / MCP 书签、收藏、最近记录、任务、已发现设备连接、网络、同步与跨数据源文件自动化工具规范：openspec/specs/mcp-automation-tools/spec.md
+- openspec/specs/mcp-http-server / MCP Streamable HTTP 传输、会话、Bearer Token 权限、TLS、Host/Origin 校验与限流规范：openspec/specs/mcp-http-server/spec.md

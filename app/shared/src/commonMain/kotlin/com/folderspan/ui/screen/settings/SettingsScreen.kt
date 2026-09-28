@@ -12,6 +12,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import com.folderspan.AppBuildConfig
 import com.folderspan.permission.PlatformPermissionProvider
 import com.folderspan.proManualDataSyncScreen
 import com.folderspan.ui.components.grid.GridList
@@ -106,14 +107,16 @@ class SettingsScreen : AppScreenRoute {
                 onClick = { navigator.push(AboutSoftwareScreen()) }
             )
         )
-        settingsItems.add(
-            SettingItem(
-                id = "developer",
-                title = AppStrings.ui_developer_settings,
-                subtitle = AppStrings.ui_enter_debugging_testing_tools,
-                onClick = { navigator.push(DeveloperSettingsScreen()) }
+        if (AppBuildConfig.BUILD_TYPE == "debug") {
+            settingsItems.add(
+                SettingItem(
+                    id = "developer",
+                    title = AppStrings.ui_developer_settings,
+                    subtitle = AppStrings.ui_enter_debugging_testing_tools,
+                    onClick = { navigator.push(DeveloperSettingsScreen()) }
+                )
             )
-        )
+        }
 
         AppScaffold(
             topBar = {

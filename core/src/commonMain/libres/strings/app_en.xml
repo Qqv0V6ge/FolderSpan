@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">FolderSpan</string>
+    <string name="device_role_admin_name">Super administrator</string>
+    <string name="device_role_admin_comment">Grants all permissions to the device. Use only for trusted devices.</string>
+    <string name="device_role_guest_name">Guest</string>
+    <string name="device_role_guest_comment">This role can be assigned to any device.</string>
+    <string name="device_permission_bookmarks_comment">Allows access to bookmarks.</string>
+    <string name="device_permission_root_paths_comment">Allows access to root paths.</string>
+    <string name="device_permission_full_access_comment">Assign this permission only to the super administrator role.</string>
+    <string name="device_permission_read_only_comment">Allows reading files and folders under the root directory.</string>
     <string name="settings_title">Settings</string>
     <string name="settings_appearance_language_title">Appearance &amp; language</string>
     <string name="settings_appearance_language_subtitle">Configure the theme and app language</string>
@@ -613,7 +621,6 @@
     <string name="ui_mcp_action_view">View</string>
     <string name="ui_mcp_action_manage">Manage</string>
     <string name="ui_mcp_action_control">Control</string>
-    <string name="ui_mcp_action_scan">Scan</string>
     <string name="ui_mcp_action_connect">Connect</string>
     <string name="ui_mcp_action_run">Run</string>
     <string name="ui_mcp_action_modify">Modify</string>
@@ -2554,6 +2561,7 @@
     <string name="ui_browser_webrtc_secure_page_requires_http_signaling">The browser WebRTC page must be a secure context and the device signaling address must use HTTP</string>
     <string name="ui_join_webrtc_room_first">Join a WebRTC room first</string>
     <string name="ui_device_no_longer_in_current_room">The device is no longer in the current room</string>
+    <string name="ui_cannot_connect_webrtc_device_rejoin_room">Can't connect to this device. Rejoin the room and try again.</string>
     <string name="ui_share_short_poll_failed">Share short polling failed</string>
     <string name="ui_paste_clipboard_files">Paste files from clipboard</string>
     <string name="ui_clipboard_file_paste_permission_denied">The current location does not allow pasting files</string>
@@ -3538,7 +3546,6 @@
     <string name="ui_replace_the_range_that_exceeds_the_file">Replace the range that exceeds the file.</string>
     <string name="ui_the_editor_is_busy">The editor is busy.</string>
     <string name="ui_s3_access_key_cannot_be_empty">S3 Access Key cannot be empty.</string>
-    <string name="ui_mcp_device_scan_failed_arg0">MCP device scan failed: ${arg0}</string>
     <string name="ui_get_from_device_id_arg0_name_arg1_type_arg2">GET / from device: id=${arg0}, name=${arg1}, type=${arg2}</string>
     <string name="ui_length_of_the_read_data_does_not_match_the_request_range">Length of the read data does not match the request range.</string>
     <string name="ui_ftp_login_failed">FTP login failed.</string>
@@ -4008,4 +4015,18 @@
     <string name="ui_web_ui_runtime_switch_note">Switching reloads this page and discards unsaved edits. Save anything you need first. Tasks already accepted by the previous runtime will continue.</string>
     <string name="ui_web_ui_runtime_reconnecting">Reconnecting; unconfirmed operations will not be retried automatically</string>
     <string name="ui_web_ui_runtime_logout">Sign out of runtime</string>
+    <string name="ui_device_identity_unverified">Identity unverified</string>
+    <string name="ui_device_identity_trusted">Identity trusted</string>
+    <string name="ui_device_identity_confirm">Verify identity</string>
+    <string name="ui_device_identity_title">Trust this device?</string>
+    <string name="ui_device_identity_description">The discovery signature could not be verified. Compare this certificate fingerprint with the one shown on the other device before trusting it. Until then, connection and file sharing are blocked. Trust saves the fingerprint on this device.</string>
+    <string name="ui_device_identity_changed">The certificate fingerprint has changed. This may mean the device was reinstalled or someone is impersonating it. Verify the new fingerprint on the other device before trusting it again.</string>
+    <string name="ui_device_identity_fingerprint">Certificate fingerprint (SHA-256)</string>
+    <string name="ui_device_identity_previous_fingerprint">Previously trusted fingerprint (SHA-256)</string>
+    <string name="ui_device_identity_trust_continue">Trust and continue</string>
+    <string name="ui_device_identity_not_trusted">Device identity was not trusted; operation cancelled.</string>
+    <string name="ui_device_identity_confirmation_required">Open the app to confirm the device certificate fingerprint.</string>
+    <string name="ui_device_identity_mismatch">The responding device does not match the selected device.</string>
+    <string name="ui_device_identity_invalid_fingerprint">The device returned an invalid certificate fingerprint.</string>
+    <string name="ui_device_identity_trust_changed">The trusted certificate changed while awaiting confirmation. Try again.</string>
 </resources>

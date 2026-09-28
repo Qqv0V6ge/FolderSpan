@@ -10,6 +10,7 @@ finish-args:
   - --device=dri
   - --share=network
   - --filesystem=host
+  - --env=LD_LIBRARY_PATH=/app/lib
   - --talk-name=org.kde.StatusNotifierWatcher
   - --talk-name=org.freedesktop.Notifications
 
@@ -19,6 +20,8 @@ modules:
     build-commands:
       - install -d /app/folderspan
       - cp -a FolderSpan/. /app/folderspan/
+      - install -d /app/lib
+      - ln -s "$(pkg-config --variable=libdir dbus-1)/libdbus-1.so.3" /app/lib/libdbus-1.so
       - install -Dm755 folderspan /app/bin/folderspan
       - install -Dm644 com.folderspan.FolderSpan.desktop /app/share/applications/com.folderspan.FolderSpan.desktop
       - install -Dm644 com.folderspan.FolderSpan.metainfo.xml /app/share/metainfo/com.folderspan.FolderSpan.metainfo.xml

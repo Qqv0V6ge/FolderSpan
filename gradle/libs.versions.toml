@@ -6,7 +6,7 @@ android-minSdk = "26"
 android-targetSdk = "37"
 android-material3 = "1.14.0"
 androidx-activity = "1.13.0"
-androidx-core = "1.19.0"
+androidx-core = "1.19.1"
 androidx-espresso = "3.7.0"
 androidx-lifecycle = "2.11.0"
 androidx-paging = "3.5.1"
@@ -24,7 +24,7 @@ kotlinx-html = "0.12.0"
 kotlinx-serialization = "1.11.0"
 
 # Compose 界面
-composeMultiplatform = "1.12.0"
+composeMultiplatform = "1.12.1"
 composeHotReload = "1.2.0"
 compose-material-icons-extended = "1.7.3"
 compose-image-loader = "1.10.0"
@@ -36,19 +36,19 @@ reorderable = "3.1.0"
 libres = "1.2.4"
 
 # 导航
-androidx-navigation3 = "1.1.7"
-jetbrains-navigation3 = "1.1.1"
+androidx-navigation3 = "1.2.0"
+jetbrains-navigation3 = "1.1.2"
 androidx-navigationevent = "1.1.0"
 
 # 网络 (Ktor)
-ktor = "3.5.2"
+ktor = "3.6.0"
 
 # 依赖注入 (Koin)
 koin = "4.2.2"
 koin-compose = "4.2.2"
 
 # 数据库 (SQLDelight)
-sqldelight = "2.3.2"
+sqldelight = "2.4.0"
 
 # 加密 / 安全
 tink = "1.23.0"
@@ -60,8 +60,9 @@ sshd = "2.19.0"
 smbj = "0.15.0"
 
 # 实时通信 (WebRTC)
-webrtc-java = "0.16.0"
+webrtc-java = "0.18.0"
 webrtc-kmp = "0.125.11"
+jna = "5.19.0"
 
 # 日志
 napier = "2.7.1"
@@ -74,10 +75,10 @@ korlibsCrypto = "6.0.1"
 multiplatform-settings = "1.3.0"
 
 # 工具库
-build-config = "6.0.10"
+build-config = "6.1.1"
 qrcoder = "4.5.0"
 kmpnotifier = "2.0.1"
-nucleus = "2.5.15"
+nucleus = "2.5.18"
 
 # 测试
 junit = "4.13.2"
@@ -186,6 +187,7 @@ smbj = { module = "com.hierynomus:smbj", version.ref = "smbj" }
 # 实时通信 (WebRTC)
 webrtc-java = { module = "dev.onvoid.webrtc:webrtc-java", version.ref = "webrtc-java" }
 webrtc-kmp = { module = "com.shepeliev:webrtc-kmp", version.ref = "webrtc-kmp" }
+jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }
 
 # 日志
 napier = { module = "io.github.aakira:napier", version.ref = "napier" }

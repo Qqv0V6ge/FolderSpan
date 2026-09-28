@@ -2,7 +2,6 @@ package com.folderspan.runtime
 
 import com.folderspan.db.FolderSpanDatabase
 import com.folderspan.service.http.server.startBackgroundShareServices
-import com.folderspan.service.mcp.automation.DeviceScanOperationStore
 import com.folderspan.service.mcp.McpServerSettingsStore
 import com.folderspan.service.mcp.http.McpHttpServiceInterface
 import com.folderspan.service.mcp.http.McpHttpServiceLifecycle
@@ -59,7 +58,6 @@ suspend fun startFolderSpanRuntime(
     var sync: SyncState? = null
     var devices: DeviceState? = null
     var files: FileState? = null
-    var scans: DeviceScanOperationStore? = null
     var webUi: WebUiHttpServiceInterface? = null
     var mcpLifecycle: McpHttpServiceLifecycle? = null
     var optionalServices: Job? = null
@@ -71,7 +69,6 @@ suspend fun startFolderSpanRuntime(
         sync = koin.get<SyncState>()
         devices = koin.get<DeviceState>()
         files = koin.get<FileState>()
-        scans = koin.get<DeviceScanOperationStore>()
         check(koin.get<NetworkState>().loadPersisted()) { "Network configuration failed to load" }
         check(koin.get<WebRtcRoomState>().loadPersisted()) { "WebRTC configuration failed to load" }
         optionalServices = launch(start = CoroutineStart.UNDISPATCHED) {
@@ -109,7 +106,6 @@ suspend fun startFolderSpanRuntime(
                 RuntimeServiceFailures.observe("account-services-stop") { optionalServices?.cancelAndJoin() }
                 RuntimeServiceFailures.observe("sync-stop") { sync?.stop() }
                 RuntimeServiceFailures.observe("tasks-stop") { tasks?.stop() }
-                RuntimeServiceFailures.observe("scans-stop") { scans?.stop() }
                 RuntimeServiceFailures.observe("files-stop") { files?.mainScope?.coroutineContext?.get(Job)?.cancelAndJoin() }
                 RuntimeServiceFailures.observe("devices-stop") { devices?.stop() }
             }

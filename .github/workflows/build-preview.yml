@@ -23,64 +23,7 @@ env:
 
 jobs:
   quality:
-    name: Test shared code (${{ matrix.edition }})
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        edition: [pro, no-pro]
-    env:
-      ORG_GRADLE_PROJECT_includeProMain: ${{ matrix.edition == 'pro' }}
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v6
-
-      - name: Set up Java
-        uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: ${{ env.JAVA_VERSION }}
-
-      - name: Install JVM test runtime dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends \
-            xvfb xauth \
-            libx11-6 libxext6 libxfixes3 libxdamage1 libxi6 libxtst6 libxrandr2 libxcomposite1 \
-            libglib2.0-0t64 libgbm1 libdrm2 libpulse0 libudev1 libdbus-1-3
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6
-
-      - name: Run JVM tests
-        run: >-
-          xvfb-run -a ./gradlew --no-daemon
-          :core:jvmTest :app:shared:jvmTest :core:verifyNotificationRoutes
-          ${{ matrix.edition == 'pro' && ':proMain:jvmTest' || '' }}
-          --stacktrace
-
-      - name: Upload JVM test reports
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: jvm-test-reports-preview-${{ matrix.edition }}
-          path: |
-            core/build/reports/tests/jvmTest/
-            core/build/test-results/jvmTest/*.xml
-            app/shared/build/reports/tests/jvmTest/
-            app/shared/build/test-results/jvmTest/*.xml
-            proMain/build/reports/tests/jvmTest/
-            proMain/build/test-results/jvmTest/*.xml
-          retention-days: 14
-
-      - name: Upload notification route catalog
-        uses: actions/upload-artifact@v7
-        with:
-          name: notification-routes-preview-${{ matrix.edition }}
-          path: notification-routes.json
-          if-no-files-found: error
-          retention-days: 14
+    uses: ./.github/workflows/shared-quality.yml
 
   android:
     name: Package Android preview (${{ matrix.edition }})
@@ -107,7 +50,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
 
       - name: Build debug APK
-        run: ./gradlew :app:androidApp:assembleDebug --stacktrace
+        run: ./gradlew --no-daemon :app:androidApp:assembleDebug --stacktrace
 
       - name: Upload Android preview
         uses: actions/upload-artifact@v7
@@ -118,7 +61,7 @@ jobs:
           retention-days: 14
 
   web:
-    name: Package Web preview (${{ matrix.edition }})
+    name: Package Web preview (${{ matrix.platform.label }}, ${{ matrix.edition }})
     needs: quality
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -126,6 +69,11 @@ jobs:
       fail-fast: false
       matrix:
         edition: [pro, no-pro]
+        platform:
+          - label: js
+            target: js
+          - label: wasm
+            target: wasmJs
     env:
       ORG_GRADLE_PROJECT_includeProMain: ${{ matrix.edition == 'pro' }}
     steps:
@@ -141,27 +89,24 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
-      - name: Build JS and Wasm development distributions
+      - name: Build Web development distribution
         run: >-
-          ./gradlew
-          :app:webApp:jsBrowserDevelopmentExecutableDistribution
-          :app:webApp:wasmJsBrowserDevelopmentExecutableDistribution
+          ./gradlew --no-daemon
+          :app:webApp:${{ matrix.platform.target }}BrowserDevelopmentExecutableDistribution
           --stacktrace
 
       - name: Create Web preview archive
         shell: bash
         run: |
-          archive="$GITHUB_WORKSPACE/folderspan-web-preview-${GITHUB_SHA:0:7}.zip"
-          cd app/webApp/build/dist
-          zip -q -r "$archive" \
-            js/developmentExecutable \
-            wasmJs/developmentExecutable
+          archive="$GITHUB_WORKSPACE/folderspan-web-${{ matrix.platform.label }}-${{ matrix.edition }}-preview-${GITHUB_SHA:0:7}.zip"
+          cd app/webApp/build/dist/${{ matrix.platform.target }}/developmentExecutable
+          zip -q -r "$archive" .
 
       - name: Upload Web preview
         uses: actions/upload-artifact@v7
         with:
-          name: preview-web-${{ matrix.edition }}
-          path: folderspan-web-preview-*.zip
+          name: preview-web-${{ matrix.platform.label }}-${{ matrix.edition }}
+          path: folderspan-web-${{ matrix.platform.label }}-${{ matrix.edition }}-preview-*.zip
           if-no-files-found: error
           retention-days: 14
 
@@ -201,7 +146,7 @@ jobs:
           - os: windows-11-arm
             label: windows-arm64
             java_distribution: microsoft
-            tasks: :app:desktopApp:packageAppImage
+            tasks: :app:desktopApp:createDistributable
             paths: app/desktopApp/build/compose/binaries/main/**/*.zip
           - os: macos-15-intel
             label: macos-x64
@@ -254,10 +199,11 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
 
       - name: Build debug native installers
+        shell: bash
         run: >-
-          ./gradlew ${{ matrix.platform.tasks }}
-          -Dorg.gradle.jvmargs=-Xmx3g
-          -Pkotlin.daemon.jvmargs=-Xmx2g
+          ./gradlew --no-daemon ${{ matrix.platform.tasks }}
+          "-Dorg.gradle.jvmargs=-Xmx3g"
+          "-Pkotlin.daemon.jvmargs=-Xmx2g"
           --stacktrace
 
       - name: Build Flatpak preview bundle

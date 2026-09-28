@@ -62,7 +62,7 @@ class WebUiDeviceController(
                     val host = intent.deviceHost.trim().removeSurrounding("[", "]")
                     require(host.length <= 253 && host.matches(Regex("[a-zA-Z0-9.:%_-]+"))) { "invalid device address" }
                     require(intent.devicePort in 1..65535) { "invalid device port" }
-                    state.connectDeviceByAddress(host, intent.devicePort, background = true)
+                    state.connectDeviceByAddress(host, intent.devicePort)
                         ?: error("device was not found")
                 } else {
                     val device = findDevice(intent)

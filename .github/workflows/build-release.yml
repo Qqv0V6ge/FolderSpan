@@ -5,6 +5,17 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
+    inputs:
+      version:
+        description: "发布版本（MAJOR.MINOR.PATCH）"
+        required: true
+        default: "1.0.0"
+        type: string
+      create_draft:
+        description: "全部构建通过后创建草稿 Release"
+        required: true
+        default: true
+        type: boolean
 
 permissions:
   contents: read
@@ -15,69 +26,32 @@ concurrency:
 
 env:
   JAVA_VERSION: "17"
-  ORG_GRADLE_PROJECT_releaseVersion: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '1.0.0' }}
+  ORG_GRADLE_PROJECT_folderspanBuildType: release
+  ORG_GRADLE_PROJECT_releaseVersion: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || inputs.version || '1.0.0' }}
   ORG_GRADLE_PROJECT_androidVersionCode: ${{ github.run_number }}
 
 jobs:
-  quality:
-    name: Test shared code (${{ matrix.edition }})
+  prepare:
+    name: Validate release version
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        edition: [pro, no-pro]
-    env:
-      ORG_GRADLE_PROJECT_includeProMain: ${{ matrix.edition == 'pro' }}
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v6
-
-      - name: Set up Java
-        uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: ${{ env.JAVA_VERSION }}
-
-      - name: Install JVM test runtime dependencies
+      - name: Validate version
+        id: version
+        shell: bash
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends \
-            xvfb xauth \
-            libx11-6 libxext6 libxfixes3 libxdamage1 libxi6 libxtst6 libxrandr2 libxcomposite1 \
-            libglib2.0-0t64 libgbm1 libdrm2 libpulse0 libudev1 libdbus-1-3
+          version="${ORG_GRADLE_PROJECT_releaseVersion#v}"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Release version must use MAJOR.MINOR.PATCH format."
+            exit 1
+          fi
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6
-
-      - name: Run JVM tests
-        run: >-
-          xvfb-run -a ./gradlew --no-daemon
-          :core:jvmTest :app:shared:jvmTest :core:verifyNotificationRoutes
-          ${{ matrix.edition == 'pro' && ':proMain:jvmTest' || '' }}
-          --stacktrace
-
-      - name: Upload JVM test reports
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: jvm-test-reports-release-${{ matrix.edition }}
-          path: |
-            core/build/reports/tests/jvmTest/
-            core/build/test-results/jvmTest/*.xml
-            app/shared/build/reports/tests/jvmTest/
-            app/shared/build/test-results/jvmTest/*.xml
-            proMain/build/reports/tests/jvmTest/
-            proMain/build/test-results/jvmTest/*.xml
-          retention-days: 30
-
-      - name: Upload notification route catalog
-        uses: actions/upload-artifact@v7
-        with:
-          name: notification-routes-release-${{ matrix.edition }}
-          path: notification-routes.json
-          if-no-files-found: error
-          retention-days: 30
+  quality:
+    needs: prepare
+    uses: ./.github/workflows/shared-quality.yml
 
   android:
     name: Package Android (${{ matrix.edition }})
@@ -132,7 +106,7 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: >-
-          ./gradlew :app:androidApp:bundleRelease
+          ./gradlew --no-daemon :app:androidApp:bundleRelease
           -PandroidEnableAbiSplits=false
           --stacktrace
 
@@ -147,7 +121,7 @@ jobs:
           ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew :app:androidApp:clean :app:androidApp:assembleRelease --stacktrace
+        run: ./gradlew --no-daemon :app:androidApp:clean :app:androidApp:assembleRelease --stacktrace
 
       - name: Stage release APKs
         shell: bash
@@ -170,16 +144,22 @@ jobs:
           fi
 
   web:
-    name: Package Web (${{ matrix.edition }})
+    name: Package Web (${{ matrix.platform.label }}, ${{ matrix.edition }})
     needs: quality
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         edition: [pro, no-pro]
+        platform:
+          - label: js
+            target: js
+          - label: wasm
+            target: wasmJs
     env:
       ORG_GRADLE_PROJECT_includeProMain: ${{ matrix.edition == 'pro' }}
+      NODE_OPTIONS: --max-old-space-size=8192
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
@@ -193,21 +173,24 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
-      - name: Build JS and Wasm production distribution
-        run: ./gradlew --no-daemon :app:webApp:composeCompatibilityBrowserDistribution -PfolderspanBuildType=release --stacktrace
+      - name: Build Web production distribution
+        run: >-
+          ./gradlew --no-daemon --max-workers=1
+          :app:webApp:${{ matrix.platform.target }}BrowserDistribution
+          --stacktrace
 
       - name: Create Web release archive
         shell: bash
         run: |
-          archive="$GITHUB_WORKSPACE/folderspan-web-${ORG_GRADLE_PROJECT_releaseVersion#v}.zip"
-          cd app/webApp/build/dist/composeWebCompatibility/productionExecutable
+          archive="$GITHUB_WORKSPACE/folderspan-web-${{ matrix.platform.label }}-${{ matrix.edition }}-${ORG_GRADLE_PROJECT_releaseVersion#v}.zip"
+          cd app/webApp/build/dist/${{ matrix.platform.target }}/productionExecutable
           zip -q -r "$archive" .
 
       - name: Upload Web package
         uses: actions/upload-artifact@v7
         with:
-          name: release-web-${{ matrix.edition }}
-          path: folderspan-web-*.zip
+          name: release-web-${{ matrix.platform.label }}-${{ matrix.edition }}
+          path: folderspan-web-${{ matrix.platform.label }}-${{ matrix.edition }}-*.zip
           if-no-files-found: error
           retention-days: 30
 
@@ -246,7 +229,7 @@ jobs:
           - os: windows-11-arm
             label: windows-arm64
             java_distribution: microsoft
-            tasks: :app:desktopApp:packageReleaseAppImage
+            tasks: :app:desktopApp:createReleaseDistributable
             paths: app/desktopApp/build/compose/binaries/main-release/**/*.zip
           - os: macos-15-intel
             label: macos-x64
@@ -304,10 +287,11 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
 
       - name: Build native installers
+        shell: bash
         run: >-
-          ./gradlew ${{ matrix.platform.tasks }}
-          -Dorg.gradle.jvmargs=-Xmx3g
-          -Pkotlin.daemon.jvmargs=-Xmx2g
+          ./gradlew --no-daemon ${{ matrix.platform.tasks }}
+          "-Dorg.gradle.jvmargs=-Xmx3g"
+          "-Pkotlin.daemon.jvmargs=-Xmx2g"
           --stacktrace
 
       - name: Build Flatpak bundle
@@ -363,13 +347,14 @@ jobs:
           retention-days: 30
 
   release:
-    name: Publish GitHub Release
+    name: Prepare draft GitHub Release
     needs:
+      - prepare
       - android
       - web
       - desktop
     if: >-
-      startsWith(github.ref, 'refs/tags/v') &&
+      (startsWith(github.ref, 'refs/tags/v') || inputs.create_draft) &&
       needs.android.result == 'success' &&
       needs.web.result == 'success' &&
       needs.desktop.result == 'success'
@@ -380,7 +365,23 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
+      RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
     steps:
+      - name: Check out release commit and tags
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Verify existing tag targets this build
+        shell: bash
+        run: |
+          if tag_commit=$(git rev-parse --verify "refs/tags/$RELEASE_TAG^{commit}" 2>/dev/null); then
+            if [[ "$tag_commit" != "$GITHUB_SHA" ]]; then
+              echo "::error::Existing release tag points to another commit. Choose a new version."
+              exit 1
+            fi
+          fi
+
       - name: Download release artifacts
         uses: actions/download-artifact@v8
         with:
@@ -408,13 +409,25 @@ jobs:
           cd release-assets
           sha256sum ./* > SHA256SUMS.txt
 
-      - name: Create or update GitHub Release
+      - name: Create or update draft GitHub Release
         shell: bash
         run: |
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" release-assets/* --clobber
+          if release_info=$(gh release view "$RELEASE_TAG" --json isDraft,targetCommitish --jq '[.isDraft, .targetCommitish] | @tsv' 2>/dev/null); then
+            read -r is_draft target_commit <<< "$release_info"
+            if [[ "$is_draft" != "true" ]]; then
+              echo "::error::Refusing to overwrite an already published release."
+              exit 1
+            fi
+            if ! git rev-parse --verify "refs/tags/$RELEASE_TAG^{commit}" >/dev/null 2>&1 &&
+              [[ "$target_commit" != "$GITHUB_SHA" ]]; then
+              echo "::error::Existing draft belongs to another commit. Choose a new version or rerun that commit."
+              exit 1
+            fi
+            gh release upload "$RELEASE_TAG" release-assets/* --clobber
           else
-            gh release create "$GITHUB_REF_NAME" release-assets/* \
-              --verify-tag \
+            gh release create "$RELEASE_TAG" release-assets/* \
+              --draft --target "$GITHUB_SHA" \
+              --title "FolderSpan ${RELEASE_TAG#v}" \
               --generate-notes
           fi
+          gh release view "$RELEASE_TAG" --json url --jq .url >> "$GITHUB_STEP_SUMMARY"
