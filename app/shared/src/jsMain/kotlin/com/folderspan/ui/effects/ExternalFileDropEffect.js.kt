@@ -21,7 +21,6 @@ import com.folderspan.ui.state.file.ShareListDropRegistry
 import com.folderspan.ui.state.file.ShareListDropResourceRegistry
 import com.folderspan.ui.state.file.normalizeShareListDropFiles
 import com.folderspan.utils.LogKit
-import com.folderspan.utils.WebInMemoryFileStore
 import kotlinx.browser.document
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.await
@@ -99,37 +98,29 @@ private suspend fun applyDroppedItems(fileState: FileState, droppedItems: List<B
         return
     }
     val deliverToShareList = ShareListDropRegistry.hasReceiver()
-    val attachedHost = WebUiAttachment.activeHost()
-    if (!deliverToShareList && attachedHost != null) {
+    val attachedHost = WebUiAttachment.activeHost() ?: run {
+        LogKit.w(AppStrings.ui_share_drop_no_importable_content)
+        return
+    }
+    if (!deliverToShareList) {
         uploadAttachedDroppedItems(fileState, attachedHost, droppedItems)
         return
     }
     val dropRootName = ".folderspan-share-drop-${Clock.System.now().toEpochMilliseconds()}"
-    val basePath = if (deliverToShareList) "/$dropRootName" else fileState.path.value.ifBlank { "/" }
-    if (deliverToShareList) {
-        WebInMemoryFileStore.overwriteDirectory("/", dropRootName)
-    }
-
+    val basePath = joinWebUiRelative(WebUiAttachment.cachePath, dropRootName)
     val staged = stageBrowserExternalItems(basePath, droppedItems)
-
-    if (deliverToShareList) {
-        val topLevelFiles = normalizeShareListDropFiles(
-            staged.files
-        )
-        if (topLevelFiles.isEmpty()) {
-            WebInMemoryFileStore.delete(basePath)
-            LogKit.w(AppStrings.ui_share_drop_no_importable_content)
-            return
-        }
-        if (ShareListDropRegistry.deliver(topLevelFiles)) {
-            ShareListDropResourceRegistry.register(topLevelFiles.map { item -> item.path }) {
-                WebInMemoryFileStore.delete(basePath)
-            }
-        } else {
-            WebInMemoryFileStore.delete(basePath)
+    val topLevelFiles = normalizeShareListDropFiles(staged.files)
+    if (topLevelFiles.isEmpty()) {
+        attachedHost.releaseTemporary(listOf(basePath))
+        LogKit.w(AppStrings.ui_share_drop_no_importable_content)
+        return
+    }
+    if (ShareListDropRegistry.deliver(topLevelFiles)) {
+        ShareListDropResourceRegistry.register(topLevelFiles.map { item -> item.path }) {
+            attachedHost.releaseTemporary(listOf(basePath))
         }
     } else {
-        fileState.updateFileAndFolder()
+        attachedHost.releaseTemporary(listOf(basePath))
     }
 }
 

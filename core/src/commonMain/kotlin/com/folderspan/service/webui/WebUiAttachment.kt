@@ -14,6 +14,7 @@ import com.folderspan.data.main.network.NetworkAccess
 import com.folderspan.data.main.share.Share
 import com.folderspan.service.mcp.file.FileEndpointRef
 import com.folderspan.service.mcp.file.FileLocator
+import com.folderspan.service.mcp.file.FileEndpointTreeSummary
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
@@ -119,6 +120,7 @@ interface WebUiAttachedHost {
     suspend fun fileInfo(endpoint: FileEndpointRef, path: String): Result<FileSimpleInfo>
     suspend fun fileDetails(endpoint: FileEndpointRef, path: String): Result<FileInfo>
     suspend fun fileRoots(endpoint: FileEndpointRef): Result<List<PathInfo>>
+    suspend fun summarizeFiles(endpoint: FileEndpointRef, paths: List<String>): Result<FileEndpointTreeSummary>
 
     suspend fun createDirectory(path: String, name: String, protocol: String = "Local", sourceId: String = ""): Result<Boolean>
     suspend fun createFile(path: String, name: String, protocol: String = "Local", sourceId: String = ""): Result<Boolean>
@@ -134,6 +136,7 @@ interface WebUiAttachedHost {
     suspend fun configureMcp(enabled: Boolean, port: Int, lanAccess: Boolean)
     suspend fun setSetting(key: String, value: String)
     suspend fun uploadDropped(target: FileLocator, bytes: ByteArray, size: Long, lastModified: Long)
+    fun releaseTemporary(paths: List<String>)
     suspend fun refreshSnapshot(): WebUiSnapshot?
 }
 

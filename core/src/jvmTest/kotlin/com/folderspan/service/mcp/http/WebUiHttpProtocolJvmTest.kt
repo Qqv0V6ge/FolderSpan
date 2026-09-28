@@ -52,6 +52,7 @@ import com.folderspan.service.mcp.file.FileContentReader
 import com.folderspan.service.mcp.file.FileEndpointResolver
 import com.folderspan.service.mcp.file.FileEndpointGateway
 import com.folderspan.service.mcp.file.FileEndpointEntry
+import com.folderspan.service.mcp.file.FileEndpointTreeSummary
 import com.folderspan.service.mcp.file.FileGatewayTaskSubmitter
 import com.folderspan.service.mcp.file.FileGatewayTransferCoordinator
 import com.folderspan.service.mcp.file.LocalFileEndpointGateway
@@ -580,6 +581,36 @@ class WebUiHttpProtocolJvmTest {
                 }
             }
         } finally { directory.toFile().deleteRecursively() }
+    }
+
+    @Test
+    fun directorySummaryIsComputedByTheRuntime() = runBlocking {
+        val env = createEnv()
+        val token = sessionToken(env.handler.handle(loginRequest(env.secret, "https://independent.example")))
+        val directory = Files.createTempDirectory("webui-runtime-summary")
+        try {
+            Files.writeString(directory.resolve("top.txt"), "123")
+            val nested = Files.createDirectories(directory.resolve("nested/deep"))
+            Files.writeString(directory.resolve("nested/child.txt"), "12345")
+            Files.writeString(nested.resolve("leaf.txt"), "1234567")
+            WebUiTestPeer(env.start(), token).use { peer ->
+                val response = peer.command(
+                    WebUiIntent(
+                        type = WebUiIntentType.SummarizeFiles,
+                        sources = listOf(directory.toString()),
+                    ),
+                )
+                assertFalse(response.snapshotIncluded)
+                val summary = Json.decodeFromString<FileEndpointTreeSummary>(response.resultJson)
+                assertEquals(15L, summary.totalSize)
+                assertEquals(3, summary.fileCount)
+                assertEquals(3, summary.folderCount)
+                assertEquals(0, summary.skippedItemCount)
+                assertTrue(summary.scanIssues.isEmpty())
+            }
+        } finally {
+            directory.toFile().deleteRecursively()
+        }
     }
 
     @Test

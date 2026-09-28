@@ -19,6 +19,8 @@ import com.folderspan.service.mcp.file.FileConflictPolicy
 import com.folderspan.service.mcp.file.FileContentReader
 import com.folderspan.service.mcp.file.FileContentWriter
 import com.folderspan.service.mcp.file.FileEndpointEntry
+import com.folderspan.service.mcp.file.FileEndpointScanIssue
+import com.folderspan.service.mcp.file.FileEndpointTreeSummary
 import com.folderspan.service.mcp.file.FileEndpointErrorCode
 import com.folderspan.service.mcp.file.FileEndpointException
 import com.folderspan.service.mcp.file.FileEndpointResolver
@@ -29,6 +31,11 @@ import com.folderspan.service.mcp.file.FileContentEncoding
 import com.folderspan.service.mcp.file.FileReadResult
 import com.folderspan.service.mcp.file.FileWriteMode
 import com.folderspan.service.mcp.file.FileWriteResult
+import com.folderspan.service.mcp.file.toFileSimpleInfo
+import com.folderspan.service.operation.TraversalEndpointKind
+import com.folderspan.service.operation.collectDirectoryEntriesAdaptive
+import com.folderspan.service.operation.resolveTraversalParallelism
+import com.folderspan.service.operation.resolveTraversalRuntimeMaxParallelism
 import com.folderspan.service.http.server.HttpShareFileServerInterface
 import com.folderspan.service.http.tls.currentDeviceTlsFingerprint
 import com.folderspan.ui.state.file.DrawerBookmarkType
@@ -549,6 +556,75 @@ class McpFileFacade(
         val (gateway, path) = resolver.resolve(locator)
         if (!gateway.permissions.read) throw FileEndpointException(FileEndpointErrorCode.PermissionDenied, "endpoint does not allow reading")
         gateway.details(path).getOrThrow()
+    }
+
+    suspend fun summarize(locators: List<FileLocator>): FileEndpointTreeSummary = catchingSuspend {
+        var totalSize = 0L
+        var fileCount = 0
+        var folderCount = 0
+        var skippedItemCount = 0
+        val scanIssues = mutableListOf<FileEndpointScanIssue>()
+
+        fun include(entries: Iterable<FileSimpleInfo>) {
+            entries.forEach { entry ->
+                if (entry.isDirectory) {
+                    folderCount++
+                } else {
+                    fileCount++
+                    totalSize += entry.size.coerceAtLeast(0L)
+                }
+            }
+        }
+
+        locators.forEach { locator ->
+            val (gateway, path) = resolver.resolve(locator)
+            if (!gateway.permissions.read) {
+                throw FileEndpointException(FileEndpointErrorCode.PermissionDenied, "endpoint does not allow reading")
+            }
+            val root = gateway.info(path).getOrThrow().toFileSimpleInfo()
+            include(listOf(root))
+            if (!root.isDirectory || root.isSymbolicLink) return@forEach
+            val endpointKind = when (locator.endpoint.protocol) {
+                FileProtocol.Local -> TraversalEndpointKind.Local
+                FileProtocol.Device -> TraversalEndpointKind.Device
+                FileProtocol.Share -> TraversalEndpointKind.Share
+                FileProtocol.Network -> TraversalEndpointKind.Network
+            }
+            collectDirectoryEntriesAdaptive(
+                root = root,
+                config = resolveTraversalParallelism(endpointKind),
+                pathSeparator = gateway.pathSeparator,
+                dynamicMaxParallelismProvider = { resolveTraversalRuntimeMaxParallelism(endpointKind) },
+                maxParallelismLimit = 8,
+                retainDiscoveredEntries = false,
+                deduplicateDirectories = locator.endpoint.protocol != FileProtocol.Local,
+                depthFirst = locator.endpoint.protocol == FileProtocol.Local,
+                requireKnownSymbolicLinkMetadata = true,
+                continueOnDirectoryError = true,
+                onEntriesDiscovered = ::include,
+                onDirectoryError = { directory, error ->
+                    skippedItemCount++
+                    if (scanIssues.size < 20) {
+                        scanIssues += FileEndpointScanIssue(
+                            path = directory.path,
+                            message = error.message?.takeIf(String::isNotBlank)
+                                ?: error::class.simpleName
+                                ?: "Error",
+                        )
+                    }
+                },
+            ) { directory ->
+                gateway.list(directory.path).map { entries -> entries.map { it.toFileSimpleInfo() } }
+            }
+        }
+
+        FileEndpointTreeSummary(
+            totalSize = totalSize,
+            fileCount = fileCount,
+            folderCount = folderCount,
+            skippedItemCount = skippedItemCount,
+            scanIssues = scanIssues,
+        )
     }
 
     fun pathSeparator(endpoint: FileEndpointRef): String = resolver.resolve(endpoint).pathSeparator

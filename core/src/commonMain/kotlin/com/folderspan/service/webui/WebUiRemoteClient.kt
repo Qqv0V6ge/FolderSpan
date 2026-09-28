@@ -4,6 +4,7 @@ import com.folderspan.data.file.FileInfo
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.file.PathInfo
 import com.folderspan.service.mcp.file.FileEndpointRef
+import com.folderspan.service.mcp.file.FileEndpointTreeSummary
 import com.folderspan.service.mcp.file.FileLocator
 import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.settings.SettingsState
@@ -170,6 +171,22 @@ class WebUiRemoteClient(
             protocol = endpoint.protocol.name, sourceId = endpoint.sourceId)).resultJson)
     }
 
+    override suspend fun summarizeFiles(
+        endpoint: FileEndpointRef,
+        paths: List<String>,
+    ): Result<FileEndpointTreeSummary> = runCatching {
+        json.decodeFromString(
+            command(
+                WebUiIntent(
+                    type = WebUiIntentType.SummarizeFiles,
+                    protocol = endpoint.protocol.name,
+                    sourceId = endpoint.sourceId,
+                    sources = paths,
+                ),
+            ).resultJson,
+        )
+    }
+
     override suspend fun createDirectory(
         path: String,
         name: String,
@@ -328,6 +345,11 @@ class WebUiRemoteClient(
         if (response.status !in 200..299) {
             error(response.body.decodeToString().ifBlank { "upload failed" })
         }
+    }
+
+    override fun releaseTemporary(paths: List<String>) {
+        if (paths.isEmpty()) return
+        fire(WebUiIntent(type = WebUiIntentType.Delete, sources = paths))
     }
 
     private fun fire(intent: WebUiIntent) {

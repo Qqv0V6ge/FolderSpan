@@ -17,6 +17,7 @@ import com.folderspan.editor.FileEditorContentSource
 import com.folderspan.exception.EmptyDataException
 import com.folderspan.extensions.*
 import com.folderspan.service.operation.TraversalScanProgress
+import com.folderspan.service.mcp.file.FileEndpointRef
 import com.folderspan.ui.state.main.*
 import com.folderspan.service.webui.WebUiAttachment
 import com.folderspan.utils.FileAccessPermission
@@ -620,12 +621,47 @@ class FileState : KoinComponent {
     suspend fun summarizeFileProperties(
         file: FileSimpleInfo,
         onProgress: suspend (FilePropertySummary) -> Unit = {},
-    ): Result<FilePropertySummary> = propertySummarizer.summarizeFileProperties(file, onProgress)
+    ): Result<FilePropertySummary> = summarizeAttachedFileProperties(listOf(file), onProgress)
+        ?: propertySummarizer.summarizeFileProperties(file, onProgress)
 
     suspend fun summarizeFileProperties(
         files: List<FileSimpleInfo>,
         onProgress: suspend (FilePropertySummary) -> Unit = {},
-    ): Result<FilePropertySummary> = propertySummarizer.summarizeFileProperties(files, onProgress)
+    ): Result<FilePropertySummary> = summarizeAttachedFileProperties(files, onProgress)
+        ?: propertySummarizer.summarizeFileProperties(files, onProgress)
+
+    private suspend fun summarizeAttachedFileProperties(
+        files: List<FileSimpleInfo>,
+        onProgress: suspend (FilePropertySummary) -> Unit,
+    ): Result<FilePropertySummary>? {
+        val host = WebUiAttachment.activeHost() ?: return null
+        return try {
+            var summary = FilePropertySummary()
+            if (files.isEmpty()) onProgress(summary)
+            files.groupBy { file -> file.protocol to file.protocolId }.forEach { (endpoint, entries) ->
+                val (protocol, sourceId) = endpoint
+                val remote = host.summarizeFiles(
+                    endpoint = FileEndpointRef(protocol, sourceId),
+                    paths = entries.map { it.path },
+                ).getOrThrow()
+                summary += FilePropertySummary(
+                    totalSize = remote.totalSize,
+                    fileCount = remote.fileCount,
+                    folderCount = remote.folderCount,
+                    skippedItemCount = remote.skippedItemCount,
+                    scanIssues = remote.scanIssues.map { issue ->
+                        FilePropertyScanIssue(issue.path, issue.message)
+                    },
+                )
+                onProgress(summary)
+            }
+            Result.success(summary)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Throwable) {
+            Result.failure(error)
+        }
+    }
 
     /**
      * 为文件编辑器创建协议无关、内存有界的内容源。

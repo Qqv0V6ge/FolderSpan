@@ -70,6 +70,15 @@ class WebUiFacade(
                 resultJson = json.encodeToString(files.details(locator(operationSession, intent.path))))
             WebUiIntentType.FileRoots -> return WebUiEnvelope(kind = WebUiEnvelopeKind.Result, snapshotIncluded = false,
                 resultJson = json.encodeToString(files.roots(FileEndpointRef(FileProtocol.valueOf(intent.protocol), intent.sourceId))))
+            WebUiIntentType.SummarizeFiles -> {
+                require(intent.sources.isNotEmpty()) { "sources are required" }
+                val summary = files.summarize(intent.sources.map { path -> locator(operationSession, path) })
+                return WebUiEnvelope(
+                    kind = WebUiEnvelopeKind.Result,
+                    snapshotIncluded = false,
+                    resultJson = json.encodeToString(summary),
+                )
+            }
             WebUiIntentType.CreateDirectory ->
                 files.createDirectory(locator(operationSession, join(operationSession, intent.name.ifBlank { intent.path }, intent.path)))
             WebUiIntentType.CreateFile ->

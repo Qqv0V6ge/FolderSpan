@@ -81,6 +81,21 @@ data class FileEndpointEntry(
     val sensitivityCategory: String = "",
 )
 
+@Serializable
+data class FileEndpointScanIssue(
+    val path: String,
+    val message: String,
+)
+
+@Serializable
+data class FileEndpointTreeSummary(
+    val totalSize: Long = 0L,
+    val fileCount: Int = 0,
+    val folderCount: Int = 0,
+    val skippedItemCount: Int = 0,
+    val scanIssues: List<FileEndpointScanIssue> = emptyList(),
+)
+
 fun FileSimpleInfo.toEndpointEntry(
     endpoint: FileEndpointRef,
     permissions: FileEndpointPermissions,

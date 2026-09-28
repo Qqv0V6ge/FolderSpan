@@ -108,6 +108,7 @@ object WebUiIntentType {
     const val FileInfo: String = "fileInfo"
     const val FileDetails: String = "fileDetails"
     const val FileRoots: String = "fileRoots"
+    const val SummarizeFiles: String = "summarizeFiles"
     const val Select: String = "select"
     const val CreateDirectory: String = "createDirectory"
     const val CreateFile: String = "createFile"
