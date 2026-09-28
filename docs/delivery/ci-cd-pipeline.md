@@ -30,7 +30,7 @@
 ./gradlew --no-daemon :core:jvmTest :app:shared:jvmTest :core:verifyNotificationRoutes
 ```
 
-测试逻辑统一位于 `shared-quality.yml`，同时验证 Pro 与普通版；Pro 版本另外执行 `:proMain:jvmTest`。Linux Runner 安装 Xvfb 和 WebRTC 原生运行库，在虚拟显示环境中执行真实桌面剪贴板及 WebRTC 测试。运行库列表依据 [webrtc-java 官方说明](https://jrtc.dev/guide/get-started)，保留当前 0.16.0 需要的 PulseAudio、udev 和 D-Bus 依赖。
+测试逻辑统一位于 `shared-quality.yml`，同时验证 Pro 与普通版；Pro 版本另外执行 `:proMain:jvmTest`。Linux Runner 安装 Xvfb 和 WebRTC 原生运行库，在虚拟显示环境中执行真实桌面剪贴板及 WebRTC 测试。运行库列表依据 [webrtc-java 官方说明](https://jrtc.dev/guide/get-started)，保留 PulseAudio、udev、D-Bus 和 X11 输入扩展库 `libxi6` 等依赖。
 
 无声卡的 Runner 还会启动 PulseAudio，并通过 [`module-null-sink`](https://wiki.freedesktop.org/www/Software/PulseAudio/Documentation/User/Modules/) 提供虚拟输出和监听输入；仅安装 `libpulse0` 不足以初始化 WebRTC 音频模块。测试结束后停止本次启动的音频服务。
 
@@ -241,7 +241,7 @@ git push origin v1.0.0
 - Flatpak 分别使用 `ubuntu-24.04` 和 `ubuntu-24.04-arm` 构建 x86_64、aarch64 bundle，两个架构不能互相转换。
 - Flatpak 使用 Freedesktop Platform/SDK 25.08，运行时由 Flathub 下载；应用沙箱权限由 `packaging/flatpak/` 下的 manifest 统一维护。
 - Windows ARM64 使用公开预览的 `windows-11-arm` Runner 和 Microsoft OpenJDK 17，当前生成包含 ARM64 Runtime 的便携 ZIP，不生成依赖 WiX 的 MSI/EXE。
-- 当前 `webrtc-java 0.16.0` 的项目依赖配置未提供 Windows ARM64 原生库，因此该便携包暂不支持本机 WebRTC；其他功能仍需在 Windows ARM64 设备上冒烟验证。
+- 项目当前的 WebRTC 依赖配置未提供 Windows ARM64 原生库，因此该便携包暂不支持本机 WebRTC；其他功能仍需在 Windows ARM64 设备上冒烟验证。
 - 当前 Windows x64 安装包未配置 Authenticode 签名。
 - 当前 macOS 安装包未启用 Developer ID 签名和 Apple 公证，用户安装时可能看到系统安全提示。
 - 当前流水线不生成 iOS IPA。iOS 自动发布需要额外配置 Apple 证书、Provisioning Profile、Team ID 和导出策略。
