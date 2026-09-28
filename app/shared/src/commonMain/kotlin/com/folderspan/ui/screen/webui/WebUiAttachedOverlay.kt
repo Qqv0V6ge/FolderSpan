@@ -10,7 +10,9 @@ import com.folderspan.ui.effects.OnAppResumeEffect
 import com.folderspan.service.webui.DEFAULT_WEB_UI_ADDRESS
 import com.folderspan.service.webui.WebUiRuntimeAddress
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -30,12 +32,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.folderspan.service.webui.WebUiAttachment
 import com.folderspan.service.webui.WebUiBrowserHttp
 import com.folderspan.service.webui.WebUiMode
@@ -93,20 +94,17 @@ fun WebUiAttachedOverlay() {
         return
     }
 
-    Dialog(
-        onDismissRequest = { if (canDismiss) WebUiAttachment.showConnectionDialog = false },
-        properties = DialogProperties(dismissOnBackPress = canDismiss, dismissOnClickOutside = canDismiss),
-    ) {
-        Surface(
-            tonalElevation = 2.dp,
-            shape = MaterialTheme.shapes.large,
-            modifier = Modifier
-                .padding(24.dp)
-                .widthIn(max = 420.dp)
-                .fillMaxWidth(),
+    Surface(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier.fillMaxSize().padding(24.dp),
+            contentAlignment = Alignment.Center,
         ) {
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()).padding(24.dp),
+                modifier = Modifier
+                    .widthIn(max = 420.dp)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 Text(

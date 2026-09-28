@@ -2,7 +2,6 @@
 
 package com.folderspan
 
-import androidx.compose.material3.MaterialTheme
 import com.folderspan.service.webui.WebUiAttachment
 import com.folderspan.service.webui.WebUiBrowserHttp
 import androidx.compose.runtime.Composable
@@ -109,7 +108,7 @@ private fun WebApp() {
             platformRuntimeReady = true
         },
     )
-    MaterialTheme { WebUiAttachedOverlay() }
+    FolderSpanAppTheme { WebUiAttachedOverlay() }
 }
 
 private fun initializeWebRuntime() {
