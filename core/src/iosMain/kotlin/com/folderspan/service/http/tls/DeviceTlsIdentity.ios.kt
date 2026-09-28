@@ -45,7 +45,7 @@ actual object DeviceTlsIdentity {
         }
     }
 
-    actual fun signSha256WithRsa(payload: ByteArray): String? = payload.usePinned { pinned ->
+    actual suspend fun signSha256WithRsa(payload: ByteArray): String? = payload.usePinned { pinned ->
         fm_sign_sha256_rsa_hex(
             loadOrCreateCached().privateKeyPem,
             pinned.addressOf(0).reinterpret(),
@@ -59,7 +59,7 @@ actual object DeviceTlsIdentity {
         }
     }
 
-    actual fun verifySha256WithRsa(
+    actual suspend fun verifySha256WithRsa(
         publicKeyPem: String,
         payload: ByteArray,
         signature: String,

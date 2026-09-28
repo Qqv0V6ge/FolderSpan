@@ -8,7 +8,8 @@ import com.folderspan.service.http.crypto.HTTP_ENCRYPTED_PAYLOAD_VERSION
 import com.folderspan.service.http.server.LinkShareRawHttpServer
 import com.folderspan.service.http.server.defaultDeviceShareApprovalPort
 import com.folderspan.service.http.tls.DeviceTlsIdentity
-import com.folderspan.service.session.DeviceLanBeaconAdvertiser
+import com.folderspan.service.session.DeviceListenerCallbacks
+import com.folderspan.service.session.createDeviceListenerCallbacks
 import com.folderspan.service.session.DeviceSessionByteChannel
 import com.folderspan.service.session.DeviceSessionServerApprovalContext
 import com.folderspan.service.session.DeviceSessionServerRuntimeLauncher
@@ -29,13 +30,12 @@ import platform.openssl.fm_ssl_alpn_is_folderspan
 import platform.posix.*
 
 @OptIn(ExperimentalForeignApi::class)
-class RawTlsHttpServer {
+internal class RawTlsHttpServer(private val callbacks: DeviceListenerCallbacks = createDeviceListenerCallbacks()) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val dispatcher = RawHttpApiDispatcher()
     private val shareApprovalServer = LinkShareRawHttpServer(
         scheme = "https",
         maxRequestBodyBytes = DEVICE_SHARE_APPROVAL_MAX_REQUEST_BODY_BYTES,
-        handler = dispatcher::dispatchDeviceShareApproval,
+        handler = callbacks.approval,
     )
     private val clientSemaphore = Semaphore(MAX_CONCURRENT_CLIENTS)
     private val routeCapacity = RawHttpRouteCapacity(
@@ -47,7 +47,6 @@ class RawTlsHttpServer {
     private var serverFd: Int = INVALID_FD
     private var acceptJob: Job? = null
     private var serverContext: DeviceTlsIdentity.ServerContext? = null
-    private val beaconAdvertiser = DeviceLanBeaconAdvertiser(scope)
 
     fun start(port: Int) {
         if (acceptJob?.isActive == true || serverFd >= 0) {
@@ -64,7 +63,6 @@ class RawTlsHttpServer {
         serverContext = context
         serverFd = fd
         shareApprovalServer.start(defaultDeviceShareApprovalPort(port))
-        beaconAdvertiser.start(port)
         acceptJob = scope.launch {
             try {
                 LogKit.i(AppStrings.ui_ios_raw_tls_file_sharing_service_starts_listening_arg0.format(arg0 = (port).toString()))
@@ -104,7 +102,6 @@ class RawTlsHttpServer {
         val fd = serverFd
         serverFd = INVALID_FD
         if (fd >= 0) close(fd)
-        beaconAdvertiser.stop()
         acceptJob?.cancelAndJoin()
         acceptJob = null
         serverContext?.close()
@@ -132,12 +129,7 @@ class RawTlsHttpServer {
                 return
             }
             LogKit.i(AppStrings.ui_device_session_tls_complete_remote_arg0_alpn_folderspan_1.format(arg0 = (remoteHost).toString()))
-            DeviceSessionServerRuntimeLauncher.run(
-                dispatcher = dispatcher,
-                channel = IosAcceptedSessionByteChannel(ssl),
-                remoteHost = remoteHost,
-                scope = scope,
-                approvalContext = DeviceSessionServerApprovalContext.Standard,
+            callbacks.accept(IosAcceptedSessionByteChannel(ssl), remoteHost, scope
             )
             return
             val activeConnection = SslRawHttpConnection(ssl)
@@ -153,7 +145,7 @@ class RawTlsHttpServer {
                 var keepAlive = request.shouldKeepAliveConnection()
                 val routeClass = request.routeClass()
                 val admitted = routeCapacity.withAdmittedRequestOrNull(routeClass) {
-                    val response = dispatcher.dispatch(request)
+                    val response = callbacks.http(request)
                     if (keepAlive) {
                         keepAlive = request.discardUnreadBody()
                     }

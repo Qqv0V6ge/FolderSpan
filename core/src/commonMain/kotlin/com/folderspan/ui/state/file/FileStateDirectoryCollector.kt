@@ -14,7 +14,6 @@ import com.folderspan.service.operation.TraversalScanProgress
 import com.folderspan.service.operation.collectDirectoryEntriesAdaptive
 import com.folderspan.service.operation.resolveTraversalParallelism
 import com.folderspan.service.operation.resolveTraversalRuntimeMaxParallelism
-import com.folderspan.service.webui.WebUiAttachment
 import com.folderspan.ui.state.main.DeviceEndpointUnavailableException
 import com.folderspan.ui.state.main.DeviceState
 import com.folderspan.ui.state.main.NetworkState
@@ -57,9 +56,6 @@ internal class FileStateDirectoryCollector(
                     ),
                 ),
             )
-        }
-        check(!WebUiAttachment.isAttached) {
-            "Attached browser clients cannot execute directory traversal"
         }
         return when (root.protocol) {
             FileProtocol.Local -> {
@@ -116,7 +112,6 @@ internal class FileStateDirectoryCollector(
                     }
                     entriesResult.map { entries ->
                         entries
-                            .asSequence()
                             .map { entry ->
                                 entry.withCopy(
                                     protocol = FileProtocol.Local,

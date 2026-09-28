@@ -29,7 +29,6 @@ import com.folderspan.service.data.DeviceTransportType
 import com.folderspan.service.data.SocketDevice
 import com.folderspan.service.http.server.SocketClientIPEnum
 import com.folderspan.service.http.server.getAllIPAddresses
-import com.folderspan.service.webui.WebUiAttachment
 import com.folderspan.service.session.usesTriggeredDeviceDiscovery
 import com.folderspan.ui.components.buttons.IpsButton
 import com.folderspan.ui.screen.device.DeviceScreen
@@ -120,7 +119,7 @@ internal fun rememberAppDrawerDeviceUiState(): AppDrawerDeviceUiState {
         initialValue = emptyList(),
         key1 = isExpandDevice,
     ) {
-        if (WebUiAttachment.isAttached || !PlatformType.usesTriggeredDeviceDiscovery()) return@produceState
+        if (!PlatformType.usesTriggeredDeviceDiscovery()) return@produceState
         value = withContext(Dispatchers.Default) {
             getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP)
         }

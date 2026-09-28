@@ -1,16 +1,12 @@
 package com.folderspan.runtime
 
-import com.folderspan.cleanup.ApplicationDataCleanup
 import com.folderspan.createSettings
-import com.folderspan.di.initKoin
-import com.folderspan.runAppBusinessServices
 import com.folderspan.service.webui.WebUiCredentialStore
 import com.folderspan.utils.installAppLogging
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import org.koin.core.context.GlobalContext
 import kotlin.system.exitProcess
 
 fun main(args: Array<String>) {
@@ -27,12 +23,9 @@ fun main(args: Array<String>) {
             printWebUiUrls(emptyList(), WebUiCredentialStore(createSettings()).rotate())
             return
         }
-        ApplicationDataCleanup.completePendingCleanup().getOrThrow()
-        initKoin()
         runBlocking {
             val job = launch(Dispatchers.Default, start = CoroutineStart.LAZY) {
-                val status = startFolderSpanRuntime { runAppBusinessServices(GlobalContext.get()) }
-                check(status.webUiRunning) { "Web UI startup failed: ${status.errorCode}" }
+                startHeadlessPlatformRuntime()
             }
             val shutdownHook = installRuntimeShutdownHook(job, lock)
             try {

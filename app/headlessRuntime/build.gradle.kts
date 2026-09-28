@@ -52,10 +52,9 @@ java {
 }
 
 dependencies {
-    implementation(projects.app.shared)
     implementation(projects.core)
-    implementation(compose.desktop.currentOs)
-    implementation(libs.koin.core)
+    // Compose packaging requires its compiler plugin; the entry point itself has no UI.
+    compileOnly(libs.compose.runtime)
     implementation(libs.multiplatform.settings)
     implementation(libs.napier)
     implementation(libs.kotlinx.coroutines.core)

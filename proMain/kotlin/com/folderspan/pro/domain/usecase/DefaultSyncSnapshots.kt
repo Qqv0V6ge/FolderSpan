@@ -34,7 +34,7 @@ class DefaultSyncSnapshots(
 
     override suspend fun replaceBookmarks(items: List<SyncBookmarkSnapshotItem>) {
         withContext(Dispatchers.Default) {
-            BookmarkManager.replaceBookmarks(items.mapIndexed { index, item -> item.toDrawerBookmark(index + 1L) })
+            BookmarkManager.replaceBookmarks(items.mapIndexed { index, item -> item.toDrawerBookmark(index + 1L) }).getOrThrow()
         }
     }
 

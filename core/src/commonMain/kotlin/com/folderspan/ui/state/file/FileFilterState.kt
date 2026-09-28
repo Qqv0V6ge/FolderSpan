@@ -457,17 +457,8 @@ class FileFilterState(private val settings: Settings) : KoinComponent {
             return
         }
         val existingNames = currentDirectoryFiles.map { item -> item.name }.toSet()
-        val localBasePath = currentPreferenceScope?.path
-        val separator = currentDesk?.pathSeparator?.ifBlank { PathUtils.getPathSeparator().ifBlank { "/" } }
-            ?: PathUtils.getPathSeparator().ifBlank { "/" }
         _ignoreFileMenuItems.value = buildIgnoreFileMenuItems(_currentPathIgnoreFiles.value) { fileName ->
-            when (currentDesk) {
-                is Local -> localBasePath?.let { basePath ->
-                    PathUtils.exists(FileAccessPermission.Allowed, joinIgnorePath(basePath, fileName, separator))
-                } ?: false
-
-                else -> fileName in existingNames
-            }
+            fileName in existingNames
         }
     }
 

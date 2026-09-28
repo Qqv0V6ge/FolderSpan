@@ -3,9 +3,8 @@ package com.folderspan.ui.state.main
 import strings.AppStrings
 
 import com.folderspan.utils.FileAccessPermission
-import com.folderspan.utils.FileUtils
+import com.folderspan.utils.PrivateFileStorage
 import com.folderspan.utils.LogKit
-import com.folderspan.utils.PathUtils
 import com.folderspan.utils.ProtoBufCodec
 import kotlinx.serialization.Serializable
 import kotlin.io.encoding.Base64
@@ -48,8 +47,8 @@ class TempSyncTaskStore(
 
     override fun loadTasks(): List<SyncTask> = withOperationLock {
         val taskDir = buildTaskDirPath()
-        if (!PathUtils.exists(FileAccessPermission.Allowed, taskDir)) return@withOperationLock emptyList()
-        PathUtils.getFileAndFolder(FileAccessPermission.Allowed, taskDir)
+        if (!PrivateFileStorage.exists(FileAccessPermission.Allowed, taskDir)) return@withOperationLock emptyList()
+        PrivateFileStorage.getFileAndFolder(FileAccessPermission.Allowed, taskDir)
             .getOrDefault(emptyList())
             .filter { file -> !file.isDirectory && file.name.startsWith(SYNC_TASK_STORE_TASK_FILE_PREFIX) }
             .mapNotNull { file -> loadTaskFile(file.path) }
@@ -78,11 +77,11 @@ class TempSyncTaskStore(
 
     override fun appendRun(record: SyncRunRecord) = withOperationLock {
         ensureParentDirectory(buildRunFilePath(record.taskId))
-        FileUtils.createFile(FileAccessPermission.Allowed, buildRunFilePath(record.taskId)).onFailure { error ->
+        PrivateFileStorage.createFile(FileAccessPermission.Allowed, buildRunFilePath(record.taskId)).onFailure { error ->
             LogKit.e(AppStrings.ui_failed_create_synchronization_running_record_taskid_arg0.format(arg0 = (record.taskId).toString()), error)
         }
         runCatching {
-            FileUtils.appendToFile(
+            PrivateFileStorage.appendToFile(
                 FileAccessPermission.Allowed,
                 buildRunFilePath(record.taskId),
                 encodeProtoLine(record) + "\n",
@@ -105,7 +104,7 @@ class TempSyncTaskStore(
 
     private fun loadTaskFile(path: String): SyncTask? {
         return runCatching {
-            val content = FileUtils.readFile(FileAccessPermission.Allowed, path)
+            val content = PrivateFileStorage.readFile(FileAccessPermission.Allowed, path)
                 .getOrElse { failure -> throw failure }
                 .decodeToString()
             decodeProtoLine<SyncTask>(content)
@@ -130,9 +129,9 @@ class TempSyncTaskStore(
 
     private fun loadMeta(): SyncTaskStoreMeta {
         val path = buildMetaFilePath()
-        if (!PathUtils.exists(FileAccessPermission.Allowed, path)) return SyncTaskStoreMeta()
+        if (!PrivateFileStorage.exists(FileAccessPermission.Allowed, path)) return SyncTaskStoreMeta()
         return runCatching {
-            val content = FileUtils.readFile(FileAccessPermission.Allowed, path)
+            val content = PrivateFileStorage.readFile(FileAccessPermission.Allowed, path)
                 .getOrElse { failure -> throw failure }
                 .decodeToString()
             decodeProtoLine<SyncTaskStoreMeta>(content)
@@ -155,8 +154,8 @@ class TempSyncTaskStore(
 
     private fun loadRunRecordsLocked(taskId: Long): List<SyncRunRecord> {
         val path = buildRunFilePath(taskId)
-        if (!PathUtils.exists(FileAccessPermission.Allowed, path)) return emptyList()
-        return FileUtils.readFileLines(FileAccessPermission.Allowed, path)
+        if (!PrivateFileStorage.exists(FileAccessPermission.Allowed, path)) return emptyList()
+        return PrivateFileStorage.readFileLines(FileAccessPermission.Allowed, path)
             .mapNotNull { line ->
                 val trimmed = line.trim()
                 if (trimmed.isEmpty()) return@mapNotNull null
@@ -187,15 +186,15 @@ class TempSyncTaskStore(
         ensureParentDirectory(path)
         val tempPath = "$path.tmp"
         runCatching {
-            if (PathUtils.exists(FileAccessPermission.Allowed, tempPath)) {
-                FileUtils.deleteFile(FileAccessPermission.Allowed, tempPath)
+            if (PrivateFileStorage.exists(FileAccessPermission.Allowed, tempPath)) {
+                PrivateFileStorage.deleteFile(FileAccessPermission.Allowed, tempPath)
                     .getOrElse { failure -> throw failure }
             }
-            FileUtils.createFile(FileAccessPermission.Allowed, tempPath)
+            PrivateFileStorage.createFile(FileAccessPermission.Allowed, tempPath)
                 .getOrElse { failure -> throw failure }
-            FileUtils.appendToFile(FileAccessPermission.Allowed, tempPath, content)
-            if (PathUtils.exists(FileAccessPermission.Allowed, path)) {
-                FileUtils.deleteFile(FileAccessPermission.Allowed, path)
+            PrivateFileStorage.appendToFile(FileAccessPermission.Allowed, tempPath, content)
+            if (PrivateFileStorage.exists(FileAccessPermission.Allowed, path)) {
+                PrivateFileStorage.deleteFile(FileAccessPermission.Allowed, path)
                     .getOrElse { failure -> throw failure }
             }
             renameSiblingFile(tempPath, path).getOrElse { failure -> throw failure }
@@ -205,15 +204,15 @@ class TempSyncTaskStore(
     }
 
     private fun deleteFileIfExists(path: String, label: String) {
-        if (!PathUtils.exists(FileAccessPermission.Allowed, path)) return
-        FileUtils.deleteFile(FileAccessPermission.Allowed, path).onFailure { error ->
+        if (!PrivateFileStorage.exists(FileAccessPermission.Allowed, path)) return
+        PrivateFileStorage.deleteFile(FileAccessPermission.Allowed, path).onFailure { error ->
             LogKit.e(AppStrings.ui_failed_delete_arg0_path_arg1.format(arg0 = label, arg1 = path), error)
         }
     }
 
     private fun renameSiblingFile(fromPath: String, toPath: String): Result<Boolean> {
-        val separator = PathUtils.getPathSeparator()
-        return FileUtils.rename(
+        val separator = PrivateFileStorage.getPathSeparator()
+        return PrivateFileStorage.rename(
             permission = FileAccessPermission.Allowed,
             path = buildParentPath(fromPath),
             oldName = fromPath.substringAfterLast(separator),
@@ -222,7 +221,7 @@ class TempSyncTaskStore(
     }
 
     private fun ensureParentDirectory(path: String) {
-        PathUtils.createDirectoryIfNotExists(FileAccessPermission.Allowed, buildParentPath(path))
+        PrivateFileStorage.createDirectoryIfNotExists(FileAccessPermission.Allowed, buildParentPath(path))
     }
 
     private fun buildTaskDirPath(): String {
@@ -246,7 +245,7 @@ class TempSyncTaskStore(
     }
 
     private fun buildParentPath(path: String): String {
-        val separator = PathUtils.getPathSeparator()
+        val separator = PrivateFileStorage.getPathSeparator()
         val normalized = path.trimEnd('/', '\\')
         val index = normalized.lastIndexOf(separator)
         return if (index <= 0) separator else normalized.substring(0, index)
@@ -271,11 +270,11 @@ class TempSyncTaskStore(
 }
 
 private fun buildDefaultSyncTaskStoreDir(): String {
-    return joinPath(PathUtils.getAppPath().trimEnd('/', '\\'), SYNC_TASK_STORE_DIR_NAME)
+    return joinPath(PrivateFileStorage.getAppPath().trimEnd('/', '\\'), SYNC_TASK_STORE_DIR_NAME)
 }
 
 private fun joinPath(parent: String, child: String): String {
-    val separator = PathUtils.getPathSeparator()
+    val separator = PrivateFileStorage.getPathSeparator()
     val normalizedParent = parent.trimEnd('/', '\\')
     return if (normalizedParent.endsWith(separator)) {
         normalizedParent + child

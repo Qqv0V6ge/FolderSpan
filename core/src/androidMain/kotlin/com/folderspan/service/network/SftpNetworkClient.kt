@@ -4,11 +4,12 @@ import strings.AppStrings
 
 import com.folderspan.PlatformType
 import com.folderspan.data.main.device.DeviceType
-import com.folderspan.data.main.network.Network
 import com.folderspan.exception.NetworkUnsupportedException
 import com.folderspan.utils.LogKit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.apache.sshd.client.SshClient
 import org.apache.sshd.client.config.hosts.HostConfigEntryResolver
@@ -33,7 +34,7 @@ import kotlin.time.Instant
 import kotlin.io.encoding.Base64
 
 internal class SftpNetworkClient(
-    private val network: Network,
+    private val network: NetworkConnectionConfig,
     private val hostKeyTrust: SftpHostKeyTrust = SftpHostKeyTrust.shared,
 ) : NetworkClient, ChunkReadableNetworkClient {
     private suspend fun <T> withClient(block: suspend (SftpClient) -> T): Result<T> =
@@ -56,8 +57,9 @@ internal class SftpNetworkClient(
         }
     }
 
-    private fun connectSession(key: NetworkSessionKey): AuthenticatedSftpSession {
+    private suspend fun connectSession(key: NetworkSessionKey): AuthenticatedSftpSession {
         ensureBouncyCastleProvider()
+        val operationContext = currentCoroutineContext()
         var client: SshClient? = null
         var session: ClientSession? = null
         var sftp: SftpClient? = null

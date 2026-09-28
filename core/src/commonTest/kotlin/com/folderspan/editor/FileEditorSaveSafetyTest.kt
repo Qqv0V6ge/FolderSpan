@@ -202,7 +202,7 @@ class FileEditorSaveSafetyTest {
         val rangeBackups = mutableListOf<EditorBackupRange>()
         var cleanupCalls = 0
 
-        override fun availableBytes(): Long = available
+        override suspend fun availableBytes(): Long = available
 
         override suspend fun createCompleteBackup(
             key: String,

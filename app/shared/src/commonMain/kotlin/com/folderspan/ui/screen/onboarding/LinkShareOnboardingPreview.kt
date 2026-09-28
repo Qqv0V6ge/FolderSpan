@@ -33,7 +33,7 @@ internal fun LinkSharePageWidgetPreview(
 ) {
     val fileShareState = koinInject<FileShareState>()
     val httpShareFileServer = remember(fileShareState) {
-        HttpShareFileServer.getInstance(fileShareState)
+        fileShareState.httpServer
     }
     var fileItemMenuExpanded by remember(selectedStepIndex) {
         mutableStateOf(shouldExpandLinkSharePreviewFileItemMenu(selectedStepIndex))

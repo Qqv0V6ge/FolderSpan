@@ -65,13 +65,13 @@ class SftpNetworkClientTest {
                 )),
             )
             val results = withTimeout(30_000) {
-                List(24) { async(Dispatchers.IO) { SftpNetworkClient(network).list("/") } }.awaitAll()
+                List(24) { async(Dispatchers.IO) { SftpNetworkClient(network.connectionConfig()).list("/") } }.awaitAll()
             }
             assertTrue(results.all { it.isSuccess }, results.mapNotNull { it.exceptionOrNull() }.toString())
             assertEquals(1, connections.get())
             assertEquals(1, authentications.get())
-            assertTrue(SftpNetworkClient(network).list("/missing").isFailure)
-            assertTrue(SftpNetworkClient(network).list("/").isSuccess)
+            assertTrue(SftpNetworkClient(network.connectionConfig()).list("/missing").isFailure)
+            assertTrue(SftpNetworkClient(network.connectionConfig()).list("/").isSuccess)
             assertEquals(1, authentications.get())
 
             val streaming = AtomicInteger()
@@ -79,11 +79,11 @@ class SftpNetworkClientTest {
             withTimeout(20_000) {
                 List(8) { index ->
                     async(Dispatchers.IO) {
-                        SftpNetworkClient(network).downloadByChunks("/payload.txt", 7) { chunk, _ ->
+                        SftpNetworkClient(network.connectionConfig()).downloadByChunks("/payload.txt", 7) { chunk, _ ->
                             if (streaming.incrementAndGet() == 8) allStreaming.complete(Unit)
                             allStreaming.await()
                             var sent = false
-                            SftpNetworkClient(network).uploadFromSource("/copy-$index", chunk.size.toLong(), { _, _ -> }) {
+                            SftpNetworkClient(network.connectionConfig()).uploadFromSource("/copy-$index", chunk.size.toLong(), { _, _ -> }) {
                                 if (sent) null else chunk.also { sent = true }
                             }.getOrThrow()
                             Result.success(Unit)
@@ -99,7 +99,7 @@ class SftpNetworkClientTest {
                 "Wrong password", "/", "SFTP", network.host, network.username, "wrong", extras = network.extras,
             )
             server.passwordAuthenticator = PasswordAuthenticator { _, password, _ -> password == "password" }
-            assertTrue(SftpNetworkClient(wrongPassword).list("/").isFailure)
+            assertTrue(SftpNetworkClient(wrongPassword.connectionConfig()).list("/").isFailure)
             val wrongKey = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
             val wrongTrust = Network(
                 "Wrong host key", "/", "SFTP", network.host, network.username, network.password,
@@ -107,17 +107,17 @@ class SftpNetworkClientTest {
                     knownHosts = "[127.0.0.1]:${server.port} ${PublicKeyEntry.toString(wrongKey.public)}",
                 )),
             )
-            assertTrue(SftpNetworkClient(wrongTrust).list("/").isFailure)
-            assertTrue(SftpNetworkClient(network).list("/").isSuccess)
+            assertTrue(SftpNetworkClient(wrongTrust.connectionConfig()).list("/").isFailure)
+            assertTrue(SftpNetworkClient(network.connectionConfig()).list("/").isSuccess)
 
             val oldSession = server.activeSessions.single { it.isAuthenticated }
             oldSession.close(true).await(5_000)
             // 等客户端处理服务器的关闭消息，再验证下一次操作只重新认证一次。
             withTimeout(10_000) {
-                while (SftpNetworkClient(network).list("/").isFailure) delay(20)
+                while (SftpNetworkClient(network.connectionConfig()).list("/").isFailure) delay(20)
             }
             assertEquals(4, connections.get())
-            assertTrue(SftpNetworkClient(network).list("/").isSuccess)
+            assertTrue(SftpNetworkClient(network.connectionConfig()).list("/").isSuccess)
             assertEquals(4, connections.get())
         } finally {
             server.stop(true)

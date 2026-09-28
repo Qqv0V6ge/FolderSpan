@@ -152,12 +152,12 @@ class LocalFileEndpointGateway : FileEndpointGateway {
         }
     }
 
-    override fun availableBytes(path: String): Long? {
+    override suspend fun availableBytes(path: String): Long? {
         val resolved = runCatching { requireOrdinaryPath(path, allowNonExistentLeaf = true) }.getOrNull() ?: return null
         return FileUtils.freeSpace(FileAccessPermission.Allowed, resolved).takeIf { it >= 0L }
     }
 
-    private fun rejectUnsafeLocalParent(path: String) {
+    private suspend fun rejectUnsafeLocalParent(path: String) {
         val (parent) = parentAndName(path, pathSeparator)
         val resolvedParent = requireOrdinaryPath(parent)
         val parentInfo = localFileMetadata(resolvedParent).getOrThrow()
@@ -165,13 +165,13 @@ class LocalFileEndpointGateway : FileEndpointGateway {
         if (!parentInfo.isDirectory) throw FileEndpointException(FileEndpointErrorCode.InvalidArgument, "parent is not a directory")
     }
 
-    private fun rejectUnsafeLocalEntry(entry: com.folderspan.data.file.FileSimpleInfo) {
+    private suspend fun rejectUnsafeLocalEntry(entry: com.folderspan.data.file.FileSimpleInfo) {
         if (!entry.isSymbolicLinkKnown || entry.isSymbolicLink || PathUtils.isSymbolicLink(FileAccessPermission.Allowed, entry.path)) {
             throw FileEndpointException(FileEndpointErrorCode.PermissionDenied, AppStrings.error_symbolic_links_not_accessible)
         }
     }
 
-    private fun requireOrdinaryPath(path: String, allowNonExistentLeaf: Boolean = false): String {
+    private suspend fun requireOrdinaryPath(path: String, allowNonExistentLeaf: Boolean = false): String {
         val normalized = normalizeEndpointPath(path, pathSeparator)
         denySensitiveOrRestricted(normalized)
         val resolved = PathUtils.resolveCanonicalPath(
@@ -197,7 +197,7 @@ class LocalFileEndpointGateway : FileEndpointGateway {
     }
 }
 
-internal expect fun localFileMetadata(path: String): Result<FileSimpleInfo>
+internal expect suspend fun localFileMetadata(path: String): Result<FileSimpleInfo>
 
 internal expect suspend fun openLocalFileDirectory(
     path: String,

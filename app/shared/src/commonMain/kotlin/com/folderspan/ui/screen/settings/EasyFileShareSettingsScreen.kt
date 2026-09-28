@@ -1,5 +1,6 @@
 package com.folderspan.ui.screen.settings
 
+import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.utils.FileAccessPermission
 import strings.AppStrings
 
@@ -43,7 +44,7 @@ class EasyFileShareSettingsScreen : AppScreenRoute {
         val navigator = LocalAppNavigator.currentOrThrow
         val settingsState = koinInject<SettingsState>()
         val fileShareState = koinInject<FileShareState>()
-        val httpShareFileServer = remember(fileShareState) { HttpShareFileServer.getInstance(fileShareState) }
+        val httpShareFileServer = remember(fileShareState) { fileShareState.httpServer }
         val snackbarHostState = remember { SnackbarHostState() }
         val scope = rememberCoroutineScope()
 
@@ -490,12 +491,12 @@ class EasyFileShareSettingsScreen : AppScreenRoute {
         }
 
         if (shouldShowSharePaths && showSharePathSelector) {
-            val presetShareFiles = remember(easyFileShareSharePaths) {
-                easyFileShareSharePaths.mapNotNull { item ->  FileUtils.getFile(FileAccessPermission.Allowed, item).getOrNull() }
+            val presetShareFiles by produceState<List<FileSimpleInfo>?>(null, easyFileShareSharePaths) {
+                value = easyFileShareSharePaths.mapNotNull { item -> FileUtils.getFile(FileAccessPermission.Allowed, item).getOrNull() }
             }
-            EasyFileSharePathSelectorDialog(
+            presetShareFiles?.let { initialFiles -> EasyFileSharePathSelectorDialog(
                 openPath = PathUtils.getHomePath(),
-                initialSelectionUiState = FileSelectionUiState(presetShareFiles),
+                initialSelectionUiState = FileSelectionUiState(initialFiles),
                 onConfirm = { selectionUiState ->
                     settingsState.setEasyFileShareSharePaths(selectionUiState.files.map { item -> item.path })
                     showSharePathSelector = false
@@ -507,7 +508,7 @@ class EasyFileShareSettingsScreen : AppScreenRoute {
                     showSnackbar(AppStrings.ui_default_sharing_path_has_been_cleared_only_affecting_new)
                 },
                 onDismiss = { showSharePathSelector = false }
-            )
+            ) }
         }
 
         // 端口编辑对话框

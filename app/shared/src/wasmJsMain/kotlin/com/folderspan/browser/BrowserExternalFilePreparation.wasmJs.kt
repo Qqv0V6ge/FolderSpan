@@ -6,6 +6,11 @@ import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.service.mcp.file.FileEndpointRef
 import com.folderspan.service.mcp.file.FileLocator
+import com.folderspan.utils.FileUtils
+import com.folderspan.utils.PathUtils
+import com.folderspan.utils.FileAccessPermission
+import com.folderspan.service.webui.WebUiPlatformClient
+import com.folderspan.service.webui.WEB_UI_FILE_STREAM_CHUNK_BYTES
 import com.folderspan.service.webui.WebUiAttachment
 import com.folderspan.service.webui.joinWebUiRelative
 import com.folderspan.ui.state.file.ExternalFileSkip
@@ -41,7 +46,7 @@ internal suspend fun stageBrowserExternalItems(
     basePath: String,
     items: List<BrowserExternalItem>,
 ): BrowserExternalStageResult {
-    val host = checkNotNull(WebUiAttachment.activeHost()) { "Runtime connection is not ready" }
+    check(WebUiAttachment.hasSession) { "Runtime login required" }
     val endpoint = FileEndpointRef(FileProtocol.Local)
     val separator = WebUiAttachment.pathSeparator.ifBlank { "/" }
     val skipped = mutableListOf<ExternalFileSkip>()
@@ -59,13 +64,10 @@ internal suspend fun stageBrowserExternalItems(
         val rootIndex = basePath.lastIndexOfAny(charArrayOf('/', '\\'))
         val rootParent = basePath.substring(0, rootIndex).ifBlank { separator }
         val rootName = basePath.substring(rootIndex + 1)
-        host.createDirectory(rootParent, rootName).getOrThrow()
+        FileUtils.createFolder(FileAccessPermission.Allowed, basePath).getOrThrow()
         directories.forEach { relativePath ->
             val parent = relativePath.substringBeforeLast('/', missingDelimiterValue = "")
-            host.createDirectory(
-                path = if (parent.isBlank()) basePath else joinWebUiRelative(basePath, parent, separator),
-                name = relativePath.substringAfterLast('/'),
-            ).getOrThrow()
+            FileUtils.createFolder(FileAccessPermission.Allowed, joinWebUiRelative(basePath, relativePath, separator)).getOrThrow()
         }
 
         val usedPaths = directories.toMutableSet()
@@ -89,24 +91,24 @@ internal suspend fun stageBrowserExternalItems(
                 return@forEach
             }
             val reservedPath = reserveBrowserExternalRelativePath(relativePath, usedPaths)
-            val bytes = readBrowserExternalItemBytes(item)
-            if (bytes == null) {
-                skipped += ExternalFileSkip(ExternalFileSkipReason.Unreadable, relativePath.substringAfterLast('/'))
-                return@forEach
+            val targetPath = joinWebUiRelative(basePath, reservedPath, separator)
+            FileUtils.createFile(FileAccessPermission.Allowed, targetPath).getOrThrow()
+            var offset = 0L
+            while (offset < size) {
+                val end = minOf(size - offset, WEB_UI_FILE_STREAM_CHUNK_BYTES.toLong()) + offset
+                val bytes = Base64.decode(readBrowserExternalFileRangeBase64(checkNotNull(item.source), offset.toDouble(), end.toDouble()).await<JsAny?>().toString())
+                check(bytes.size.toLong() == end - offset) { "unexpected end of browser file" }
+                FileUtils.writeBytes(FileAccessPermission.Allowed, targetPath, size, bytes, offset).getOrThrow()
+                offset = end
             }
-            host.uploadDropped(
-                target = FileLocator(endpoint, joinWebUiRelative(basePath, reservedPath, separator)),
-                bytes = bytes,
-                size = size,
-                lastModified = lastModified ?: 0L,
-            )
         }
         BrowserExternalStageResult(
-            files = host.list(endpoint.protocol.name, endpoint.sourceId, basePath).getOrThrow(),
+            files = PathUtils.getFileAndFolder(FileAccessPermission.Allowed, basePath).getOrThrow(),
             skipped = skipped,
         )
     } catch (error: Throwable) {
-        host.releaseTemporary(listOf(basePath))
+            if (error is kotlinx.coroutines.CancellationException) throw error
+        WebUiPlatformClient.releaseTemporary(basePath)
         throw error
     }
 }

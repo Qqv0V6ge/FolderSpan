@@ -10,7 +10,7 @@ import kotlin.test.assertTrue
 
 class SyncStateLifecycleJvmTest {
     @Test
-    fun initializationIsExplicitIdempotentAndUnavailableToAttachedClients(): Unit = runBlocking {
+    fun initializationIsExplicitAndIdempotentForAllClients(): Unit = runBlocking {
         var loads = 0
         val saved = SyncTask(
             id = 1, name = "Saved plan", sourceType = SyncEndpointType.Local,
@@ -30,9 +30,6 @@ class SyncStateLifecycleJvmTest {
             assertEquals(0, loads)
             assertTrue(state.tasks.isEmpty())
             WebUiAttachment.mode = WebUiMode.Attached
-            assertFailsWith<IllegalStateException> { state.start() }
-            assertEquals(0, loads)
-            WebUiAttachment.mode = WebUiMode.Native
             state.start()
             state.start()
             assertEquals(1, loads)

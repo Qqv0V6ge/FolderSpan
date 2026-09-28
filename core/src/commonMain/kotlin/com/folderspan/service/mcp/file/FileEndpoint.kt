@@ -169,7 +169,7 @@ interface FileEndpointGateway {
     suspend fun delete(path: String): Result<Boolean>
     suspend fun writeRange(path: String, fileSize: Long, offset: Long, bytes: ByteArray): Result<Boolean>
     suspend fun abortWrite(path: String): Result<Boolean> = delete(path)
-    fun availableBytes(path: String): Long? = null
+    suspend fun availableBytes(path: String): Long? = null
 }
 
 /** A request-owned directory cursor. null means EOF; an entry failure can be skipped. */

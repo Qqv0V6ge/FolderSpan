@@ -1,6 +1,5 @@
 package com.folderspan.service.network
 
-import com.folderspan.data.main.network.Network
 import com.folderspan.exception.NetworkUnsupportedException
 import com.folderspan.service.http.client.createNoProxyHttpClient
 import com.folderspan.utils.FileAccessPermission
@@ -32,7 +31,7 @@ private const val S3_EMPTY_PAYLOAD_SHA256 = "e3b0c44298fc1c149afbf4c8996fb92427a
 private val S3_ERROR_RESPONSE_REGEX = "(?is)<\\s*Error\\b".toRegex()
 
 internal class KtorS3NetworkClient(
-    private val network: Network,
+    private val network: NetworkConnectionConfig,
     overrideClient: HttpClient? = null,
 ) : NetworkClient, ChunkReadableNetworkClient {
     private val extras = network.extras.s3
@@ -48,6 +47,8 @@ internal class KtorS3NetworkClient(
         expectSuccess = false
     }
     private val endpointConfig = resolveEndpointConfig()
+
+    override suspend fun close() { client.close() }
 
     override suspend fun list(
         path: String,
@@ -1424,7 +1425,7 @@ internal class KtorS3NetworkClient(
         }
     }
 
-    private suspend fun <T> withBlockingFileIo(block: () -> T): T = withContext(Dispatchers.Default) {
+    private suspend fun <T> withBlockingFileIo(block: suspend () -> T): T = withContext(Dispatchers.Default) {
         block()
     }
 

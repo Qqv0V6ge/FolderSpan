@@ -4,11 +4,12 @@ import strings.AppStrings
 
 import com.folderspan.PlatformType
 import com.folderspan.data.main.device.DeviceType
-import com.folderspan.data.main.network.Network
 import com.folderspan.exception.NetworkUnsupportedException
 import com.folderspan.utils.LogKit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.apache.sshd.client.SshClient
 import org.apache.sshd.client.config.hosts.HostConfigEntryResolver
@@ -33,11 +34,12 @@ import kotlin.time.Instant
 import kotlin.io.encoding.Base64
 
 internal class SftpNetworkClient(
-    private val network: Network,
-    private val hostKeyTrust: SftpHostKeyTrust = SftpHostKeyTrust.shared,
+    private val network: NetworkConnectionConfig,
+    private val hostKeyTrust: SftpHostKeyTrust? = SftpHostKeyTrust.shared,
+    private val verifyHostKey: suspend (SftpHostKey) -> Boolean = { checkNotNull(hostKeyTrust).verify(it) },
 ) : NetworkClient, ChunkReadableNetworkClient {
     private suspend fun <T> withClient(block: suspend (SftpClient) -> T): Result<T> =
-        hostKeyTrust.withTrust { withClientAttempt(block) }
+        hostKeyTrust?.withTrust { withClientAttempt(block) } ?: withClientAttempt(block)
 
     private suspend fun <T> withClientAttempt(block: suspend (SftpClient) -> T): Result<T> = withContext(Dispatchers.IO) {
         try {
@@ -56,8 +58,9 @@ internal class SftpNetworkClient(
         }
     }
 
-    private fun connectSession(key: NetworkSessionKey): AuthenticatedSftpSession {
+    private suspend fun connectSession(key: NetworkSessionKey): AuthenticatedSftpSession {
         ensureBouncyCastleProvider()
+        val operationContext = currentCoroutineContext()
         var client: SshClient? = null
         var session: ClientSession? = null
         var sftp: SftpClient? = null
@@ -74,6 +77,7 @@ internal class SftpNetworkClient(
                 host = host,
                 port = port,
                 hostKeyTrust = hostKeyTrust,
+                verifyHostKey = { key -> runBlocking(operationContext) { verifyHostKey(key) } },
             )
             client = SshClient.setUpDefaultClient()
             // The form supplies the endpoint; unrelated SSH config must not rewrite it.
@@ -112,6 +116,8 @@ internal class SftpNetworkClient(
     }
 
     companion object {
+        suspend fun closeOwner(owner: String) = sessions.closeOwner(owner)
+
         // SSHD 2.19 的 SftpClient 支持并发请求，每次操作分别管理文件句柄和流。
         private val sessions = NetworkSessionCache<AuthenticatedSftpSession>(
             isOpen = { it.isOpen },
@@ -312,12 +318,13 @@ internal fun resolveSftpServerKeyVerifier(
     knownHosts: String,
     host: String,
     port: Int,
-    hostKeyTrust: SftpHostKeyTrust = SftpHostKeyTrust.shared,
+    hostKeyTrust: SftpHostKeyTrust? = SftpHostKeyTrust.shared,
+    verifyHostKey: (SftpHostKey) -> Boolean = { checkNotNull(hostKeyTrust).verify(it) },
 ): ServerKeyVerifier {
     if (knownHosts.isBlank()) {
         return ServerKeyVerifier { _, _, key ->
             val encodedKey = Base64.decode(PublicKeyEntry.toString(key).substringAfter(' '))
-            hostKeyTrust.verify(sftpHostKey(host, port, encodedKey))
+            verifyHostKey(sftpHostKey(host, port, encodedKey))
         }
     }
     val entries = loadSftpKnownHostEntries(knownHosts)

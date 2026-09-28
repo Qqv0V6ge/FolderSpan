@@ -1187,7 +1187,7 @@ internal class FileStateCopyCoordinator(
         )
     }
 
-    private fun buildSyncTempPath(name: String): String {
+    private suspend fun buildSyncTempPath(name: String): String {
         val separator = PathUtils.getPathSeparator()
         val directory = PathUtils.getCachePath().trimEnd('/', '\\') + separator + "sync-stage"
         PathUtils.createDirectoryIfNotExists(FileAccessPermission.Allowed, directory)

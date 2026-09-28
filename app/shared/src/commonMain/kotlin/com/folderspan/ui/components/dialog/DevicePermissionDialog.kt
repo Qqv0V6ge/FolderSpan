@@ -14,13 +14,13 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.file.FileFilterType
 import com.folderspan.db.DevicePermission
 import com.folderspan.localization.localizedComment
 import com.folderspan.ui.components.file.FileSelectorEntryRegion
 import com.folderspan.ui.components.model.FileFilterTypeListUiState
 import com.folderspan.ui.components.model.FileSelectionUiState
-import com.folderspan.utils.FileUtils
 import com.folderspan.utils.PathUtils
 
 @Composable
@@ -179,7 +179,7 @@ private fun DevicePermissionPathSelectorDialog(
             initialSelectionUiState = FileSelectionUiState(
                 selectedFolderPath
                     ?.takeIf { path -> path.isNotEmpty() }
-                    ?.let { path -> FileUtils.getFile(FileAccessPermission.Allowed, path).getOrNull()?.let { file -> listOf(file) } }
+                    ?.let { path -> listOf(FileSimpleInfo.pathFileSimpleInfo(path).copy(isDirectory = true)) }
                     ?: emptyList(),
             ),
             fileFilterTypesUiState = FileFilterTypeListUiState(listOf(FileFilterType.Folder)),

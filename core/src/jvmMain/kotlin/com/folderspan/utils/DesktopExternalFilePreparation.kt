@@ -13,8 +13,8 @@ fun prepareDesktopExternalFiles(files: List<File>): PreparedExternalFileBatch {
     files.forEach { file ->
         val absolutePath = file.absolutePath
         if (
-            SensitiveFileAccessPolicy.deniedException(absolutePath) != null ||
-            PathUtils.isSymbolicLink(FileAccessPermission.Allowed, absolutePath)
+            nativeSensitivePathDeniedException(absolutePath) != null ||
+            NativePathUtils.isSymbolicLink(FileAccessPermission.Allowed, absolutePath)
         ) {
             skipped += ExternalFileSkip(
                 reason = ExternalFileSkipReason.Unsupported,
@@ -22,7 +22,7 @@ fun prepareDesktopExternalFiles(files: List<File>): PreparedExternalFileBatch {
             )
             return@forEach
         }
-        val source = FileUtils.getFile(FileAccessPermission.Allowed, absolutePath)
+        val source = NativeFileUtils.getFile(FileAccessPermission.Allowed, absolutePath)
             .getOrNull()
             ?.withCopy(protocol = FileProtocol.Local, protocolId = "")
         if (source == null) {

@@ -183,7 +183,7 @@ fun App(
     var runtimeDependencies by remember(koin) { mutableStateOf<AppRuntimeDependencies?>(null) }
 
     LaunchedEffect(runtimeReady, koin) {
-        if (runtimeReady && runtimeDependencies == null && !WebUiAttachment.isAttached) {
+        if (runtimeReady && runtimeDependencies == null) {
             runtimeDependencies = loadAppRuntimeDependencies(koin)
         }
     }
@@ -313,6 +313,12 @@ private fun AppRuntimeEffects(
             deviceState.start()
             koin.get<SyncState>().start()
             runAppBusinessServices(koin)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (PlatformType == DeviceType.JS) {
+            com.folderspan.service.http.server.startBackgroundShareServices(fileShareState)
         }
     }
 

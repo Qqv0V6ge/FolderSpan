@@ -13,7 +13,6 @@ import kotlinx.coroutines.launch
 
 @Composable
 actual fun McpServerLifecycleEffect(lifecycle: McpHttpServiceLifecycle) {
-    if (com.folderspan.service.webui.WebUiAttachment.isAttached) return
     val worker = remember { CoroutineScope(SupervisorJob() + Dispatchers.Default) }
     LaunchedEffect(lifecycle) { lifecycle.enterForeground() }
     DisposableEffect(worker) {

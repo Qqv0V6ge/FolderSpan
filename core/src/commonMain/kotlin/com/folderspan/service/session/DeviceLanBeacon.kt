@@ -35,7 +35,7 @@ internal data class DeviceLanBeacon(
 )
 
 internal object DeviceLanBeacons {
-    fun create(
+    suspend fun create(
         device: SocketDevice,
         sessionPort: Int = device.httpsPort,
         nowEpochSeconds: Long = Clock.System.now().epochSeconds,
@@ -68,7 +68,7 @@ internal object DeviceLanBeacons {
         ProtoBufCodec.decode<DeviceLanBeacon>(bytes)
     }.getOrNull()
 
-    fun verify(beacon: DeviceLanBeacon, nowEpochSeconds: Long = Clock.System.now().epochSeconds): Boolean {
+    suspend fun verify(beacon: DeviceLanBeacon, nowEpochSeconds: Long = Clock.System.now().epochSeconds): Boolean {
         if (!isCurrentBeacon(beacon, nowEpochSeconds)) return false
         if (beacon.publicKeyPem.isBlank() || beacon.signature.isBlank()) return false
         return runCatching {
@@ -80,7 +80,7 @@ internal object DeviceLanBeacons {
         }.getOrDefault(false)
     }
 
-    fun discoveryStatus(
+    suspend fun discoveryStatus(
         beacon: DeviceLanBeacon,
         nowEpochSeconds: Long = Clock.System.now().epochSeconds,
     ): DeviceDiscoveryStatus? {

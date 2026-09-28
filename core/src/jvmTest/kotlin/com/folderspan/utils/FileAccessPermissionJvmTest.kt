@@ -83,7 +83,7 @@ class FileAccessPermissionJvmTest {
     }
 
     @Test
-    fun deniedListingsReturnAuthorityFailure() {
+    fun deniedListingsReturnAuthorityFailure() = kotlinx.coroutines.runBlocking<Unit> {
         val root = Files.createTempDirectory("path-listing-denied")
         try {
             Files.writeString(root.resolve("must-not-be-returned.txt"), "secret")
@@ -99,7 +99,7 @@ class FileAccessPermissionJvmTest {
     }
 
     @Test
-    fun deniedThrowingApiDoesNotMutateFileSystem() {
+    fun deniedThrowingApiDoesNotMutateFileSystem() = kotlinx.coroutines.runBlocking {
         val root = Files.createTempDirectory("path-mutation-denied")
         val target = root.resolve("nested")
         try {

@@ -25,7 +25,7 @@ import java.nio.file.Paths
 import java.nio.file.attribute.PosixFileAttributes
 import java.nio.file.attribute.PosixFilePermission.*
 
-actual object FileUtils {
+internal actual object NativeFileUtils {
     private const val MAX_IN_MEMORY_READ_BYTES = 64L * 1024 * 1024
 
     actual fun getFileInfo(permission: FileAccessPermission, path: String): Result<FileInfo> {

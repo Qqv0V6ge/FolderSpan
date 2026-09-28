@@ -48,13 +48,13 @@ enum class DeviceIdentityProofVerification {
     Replay,
 }
 
-fun createDeviceIdentityProof(
+suspend fun createDeviceIdentityProof(
     targetDeviceId: String,
     targetPath: String,
     payloadSha256: String,
     nowEpochSeconds: Long = Clock.System.now().epochSeconds,
     nonce: String = newAccountDeviceNonce(),
-    sign: (ByteArray) -> String? = { payload -> DeviceTlsIdentity.signSha256WithRsa(payload) },
+    sign: suspend (ByteArray) -> String? = { payload -> DeviceTlsIdentity.signSha256WithRsa(payload) },
     publicKeyPem: String? = DeviceTlsIdentity.publicKeyPem(),
     fingerprintSha256: String = currentDeviceTlsFingerprint(),
     deviceId: String,
@@ -108,7 +108,7 @@ suspend fun verifyDeviceIdentityProof(
     replayCache: AccountDeviceNonceReplayCache,
     trustedFingerprint: String,
     trustedPublicKeyPem: String,
-    verifier: (publicKeyPem: String, payload: ByteArray, signature: String) -> Boolean =
+    verifier: suspend (publicKeyPem: String, payload: ByteArray, signature: String) -> Boolean =
         { publicKey, payload, signature -> DeviceTlsIdentity.verifySha256WithRsa(publicKey, payload, signature) },
 ): DeviceIdentityProofVerification {
     proof ?: return DeviceIdentityProofVerification.Missing

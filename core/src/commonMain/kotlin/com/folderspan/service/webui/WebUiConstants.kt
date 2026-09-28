@@ -1,11 +1,8 @@
 package com.folderspan.service.webui
 
 const val DEFAULT_WEB_UI_PORT: Int = 12043
-const val WEB_UI_PROTOCOL_VERSION: Int = 3
-const val WEB_UI_WEBSOCKET_PROTOCOL: String = "folderspan.webui.v3"
+const val WEB_UI_PROTOCOL_VERSION: Int = 4
 const val WEB_UI_MAX_MESSAGE_BYTES: Long = 1024 * 1024
-const val WEB_UI_MAX_PENDING_COMMANDS: Int = 8
-const val WEB_UI_MAX_UNACKNOWLEDGED: Int = 32
 const val WEB_UI_SESSION_IDLE_TIMEOUT_MS: Long = 12L * 60L * 60L * 1000L
 const val WEB_UI_MAX_SESSIONS: Int = 16
 const val WEB_UI_COOKIE_NAME: String = "folderspan_web_ui_session"
@@ -19,5 +16,3 @@ const val WEB_UI_FILE_STREAM_CHUNK_BYTES: Int = 1024 * 1024
 const val WEB_UI_PLACEHOLDER_INDEX_HTML: String =
     "<!doctype html><html><head><meta charset=\"utf-8\"><title>FolderSpan</title></head>" +
         "<body>FolderSpan Web UI</body></html>"
-
-internal val WEB_UI_SNAPSHOT_DOMAINS = setOf("files", "tasks", "networks", "settings", "devices", "mcp", "services")

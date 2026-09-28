@@ -44,7 +44,7 @@ internal fun rememberAppDrawerFileShareUiState(): AppDrawerFileShareUiState {
     val mainState = koinInject<MainState>()
     val fileShareState = koinInject<FileShareState>()
     val settingsState = koinInject<SettingsState>()
-    val httpShareFileServer = HttpShareFileServer.getInstance(fileShareState)
+    val httpShareFileServer = fileShareState.httpServer
     val scope = rememberCoroutineScope()
 
     val isServerRunning by fileShareState.isHttpServerRunning.collectAsState()

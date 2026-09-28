@@ -4,6 +4,7 @@ import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.main.DiskBase
 import com.folderspan.utils.FileAccessPermission
+import com.folderspan.utils.PrivateFileStorage
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.PathUtils
 import kotlin.random.Random
@@ -163,7 +164,7 @@ internal fun cleanupExternalFileStagingRoot(rootPath: String) {
         return
     }
     runCatching {
-        PathUtils.deleteDirectory(FileAccessPermission.Allowed, normalizedRoot)
+        PrivateFileStorage.deleteDirectory(FileAccessPermission.Allowed, normalizedRoot)
     }
 }
 
@@ -171,7 +172,7 @@ internal fun reconcileExternalFileStagingRoots(activeRoots: Set<String>) {
     val stagingRoot = externalFileStagingRootPath("").trimEnd('/', '\\')
     if (stagingRoot.isEmpty()) return
     val normalizedActiveRoots = activeRoots.map { item -> item.trimEnd('/', '\\') }.toSet()
-    PathUtils.getFileAndFolder(FileAccessPermission.Allowed, stagingRoot)
+    PrivateFileStorage.getFileAndFolder(FileAccessPermission.Allowed, stagingRoot)
         .getOrDefault(emptyList())
         .asSequence()
         .filter { item -> item.isDirectory }
@@ -179,5 +180,5 @@ internal fun reconcileExternalFileStagingRoots(activeRoots: Set<String>) {
         .forEach { item -> cleanupExternalFileStagingRoot(item.path) }
 }
 
-internal fun ensureExternalFileStagingRoot(rootPath: String): Result<Boolean> =
+internal suspend fun ensureExternalFileStagingRoot(rootPath: String): Result<Boolean> =
     FileUtils.createFolder(FileAccessPermission.Allowed, rootPath)

@@ -43,7 +43,7 @@ actual suspend fun readClipboardFileBatch(): PreparedExternalFileBatch = withCon
     prepareDesktopClipboardTransferable(transferable)
 }
 
-internal fun prepareDesktopClipboardTransferable(transferable: Transferable): PreparedExternalFileBatch {
+internal suspend fun prepareDesktopClipboardTransferable(transferable: Transferable): PreparedExternalFileBatch {
     if (runCatching { transferable.isDataFlavorSupported(DataFlavor.javaFileListFlavor) }.getOrDefault(false)) {
         val files = runCatching {
             (transferable.getTransferData(DataFlavor.javaFileListFlavor) as? List<*>)
@@ -63,7 +63,7 @@ internal fun prepareDesktopClipboardTransferable(transferable: Transferable): Pr
     return prepareDesktopClipboardImage(image)
 }
 
-internal fun prepareDesktopClipboardImage(
+internal suspend fun prepareDesktopClipboardImage(
     image: Image,
     epochMillis: Long = Clock.System.now().toEpochMilliseconds(),
 ): PreparedExternalFileBatch {

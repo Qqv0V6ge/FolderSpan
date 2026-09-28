@@ -10,12 +10,10 @@ import com.folderspan.service.http.server.linkshare.LinkShareHttpHeader
 import com.folderspan.service.http.server.linkshare.LinkShareHttpRequest
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponse
 import com.folderspan.service.http.server.linkshare.resolveLinkShareFilePresentation
-import com.folderspan.ui.state.file.FileShareState
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.SettingsUtils
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import okio.FileSystem
 import okio.Path.Companion.toPath
@@ -23,26 +21,12 @@ import okio.buffer
 import okio.use
 import platform.Foundation.NSLock
 
-actual class HttpShareFileServer private actual constructor(fileShareState: FileShareState) :
-    HttpShareFileServerCommon(fileShareState) {
+actual class HttpShareFileServer actual constructor(callbacks: PlatformHttpCallbacks) :
+    HttpShareFileServerCommon(callbacks) {
     private val serverStateLock = NSLock()
     private var httpServer: LinkShareRawHttpServer? = null
 
-    actual companion object {
-        private val instanceLock = NSLock()
-        private var instance: HttpShareFileServer? = null
-
-        actual fun getInstance(fileShareState: FileShareState): HttpShareFileServer {
-            instanceLock.lock()
-            return try {
-                instance ?: HttpShareFileServer(fileShareState).also { item -> instance = item }
-            } finally {
-                instanceLock.unlock()
-            }
-        }
-    }
-
-    actual override fun start(port: Int) {
+    actual override suspend fun start(port: Int) {
         val httpsPort = defaultLinkShareHttpsPort(port)
         val conflictingFileSharePort = SettingsUtils.fileShare.isEnabled() &&
             SettingsUtils.fileShare.getPort() == port
@@ -50,7 +34,7 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
             val error = IllegalStateException(AppStrings.ui_file_sharing_service_and_simple_sharing_service_cannot_use_the_same_port_arg0.format(arg0 = (port).toString()))
             val message = error.toServerStartFailureMessage(port)
             LogKit.e(AppStrings.ui_failed_start_httpsharefileserver_ios_raw_arg0.format(arg0 = message), error)
-            fileShareState.updateHttpServerRunning(false)
+            callbacks.running(false)
             notifyServerStartFailure(ServerStartNotificationService.SimpleSharing, port, error)
             return
         }
@@ -60,7 +44,7 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
             try {
                 if (httpServer != null) {
                     LogKit.d(AppStrings.ui_httpsharefileserver_ios_raw_already_running_skip_repeated_startup)
-                    fileShareState.updateHttpServerRunning(true)
+                    callbacks.running(true)
                     return
                 }
 
@@ -72,7 +56,7 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
                 )
                 http.start(port)
                 httpServer = http
-                fileShareState.updateHttpServerRunning(true)
+                callbacks.running(true)
                 LogKit.i(AppStrings.ui_httpsharefileserver_ios_raw_startup_completed_port_arg0.format(arg0 = (port).toString()))
             } finally {
                 serverStateLock.unlock()
@@ -80,7 +64,7 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
         } catch (e: Throwable) {
             val message = e.toServerStartFailureMessage(port)
             LogKit.e(AppStrings.ui_failed_start_httpsharefileserver_ios_raw_arg0.format(arg0 = message), e)
-            runBlocking { stop() }
+            stop()
             if (e.isPortInUseFailure()) {
                 notifyServerPortInUse(ServerStartNotificationService.SimpleSharing, port)
             } else {
@@ -95,7 +79,7 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
         try {
             httpToStop = httpServer
             httpServer = null
-            fileShareState.updateHttpServerRunning(false)
+            callbacks.running(false)
         } finally {
             serverStateLock.unlock()
         }

@@ -679,7 +679,7 @@ data class Device(
                     ?: PathUtils.getPathSeparator().ifBlank { "/" }
             }
 
-            fun resolveCopyTarget(sourcePath: String): String {
+            suspend fun resolveCopyTarget(sourcePath: String): String {
                 return resolveDirectoryCopyTargetPath(
                     sourceRoot = srcFileSimpleInfo.path,
                     sourcePath = sourcePath,
@@ -696,7 +696,7 @@ data class Device(
                 }
             }
 
-            fun recordRejectedEntry(entry: FileSimpleInfo, error: Throwable) {
+            suspend fun recordRejectedEntry(entry: FileSimpleInfo, error: Throwable) {
                 rejectedEntryCount++
                 val targetPath = runCatching { resolveCopyTarget(entry.path) }
                     .getOrDefault(destFileSimpleInfo.path)

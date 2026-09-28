@@ -1,68 +1,38 @@
 # headless-runtime Specification
 
 ## Purpose
-Provides a no-window JVM FolderSpan process that owns the host disk, database, and background services, hosts the Web UI, and stays reachable on the local network without a Compose window.
+提供无窗口的 JVM 平台能力服务，托管 Web 资源并管理受鉴权会话所属的原生资源；共享业务运行在客户端。
 
 ## Requirements
-### Requirement: Headless process starts without a GUI
-The headless runtime SHALL start as a JVM executable with no application window and no system tray. It SHALL initialize logging, dependency injection, the local database, and settings, then start background file-share services and the Web UI listener without waiting for a Compose first frame. It SHALL remain running until it receives a termination signal or a fatal startup error.
+### Requirement: Headless process starts only platform infrastructure
+Headless Runtime SHALL 仅启动日志、鉴权、静态资源与平台 HTTP 监听，不依赖共享 UI 模块，不创建业务数据库、TaskState、SyncState、DeviceState、FileShareState 或账号业务调度器。JVM 文件、网络、TLS 和监听实现 SHALL 复用原生平台代码。Desktop SHALL 保留本地业务生命周期。
 
-#### Scenario: Process stays alive without a window
-- **WHEN** a user launches the headless runtime on a JVM host
-- **THEN** no application window or tray icon is shown
-- **AND** the process continues running after startup completes
+#### Scenario: Start without a browser
+- **WHEN** Headless Runtime 完成启动且没有浏览器登录
+- **THEN** Web HTTP 服务可接受登录
+- **AND** 不运行任务、同步或分享业务调度器，不出现窗口或托盘
 
-#### Scenario: Services start before any browser connects
-- **WHEN** the headless runtime finishes startup
-- **THEN** background file-share services that are enabled in settings are already starting or running
-- **AND** the Web UI listener is accepting connections
+### Requirement: Runtime serves the matching Web distribution
+Runtime SHALL 在默认端口 `12043` 提供 HTTP/HTTPS、静态 Web 资源和平台 API，打印 HTTPS 优先的可访问地址。生产发行 SHALL 嵌入对应协议版本的 Web 分发；未知资源 SHALL 返回 404，不解释为宿主文件路径。
 
-### Requirement: Single-instance lock against Desktop GUI
-The headless runtime SHALL take an exclusive local lock before binding listeners. If the Desktop GUI already holds that lock, or if the headless runtime is already running, the new process SHALL exit with a non-zero status and an actionable error, and SHALL NOT bind the Web UI port. The Desktop GUI SHALL fail the same lock in the reverse direction so the two entries cannot share the conflicting listener ports.
+#### Scenario: Open the distribution
+- **WHEN** 浏览器访问 Runtime 根路径
+- **THEN** 返回配套 Compose Web 登录界面，缺失资源返回 404
 
-#### Scenario: Second runtime is rejected
-- **WHEN** a headless runtime is already running on the host
-- **AND** the user starts another headless runtime
-- **THEN** the second process exits without replacing the first
-- **AND** the first process keeps its listeners
+### Requirement: Single-instance lock prevents conflicting native listeners
+Runtime 与 Desktop SHALL 保留排他实例锁；启动失败或关闭后 SHALL 释放本次取得的锁。后启动实例 SHALL 明确失败，不替换正在运行的实例。
 
-#### Scenario: Desktop GUI and runtime cannot co-own ports
-- **WHEN** the Desktop GUI is already running
-- **AND** the user starts the headless runtime
-- **THEN** the headless runtime exits with an error that names the conflicting instance
-- **AND** the Desktop GUI keeps its listeners
+#### Scenario: Another instance owns the lock
+- **WHEN** 已有 Desktop 或 Runtime 持有锁
+- **THEN** 新进程在绑定端口前失败，现有实例继续运行
 
-### Requirement: LAN Web UI listener and advertised URLs
-The headless runtime SHALL serve the Compose Web static assets and the management API from one listener whose configured public port defaults to `12043`. The listener SHALL bind all available interfaces for LAN browser access and SHALL accept HTTP and HTTPS on that port using the existing device TLS identity for HTTPS. At startup the process SHALL print loopback and non-loopback URLs to standard output, with HTTPS listed before HTTP.
+### Requirement: Native resources belong to authenticated sessions
+每个连接、目录游标、临时目录及监听器 SHALL 归属创建它的会话。登出、租约超时、会话过期、队列溢出和 Runtime 关闭 SHALL 取消关联工作并关闭资源。Runtime SHALL NOT 承诺浏览器关闭后继续业务任务或调度。
 
-#### Scenario: Browser opens loopback URL
-- **WHEN** the runtime is running
-- **AND** a local browser requests the printed loopback Web UI URL
-- **THEN** the listener returns the hosted Compose Web page
+#### Scenario: Browser stops polling
+- **WHEN** 页面关闭或失联超过平台资源租约
+- **THEN** Runtime 释放该会话连接、监听器和临时资源，不继续其业务执行
 
-#### Scenario: LAN browser opens interface URL
-- **WHEN** the runtime has at least one non-loopback IPv4 address
-- **AND** another device on the LAN requests the printed non-loopback Web UI URL
-- **THEN** the listener accepts the HTTP or HTTPS connection
-- **AND** does not require the request to originate on loopback
-
-### Requirement: Embedded Web distribution
-The headless runtime distribution SHALL include a production Compose Web `productionExecutable` tree and SHALL serve that tree as the default document root of the Web UI listener. A request for `/` SHALL return the hosted `index.html`. Missing static files SHALL return HTTP 404 without falling back to Easy Share HTML.
-
-#### Scenario: Root path serves the Compose Web shell
-- **WHEN** an unauthenticated or authenticated browser GET `/`
-- **THEN** the response is the hosted Compose Web `index.html`
-- **AND** the page is not the Easy Share visitor template
-
-#### Scenario: Unknown static path is not the file API
-- **WHEN** a browser GET a missing static asset path
-- **THEN** the listener returns HTTP 404
-- **AND** it does not interpret the path as a host filesystem path
-
-### Requirement: Graceful shutdown
-On SIGINT or SIGTERM the headless runtime SHALL stop the Web UI listener, close management sessions, stop background services it started, release the single-instance lock, and then exit. In-flight file operation tasks SHALL be checkpointed according to existing task persistence rules rather than deleted.
-
-#### Scenario: Interrupt stops listeners
-- **WHEN** a running headless runtime receives SIGINT
-- **THEN** new Web UI connections are refused after shutdown begins
-- **AND** the process exits after releasing the instance lock
+#### Scenario: Graceful shutdown
+- **WHEN** Runtime 收到 SIGINT 或 SIGTERM
+- **THEN** 停止接入、撤销会话、释放资源及锁后退出

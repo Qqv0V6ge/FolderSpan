@@ -96,14 +96,12 @@ fun AppDrawerContainer() {
             LocalIpAddressState(
                 isLoaded = true,
                 addresses = runCatching {
-                    if (WebUiAttachment.isAttached) WebUiAttachment.devices.value.localAddresses
-                    else getAllIPAddresses(type = SocketClientIPEnum.ALL)
+                    getAllIPAddresses(type = SocketClientIPEnum.ALL)
                 }.getOrDefault(emptyList()),
                 subnetOptions = StringListUiState(
                     runCatching {
                         appDrawerDeviceAddressInputPrefixes(
-                            if (WebUiAttachment.isAttached) WebUiAttachment.devices.value.localAddresses
-                            else getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP)
+                            getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP)
                         )
                     }.getOrDefault(emptyList())
                 ),
@@ -369,9 +367,7 @@ fun AppDrawerContainer() {
                 try {
                     deviceState.connectDeviceByAddress(
                         ip = ip,
-                        port = port?.toInt() ?: if (WebUiAttachment.isAttached) {
-                            WebUiAttachment.devices.value.port
-                        } else SettingsUtils.fileShare.getPort(),
+                        port = port?.toInt() ?: SettingsUtils.fileShare.getPort(),
                     )
                 } catch (t: Throwable) {
                     if (t is CancellationException) throw t

@@ -62,7 +62,7 @@ suspend fun startEasyFileShareService(
         val settings = createSettings()
         SettingsUtils.init(settings)
         val port = SettingsUtils.easyFileShare.getPort()
-        val server = HttpShareFileServer.getInstance(fileShareState)
+        val server = fileShareState.httpServer
         runEasyFileShareService(
             port = port,
             server = server,

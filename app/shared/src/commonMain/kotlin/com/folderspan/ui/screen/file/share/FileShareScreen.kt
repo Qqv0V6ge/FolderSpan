@@ -184,7 +184,7 @@ object FileShareScreen : AppScreenRoute {
 
         // 服务卡片
         var openQrCodeDialog by remember { mutableStateOf<Pair<String, ImageRequest>?>(null) }
-        val httpShareFileServer = HttpShareFileServer.getInstance(fileShareState)
+        val httpShareFileServer = fileShareState.httpServer
         var curLinkDevice by remember { mutableStateOf<Device?>(null) }
         var showDeviceLogDialog by remember { mutableStateOf(false) }
         var selectedDeviceForLog by remember { mutableStateOf<Device?>(null) }

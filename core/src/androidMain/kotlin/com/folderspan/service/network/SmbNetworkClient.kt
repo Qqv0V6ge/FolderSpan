@@ -2,7 +2,6 @@ package com.folderspan.service.network
 
 import strings.AppStrings
 
-import com.folderspan.data.main.network.Network
 import com.folderspan.exception.NetworkUnsupportedException
 import com.folderspan.utils.LogKit
 import com.hierynomus.msdtyp.AccessMask
@@ -23,7 +22,7 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.util.*
 
-internal class SmbNetworkClient(private val network: Network) : NetworkClient, ChunkReadableNetworkClient {
+internal class SmbNetworkClient(private val network: NetworkConnectionConfig) : NetworkClient, ChunkReadableNetworkClient {
     private suspend fun <T> withShare(block: suspend (DiskShare) -> T): Result<T> = withContext(Dispatchers.IO) {
         try {
             val key = networkSessionKey(network, 445)

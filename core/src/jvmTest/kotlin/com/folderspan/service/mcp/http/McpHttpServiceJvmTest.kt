@@ -3,6 +3,7 @@ package com.folderspan.service.mcp.http
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.folderspan.service.http.server.SocketClientIPEnum
 import com.folderspan.service.http.server.getAllIPAddresses
+import com.folderspan.service.http.server.PlatformHttpCallbacks
 import com.folderspan.service.mcp.McpServerSettings
 import com.folderspan.service.mcp.auth.McpTokenRepository
 import com.folderspan.service.mcp.auth.McpTokenScope
@@ -58,7 +59,7 @@ class McpHttpServiceJvmTest {
         val lanHost = getAllIPAddresses(SocketClientIPEnum.IPV4_UP).firstOrNull()
             ?: return@runTest
         val token = repository.create("loopback test", setOf(McpTokenScope.FilesRead)).token
-        val current = McpHttpService(createHandler(setOf(lanHost, "localhost", "127.0.0.1"))).also { service = it }
+        val current = createService(createHandler(setOf(lanHost, "localhost", "127.0.0.1"))).also { service = it }
         val port = freePort()
 
         val status = current.start(McpServerSettings(enabled = true, port = port))
@@ -79,7 +80,7 @@ class McpHttpServiceJvmTest {
     fun httpAndHttpsAreReachableThroughNonLoopbackLanAddressWhenEnabled() = runTest {
         val lanHost = firstSelfReachableLanHost() ?: return@runTest
         val token = repository.create("LAN test", setOf(McpTokenScope.FilesRead)).token
-        val current = McpHttpService(createHandler(setOf(lanHost, "localhost", "127.0.0.1"))).also { service = it }
+        val current = createService(createHandler(setOf(lanHost, "localhost", "127.0.0.1"))).also { service = it }
         val port = freePort()
 
         val status = current.start(McpServerSettings(enabled = true, port = port, lanAccess = true))
@@ -118,7 +119,7 @@ class McpHttpServiceJvmTest {
 
     @Test
     fun occupiedPortReturnsRecoverableStatusAndRestartIsIdempotent() = runTest {
-        val current = McpHttpService(createHandler(setOf("localhost", "127.0.0.1"))).also { service = it }
+        val current = createService(createHandler(setOf("localhost", "127.0.0.1"))).also { service = it }
         ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { occupied ->
             val failed = current.start(McpServerSettings(enabled = true, port = occupied.localPort))
             assertFalse(failed.running)
@@ -227,3 +228,7 @@ private val trustAllSslContext: SSLContext by lazy {
         context.init(null, arrayOf<TrustManager>(trustManager), SecureRandom())
     }
 }
+
+private fun createService(handler: McpHttpRequestHandler) = McpHttpService(
+    com.folderspan.service.http.server.PlatformHttpCallbacks(handler::handle, handler::clearSessions),
+)

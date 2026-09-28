@@ -13,9 +13,9 @@ expect object DeviceTlsIdentity {
     fun publicKeyPem(): String?
 
     /** 使用本机 TLS 身份私钥签名，私钥不会离开平台身份存储。 */
-    fun signSha256WithRsa(payload: ByteArray): String?
+    suspend fun signSha256WithRsa(payload: ByteArray): String?
 
-    fun verifySha256WithRsa(publicKeyPem: String, payload: ByteArray, signature: String): Boolean
+    suspend fun verifySha256WithRsa(publicKeyPem: String, payload: ByteArray, signature: String): Boolean
 }
 
 fun currentDeviceTlsFingerprint(): String {

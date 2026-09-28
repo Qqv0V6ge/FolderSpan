@@ -1,116 +1,62 @@
 # headless-management-api Specification
 
 ## Purpose
-Defines the authenticated LAN protocol that lets browser sessions drive the headless runtime: login, UI intents, pushed application state, and streamed file bytes, without using MCP or Device TLS as the UI transport.
+定义共享业务经 JS/Wasm actual 调用 JVM 平台实现的显式 HTTP 契约，包含鉴权、平台操作、分块数据和监听事件。
 
 ## Requirements
-### Requirement: Web UI authentication is required on every non-loopback request
-Every management API request from a non-loopback client SHALL require a valid Web UI session. Loopback clients SHALL still complete login before opening a management session. Unauthenticated clients MAY load static Web assets and the login challenge. The Web UI credential SHALL be distinct from MCP Bearer tokens and from file-share access keys. The complete secret SHALL be shown at most once at creation or rotation, and only a hash SHALL be persisted.
+### Requirement: Every platform request requires explicit authentication
+所有受保护操作与登出 SHALL 要求 `X-FolderSpan-WebUi-Session` 显式令牌，包括回环请求。静态资源、bootstrap、登录及合法预检 MAY 匿名访问。密钥 SHALL 独立于 MCP 和文件分享凭据，仅在生成/轮换时显示，持久化仅保存哈希；凭据 SHALL NOT 放入 URL、日志或错误。
 
-#### Scenario: LAN request without session is rejected
-- **WHEN** a non-loopback client calls a management API route without a valid session
-- **THEN** the server returns HTTP 401
-- **AND** no file, setting, or task operation runs
+#### Scenario: Cookie alone cannot authorize a write
+- **WHEN** 请求没有显式有效令牌，仅有 cookie
+- **THEN** 返回 401 且不执行平台操作
 
-#### Scenario: Static assets remain loadable
-- **WHEN** a LAN browser GET `/` without a session
-- **THEN** the hosted Compose Web shell is returned
-- **AND** management API calls from that page still fail until login succeeds
+### Requirement: Protocol incompatibility is explicit
+Web 与 Runtime SHALL 配套发布 HTTP 平台协议 v4。登录 SHALL 校验版本并返回路径分隔符、根目录、home 和会话缓存路径。旧业务会话、WebSocket、命令和快照 SHALL 移除；旧管理入口或版本 SHALL 明确返回不兼容，客户端不得降级到旧协议或本地假成功。
 
-#### Scenario: MCP token cannot open the Web UI session
-- **WHEN** a client presents a valid MCP Bearer token as the Web UI credential
-- **THEN** login fails
-- **AND** no Web UI session is created
+#### Scenario: Old client logs in
+- **WHEN** 客户端未提交协议 v4 或调用旧会话入口
+- **THEN** 服务端返回 426，客户端提示更新 Web 和 Runtime
 
-### Requirement: Login creates a per-browser session
-Successful login SHALL create a server-side Web UI session bound to one browser, SHALL return a session identifier usable for subsequent API and WebSocket calls, and SHALL reject credentials with HTTP 401 without leaking whether the username or secret was wrong. Sessions SHALL expire after 12 hours of inactivity or on logout. The server SHALL cap concurrent Web UI sessions at 16.
+### Requirement: Host and Origin remain validated
+服务端 SHALL 校验 Host 属于回环或广告主机，校验 Origin 为合法 HTTP/HTTPS 根来源；支持独立部署的 Web，无需预登记来源。跨源访问 SHALL 使用显式令牌并禁止自动重定向传递凭据。HTTPS 页面 SHALL NOT 自动降级到 HTTP。
 
-#### Scenario: Valid login opens a session
-- **WHEN** a browser submits the correct Web UI credential
-- **THEN** the server creates a session
-- **AND** later management calls that carry that session succeed
+#### Scenario: Independent Web connects to Runtime
+- **WHEN** 合法 Web 来源向已选择的 Runtime 登录并提交显式令牌
+- **THEN** CORS 预检与受保护 HTTP 操作可用，Host 和路径保护仍适用
 
-#### Scenario: Idle session expires
-- **WHEN** a session has had no management traffic for more than 12 hours
-- **THEN** the next management call returns HTTP 401
-- **AND** the client must log in again
+### Requirement: Platform operations preserve native semantics
+平台 API SHALL 按操作显式定义参数与结果，覆盖文件目录、各网盘协议、设备连接与发现、HTTP/分享监听及其他宿主服务；复用已有数据类型，不引入反射 RPC。需要 HTTP 的同步 I/O SHALL 改为 suspend，Flow 保持异步语义，纯路径计算保持同步。平台 API SHALL NOT 接受任务编排、业务 State 或业务快照。
 
-#### Scenario: Session cap is enforced
-- **WHEN** 16 Web UI sessions are already active
-- **AND** another browser logs in with valid credentials
-- **THEN** the server rejects the new session
-- **AND** existing sessions remain usable
+#### Scenario: File operation is invoked by shared code
+- **WHEN** Web 共享业务调用文件或网盘 actual
+- **THEN** actual 经显式 HTTP 调用 JVM 平台实现，业务判断和回调继续在 Web 执行
 
-### Requirement: Intent and snapshot session
-After login the client SHALL open one authenticated WebSocket (or equivalent bidirectional stream) per browser. The client SHALL send UI intents for navigation, selection, settings changes, and file operations. The server SHALL push authoritative snapshots or patches for the domain state shared by all browsers and for that session's navigation and selection. The browser SHALL NOT be the source of truth for the database, settings, task executor, or host filesystem.
+### Requirement: Binary ranges and directory batches are bounded
+文件正文 SHALL 使用二进制分块/范围传输，单次传输有上限；目录 SHALL 分批返回。权限拒绝、读取错误、取消和进度 SHALL 传递给共享业务。写失败 SHALL NOT 自动重放，也不得回退为浏览器本地写入成功。宿主敏感路径、规范化路径与符号链接边界检查 SHALL 保留。
 
-#### Scenario: Two browsers share task state
-- **WHEN** browser A starts a copy task through an intent
-- **THEN** browser B receives an updated task snapshot from the runtime
-- **AND** the task executor runs only on the runtime
+#### Scenario: Transfer exceeds one chunk
+- **WHEN** 文件大于单次 HTTP 上限
+- **THEN** 客户端按范围传输并报告进度，校验最终内容，不将完整正文塞入 JSON
 
-#### Scenario: Navigation stays per session
-- **WHEN** browser A navigates into a directory
-- **THEN** browser B's current path does not change
-- **AND** both browsers still see the same shared task list
+#### Scenario: Write loses its response
+- **WHEN** 写请求发出后连接中断，结果不能确定
+- **THEN** 客户端报告失败或结果不确定，不自动重复写入
 
-#### Scenario: Intent without a session is rejected
-- **WHEN** a client sends an intent on a closed or unknown session
-- **THEN** the server closes or refuses the stream
-- **AND** no domain mutation occurs
+### Requirement: Long polling delivers bounded platform events
+持续监听 SHALL 使用 HTTP 长轮询和会话所属句柄。回调 SHALL 以事件编号关联回复；队列、待回复数量、消息大小及资源数量 SHALL 有界。重复、过期和跨会话回复 SHALL 拒绝；队列溢出 SHALL 明确失败并释放资源。长轮询仅维持资源租约，不无限延长业务空闲会话。
 
-### Requirement: File bytes use authenticated streaming
-Listing, metadata, create, rename, delete, copy, and move SHALL go through intents and snapshots. File content download and upload SHALL use authenticated HTTP range streams on the management listener, SHALL NOT use MCP's 4 MiB JSON read cap, and SHALL NOT embed unbounded file bytes in snapshot messages. Upload of a browser-picked local file SHALL create or overwrite the target path on the runtime host.
+#### Scenario: Callback decision stays in Web
+- **WHEN** 宿主监听器收到请求或 SFTP 要求主机密钥确认
+- **THEN** 平台事件到达 Web，由现有共享业务作出决定并按事件编号回复
 
-#### Scenario: Large file download streams
-- **WHEN** an authenticated session requests download of a host file larger than 4 MiB
-- **THEN** the server streams the bytes over the management HTTP listener
-- **AND** the transfer is not rejected for exceeding the MCP read cap
+#### Scenario: Queue overflows
+- **WHEN** 浏览器无法及时消费，事件队列达到上限
+- **THEN** 会话失败且资源回收，不静默丢事件或无限增长
 
-#### Scenario: Snapshot does not contain file payloads
-- **WHEN** the server pushes a directory listing snapshot
-- **THEN** the message includes names, sizes, and types
-- **AND** it does not include file contents
+### Requirement: Sessions expire and cap concurrent ownership
+管理会话 SHALL 在登出或连续 12 小时无有效平台操作后失效，最多 16 个并发会话。资源租约 SHALL 在持续失联后提前失效；本会话句柄 SHALL NOT 操作其他会话资源。
 
-#### Scenario: Browser upload writes the host disk
-- **WHEN** an attached browser uploads a file to the current directory
-- **THEN** the bytes are stored on the runtime host at that directory
-- **AND** a later listing snapshot shows the new entry
-
-### Requirement: Host and Origin protection for LAN browsers
-Requests with an `Origin` header SHALL be accepted only when that Origin matches an advertised Web UI origin (loopback or currently bound non-loopback interface URL, including the configured port). Requests without `Origin` SHALL still pass Host validation against advertised hosts. The server SHALL reject DNS-rebinding Host values that are not advertised. Plaintext HTTP SHALL be offered, and the login page SHALL warn that LAN HTTP exposes credentials to on-path observers. HTTPS URLs SHALL be listed before HTTP URLs.
-
-#### Scenario: Matching LAN Origin is accepted
-- **WHEN** a browser on the LAN sends management requests whose Origin is the advertised `http://<lan-ip>:12043` origin
-- **THEN** the server accepts the Origin check
-- **AND** session authentication still applies
-
-#### Scenario: Foreign Origin is rejected
-- **WHEN** a management request includes an Origin that is not an advertised Web UI origin
-- **THEN** the server rejects the request before session or intent processing
-
-#### Scenario: Unadvertised Host is rejected
-- **WHEN** a request uses a Host header that is not loopback, not a bound interface address, and not an explicit advertised host
-- **THEN** the server rejects the request
-- **AND** no file operation runs
-
-### Requirement: Errors do not leak host secrets
-Management API errors SHALL use stable error codes. Logs, snapshots, and error bodies SHALL NOT include Web UI secrets, MCP tokens, or file-share access keys. Absolute paths MAY appear in authenticated snapshots because the operator is browsing the host, but they SHALL NOT appear in unauthenticated error responses.
-
-#### Scenario: Failed login message is generic
-- **WHEN** a client submits an incorrect Web UI credential
-- **THEN** the response is a generic authentication failure
-- **AND** the body does not include the stored credential hash
-
-### Requirement: Device management uses runtime connections
-Authenticated sessions SHALL receive the runtime's discovered devices, connection states, pending requests, and available roles. Device credentials SHALL NOT be included. Connect, disconnect, approval, rejection, and certificate confirmation intents SHALL execute against runtime-owned device records.
-
-#### Scenario: Pending request is approved once
-- **WHEN** an authenticated browser approves a waiting request with its current timestamp and an existing role
-- **THEN** the runtime applies the selected role and publishes the resulting state to all sessions
-- **AND** stale or repeated decisions are rejected
-
-#### Scenario: Remote paths retain their endpoint
-- **WHEN** a browser requests a connected device's roots or files, or submits a file mutation for that device
-- **THEN** the runtime uses its existing device connection and the explicit endpoint identifier
-- **AND** an unavailable device does not fall back to the runtime's Local filesystem
+#### Scenario: Expired handle is reused
+- **WHEN** 请求携带已释放会话的连接或监听句柄
+- **THEN** 明确失败，不新建同名资源或回退其他端点

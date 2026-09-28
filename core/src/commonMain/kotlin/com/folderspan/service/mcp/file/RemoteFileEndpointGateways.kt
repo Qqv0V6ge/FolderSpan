@@ -256,7 +256,7 @@ private fun stagingPath(sourceId: String, path: String): String {
     return PathUtils.getCachePath().trimEnd('/', '\\') + separator + "mcp-file-staging" + separator + "$suffix.tmp"
 }
 
-private fun ensureStagingParent(path: String) {
+private suspend fun ensureStagingParent(path: String) {
     val separator = PathUtils.getPathSeparator()
     val parent = path.substringBeforeLast(separator)
     if (FileUtils.getFile(FileAccessPermission.Allowed, parent).isFailure) {

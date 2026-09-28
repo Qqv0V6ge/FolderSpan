@@ -15,7 +15,6 @@ import com.folderspan.ui.state.main.TaskEndpointUnavailableException
 import com.folderspan.ui.state.main.TaskState
 import com.folderspan.ui.state.main.TaskType
 import com.folderspan.ui.state.main.resolveTaskFailureMessage
-import com.folderspan.service.webui.WebUiAttachment
 import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
@@ -51,19 +50,7 @@ internal class FilePasteTaskExecutor(
         srcFiles: List<FileSimpleInfo>,
         fileOperationState: FileOperationState,
     ) {
-        val attached = WebUiAttachment.activeHost()
-        if (attached != null) {
-            val sample = srcFiles.firstOrNull() ?: return
-            attached.submitCopy(
-                sources = srcFiles.map { item -> item.path },
-                targetPath = destFileInfo.path,
-                protocol = sample.protocol.name,
-                sourceId = sample.protocolId,
-                targetProtocol = destFileInfo.protocol.name,
-                targetSourceId = destFileInfo.protocolId,
-            )
-            return
-        }
+
         if (webRtcBrowserZipDownloader.shouldUseBrowserZipDownloadForPaste(destFileInfo, srcFiles)) {
             val destDirectory = if (destFileInfo.isDirectory) {
                 destFileInfo.path
@@ -173,19 +160,7 @@ internal class FilePasteTaskExecutor(
         fileOperationState: FileOperationState,
     ) {
         val destFileInfo = getFile(destPath).getOrNull() ?: return
-        val attached = WebUiAttachment.activeHost()
-        if (attached != null) {
-            val sample = srcFiles.firstOrNull() ?: return
-            attached.submitMove(
-                sources = srcFiles.map { item -> item.path },
-                targetPath = destPath,
-                protocol = sample.protocol.name,
-                sourceId = sample.protocolId,
-                targetProtocol = destFileInfo.protocol.name,
-                targetSourceId = destFileInfo.protocolId,
-            )
-            return
-        }
+
         val fileOperations = resolvePasteOperations(destFileInfo, srcFiles, fileOperationState) ?: return
         enqueuePasteOperations(
             fileOperations = fileOperations,

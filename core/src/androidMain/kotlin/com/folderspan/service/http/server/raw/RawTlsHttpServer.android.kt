@@ -12,7 +12,8 @@ import com.folderspan.service.http.tls.DeviceTlsIdentity
 import com.folderspan.service.http.tls.restrictToModernTls
 import com.folderspan.service.session.AndroidDeviceSessionByteChannel
 import com.folderspan.service.session.DEVICE_SESSION_ALPN
-import com.folderspan.service.session.DeviceLanBeaconAdvertiser
+import com.folderspan.service.session.DeviceListenerCallbacks
+import com.folderspan.service.session.createDeviceListenerCallbacks
 import com.folderspan.service.session.DeviceSessionServerApprovalContext
 import com.folderspan.service.session.DeviceSessionServerRuntimeLauncher
 import com.folderspan.service.session.advertiseDeviceSessionAlpn
@@ -29,17 +30,16 @@ import javax.net.ssl.SSLException
 import javax.net.ssl.SSLServerSocket
 import javax.net.ssl.SSLSocket
 
-class RawTlsHttpServer internal constructor(
-    private val allocateInternalPort: (IntArray) -> Int,
+internal class RawTlsHttpServer(
+    private val callbacks: DeviceListenerCallbacks = createDeviceListenerCallbacks(),
+    private val allocateInternalPort: (IntArray) -> Int = ::allocateInternalRawHttpServerPort,
 ) {
-    constructor() : this(::allocateInternalRawHttpServerPort)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val dispatcher = RawHttpApiDispatcher()
     private val shareApprovalServer = LinkShareRawHttpServer(
         scheme = "https",
         maxRequestBodyBytes = DEVICE_SHARE_APPROVAL_MAX_REQUEST_BODY_BYTES,
-        handler = dispatcher::dispatchDeviceShareApproval,
+        handler = callbacks.approval,
     )
     private val clientSemaphore = Semaphore(MAX_CONCURRENT_CLIENTS)
     private val routeCapacity = RawHttpRouteCapacity(
@@ -53,7 +53,6 @@ class RawTlsHttpServer internal constructor(
     private var plainAcceptJob: Job? = null
     private var tlsServerSocket: SSLServerSocket? = null
     private var tlsAcceptJob: Job? = null
-    private val beaconAdvertiser = DeviceLanBeaconAdvertiser(scope)
 
     fun start(port: Int) {
         if (isRunning()) {
@@ -74,7 +73,6 @@ class RawTlsHttpServer internal constructor(
             )
             startPlainHttpServer(internalHttpPort)
             startTlsHttpServer(internalTlsPort)
-            beaconAdvertiser.start(port)
             LogKit.i(AppStrings.ui_raw_tls_http_file_sharing_service_starts_listening_arg0.format(arg0 = (port).toString()))
         } catch (error: Throwable) {
             runBlocking { stop() }
@@ -155,7 +153,6 @@ class RawTlsHttpServer internal constructor(
     suspend fun stop() {
         runCatching { schemeSwitchingProxy.stop() }
         runCatching { shareApprovalServer.stop() }
-        beaconAdvertiser.stop()
         val plainSocket = plainServerSocket
         plainServerSocket = null
         runCatching { plainSocket?.close() }
@@ -186,12 +183,7 @@ class RawTlsHttpServer internal constructor(
                         return
                     }
                     LogKit.i(AppStrings.ui_device_session_tls_complete_remote_arg0_alpn_arg1.format(arg0 = (client.inetAddress?.hostAddress).toString(), arg1 = (DEVICE_SESSION_ALPN).toString()))
-                    DeviceSessionServerRuntimeLauncher.run(
-                        dispatcher = dispatcher,
-                        channel = AndroidDeviceSessionByteChannel(client),
-                        remoteHost = client.inetAddress?.hostAddress,
-                        scope = scope,
-                        approvalContext = DeviceSessionServerApprovalContext.Standard,
+                    callbacks.accept(AndroidDeviceSessionByteChannel(client), client.inetAddress?.hostAddress, scope
                     )
                     return
                 }
@@ -207,7 +199,7 @@ class RawTlsHttpServer internal constructor(
                     var keepAlive = request.shouldKeepAliveConnection()
                     val routeClass = request.routeClass()
                     val admitted = routeCapacity.withAdmittedRequestOrNull(routeClass) {
-                        val response = dispatcher.dispatch(request)
+                        val response = callbacks.http(request)
                         if (keepAlive) {
                             keepAlive = request.discardUnreadBody()
                         }

@@ -159,7 +159,7 @@ class EasyFileShareServiceTest {
         val events = mutableListOf<String>()
         private var running = false
 
-        override fun start(port: Int) {
+        override suspend fun start(port: Int) {
             events += "start:$port"
             running = runningAfterStart
         }

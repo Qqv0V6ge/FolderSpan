@@ -40,9 +40,6 @@ import com.folderspan.service.webui.WebUiAttachment
 import com.folderspan.service.webui.WebUiBrowserHttp
 import com.folderspan.service.webui.WebUiMode
 import com.folderspan.service.webui.WebUiRemoteClient
-import com.folderspan.service.webui.WebUiDevicesSnapshot
-import com.folderspan.service.webui.WebUiIntent
-import com.folderspan.service.webui.WebUiIntentType
 import com.folderspan.data.main.device.DeviceConnectType
 import com.folderspan.ui.components.dialog.DeviceRoleSelectionDialog
 import com.folderspan.ui.components.model.DeviceRoleOptionUiState
@@ -60,13 +57,8 @@ import org.koin.compose.koinInject
 @Composable
 fun WebUiAttachedOverlay() {
     if (!WebUiAttachment.isAttached) return
-    val fileState = koinInject<FileState>()
-    val settingsState = koinInject<SettingsState>()
-    val client = remember(fileState, settingsState) {
-        WebUiRemoteClient(fileState, settingsState).also { remote ->
-            WebUiAttachment.host = remote
-        }
-    }
+    val scope = rememberCoroutineScope()
+    val client = remember(scope) { WebUiRemoteClient(scope) }
     val signedIn = WebUiAttachment.hasSession
     val connected = WebUiAttachment.connected
     val showLogin = WebUiAttachment.showConnectionDialog
@@ -81,7 +73,6 @@ fun WebUiAttachedOverlay() {
     var addressError by remember(showLogin) { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
     val parsedTarget = remember(address) {
         runCatching { WebUiRuntimeAddress.parse(address, securePage = !WebUiBrowserHttp.isPlainHttp()) }
     }
@@ -95,12 +86,10 @@ fun WebUiAttachedOverlay() {
             awaitCancellation()
         } finally {
             withContext(NonCancellable) { client.disconnect() }
-            if (WebUiAttachment.host === client) WebUiAttachment.host = null
         }
     }
 
     if (signedIn && connected && !showLogin) {
-        WebUiDeviceRequests(client)
         return
     }
 
@@ -158,10 +147,14 @@ fun WebUiAttachedOverlay() {
                     Text(AppStrings.ui_web_ui_runtime_switch_note)
                     Button(
                         onClick = {
-                            try {
-                                WebUiBrowserHttp.selectTargetAndReload(parsedTarget.getOrThrow().origin)
-                            } catch (failure: Exception) {
-                                addressError = failure.message
+                            scope.launch {
+                                busy = true
+                                try {
+                                    client.logout()
+                                    WebUiBrowserHttp.selectTargetAndReload(parsedTarget.getOrThrow().origin)
+                                } catch (failure: Exception) {
+                                    addressError = failure.message
+                                } finally { busy = false }
                             }
                         },
                         enabled = !busy,
@@ -197,10 +190,6 @@ fun WebUiAttachedOverlay() {
                                 if (result.isSuccess) {
                                     secret = ""
                                     WebUiAttachment.showConnectionDialog = false
-                                    runCatching {
-                                        fileState.getRootPaths()
-                                        fileState.updateFileAndFolder()
-                                    }
                                 } else {
                                     error = result.exceptionOrNull()?.message ?: AppStrings.ui_web_ui_login_failed
                                 }
@@ -225,61 +214,6 @@ fun WebUiAttachedOverlay() {
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun WebUiDeviceRequests(client: WebUiRemoteClient) {
-    val devices by WebUiAttachment.devices.collectAsState()
-    val error by WebUiAttachment.deviceError.collectAsState()
-    val scope = rememberCoroutineScope()
-    val request = devices.requests.firstOrNull()
-    var roleId by remember(request?.device?.id, request?.requestedAt) { mutableStateOf<Long?>(null) }
-    var busy by remember(request?.device?.id, request?.requestedAt) { mutableStateOf(false) }
-    if (error != null) {
-        AlertDialog(
-            onDismissRequest = { WebUiAttachment.deviceError.value = null },
-            title = { Text(AppStrings.ui_connection_failed) },
-            text = { Text(error.orEmpty()) },
-            confirmButton = {
-                TextButton(onClick = { WebUiAttachment.deviceError.value = null }) { Text(AppStrings.ui_close) }
-            },
-        )
-    } else if (request != null) {
-        fun decide(decision: DeviceConnectType) {
-            if (busy) return
-            scope.launch {
-                busy = true
-                try {
-                    client.deviceIntent(WebUiIntent(
-                        type = WebUiIntentType.DecideDeviceRequest,
-                        deviceId = request.device.id,
-                        deviceTransport = request.device.transportType,
-                        deviceDecision = decision.name,
-                        requestedAt = request.requestedAt,
-                        roleId = roleId ?: -1L,
-                    ))
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (_: Exception) {
-                    // The client publishes the error for the dialog above.
-                } finally {
-                    busy = false
-                }
-            }
-        }
-        DeviceRoleSelectionDialog(
-            title = AppStrings.notification_device_connect_title,
-            prompt = "${request.device.name} (${request.device.host})",
-            roleOptions = DeviceRoleOptionsUiState(devices.roles.map { DeviceRoleOptionUiState(it.id, it.name) }),
-            selectedRoleId = roleId,
-            onRoleSelect = { if (!busy) roleId = it },
-            onConfirm = { decide(DeviceConnectType.APPROVED) },
-            onCancel = { decide(DeviceConnectType.REJECTED) },
-            confirmText = AppStrings.android_action_approve,
-            cancelText = AppStrings.ui_reject,
-            emptyHint = AppStrings.ui_no_available_permissions_configured,
-        )
     }
 }
 

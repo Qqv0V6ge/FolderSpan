@@ -201,11 +201,11 @@ interface AccountDeviceIdentitySigner {
     val algorithm: String
     val keyId: String
     val publicKey: String
-    fun sign(payload: ByteArray): String?
+    suspend fun sign(payload: ByteArray): String?
 }
 
 interface AccountDeviceIdentityVerifier {
-    fun verify(identity: AccountDeviceTrustedIdentity, payload: ByteArray, signature: String): Boolean
+    suspend fun verify(identity: AccountDeviceTrustedIdentity, payload: ByteArray, signature: String): Boolean
 }
 
 object CurrentAccountDeviceIdentitySigner : AccountDeviceIdentitySigner {
@@ -216,11 +216,11 @@ object CurrentAccountDeviceIdentitySigner : AccountDeviceIdentitySigner {
     override val publicKey: String
         get() = DeviceTlsIdentity.publicKeyPem().orEmpty()
 
-    override fun sign(payload: ByteArray): String? = DeviceTlsIdentity.signSha256WithRsa(payload)
+    override suspend fun sign(payload: ByteArray): String? = DeviceTlsIdentity.signSha256WithRsa(payload)
 }
 
 object CurrentAccountDeviceIdentityVerifier : AccountDeviceIdentityVerifier {
-    override fun verify(
+    override suspend fun verify(
         identity: AccountDeviceTrustedIdentity,
         payload: ByteArray,
         signature: String,
@@ -228,7 +228,7 @@ object CurrentAccountDeviceIdentityVerifier : AccountDeviceIdentityVerifier {
         DeviceTlsIdentity.verifySha256WithRsa(identity.identityPublicKey, payload, signature)
 }
 
-fun createAccountDeviceProof(
+suspend fun createAccountDeviceProof(
     context: AccountDeviceProofContext,
     signer: AccountDeviceIdentitySigner = CurrentAccountDeviceIdentitySigner,
 ): AccountDeviceProof? {

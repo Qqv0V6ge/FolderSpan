@@ -2,6 +2,9 @@
 
 package com.folderspan
 
+import androidx.compose.material3.MaterialTheme
+import com.folderspan.service.webui.WebUiAttachment
+import com.folderspan.service.webui.WebUiBrowserHttp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,7 +66,6 @@ private fun installWebGlDebugRendererInfoGuard() {
 fun main() {
     initLoggingOnce()
     installWebGlDebugRendererInfoGuard()
-    initKoin()
     val body = document.body
     if (body != null) {
         body.innerHTML = ""
@@ -83,12 +85,21 @@ private fun WebApp() {
     var platformRuntimeReady by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         detectWebUiAttachment()
+        initKoin()
         bootstrapReady = true
     }
+    var authenticatedOnce by remember { mutableStateOf(false) }
+    LaunchedEffect(WebUiAttachment.hasSession) {
+        if (WebUiAttachment.hasSession) authenticatedOnce = true
+        else if (authenticatedOnce) {
+            WebUiAttachment.target?.let {
+                WebUiBrowserHttp.selectTargetAndReload(it.origin)
+            }
+        }
+    }
     if (!bootstrapReady) return
-    App(
+    if (WebUiAttachment.hasSession) App(
         overlayContent = {
-            WebUiAttachedOverlay()
             if (platformRuntimeReady) {
                 ExternalFileDropEffect(koinInject<FileState>())
             }
@@ -98,6 +109,7 @@ private fun WebApp() {
             platformRuntimeReady = true
         },
     )
+    MaterialTheme { WebUiAttachedOverlay() }
 }
 
 private fun initializeWebRuntime() {

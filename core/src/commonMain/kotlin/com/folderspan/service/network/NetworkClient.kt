@@ -1,10 +1,26 @@
 package com.folderspan.service.network
 
-import com.folderspan.data.main.network.Network
+import com.folderspan.data.main.network.NetworkDriveExtras
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import com.folderspan.exception.NetworkUnsupportedException
 import strings.AppStrings
 
+@Serializable
+data class NetworkConnectionConfig(
+    val protocol: String,
+    val host: String,
+    val username: String,
+    val password: String,
+    val pathSeparator: String = "/",
+    val extras: NetworkDriveExtras = NetworkDriveExtras(),
+    @Transient internal val sessionOwner: String = "",
+) {
+    override fun toString() = "NetworkConnectionConfig(protocol=$protocol)"
+}
+
 // Protocol-level client interface.
+@Serializable
 data class NetworkFileEntry(
     val name: String,
     val path: String,
@@ -18,6 +34,9 @@ data class NetworkFileEntry(
 )
 
 interface NetworkClient {
+    /** Stateless clients and clients borrowing a shared idle pool have no per-instance resources. */
+    suspend fun close() = Unit
+
     suspend fun list(
         path: String,
         requestId: String? = null,
@@ -117,5 +136,5 @@ class UnsupportedNetworkClient(
 }
 
 expect object NetworkClientFactory {
-    fun create(network: Network): NetworkClient
+    fun create(network: NetworkConnectionConfig): NetworkClient
 }

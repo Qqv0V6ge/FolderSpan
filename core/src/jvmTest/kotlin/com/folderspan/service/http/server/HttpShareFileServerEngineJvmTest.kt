@@ -34,7 +34,7 @@ class HttpShareFileServerEngineJvmTest {
             }
             ?: return@runBlocking
         val port = allocateLocalPort()
-        val server = HttpShareFileServer.getInstance(FileShareState())
+        val server = HttpShareFileServer(PlatformHttpCallbacks(handle = { LinkShareHttpResponse.text(text = "ok") }))
 
         try {
             server.start(port)

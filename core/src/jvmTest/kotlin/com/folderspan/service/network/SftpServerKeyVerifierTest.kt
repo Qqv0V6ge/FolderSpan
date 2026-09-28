@@ -64,7 +64,7 @@ class SftpServerKeyVerifierTest {
             val settings = MapSettings()
             val trust = SftpHostKeyTrust(settings)
             trust.attachDialogHost()
-            val client = SftpNetworkClient(network, trust)
+            val client = SftpNetworkClient(network.connectionConfig(), trust)
 
             suspend fun awaitRequest(connection: Deferred<Result<List<NetworkFileEntry>>>): SftpHostKeyRequest =
                 withTimeout(10_000) {
@@ -89,7 +89,7 @@ class SftpServerKeyVerifierTest {
             assertTrue(withTimeout(10_000) { accepted.await() }.isSuccess)
             assertEquals(1, authentications.get())
 
-            val restoredClient = SftpNetworkClient(network, SftpHostKeyTrust(settings))
+            val restoredClient = SftpNetworkClient(network.connectionConfig(), SftpHostKeyTrust(settings))
             assertTrue(restoredClient.list("/").isSuccess)
             assertEquals(2, authentications.get())
 

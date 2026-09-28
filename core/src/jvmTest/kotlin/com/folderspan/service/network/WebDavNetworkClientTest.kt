@@ -40,7 +40,7 @@ class WebDavNetworkClientTest {
             )
         }
         val client = WebDavNetworkClient(
-            buildNetwork(WebDavDriveExtras()),
+            buildNetwork(WebDavDriveExtras()).connectionConfig(),
             HttpClient(engine),
         )
 
@@ -68,7 +68,7 @@ class WebDavNetworkClientTest {
             )
         }
         val client = WebDavNetworkClient(
-            buildNetwork(WebDavDriveExtras()),
+            buildNetwork(WebDavDriveExtras()).connectionConfig(),
             HttpClient(engine),
         )
 
@@ -102,7 +102,7 @@ class WebDavNetworkClientTest {
                 )
             )
         )
-        val client = WebDavNetworkClient(network, httpClient)
+        val client = WebDavNetworkClient(network.connectionConfig(), httpClient)
 
         val result = client.list("/")
         assertTrue(result.isSuccess)
@@ -138,7 +138,7 @@ class WebDavNetworkClientTest {
                     tokenPrefix = "",
                     headers = mapOf("X-Custom-Auth" to "session-token"),
                 )
-            ),
+            ).connectionConfig(),
             HttpClient(engine) {
                 followRedirects = false
                 expectSuccess = false
@@ -165,7 +165,7 @@ class WebDavNetworkClientTest {
             )
         }
         val client = WebDavNetworkClient(
-            buildNetwork(WebDavDriveExtras()),
+            buildNetwork(WebDavDriveExtras()).connectionConfig(),
             HttpClient(engine),
         )
 
@@ -177,6 +177,24 @@ class WebDavNetworkClientTest {
         assertFalse(entries.any { entry -> entry.path.contains("..") })
         assertFalse(entries.any { entry -> entry.path.contains("secret") })
         assertFalse(entries.any { entry -> entry.path.contains("other") })
+    }
+
+    @Test
+    fun listSupportsRootEndpointsAndKeepsBasePathBoundaries(): Unit = runBlocking {
+        for ((base, hrefs) in listOf(
+            "https://example.com/" to listOf("/", "/file.txt"),
+            "https://example.com/webdav" to listOf("/webdav/", "/webdav/file.txt", "/webdav-other/wrong.txt"),
+        )) {
+            val xml = "<d:multistatus xmlns:d=\"DAV:\">" +
+                hrefs.joinToString("") { "<d:response><d:href>$it</d:href></d:response>" } + "</d:multistatus>"
+            val http = HttpClient(MockEngine {
+                respond(xml, HttpStatusCode.MultiStatus, headersOf(HttpHeaders.ContentType, "application/xml"))
+            })
+            val client = WebDavNetworkClient(buildNetwork(WebDavDriveExtras()).connectionConfig().copy(host = base), http)
+            try {
+                assertEquals(listOf("/file.txt"), client.list("/").getOrThrow().map { it.path })
+            } finally { client.close() }
+        }
     }
 
     @Test
@@ -202,7 +220,7 @@ class WebDavNetworkClientTest {
             )
         }
         val client = WebDavNetworkClient(
-            buildNetwork(WebDavDriveExtras()),
+            buildNetwork(WebDavDriveExtras()).connectionConfig(),
             HttpClient(engine),
         )
 
@@ -224,7 +242,7 @@ class WebDavNetworkClientTest {
             )
         }
         val client = WebDavNetworkClient(
-            buildNetwork(WebDavDriveExtras()),
+            buildNetwork(WebDavDriveExtras()).connectionConfig(),
             HttpClient(engine),
         )
         val unsafePath = "/../secret.txt"
@@ -269,7 +287,7 @@ class WebDavNetworkClientTest {
             )
         }
         val client = WebDavNetworkClient(
-            buildNetwork(WebDavDriveExtras()),
+            buildNetwork(WebDavDriveExtras()).connectionConfig(),
             HttpClient(engine),
         )
         val payload = byteArrayOf(1, 2, 3, 4, 5, 6, 7)
@@ -306,7 +324,7 @@ class WebDavNetworkClientTest {
             )
         }
         val client = WebDavNetworkClient(
-            buildNetwork(WebDavDriveExtras()),
+            buildNetwork(WebDavDriveExtras()).connectionConfig(),
             HttpClient(engine),
         )
 

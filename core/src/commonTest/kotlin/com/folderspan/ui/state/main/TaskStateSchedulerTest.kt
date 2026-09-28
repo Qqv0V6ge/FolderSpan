@@ -17,23 +17,6 @@ import kotlin.time.Duration.Companion.milliseconds
 
 class TaskStateSchedulerTest {
     @Test
-    fun remoteSnapshotsDoNotOverwriteLocalTaskPersistence() = runSuspendTest {
-        val store = TestTaskRuntimePersistenceStore()
-        val state = TaskState(runtimeStore = store)
-        val local = task(key = 801L)
-        state.addOrUpdate(local)
-        try {
-            val remote = task(key = 802L)
-            state.applyWebUiTasks(listOf(remote))
-            assertEquals(listOf(remote), state.snapshotTasks())
-            assertEquals(mapOf(local.key to local), store.taskSnapshots)
-            state.applyWebUiTasks(emptyList())
-            assertTrue(state.snapshotTasks().isEmpty())
-            assertEquals(mapOf(local.key to local), store.taskSnapshots)
-        } finally { state.stop() }
-    }
-
-    @Test
     fun stopWaitsForActiveWorkAndRetainsCheckpointsWithoutStartingQueuedWork() = runSuspendTest {
         withTimeout(5_000.milliseconds) {
             val store = TestTaskRuntimePersistenceStore()

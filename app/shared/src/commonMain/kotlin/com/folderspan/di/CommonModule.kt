@@ -1,10 +1,7 @@
 package com.folderspan.di
 
-import androidx.compose.runtime.snapshotFlow
 import com.folderspan.runtime.RuntimeServiceFailures
-import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.combine
 import com.folderspan.proBindings
 import com.folderspan.createSettings
 import com.folderspan.cleanup.ApplicationDataCleanupState
@@ -18,14 +15,12 @@ import com.folderspan.service.account.AccountDeviceAutomation
 import com.folderspan.service.account.AccountDeviceNonceReplayCache
 import com.folderspan.service.account.AccountDeviceTrustRegistry
 import com.folderspan.service.account.InMemoryAccountDeviceTrustRegistry
-import com.folderspan.service.http.server.HttpShareFileServer
+import com.folderspan.service.http.server.PlatformHttpCallbacks
 import com.folderspan.service.http.server.HttpShareFileServerInterface
 import com.folderspan.service.http.server.SocketClientIPEnum
 import com.folderspan.service.http.server.getAllIPAddresses
 import com.folderspan.service.webui.DEFAULT_WEB_UI_PORT
 import com.folderspan.service.webui.WebUiCredentialStore
-import com.folderspan.service.webui.WebUiDeviceController
-import com.folderspan.service.webui.WebUiFacade
 import com.folderspan.service.webui.WebUiHttpService
 import com.folderspan.service.webui.WebUiHttpServiceInterface
 import com.folderspan.service.webui.WebUiRequestHandler
@@ -170,7 +165,7 @@ val commonScreenModule = module {
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
         )
     }
-    single<HttpShareFileServerInterface> { HttpShareFileServer.getInstance(get()) }
+    single<HttpShareFileServerInterface> { get<FileShareState>().httpServer }
     single<McpShareAddressProvider> {
         McpShareAddressProvider { getAllIPAddresses(SocketClientIPEnum.ALL).ifEmpty { listOf("localhost") } }
     }
@@ -195,7 +190,10 @@ val commonScreenModule = module {
     }
     single { McpHttpSecurityPolicy(get()) }
     single { McpHttpRequestHandler(get(), get(), get()) }
-    single<McpHttpServiceInterface> { McpHttpService(get()) }
+    single<McpHttpServiceInterface> {
+        val handler = get<McpHttpRequestHandler>()
+        McpHttpService(PlatformHttpCallbacks(handler::handle, handler::clearSessions))
+    }
     single { WebUiCredentialStore(get()) }
     single { WebUiSessionStore() }
     single {
@@ -206,43 +204,12 @@ val commonScreenModule = module {
 
         )
     }
-    single { WebUiDeviceController(get(), get()) }
-    single {
-        val taskState = get<TaskState>()
-        val syncState = get<SyncState>()
-        val networkState = get<NetworkState>()
-        val deviceState = get<DeviceState>()
-        val settings = get<SettingsState>()
-        WebUiFacade(
-            files = get(),
-            tasks = get(),
-            networks = get(),
-            taskSubmitter = get(),
-            settingsState = get(),
-            mcpSettingsStore = get(),
-            mcpService = get(),
-            devices = get(),
-            plaintextHttp = { true },
-            changes = merge(
-                snapshotFlow { taskState.revision }.map { listOf("tasks") },
-                snapshotFlow { syncState.revision }.map { listOf("sync") },
-                snapshotFlow { networkState.entries.toList() to networkState.connectedEntries.toList() }.map { listOf("networks") },
-                snapshotFlow { deviceState.socketDevices.toList() to deviceState.connectionRequest.toMap() }.map { listOf("devices") },
-                deviceState.httpDeviceConnectionFailure.map { listOf("devices") },
-                deviceState.deviceMessageRevision.map { listOf("messages") },
-                combine(settings.themeMode, settings.resolvedAppLanguage, settings.dynamicColorEnabled) { _, _, _ -> listOf("settings") },
-                RuntimeServiceFailures.state.map { listOf("services") },
-            ),
-        )
-    }
     single {
         WebUiRequestHandler(
             credentials = get(),
             sessions = get(),
             securityPolicy = get(),
-            facade = get(),
             documentRoot = createWebUiDocumentRoot(),
-            resolver = get(),
         )
     }
     single<WebUiHttpServiceInterface> { WebUiHttpService(get()) }

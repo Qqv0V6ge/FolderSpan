@@ -30,7 +30,7 @@ import okio.source
 import java.io.File
 import java.util.*
 
-actual object FileUtils {
+internal actual object NativeFileUtils {
 
     private const val CONTENT_URI_READ_ONLY_PERMISSIONS = 0b100100100
 
@@ -90,7 +90,7 @@ actual object FileUtils {
             }
             return
         }
-        if (PathUtils.isSymbolicLink(permission, file)) {
+        if (NativePathUtils.isSymbolicLink(permission, file)) {
             throw AuthorityException(AppStrings.ui_forbidden_to_open_symbolic_links)
         }
         SensitiveFileAccessPolicy.deniedExceptionForFileProvider(file)?.let { error -> throw error }
@@ -151,7 +151,7 @@ actual object FileUtils {
     actual fun createFolder(permission: FileAccessPermission, path: String): Result<Boolean> {
         if (!hasFileAccess(permission)) return deniedFileAccessResult()
         if (path.startsWith("content://")) return contentUriReadOnlyFailure()
-        if (PathUtils.isSymbolicLink(permission, path)) return symbolicLinkAccessFailure()
+        if (NativePathUtils.isSymbolicLink(permission, path)) return symbolicLinkAccessFailure()
         return withPrivilegedFallback(
             primary = { localCreateFolder(path) },
             fallback = { client -> client.createDirectory(path) }
@@ -192,7 +192,7 @@ actual object FileUtils {
                 onFailure = { item -> Result.failure(item) }
             )
         }
-        if (PathUtils.isSymbolicLink(permission, path)) return symbolicLinkAccessFailure()
+        if (NativePathUtils.isSymbolicLink(permission, path)) return symbolicLinkAccessFailure()
         return withPrivilegedFallback(
             primary = { localReadFile(path) },
             fallback = { client -> remoteReadFile(client, path) }
@@ -215,7 +215,7 @@ actual object FileUtils {
                     onFailure = { item -> Result.failure(item) }
                 )
             }
-            if (PathUtils.isSymbolicLink(permission, path)) return@run symbolicLinkAccessFailure()
+            if (NativePathUtils.isSymbolicLink(permission, path)) return@run symbolicLinkAccessFailure()
             withPrivilegedFallback(
                 primary = { localReadFileRange(path, start, end) },
                 fallback = { client -> remoteReadFileRange(client, path, start, end) }
@@ -401,7 +401,7 @@ actual object FileUtils {
                 }
             }.flowOn(Dispatchers.IO)
         }
-        if (PathUtils.isSymbolicLink(permission, path)) {
+        if (NativePathUtils.isSymbolicLink(permission, path)) {
             return flow { emit(symbolicLinkAccessFailure()) }
         }
         return readFileChunksWithFallback(path, chunkSize).flowOn(Dispatchers.IO)
@@ -418,7 +418,7 @@ actual object FileUtils {
         if (path.startsWith("content://")) {
             return readContentUriRangeChunks(path, start, end, chunkSize)
         }
-        if (PathUtils.isSymbolicLink(permission, path)) {
+        if (NativePathUtils.isSymbolicLink(permission, path)) {
             return flow { emit(symbolicLinkAccessFailure()) }
         }
         return readFileRangeChunksWithFallback(path, start, end, chunkSize).flowOn(Dispatchers.IO)
@@ -434,7 +434,7 @@ actual object FileUtils {
         if (!hasFileAccess(permission)) return@withContext deniedFileAccessResult()
         if (path.startsWith("content://")) {
             contentUriReadOnlyFailure()
-        } else if (PathUtils.isSymbolicLink(permission, path)) {
+        } else if (NativePathUtils.isSymbolicLink(permission, path)) {
             symbolicLinkAccessFailure()
         } else {
             withPrivilegedFallback(
@@ -454,7 +454,7 @@ actual object FileUtils {
         if (!hasFileAccess(permission)) return@withContext deniedFileAccessResult()
         if (path.startsWith("content://")) {
             contentUriReadOnlyFailure()
-        } else if (PathUtils.isSymbolicLink(permission, path)) {
+        } else if (NativePathUtils.isSymbolicLink(permission, path)) {
             symbolicLinkAccessFailure()
         } else {
             PrivilegedFileBackends.beforeLocalIo()?.let { backend ->
@@ -488,7 +488,7 @@ actual object FileUtils {
         if (!hasFileAccess(permission)) return@withContext deniedFileAccessResult()
         if (path.startsWith("content://")) {
             contentUriReadOnlyFailure()
-        } else if (PathUtils.isSymbolicLink(permission, path)) {
+        } else if (NativePathUtils.isSymbolicLink(permission, path)) {
             symbolicLinkAccessFailure()
         } else {
             PrivilegedFileBackends.beforeLocalIo()?.let { backend ->
@@ -538,7 +538,7 @@ actual object FileUtils {
     actual fun createFile(permission: FileAccessPermission, path: String): Result<Boolean> {
         if (!hasFileAccess(permission)) return deniedFileAccessResult()
         if (path.startsWith("content://")) return contentUriReadOnlyFailure()
-        if (PathUtils.isSymbolicLink(permission, path)) return symbolicLinkAccessFailure()
+        if (NativePathUtils.isSymbolicLink(permission, path)) return symbolicLinkAccessFailure()
         return withPrivilegedFallback(
             primary = { localCreateFile(path) },
             fallback = { client -> client.createFile(path) }
@@ -554,7 +554,7 @@ actual object FileUtils {
                 source.readAllLines()
             } ?: throw IllegalStateException(AppStrings.ui_unable_to_read_shared_files)
         }
-        if (PathUtils.isSymbolicLink(permission, path)) throw AuthorityException(AppStrings.ui_not_allowed_to_read_symbolic_links)
+        if (NativePathUtils.isSymbolicLink(permission, path)) throw AuthorityException(AppStrings.ui_not_allowed_to_read_symbolic_links)
         return PrivilegedFileAccess.withFallback(
             primary = {
                 runCatching { localReadFileLines(path) }.fold(
@@ -579,7 +579,7 @@ actual object FileUtils {
         if (path.startsWith("content://")) {
             throw contentUriReadOnlyException()
         }
-        if (PathUtils.isSymbolicLink(permission, path)) throw AuthorityException(AppStrings.ui_forbidden_to_write_symbolic_links)
+        if (NativePathUtils.isSymbolicLink(permission, path)) throw AuthorityException(AppStrings.ui_forbidden_to_write_symbolic_links)
         PrivilegedFileAccess.withFallback(
             primary = {
                 runCatching {

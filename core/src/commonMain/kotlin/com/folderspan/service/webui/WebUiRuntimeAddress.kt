@@ -5,10 +5,9 @@ import io.ktor.http.Url
 
 const val DEFAULT_WEB_UI_ADDRESS = "127.0.0.1:12043"
 
-/** One root origin supplies every HTTP and WebSocket URL; credentials never enter URLs. */
+/** One root origin supplies every platform HTTP URL; credentials never enter URLs. */
 class WebUiRuntimeAddress private constructor(val origin: String) {
     val plaintext: Boolean get() = origin.startsWith("http:")
-    val sessionUrl: String get() = origin.replaceFirst("http", "ws") + WEB_UI_SESSION_PATH
 
     fun httpUrl(path: String): String {
         require(path.startsWith('/') && !path.startsWith("//") && !path.contains('\\'))

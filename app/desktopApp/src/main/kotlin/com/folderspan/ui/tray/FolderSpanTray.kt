@@ -13,7 +13,6 @@ import com.folderspan.openUrl
 import com.folderspan.service.data.ConnectType
 import com.folderspan.service.data.ConnectType.*
 import com.folderspan.service.data.SocketDevice
-import com.folderspan.service.http.server.HttpShareFileServer
 import com.folderspan.service.http.server.SocketClientIPEnum
 import com.folderspan.service.http.server.getAllIPAddresses
 import com.folderspan.ui.screen.file.share.FileShareScreen
@@ -74,7 +73,7 @@ fun ApplicationScope.FolderSpanTray(
     }
     val trayIconColor = remoteColorScheme?.primary ?: localTrayIconColor
     val trayIconFiles = remember(trayIconColor) { renderFolderSpanTrayIconFiles(trayIconColor) }
-    val httpShareFileServer = HttpShareFileServer.getInstance(fileShareState)
+    val httpShareFileServer = fileShareState.httpServer
     val isServerRunning by fileShareState.isHttpServerRunning.collectAsState()
     val autoApprove by fileShareState.autoApprove.collectAsState()
     val connectPassword by fileShareState.connectPassword.collectAsState()

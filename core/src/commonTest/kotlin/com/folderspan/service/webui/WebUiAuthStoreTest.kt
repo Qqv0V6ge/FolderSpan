@@ -1,9 +1,6 @@
 package com.folderspan.service.webui
 
 import com.russhwolf.settings.MapSettings
-import com.folderspan.ui.state.settings.SettingsState
-import com.folderspan.ui.state.settings.ThemeMode
-import com.folderspan.localization.AppLanguageMode
 import com.folderspan.utils.SettingsUtils
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -14,32 +11,6 @@ import kotlin.test.assertTrue
 import kotlin.test.assertFailsWith
 
 class WebUiAuthStoreTest {
-    @Test
-    fun partialSnapshotPreservesUnchangedDomains() {
-        WebUiAttachment.reset()
-        try {
-            WebUiAttachment.applyHostPaths(WebUiSnapshot(tasksJson = "[1]", networksJson = "[2]"))
-            WebUiAttachment.applyHostPaths(WebUiSnapshot(
-                populatedDomains = listOf("settings"), settings = WebUiSettingsSnapshot(themeMode = "Dark"),
-            ))
-            assertEquals("[1]", WebUiAttachment.lastSnapshot?.tasksJson)
-            assertEquals("[2]", WebUiAttachment.lastSnapshot?.networksJson)
-            assertEquals("Dark", WebUiAttachment.lastSnapshot?.settings?.themeMode)
-        } finally { WebUiAttachment.reset() }
-    }
-
-    @Test
-    fun remoteAppearanceDoesNotPersistIntoBrowserSettings() {
-        val settings = MapSettings()
-        SettingsUtils.init(settings)
-        val state = SettingsState(settings)
-        val before = settings.keys.associateWith { settings.getStringOrNull(it) }
-        state.applyWebUiAppearance(ThemeMode.Dark, AppLanguageMode.English, true)
-        assertEquals(ThemeMode.Dark, state.themeMode.value)
-        assertTrue(state.dynamicColorEnabled.value)
-        assertEquals(before, settings.keys.associateWith { settings.getStringOrNull(it) })
-    }
-
     @Test
     fun generatedSecretIsHashedAndMcpTokensAreRejected() {
         SettingsUtils.init(MapSettings())
@@ -78,18 +49,6 @@ class WebUiAuthStoreTest {
     }
 
     @Test
-    fun attachedWithoutAHostNeverFallsBackToLocalExecution() {
-        WebUiAttachment.reset()
-        assertEquals(null, WebUiAttachment.activeHost())
-        WebUiAttachment.mode = WebUiMode.Attached
-        try {
-            assertFailsWith<IllegalStateException> { WebUiAttachment.activeHost() }
-        } finally {
-            WebUiAttachment.reset()
-        }
-    }
-
-    @Test
     fun sessionsExpireAndRespectCapacity() = runTest {
         var now = 1_000L
         val store = WebUiSessionStore(
@@ -97,15 +56,15 @@ class WebUiAuthStoreTest {
             idleTimeoutMs = 100L,
             maxSessions = 2,
         )
-        val first = store.create("/")
-        val second = store.create("/")
+        val first = store.create()
+        val second = store.create()
         assertNotNull(store.get(first.id))
-        assertFailsWith<WebUiSessionCapacityException> { store.create("/") }
+        assertFailsWith<WebUiSessionCapacityException> { store.create() }
         now += 99
         assertNotNull(store.get(first.id, touch = false))
         now += 2
         assertEquals(null, store.get(first.id))
-        val third = store.create("/")
+        val third = store.create()
         assertTrue(third.id != first.id)
         assertFalse(store.remove(second.id))
     }

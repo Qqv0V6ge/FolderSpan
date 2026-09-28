@@ -1,80 +1,45 @@
 # web-management-client Specification
 
 ## Purpose
-Describes how the existing Compose Web app attaches to a headless runtime as a display-only client, while standalone hosted Web keeps today's in-browser behavior.
+复用 Compose 共享业务与页面，通过浏览器 actual 访问所选 Runtime 的平台能力，并在浏览器保存按目标隔离的业务数据。
 
 ## Requirements
-### Requirement: Attached versus standalone mode
-When the Compose Web app is served by a headless runtime, it SHALL run in attached mode. When it is served from any other origin, it SHALL run in standalone mode. Attached mode SHALL be detected from a same-origin bootstrap resource provided by the runtime, not from a compile-time-only flag that would break the standalone distribution.
+### Requirement: Web selects and authenticates one Runtime
+Web SHALL 统一使用地址选择和登录界面，不提供 standalone 内存盘。Runtime 托管页面从 bootstrap 选择当前来源；独立页面默认地址为 `127.0.0.1:12043`，允许 IPv4/IPv6/域名/端口及 HTTP/HTTPS。地址不得内嵌凭据；仅非敏感目标地址可被记住。
 
-#### Scenario: Runtime-hosted page is attached
-- **WHEN** the user opens the Web UI URL printed by the headless runtime
-- **THEN** the app reads the same-origin bootstrap resource
-- **AND** it enters attached mode
+#### Scenario: First visit from a static host
+- **WHEN** 页面来源没有 Runtime bootstrap
+- **THEN** 显示统一登录界面及可编辑默认地址，不假装本地文件操作可用
 
-#### Scenario: CDN or dev-server page stays standalone
-- **WHEN** the user opens the JS or Wasm distribution from a host that does not provide the runtime bootstrap resource
-- **THEN** the app stays in standalone mode
-- **AND** it does not call a headless management API
+### Requirement: Shared business runs in Web
+登录并取得宿主元数据后，Web SHALL 启动现有共享业务路径，包括任务执行、同步调度、设备协议与审批判断。JS/Wasm SHALL 共用 HTTP 平台代理，仅浏览器 API 差异保留独立实现。共享 State SHALL NOT 保留 attached 业务命令或快照分支。
 
-### Requirement: Attached Web is display-only for domain state
-In attached mode the browser SHALL render the existing FolderSpan pages using snapshots from the runtime. It SHALL send user actions as intents. It SHALL NOT create an authoritative local SQLDelight database, SHALL NOT run a local file-operation task executor, and SHALL NOT treat the in-memory file tree as the host Local desk.
+#### Scenario: User copies files
+- **WHEN** Web 用户创建复制任务
+- **THEN** 共享任务编排在 Web 运行，文件 actual 调用 Runtime，进度与结果由客户端业务管理
 
-#### Scenario: Settings change is stored on the runtime
-- **WHEN** an attached user changes an application setting in the Web page
-- **THEN** the runtime persists that setting
-- **AND** another attached browser later receives the updated setting snapshot
+### Requirement: Browser persistence is isolated by Runtime address
+设置、书签、网盘配置、任务与同步记录 SHALL 持久化在浏览器，并以规范化 Runtime 来源隔离。Runtime SHALL NOT 接收这些业务数据的权威副本，也不与 Desktop 共用业务数据库。存储失败 SHALL 明确报告，不回退到空实现并声称保存成功。
 
-#### Scenario: Browser refresh restores runtime state
-- **WHEN** an attached browser reloads after login
-- **THEN** the pages show the runtime's current tasks, settings, and file connections
-- **AND** they do not restore a distinct browser-only database
+#### Scenario: Refresh the same target
+- **WHEN** 用户刷新并重新登录同一 Runtime 地址
+- **THEN** 恢复该目标在浏览器保存的业务配置和记录
 
-#### Scenario: Standalone Web still uses local state
-- **WHEN** a standalone Web user changes a setting
-- **THEN** that setting is stored in the browser
-- **AND** no headless runtime is required
+#### Scenario: Switch targets
+- **WHEN** 用户切换从 Runtime A 到 B
+- **THEN** 先处理未保存编辑，停止旧会话并重新加载隔离的数据，B 独立认证
+- **AND** A 的令牌与旧响应不得作用于 B
 
-### Requirement: Attached login and reconnect
-Attached mode SHALL show a login surface until a Web UI session exists. After session expiry or runtime disconnect, the UI SHALL return to login or a reconnecting state and SHALL NOT keep applying stale snapshots as if they were live. A successful reconnect SHALL resume the previous session's navigation when the server still holds that session; otherwise the user SHALL log in again.
+### Requirement: Browser owns interactive platform features
+剪贴板、文件选择、下载、通知、主题与视口 SHALL 使用浏览器能力。宿主文件路径 SHALL 只由平台 actual 解释；文件导入 SHALL 复用共享任务、冲突确认和结果处理，正文分块传输。
 
-#### Scenario: First visit requires login
-- **WHEN** an attached browser has no valid session
-- **THEN** file pages are not shown as the host disk
-- **AND** the user is prompted to authenticate
+#### Scenario: Drop a browser file
+- **WHEN** 用户将本机文件拖入 Web
+- **THEN** 浏览器读取所选文件，分块传到会话缓存，共享业务处理目标冲突和任务结果
 
-#### Scenario: Runtime restart drops the session
-- **WHEN** the headless runtime restarts
-- **AND** a previously attached browser still has the old session id
-- **THEN** the next management call fails authentication
-- **AND** the UI prompts for login again
+### Requirement: Disconnect stops access without replay
+断网、会话失效或切换目标时 Web SHALL 停止旧平台工作，显示连接问题或重新登录，不伪造成功、不自动重放写操作。页面关闭后 SHALL NOT 保证任务或调度继续；宿主会话资源由租约回收。
 
-### Requirement: Attached pages keep existing navigation chrome
-Attached mode SHALL reuse the existing Compose navigation and file pages rather than the Easy Share HTML visitor UI. Window size and layout breakpoints SHALL continue to be computed in the browser. Theme and language SHALL follow runtime settings after login.
-
-#### Scenario: Main file page is the Compose app
-- **WHEN** an attached user is logged in
-- **THEN** the visible shell is the existing Compose main screen
-- **AND** it is not the Easy Share static template
-
-#### Scenario: Narrow viewport still adapts locally
-- **WHEN** an attached browser is resized below the existing compact breakpoint
-- **THEN** the layout switches using the browser viewport
-- **AND** that resize does not require a round trip before the layout can change
-
-### Requirement: Attached device controls use runtime state
-Attached Web SHALL display runtime discovery and connection snapshots in the existing device controls. It SHALL forward manual address connection, discovered-device connection, disconnection, and pending-request decisions to the runtime, without starting browser discovery or device sessions.
-
-#### Scenario: User connects a discovered device
-- **WHEN** an attached user connects a device shown in the runtime snapshot
-- **THEN** the runtime establishes the connection
-- **AND** the browser can browse its roots and directory listings through the runtime
-
-#### Scenario: Incoming connection needs authorization
-- **WHEN** the runtime reports a pending connection request
-- **THEN** the browser offers the runtime's roles for explicit selection before approval
-- **AND** rejection requires no role selection
-
-#### Scenario: Runtime session becomes unavailable
-- **WHEN** snapshot refresh fails or the session expires
-- **THEN** the browser clears the displayed device connections and returns to login
+#### Scenario: Runtime restarts
+- **WHEN** Runtime 重启使原令牌失效
+- **THEN** 旧平台操作失败并要求重新登录，已保存的浏览器记录仍保留

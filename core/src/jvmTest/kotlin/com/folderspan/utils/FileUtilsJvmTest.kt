@@ -143,7 +143,7 @@ class FileUtilsJvmTest {
     }
 
     @Test
-    fun readFileRejectsLargeFilesInsteadOfLoadingWholeFileIntoMemory() {
+    fun readFileRejectsLargeFilesInsteadOfLoadingWholeFileIntoMemory() = kotlinx.coroutines.runBlocking {
         withTempDir("fileutils-jvm-large-read-") { tempDir ->
             val target = File(tempDir, "huge.bin")
             val path = target.absolutePath.toPath()

@@ -13,7 +13,6 @@ import com.folderspan.data.main.network.buildProtocolId
 import com.folderspan.ignore.SupportedIgnoreFileNames
 import com.folderspan.ignore.findExistingSupportedIgnoreFileNames
 import com.folderspan.ignore.normalizeSupportedIgnoreFileNames
-import com.folderspan.service.webui.WebUiAttachment
 import com.folderspan.runtime.RuntimeServiceFailures
 import com.folderspan.ui.state.file.FileState
 import com.folderspan.utils.PathUtils
@@ -50,7 +49,6 @@ class SyncState(
         private set
 
     suspend fun start() = lifecycleMutex.withLock {
-        check(!WebUiAttachment.isAttached) { "Attached clients cannot start the sync scheduler" }
         check(scope.isActive) { "Sync scheduler has stopped" }
         if (!started) {
             loadTasks(recoverInterrupted = true)

@@ -37,7 +37,7 @@ import kotlin.test.assertTrue
 
 class RuntimeLifecycleJvmTest {
     @Test
-    fun isolatedRuntimeRecoversSchedulesWithoutBrowserAndReleasesResources(): Unit {
+    fun desktopBusinessRuntimeRecoversSchedulesAndReleasesResources(): Unit {
         val directory = Files.createTempDirectory("folderspan-runtime-lifecycle").toRealPath()
         val processes = mutableListOf<Process>()
         val classpath = buildList {

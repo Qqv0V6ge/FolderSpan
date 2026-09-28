@@ -9,7 +9,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.nio.file.Files
 
-internal actual fun localFileMetadata(path: String): Result<FileSimpleInfo> =
+internal actual suspend fun localFileMetadata(path: String): Result<FileSimpleInfo> =
     File(path).toFileSimpleInfo(includeDirectoryEntryCount = false).map { entry ->
         // Directory child counts are unknown until explicitly requested.
         if (entry.isDirectory) entry.withCopy(size = -1L) else entry

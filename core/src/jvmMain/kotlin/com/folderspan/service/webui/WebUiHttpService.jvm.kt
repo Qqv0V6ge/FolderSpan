@@ -1,12 +1,5 @@
 package com.folderspan.service.webui
 
-import androidx.compose.runtime.snapshots.Snapshot
-import androidx.compose.runtime.snapshots.ObserverHandle
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.channels.Channel
 import com.folderspan.service.http.server.HttpPortSchemeSwitchingProxy
 import com.folderspan.service.http.server.LinkShareRawHttpServer
 import com.folderspan.service.http.server.SocketClientIPEnum
@@ -21,10 +14,7 @@ import java.net.ServerSocket
 actual class WebUiHttpService actual constructor(
     private val handler: WebUiRequestHandler,
 ) : WebUiHttpServiceInterface {
-    private var snapshotObserver: ObserverHandle? = null
-    private var snapshotJob: Job? = null
     private val proxy = HttpPortSchemeSwitchingProxy()
-    private val webSocketUpgrade = WebUiWebSocketUpgrade(handler)
     private var httpServer: LinkShareRawHttpServer? = null
     private var httpsServer: LinkShareRawHttpServer? = null
     private var currentStatus = WebUiHttpServiceStatus(supported = true, running = false)
@@ -35,23 +25,12 @@ actual class WebUiHttpService actual constructor(
         }
         if (currentStatus.running) stop()
         try {
-            // Headless has no Recomposer to deliver global snapshot writes to snapshotFlow.
-            val writes = Channel<Unit>(Channel.CONFLATED)
-            snapshotObserver = Snapshot.registerGlobalWriteObserver { writes.trySend(Unit) }
-            snapshotJob = CoroutineScope(Dispatchers.Default).launch {
-                try {
-                    for (ignored in writes) Snapshot.sendApplyNotifications()
-                } finally {
-                    writes.close()
-                }
-            }
-            writes.trySend(Unit)
+            handler.start()
             val httpPort = allocateLoopbackPort(port)
             val httpsPort = allocateLoopbackPort(port, httpPort)
             httpServer = LinkShareRawHttpServer(
                 "http",
                 Long.MAX_VALUE / 4,
-                upgrade = webSocketUpgrade::handle,
                 handler = handler::handle,
             ).also { server ->
                 server.start(httpPort, "127.0.0.1", tls = false)
@@ -59,7 +38,6 @@ actual class WebUiHttpService actual constructor(
             httpsServer = LinkShareRawHttpServer(
                 "https",
                 Long.MAX_VALUE / 4,
-                upgrade = webSocketUpgrade::handle,
                 handler = handler::handle,
             ).also { server ->
                 server.start(httpsPort, "127.0.0.1", tls = true)
@@ -74,6 +52,8 @@ actual class WebUiHttpService actual constructor(
             currentStatus = runningStatus(port)
         } catch (error: Throwable) {
             stopTransports()
+            handler.stop()
+            if (error is kotlinx.coroutines.CancellationException) throw error
             currentStatus = WebUiHttpServiceStatus(
                 supported = true,
                 running = false,
@@ -99,10 +79,6 @@ actual class WebUiHttpService actual constructor(
     actual override fun status(): WebUiHttpServiceStatus = currentStatus
 
     private suspend fun stopTransports() = withContext(NonCancellable + Dispatchers.IO) {
-        snapshotObserver?.dispose()
-        snapshotObserver = null
-        snapshotJob?.cancelAndJoin()
-        snapshotJob = null
         runCatching { proxy.stop() }
         runCatching { httpsServer?.stop() }
         runCatching { httpServer?.stop() }

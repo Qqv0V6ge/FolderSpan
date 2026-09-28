@@ -403,11 +403,6 @@ class SettingsState(
         notifySettingChanged(KEY_EASY_FILE_SHARE_AUTO_UPDATE_DEVICE_SHARE_FILES)
     }
 
-    fun applyWebUiAppearance(theme: ThemeMode?, language: AppLanguageMode?, dynamicColor: Boolean) {
-        if (theme != null) _themeMode.value = theme
-        if (language != null) appLanguageController.applyRemoteMode(language)
-        _dynamicColorEnabled.value = dynamicColor
-    }
 
     // 保存主题模式
     fun setThemeMode(mode: ThemeMode) {

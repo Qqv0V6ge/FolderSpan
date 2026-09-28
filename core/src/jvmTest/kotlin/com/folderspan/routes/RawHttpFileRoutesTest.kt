@@ -34,7 +34,7 @@ class RawHttpFileRoutesTest {
     }
 
     @Test
-    fun fileFailureMapsActualMissingFileReadToNotFound() {
+    fun fileFailureMapsActualMissingFileReadToNotFound() = kotlinx.coroutines.runBlocking<Unit> {
         val missingPath = Files.createTempDirectory("raw-http-missing-file")
             .resolve("missing.txt")
             .absolutePathString()

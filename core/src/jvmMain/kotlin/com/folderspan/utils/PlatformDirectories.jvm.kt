@@ -21,7 +21,7 @@ actual fun getPlatformDirectories(): List<PlatformDirectoryItem> {
     add(AppStrings.ui_home_directory_label, AppStrings.ui_user_home_directory, PathUtils.getHomePath())
     add(AppStrings.ui_cache_directory, AppStrings.ui_cache_directory_label, PathUtils.getCachePath())
 
-    PathUtils.getRootPaths(FileAccessPermission.Allowed)
+    NativePathUtils.getRootPaths(FileAccessPermission.Allowed)
         .getOrNull()
         .orEmpty()
         .forEach { root ->

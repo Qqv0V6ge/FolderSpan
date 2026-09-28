@@ -18,7 +18,7 @@ import java.io.File
 import java.io.File.separator
 import strings.AppStrings
 
-actual object PathUtils {
+internal actual object NativePathUtils {
 
     actual fun getFileAndFolder(permission: FileAccessPermission, path: String): Result<List<FileSimpleInfo>> {
         if (!hasFileAccess(permission)) return deniedFileAccessResult()

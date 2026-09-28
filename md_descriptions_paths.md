@@ -9,7 +9,7 @@
 - docs/networking / iOS 原生网络依赖（FTP/SFTP/SMB）：docs/networking/ios-native-libs.md
 - docs/networking / Device HTTP 路由客户端 requestId、batchId 请求取消说明（Remote Share 使用 Session，不在此范围）：docs/networking/http-client-request-cancel.md
 - docs/networking / MCP Streamable HTTP 服务（含 Token Scope、本机默认监听与可选局域网、HTTP/HTTPS 端点、仅列出和连接已发现设备的工具、四数据源跨源操作、4 MiB 范围读取、512 KiB 直接写入/追加、目录创建、乐观并发条件、敏感度标记与安全说明）：docs/networking/mcp-http-server.md
-- docs/networking / Headless/Desktop Web UI（开发版资源快速启动、访问密钥离线重置与存储位置、端口 12043、统一 runtime 登录与内联目标切换、移除 standalone、显式会话令牌、跨源接入、明文 HTTP 风险、WebSocket protobuf 会话协议与设备连接授权）：docs/networking/web-ui.md
+- docs/networking / Headless/Desktop Web UI（开发版资源快速启动、访问密钥离线重置与存储位置、端口 12043、统一 runtime 登录与内联目标切换、移除 standalone、显式会话令牌、跨源接入、明文 HTTP 风险、HTTP 平台协议、事件长轮询、浏览器目标隔离与资源回收）：docs/networking/web-ui.md
 - docs/networking / 同账号设备局域网自动连接（含本机默认关闭开关、五分钟可信快照、严格身份字段、显式授权模式、发现/连接签名证明、防重放与临时授权撤销）：docs/networking/account-device-lan-auto-connect.md
 - docs/networking / WebRTC 作为统一 Device Session 字节载体的建连审批、一次性授权、可靠有序通道、背压上限、关闭链路、平台装配及验证说明：docs/networking/device-session-over-webrtc.md
 - docs/networking / 唯一 FSAR2 小文件流格式、codec 能力协商、Session/WebRTC/链接分享映射、设备分享 Session 边界与跨平台回滚说明：docs/networking/fsar-stream-transfer.md
@@ -46,3 +46,14 @@
 - openspec/specs/lan-device-beacon / 局域网签名广播、未验证设备展示、手动证书指纹信任确认与连接限制规范：openspec/specs/lan-device-beacon/spec.md
 - openspec/specs/mcp-automation-tools / MCP 书签、收藏、最近记录、任务、已发现设备连接、网络、同步与跨数据源文件自动化工具规范：openspec/specs/mcp-automation-tools/spec.md
 - openspec/specs/mcp-http-server / MCP Streamable HTTP 传输、会话、Bearer Token 权限、TLS、Host/Origin 校验与限流规范：openspec/specs/mcp-http-server/spec.md
+- openspec/changes/achieve-headless-gui-feature-parity / Headless 平台 HTTP 服务与浏览器业务归属变更提案：openspec/changes/achieve-headless-gui-feature-parity/proposal.md
+- openspec/changes/achieve-headless-gui-feature-parity / 平台接口、会话句柄、HTTP 长轮询与目标隔离设计：openspec/changes/achieve-headless-gui-feature-parity/design.md
+- openspec/changes/achieve-headless-gui-feature-parity / 平台 HTTP 服务实现、已完成验证及环境限制登记任务：openspec/changes/achieve-headless-gui-feature-parity/tasks.md
+- openspec/specs/headless-runtime / 平台 HTTP 服务、客户端业务归属与资源生命周期主规范：openspec/specs/headless-runtime/spec.md
+- openspec/changes/achieve-headless-gui-feature-parity/specs/headless-runtime / 平台能力 HTTP 边界及客户端共享业务增量规范：openspec/changes/achieve-headless-gui-feature-parity/specs/headless-runtime/spec.md
+- openspec/specs/headless-management-api / 平台 HTTP 服务、客户端业务归属与资源生命周期主规范：openspec/specs/headless-management-api/spec.md
+- openspec/changes/achieve-headless-gui-feature-parity/specs/headless-management-api / 平台能力 HTTP 边界及客户端共享业务增量规范：openspec/changes/achieve-headless-gui-feature-parity/specs/headless-management-api/spec.md
+- openspec/specs/web-management-client / 平台 HTTP 服务、客户端业务归属与资源生命周期主规范：openspec/specs/web-management-client/spec.md
+- openspec/changes/achieve-headless-gui-feature-parity/specs/web-management-client / 平台能力 HTTP 边界及客户端共享业务增量规范：openspec/changes/achieve-headless-gui-feature-parity/specs/web-management-client/spec.md
+- openspec/changes/achieve-headless-gui-feature-parity/specs/headless-gui-feature-parity / 平台能力 HTTP 边界及客户端共享业务增量规范：openspec/changes/achieve-headless-gui-feature-parity/specs/headless-gui-feature-parity/spec.md
+- docs/networking / expect/actual 执行位置、HTTP 文件操作映射、资源边界与平台差异清单：docs/networking/platform-capabilities.md

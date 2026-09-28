@@ -12,7 +12,6 @@ import com.folderspan.ui.state.main.Task
 import com.folderspan.ui.state.main.TaskState
 import com.folderspan.ui.state.main.TaskType
 import com.folderspan.ui.state.main.resolveTaskFailureMessage
-import com.folderspan.service.webui.WebUiAttachment
 import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
@@ -28,15 +27,7 @@ internal class FileStateTaskSubmissionCoordinator(
     private val updateFileAndFolder: suspend () -> Unit,
 ) {
     fun deleteFile(task: Task, deleteFileSimpleInfo: FileSimpleInfo) {
-        val attached = WebUiAttachment.activeHost()
-        if (attached != null) {
-            submitAttached { attached.submitDelete(
-                paths = listOf(deleteFileSimpleInfo.path),
-                protocol = deleteFileSimpleInfo.protocol.name,
-                sourceId = deleteFileSimpleInfo.protocolId,
-            ) }
-            return
-        }
+
         LogKit.i(AppStrings.ui_start_deleting_files_arg0.format(arg0 = deleteFileSimpleInfo.path))
         taskState.addOrUpdate(task)
         taskState.registerTaskHandler(task) {
@@ -66,18 +57,7 @@ internal class FileStateTaskSubmissionCoordinator(
         srcFileSimpleInfo: FileSimpleInfo,
         destFileSimpleInfo: FileSimpleInfo,
     ) {
-        val attached = WebUiAttachment.activeHost()
-        if (attached != null) {
-            submitAttached { attached.submitCopy(
-                sources = listOf(srcFileSimpleInfo.path),
-                targetPath = destFileSimpleInfo.path,
-                protocol = srcFileSimpleInfo.protocol.name,
-                sourceId = srcFileSimpleInfo.protocolId,
-                targetProtocol = destFileSimpleInfo.protocol.name,
-                targetSourceId = destFileSimpleInfo.protocolId,
-            ) }
-            return
-        }
+
         LogKit.i(AppStrings.ui_start_copying_files_arg0_arg1.format(arg0 = srcFileSimpleInfo.path, arg1 = destFileSimpleInfo.path))
         taskState.addOrUpdate(task)
         taskState.registerTaskHandler(task) {
@@ -102,17 +82,6 @@ internal class FileStateTaskSubmissionCoordinator(
         }
     }
 
-    private fun submitAttached(block: suspend () -> Long) {
-        scope.launch {
-            try {
-                block()
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (failure: Exception) {
-                WebUiAttachment.deviceError.value = failure.message
-            }
-        }
-    }
 
     fun downloadRemoteFile(file: FileSimpleInfo, destDirectory: String) {
         if (webRtcBrowserZipDownloader.shouldUseBrowserZipDownload(file)) {
@@ -122,7 +91,6 @@ internal class FileStateTaskSubmissionCoordinator(
         val separator = PathUtils.getPathSeparator()
         val targetDirectory = if (destDirectory.endsWith(separator)) destDirectory else destDirectory + separator
         val targetPath = targetDirectory + file.name
-        PathUtils.createDirectoryIfNotExists(FileAccessPermission.Allowed, destDirectory)
 
         val destFileInfo = FileSimpleInfo.nullFileSimpleInfo().copy(
             name = file.name,
@@ -147,6 +115,7 @@ internal class FileStateTaskSubmissionCoordinator(
         taskState.addOrUpdate(task)
         taskState.registerTaskHandler(task) {
             try {
+                PathUtils.createDirectoryIfNotExists(FileAccessPermission.Allowed, destDirectory)
                 val result = executeCopyTask(task, file, destFileInfo)
                 if (result.isSuccess && result.getOrDefault(false)) {
                     val hasFailedEntries = taskState.hasFailedRetryEntries(task)

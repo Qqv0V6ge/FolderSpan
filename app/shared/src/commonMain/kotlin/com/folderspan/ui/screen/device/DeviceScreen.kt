@@ -36,7 +36,6 @@ import com.folderspan.localization.localizedRoleName
 import com.folderspan.extensions.DeviceIcon
 import com.folderspan.service.data.ConnectType
 import com.folderspan.service.data.ConnectType.*
-import com.folderspan.service.webui.WebUiAttachment
 import com.folderspan.service.data.DeviceDiscoveryStatus
 import com.folderspan.service.data.SocketDevice
 import com.folderspan.service.http.tls.TrustedDeviceCertificateStore
@@ -171,11 +170,11 @@ class DeviceScreen : AppScreenRoute {
         val snackbarHostState = remember { SnackbarHostState() }
         val accessDevicesById = deviceSettingsState.devices.associateBy { item -> item.id }
         val displayItems = buildDeviceDisplayItems(
-            devices = if (WebUiAttachment.isAttached) emptyList() else devices,
-            serverAccessById = if (WebUiAttachment.isAttached) emptyMap() else accessDevicesById,
-            clientAccessDevices = if (WebUiAttachment.isAttached) emptyList() else clientAccessDevices,
+            devices = devices,
+            serverAccessById = accessDevicesById,
+            clientAccessDevices = clientAccessDevices,
             socketDevices = deviceState.socketDevices,
-            incomingConnectedDevices = if (WebUiAttachment.isAttached) emptyList() else incomingConnectedDevices,
+            incomingConnectedDevices = incomingConnectedDevices,
             searchQuery = searchQuery,
             deviceType = deviceType,
         )
@@ -585,7 +584,7 @@ class DeviceScreen : AppScreenRoute {
                         )
                     }
 
-                    !selectionMode && !WebUiAttachment.isAttached -> {
+                    !selectionMode -> {
                         ExtendedFloatingActionButton(
                             onClick = { navigator.push(DeviceRoleScreen()) },
                             icon = { Icon(Icons.Default.Person, contentDescription = null) },

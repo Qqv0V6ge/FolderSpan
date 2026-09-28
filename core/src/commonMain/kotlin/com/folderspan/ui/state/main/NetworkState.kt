@@ -7,7 +7,6 @@ import com.folderspan.data.main.network.Network
 import com.folderspan.data.main.network.NetworkDriveExtras
 import com.folderspan.data.main.network.NetworkEntry
 import com.folderspan.data.main.network.NetworkShare
-import com.folderspan.service.webui.WebUiAttachment
 import com.folderspan.db.FolderSpanDatabase
 import com.folderspan.utils.*
 import kotlinx.coroutines.CancellationException
@@ -55,6 +54,7 @@ class NetworkState(private val database: FolderSpanDatabase) {
             LogKit.w(AppStrings.ui_failed_load_network_disk_arg0.format(arg0 = (e.message).toString()))
             return false
         }
+        entries.filter { it.isPersisted }.forEach { it.network.close() }
         entries.removeAll { item -> item.isPersisted }
         connectedEntries.removeAll { item -> item.isPersisted }
         if (saved.isEmpty()) return true
@@ -95,11 +95,7 @@ class NetworkState(private val database: FolderSpanDatabase) {
     suspend fun addNetwork(network: Network, persist: Boolean) {
         val entry = if (persist) {
             val id = insertNetwork(network)
-            if (id != null) {
-                NetworkEntry(id = id, network = network, isPersisted = true)
-            } else {
-                NetworkEntry(id = nextSessionId(), network = network, isPersisted = false)
-            }
+            NetworkEntry(id = id, network = network, isPersisted = true)
         } else {
             NetworkEntry(id = nextSessionId(), network = network, isPersisted = false)
         }
@@ -114,39 +110,13 @@ class NetworkState(private val database: FolderSpanDatabase) {
         connectedEntries.add(entry)
     }
 
-    fun applyWebUiSnapshot(networksJson: String) {
-        val dtos = runCatching {
-            Json.decodeFromString<List<com.folderspan.service.mcp.automation.McpNetworkDto>>(networksJson)
-        }.getOrDefault(emptyList())
-        entries.clear()
-        connectedEntries.clear()
-        dtos.forEach { dto ->
-            val network = Network(
-                name = dto.name,
-                pathSeparator = if (dto.protocol == "SMB") "\\" else "/",
-                protocol = dto.protocol,
-                host = dto.host,
-                username = "",
-                password = "",
-            )
-            val entry = NetworkEntry(id = dto.id, network = network, isPersisted = dto.persisted)
-            entries.add(entry)
-            if (dto.connected) connectEntry(entry)
-        }
-        hasLoaded = true
-    }
 
     fun snapshotEntries(): List<NetworkEntry> = entries.toList()
 
     fun snapshotConnectedEntryIds(): Set<Long> = connectedEntries.mapTo(mutableSetOf()) { item -> item.id }
 
     suspend fun connectValidated(entryId: Long): Result<NetworkEntry> = runCatching {
-        val attached = WebUiAttachment.activeHost()
-        if (attached != null) {
-            attached.connectNetwork(entryId)
-            return@runCatching entries.firstOrNull { item -> item.id == entryId }
-                ?: throw NoSuchElementException("network entry was not found")
-        }
+
         loadPersisted()
         val entry = entries.firstOrNull { item -> item.id == entryId }
             ?: throw NoSuchElementException("network entry was not found")
@@ -172,7 +142,7 @@ class NetworkState(private val database: FolderSpanDatabase) {
         if (entry.isPersisted == persist) return
 
         val updated = if (persist) {
-            val id = insertNetwork(entry.network) ?: return
+            val id = insertNetwork(entry.network)
             entry.copy(id = id, isPersisted = true)
         } else {
             deleteNetwork(entry)
@@ -187,6 +157,7 @@ class NetworkState(private val database: FolderSpanDatabase) {
         if (entry.isPersisted) {
             deleteNetwork(entry)
         }
+        entry.network.close()
         entries.remove(entry)
         removeConnectedEntry(entry)
         if (entry.isPersisted) {
@@ -214,8 +185,10 @@ class NetworkState(private val database: FolderSpanDatabase) {
                 }
             } catch (e: Exception) {
                 LogKit.w(AppStrings.ui_failed_update_network_disk_arg0.format(arg0 = (e.message).toString()))
+                throw e
             }
         }
+        entry.network.close()
         val updated = entry.copy(network = network)
         entries[index] = updated
         updateConnectedEntry(entry, updated)
@@ -224,7 +197,7 @@ class NetworkState(private val database: FolderSpanDatabase) {
         }
     }
 
-    private suspend fun insertNetwork(network: Network): Long? {
+    private suspend fun insertNetwork(network: Network): Long {
         return try {
             withContext(Dispatchers.Default) {
                 database.networkDriveQueries.insert(
@@ -241,7 +214,7 @@ class NetworkState(private val database: FolderSpanDatabase) {
             }
         } catch (e: Exception) {
             LogKit.w(AppStrings.ui_failed_save_network_disk_arg0.format(arg0 = (e.message).toString()))
-            null
+            throw e
         }
     }
 
@@ -252,6 +225,7 @@ class NetworkState(private val database: FolderSpanDatabase) {
             }
         } catch (e: Exception) {
             LogKit.w(AppStrings.ui_failed_delete_network_disk_arg0.format(arg0 = (e.message).toString()))
+            throw e
         }
     }
 

@@ -19,7 +19,6 @@ import com.folderspan.extensions.*
 import com.folderspan.service.operation.TraversalScanProgress
 import com.folderspan.service.mcp.file.FileEndpointRef
 import com.folderspan.ui.state.main.*
-import com.folderspan.service.webui.WebUiAttachment
 import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.PathUtils
 import com.folderspan.utils.PlatformMemoryManager
@@ -255,9 +254,11 @@ class FileState : KoinComponent {
     val rootPaths: StateFlow<List<PathInfo>> = _rootPaths
 
     init {
-        PathUtils.getRootPaths(FileAccessPermission.Allowed).onSuccess {
-            _rootPaths.value = it
-            _rootPath.value = it.firstOrNull() ?: PathInfo("", 0, 0)
+        mainScope.launch {
+            PathUtils.getRootPaths(FileAccessPermission.Allowed).onSuccess {
+                _rootPaths.value = it
+                _rootPath.value = it.firstOrNull() ?: PathInfo("", 0, 0)
+            }
         }
     }
 
@@ -483,7 +484,6 @@ class FileState : KoinComponent {
         request: FileListRequestContext,
         error: Throwable?,
     ): Boolean = withContext(Dispatchers.Main) {
-        if (WebUiAttachment.isAttached) return@withContext false
         fileListRequestMutex.withLock {
             if (
                 !isCurrentFileListRequest(request) ||
@@ -512,7 +512,6 @@ class FileState : KoinComponent {
         } catch (error: Exception) {
             if (_deskType.value == desk) {
                 _exception.value = error
-                if (WebUiAttachment.isAttached) WebUiAttachment.deviceError.value = error.message
             }
             emptyList()
         }
@@ -549,9 +548,6 @@ class FileState : KoinComponent {
     init {
         mainScope.launch {
             withContext(Dispatchers.Default) {
-                if (WebUiAttachment.isAttached && !WebUiAttachment.hasSession) {
-                    return@withContext
-                }
                 getRootPaths()
                 updateFileAndFolder()
             }
@@ -587,16 +583,9 @@ class FileState : KoinComponent {
         targetDesk = targetDesk,
     )
 
-    fun applyWebUiNetworks(networksJson: String) {
-        networkState.applyWebUiSnapshot(networksJson)
-    }
 
     fun continueTask(task: Task) {
-        val host = WebUiAttachment.activeHost()
-        if (host != null) {
-            host.retryTask(task.key)
-            return
-        }
+
         runtimeTaskExecutor.continueTask(task)
     }
 
@@ -644,47 +633,13 @@ class FileState : KoinComponent {
     suspend fun summarizeFileProperties(
         file: FileSimpleInfo,
         onProgress: suspend (FilePropertySummary) -> Unit = {},
-    ): Result<FilePropertySummary> = summarizeAttachedFileProperties(listOf(file), onProgress)
-        ?: propertySummarizer.summarizeFileProperties(file, onProgress)
+    ): Result<FilePropertySummary> =  propertySummarizer.summarizeFileProperties(file, onProgress)
 
     suspend fun summarizeFileProperties(
         files: List<FileSimpleInfo>,
         onProgress: suspend (FilePropertySummary) -> Unit = {},
-    ): Result<FilePropertySummary> = summarizeAttachedFileProperties(files, onProgress)
-        ?: propertySummarizer.summarizeFileProperties(files, onProgress)
+    ): Result<FilePropertySummary> =  propertySummarizer.summarizeFileProperties(files, onProgress)
 
-    private suspend fun summarizeAttachedFileProperties(
-        files: List<FileSimpleInfo>,
-        onProgress: suspend (FilePropertySummary) -> Unit,
-    ): Result<FilePropertySummary>? {
-        val host = WebUiAttachment.activeHost() ?: return null
-        return try {
-            var summary = FilePropertySummary()
-            if (files.isEmpty()) onProgress(summary)
-            files.groupBy { file -> file.protocol to file.protocolId }.forEach { (endpoint, entries) ->
-                val (protocol, sourceId) = endpoint
-                val completed = summary
-                host.summarizeFiles(
-                    endpoint = FileEndpointRef(protocol, sourceId),
-                    paths = entries.map { it.path },
-                ) { remote ->
-                    summary = completed + FilePropertySummary(
-                        totalSize = remote.totalSize,
-                        fileCount = remote.fileCount,
-                        folderCount = remote.folderCount,
-                        skippedItemCount = remote.skippedItemCount,
-                        scanIssues = remote.scanIssues.map { issue -> FilePropertyScanIssue(issue.path, issue.message) },
-                    )
-                    onProgress(summary)
-                }.getOrThrow()
-            }
-            Result.success(summary)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Throwable) {
-            Result.failure(error)
-        }
-    }
 
     /**
      * 为文件编辑器创建协议无关、内存有界的内容源。

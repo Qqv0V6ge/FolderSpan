@@ -110,10 +110,6 @@ import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.protobuf.ProtoBuf
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
-import com.folderspan.service.webui.WebUiAttachment
-import com.folderspan.service.webui.WebUiDevicesSnapshot
-import com.folderspan.service.webui.WebUiIntent
-import com.folderspan.service.webui.WebUiIntentType
 import strings.AppStrings
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
@@ -132,19 +128,6 @@ private data class PendingWebRtcConnectRequest(
     val controller: MultiPeerWebRtcController,
     val connectionAttemptId: String,
 )
-
-internal enum class DeviceAddressConnectMode {
-    SessionPort,
-    BrowserWebRtc,
-}
-
-internal fun resolveDeviceAddressConnectMode(platformType: DeviceType): DeviceAddressConnectMode {
-    return if (platformType == DeviceType.JS) {
-        DeviceAddressConnectMode.BrowserWebRtc
-    } else {
-        DeviceAddressConnectMode.SessionPort
-    }
-}
 
 internal suspend fun resolveManualSessionDevice(
     host: String,
@@ -391,18 +374,10 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
         _httpDeviceConnectionFailure
 
     fun consumeHttpDeviceConnectionFailure() {
-        if (WebUiAttachment.isAttached) {
-            sendWebUiFailureIntent(WebUiIntentType.DismissDeviceFailure)
-            return
-        }
         _httpDeviceConnectionFailure.value = null
     }
 
     fun trustHttpDeviceConnectionFailureNewCertificateAndConnect() {
-        if (WebUiAttachment.isAttached) {
-            sendWebUiFailureIntent(WebUiIntentType.TrustDeviceCertificate)
-            return
-        }
         val failure = _httpDeviceConnectionFailure.value ?: return
         if (!failure.error.containsMessage(DEVICE_CERTIFICATE_FINGERPRINT_MISMATCH_MESSAGE)) return
         val device = failure.device
@@ -677,7 +652,6 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
     private var started = false
 
     suspend fun start() = withContext(Dispatchers.Main) {
-        check(!WebUiAttachment.isAttached) { "Attached clients cannot start device services" }
         check(mainScope.isActive) { "Device services have stopped" }
         if (started) return@withContext
         started = true
@@ -696,9 +670,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
             }
             .launchIn(mainScope)
         remoteDeviceConnectionMonitor.start()
-        if (!PlatformType.usesTriggeredDeviceDiscovery()) {
-            lanBeaconListener.start()
-        }
+        lanBeaconListener.start()
         webRtcPeerSessionStates
             .onEach { peerStates ->
                 syncWebRtcSocketDevices(peerStates, webRtcController)
@@ -736,10 +708,6 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
     }
 
     suspend fun scanner(address: List<String>, port: Int, resumeIfPaused: Boolean = false) {
-        if (WebUiAttachment.isAttached) {
-            if (WebUiAttachment.hasSession) WebUiAttachment.activeHost()?.refreshSnapshot()
-            return
-        }
         if (!PlatformType.usesTriggeredDeviceDiscovery()) return
         if (resumeIfPaused) {
             _scannerPaused.value = false
@@ -909,7 +877,6 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
     }
 
     fun updateSocketDeviceConnectType(device: SocketDevice, connectType: ConnectType) {
-        if (WebUiAttachment.isAttached) return
         val shouldKeepHttpDevice =
             device.transportType == DeviceTransportType.WebRtc &&
                 socketDevices.any { item ->
@@ -936,10 +903,6 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
     }
 
     fun disconnectSocketDevice(device: SocketDevice): Boolean {
-        if (WebUiAttachment.isAttached) {
-            sendWebUiDeviceIntent(WebUiIntent(type = WebUiIntentType.DisconnectDevice, deviceId = device.id, deviceTransport = device.transportType))
-            return false // The next runtime snapshot removes the connection.
-        }
         return when (device.transportType) {
             DeviceTransportType.Session -> {
                 val disconnected = device.sessionClient?.disconnect() == true ||
@@ -961,27 +924,15 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
 
     // 手动指定发现地址，设备保存和连接策略与自动发现共用同一流程。
     suspend fun connectDeviceByAddress(ip: String, port: Int): SocketDevice? {
-        if (WebUiAttachment.isAttached) {
-            requireNotNull(WebUiAttachment.activeHost()).deviceIntent(
-                WebUiIntent(type = WebUiIntentType.ConnectDevice, deviceHost = ip, devicePort = port),
-            )
-            return null
-        }
-        return when (resolveDeviceAddressConnectMode(PlatformType)) {
-            DeviceAddressConnectMode.BrowserWebRtc -> discoverBrowserWebRtcDevice(ip, port)
-
-            DeviceAddressConnectMode.SessionPort -> {
-                LogKit.i(AppStrings.ui_manual_ip_session_connection_host_arg0_port_arg1.format(arg0 = (ip), arg1 = (port).toString()))
-                val socketDevice = resolveManualSessionDevice(
-                    host = ip,
-                    port = port,
-                    knownDevices = snapshotSocketDevices(DeviceTransportType.Session),
-                    identify = ::identifyDeviceSessionEndpoint,
-                )
-                ingestDiscoveredLanDevice(socketDevice, getLocalIpv4Set())
-                socketDevice
-            }
-        }
+        LogKit.i(AppStrings.ui_manual_ip_session_connection_host_arg0_port_arg1.format(arg0 = ip, arg1 = port.toString()))
+        val socketDevice = resolveManualSessionDevice(
+            host = ip,
+            port = port,
+            knownDevices = snapshotSocketDevices(DeviceTransportType.Session),
+            identify = ::identifyDeviceSessionEndpoint,
+        )
+        ingestDiscoveredLanDevice(socketDevice, getLocalIpv4Set())
+        return socketDevice
     }
 
     private suspend fun handleIncomingLanBeacon(host: String, payload: ByteArray) {
@@ -1069,18 +1020,13 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
             upsertDiscoveredSocketDevice(
                 socketDevices = socketDevices,
                 device = device,
-                browserWebRtcTransport = shouldConnectHttpDeviceThroughBrowserWebRtc(device),
+                browserWebRtcTransport = false,
             )
         }
     }
 
     @OptIn(ExperimentalSerializationApi::class)
     suspend fun pingDevice(ip: String, port: Int, localIpSet: Set<String>? = null): SocketDevice? {
-        if (PlatformType == DeviceType.JS) {
-            LogKit.w(AppStrings.ui_browser_webrtc_prohibits_sending_device_ping_target_arg0_arg1.format(arg0 = ip, arg1 = (port).toString()))
-            return null
-        }
-
         // 构造将要发送的本机设备信息：若本机 host 与目标 ip 不在同一网段(/24)，
         // 则选择一个与目标 ip 同网段的本机 IPv4 地址作为 host。
         val localAddresses = getAllIPAddresses(SocketClientIPEnum.IPV4_UP)
@@ -1223,7 +1169,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
                 upsertDiscoveredSocketDevice(
                     socketDevices = socketDevices,
                     device = device,
-                    browserWebRtcTransport = shouldConnectHttpDeviceThroughBrowserWebRtc(device),
+                    browserWebRtcTransport = false,
                 )
             }
         }
@@ -1245,12 +1191,6 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
     }
 
     suspend fun confirmNewDeviceConnection(device: SocketDevice, autoConnect: Boolean) {
-        if (WebUiAttachment.isAttached) {
-            requireNotNull(WebUiAttachment.activeHost()).deviceIntent(
-                WebUiIntent(type = WebUiIntentType.ConnectDevice, deviceId = device.id, deviceTransport = device.transportType, autoConnect = autoConnect),
-            )
-            return
-        }
         database.deviceConnectQueries.upsert(
             id = device.id,
             connectionType = if (autoConnect) DeviceConnectType.AUTO_CONNECT else DeviceConnectType.WAITING,
@@ -1261,55 +1201,13 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
         connectInBackground(device)
     }
 
-    fun applyWebUiSnapshot(snapshot: WebUiDevicesSnapshot) {
-        if (!WebUiAttachment.isAttached) return
-        if (socketDevices.toList() != snapshot.discovered) {
-            socketDevices.clear()
-            socketDevices.addAll(snapshot.discovered)
-        }
-        val connected = snapshot.discovered.filter { it.connectType == ConnectType.Connect }.map { it.toDevice() }
-        if (devices.toList() != connected) {
-            devices.clear()
-            devices.addAll(connected)
-        }
-        connectionRequest.clear()
-        snapshot.requests.forEach { request ->
-            connectionRequest[request.device.id] = DeviceConnectType.WAITING to request.requestedAt
-        }
-        val failure = snapshot.failureDevice?.let { device ->
-            val previous = _httpDeviceConnectionFailure.value
-            previous?.takeIf { it.device == device && it.error.message == snapshot.failureMessage }
-                ?: HttpDeviceConnectionFailure(device, IllegalStateException(snapshot.failureMessage))
-        }
-        _httpDeviceConnectionFailure.value = failure
-        val fileState = inject<FileState>().value
-        val desk = fileState.deskType.value as? Device
-        if (desk != null && connected.none { it.id == desk.id }) {
-            fileState.updateDesk(FileProtocol.Local, Local())
-        }
-    }
 
-    private fun sendWebUiDeviceIntent(intent: WebUiIntent) {
-        mainScope.launch {
-            runCatching { requireNotNull(WebUiAttachment.activeHost()).deviceIntent(intent) }
-        }
-    }
 
-    private fun sendWebUiFailureIntent(type: String) {
-        val failure = _httpDeviceConnectionFailure.value ?: return
-        sendWebUiDeviceIntent(WebUiIntent(type = type, deviceId = failure.device.id, deviceFingerprint = failure.device.tlsFingerprintSha256))
-    }
 
     suspend fun connect(
         connectDevice: SocketDevice,
         accountDeviceAuthorization: Boolean = false,
     ) {
-        if (WebUiAttachment.isAttached) {
-            requireNotNull(WebUiAttachment.activeHost()).deviceIntent(
-                WebUiIntent(type = WebUiIntentType.ConnectDevice, deviceId = connectDevice.id, deviceTransport = connectDevice.transportType),
-            )
-            return
-        }
         LogKit.i(
             AppStrings.ui_device_connection_id_arg0_transport_arg1.format(arg0 = (connectDevice.id), arg1 = (connectDevice.transportType).toString()) +
                 "host=${connectDevice.host}:${connectDevice.httpsPort} accountAuth=$accountDeviceAuthorization"
@@ -1317,11 +1215,6 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
         if (connectDevice.transportType == DeviceTransportType.WebRtc) {
             LogKit.i(AppStrings.ui_device_connection_via_webrtc_id_arg0.format(arg0 = (connectDevice.id)))
             connectWebRtcDevice(connectDevice)
-            return
-        }
-        if (shouldConnectHttpDeviceThroughBrowserWebRtc(connectDevice)) {
-            LogKit.i(AppStrings.ui_device_connection_via_browser_webrtc_id_arg0.format(arg0 = (connectDevice.id)))
-            connectBrowserWebRtcDevice(connectDevice)
             return
         }
         LogKit.i(AppStrings.ui_device_connection_via_tls_session_id_arg0.format(arg0 = (connectDevice.id)))
@@ -1403,60 +1296,6 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
             accountAutoConnectInFlight.clear()
             accountAutoConnectRetryAfter.clear()
         }
-    }
-
-    private suspend fun connectBrowserWebRtcDevice(connectDevice: SocketDevice) {
-        val baseUrl = connectDevice.browserWebRtcBaseUrl()
-        if (baseUrl.isBlank()) {
-            throw IllegalStateException(AppStrings.ui_browser_webrtc_connection_address_incomplete)
-        }
-        if (!canEnableBrowserWebRtc(baseUrl)) {
-            throw IllegalStateException(AppStrings.ui_browser_webrtc_secure_page_requires_http_signaling)
-        }
-        if (
-            browserWebRtcConnectionStatus.value == WebRtcConnectionStatus.Idle ||
-            browserWebRtcConnectionStatus.value == WebRtcConnectionStatus.Disconnected ||
-            browserWebRtcConnectionStatus.value == WebRtcConnectionStatus.Error
-        ) {
-            browserWebRtcController.connectBrowserHttpSignalingClient(baseUrl)
-        }
-        val peer = SignalingDevice(
-            id = connectDevice.id,
-            name = connectDevice.name,
-            pathSeparator = connectDevice.pathSeparator,
-            host = connectDevice.host,
-            port = connectDevice.httpsPortOrFallback(),
-            type = connectDevice.type.name
-        )
-        upsertWebRtcSocketDevice(peer, ConnectType.Loading)
-        withContext(Dispatchers.Main) {
-            removeHttpDevicesForBrowserWebRtcPeers(
-                socketDevices = socketDevices,
-                peerIds = setOf(connectDevice.id),
-                browserWebRtcTransport = true,
-            )
-        }
-        waitForBrowserWebRtcPeer(connectDevice.id)
-        browserWebRtcController.requestPeerConnection(connectDevice.id)
-    }
-
-    private suspend fun waitForBrowserWebRtcPeer(deviceId: String) {
-        withTimeout((CONNECT_TIMEOUT * 1000L).milliseconds) {
-            while (browserWebRtcPeerSessionStates.value.none { item -> item.peer.id == deviceId }) {
-                delay(100.milliseconds)
-            }
-        }
-    }
-
-    private fun shouldConnectHttpDeviceThroughBrowserWebRtc(device: SocketDevice): Boolean {
-        return PlatformType == DeviceType.JS &&
-            device.transportType == DeviceTransportType.Session &&
-            device.host.isNotBlank()
-    }
-
-    private fun SocketDevice.browserWebRtcBaseUrl(): String {
-        val port = httpsPortOrFallback()
-        return buildBrowserWebRtcDeviceBaseUrl(host, port)
     }
 
     private fun canEnableBrowserWebRtc(baseUrl: String): Boolean =

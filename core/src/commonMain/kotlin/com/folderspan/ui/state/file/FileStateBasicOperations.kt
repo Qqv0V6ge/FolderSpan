@@ -5,8 +5,6 @@ import com.folderspan.data.main.Local
 import com.folderspan.data.main.device.Device
 import com.folderspan.data.main.network.NetworkAccess
 import com.folderspan.service.data.RenameInfo
-import com.folderspan.service.webui.WebUiAttachment
-import com.folderspan.service.webui.webUiEndpoint
 import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.PathUtils
@@ -21,12 +19,6 @@ internal class FileStateBasicOperations(
     suspend fun rename(path: String, oldName: String, newName: String): Result<Boolean> {
         return withContext(Dispatchers.Default) {
             val desk = currentDesk()
-            WebUiAttachment.activeHost()?.let { host ->
-                val endpoint = desk.webUiEndpoint()
-                val renamed = host.rename(path, oldName, newName, endpoint.protocol.name, endpoint.sourceId)
-                if (renamed.getOrNull() == true) updateFileAndFolder()
-                return@withContext renamed
-            }
             val result = when (desk) {
                 is Local -> FileUtils.rename(FileAccessPermission.Allowed, path, oldName, newName)
                 is Device -> {
@@ -53,10 +45,6 @@ internal class FileStateBasicOperations(
     suspend fun createFolder(path: String, name: String): Result<Boolean> {
         return withContext(Dispatchers.Default) {
             val desk = currentDesk()
-            WebUiAttachment.activeHost()?.let { host ->
-                val endpoint = desk.webUiEndpoint()
-                return@withContext host.createDirectory(path, name, endpoint.protocol.name, endpoint.sourceId)
-            }
             when (desk) {
                 is Local -> FileUtils.createFolder(
                         FileAccessPermission.Allowed,
@@ -82,10 +70,6 @@ internal class FileStateBasicOperations(
     suspend fun createFile(path: String, name: String): Result<Boolean> {
         return withContext(Dispatchers.Default) {
             val desk = currentDesk()
-            WebUiAttachment.activeHost()?.let { host ->
-                val endpoint = desk.webUiEndpoint()
-                return@withContext host.createFile(path, name, endpoint.protocol.name, endpoint.sourceId)
-            }
             when (desk) {
                 is Local -> FileUtils.createFile(
                         FileAccessPermission.Allowed,

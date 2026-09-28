@@ -85,14 +85,14 @@ class ApplicationPrivateEditorRecoveryJournalStore : EditorRecoveryJournalStore 
         entries.drop(maxEntries).forEach { FileUtils.deleteFile(FileAccessPermission.Allowed, it.path) }
     }
 
-    private fun recoveryPath(key: String): String = joinRecoveryPath(
+    private suspend fun recoveryPath(key: String): String = joinRecoveryPath(
         recoveryDirectory(),
         key.filter { it.isLetterOrDigit() || it == '_' || it == '-' }
             .take(120)
             .ifBlank { "editor" } + EDITOR_RECOVERY_EXTENSION,
     )
 
-    private fun recoveryDirectory(): String {
+    private suspend fun recoveryDirectory(): String {
         val directory = joinRecoveryPath(PathUtils.getCachePath(), EDITOR_RECOVERY_DIRECTORY)
         PathUtils.createDirectoryIfNotExists(FileAccessPermission.Allowed, directory)
         return directory

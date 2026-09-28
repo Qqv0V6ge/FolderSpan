@@ -1,6 +1,6 @@
 # Web UI 与无界面运行时
 
-FolderSpan Desktop 与 `app/headlessRuntime` 共用同一套应用数据目录和 `instance.lock` 排他锁。同一时刻只能有一个进程绑定设备端口、MCP（`52137`）和 Web UI（默认 `12043`）。
+FolderSpan Desktop 与 `app/headlessRuntime` 保留 `instance.lock` 排他锁，避免端口冲突。Headless 的平台身份与鉴权使用本机存储；Web 的设置、书签、网盘配置和任务记录保存在浏览器，并按 Runtime 地址隔离，不与 Desktop 共用业务数据库。
 
 ## 启动
 
@@ -12,7 +12,7 @@ FolderSpan Desktop 与 `app/headlessRuntime` 共用同一套应用数据目录�
 
 本地 `run` 使用 JS 开发版资源（`jsBrowserDevelopmentExecutableDistribution`），跳过生产版 Kotlin/JS 优化与 Webpack 压缩；首次仍需编译，后续可复用 Gradle 增量构建结果。开发版 JS 体积较大，发行包继续使用生产版资源。
 
-进程在数据库就绪后启动 Web UI 监听器，并按设置启动 MCP 与后台 File Share / Easy Share。stdout 会先打印 HTTPS 地址，再打印 HTTP 地址；首次启动还会打印一次性 Web UI 密钥（`fwui_` 前缀），完整密钥只出现这一次。
+Headless 进程仅启动平台 HTTP 与鉴权服务，不初始化业务数据库、任务、同步或分享业务调度器。登录后，共享业务在浏览器执行，宿主监听器按客户端请求创建。stdout 会先打印 HTTPS 地址，再打印 HTTP 地址；首次启动还会打印一次性 Web UI 密钥（`fwui_` 前缀），完整密钥只出现这一次。
 
 Desktop GUI 走原来的窗口路径，但也会在首帧之前获取同一把实例锁并调用 `startFolderSpanRuntime()`，因此不能与 runtime 同时运行。
 
@@ -20,7 +20,7 @@ Desktop GUI 走原来的窗口路径，但也会在首帧之前获取同一把�
 
 Web 打开后直接显示“登录 FolderSpan”，不再提供独立 Web 内存盘模式。runtime 托管页面默认使用实际访问地址；静态站点或开发服务器默认填写 `127.0.0.1:12043`。旧版保存的空目标值不再跳过登录。
 
-目标地址直接在登录界面编辑，点击“切换目标”后使用该目标的访问密钥登录。已连接时，从三点菜单打开同一界面即可切换，不再出现单独的目标弹窗。切换会重新加载页面，清除旧目标凭据与页面状态；已经由旧 runtime 接受的任务继续运行。只记住非敏感地址，密钥和会话令牌不写入浏览器存储。
+目标地址直接在登录界面编辑，点击“切换目标”后使用该目标的访问密钥登录。已连接时，从三点菜单打开同一界面即可切换，不再出现单独的目标弹窗。切换会重新加载页面，清除旧目标凭据与页面状态；任务和同步在浏览器执行，关闭或切换页面后不保证继续；宿主连接、监听与临时资源按会话租约回收。只记住非敏感地址，密钥和会话令牌不写入浏览器存储。
 
 ## 丢失访问密钥时重置
 
@@ -46,26 +46,24 @@ Web 打开后直接显示“登录 FolderSpan”，不再提供独立 Web 内存
 ## 鉴权与 Origin
 
 - Web UI 凭据独立于 MCP Token（`fmcp_`）和文件分享 access key。哈希保存在本机敏感设置中，不进入 Pro 设置同步或日志。
-- 登录接口 `POST /api/web-ui/login` 在 JSON 中返回会话令牌，供 `X-FolderSpan-WebUi-Session` 和 WebSocket 首消息认证使用；不使用 cookie 自动授权。空闲 12 小时过期，最多 16 个并发会话。
-- 未认证可以加载静态资源和 bootstrap；管理 API（login/logout/session/files）未登录返回 401。
+- 登录接口 `POST /api/web-ui/login` 在 JSON 中返回会话令牌，供 `X-FolderSpan-WebUi-Session` HTTP header 使用；不使用 cookie 自动授权。空闲 12 小时过期，最多 16 个并发会话。
+- 未认证可以加载静态资源和 bootstrap；受保护的平台 API 与登出未登录返回 401。
 - Host 必须是回环或已广告的 Web UI 主机。Origin 允许有效的 HTTP/HTTPS Web 来源，HTTP 提供不使用 cookie 的跨源访问；无效 Origin 或未允许 Host 被拒绝。用 MCP Token 登录会被拒绝。
 - 登录页在明文 HTTP 下持续显示风险提示。不信任的网络应使用打印的 HTTPS 地址；浏览器需要自行信任设备自签名证书。
 
-## 会话协议
+## 平台协议 v4
 
-登录后的 UI 状态走版本化 protobuf 信封：
+Web 与 Runtime 必须配套更新。bootstrap 声明 `transport: http`、`protocolVersion: 4`；登录提交版本并返回宿主路径元数据与会话缓存目录。受保护请求同时携带 `X-FolderSpan-WebUi-Version: 4`。旧 `/api/web-ui/session`、`/api/web-ui/files` 返回 426，不支持旧 WebSocket 协议。
 
-- `/api/web-ui/session`：WebSocket 首消息认证、初始快照、状态更新和意图（导航、列表、CRUD、任务控制、设置、网盘连接、设备连接与授权、MCP 配置）；旧 HTTP 会话请求明确拒绝
-- `GET/PUT /api/web-ui/files`：带会话鉴权的范围读写，不受 MCP 4 MiB 读上限约束
+- `/api/web-ui/platform/files/*`：文件与目录元数据、增删改查、范围二进制读写、目录批次。
+- `/api/web-ui/platform/networks/*`：已有网盘协议的连接、目录、文件操作与二进制传输。
+- `/api/web-ui/events`：平台事件长轮询；需要业务判断的回调按事件编号回复。
+- `/api/web-ui/platform/resources`：释放当前会话所属句柄。
 
-快照包含共享领域（任务、设置、网盘、设备、MCP 状态）和每会话导航。文件正文不进快照。Attached 浏览器不在本地跑任务执行器；复制/移动/删除在 runtime 上创建并持久化，关闭标签页后继续，第二个浏览器可以看到并控制同一任务。
+目录批次至多 128 项，文件块至多 1 MiB；每会话至多 64 个平台资源和 32 个排队事件。长轮询等待最多 25 秒，连续 60 秒没有轮询会释放会话资源。长轮询不延长 12 小时业务空闲期限。队列溢出、过期或登出会关闭连接和监听器，不静默丢弃事件。
 
-Attached 的 Local 使用主机路径分隔符、根、home 与 cache。文档级拖放会上传到当前 Local 目录并覆盖同名主机文件。未登录或断线不会回退浏览器内存盘。
+业务状态、任务、同步、设置、设备审批和分享授权均在 Web 执行；Runtime 不收发业务快照。共享业务通过 JS/Wasm 共用的 HTTP actual 调用宿主平台实现。文件正文不进入事件 JSON；写操作失败不会自动重放，也不会回退成浏览器本地成功。
 
-## 发现与连接设备
+浏览器拖放与剪贴板仍由浏览器 API 读取，分块传入当前会话的临时目录，再交给共享导入任务处理冲突。任务结束或会话关闭后释放暂存资源。浏览器业务存储失败会报告错误，不降级为不保存数据的空驱动。
 
-Attached Web 的设备列表来自 headless 的局域网发现与连接状态，浏览器不独立扫描或建立设备会话。在侧栏或设备页连接已发现设备，也可以在手动连接入口输入目标地址和设备端口（默认 `12040`）；网络访问由 headless 发起。
-
-其他设备请求连接时，Web 显示请求设备和运行时的可用角色，选择角色后批准，或直接拒绝。请求过期、重复处理和无效角色会被拒绝。多个浏览器共享连接状态；断开操作同样由运行时执行。设备凭据不进入快照，证书变化仍需用户明确确认。
-
-连接成功后，远端根目录、文件列表和基本文件操作通过 headless 的现有设备连接执行，并保留目标设备标识及路径分隔符。Web 不启动浏览器本地的发现与连接业务。
+设备连接、发现、分享和其他监听的业务回调必须留在 Web；各项执行位置见 [平台能力清单](platform-capabilities.md)，验证状态见活跃变更的 [任务清单](../../openspec/changes/achieve-headless-gui-feature-parity/tasks.md)。编译通过不等同于设备或分享闭环已验收。

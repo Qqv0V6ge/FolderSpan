@@ -146,9 +146,6 @@ data class SocketDevice(
     }
 
     fun hasActiveConnection(): Boolean {
-        if (WebUiAttachment.isAttached) {
-            return connectType == ConnectType.Connect || connectType == ConnectType.Loading
-        }
         return when (transportType) {
             DeviceTransportType.Session -> sessionClient != null || httpClient != null
             DeviceTransportType.WebRtc -> connectType == ConnectType.Connect || connectType == ConnectType.Loading

@@ -10,9 +10,8 @@ import com.folderspan.utils.SettingsUtils
 import com.russhwolf.settings.Settings
 import org.koin.core.Koin
 
-/** Business effects shared by native UI and the JVM runtime; never run in an attached browser. */
+/** Business effects run on the client owning the application state. */
 suspend fun runAppBusinessServices(koin: Koin) {
-    check(!WebUiAttachment.isAttached) { "Attached clients cannot start host business services" }
     val settings = koin.get<Settings>()
     initializeProAuthSession(settings)
     ErrorLogReporter.attach(koin.get<NotificationState>())

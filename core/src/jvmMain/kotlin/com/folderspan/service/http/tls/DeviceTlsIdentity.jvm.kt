@@ -39,7 +39,7 @@ actual object DeviceTlsIdentity {
             "\n-----END PUBLIC KEY-----"
     }.getOrNull()
 
-    actual fun signSha256WithRsa(payload: ByteArray): String? = runCatching {
+    actual suspend fun signSha256WithRsa(payload: ByteArray): String? = runCatching {
         val identity = loadOrCreateCached()
         val privateKey = identity.keyStore.getKey(ALIAS, identity.password) as PrivateKey
         val signature = Signature.getInstance("SHA256withRSA").apply {
@@ -49,7 +49,7 @@ actual object DeviceTlsIdentity {
         Base64.getEncoder().encodeToString(signature)
     }.getOrNull()
 
-    actual fun verifySha256WithRsa(
+    actual suspend fun verifySha256WithRsa(
         publicKeyPem: String,
         payload: ByteArray,
         signature: String,

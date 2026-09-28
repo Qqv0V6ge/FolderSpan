@@ -69,10 +69,7 @@ actual fun PlatformClipboardFilePasteEffect(
 
 internal suspend fun prepareBrowserClipboardBatch(items: List<BrowserExternalItem>): PreparedExternalFileBatch {
     if (items.isEmpty()) return PreparedExternalFileBatch()
-    val host = WebUiAttachment.activeHost() ?: return PreparedExternalFileBatch(
-        skipped = items.map { ExternalFileSkip(ExternalFileSkipReason.Unsupported) },
-        representedItemCount = items.size,
-    )
+    check(WebUiAttachment.hasSession) { "Runtime login required" }
     val leaseId = newExternalFileLeaseId()
     val rootName = ".folderspan-clipboard-$leaseId"
     val basePath = joinWebUiRelative(WebUiAttachment.cachePath, rootName)
@@ -83,7 +80,7 @@ internal suspend fun prepareBrowserClipboardBatch(items: List<BrowserExternalIte
         )
     }
     if (staged.files.isEmpty()) {
-        host.releaseTemporary(listOf(basePath))
+        com.folderspan.service.webui.WebUiPlatformClient.releaseTemporary(basePath)
         return PreparedExternalFileBatch(
             skipped = staged.skipped,
             representedItemCount = items.size,
@@ -91,7 +88,7 @@ internal suspend fun prepareBrowserClipboardBatch(items: List<BrowserExternalIte
     }
     val lease = ExternalFileResourceLease(leaseId)
     ExternalFileResourceLeaseRegistry.register(lease) {
-        host.releaseTemporary(listOf(basePath))
+        com.folderspan.service.webui.WebUiPlatformClient.releaseTemporary(basePath)
     }
     return buildPreparedExternalFileBatch(
         files = staged.files,

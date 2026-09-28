@@ -4,9 +4,8 @@ import com.folderspan.utils.FileAccessPermission
 import strings.AppStrings
 
 import com.folderspan.data.file.FileProtocol
-import com.folderspan.utils.FileUtils
+import com.folderspan.utils.PrivateFileStorage
 import com.folderspan.utils.LogKit
-import com.folderspan.utils.PathUtils
 import com.folderspan.utils.ProtoBufCodec
 import kotlinx.serialization.Serializable
 import kotlin.io.encoding.Base64
@@ -218,13 +217,13 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
 
     override fun loadTaskSnapshots(): List<Task> = withOperationLock {
         val baseDir = buildRuntimeBaseDir()
-        if (!PathUtils.exists(FileAccessPermission.Allowed, baseDir)) return@withOperationLock emptyList()
-        PathUtils.getFileAndFolder(FileAccessPermission.Allowed, baseDir)
+        if (!PrivateFileStorage.exists(FileAccessPermission.Allowed, baseDir)) return@withOperationLock emptyList()
+        PrivateFileStorage.getFileAndFolder(FileAccessPermission.Allowed, baseDir)
             .getOrDefault(emptyList())
             .filter { item -> item.isDirectory }
             .mapNotNull { item ->
                 loadProtoFile<Task>(
-                    path = item.path + PathUtils.getPathSeparator() + TASK_RUNTIME_TASK_FILE_NAME,
+                    path = item.path + PrivateFileStorage.getPathSeparator() + TASK_RUNTIME_TASK_FILE_NAME,
                     label = AppStrings.ui_task_snapshot,
                 )
             }
@@ -333,7 +332,7 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
     ): TaskRuntimeQueuedEntry? {
         val path = buildQueueFilePath(taskKey, stage, category, fileName)
         val queueFileKey = RuntimeQueueFileKey(taskKey, stage, category, fileName)
-        if (!PathUtils.exists(FileAccessPermission.Allowed, path)) {
+        if (!PrivateFileStorage.exists(FileAccessPermission.Allowed, path)) {
             queueLineCache.remove(queueFileKey)
             return null
         }
@@ -358,7 +357,7 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
     ) = withOperationLock {
         val path = buildQueueFilePath(taskKey, stage, category, fileName)
         val queueFileKey = RuntimeQueueFileKey(taskKey, stage, category, fileName)
-        if (!PathUtils.exists(FileAccessPermission.Allowed, path)) {
+        if (!PrivateFileStorage.exists(FileAccessPermission.Allowed, path)) {
             queueLineCache.remove(queueFileKey)
             return@withOperationLock
         }
@@ -438,12 +437,12 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
         category: TaskRuntimeQueueCategory,
     ): List<String> {
         val categoryDir = buildPendingCategoryDirPath(taskKey, stage, category)
-        if (!PathUtils.exists(FileAccessPermission.Allowed, categoryDir)) return emptyList()
-        return PathUtils.getFileAndFolder(FileAccessPermission.Allowed, categoryDir)
+        if (!PrivateFileStorage.exists(FileAccessPermission.Allowed, categoryDir)) return emptyList()
+        return PrivateFileStorage.getFileAndFolder(FileAccessPermission.Allowed, categoryDir)
             .getOrDefault(emptyList())
             .asSequence()
             .filter { item -> !item.isDirectory }
-            .map { item -> item.path.substringAfterLast(PathUtils.getPathSeparator()) }
+            .map { item -> item.path.substringAfterLast(PrivateFileStorage.getPathSeparator()) }
             .filter { item -> item.endsWith(TASK_RUNTIME_QUEUE_FILE_SUFFIX) }
             .sorted()
             .toList()
@@ -520,9 +519,9 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
     override fun clearTaskRuntime(taskKey: Long) = withOperationLock {
         val taskDir = buildTaskDirPath(taskKey)
         queueLineCache.keys.removeAll { key -> key.taskKey == taskKey }
-        if (!PathUtils.exists(FileAccessPermission.Allowed, taskDir)) return@withOperationLock
+        if (!PrivateFileStorage.exists(FileAccessPermission.Allowed, taskDir)) return@withOperationLock
         runCatching {
-            PathUtils.deleteDirectory(FileAccessPermission.Allowed, taskDir)
+            PrivateFileStorage.deleteDirectory(FileAccessPermission.Allowed, taskDir)
         }.onFailure { error ->
             LogKit.e(AppStrings.ui_failed_delete_task_runtime_directory_taskkey_arg0_path_arg1.format(arg0 = (taskKey).toString(), arg1 = taskDir), error)
         }
@@ -533,9 +532,9 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
         label: String,
         taskKey: Long? = null,
     ): T? {
-        if (!PathUtils.exists(FileAccessPermission.Allowed, path)) return null
+        if (!PrivateFileStorage.exists(FileAccessPermission.Allowed, path)) return null
         return runCatching {
-            val content = FileUtils.readFile(FileAccessPermission.Allowed, path).getOrElse { failure -> throw failure }
+            val content = PrivateFileStorage.readFile(FileAccessPermission.Allowed, path).getOrElse { failure -> throw failure }
                 .decodeToString()
             decodeProtoLine<T>(content)
         }.onFailure { error ->
@@ -561,13 +560,13 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
         ensureParentDirectory(path)
         val tempPath = "$path.tmp"
         runCatching {
-            if (PathUtils.exists(FileAccessPermission.Allowed, tempPath)) {
-                FileUtils.deleteFile(FileAccessPermission.Allowed, tempPath).getOrElse { failure -> throw failure }
+            if (PrivateFileStorage.exists(FileAccessPermission.Allowed, tempPath)) {
+                PrivateFileStorage.deleteFile(FileAccessPermission.Allowed, tempPath).getOrElse { failure -> throw failure }
             }
-            FileUtils.createFile(FileAccessPermission.Allowed, tempPath).getOrElse { failure -> throw failure }
-            FileUtils.appendToFile(FileAccessPermission.Allowed, tempPath, content)
-            if (PathUtils.exists(FileAccessPermission.Allowed, path)) {
-                FileUtils.deleteFile(FileAccessPermission.Allowed, path).getOrElse { failure -> throw failure }
+            PrivateFileStorage.createFile(FileAccessPermission.Allowed, tempPath).getOrElse { failure -> throw failure }
+            PrivateFileStorage.appendToFile(FileAccessPermission.Allowed, tempPath, content)
+            if (PrivateFileStorage.exists(FileAccessPermission.Allowed, path)) {
+                PrivateFileStorage.deleteFile(FileAccessPermission.Allowed, path).getOrElse { failure -> throw failure }
             }
             renameSiblingFile(tempPath, path).getOrElse { failure -> throw failure }
         }.onFailure { error ->
@@ -580,14 +579,14 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
         label: String,
         taskKey: Long,
     ) {
-        if (!PathUtils.exists(FileAccessPermission.Allowed, path)) return
-        FileUtils.deleteFile(FileAccessPermission.Allowed, path).onFailure { error ->
+        if (!PrivateFileStorage.exists(FileAccessPermission.Allowed, path)) return
+        PrivateFileStorage.deleteFile(FileAccessPermission.Allowed, path).onFailure { error ->
             LogKit.e(AppStrings.ui_deletion_arg0_failed_path_arg1_taskkey_arg2.format(arg0 = label, arg1 = path, arg2 = (taskKey).toString()), error)
         }
     }
 
     private fun ensureParentDirectory(path: String) {
-        PathUtils.createDirectoryIfNotExists(FileAccessPermission.Allowed, buildParentPath(path))
+        PrivateFileStorage.createDirectoryIfNotExists(FileAccessPermission.Allowed, buildParentPath(path))
     }
 
     private fun ensurePendingCategoryDirectory(
@@ -595,7 +594,7 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
         stage: TaskRuntimeStage,
         category: TaskRuntimeQueueCategory,
     ) {
-        PathUtils.createDirectoryIfNotExists(FileAccessPermission.Allowed, buildPendingCategoryDirPath(taskKey, stage, category))
+        PrivateFileStorage.createDirectoryIfNotExists(FileAccessPermission.Allowed, buildPendingCategoryDirPath(taskKey, stage, category))
     }
 
     private fun readQueueLines(
@@ -608,7 +607,7 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
             queueLineCache[key]?.let { lines -> return lines }
         }
         return runCatching {
-            FileUtils.readFileLines(FileAccessPermission.Allowed, path)
+            PrivateFileStorage.readFileLines(FileAccessPermission.Allowed, path)
         }.getOrElse { error ->
             LogKit.e(AppStrings.ui_failed_read_task_queue_shards_path_arg0_taskkey_arg1.format(arg0 = path, arg1 = (taskKey).toString()), error)
             throw IllegalStateException(AppStrings.ui_read_task_queue_partition_failed_taskkey_arg0_path_arg1.format(arg0 = (taskKey).toString(), arg1 = (path)), error)
@@ -640,10 +639,10 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
         toPath: String,
     ): Result<Boolean> {
         val parentPath = buildParentPath(fromPath)
-        return FileUtils.rename(FileAccessPermission.Allowed,
+        return PrivateFileStorage.rename(FileAccessPermission.Allowed,
             path = parentPath,
-            oldName = fromPath.substringAfterLast(PathUtils.getPathSeparator()),
-            newName = toPath.substringAfterLast(PathUtils.getPathSeparator()),
+            oldName = fromPath.substringAfterLast(PrivateFileStorage.getPathSeparator()),
+            newName = toPath.substringAfterLast(PrivateFileStorage.getPathSeparator()),
         )
     }
 
@@ -678,32 +677,32 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
     }
 
     private fun buildTaskDirPath(taskKey: Long): String {
-        return buildRuntimeBaseDir() + PathUtils.getPathSeparator() + taskKey.toString()
+        return buildRuntimeBaseDir() + PrivateFileStorage.getPathSeparator() + taskKey.toString()
     }
 
     private fun buildTaskSnapshotPath(taskKey: Long): String {
-        return buildTaskDirPath(taskKey) + PathUtils.getPathSeparator() + TASK_RUNTIME_TASK_FILE_NAME
+        return buildTaskDirPath(taskKey) + PrivateFileStorage.getPathSeparator() + TASK_RUNTIME_TASK_FILE_NAME
     }
 
     private fun buildMetaFilePath(taskKey: Long): String {
-        return buildTaskDirPath(taskKey) + PathUtils.getPathSeparator() + TASK_RUNTIME_META_FILE_NAME
+        return buildTaskDirPath(taskKey) + PrivateFileStorage.getPathSeparator() + TASK_RUNTIME_META_FILE_NAME
     }
 
     private fun buildRunStateFilePath(taskKey: Long): String {
-        return buildTaskDirPath(taskKey) + PathUtils.getPathSeparator() + TASK_RUNTIME_RUN_FILE_NAME
+        return buildTaskDirPath(taskKey) + PrivateFileStorage.getPathSeparator() + TASK_RUNTIME_RUN_FILE_NAME
     }
 
     private fun buildPendingStageDirPath(taskKey: Long, stage: TaskRuntimeStage): String {
         return buildTaskDirPath(taskKey) +
-            PathUtils.getPathSeparator() +
+            PrivateFileStorage.getPathSeparator() +
             TASK_RUNTIME_PENDING_DIR_NAME +
-            PathUtils.getPathSeparator() +
+            PrivateFileStorage.getPathSeparator() +
             stage.toDirectoryName()
     }
 
     private fun buildTransferCheckpointDirPath(taskKey: Long): String {
         return buildTaskDirPath(taskKey) +
-            PathUtils.getPathSeparator() +
+            PrivateFileStorage.getPathSeparator() +
             TASK_RUNTIME_TRANSFER_DIR_NAME
     }
 
@@ -713,7 +712,7 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
         category: TaskRuntimeQueueCategory,
     ): String {
         return buildPendingStageDirPath(taskKey, stage) +
-            PathUtils.getPathSeparator() +
+            PrivateFileStorage.getPathSeparator() +
             category.toDirectoryName()
     }
 
@@ -723,18 +722,18 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
         category: TaskRuntimeQueueCategory,
         fileName: String,
     ): String {
-        return buildPendingCategoryDirPath(taskKey, stage, category) + PathUtils.getPathSeparator() + fileName
+        return buildPendingCategoryDirPath(taskKey, stage, category) + PrivateFileStorage.getPathSeparator() + fileName
     }
 
     private fun buildTransferCheckpointPath(taskKey: Long, entryId: String): String {
         return buildTransferCheckpointDirPath(taskKey) +
-            PathUtils.getPathSeparator() +
+            PrivateFileStorage.getPathSeparator() +
             buildTransferCheckpointFileName(entryId)
     }
 
     private fun buildCacheChildPath(name: String): String {
-        val separator = PathUtils.getPathSeparator()
-        val cachePath = PathUtils.getCachePath().trimEnd('/', '\\')
+        val separator = PrivateFileStorage.getPathSeparator()
+        val cachePath = PrivateFileStorage.getCachePath().trimEnd('/', '\\')
         return if (cachePath.endsWith(separator)) {
             cachePath + name
         } else {
@@ -743,7 +742,7 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
     }
 
     private fun buildParentPath(path: String): String {
-        val separator = PathUtils.getPathSeparator()
+        val separator = PrivateFileStorage.getPathSeparator()
         val normalized = path.trimEnd('/', '\\')
         val lastSeparatorIndex = normalized.lastIndexOf(separator)
         return if (lastSeparatorIndex <= 0) {

@@ -7,7 +7,7 @@ import kotlin.test.assertTrue
 
 class DeviceTlsIdentitySignatureTest {
     @Test
-    fun tlsIdentitySignsWithoutExposingPrivateKey() {
+    fun tlsIdentitySignsWithoutExposingPrivateKey() = kotlinx.coroutines.runBlocking {
         val publicKey = assertNotNull(DeviceTlsIdentity.publicKeyPem())
         val payload = "account-device-proof".encodeToByteArray()
         val signature = assertNotNull(DeviceTlsIdentity.signSha256WithRsa(payload))
