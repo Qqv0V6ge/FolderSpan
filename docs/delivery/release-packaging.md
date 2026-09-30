@@ -20,6 +20,19 @@
 
 `server/` 当前只是模块骨架，没有可发布的服务端产物，因此不在本文的打包范围内。
 
+## 插件打包开关
+
+插件默认启用。任意平台的 Gradle 打包命令追加 `-PincludePlugin=false`，即可移除插件模块、QuickJS 引擎、插件管理与页面入口、文件菜单动作及 Web 插件资源。例如：
+
+```bash
+./gradlew --no-daemon :app:androidApp:assembleRelease -PincludePlugin=false
+./gradlew --no-daemon :app:webApp:jsBrowserDistribution -PincludePlugin=false
+```
+
+恢复插件时省略该参数，或传入 `-PincludePlugin=true`。也可设置环境变量 `ORG_GRADLE_PROJECT_includePlugin=false`，供 CI 或 Xcode 调用的 Gradle 使用。该开关与 `includeProMain` 独立，可以组合；关闭插件不会删除已安装的插件数据。Web 构建会清理此前启用插件留下的资源，无需先执行 `clean`。
+
+Web 关闭插件后 npm 依赖减少，因此仅警告 Yarn 锁文件差异，并保留仓库中的完整版本锁文件；启用插件时仍严格校验。配置使用 [Kotlin 的锁文件差异设置](https://kotlinlang.org/docs/js-project-setup.html#reporting-that-yarn-lock-has-been-updated)。
+
 ## 安装包体积
 
 - 发布使用上表中的 Release / production 任务，避免分发 Debug / development 产物。

@@ -25,9 +25,6 @@ import com.folderspan.service.session.usesTriggeredDeviceDiscovery
 import com.folderspan.ui.components.crash.CrashBoundary
 import com.folderspan.ui.components.dialog.DeviceIdentityTrustDialogHost
 import com.folderspan.ui.components.dialog.HttpDeviceConnectionFailureDialog
-import com.folderspan.ui.screen.plugin.PluginConsentHost
-import com.folderspan.ui.screen.plugin.PluginRuntimeEffect
-import com.folderspan.ui.screen.plugin.PluginFeedbackHost
 import com.folderspan.ui.components.dialog.SftpHostKeyDialogHost
 import com.folderspan.ui.components.image.ImagePreviewHost
 import com.folderspan.ui.effects.OnAppResumeEffect
@@ -250,8 +247,7 @@ fun App(
                                 else -> {
                                     MainScreen(windowSizeClass, homeNavigatorContent)
                                     SftpHostKeyDialogHost()
-                                    PluginConsentHost()
-                                    PluginFeedbackHost()
+                                    PluginContentHosts()
                                     DeviceIdentityTrustDialogHost()
                                 }
                             }

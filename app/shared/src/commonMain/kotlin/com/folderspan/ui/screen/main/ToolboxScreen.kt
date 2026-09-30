@@ -30,17 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.ui.text.intl.Locale
-import com.folderspan.plugin.InstalledPlugin
-import com.folderspan.plugin.PluginRepository
-import com.folderspan.plugin.PluginRuntimeManager
-import com.folderspan.plugin.pluginLocalizedText
-import com.folderspan.ui.screen.plugin.PluginManageScreen
-import com.folderspan.ui.screen.plugin.openPluginPage
-import com.folderspan.ui.screen.plugin.pluginIcon
-import org.koin.compose.koinInject
+import com.folderspan.pluginToolboxEntries
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -65,19 +55,14 @@ internal class ToolboxScreen : AppScreenRoute {
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content() {
-        val repository = koinInject<PluginRepository>()
-        val runtime = koinInject<PluginRuntimeManager>()
-        val installed by repository.plugins.collectAsState()
-        val unavailable by runtime.unavailableReason.collectAsState()
-        ToolboxContent(installed.values.toList(), unavailable == null)
+        ToolboxContent(pluginToolboxEntries())
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ToolboxContent(installed: List<InstalledPlugin>, available: Boolean, modifier: Modifier = Modifier) {
+internal fun ToolboxContent(pluginEntries: List<ToolboxEntry> = emptyList(), modifier: Modifier = Modifier) {
     val navigator = LocalAppNavigator.currentOrThrow
-    val locale = Locale.current.language
     val tools = listOf(
         ToolboxEntry(
             id = "devices",
@@ -121,15 +106,7 @@ internal fun ToolboxContent(installed: List<InstalledPlugin>, available: Boolean
             icon = Icons.Default.SettingsEthernet,
             onClick = { navigator.push(McpManageScreen) },
         ),
-        ToolboxEntry("plugins", AppStrings.plugin_title, pluginIcon(null)) { navigator.push(PluginManageScreen) },
-    ) + if (!available) emptyList() else installed.filter { it.enabled }
-        .sortedBy { pluginLocalizedText(it.manifest.name, locale) }.flatMap { plugin ->
-            plugin.manifest.contributes.toolboxPages.map { page ->
-                ToolboxEntry("plugin:${plugin.manifest.id}/${page.id}", pluginLocalizedText(page.title, locale), pluginIcon(page.icon)) {
-                    navigator.openPluginPage(plugin.manifest.id, page.id)
-                }
-            }
-        }
+    ) + pluginEntries
 
     AppScaffold(
         modifier = modifier,
@@ -166,7 +143,7 @@ internal fun ToolboxContent(installed: List<InstalledPlugin>, available: Boolean
     }
 }
 
-private data class ToolboxEntry(
+internal data class ToolboxEntry(
     val id: String,
     val title: String,
     val icon: ImageVector,

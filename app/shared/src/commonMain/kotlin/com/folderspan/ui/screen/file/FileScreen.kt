@@ -1,9 +1,8 @@
 package com.folderspan.ui.screen.file
 
 import strings.AppStrings
-import com.folderspan.plugin.*
-import com.folderspan.ui.screen.plugin.pluginFileMenuActions
-import androidx.compose.ui.text.intl.Locale
+import com.folderspan.PluginFileFeedbackEffect
+import com.folderspan.pluginFileMenuActionsProvider
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Box
@@ -95,14 +94,7 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
     DisposableEffect(thumbnailLoader) {
         onDispose(thumbnailLoader::close)
     }
-    val pluginRepository = koinInject<PluginRepository>()
-    val pluginRuntime = koinInject<PluginRuntimeManager>()
-    val plugins by pluginRepository.plugins.collectAsState()
-    val pluginUnavailable by pluginRuntime.unavailableReason.collectAsState()
-    val pluginLocale = Locale.current.language
-    LaunchedEffect(pluginRuntime) {
-        pluginRuntime.toasts.collect { if (!it.global) snackbarHostState.showSnackbar(it.message) }
-    }
+    PluginFileFeedbackEffect(snackbarHostState)
     val homeState = koinInject<HomeState>()
     val taskState = koinInject<TaskState>()
     val drawerState = koinInject<DrawerState>()
@@ -184,6 +176,7 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
     }
 
     val scope = rememberCoroutineScope()
+    val pluginFileActions = pluginFileMenuActionsProvider(scope) { snackbarHostState.showSnackbar(it) }
     val initialScrollPosition = remember(scrollLocation) {
         fileState.getScrollPosition(scrollLocation)
     }
@@ -387,9 +380,7 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
                 isSelected && isPasteMoveFile -> FileItemOperationStatus.Move
                 else -> null
             }
-            val pluginActions = pluginFileMenuActions(plugins.values, pluginUnavailable == null, listOf(item), deskType, path, pluginLocale, pluginRuntime, scope) {
-                snackbarHostState.showSnackbar(it)
-            }
+            val pluginActions = pluginFileActions(listOf(item), deskType, path)
             val hasMenuPermission = pluginActions.isNotEmpty() || hasAnyFileCardMenuPermission(
                 basePermission = baseMenuPermission,
                 file = item,

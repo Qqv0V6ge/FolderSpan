@@ -14,6 +14,13 @@ plugins {
 val kotlinVersion = libs.versions.kotlin.get()
 val sqlDelightVersion = libs.versions.sqldelight.get()
 val includeProMain = findProject(":proMain") != null
+val includePlugin = findProject(":plugin") != null
+val pluginSourceExcludes = listOf(
+    "**/PluginIntegration.kt",
+    "**/PluginModule.kt",
+    "**/ui/screen/plugin/**",
+    "**/ui/screen/main/ToolboxScreenTest.kt",
+)
 val proSourceExcludes = listOf(
     "**/ProIntegration.kt",
     "**/ui/components/avatar/**",
@@ -39,6 +46,12 @@ if (!includeProMain) {
     // AGP 会从 srcDirs 重新添加 Android 源码，需在编译任务层保留相同排除规则。
     tasks.withType<KotlinJvmCompile>().configureEach {
         exclude(proSourceExcludes)
+    }
+}
+
+if (!includePlugin) {
+    tasks.withType<KotlinJvmCompile>().configureEach {
+        exclude(pluginSourceExcludes)
     }
 }
 
@@ -213,6 +226,13 @@ kotlin {
         }
     }
 
+    if (!includePlugin) {
+        sourceSets.configureEach {
+            kotlin.exclude(pluginSourceExcludes)
+            kotlin.srcDir("src/noPlugin/$name/kotlin")
+        }
+    }
+
     sourceSets {
         val commonMain = getByName("commonMain")
         val commonTest = getByName("commonTest")
@@ -225,7 +245,9 @@ kotlin {
 
         commonMain.dependencies {
             api(projects.core)
-            implementation(projects.plugin)
+            if (includePlugin) {
+                implementation(project(":plugin"))
+            }
             if (includeProMain) {
                 api(project(":proMain"))
             }

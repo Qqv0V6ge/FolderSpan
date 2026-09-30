@@ -19,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import com.folderspan.plugin.*
+import com.folderspan.pluginToolboxEntries
 import com.folderspan.ui.screen.plugin.PluginPageScreen
 import com.folderspan.ui.screen.plugin.openPluginPage
 import kotlinx.serialization.json.JsonPrimitive
@@ -37,7 +38,7 @@ class ToolboxScreenTest {
         var available by mutableStateOf(true)
         setContent {
             CompositionLocalProvider(LocalAppNavigator provides navigator) {
-                MaterialTheme { ToolboxContent(installed, available) }
+                MaterialTheme { ToolboxContent(pluginToolboxEntries(installed, available)) }
             }
         }
         onNodeWithText(AppStrings.plugin_title).performScrollTo().assertIsDisplayed()
@@ -56,7 +57,7 @@ class ToolboxScreenTest {
         val navigator = MutableAppNavigator(AppRoute.Home)
         setContent {
             CompositionLocalProvider(LocalAppNavigator provides navigator) {
-                MaterialTheme { ToolboxContent(emptyList(), true) }
+                MaterialTheme { ToolboxContent() }
             }
         }
 

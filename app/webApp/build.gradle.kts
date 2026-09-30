@@ -106,13 +106,23 @@ tasks.matching { it.name == "wasmJsProcessResources" }.configureEach {
 }
 
 listOf("js", "wasmJs").forEach { target ->
-    val copyQuickJsResources = tasks.register<Copy>("copyQuickJsResourcesTo${target.replaceFirstChar(Char::uppercaseChar)}") {
-        description = "Copies the plugin worker, bridge and QuickJS wasm into web resources."
-        dependsOn(if (target == "js") ":kotlinNpmInstall" else ":kotlinWasmNpmInstall")
-        from(rootProject.file("plugin/src/webMain/resources"))
-        into(layout.buildDirectory.dir("processedResources/$target/main"))
+    val targetName = target.replaceFirstChar(Char::uppercaseChar)
+    val pluginResources = rootProject.file("plugin/src/webMain/resources")
+    val webResources = layout.buildDirectory.dir("processedResources/$target/main")
+    val prepareQuickJsResources = if (findProject(":plugin") != null) {
+        tasks.register<Copy>("copyQuickJsResourcesTo$targetName") {
+            description = "Copies the plugin worker, bridge and QuickJS wasm into web resources."
+            dependsOn(if (target == "js") ":kotlinNpmInstall" else ":kotlinWasmNpmInstall")
+            from(pluginResources)
+            into(webResources)
+        }
+    } else {
+        tasks.register<Delete>("removeQuickJsResourcesFrom$targetName") {
+            description = "Removes plugin resources left by builds with plugins enabled."
+            delete(pluginResources.listFiles().orEmpty().map { webResources.get().file(it.name) })
+        }
     }
     tasks.matching { it.name == "${target}ProcessResources" }.configureEach {
-        dependsOn(copyQuickJsResources)
+        dependsOn(prepareQuickJsResources)
     }
 }
