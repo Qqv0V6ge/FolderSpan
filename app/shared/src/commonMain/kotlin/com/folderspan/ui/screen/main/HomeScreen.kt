@@ -1,6 +1,9 @@
 package com.folderspan.ui.screen.main
 
 import strings.AppStrings
+import com.folderspan.plugin.*
+import com.folderspan.ui.screen.plugin.pluginFileMenuActions
+import androidx.compose.ui.text.intl.Locale
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -382,7 +385,14 @@ object HomeScreen : AppScreenRoute {
             share = basePermission.share,
             info = basePermission.info,
         )
-        val hasMenuPermission = menuPermission.hasAnyPermission()
+        val pluginRepository = koinInject<PluginRepository>()
+        val pluginRuntime = koinInject<PluginRuntimeManager>()
+        val plugins by pluginRepository.plugins.collectAsState()
+        val pluginUnavailable by pluginRuntime.unavailableReason.collectAsState()
+        val pluginActions = pluginFileMenuActions(plugins.values, pluginUnavailable == null, selectedFiles, deskType, path, Locale.current.language, pluginRuntime, scope) {
+            snackbarHostState.showSnackbar(it)
+        }
+        val hasMenuPermission = menuPermission.hasAnyPermission() || pluginActions.isNotEmpty()
         val isAllFavorite = selectedFiles.isNotEmpty() &&
             selectedFiles.all { item -> currentFavorites.contains(item.path) }
         if (showSelectedFilesSheet) {
@@ -504,6 +514,7 @@ object HomeScreen : AppScreenRoute {
             menuContent = {
                 FileMenu(
                     permission = menuPermission,
+                    pluginActions = pluginActions,
                     isFavorite = isAllFavorite,
                     onCopy = { homeState.copyFile() },
                     onMove = { homeState.moveFile() },

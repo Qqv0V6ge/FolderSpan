@@ -14,6 +14,7 @@ import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -604,6 +605,8 @@ internal fun resolveFileCardMenuPermission(
     )
 }
 
+data class FileMenuAction(val id: String, val title: String, val icon: ImageVector, val onClick: () -> Unit)
+
 @Composable
 fun FileMenu(
     permission: DiskMenuPermission? = null,
@@ -620,6 +623,7 @@ fun FileMenu(
     onFavorite: () -> Unit = {},
     onShare: () -> Unit = {},
     onInfo: () -> Unit = {},
+    pluginActions: List<FileMenuAction> = emptyList(),
 ) {
     var internalExpanded by remember { mutableStateOf(false) }
     val menuExpanded = expanded ?: internalExpanded
@@ -653,6 +657,7 @@ fun FileMenu(
                 onRename = onRename,
                 onFavorite = onFavorite,
                 onShare = onShare,
+                pluginActions = pluginActions,
                 onInfo = onInfo
             )
         }
@@ -688,6 +693,7 @@ internal fun FileMenuItems(
     onFavorite: () -> Unit = {},
     onShare: () -> Unit = {},
     onInfo: () -> Unit = {},
+    pluginActions: List<FileMenuAction> = emptyList(),
 ) {
     val hasFileOperations = permission.copy || permission.move || permission.delete
     val hasConfigOperations = permission.read || permission.rename
@@ -829,6 +835,16 @@ internal fun FileMenuItems(
                 Icon(Icons.Outlined.Info, null)
             })
     }
+    if (pluginActions.isNotEmpty()) {
+        if (hasItemsBeforeInfo || permission.info) HorizontalDivider()
+        pluginActions.take(20).forEach { action ->
+            key(action.id) {
+                DropdownMenuItem(text = { Text(action.title) }, leadingIcon = { Icon(action.icon, null) },
+                    onClick = { onMenuDismiss(); action.onClick() })
+            }
+        }
+    }
+
 }
 
 @Composable

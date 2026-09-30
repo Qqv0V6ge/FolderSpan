@@ -1,6 +1,9 @@
 package com.folderspan.ui.screen.file
 
 import strings.AppStrings
+import com.folderspan.plugin.*
+import com.folderspan.ui.screen.plugin.pluginFileMenuActions
+import androidx.compose.ui.text.intl.Locale
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Box
@@ -91,6 +94,14 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
     val thumbnailLoader = remember(fileState) { DefaultFileThumbnailLoader(fileState) }
     DisposableEffect(thumbnailLoader) {
         onDispose(thumbnailLoader::close)
+    }
+    val pluginRepository = koinInject<PluginRepository>()
+    val pluginRuntime = koinInject<PluginRuntimeManager>()
+    val plugins by pluginRepository.plugins.collectAsState()
+    val pluginUnavailable by pluginRuntime.unavailableReason.collectAsState()
+    val pluginLocale = Locale.current.language
+    LaunchedEffect(pluginRuntime) {
+        pluginRuntime.toasts.collect { if (!it.global) snackbarHostState.showSnackbar(it.message) }
     }
     val homeState = koinInject<HomeState>()
     val taskState = koinInject<TaskState>()
@@ -376,7 +387,10 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
                 isSelected && isPasteMoveFile -> FileItemOperationStatus.Move
                 else -> null
             }
-            val hasMenuPermission = hasAnyFileCardMenuPermission(
+            val pluginActions = pluginFileMenuActions(plugins.values, pluginUnavailable == null, listOf(item), deskType, path, pluginLocale, pluginRuntime, scope) {
+                snackbarHostState.showSnackbar(it)
+            }
+            val hasMenuPermission = pluginActions.isNotEmpty() || hasAnyFileCardMenuPermission(
                 basePermission = baseMenuPermission,
                 file = item,
                 isFileChecked = isSelected,
@@ -458,6 +472,7 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
                     )
                     FileMenu(
                         permission = menuPermission,
+                        pluginActions = pluginActions,
                         isFavorite = currentFavorites.contains(item.path),
                         showTrigger = false,
                         expanded = true,

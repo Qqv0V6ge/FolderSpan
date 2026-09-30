@@ -104,3 +104,15 @@ tasks.matching { it.name == "wasmJsProcessResources" }.configureEach {
     dependsOn("copySqlJsWorkerToWasmJsResources")
     dependsOn("copySqlJsRuntimeToWasmJsResources")
 }
+
+listOf("js", "wasmJs").forEach { target ->
+    val copyQuickJsResources = tasks.register<Copy>("copyQuickJsResourcesTo${target.replaceFirstChar(Char::uppercaseChar)}") {
+        description = "Copies the plugin worker, bridge and QuickJS wasm into web resources."
+        dependsOn(if (target == "js") ":kotlinNpmInstall" else ":kotlinWasmNpmInstall")
+        from(rootProject.file("plugin/src/webMain/resources"))
+        into(layout.buildDirectory.dir("processedResources/$target/main"))
+    }
+    tasks.matching { it.name == "${target}ProcessResources" }.configureEach {
+        dependsOn(copyQuickJsResources)
+    }
+}

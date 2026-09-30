@@ -1,7 +1,5 @@
 package com.folderspan.ui.screen.main
 
-import strings.AppStrings
-
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -32,6 +30,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.text.intl.Locale
+import com.folderspan.plugin.InstalledPlugin
+import com.folderspan.plugin.PluginRepository
+import com.folderspan.plugin.PluginRuntimeManager
+import com.folderspan.plugin.pluginLocalizedText
+import com.folderspan.ui.screen.plugin.PluginManageScreen
+import com.folderspan.ui.screen.plugin.openPluginPage
+import com.folderspan.ui.screen.plugin.pluginIcon
+import org.koin.compose.koinInject
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -50,86 +59,115 @@ import com.folderspan.ui.screen.webrtc.WebRtcRoomManageScreen
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.currentOrThrow
+import strings.AppStrings
 
 internal class ToolboxScreen : AppScreenRoute {
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content() {
-        val navigator = LocalAppNavigator.currentOrThrow
-        val tools = listOf(
-            ToolboxEntry(
-                title = AppStrings.ui_device_management,
-                icon = Icons.Default.Devices,
-                onClick = { navigator.push(DeviceScreen()) },
-            ),
-            ToolboxEntry(
-                title = AppStrings.ui_cross_network_management,
-                icon = Icons.Default.Link,
-                onClick = { navigator.push(WebRtcRoomManageScreen()) },
-            ),
-            ToolboxEntry(
-                title = AppStrings.ui_share_management,
-                icon = Icons.Default.Share,
-                onClick = { navigator.push(FileShareManageScreen()) },
-            ),
-            ToolboxEntry(
-                title = AppStrings.ui_network_management,
-                icon = Icons.Default.Language,
-                onClick = { navigator.push(NetworkManageScreen()) },
-            ),
-            ToolboxEntry(
-                title = AppStrings.ui_synchronization_management,
-                icon = Icons.Default.Sync,
-                onClick = { navigator.push(SyncManageScreen) },
-            ),
-            ToolboxEntry(
-                title = AppStrings.ui_filter_type,
-                icon = Icons.Default.GridView,
-                onClick = { navigator.push(FileFilterScreen()) },
-            ),
-            ToolboxEntry(
-                title = AppStrings.ui_mcp,
-                icon = Icons.Default.SettingsEthernet,
-                onClick = { navigator.push(McpManageScreen) },
-            ),
-        )
+        val repository = koinInject<PluginRepository>()
+        val runtime = koinInject<PluginRuntimeManager>()
+        val installed by repository.plugins.collectAsState()
+        val unavailable by runtime.unavailableReason.collectAsState()
+        ToolboxContent(installed.values.toList(), unavailable == null)
+    }
+}
 
-        AppScaffold(
-            topBar = {
-                TopAppBar(
-                    title = { Text(AppStrings.ui_toolbox) },
-                    navigationIcon = {
-                        IconButton(onClick = { navigator.pop() }) {
-                            Icon(Icons.AutoMirrored.Default.ArrowBack, contentDescription = null)
-                        }
-                    }
-                )
-            }
-        ) { paddingValues ->
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 108.dp),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(paddingValues),
-            ) {
-                items(
-                    items = tools,
-                    key = { item -> item.title },
-                    contentType = { "toolbox_entry" },
-                ) { item ->
-                    ToolboxGridItem(
-                        item = item,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(0.95f),
-                    )
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ToolboxContent(installed: List<InstalledPlugin>, available: Boolean, modifier: Modifier = Modifier) {
+    val navigator = LocalAppNavigator.currentOrThrow
+    val locale = Locale.current.language
+    val tools = listOf(
+        ToolboxEntry(
+            id = "devices",
+            title = AppStrings.ui_device_management,
+            icon = Icons.Default.Devices,
+            onClick = { navigator.push(DeviceScreen()) },
+        ),
+        ToolboxEntry(
+            id = "webrtc",
+            title = AppStrings.ui_cross_network_management,
+            icon = Icons.Default.Link,
+            onClick = { navigator.push(WebRtcRoomManageScreen()) },
+        ),
+        ToolboxEntry(
+            id = "shares",
+            title = AppStrings.ui_share_management,
+            icon = Icons.Default.Share,
+            onClick = { navigator.push(FileShareManageScreen()) },
+        ),
+        ToolboxEntry(
+            id = "network",
+            title = AppStrings.ui_network_management,
+            icon = Icons.Default.Language,
+            onClick = { navigator.push(NetworkManageScreen()) },
+        ),
+        ToolboxEntry(
+            id = "sync",
+            title = AppStrings.ui_synchronization_management,
+            icon = Icons.Default.Sync,
+            onClick = { navigator.push(SyncManageScreen) },
+        ),
+        ToolboxEntry(
+            id = "filters",
+            title = AppStrings.ui_filter_type,
+            icon = Icons.Default.GridView,
+            onClick = { navigator.push(FileFilterScreen()) },
+        ),
+        ToolboxEntry(
+            id = "mcp",
+            title = AppStrings.ui_mcp,
+            icon = Icons.Default.SettingsEthernet,
+            onClick = { navigator.push(McpManageScreen) },
+        ),
+        ToolboxEntry("plugins", AppStrings.plugin_title, pluginIcon(null)) { navigator.push(PluginManageScreen) },
+    ) + if (!available) emptyList() else installed.filter { it.enabled }
+        .sortedBy { pluginLocalizedText(it.manifest.name, locale) }.flatMap { plugin ->
+            plugin.manifest.contributes.toolboxPages.map { page ->
+                ToolboxEntry("plugin:${plugin.manifest.id}/${page.id}", pluginLocalizedText(page.title, locale), pluginIcon(page.icon)) {
+                    navigator.openPluginPage(plugin.manifest.id, page.id)
                 }
+            }
+        }
+
+    AppScaffold(
+        modifier = modifier,
+        topBar = {
+            TopAppBar(
+                title = { Text(AppStrings.ui_toolbox) },
+                navigationIcon = {
+                    IconButton(onClick = { navigator.pop() }) {
+                        Icon(Icons.AutoMirrored.Default.ArrowBack, contentDescription = null)
+                    }
+                }
+            )
+        }
+    ) { paddingValues ->
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = 108.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues),
+        ) {
+            items(
+                items = tools,
+                key = { item -> item.id },
+                contentType = { "toolbox_entry" },
+            ) { item ->
+                ToolboxGridItem(
+                    item = item,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(0.95f),
+                )
             }
         }
     }
 }
 
 private data class ToolboxEntry(
+    val id: String,
     val title: String,
     val icon: ImageVector,
     val onClick: () -> Unit,

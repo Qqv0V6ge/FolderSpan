@@ -225,6 +225,7 @@ kotlin {
 
         commonMain.dependencies {
             api(projects.core)
+            implementation(projects.plugin)
             if (includeProMain) {
                 api(project(":proMain"))
             }

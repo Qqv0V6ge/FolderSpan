@@ -1,5 +1,7 @@
 package com.folderspan.notification
 
+import com.folderspan.plugin.PluginRuntimeManager
+import kotlinx.serialization.json.*
 import com.folderspan.data.main.device.DeviceConnectType
 import com.folderspan.db.FolderSpanDatabase
 import com.folderspan.handleProNotificationClick
@@ -37,6 +39,19 @@ object NotificationDeepLinkHandler : KoinComponent {
         if (registered) return
         registered = true
         LocalNotifier.addClickListener { data: NotificationPayload ->
+            data["pluginId"]?.let { pluginId ->
+                handlerScope.launch {
+                    val manager = getKoin().get<PluginRuntimeManager>()
+                    try {
+                        manager.send(pluginId, buildJsonObject {
+                            put("type", "notificationClick")
+                            put("id", data["pluginNotificationId"].orEmpty())
+                            put("data", data["pluginData"]?.let(Json::parseToJsonElement) ?: JsonNull)
+                        })
+                    } catch (failure: Exception) { manager.appendLog(pluginId, "warn", failure.message.orEmpty()) }
+                }
+                return@addClickListener
+            }
             if (handleProNotificationClick(data, mainState)) return@addClickListener
             val actionId = data[NotificationActionKeys.ACTION_ID]?.trim()
                 ?: NotificationActionKeys.ACTION_DEFAULT

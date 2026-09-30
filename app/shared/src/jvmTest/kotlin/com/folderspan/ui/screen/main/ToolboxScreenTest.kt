@@ -15,17 +15,48 @@ import com.folderspan.ui.navigation.MutableAppNavigator
 import com.folderspan.ui.screen.file.filter.FileFilterScreen
 import com.folderspan.ui.screen.file.share.FileShareManageScreen
 import strings.AppStrings
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import com.folderspan.plugin.*
+import com.folderspan.ui.screen.plugin.PluginPageScreen
+import com.folderspan.ui.screen.plugin.openPluginPage
+import kotlinx.serialization.json.JsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertIs
+import kotlin.test.assertEquals
 
 @OptIn(ExperimentalTestApi::class)
 class ToolboxScreenTest {
+    @Test
+    fun pluginPagesDisappearWhenDisabledOrUnavailableAndNavigationDoesNotDuplicate() = runComposeUiTest {
+        val navigator = MutableAppNavigator(AppRoute.Home)
+        val manifest = PluginManifest(1, "org.example.ui", JsonPrimitive("UI"), "1.0.0", 1, "main.js",
+            contributes = PluginContributions(toolboxPages = listOf(PluginPage("main", JsonPrimitive("Example page")))))
+        var installed by mutableStateOf(listOf(InstalledPlugin(manifest)))
+        var available by mutableStateOf(true)
+        setContent {
+            CompositionLocalProvider(LocalAppNavigator provides navigator) {
+                MaterialTheme { ToolboxContent(installed, available) }
+            }
+        }
+        onNodeWithText(AppStrings.plugin_title).performScrollTo().assertIsDisplayed()
+        onNodeWithText("Example page").performScrollTo().performClick()
+        assertIs<PluginPageScreen>(AppRoutePayloadStore.resolve(assertIs<AppRoute.Payload>(navigator.currentRoute)))
+        val count = navigator.routes.size
+        runOnIdle { navigator.openPluginPage(manifest.id, "main") }
+        assertEquals(count, navigator.routes.size)
+        runOnIdle { available = false }
+        onNodeWithText("Example page").assertDoesNotExist()
+        runOnIdle { available = true; installed = listOf(InstalledPlugin(manifest, enabled = false)) }
+        onNodeWithText("Example page").assertDoesNotExist()
+    }
     @Test
     fun toolboxOpensFileFiltersAndShares() = runComposeUiTest {
         val navigator = MutableAppNavigator(AppRoute.Home)
         setContent {
             CompositionLocalProvider(LocalAppNavigator provides navigator) {
-                MaterialTheme { ToolboxScreen().Content() }
+                MaterialTheme { ToolboxContent(emptyList(), true) }
             }
         }
 

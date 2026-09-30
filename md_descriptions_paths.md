@@ -31,6 +31,17 @@
 - openspec/changes/archive/2026-09-05-handle-pasted-url-downloads/specs/paste-clipboard-files / 多平台剪贴板文件优先及非编辑态文字转交增量规范：openspec/changes/archive/2026-09-05-handle-pasted-url-downloads/specs/paste-clipboard-files/spec.md
 - openspec/changes/archive/2026-09-05-handle-pasted-url-downloads/specs/pasted-url-downloads / 主动粘贴 URL 下载任务、响应检查、重试、请求头、线程、通用任务数据映射、结果交付与成功任务清理规范：openspec/changes/archive/2026-09-05-handle-pasted-url-downloads/specs/pasted-url-downloads/spec.md
 - openspec/changes/archive/2026-09-05-handle-pasted-url-downloads/specs/share-list-drop-import / 外部文件分享导入、URL 系统分享文件列表、下载结果合并与资源生命周期规范：openspec/changes/archive/2026-09-05-handle-pasted-url-downloads/specs/share-list-drop-import/spec.md
+- openspec/changes/add-quickjs-plugin-system / 基于 QuickJS 的全平台第三方 JS 插件系统（侧载安装、权限、宿主 API、工具箱页面与文件动作）变更提案：openspec/changes/add-quickjs-plugin-system/proposal.md
+- openspec/changes/add-quickjs-plugin-system / :plugin 模块、时间片消息循环、Web 单 Worker 引擎、插件包存储、路径权限与声明式 UI 协议 v1 设计：openspec/changes/add-quickjs-plugin-system/design.md
+- openspec/changes/add-quickjs-plugin-system / QuickJS 插件系统实施进度、宿主 API 和页面接入验证、55/57 项进度与平台验收、测试清理问题及引擎补丁决策：openspec/changes/add-quickjs-plugin-system/tasks.md
+- plugin/wasm / 定制 QuickJS WASM 与原生 Kotlin 适配层补丁的版本、重建方法、拒绝追踪语义和验证命令：plugin/wasm/README.md
+- openspec/changes/add-quickjs-plugin-system/specs/plugin-package / 插件包格式、清单、解包安全限制与安装升级卸载生命周期规范：openspec/changes/add-quickjs-plugin-system/specs/plugin-package/spec.md
+- openspec/changes/add-quickjs-plugin-system/specs/plugin-quickjs-runtime / 跨平台 QuickJS 执行环境、隔离、资源上限、按需启动回收、自动停用与不可用降级规范：openspec/changes/add-quickjs-plugin-system/specs/plugin-quickjs-runtime/spec.md
+- openspec/changes/add-quickjs-plugin-system/specs/plugin-permissions / 插件权限声明、同意与撤销、按路径文件边界及网络域名白名单规范：openspec/changes/add-quickjs-plugin-system/specs/plugin-permissions/spec.md
+- openspec/changes/add-quickjs-plugin-system/specs/plugin-host-api / 插件键值存储、文件、网络、通知、闹钟、定时器与日志接口规范：openspec/changes/add-quickjs-plugin-system/specs/plugin-host-api/spec.md
+- openspec/changes/add-quickjs-plugin-system/specs/plugin-toolbox-pages / 工具箱插件页面与声明式 UI 协议 v1 规范：openspec/changes/add-quickjs-plugin-system/specs/plugin-toolbox-pages/spec.md
+- openspec/changes/add-quickjs-plugin-system/specs/plugin-file-actions / 插件文件菜单动作声明、匹配与调用上下文规范：openspec/changes/add-quickjs-plugin-system/specs/plugin-file-actions/spec.md
+- openspec/changes/add-quickjs-plugin-system/specs/manage-plugins / 插件管理页、从文件安装与插件详情规范：openspec/changes/add-quickjs-plugin-system/specs/manage-plugins/spec.md
 - openspec/changes/reuse-device-session-over-webrtc / 共享 Session 运行时、一次性审批授权与有界字节通道设计：openspec/changes/reuse-device-session-over-webrtc/design.md
 - openspec/changes/reuse-device-session-over-webrtc / WebRTC 复用统一 Device Session 的变更提案：openspec/changes/reuse-device-session-over-webrtc/proposal.md
 - openspec/changes/reuse-device-session-over-webrtc/specs/connect-browser-device-webrtc / connect-browser-device-webrtc 增量规范：openspec/changes/reuse-device-session-over-webrtc/specs/connect-browser-device-webrtc/spec.md
@@ -45,3 +56,5 @@
 - openspec/specs/lan-device-beacon / 局域网签名广播、未验证设备展示、手动证书指纹信任确认与连接限制规范：openspec/specs/lan-device-beacon/spec.md
 - openspec/specs/mcp-automation-tools / MCP 书签、收藏、最近记录、任务、已发现设备连接、网络、同步与跨数据源文件自动化工具规范：openspec/specs/mcp-automation-tools/spec.md
 - openspec/specs/mcp-http-server / MCP Streamable HTTP 传输、会话、Bearer Token 权限、TLS、Host/Origin 校验与限流规范：openspec/specs/mcp-http-server/spec.md
+
+- docs/product / 插件清单、权限、宿主 API、声明式 UI、示例与性能测试插件打包、指标边界、限额和平台限制开发指南：docs/product/plugin-development.md
