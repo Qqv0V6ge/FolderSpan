@@ -84,20 +84,76 @@ internal fun PluginDevelopmentContent(
         })
     }, snackbarHost = { SnackbarHost(snackbar) }) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            item("section-header") {
+                Text(
+                    text = AppStrings.plugin_dev_title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
             item("enabled") {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(AppStrings.plugin_dev_enabled, Modifier.weight(1f))
-                    Switch(enabled, onEnabled, enabled = !busy, modifier = Modifier.semantics { contentDescription = AppStrings.plugin_dev_enabled })
-                }
-                Text(AppStrings.plugin_dev_description, style = MaterialTheme.typography.bodySmall)
+                ListItem(
+                    headlineContent = { Text(AppStrings.plugin_dev_enabled) },
+                    supportingContent = { Text(AppStrings.plugin_dev_description) },
+                    trailingContent = {
+                        Switch(enabled, onEnabled, enabled = !busy, modifier = Modifier.semantics { contentDescription = AppStrings.plugin_dev_enabled })
+                    },
+                    colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                )
             }
             if (busy) item("busy") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-            item("pair") {
-                OutlinedTextField(link, onLink, label = { Text(AppStrings.plugin_dev_link) }, enabled = enabled && !busy, modifier = Modifier.fillMaxWidth())
-                Button(onPair, enabled = enabled && !busy && link.isNotBlank()) { Text(AppStrings.plugin_dev_pair) }
-                Text(AppStrings.plugin_dev_transport, style = MaterialTheme.typography.bodySmall)
+            item("pair-header") {
+                Text(
+                    text = AppStrings.plugin_dev_pair,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
             }
-            if (projects.isEmpty()) item("empty") { Text(AppStrings.plugin_dev_empty) }
+            item("pair") {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedTextField(
+                        value = link,
+                        onValueChange = onLink,
+                        label = { Text(AppStrings.plugin_dev_link) },
+                        enabled = enabled && !busy,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.medium
+                    )
+                    Button(
+                        onClick = onPair,
+                        enabled = enabled && !busy && link.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(AppStrings.plugin_dev_pair)
+                    }
+                    Text(
+                        text = AppStrings.plugin_dev_transport,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            if (projects.isEmpty()) {
+                item("empty") {
+                    Text(
+                        text = AppStrings.plugin_dev_empty,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 16.dp)
+                    )
+                }
+            }
+            item("projects-header") {
+                if (projects.isNotEmpty()) {
+                    Text(
+                        text = AppStrings.plugin_dev_connected + " (${projects.size})",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                }
+            }
             items(projects, key = { it.projectId }) { project ->
                 val phase = when (project.status.phase) {
                     "connected" -> AppStrings.plugin_dev_connected
@@ -108,23 +164,82 @@ internal fun PluginDevelopmentContent(
                     "revoked" -> AppStrings.plugin_dev_revoked
                     else -> AppStrings.plugin_dev_disconnected
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    HorizontalDivider()
-                    Text(project.manifest?.let { pluginLocalizedText(it.name, Locale.current.language) } ?: project.projectId,
-                        Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-                    Text("${project.projectId} · ${project.endpoint}", style = MaterialTheme.typography.bodySmall)
-                    Text("$phase · ${AppStrings.plugin_dev_revision} ${project.status.revision}", Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                    project.status.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton({ onOpen(project) }, enabled = enabled && project.manifest != null) { Text(AppStrings.plugin_dev_open) }
-                        TextButton({ onReload(project.projectId) }, enabled = enabled && !busy) { Text(AppStrings.plugin_reload) }
-                        TextButton({ onRestart(project.projectId) }, enabled = enabled && !busy) { Text(AppStrings.plugin_dev_restart) }
-                        TextButton({ onReset(project.projectId) }, enabled = enabled && !busy) { Text(AppStrings.plugin_dev_reset) }
-                        TextButton({ onRevoke(project.projectId) }, enabled = !busy) { Text(AppStrings.plugin_dev_revoke) }
-                    }
-                    diagnostics[project.projectId].orEmpty().takeLast(10).forEach { diagnostic ->
-                        Text(listOfNotNull(diagnostic["message"]?.jsonPrimitive?.content,
-                            diagnostic["stack"]?.jsonPrimitive?.content).joinToString("\n"), style = MaterialTheme.typography.bodySmall)
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(
+                            text = project.manifest?.let { pluginLocalizedText(it.name, Locale.current.language) } ?: project.projectId,
+                            Modifier.semantics { heading() },
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            text = "${project.projectId} · ${project.endpoint}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            shape = MaterialTheme.shapes.small
+                        ) {
+                            Text(
+                                text = "$phase · ${AppStrings.plugin_dev_revision} ${project.status.revision}",
+                                Modifier.padding(horizontal = 12.dp, vertical = 6.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        }
+                        project.status.error?.let {
+                            Surface(
+                                color = MaterialTheme.colorScheme.errorContainer,
+                                shape = MaterialTheme.shapes.small
+                            ) {
+                                Text(
+                                    text = it,
+                                    modifier = Modifier.padding(12.dp),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                )
+                            }
+                        }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilledTonalButton({ onOpen(project) }, enabled = enabled && project.manifest != null) {
+                                Text(AppStrings.plugin_dev_open)
+                            }
+                            OutlinedButton({ onReload(project.projectId) }, enabled = enabled && !busy) {
+                                Text(AppStrings.plugin_reload)
+                            }
+                            OutlinedButton({ onRestart(project.projectId) }, enabled = enabled && !busy) {
+                                Text(AppStrings.plugin_dev_restart)
+                            }
+                            OutlinedButton({ onReset(project.projectId) }, enabled = enabled && !busy) {
+                                Text(AppStrings.plugin_dev_reset)
+                            }
+                            TextButton({ onRevoke(project.projectId) }, enabled = !busy) {
+                                Text(AppStrings.plugin_dev_revoke, color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                        diagnostics[project.projectId].orEmpty().takeLast(10).forEach { diagnostic ->
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                shape = MaterialTheme.shapes.small
+                            ) {
+                                Text(
+                                    text = listOfNotNull(
+                                        diagnostic["message"]?.jsonPrimitive?.content,
+                                        diagnostic["stack"]?.jsonPrimitive?.content
+                                    ).joinToString("\n"),
+                                    modifier = Modifier.padding(12.dp),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
                     }
                 }
             }

@@ -39,31 +39,119 @@ internal fun PluginConsentHost() {
             onDismissRequest = { controller.respond(request, false) },
             title = { Text(AppStrings.plugin_consent) },
             text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(pluginLocalizedText(manifest.name, Locale.current.language), style = MaterialTheme.typography.titleMedium)
-                    Text("${manifest.id} · ${manifest.version}")
-                    request.details.developmentSource?.let { Text(AppStrings.plugin_dev_source + ": " + it) }
-                    manifest.description?.let { Text(pluginLocalizedText(it, Locale.current.language)) }
-                    manifest.permissions.forEach { Text(pluginPermissionLabel(it)) }
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = pluginLocalizedText(manifest.name, Locale.current.language),
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            text = "${manifest.id} · ${manifest.version}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        request.details.developmentSource?.let {
+                            Surface(
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                shape = MaterialTheme.shapes.small
+                            ) {
+                                Text(
+                                    text = AppStrings.plugin_dev_source + ": " + it,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                            }
+                        }
+                    }
+                    manifest.description?.let {
+                        Text(
+                            text = pluginLocalizedText(it, Locale.current.language),
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                    if (manifest.permissions.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = AppStrings.plugin_permissions,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            manifest.permissions.forEach { permission ->
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        shape = MaterialTheme.shapes.small,
+                                        modifier = Modifier.size(4.dp)
+                                    ) {}
+                                    Text(
+                                        text = pluginPermissionLabel(permission),
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                }
+                            }
+                        }
+                    }
                     PluginScopeDetails(manifest)
                 }
             },
-            confirmButton = { TextButton({ controller.respond(request, true) }) { Text(AppStrings.plugin_allow) } },
-            dismissButton = { TextButton({ controller.respond(request, false) }) { Text(AppStrings.ui_cancel) } },
+            confirmButton = {
+                FilledTonalButton({ controller.respond(request, true) }) {
+                    Text(AppStrings.plugin_allow)
+                }
+            },
+            dismissButton = {
+                TextButton({ controller.respond(request, false) }) {
+                    Text(AppStrings.ui_cancel)
+                }
+            },
         )
     }
 }
 
 @Composable
 internal fun PluginScopeDetails(manifest: PluginManifest, modifier: Modifier = Modifier) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (manifest.permissions.any { it.startsWith("files.") }) {
-            Text(AppStrings.plugin_endpoints, style = MaterialTheme.typography.labelLarge)
-            Text(manifest.files.endpoints.joinToString(", "))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = AppStrings.plugin_endpoints,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    shape = MaterialTheme.shapes.small
+                ) {
+                    Text(
+                        text = manifest.files.endpoints.joinToString(", "),
+                        modifier = Modifier.padding(12.dp),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+            }
         }
         if ("network" in manifest.permissions) {
-            Text(AppStrings.plugin_hosts, style = MaterialTheme.typography.labelLarge)
-            Text(manifest.network.hosts.joinToString("\n"))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = AppStrings.plugin_hosts,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    shape = MaterialTheme.shapes.small
+                ) {
+                    Text(
+                        text = manifest.network.hosts.joinToString("\n"),
+                        modifier = Modifier.padding(12.dp),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+            }
         }
     }
 }
