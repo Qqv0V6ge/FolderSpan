@@ -12,6 +12,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -201,134 +202,237 @@ private fun PluginDetails(
     val visibleLogs = logs.filter { level == null || it.level == level }
     LazyColumn(modifier, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item("identity") {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(pluginLocalizedText(manifest.name, locale), style = MaterialTheme.typography.headlineSmall)
-                Text("${manifest.id} · ${manifest.version}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                manifest.description?.let {
-                    Text(pluginLocalizedText(it, locale),
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = pluginLocalizedText(manifest.name, locale),
+                        style = MaterialTheme.typography.headlineSmall
+                    )
+                    Text(
+                        text = "${manifest.id} · ${manifest.version}",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    manifest.description?.let {
+                        HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                        Text(
+                            text = pluginLocalizedText(it, locale),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                 }
             }
         }
-        item("enabled") {
-            ListItem(
-                headlineContent = { Text(AppStrings.plugin_enabled) },
-                trailingContent = {
-                    Switch(plugin.enabled, { onEnabled(manifest.id, it) }, enabled = !busy)
-                },
-                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface)
-            )
-        }
-        if (manifest.permissions.isNotEmpty()) {
-            item("permissions-title") {
-                Text(AppStrings.plugin_permissions,
-                    Modifier.padding(top = 8.dp).semantics { heading() },
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary)
-            }
-            items(manifest.permissions.toList(), key = { "permission:$it" }) { permission ->
+
+        item("enabled-card") {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 ListItem(
-                    headlineContent = { Text(pluginPermissionLabel(permission)) },
+                    headlineContent = { Text(AppStrings.plugin_enabled) },
+                    supportingContent = { Text(if (plugin.enabled) "插件正在运行" else "插件已停用") },
                     trailingContent = {
-                        Checkbox(permission in plugin.grants, { onPermission(manifest.id, permission, it) }, enabled = !busy)
+                        Switch(plugin.enabled, { onEnabled(manifest.id, it) }, enabled = !busy)
                     },
-                    colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface)
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent)
                 )
             }
         }
-        item("scope") {
-            Column(Modifier.padding(vertical = 8.dp)) {
-                PluginScopeDetails(manifest)
-            }
-        }
-        if (manifest.contributes.toolboxPages.isNotEmpty() || manifest.contributes.fileActions.isNotEmpty()) {
-            item("contributions-title") {
-                Text(AppStrings.plugin_pages + " & " + AppStrings.plugin_actions,
-                    Modifier.padding(top = 8.dp).semantics { heading() },
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary)
-            }
-            manifest.contributes.toolboxPages.forEach { page ->
-                item("page:${page.id}") {
-                    ListItem(
-                        headlineContent = { Text(pluginLocalizedText(page.title, locale)) },
-                        supportingContent = { Text(AppStrings.plugin_pages) },
-                        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
-                    )
-                }
-            }
-            manifest.contributes.fileActions.forEach { action ->
-                item("action:${action.id}") {
-                    ListItem(
-                        headlineContent = { Text(pluginLocalizedText(action.title, locale)) },
-                        supportingContent = { Text(AppStrings.plugin_actions) },
-                        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
-                    )
-                }
-            }
-        }
-        item("uninstall") {
-            OutlinedButton({ onUninstall(manifest.id) },
-                enabled = !busy,
-                modifier = Modifier.padding(vertical = 8.dp)) {
-                Text(AppStrings.plugin_uninstall, color = MaterialTheme.colorScheme.error)
-            }
-        }
-        item("logs-title") {
-            Row(verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(top = 8.dp)) {
-                Text(AppStrings.plugin_logs,
-                    Modifier.weight(1f).semantics { heading() },
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary)
-                TextButton(onClearLogs, enabled = logs.isNotEmpty()) {
-                    Text(AppStrings.plugin_clear_logs)
-                }
-            }
-        }
-        item("log-filter") {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(vertical = 8.dp)) {
-                (listOf<String?>(null) + listOf("log", "info", "warn", "error")).forEach { filter ->
-                    FilterChip(
-                        selected = level == filter,
-                        onClick = { level = filter },
-                        label = { Text(filter ?: AppStrings.plugin_all_logs) }
-                    )
-                }
-            }
-        }
-        if (visibleLogs.isEmpty()) {
-            item("logs-empty") {
-                Text(AppStrings.plugin_logs_empty,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 16.dp))
-            }
-        } else {
-            items(visibleLogs.size, key = { "log:$it" }) { index ->
-                val entry = visibleLogs[index]
+
+        if (manifest.permissions.isNotEmpty()) {
+            item("permissions-card") {
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = MaterialTheme.shapes.small,
+                    shape = MaterialTheme.shapes.medium,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(Modifier.padding(12.dp)) {
+                    Column(Modifier.padding(vertical = 8.dp)) {
                         Text(
-                            "${entry.time} [${entry.level}]",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = when(entry.level) {
-                                "error" -> MaterialTheme.colorScheme.error
-                                "warn" -> MaterialTheme.colorScheme.tertiary
-                                else -> MaterialTheme.colorScheme.onSurfaceVariant
-                            }
+                            text = AppStrings.plugin_permissions,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).semantics { heading() },
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
-                        Text(entry.message,
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(top = 4.dp))
+                        manifest.permissions.forEachIndexed { index, permission ->
+                            if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                            ListItem(
+                                headlineContent = { Text(pluginPermissionLabel(permission)) },
+                                trailingContent = {
+                                    Checkbox(
+                                        permission in plugin.grants,
+                                        { onPermission(manifest.id, permission, it) },
+                                        enabled = !busy
+                                    )
+                                },
+                                colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (manifest.permissions.any { it.startsWith("files.") } || "network" in manifest.permissions) {
+                item("scope-card") {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(Modifier.padding(16.dp)) {
+                            PluginScopeDetails(manifest)
+                        }
+                    }
+                }
+            }
+        }
+
+        if (manifest.contributes.toolboxPages.isNotEmpty() || manifest.contributes.fileActions.isNotEmpty()) {
+            item("contributions-card") {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(Modifier.padding(vertical = 8.dp)) {
+                        Text(
+                            text = "功能扩展",
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).semantics { heading() },
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        var first = true
+                        manifest.contributes.toolboxPages.forEach { page ->
+                            if (!first) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                            first = false
+                            ListItem(
+                                headlineContent = { Text(pluginLocalizedText(page.title, locale)) },
+                                supportingContent = { Text(AppStrings.plugin_pages) },
+                                leadingContent = { Icon(pluginIcon(page.icon), null) },
+                                colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+                            )
+                        }
+                        manifest.contributes.fileActions.forEach { action ->
+                            if (!first) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                            first = false
+                            ListItem(
+                                headlineContent = { Text(pluginLocalizedText(action.title, locale)) },
+                                supportingContent = { Text(AppStrings.plugin_actions) },
+                                leadingContent = { Icon(pluginIcon(action.icon), null) },
+                                colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        item("danger-zone") {
+            Surface(
+                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.3f),
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "危险操作",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    Text(
+                        text = "卸载后将删除插件的所有数据，此操作无法撤销",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    OutlinedButton(
+                        onClick = { onUninstall(manifest.id) },
+                        enabled = !busy,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(AppStrings.plugin_uninstall, color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+        }
+
+        item("logs-card") {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = AppStrings.plugin_logs,
+                            Modifier.weight(1f).semantics { heading() },
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        TextButton(onClearLogs, enabled = logs.isNotEmpty()) {
+                            Text(AppStrings.plugin_clear_logs)
+                        }
+                    }
+
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        (listOf<String?>(null) + listOf("log", "info", "warn", "error")).forEach { filter ->
+                            FilterChip(
+                                selected = level == filter,
+                                onClick = { level = filter },
+                                label = { Text(filter ?: AppStrings.plugin_all_logs) }
+                            )
+                        }
+                    }
+
+                    if (visibleLogs.isEmpty()) {
+                        Text(
+                            text = AppStrings.plugin_logs_empty,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 16.dp)
+                        )
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            visibleLogs.forEach { entry ->
+                                Surface(
+                                    color = when(entry.level) {
+                                        "error" -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.3f)
+                                        "warn" -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.3f)
+                                        else -> MaterialTheme.colorScheme.surfaceContainerHighest
+                                    },
+                                    shape = MaterialTheme.shapes.small,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(
+                                            text = "${entry.time} [${entry.level.uppercase()}]",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = when(entry.level) {
+                                                "error" -> MaterialTheme.colorScheme.error
+                                                "warn" -> MaterialTheme.colorScheme.tertiary
+                                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                            }
+                                        )
+                                        Text(
+                                            text = entry.message,
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }

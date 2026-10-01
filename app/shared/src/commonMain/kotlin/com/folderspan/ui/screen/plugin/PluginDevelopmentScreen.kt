@@ -9,6 +9,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.tooling.preview.Preview
@@ -84,73 +85,76 @@ internal fun PluginDevelopmentContent(
         })
     }, snackbarHost = { SnackbarHost(snackbar) }) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            item("section-header") {
-                Text(
-                    text = AppStrings.plugin_dev_title,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-            item("enabled") {
-                ListItem(
-                    headlineContent = { Text(AppStrings.plugin_dev_enabled) },
-                    supportingContent = { Text(AppStrings.plugin_dev_description) },
-                    trailingContent = {
-                        Switch(enabled, onEnabled, enabled = !busy, modifier = Modifier.semantics { contentDescription = AppStrings.plugin_dev_enabled })
-                    },
-                    colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
-                )
+            item("dev-mode-card") {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(Modifier.padding(vertical = 8.dp)) {
+                        Text(
+                            text = AppStrings.plugin_dev_title,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        ListItem(
+                            headlineContent = { Text(AppStrings.plugin_dev_enabled) },
+                            supportingContent = { Text(AppStrings.plugin_dev_description) },
+                            trailingContent = {
+                                Switch(enabled, onEnabled, enabled = !busy, modifier = Modifier.semantics { contentDescription = AppStrings.plugin_dev_enabled })
+                            },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+                        )
+                    }
+                }
             }
             if (busy) item("busy") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-            item("pair-header") {
-                Text(
-                    text = AppStrings.plugin_dev_pair,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(top = 8.dp)
-                )
-            }
-            item("pair") {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedTextField(
-                        value = link,
-                        onValueChange = onLink,
-                        label = { Text(AppStrings.plugin_dev_link) },
-                        enabled = enabled && !busy,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.medium
-                    )
-                    Button(
-                        onClick = onPair,
-                        enabled = enabled && !busy && link.isNotBlank(),
-                        modifier = Modifier.fillMaxWidth()
+            item("pair-card") {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text(AppStrings.plugin_dev_pair)
+                        Text(
+                            text = AppStrings.plugin_dev_pair,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        OutlinedTextField(
+                            value = link,
+                            onValueChange = onLink,
+                            label = { Text(AppStrings.plugin_dev_link) },
+                            enabled = enabled && !busy,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = MaterialTheme.shapes.medium
+                        )
+                        Button(
+                            onClick = onPair,
+                            enabled = enabled && !busy && link.isNotBlank(),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(AppStrings.plugin_dev_pair)
+                        }
+                        Text(
+                            text = AppStrings.plugin_dev_transport,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
-                    Text(
-                        text = AppStrings.plugin_dev_transport,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
             }
-            if (projects.isEmpty()) {
-                item("empty") {
-                    Text(
-                        text = AppStrings.plugin_dev_empty,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 16.dp)
-                    )
-                }
-            }
-            item("projects-header") {
-                if (projects.isNotEmpty()) {
+            if (projects.isNotEmpty()) {
+                item("projects-header") {
                     Text(
                         text = AppStrings.plugin_dev_connected + " (${projects.size})",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(top = 8.dp)
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(bottom = 8.dp)
                     )
                 }
             }
