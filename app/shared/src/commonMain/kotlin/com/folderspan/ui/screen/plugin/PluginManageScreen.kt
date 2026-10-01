@@ -30,6 +30,7 @@ import com.folderspan.ui.components.file.*
 import com.folderspan.ui.components.pagestate.*
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.navigation.*
+import com.folderspan.utils.PathUtils
 import com.folderspan.utils.WindowSizeClass
 import com.folderspan.utils.calculateWindowSizeClass
 import kotlinx.coroutines.CancellationException
@@ -393,7 +394,7 @@ private fun PluginInstallFileDialog(onDismiss: () -> Unit, onFile: (FileSimpleIn
     FullSizeFileSelectorDialog(onDismiss, title = { Text(AppStrings.plugin_install) },
         dismissButton = { TextButton(onDismiss) { Text(AppStrings.ui_cancel) } },
         confirmButton = { Button({ selected?.let(onFile) }, enabled = selected != null) { Text(AppStrings.plugin_install) } }) {
-        FileSelectorEntryRegion(openPath = "", isSingleSelection = true, onFilesSelected = { selected = it.singleOrNull() },
+        FileSelectorEntryRegion(openPath = PathUtils.getHomePath(), isSingleSelection = true, onFilesSelected = { selected = it.singleOrNull() },
             displayConstraints = FileSelectorConstraints(allowedExtensions = setOf("fsplugin", "zip")),
             selectionConstraints = FileSelectorConstraints(allowedKinds = setOf(FileSelectorEntryKind.File), allowedExtensions = setOf("fsplugin", "zip"), maxSizeBytes = 20L * 1024 * 1024))
     }
