@@ -64,9 +64,9 @@ SDK SHALL 提供 `Widget`、`StatelessWidget`、`StatefulWidget<S>` 和 `build(c
 - **WHEN** 列表项目按不同顺序重建，但项目类型及其 key 保持不变
 - **THEN** 状态跟随原项目，而不是跟随原列表位置
 
-### Requirement: 布局协议 v2
+### Requirement: Widget 布局协议
 
-API v2 SHALL 在现有基础控件之外提供 `Container`、`Padding`、`SizedBox`、`Expanded`、`Stack`、`ListView` 和 `GridView`，支持可校验的逻辑尺寸、最小/最大尺寸、留白、对齐和剩余空间分配。`Expanded` SHALL 只在具有有限主轴约束的 Row/Column 子项中使用。列表和网格 SHALL 按可见范围渲染，但提交的总节点仍受既有树限额约束。页面 SHALL 自己声明滚动容器，宿主 SHALL 不强制把所有 v2 页面包在滚动布局中。
+API v1 SHALL 在现有基础控件之外提供 `Container`、`Padding`、`SizedBox`、`Expanded`、`Stack`、`ListView` 和 `GridView`，支持可校验的逻辑尺寸、最小/最大尺寸、留白、对齐和剩余空间分配。`Expanded` SHALL 只在具有有限主轴约束的 Row/Column 子项中使用。列表和网格 SHALL 按可见范围渲染，但提交的总节点仍受既有树限额约束。页面 SHALL 自己声明滚动容器，宿主 SHALL 不强制把所有 Widget 页面包在滚动布局中。
 
 #### Scenario: 剩余空间布局
 - **WHEN** 有限高度页面包含固定标题和一个 Expanded 列表
@@ -102,10 +102,10 @@ SDK SHALL 自动绑定函数形式的组件事件并捕获同步与异步异常�
 
 ### Requirement: 唯一 Widget 开发模式与资源边界
 
-宿主 SHALL 只安装和执行 API v2 的 Widget 插件，不支持 API v1 页面或手写 JSON 树开发模式。所有配置页面 SHALL 默认导出 SDK Widget 类并通过开发工具装配；SDK SHALL 管理页面生命周期、事件绑定和树提交。公开 API SHALL 不提供 ui.render 或页面打开/关闭监听；构建 SHALL 拒绝作者直接导入底层 folderspan 桥接模块。声明页面但缺少 Widget 状态钩子的运行实例 SHALL 被拒绝。已存旧版插件 SHALL 停用且不能重新启用，提示使用新 SDK 重新构建；其用户数据 SHALL 不主动删除。新模式 SHALL 遵守既有执行预算、内存、宿主调用、UI 节点/深度/大小限制和图片来源限制。
+宿主 SHALL 只安装和执行 API v1 的 Widget 插件，不支持手写 JSON 树开发模式。所有配置页面 SHALL 默认导出 SDK Widget 类并通过开发工具装配；SDK SHALL 管理页面生命周期、事件绑定和树提交。公开 API SHALL 不提供 ui.render 或页面打开/关闭监听；构建 SHALL 拒绝作者直接导入底层 folderspan 桥接模块。声明页面但缺少 Widget 状态钩子的运行实例 SHALL 被拒绝。已存不支持 API 版本的插件 SHALL 停用且不能重新启用，提示使用新 SDK 重新构建；其用户数据 SHALL 不主动删除。新模式 SHALL 遵守既有执行预算、内存、宿主调用、UI 节点/深度/大小限制和图片来源限制。
 
-#### Scenario: 拒绝旧包
-- **WHEN** 用户尝试安装 API v1 插件，或启动已存旧版插件
+#### Scenario: 拒绝不支持的 API 版本
+- **WHEN** 用户尝试安装 apiVersion 非 1 的插件，或启动已存不支持版本的插件
 - **THEN** 宿主拒绝安装或执行，提示重新构建，原有用户数据保留
 
 #### Scenario: 拒绝手写页面
@@ -113,5 +113,5 @@ SDK SHALL 自动绑定函数形式的组件事件并捕获同步与异步异常�
 - **THEN** 构建失败并说明页面必须使用 Widget SDK
 
 #### Scenario: 未注册 Widget 的包
-- **WHEN** API v2 包声明工具箱页面，但运行入口没有注册 Widget 状态钩子
+- **WHEN** API v1 包声明工具箱页面，但运行入口没有注册 Widget 状态钩子
 - **THEN** 宿主拒绝该页面实例并给出 Widget 注册诊断

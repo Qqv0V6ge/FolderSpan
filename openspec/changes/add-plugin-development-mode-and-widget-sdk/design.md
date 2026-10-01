@@ -1,13 +1,13 @@
 ## Context
 
-按用户确认，本变更移除旧模式兼容要求，Widget SDK 是唯一插件页面开发方式；下列基础现状用于说明迁移起点。
+按用户确认，插件 API 版本统一为 1，Widget SDK 是唯一插件页面开发方式；下列基础现状用于说明迁移起点，不另保留手写 JSON 开发模式。
 
 动机见 [proposal.md](proposal.md)。本变更建立在活跃变更 `add-quickjs-plugin-system` 的已实现代码上：
 
 - `plugin/sdk/folderspan.d.ts` 仅描述底层宿主 API 和 JSON 节点；`hello-toolbox/main.js` 自行保存打开页面集合，并在事件中手工重新提交树。
 - `PluginRepository.install()` 只接受严格增加的正式版本；`PluginRuntimeManager.stop()` 清除树并结束实例。现有“重新加载”只重启已安装包。
 - 两个引擎都在启动时读取不可变源码包，当前 SPI 没有对象或模块热替换能力；Web 使用独立 Worker 内的 QuickJS。
-- v1 校验器只接受令牌样式，key 在整棵传输树中唯一；渲染器强制添加根滚动布局，这不适合有限高度的 Expanded 布局。
+- 最初的 JSON 校验器只接受令牌样式，key 在整棵传输树中唯一；渲染器强制添加根滚动布局，这不适合有限高度的 Expanded 布局。
 - 宿主能力在每次调用时读取授权，KV、闹钟、通知和故障记录依赖插件身份。开发同 id 的项目必须同时隔离这些路径，不能只换源码。
 
 主规范尚未包含插件基础能力，因此本变更的三份新增规范引用并扩展该基础契约，不伪造针对缺失主规范的 MODIFIED 段。基础变更剩余的验收独立保留。
@@ -90,9 +90,9 @@ SDK 为组件保存稳定类型身份，开发编译使用源码相对路径与�
 
 不增加通用对象序列化器或自动字段迁移。业务持久化继续使用原有 KV，热重启只清空 UI 临时状态。
 
-### 4. API v2 布局契约，继续使用 Compose
+### 4. API v1 Widget 布局契约，继续使用 Compose
 
-沿用现有 `apiVersion` 字段，增加版本 2，不另加布局版本配置。宿主清单解析仅接受 2；SDK 生成 v2。页面统一使用 v2 的允许属性集合与有界根布局，不保留 v1 渲染分支。
+沿用现有 `apiVersion` 字段，将当前 Widget API 统一编号为 1，不另加布局版本配置。宿主清单解析仅接受 1，正式与开发构建均生成 1。页面统一使用 Widget 的允许属性集合与有界根布局，不保留手写 JSON 渲染分支。
 
 基础范围如下：
 
@@ -108,7 +108,7 @@ SDK 为组件保存稳定类型身份，开发编译使用源码相对路径与�
 
 `BuildContext` 提供页面可用宽高、主题模式、语言和 restored 标志。宿主仅在这些上下文实际变化时投递新上下文；SDK 合并重建，避免尺寸反馈循环。第一版提供页面级响应式上下文，不增加嵌套测量回调协议。
 
-宿主为有身份的输入和滚动组件保存 view state，API v2 输入使用能保留选择范围的状态。交互携带构建 generation、wire key、事件名称和序号；旧回调编号不能直接解释为新实例函数。受控值显式改变时才覆盖本地输入；事件确认与渲染序号防止晚到结果覆盖更新输入。
+宿主为有身份的输入和滚动组件保存 view state，Widget 输入使用能保留选择范围的状态。交互携带构建 generation、wire key、事件名称和序号；旧回调编号不能直接解释为新实例函数。受控值显式改变时才覆盖本地输入；事件确认与渲染序号防止晚到结果覆盖更新输入。
 
 ### 5. 开发环境复用现有服务，但命名空间独立
 
@@ -202,10 +202,10 @@ SDK 为每个打开的工具箱入口维护独立栈；BuildContext 提供 pageI
 
 ## Migration Plan
 
-1. 先完成 v2 校验与渲染、Widget SDK 和 CLI 离线构建，使用真实 QuickJS 验证新模板正式包。
+1. 先完成 Widget 校验与渲染、Widget SDK 和 CLI 离线构建，使用真实 QuickJS 验证新模板正式包。
 2. 接入独立开发环境、配对传输及自动打开页面，再增加状态恢复、日志和源码诊断。
 3. 将 hello-toolbox、performance-lab 和计数示例统一为 TypeScript Widget 项目，正式包均通过同一工具生成；已安装旧包停用并要求重新构建，不主动删除其数据。
 4. 验证 Desktop、Android、iOS 和 JS/Wasm 开发连接与页面流程；支持列表以真实引擎及平台验收为准，不能以构建通过替代交互证据。
-5. 更新开发指南和文档索引。发生开发通道回归时关闭开发模式即可停用该通道；正式插件也仅支持 Widget SDK。旧宿主不支持 v2 时需升级，不提供协议降级。
+5. 更新开发指南和文档索引。发生开发通道回归时关闭开发模式即可停用该通道；正式插件也仅支持 Widget SDK。宿主与工具统一使用 API 版本 1，未知版本仍被拒绝。
 
 技术依据：[Flutter 状态与热重载边界](https://docs.flutter.dev/tools/hot-reload)、[esbuild TypeScript 类型检查边界](https://esbuild.github.io/content-types/#typescript)、[Node SourceMap](https://nodejs.org/api/module.html#class-sourcemap)、[fflate ZIP](https://github.com/101arrowz/fflate)、[浏览器混合内容限制](https://developer.mozilla.org/en-US/docs/Web/Security/Defenses/Mixed_content)。

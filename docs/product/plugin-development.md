@@ -1,6 +1,6 @@
 # FolderSpan 插件开发
 
-插件必须通过 `@folderspan/sdk` 的 TypeScript Widget 和 `@folderspan/plugin-tools` 开发、构建。运行时由 QuickJS 执行源码 ES 模块，共享界面由 Material 3 渲染，不需要 WebView。宿主仅支持 API v2；旧包不能安装或执行，已存旧包会停用，需用新 SDK 重新构建，旧数据不会主动删除。支持 ES2023、相对模块导入和顶层 `await`，不提供 `require`、`process`、`fetch`、DOM、QuickJS `std/os` 或 npm 解析。第三方依赖须预先打包成源码模块。
+插件必须通过 `@folderspan/sdk` 的 TypeScript Widget 和 `@folderspan/plugin-tools` 开发、构建。运行时由 QuickJS 执行源码 ES 模块，共享界面由 Material 3 渲染，不需要 WebView。当前插件 API 版本为 1，正式包与开发包均由工具自动生成该版本。支持 ES2023、相对模块导入和顶层 `await`，不提供 `require`、`process`、`fetch`、DOM、QuickJS `std/os` 或 npm 解析。第三方依赖须预先打包成源码模块。
 
 ## Widget 项目与工具安装
 
@@ -167,7 +167,7 @@ TypeScript 编辑器通过安装 `@folderspan/sdk` 获取类型提示；作者�
   "name": {"en": "Counter", "zh-Hans": "计数器"},
   "description": "A persistent counter",
   "version": "1.0.0",
-  "apiVersion": 2,
+  "apiVersion": 1,
   "main": "main.js",
   "icon": "code",
   "permissions": ["storage", "files.read"],
@@ -235,7 +235,7 @@ import { storage, fs, net, notify, alarms, ui, plugin, type Events } from '@fold
 
 内置图标：folder、file、home、settings、search、add、remove、delete、edit、save、refresh、close、check、info、warning、error、star、favorite、share、copy、download、upload、play、pause、stop、notification、alarm、language、link、lock、unlock、image、code、terminal、list、back、forward、expand、collapse。未知名称显示默认扩展图标。
 
-页面按宿主主题和窗口渲染；非法节点、属性、重复传输身份或超限会保留上一有效树并记录原因。相同插件页面不会重复叠加导航。页面没有注册 Widget 状态钩子时，宿主拒绝执行该页面实例；不能通过把旧清单的 apiVersion 改为 2 来继续使用旧模式。
+页面按宿主主题和窗口渲染；非法节点、属性、重复传输身份或超限会保留上一有效树并记录原因。相同插件页面不会重复叠加导航。页面没有注册 Widget 状态钩子时，宿主拒绝执行该页面实例；修改清单版本不能替代 Widget 页面注册。
 
 ## 限额与平台限制
 

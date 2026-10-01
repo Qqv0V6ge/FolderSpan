@@ -34,10 +34,10 @@
 - openspec/changes/add-quickjs-plugin-system / 随 Pro 提供的全平台 QuickJS 第三方 JS 插件系统（侧载安装、权限、宿主 API、工具箱页面与文件动作）变更提案：openspec/changes/add-quickjs-plugin-system/proposal.md
 - openspec/changes/add-quickjs-plugin-system / :plugin 模块与 Pro 共用构建开关、时间片消息循环、Web 单 Worker 引擎、插件包存储、路径权限与声明式 UI 协议 v1 设计：openspec/changes/add-quickjs-plugin-system/design.md
 - openspec/changes/add-quickjs-plugin-system / QuickJS 插件系统 56/58 项实施进度、Pro 与插件版本绑定及共享 UI/资源验证、插件全量测试失败记录、宿主 API 和页面接入验证、平台验收、测试清理问题及引擎补丁决策：openspec/changes/add-quickjs-plugin-system/tasks.md
-- openspec/changes/add-plugin-development-mode-and-widget-sdk / 一次启动、保存即刷新、唯一 TypeScript Widget 页面、内部导航、工具箱可见性与移除旧模式的变更提案：openspec/changes/add-plugin-development-mode-and-widget-sdk/proposal.md
-- openspec/changes/add-plugin-development-mode-and-widget-sdk / 单类状态组件、内部页面栈和工具箱可见性、唯一布局协议 v2、独立开发环境、状态恢复与源码诊断设计：openspec/changes/add-plugin-development-mode-and-widget-sdk/design.md
-- openspec/changes/add-plugin-development-mode-and-widget-sdk / 唯一 Widget SDK、页面导航与入口配置、开发 CLI、宿主隔离、状态恢复及跨平台复验实施清单：openspec/changes/add-plugin-development-mode-and-widget-sdk/tasks.md
-- openspec/changes/add-plugin-development-mode-and-widget-sdk/specs/plugin-widget-sdk / TypeScript Widget、内部导航与传参返回、自动状态与生命周期、组件身份、布局及上下文规范：openspec/changes/add-plugin-development-mode-and-widget-sdk/specs/plugin-widget-sdk/spec.md
+- openspec/changes/add-plugin-development-mode-and-widget-sdk / API 版本 1、一次启动、保存即刷新、唯一 TypeScript Widget 页面、内部导航、工具箱可见性与移除旧模式的变更提案：openspec/changes/add-plugin-development-mode-and-widget-sdk/proposal.md
+- openspec/changes/add-plugin-development-mode-and-widget-sdk / API 版本 1、单类状态组件、内部页面栈和工具箱可见性、唯一 Widget 布局协议、独立开发环境、状态恢复与源码诊断设计：openspec/changes/add-plugin-development-mode-and-widget-sdk/design.md
+- openspec/changes/add-plugin-development-mode-and-widget-sdk / API 版本 1、唯一 Widget SDK、页面导航与入口配置、开发 CLI、宿主隔离、状态恢复及跨平台复验实施清单：openspec/changes/add-plugin-development-mode-and-widget-sdk/tasks.md
+- openspec/changes/add-plugin-development-mode-and-widget-sdk/specs/plugin-widget-sdk / API 版本 1、TypeScript Widget、内部导航与传参返回、自动状态与生命周期、组件身份、布局及上下文规范：openspec/changes/add-plugin-development-mode-and-widget-sdk/specs/plugin-widget-sdk/spec.md
 - openspec/changes/add-plugin-development-mode-and-widget-sdk/specs/plugin-development-mode / 项目配对、revision 更新、状态恢复与重启、失败恢复、权限及正式环境隔离和重连规范：openspec/changes/add-plugin-development-mode-and-widget-sdk/specs/plugin-development-mode/spec.md
 - openspec/changes/add-plugin-development-mode-and-widget-sdk/specs/plugin-developer-tooling / 创建 Widget 项目、单一配置与工具箱可见性、旧入口拒绝、持续开发、严格编译、源码诊断与正式包构建规范：openspec/changes/add-plugin-development-mode-and-widget-sdk/specs/plugin-developer-tooling/spec.md
 - plugin/wasm / 定制 QuickJS WASM 与原生 Kotlin 适配层补丁的版本、重建方法、拒绝追踪语义和验证命令：plugin/wasm/README.md
@@ -63,6 +63,6 @@
 - openspec/specs/mcp-automation-tools / MCP 书签、收藏、最近记录、任务、已发现设备连接、网络、同步与跨数据源文件自动化工具规范：openspec/specs/mcp-automation-tools/spec.md
 - openspec/specs/mcp-http-server / MCP Streamable HTTP 传输、会话、Bearer Token 权限、TLS、Host/Origin 校验与限流规范：openspec/specs/mcp-http-server/spec.md
 
-- docs/product / Widget SDK、页面跳转与结果、工具箱入口配置、开发工具与配对传输、状态恢复、宿主能力、正式打包及平台限制开发指南：docs/product/plugin-development.md
-- plugin/sdk / 唯一 TypeScript Widget SDK 的计数与内部页面导航、工具箱入口控制、受限公开入口、状态与生命周期和本地 npm 分发说明：plugin/sdk/README.md
-- plugin/tooling / 独立开发 CLI 的安装、Widget 项目与入口可见性配置、旧桥接拒绝、开发配对、监听重载、传输与正式构建说明：plugin/tooling/README.md
+- docs/product / API 版本 1 的 Widget SDK、页面跳转与结果、工具箱入口配置、开发工具与配对传输、状态恢复、宿主能力、正式打包及平台限制开发指南：docs/product/plugin-development.md
+- plugin/sdk / API 版本 1 的唯一 TypeScript Widget SDK 的计数与内部页面导航、工具箱入口控制、受限公开入口、状态与生命周期和本地 npm 分发说明：plugin/sdk/README.md
+- plugin/tooling / API 版本 1 的独立开发 CLI 安装、Widget 项目与入口可见性配置、旧桥接拒绝、开发配对、监听重载、传输与正式构建说明：plugin/tooling/README.md
