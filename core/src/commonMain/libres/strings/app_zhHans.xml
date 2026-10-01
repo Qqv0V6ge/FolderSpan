@@ -4045,4 +4045,25 @@
     <string name="plugin_pages">贡献的页面</string>
     <string name="plugin_actions">文件动作</string>
     <string name="plugin_all_logs">全部级别</string>
+    <string name="plugin_dev_title">插件开发</string>
+    <string name="plugin_dev_enabled">插件开发模式</string>
+    <string name="plugin_dev_description">默认关闭。配对项目使用独立开发存储，关闭后停止所有开发连接和插件。</string>
+    <string name="plugin_dev_link">一次性开发连接链接</string>
+    <string name="plugin_dev_pair">配对并审批项目</string>
+    <string name="plugin_dev_source">开发来源</string>
+    <string name="plugin_dev_empty">在 Widget 项目运行 npm run dev，再粘贴一次性连接链接。</string>
+    <string name="plugin_dev_transport">同设备可用 loopback HTTP；手机和局域网须使用可信 HTTPS 证书，Web 还须配置准确的 Origin。</string>
+    <string name="plugin_dev_open">打开页面</string>
+    <string name="plugin_dev_restart">热重启</string>
+    <string name="plugin_dev_reset">重置开发数据</string>
+    <string name="plugin_dev_reset_message">清除此开发项目的临时状态、私有数据和闹钟？已安装的正式插件不受影响。</string>
+    <string name="plugin_dev_revoke">撤销配对</string>
+    <string name="plugin_dev_revision">构建</string>
+    <string name="plugin_dev_connected">已连接</string>
+    <string name="plugin_dev_updating">正在更新</string>
+    <string name="plugin_dev_connecting">正在连接 / 重连</string>
+    <string name="plugin_dev_off">开发模式已关闭</string>
+    <string name="plugin_dev_paused">故障暂停</string>
+    <string name="plugin_dev_revoked">配对已撤销</string>
+    <string name="plugin_dev_disconnected">未连接</string>
 </resources>

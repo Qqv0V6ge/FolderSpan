@@ -84,6 +84,8 @@ fun main(args: Array<String>) {
     application {
         initKoin()
 
+        LaunchedEffect(Unit) { args.forEach { handlePluginDevelopmentLink(it) } }
+
         val koin = remember { GlobalContext.get() }
         val externalPathArguments = remember(args) { args.toList() }
         var platformRuntimeReady by remember { mutableStateOf(false) }

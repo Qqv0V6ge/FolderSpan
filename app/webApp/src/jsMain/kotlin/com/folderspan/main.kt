@@ -59,6 +59,7 @@ fun main() {
     initLoggingOnce()
     installWebGlDebugRendererInfoGuard()
     initKoin()
+    handlePluginDevelopmentLink(js("new URL(window.location.href).searchParams.get('pluginDevelopment')") as String?)
     val body = document.body
     if (body != null) {
         body.innerHTML = ""

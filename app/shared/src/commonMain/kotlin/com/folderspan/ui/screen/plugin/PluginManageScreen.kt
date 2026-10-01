@@ -74,6 +74,7 @@ internal object PluginManageScreen : AppScreenRoute {
             selectedId = selected, logs = logs[selected].orEmpty(), unavailable = unavailable,
             busy = busy, snackbar = snackbar, locale = locale,
             onSelect = { selected = it }, onBack = { navigator.pop() },
+            onDevelopment = { navigator.push(PluginDevelopmentScreen) },
             onInstall = {
                 val browserPicker = pluginBrowserFilePicker
                 if (browserPicker == null) selectingFile = true
@@ -119,6 +120,7 @@ internal fun PluginManageContent(
     onEnabled: (String, Boolean) -> Unit, onPermission: (String, String, Boolean) -> Unit,
     onUninstall: (String) -> Unit, onClearLogs: () -> Unit,
     modifier: Modifier = Modifier, separatingPaneGap: Dp = 0.dp,
+    onDevelopment: () -> Unit = {},
 ) {
     BoxWithConstraints(modifier.fillMaxSize()) {
         val size = calculateWindowSizeClass(maxWidth, maxHeight)
@@ -129,7 +131,10 @@ internal fun PluginManageContent(
                 IconButton({ if (!twoPanes && selected != null) onSelect(null) else onBack() }) {
                     Icon(Icons.AutoMirrored.Default.ArrowBack, AppStrings.plugin_back)
                 }
-            }, actions = { TextButton(onInstall, enabled = !busy && unavailable == null) { Text(AppStrings.plugin_install) } })
+            }, actions = {
+                TextButton(onDevelopment) { Text(AppStrings.plugin_dev_title) }
+                TextButton(onInstall, enabled = !busy && unavailable == null) { Text(AppStrings.plugin_install) }
+            })
         }, snackbarHost = { SnackbarHost(snackbar) }) { padding ->
             Column(Modifier.fillMaxSize().padding(padding)) {
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())

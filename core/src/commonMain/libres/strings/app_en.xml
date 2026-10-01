@@ -4045,4 +4045,25 @@
     <string name="plugin_pages">Contributed pages</string>
     <string name="plugin_actions">File actions</string>
     <string name="plugin_all_logs">All levels</string>
+    <string name="plugin_dev_title">Development</string>
+    <string name="plugin_dev_enabled">Plugin development mode</string>
+    <string name="plugin_dev_description">Off by default. Paired projects run in separate development storage. Turning this off stops all development connections and plugins.</string>
+    <string name="plugin_dev_link">One-time development link</string>
+    <string name="plugin_dev_pair">Pair and approve project</string>
+    <string name="plugin_dev_source">Development source</string>
+    <string name="plugin_dev_empty">Run npm run dev in a Widget project, then paste its one-time link here.</string>
+    <string name="plugin_dev_transport">Loopback HTTP works on the same device. Mobile and LAN require a trusted HTTPS certificate; Web also requires the exact allowed Origin.</string>
+    <string name="plugin_dev_open">Open page</string>
+    <string name="plugin_dev_restart">Hot restart</string>
+    <string name="plugin_dev_reset">Reset development data</string>
+    <string name="plugin_dev_reset_message">Clear this development project’s temporary state, private data and alarms? The installed production plugin is unaffected.</string>
+    <string name="plugin_dev_revoke">Revoke pairing</string>
+    <string name="plugin_dev_revision">Revision</string>
+    <string name="plugin_dev_connected">Connected</string>
+    <string name="plugin_dev_updating">Updating</string>
+    <string name="plugin_dev_connecting">Connecting / reconnecting</string>
+    <string name="plugin_dev_off">Development mode off</string>
+    <string name="plugin_dev_paused">Paused after failure</string>
+    <string name="plugin_dev_revoked">Pairing revoked</string>
+    <string name="plugin_dev_disconnected">Disconnected</string>
 </resources>

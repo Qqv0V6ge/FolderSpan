@@ -59,4 +59,7 @@ val pluginModule = module {
         val manager = get<PluginRuntimeManager>()
         PluginAlarmScheduler(get(), manager::send, { id, message -> manager.appendLog(id, "error", message) })
     }
+    single {
+        PluginDevelopmentManager(get(), get(), get(pluginScope), get<PluginConsentController>()::confirm)
+    }
 }

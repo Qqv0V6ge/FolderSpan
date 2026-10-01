@@ -246,6 +246,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleEntryIntent(intent: Intent?) {
+        if (handlePluginDevelopmentLink(intent?.dataString)) return
         if (shareIntentHandler.handle(intent)) {
             return
         }

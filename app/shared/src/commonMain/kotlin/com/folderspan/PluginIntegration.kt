@@ -11,16 +11,22 @@ import com.folderspan.plugin.*
 import com.folderspan.ui.components.file.FileMenuAction
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.currentOrThrow
+import com.folderspan.ui.navigation.matchesScreen
 import com.folderspan.ui.screen.main.ToolboxEntry
 import com.folderspan.ui.screen.plugin.PluginConsentHost
 import com.folderspan.ui.screen.plugin.PluginFeedbackHost
 import com.folderspan.ui.screen.plugin.PluginManageScreen
+import com.folderspan.ui.screen.plugin.PluginDevelopmentScreen
+import com.folderspan.ui.screen.plugin.PluginPageScreen
+import com.folderspan.ui.state.main.MainState
 import com.folderspan.ui.screen.plugin.PluginRuntimeEffect as StartPluginRuntime
 import com.folderspan.ui.screen.plugin.openPluginPage
 import com.folderspan.ui.screen.plugin.pluginFileMenuActions as buildPluginFileMenuActions
 import com.folderspan.ui.screen.plugin.pluginIcon
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.MutableStateFlow
+import io.ktor.http.Url
 import kotlinx.serialization.json.*
 import org.koin.compose.koinInject
 import org.koin.core.Koin
@@ -32,6 +38,19 @@ internal fun pluginModules() = listOf(pluginModule)
 internal fun PluginContentHosts() {
     PluginConsentHost()
     PluginFeedbackHost()
+    val development = koinInject<PluginDevelopmentManager>()
+    val mainState = koinInject<MainState>()
+    val pending by PluginDevelopmentLinks.pending.collectAsState()
+    LaunchedEffect(pending) {
+        if (pending != null && mainState.navigator?.routes?.none { it.matchesScreen(PluginDevelopmentScreen) } != false) mainState.requestOpenScreen(PluginDevelopmentScreen)
+    }
+    LaunchedEffect(development, mainState) {
+        development.openPages.collect {
+            val navigator = mainState.navigator
+            if (navigator == null) mainState.requestOpenScreen(PluginPageScreen(it.pluginId, it.pageId, it.projectId))
+            else navigator.openPluginPage(it.pluginId, it.pageId, it.projectId)
+        }
+    }
 }
 
 @Composable
@@ -55,8 +74,18 @@ internal fun pluginFileMenuActionsProvider(
     val plugins by repository.plugins.collectAsState()
     val unavailable by manager.unavailableReason.collectAsState()
     val locale = Locale.current.language
+    val development = koinInject<PluginDevelopmentManager>()
+    val developmentEnabled by development.enabled.collectAsState()
+    val projects by development.projects.collectAsState()
+    val environments = if (developmentEnabled) projects.keys.mapNotNull(development::environment) else emptyList()
+    val developmentPlugins = environments.associateWith { it.repository.plugins.collectAsState().value }
     return { selected, desk, path ->
-        buildPluginFileMenuActions(plugins.values, unavailable == null, selected, desk, path, locale, manager, scope, onFailure)
+        buildPluginFileMenuActions(plugins.values, unavailable == null, selected, desk, path, locale, manager, scope, onFailure) +
+            environments.flatMap { environment ->
+                buildPluginFileMenuActions(developmentPlugins[environment].orEmpty().values, true, selected, desk, path, locale,
+                    environment.runtime, scope, onFailure, "development/${environment.projectId}/",
+                    { development.environment(environment.projectId) === environment })
+            }
     }
 }
 
@@ -66,7 +95,22 @@ internal fun pluginToolboxEntries(): List<ToolboxEntry> {
     val manager = koinInject<PluginRuntimeManager>()
     val installed by repository.plugins.collectAsState()
     val unavailable by manager.unavailableReason.collectAsState()
-    return pluginToolboxEntries(installed.values.toList(), unavailable == null)
+    val development = koinInject<PluginDevelopmentManager>()
+    val enabled by development.enabled.collectAsState()
+    val projects by development.projects.collectAsState()
+    val navigator = LocalAppNavigator.currentOrThrow
+    val locale = Locale.current.language
+    val entries = if (!enabled) emptyList() else projects.values.flatMap { project ->
+        val environment = development.environment(project.projectId) ?: return@flatMap emptyList()
+        val plugins by environment.repository.plugins.collectAsState()
+        plugins.values.filter { it.enabled }.flatMap { plugin -> plugin.manifest.contributes.toolboxPages.map { page ->
+            ToolboxEntry("plugin:development/${project.projectId}/${plugin.manifest.id}/${page.id}",
+                "${pluginLocalizedText(page.title, locale)} · ${AppStrings.plugin_dev_title}", pluginIcon(page.icon)) {
+                navigator.openPluginPage(plugin.manifest.id, page.id, project.projectId)
+            }
+        } }
+    }
+    return pluginToolboxEntries(installed.values.toList(), unavailable == null) + entries
 }
 
 @Composable
@@ -88,7 +132,10 @@ internal fun pluginToolboxEntries(installed: List<InstalledPlugin>, available: B
 internal fun handlePluginNotificationClick(data: NotificationPayload, scope: CoroutineScope, koin: () -> Koin): Boolean {
     val pluginId = data["pluginId"] ?: return false
     scope.launch {
-        val manager = koin().get<PluginRuntimeManager>()
+        val projectId = data["pluginProjectId"]
+        val environment = projectId?.let { koin().get<PluginDevelopmentManager>().environment(it) }
+        if (projectId != null && environment == null) return@launch
+        val manager = environment?.runtime ?: koin().get<PluginRuntimeManager>()
         try {
             manager.send(pluginId, buildJsonObject {
                 put("type", "notificationClick")
@@ -97,5 +144,17 @@ internal fun handlePluginNotificationClick(data: NotificationPayload, scope: Cor
             })
         } catch (failure: Exception) { manager.appendLog(pluginId, "warn", failure.message.orEmpty()) }
     }
+    return true
+}
+
+internal object PluginDevelopmentLinks {
+    val pending = MutableStateFlow<String?>(null)
+}
+
+internal fun acceptPluginDevelopmentLink(value: String?): Boolean {
+    if (value == null || value.length > 8192) return false
+    val url = runCatching { Url(value) }.getOrNull() ?: return false
+    if (url.protocol.name != "folderspan" || url.host != "plugin-development") return false
+    PluginDevelopmentLinks.pending.value = value
     return true
 }

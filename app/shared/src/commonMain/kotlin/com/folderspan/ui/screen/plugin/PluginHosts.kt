@@ -42,6 +42,7 @@ internal fun PluginConsentHost() {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(pluginLocalizedText(manifest.name, Locale.current.language), style = MaterialTheme.typography.titleMedium)
                     Text("${manifest.id} · ${manifest.version}")
+                    request.details.developmentSource?.let { Text(AppStrings.plugin_dev_source + ": " + it) }
                     manifest.description?.let { Text(pluginLocalizedText(it, Locale.current.language)) }
                     manifest.permissions.forEach { Text(pluginPermissionLabel(it)) }
                     PluginScopeDetails(manifest)
@@ -71,14 +72,16 @@ internal fun PluginScopeDetails(manifest: PluginManifest, modifier: Modifier = M
 internal fun PluginRuntimeEffect() {
     val manager = koinInject<PluginRuntimeManager>()
     val scheduler = koinInject<PluginAlarmScheduler>()
+    val development = koinInject<PluginDevelopmentManager>()
     LaunchedEffect(manager) {
         try {
             manager.initialize()
+            development.initialize()
             scheduler.start(this)
             awaitCancellation()
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (failure: Exception) { LogKit.w("Plugin initialization failed: ${failure.message}") }
-        finally { scheduler.stop(); withContext(NonCancellable) { manager.close() } }
+        finally { scheduler.stop(); withContext(NonCancellable) { development.close(); manager.close() } }
     }
 }
 

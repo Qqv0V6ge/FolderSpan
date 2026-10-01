@@ -139,6 +139,9 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     private func handle(_ urlContexts: Set<UIOpenURLContext>) {
+        for context in urlContexts {
+            _ = PluginDevelopmentLinkKt.handlePluginDevelopmentLink(value: context.url.absoluteString)
+        }
         IosDocumentOpenCoordinator.handle(urlContexts.map(\.url))
     }
 }

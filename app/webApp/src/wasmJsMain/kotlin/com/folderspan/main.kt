@@ -57,10 +57,14 @@ private fun installWebGlDebugRendererInfoGuard() {
     )
 }
 
+@OptIn(ExperimentalWasmJsInterop::class)
+private fun developmentLink(): String? = js("new URL(window.location.href).searchParams.get('pluginDevelopment')")
+
 fun main() {
     initLoggingOnce()
     installWebGlDebugRendererInfoGuard()
     initKoin()
+    handlePluginDevelopmentLink(developmentLink())
     val body = document.body
     if (body != null) {
         body.innerHTML = ""

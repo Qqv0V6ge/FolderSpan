@@ -2,6 +2,7 @@
 
 package com.folderspan
 
+
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import com.folderspan.data.file.FileSimpleInfo
@@ -35,3 +36,5 @@ internal fun pluginToolboxEntries(): List<ToolboxEntry> = emptyList()
 
 internal fun handlePluginNotificationClick(data: NotificationPayload, scope: CoroutineScope, koin: () -> Koin): Boolean =
     data["pluginId"] != null
+
+internal fun acceptPluginDevelopmentLink(value: String?): Boolean = false

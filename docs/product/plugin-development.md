@@ -1,6 +1,108 @@
 # FolderSpan 插件开发
 
-插件是由 QuickJS 执行的 ES 模块，通过 `folderspan` 模块访问宿主能力。共享界面由 Material 3 渲染，不需要 WebView。API 版本为 1；支持 ES2023、相对模块导入和顶层 `await`，不提供 `require`、`process`、`fetch`、DOM、QuickJS `std/os` 或 npm 解析。第三方依赖须预先打包成源码模块。
+插件必须通过 `@folderspan/sdk` 的 TypeScript Widget 和 `@folderspan/plugin-tools` 开发、构建。运行时由 QuickJS 执行源码 ES 模块，共享界面由 Material 3 渲染，不需要 WebView。宿主仅支持 API v2；旧包不能安装或执行，已存旧包会停用，需用新 SDK 重新构建，旧数据不会主动删除。支持 ES2023、相对模块导入和顶层 `await`，不提供 `require`、`process`、`fetch`、DOM、QuickJS `std/os` 或 npm 解析。第三方依赖须预先打包成源码模块。
+
+## Widget 项目与工具安装
+
+运行工具需要 Node.js 22 或更新版本。SDK 是 `@folderspan/sdk`，CLI 是 `@folderspan/plugin-tools`；插件作者不需要 Kotlin 或宿主仓库。当前仓库提供本地 npm 包入口，尚未发布 npm registry。仓库维护者先生成分发包：
+
+```bash
+cd plugin/sdk
+npm ci
+npm pack --pack-destination /tmp
+cd ../tooling
+npm ci
+npm pack --pack-destination /tmp
+```
+
+将两个 `.tgz` 交给插件作者，在任意工作目录执行：
+
+```bash
+npx --package /tmp/folderspan-plugin-tools-0.1.0.tgz folderspan create my-plugin
+cd my-plugin
+npm install /tmp/folderspan-sdk-0.1.0.tgz /tmp/folderspan-plugin-tools-0.1.0.tgz
+npm run dev
+```
+
+发布到 registry 后可直接 `npx --package @folderspan/plugin-tools folderspan create my-plugin`，再 `npm install`。创建命令拒绝覆盖非空目录。默认模板包含计数页面、严格 TS 配置、dev/build 脚本和忽略 `node_modules/`、`dist/`、`.folderspan/` 的规则。
+
+`plugin.config.json` 是唯一元数据入口，工具生成 `manifest.json` 与页面/文件动作注册代码。例如：
+
+```json
+{
+  "id": "org.example.counter",
+  "name": {"en": "Counter", "zh-Hans": "计数器"},
+  "version": "1.0.0",
+  "permissions": [],
+  "pages": [{"id": "main", "title": "Counter", "entry": "src/pages/main.ts"}],
+  "actions": [{"id": "summary", "title": "Summary", "entry": "src/actions/summary.ts", "when": {"targets": ["file"]}}],
+  "assets": ["assets"]
+}
+```
+
+页面默认导出 Widget 类；动作默认导出 `(event: Events['fileAction']) => void | Promise<void>`。可另设 description、icon、files.endpoints、network.hosts；不要同时维护 manifest 或手工注册页面。重复贡献点 id、缺失入口、非法资源路径、类型错误、Node 内建模块和动态模块加载都会使构建失败。依赖须能打包为 ES2023；正式包只包含生成的 manifest、main.js 和显式资源。
+
+## 自动状态与生命周期
+
+```ts
+import { StatefulWidget, Column, Text, Button } from '@folderspan/sdk';
+
+export default class CounterPage extends StatefulWidget<{ count: number }> {
+    state = { count: 0 };
+    build() {
+        return Column({ children: [
+            Text(`Count: ${this.state.count}`),
+            Button({ text: 'Add one', onPressed: () => this.setState(() => { this.state.count++; }) }),
+        ] });
+    }
+}
+```
+
+SDK 自动挂载页面、绑定事件、合并同一微任务内的 setState 并提交树；异步事件拒绝和同步异常带页面、组件路径与 stack 进入诊断。`setState` 的修改函数必须同步；异步 IO 完成后再用同步 setState 更新。`build(context)` 应仅描述 UI。Widget 构造函数保持纯净；重建时可能创建被已有实例替代的临时描述对象。
+
+`initState(context)` 在挂载时执行。重载先恢复 state，再以 `context.restored = true` 初始化；业务应重新绑定订阅/定时器，避免再次写入外部资源。`dispose(reason)` 的 reason 为 close、reload 或 removed；清理订阅和资源。实例重建会再次运行模块入口与初始化，模块全局变量、函数、未完成 Promise 和宿主 IO 不属于可恢复状态。
+
+`state` 只允许有限、无循环的普通 JSON；拒绝 undefined、函数、访问器、symbol、特殊对象及非有限数值，整个快照最多 512 KiB、格式版本 1。用 1–2147483647 范围内的整数常量 `stateVersion = 2` 表示不兼容的状态结构改变；不声明时为 1。不兼容时保留旧页面并提示热重启。
+
+工具按源码相对路径加类名生成稳定类型身份，不依赖打包变量名。嵌套组件 props 可以带 key；key 仅在父级范围内唯一，不同父级可重复，同级重复会报错。传输树的 wire key 自动包含页面和父级路径，整树唯一。稳定 key 列表重排保留状态，移除组件释放状态；无 key 时按位置匹配。重命名类、移动文件或改变父级身份会创建新状态。
+
+## Widget 布局与上下文
+
+组件包括 Column、Row、Stack、ListView、GridView、ScrollView、Container、Padding、SizedBox、Expanded、Card 及 Text/Button/TextField/Switch/Checkbox 等基础控件。`Text('标题', {key: 'title'})`；TextField 用 onChange，Button 用 onPressed。组合组件 children 为 Widget[]，单子组件 child 为 Widget。
+
+Widget 根布局有限，可使用 `Column({children: [Text('标题'), Expanded({child: ListView({children: rows})})]})`。ListView/GridView 使用懒布局并保留滚动位置。Expanded 必须是 Row/Column 的直接子项且主轴有界；不要放在无限滚动主轴中。GridView 的 columns 和 Expanded 的 flex 为 1–100 整数。width/height/minWidth/maxWidth/minHeight/maxHeight、数值 padding/gap 为 0–16384 dp；令牌样式仍可用。大小约束须自洽，不支持任意 CSS。
+
+`BuildContext` 包含实际页面可用 width/height（dp，扣除宿主顶栏）、dark、language 与 restored。宿主窗口、主题或语言变化会合并重建，保持组件状态。交互用 generation、稳定节点事件及序号隔离旧回调；输入本地即时更新、保留光标，晚到渲染不能覆盖更近输入。热重启和数据重置会重置这些临时视图状态。
+
+## 首次连接与保存刷新
+
+进入工具箱 → 插件 → 插件开发，显式开启默认关闭的开发模式。`npm run dev` 默认监听 `127.0.0.1:39871`，首次成功构建后打印五分钟内有效的一次性 folderspan 链接。原生平台可打开链接，或粘贴到开发页；审批会显示项目 UUID、来源、插件元数据和权限。配对后自动打开默认页面，之后只保存源码、配置或资源。
+
+Desktop 可把链接作为启动参数或粘贴到开发页。Android 已注册 `folderspan://plugin-development`，iOS 已接入 Scene URL；Web 可粘贴，或使用 `https://你的宿主/?pluginDevelopment=<经 URL 编码的 folderspan 链接>`。链接只打开配对页，不自动启用模式或授予权限。
+
+`.folderspan/project.json` 保存项目身份与凭据摘要；宿主私有开发注册表保存该设备的连接凭据。不要提交 `.folderspan/`，不要删除 project.json 后期待沿用原配对。endpoint.json 保存端口、Origin、证书路径，后续 `npm run dev` 可复用。每个项目同时只允许一个开发服务，异常退出留下的锁在旧进程不存在后自动清理；活跃服务不能被新服务覆盖。
+
+服务启动使用新 epoch，成功构建 revision 递增，下载按 epoch/revision 不可变且验证 SHA-256、包和大小限制。源码/资源/配置监听处理编辑器原子保存、增加和删除，合并连续保存；输入变化期间不发布混合构建。类型错误保留现有实例，旧页面仍可操作。启动、恢复或首树失败时重建上一成功代码及快照；切换期间旧树占位并暂存交互，首次有效新树原子接管。完成的文件写入、网络请求和通知不会随代码恢复而撤销。
+
+终端 `r` 重载最新编译成功包并尝试恢复状态，`R` 热重启并清空临时状态，`s` 显示连接状态，Ctrl+C 停止服务与构建子进程。开发页提供相同操作；「重置开发数据」另行确认，清理此项目的 KV、闹钟和临时状态，保留配对/授权。新增权限或扩大范围会再次审批，拒绝后保留原构建；收窄权限立即生效。
+
+开发包、KV、授权、日志、通知、闹钟、崩溃记录和路由均在 `development/<projectId>/` 环境，与同 id 正式安装共存。断线保留旧页面并自动重连；关闭模式或撤销配对停止连接与实例、隐藏贡献点。撤销配对在端点离线时也立即禁止本机执行；再次使用须新配对。故障达到原有限额后暂停，修复后的新 revision 或主动重启可恢复。
+
+终端持续显示有界日志与原始 TS 行列，开发页接收同一映射诊断。映射保留当前及上一构建；较老构建/旧 epoch 无映射时保留原始 stack，不能套用新源码。日志不会输出连接凭据。运行 `npm run build` 原子生成 `dist/<id>-<version>.fsplugin`，不包含配对凭据、快照、源码映射和本机路径。退出开发模式后，正式包仍能通过普通文件安装；正式安装仍拒绝相同或较低 SemVer。
+
+## 传输设置与常见错误
+
+同设备可用 loopback HTTP。手机和局域网须提供与公开地址匹配、由宿主信任的 HTTPS 证书，例如：
+
+```bash
+npm run dev -- --host 0.0.0.0 --port 39871 --endpoint https://dev.example.test:39871 --cert /path/cert.pem --key /path/key.pem --origin https://web.example.test
+```
+
+不要用 0.0.0.0 作为手机连接地址。使用局域网 DNS/IP 的证书须包含相应 SAN 并安装信任链；保留系统校验。Desktop 使用 JVM 信任库；Android debug 构建允许用户 CA，release 只信任系统 CA；iOS 须在系统设置中完全信任该 CA 并允许本地网络访问。HTTPS 不能重定向到不安全端点。Web 须配置准确的 Origin（含协议、主机和端口），预检不会授予执行权限；安全页面不能连接不安全 LAN HTTP。
+
+配对码过期/已用：重新运行 dev 获取新链接。Identity mismatch：检查是否切换了项目目录或端点，撤销旧配对再接入。CORS/证书/连接失败：检查端点监听地址、可信证书、防火墙和 --origin，开发页保留具体错误及接入指引。状态不可序列化/超限/版本改变：修复 state 或主动热重启。新增权限拒绝：批准所需能力或移除申请。插件运行环境不可用：见平台限制，开发连接不会绕过引擎或文件/网络权限边界。
+
+新的 `plugin/examples/hello-toolbox-widget/` 示例包括计数、连续输入、有限高度列表、主题/窗口上下文与源码诊断按钮；hello-toolbox 和 performance-lab 也使用同一 Widget 模式。验证记录见 开发模式验收。
 
 ## 从示例开始
 
@@ -12,7 +114,7 @@
 
 在工具箱 → 插件 → 从文件安装中选择 `plugin/build/examples/hello-toolbox.fsplugin`，阅读并确认权限。安装不会主动执行插件；打开页面、执行文件动作、点击通知或闹钟到点时才启动。
 
-TypeScript 编辑器可引用 `plugin/sdk/folderspan.d.ts`。编译配置使用 `lib: ["ES2023"]`，不加入 DOM；编译结果使用 ES module 格式。插件包仅包含源码和资源，不允许 QuickJS 字节码。
+TypeScript 编辑器通过安装 `@folderspan/sdk` 获取类型提示；作者源码直接导入底层 `folderspan` 桥接模块会构建失败。编译配置使用 `lib: ["ES2023"]`，不加入 DOM；编译结果使用 ES module 格式。插件包仅包含源码和资源，不允许 QuickJS 字节码。
 
 ## 性能测试插件
 
@@ -26,11 +128,11 @@ TypeScript 编辑器可引用 `plugin/sdk/folderspan.d.ts`。编译配置使用 
 
 计算测试分片执行整数运算，并做排序、JSON、Base64 往返校验；KV 测试每轮并发写入和读取并校验内容。工作轮不会叠加排队，赶不上的刷新时刻记为跳过。页面显示实际轮数/秒、宿主调用/秒、均值、P95、最大耗时和 100 ms 定时器调度延迟，保留最近 512 个样本；最近报告存入 KV，可通过按钮输出 `PERFORMANCE_REPORT` 到插件日志。停止后只删除 `bench.*` 临时键，保留报告。
 
-时间由毫秒级 `Date.now()` 测量；建树与 `ui.render` 提交耗时不包含宿主实际绘制，不能当作 FPS；KV 宿主调用返回时不保证快照已落盘，不能当作磁盘吞吐。高负载下可能触发运行时保护，可在插件详情查看日志并重载。测试不自动运行、不读写用户文件，也不访问网络。
+时间由毫秒级 `Date.now()` 测量；Widget 建树耗时不包含宿主树提交或实际绘制，不能当作 FPS；KV 宿主调用返回时不保证快照已落盘，不能当作磁盘吞吐。高负载下可能触发运行时保护，可在插件详情查看日志并重载。测试不自动运行、不读写用户文件，也不访问网络。
 
 ## 插件包与清单
 
-`.fsplugin` 或 `.zip` 是普通 ZIP，根目录包含 `manifest.json`：
+`.fsplugin` 或 `.zip` 是普通 ZIP，根目录包含由工具生成的 `manifest.json`，作者只维护 plugin.config.json。以下用于说明包格式：
 
 ```json
 {
@@ -39,7 +141,7 @@ TypeScript 编辑器可引用 `plugin/sdk/folderspan.d.ts`。编译配置使用 
   "name": {"en": "Counter", "zh-Hans": "计数器"},
   "description": "A persistent counter",
   "version": "1.0.0",
-  "apiVersion": 1,
+  "apiVersion": 2,
   "main": "main.js",
   "icon": "code",
   "permissions": ["storage", "files.read"],
@@ -77,10 +179,10 @@ ZIP 只支持 stored/deflate：压缩包最大 20 MiB、解压最大 32 MiB、�
 ## 宿主 API
 
 ```js
-import { storage, fs, net, notify, alarms, ui, plugin } from 'folderspan';
+import { storage, fs, net, notify, alarms, ui, plugin, type Events } from '@folderspan/sdk';
 ```
 
-除 `ui.render`、`ui.toast` 与日志外，资源调用返回 Promise。失败是带 `code`、`message` 的 Error。错误码为 `permission_denied`、`not_found`、`invalid_argument`、`conflict`、`not_connected`、`unsupported`、`resource_exhausted`、`io_error`、`network_error`、`timeout`、`cancelled`。实例终止会取消所有在途调用。
+除 `ui.toast` 与日志外，资源调用返回 Promise。失败是带 `code`、`message` 的 Error。错误码为 `permission_denied`、`not_found`、`invalid_argument`、`conflict`、`not_connected`、`unsupported`、`resource_exhausted`、`io_error`、`network_error`、`timeout`、`cancelled`。实例终止会取消所有在途调用。
 
 | 命名空间 | 调用与返回 |
 |---|---|
@@ -92,33 +194,22 @@ import { storage, fs, net, notify, alarms, ui, plugin } from 'folderspan';
 | `net` | `fetch(url, {method, headers, body, timeoutMs, responseType})`；method 默认 GET、body 为文本、responseType 默认 text，可为 bytes；返回 status、headers 和 text/Uint8Array |
 | `notify` | `show({id, title, body, data})` 显示/更新通知；`cancel(id)`；通知标题带插件名前缀 |
 | `alarms` | `set(name, {at 或 delayMs, periodMinutes?})`；at 为 Unix 毫秒时间；`clear(name)`、`list()` |
-| `ui` | `render(pageId, tree)`、`toast(message)`；render 同步提交，校验失败保留旧树并记日志 |
+| `ui` | `toast(message)`；页面由 Widget SDK 自动提交，校验失败保留旧树并记日志 |
 | `plugin` | `on(type, handler)` 返回解除监听函数；`encodeBytes(Uint8Array)`、`decodeBytes(base64)` |
 
-`plugin.on` 支持：pageOpen/pageClose（pageId）、fileAction（id、files、directory）、alarm（name、scheduledAt）、notificationClick（id、data）。文件动作每项包含 ref、name、isDirectory、size、updatedAt。文件动作的 `when` 按所有选中条目匹配，扩展名忽略大小写；默认允许文件和目录、只允许单选、只允许 local。每个菜单最多显示 20 个动作。
+`plugin.on` 支持 fileAction（id、files、directory）、alarm（name、scheduledAt）、notificationClick（id、data）。页面打开/关闭与上下文由 SDK 管理，不提供手工监听。文件动作每项包含 ref、name、isDirectory、size、updatedAt。文件动作的 `when` 按所有选中条目匹配，扩展名忽略大小写；默认允许文件和目录、只允许单选、只允许 local。每个菜单最多显示 20 个动作。
 
 系统提供 `console.log/info/warn/error`、`setTimeout/Interval`、`clearTimeout/Interval`、`queueMicrotask`。定时器 id 为字符串，仅随实例存活；处理函数异常和所有未处理 Promise 拒绝记日志，实例继续使用。文件动作处理失败还会显示提示。
 
-## 声明式 UI v1
+## 组件与主题
 
-```js
-plugin.on('pageOpen', ({pageId}) => {
-    ui.render(pageId, {type: 'column', gap: 'md', padding: 'md', children: [
-        {type: 'text', text: 'Hello', typography: 'headline'},
-        {type: 'button', text: 'Click', onClick: () => ui.toast('Hello!')}
-    ]});
-});
-```
+使用 SDK 的 Text、Button、IconButton、ListItem、TextField、Switch、Checkbox、Image、Progress 和布局构造函数。按钮事件为 onPressed，文本输入为 onChange，开关为 onToggle；SDK 自动绑定回调并生成稳定传输身份。相同身份的输入和滚动状态按事件确认与受控值规则保持。
 
-容器：column、row、scroll、list、card（children）。基础节点：spacer、divider、text（text、typography）、icon（icon、contentDescription）、image（src、contentDescription）、progress（可选 0–1 value）。交互节点：button（text、style、icon、onClick）、iconButton（icon、contentDescription、onClick）、listItem（text、supportingText、trailingText、icon、onClick）、textField（label、value、supportingText、onChange）、switch/checkbox（label、checked、onToggle）。交互节点可设置 enabled。
-
-函数属性自动转换为 handler id，无需手工维护。onChange 接收文本、onToggle 接收新布尔值、listItem.onClick 接收 key。textField 本地即时显示输入；下一次 render 提供的 value 为准。`key` 在树内唯一，用于保持节点身份。图片仅为包内 PNG/JPEG/WebP，不允许网络图片。
-
-所有节点可用 key、padding、gap、align、color。间距令牌 none/xs/sm/md/lg/xl 对应 0/4/8/16/24/32dp；align 为 start/center/end；color 为 onSurface/onSurfaceVariant/primary/secondary/tertiary/error；typography 为 headline/title/body/label；按钮 style 为 filled/tonal/outlined/text。禁止任意颜色、像素尺寸或字体。
+间距令牌 none/xs/sm/md/lg/xl 对应 0/4/8/16/24/32dp；align 为 start/center/end；color 为 onSurface/onSurfaceVariant/primary/secondary/tertiary/error；typography 为 headline/title/body/label；按钮 style 为 filled/tonal/outlined/text。可以使用有界逻辑 dp 尺寸，不支持任意 CSS、颜色或字体。图片仅为包内 PNG/JPEG/WebP。
 
 内置图标：folder、file、home、settings、search、add、remove、delete、edit、save、refresh、close、check、info、warning、error、star、favorite、share、copy、download、upload、play、pause、stop、notification、alarm、language、link、lock、unlock、image、code、terminal、list、back、forward、expand、collapse。未知名称显示默认扩展图标。
 
-页面按宿主主题和窗口渲染，树全量替换；非法节点/属性/令牌、重复 key 或超过限制时保留上一版并记录原因。页面有加载、尚未提交内容、崩溃后重载、已停用状态。相同插件页面不会重复叠加在导航栈中。
+页面按宿主主题和窗口渲染；非法节点、属性、重复传输身份或超限会保留上一有效树并记录原因。相同插件页面不会重复叠加导航。页面没有注册 Widget 状态钩子时，宿主拒绝执行该页面实例；不能通过把旧清单的 apiVersion 改为 2 来继续使用旧模式。
 
 ## 限额与平台限制
 

@@ -1,11 +1,16 @@
 package com.folderspan.ui.screen.plugin
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.*
@@ -17,6 +22,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.folderspan.image.decodeImage
@@ -66,23 +73,59 @@ internal fun pluginIcon(name: String?): ImageVector = when (name) {
     else -> Icons.Default.Extension
 }
 
-private fun spacing(token: String?) = when (token) {
+private fun spacingToken(token: String?) = when (token) {
     "xs" -> 4.dp; "sm" -> 8.dp; "md" -> 16.dp; "lg" -> 24.dp; "xl" -> 32.dp; else -> 0.dp
 }
 private fun PluginUiNode.text(key: String, default: String = "") = properties[key]?.jsonPrimitive?.content ?: default
+private fun PluginUiNode.dimension(key: String): Dp? = properties[key]?.jsonPrimitive?.takeIf { !it.isString }?.floatOrNull?.dp
+private fun PluginUiNode.spacing(key: String): Dp = dimension(key) ?: spacingToken(text(key))
+
+internal data class PluginNodeEvent(val handlerId: String, val nodeKey: String, val eventName: String, val value: JsonElement, val generation: Long, val sequence: Long)
+internal class PluginInputState(initial: String) {
+    var value by mutableStateOf(TextFieldValue(initial))
+    var controlled = initial
+    var editedAt = 0L
+    fun accept(text: String, acknowledged: Long) {
+        if (text == controlled || acknowledged < editedAt) return
+        controlled = text
+        if (value.text != text) value = TextFieldValue(text, TextRange(minOf(value.selection.start, text.length), minOf(value.selection.end, text.length)))
+    }
+}
+internal class PluginViewState {
+    val inputs = mutableMapOf<String, PluginInputState>()
+    val scrolls = mutableMapOf<String, ScrollState>()
+    val lists = mutableMapOf<String, LazyListState>()
+    val grids = mutableMapOf<String, LazyGridState>()
+    var sequence = 0L
+    private var generation = -1L
+    fun prepare(tree: PluginUiNode) {
+        if (generation != tree.generation && tree.resetViewState) { inputs.clear(); scrolls.clear(); lists.clear(); grids.clear() }
+        generation = tree.generation
+    }
+    fun retain(tree: PluginUiNode) {
+        val kinds = mutableMapOf<String, String>()
+        fun visit(node: PluginUiNode) { kinds[node.text("key")] = node.type; node.children.forEach(::visit) }
+        visit(tree)
+        inputs.keys.retainAll(kinds.filterValues { it == "textField" }.keys)
+        scrolls.keys.retainAll(kinds.filterValues { it == "scroll" }.keys)
+        lists.keys.retainAll(kinds.filterValues { it == "list" }.keys)
+        grids.keys.retainAll(kinds.filterValues { it == "grid" }.keys)
+    }
+}
 
 @Composable
 internal fun PluginUiRenderer(
     tree: PluginUiNode,
     images: Map<String, ByteArray>,
-    onEvent: (String, JsonElement) -> Unit,
+    onEvent: (PluginNodeEvent) -> Unit,
     modifier: Modifier = Modifier,
+    viewState: PluginViewState = remember { PluginViewState() },
 ) {
     BoxWithConstraints(modifier) {
         val viewport = maxHeight
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            PluginNode(tree, images, onEvent, viewport, Modifier.fillMaxWidth())
-        }
+        viewState.prepare(tree)
+        SideEffect { viewState.retain(tree) }
+        PluginNode(tree, images, onEvent, viewport, Modifier.fillMaxSize(), tree, viewState)
     }
 }
 
@@ -90,9 +133,11 @@ internal fun PluginUiRenderer(
 private fun PluginNode(
     node: PluginUiNode,
     images: Map<String, ByteArray>,
-    onEvent: (String, JsonElement) -> Unit,
+    onEvent: (PluginNodeEvent) -> Unit,
     viewport: Dp,
     modifier: Modifier = Modifier,
+    frame: PluginUiNode,
+    viewState: PluginViewState,
 ) {
     val colors = MaterialTheme.colorScheme
     val color = when (node.text("color")) {
@@ -100,27 +145,57 @@ private fun PluginNode(
         "error" -> colors.error; "onSurfaceVariant" -> colors.onSurfaceVariant; else -> colors.onSurface
     }
     val enabled = node.properties["enabled"]?.jsonPrimitive?.booleanOrNull != false
-    val decorated = modifier.padding(spacing(node.text("padding")))
-    val gap = spacing(node.text("gap"))
+    var decorated = modifier
+    decorated = decorated.widthIn(node.dimension("minWidth") ?: 0.dp, node.dimension("maxWidth") ?: Dp.Infinity)
+        .heightIn(node.dimension("minHeight") ?: 0.dp, node.dimension("maxHeight") ?: Dp.Infinity)
+    node.dimension("width")?.let { decorated = decorated.width(it) }
+    node.dimension("height")?.let { decorated = decorated.height(it) }
+    decorated = decorated.padding(node.spacing("padding"))
+    val gap = node.spacing("gap")
     fun emit(property: String, value: JsonElement = JsonNull) {
-        node.properties[property]?.jsonPrimitive?.content?.let { onEvent(it, value) }
+        node.properties[property]?.jsonPrimitive?.content?.let {
+            val event = PluginNodeEvent(it, node.text("key"), property, value, frame.generation, ++viewState.sequence)
+            viewState.inputs[node.text("key")]?.let { input -> input.editedAt = event.sequence }
+            onEvent(event)
+        }
     }
     @Composable fun children() {
         node.children.forEachIndexed { index, child ->
-            key(child.text("key", "$index")) { PluginNode(child, images, onEvent, viewport) }
+            key(child.text("key", "$index")) { PluginNode(child, images, onEvent, viewport, frame = frame, viewState = viewState) }
         }
     }
     CompositionLocalProvider(LocalContentColor provides color) {
         when (node.type) {
-            "column" -> Column(decorated, verticalArrangement = Arrangement.spacedBy(gap), horizontalAlignment = when (node.text("align")) {
-                "center" -> Alignment.CenterHorizontally; "end" -> Alignment.End; else -> Alignment.Start
-            }) { children() }
-            "row" -> Row(decorated, horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = when (node.text("align")) {
-                "center" -> Alignment.CenterVertically; "end" -> Alignment.Bottom; else -> Alignment.Top
-            }) { children() }
-            "scroll" -> Column(decorated.heightIn(max = viewport).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(gap)) { children() }
-            "list" -> LazyColumn(decorated.heightIn(max = viewport), verticalArrangement = Arrangement.spacedBy(gap)) {
-                itemsIndexed(node.children, key = { index, child -> child.text("key", "$index") }) { _, child -> PluginNode(child, images, onEvent, viewport) }
+            "column", "row" -> BoxWithConstraints(decorated, propagateMinConstraints = true) {
+                val bounded = if (node.type == "column") constraints.hasBoundedHeight else constraints.hasBoundedWidth
+                if (node.children.any { it.type == "expanded" } && !bounded) {
+                    Text("Expanded requires a bounded main axis: ${node.text("key")}", color = colors.error)
+                } else if (node.type == "column") Column(Modifier, verticalArrangement = Arrangement.spacedBy(gap), horizontalAlignment = when (node.text("align")) {
+                    "center" -> Alignment.CenterHorizontally; "end" -> Alignment.End; else -> Alignment.Start
+                }) {
+                    node.children.forEachIndexed { index, child -> key(child.text("key", "$index")) {
+                        PluginNode(child, images, onEvent, viewport, if (child.type == "expanded") Modifier.weight(child.properties["flex"]?.jsonPrimitive?.floatOrNull ?: 1f) else Modifier, frame, viewState)
+                    } }
+                } else Row(Modifier, horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = when (node.text("align")) {
+                    "center" -> Alignment.CenterVertically; "end" -> Alignment.Bottom; else -> Alignment.Top
+                }) {
+                    node.children.forEachIndexed { index, child -> key(child.text("key", "$index")) {
+                        PluginNode(child, images, onEvent, viewport, if (child.type == "expanded") Modifier.weight(child.properties["flex"]?.jsonPrimitive?.floatOrNull ?: 1f) else Modifier, frame, viewState)
+                    } }
+                }
+            }
+            "container", "padding", "sizedBox", "expanded", "stack" -> Box(decorated, contentAlignment = when (node.text("align")) {
+                "center" -> Alignment.Center; "end" -> Alignment.BottomEnd; else -> Alignment.TopStart
+            }, propagateMinConstraints = true) { children() }
+            "scroll" -> {
+                val scroll = viewState.scrolls.getOrPut(node.text("key")) { ScrollState(0) }
+                Column(decorated.heightIn(max = viewport).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(gap)) { children() }
+            }
+            "list" -> LazyColumn(decorated.heightIn(max = viewport), state = viewState.lists.getOrPut(node.text("key")) { LazyListState() }, verticalArrangement = Arrangement.spacedBy(gap)) {
+                itemsIndexed(node.children, key = { index, child -> child.text("key", "$index") }, contentType = { _, child -> child.type }) { _, child -> PluginNode(child, images, onEvent, viewport, frame = frame, viewState = viewState) }
+            }
+            "grid" -> LazyVerticalGrid(GridCells.Fixed(node.properties.getValue("columns").jsonPrimitive.int), decorated.heightIn(max = viewport), state = viewState.grids.getOrPut(node.text("key")) { LazyGridState() }, verticalArrangement = Arrangement.spacedBy(gap), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                gridItemsIndexed(node.children, key = { index, child -> child.text("key", "$index") }, contentType = { _, child -> child.type }) { _, child -> PluginNode(child, images, onEvent, viewport, frame = frame, viewState = viewState) }
             }
             "card" -> Card(decorated) { Column(verticalArrangement = Arrangement.spacedBy(gap)) { children() } }
             "spacer" -> Spacer(decorated.size(gap))
@@ -163,11 +238,9 @@ private fun PluginNode(
                 leadingContent = node.properties["icon"]?.let { { Icon(pluginIcon(it.jsonPrimitive.content), null) } },
             )
             "textField" -> {
-                var value by remember { mutableStateOf(node.text("value")) }
-                // A new full render is authoritative even when it repeats an older value.
-                var previous by remember { mutableStateOf(node, referentialEqualityPolicy()) }
-                if (previous !== node) { previous = node; if ("value" in node.properties) value = node.text("value") }
-                OutlinedTextField(value, { value = it; emit("onChange", JsonPrimitive(it)) }, decorated, enabled,
+                val input = viewState.inputs.getOrPut(node.text("key")) { PluginInputState(node.text("value")) }
+                SideEffect { if ("value" in node.properties) input.accept(node.text("value"), frame.eventSequence) }
+                OutlinedTextField(input.value, { input.value = it; emit("onChange", JsonPrimitive(it.text)) }, decorated, enabled,
                     label = { Text(node.text("label")) }, supportingText = node.properties["supportingText"]?.let { { Text(it.jsonPrimitive.content) } })
             }
             "switch", "checkbox" -> Row(decorated, verticalAlignment = Alignment.CenterVertically) {
