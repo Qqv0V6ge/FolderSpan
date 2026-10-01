@@ -107,6 +107,7 @@
 - [ ] 10.4 Desktop 手工冒烟，运行 `:app:desktopApp:run`：安装示例插件，依次检查同意、页面交互、文件动作、KV 重启保留、通知点击、闹钟、日志、死循环插件被自动停用。
 - [ ] 10.5 Web 手工冒烟，运行 `:app:webApp:wasmJsBrowserDevelopmentRun`：重复 10.4 的核心流程，并确认死循环插件不会冻结页面。
 - [x] 10.6 记录无法在 Linux 上验证的项目：iOS 编译与运行、Android 真机与 R8 release 运行、macOS/Windows 打包、Windows ARM64 不可用提示的真机表现。
+- [x] 10.7 插件与 Pro 共用 `includeProMain` 开关，移除独立插件版本；CI 沿用 `pro` / `no-pro` 矩阵与测试任务；验证两种版本的项目图、共享 UI 测试与 Web 资源清理。
 
 ## 实施记录（2026-09-28）
 
@@ -137,3 +138,11 @@
 - Android debug 与 JS/Wasm Web 开发产物均构建成功。五种 APK 的 QuickJS 原生库已检查；两种 Web 目录中的 bridge、Worker、自定义 WASM 模块和二进制均与源码 SHA-256 一致。最后全量命令同时通过 JVM、双浏览器测试及上述三个构建目标，构建与已跟踪子进程均已退出。
 - core 的 3 项跳过用例需要外部 FTP、SMB 或设备吞吐测试服务，当前未配置；没有将这些用例计入通过数。
 - 最后以关闭 Pro 的配置再次验证，插件 33 项、共享 UI 286 项全部通过；构建及其已跟踪子进程均已退出。当前 55/57 项完成，仅 10.4/10.5 保留待手工验收，不归档。
+
+## Pro 与插件版本绑定验证（2026-10-01）
+
+- 移除独立的 `includePlugin` 构建属性，`:proMain`、`:plugin` 与 `:plugin:quickjs-patched` 一同受 `includeProMain` 控制。预览、发布和共享测试工作流已有的 `pro` / `no-pro` 矩阵及测试任务保持不变；此前关闭 Pro 仍包含插件的验证记录属于旧构建策略。
+- Pro：`-PincludeProMain=true :app:shared:jvmTest :app:webApp:copyQuickJsResourcesToJs :app:webApp:copyQuickJsResourcesToWasmJs` 通过，共享 UI 406 项测试全部通过；临时 Gradle 初始化断言确认三个模块与共享 UI 插件依赖均存在，JS/Wasm 两套输出中的 5 个插件资源文件均与源码一致。
+- no-pro：使用与 CI 相同的环境变量 `ORG_GRADLE_PROJECT_includeProMain=false` 执行 `:app:shared:jvmTest :app:webApp:jsProcessResources :app:webApp:wasmJsProcessResources` 通过，共享 UI 282 项测试全部通过，包含 `NoPluginIntegrationTest`；临时初始化断言确认三个模块与插件依赖均不存在，两套输出中的残留插件资源已删除，SQL wasm 保留，JS/Wasm Yarn 锁文件哈希不变。
+- 额外执行的 Pro `:plugin:jvmTest` 共 42 项，39 项通过、3 项失败：`PluginDevelopmentConnectionTest.failedPairingRemovesPersistedCredentialAndRejectsV1BeforeApproval` 断言遇到虚拟时间超时；`PluginUiTreeTest.validatesTypesTokensPackagedImagesAndTreeLimits` 的旧断言仍要求拒绝新布局允许的 `width`；`PluginWidgetDevelopmentTest.realEnginePreservesStateInputAndContextRollsBackAndHotRestartsLatestBuild` 第 76 行断言失败。本次没有修改插件运行时代码，这些结果不计为全量测试通过。
+- 所有 Gradle 命令使用 `--no-daemon --max-workers=1`、4 GiB Gradle 堆与 `-Pkotlin.compiler.execution.strategy=in-process`；每次成功或失败后均确认本次 Gradle 及已跟踪子进程退出。CI/CD 矩阵解析检查与 OpenSpec 严格校验通过。当前完成 56/58 项，10.4/10.5 仍待原有手工验收。

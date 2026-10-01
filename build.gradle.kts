@@ -23,7 +23,7 @@ plugins {
     alias(libs.plugins.sqldelight) apply false
 }
 
-if (providers.gradleProperty("includePlugin").orNull == "false") {
+if (findProject(":plugin") == null) {
     // ponytail: 精简版共用完整依赖锁，仅警告差异；新增版本专用 npm 依赖时拆分锁文件。
     plugins.withType<YarnPlugin> {
         the<YarnRootExtension>().yarnLockMismatchReportProperty.set(YarnLockMismatchReport.WARNING)

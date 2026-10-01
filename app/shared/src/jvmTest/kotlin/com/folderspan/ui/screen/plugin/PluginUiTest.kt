@@ -21,7 +21,7 @@ import kotlin.test.*
 @OptIn(ExperimentalTestApi::class)
 class PluginUiTest {
     @Test
-    fun contextTracksWindowThemeAndInputScrollSurviveGenerationUntilHotRestart() = runComposeUiTest {
+    fun contextTracksWindowThemeAndInputScrollSurviveNavigationAndGenerationUntilHotRestart() = runComposeUiTest {
         fun tree(generation: Long, reset: Boolean = false) = validatePluginUiTree(buildJsonObject {
             put("type", "column"); put("key", "root")
             putJsonArray("children") {
@@ -38,13 +38,26 @@ class PluginUiTest {
         var width by mutableStateOf(480.dp)
         var height by mutableStateOf(700.dp)
         val viewState = PluginViewState()
+        val detailViewState = PluginViewState()
+        var details by mutableStateOf(false)
         val contexts = mutableListOf<JsonObject>()
         setContent { MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
             Box(Modifier.size(width, height)) { PluginPageContent("Widget", PageViewState.Content, current, emptyMap(), remember { SnackbarHostState() },
-                {}, {}, {}, viewState = viewState, onContext = contexts::add) }
+                {}, {}, {}, viewState = if (details) detailViewState else viewState, onContext = contexts::add) }
         } }
         onNodeWithText("Input").performTextInput("typing")
         onNode(hasScrollToIndexAction()).performScrollToIndex(30)
+        val selection = viewState.inputs.getValue("input").value.selection
+        runOnIdle { details = true }
+        onNodeWithText("typing").assertDoesNotExist()
+        onNodeWithText("Input").performTextInput("detail input")
+        onNode(hasScrollToIndexAction()).performScrollToIndex(10)
+        runOnIdle { details = false }
+        onNodeWithText("typing").assertIsDisplayed()
+        runOnIdle {
+            assertEquals(selection, viewState.inputs.getValue("input").value.selection)
+            assertEquals(10, detailViewState.lists.getValue("list").firstVisibleItemIndex)
+        }
         runOnIdle { assertEquals(30, viewState.lists.getValue("list").firstVisibleItemIndex); dark = true; width = 800.dp; height = 500.dp; current = tree(2) }
         onNodeWithText("typing").assertIsDisplayed()
         runOnIdle {

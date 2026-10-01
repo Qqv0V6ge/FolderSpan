@@ -22,11 +22,23 @@
 
 #### Scenario: 新增页面
 - **WHEN** 开发者添加默认导出的 Widget 文件并在项目配置中声明页面
-- **THEN** 下一成功构建自动生成清单贡献点和页面装配，宿主出现新入口
+- **THEN** 下一成功构建自动生成清单贡献点和页面装配，showInToolbox 为 true 或未填写时宿主出现新入口
 
 #### Scenario: 配置入口不存在
 - **WHEN** 页面配置引用不存在的源码文件
 - **THEN** 构建失败并显示对应配置项，不发布不完整构建
+
+### Requirement: 页面工具箱可见性配置
+
+每个 pages 项 SHALL 支持布尔配置 showInToolbox，未填写时默认 true。false 的页面 SHALL 仍参与同一插件的 Widget 注册、包构建和内部导航，只从正式及开发工具箱入口列表中隐藏。开发配对、手动默认打开及页面移除后的默认入口 SHALL 选择第一个可见页面；全部隐藏时 SHALL 不自动打开内部页面。非布尔配置 SHALL 被构建拒绝。
+
+#### Scenario: 主页面显示而详情页隐藏
+- **WHEN** 同一插件的 main 页面可见、details 页面配置 showInToolbox 为 false
+- **THEN** 工具箱只显示 main 入口，main 仍可 push details 并接收返回结果，两个页面共享同一插件身份和安装包
+
+#### Scenario: 第一个声明页面为内部页面
+- **WHEN** 隐藏页面声明在可见页面之前，或全部页面隐藏
+- **THEN** 默认入口跳过隐藏页面，全部隐藏时不自动打开内部页面
 
 ### Requirement: 单命令持续开发
 

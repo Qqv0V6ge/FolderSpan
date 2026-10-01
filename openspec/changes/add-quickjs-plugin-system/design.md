@@ -51,6 +51,8 @@
 ### 1. 模块与源码集
 新增 `:plugin` 模块（包名 `com.folderspan.plugin`），依赖 `:core`，由 `:app:shared` 直接依赖；`:core` 不依赖它。Compose 渲染与界面放在 `:app:shared`（`ui/screen/plugin/`），`:plugin` 不引入 Compose，便于做纯逻辑测试。
 
+插件与 Pro 共用 `includeProMain` 构建开关。默认或设为 `true` 时，一同包含 `:proMain`、`:plugin` 和 `:plugin:quickjs-patched`；设为 `false` 时一同移除，不提供独立插件开关。共享 UI 复用既有无插件源码与排除规则，Web 复用插件资源清理任务和精简依赖锁配置；CI/CD 沿用已有 `pro` / `no-pro` 矩阵与测试任务。
+
 源码集划分：
 - `commonMain`：协议、清单、zip、注册表、权限、宿主 API、调度、UI 树模型与校验。
 - `quickjsMain`：android、jvm、ios 共用，放 quickjs-kt 引擎和 okio 存储。
@@ -59,7 +61,7 @@
 
 其他构建配置照抄 `core/build.gradle.kts`：JVM 11、`-Xwasm-use-new-exception-proposal`、Karma ChromeHeadless。
 
-备选方案：放进 `:core`。没有采用，因为会让 core 引入原生引擎和 npm 包，加重所有平台的构建负担；独立模块以后也方便加构建开关。
+备选方案：放进 `:core`。没有采用，因为会让 core 引入原生引擎和 npm 包，加重所有平台的构建负担；独立模块可以随 Pro 从项目图中移除。
 
 ### 2. 时间片消息循环（不使用 async 绑定）
 每个插件一个 `PluginInstance` actor，引擎只暴露两个同步绑定：

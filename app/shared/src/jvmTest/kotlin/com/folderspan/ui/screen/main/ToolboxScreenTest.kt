@@ -33,7 +33,10 @@ class ToolboxScreenTest {
     fun pluginPagesDisappearWhenDisabledOrUnavailableAndNavigationDoesNotDuplicate() = runComposeUiTest {
         val navigator = MutableAppNavigator(AppRoute.Home)
         val manifest = PluginManifest(1, "org.example.ui", JsonPrimitive("UI"), "1.0.0", 1, "main.js",
-            contributes = PluginContributions(toolboxPages = listOf(PluginPage("main", JsonPrimitive("Example page")))))
+            contributes = PluginContributions(toolboxPages = listOf(
+                PluginPage("main", JsonPrimitive("Example page")),
+                PluginPage("details", JsonPrimitive("Hidden details"), showInToolbox = false),
+            )))
         var installed by mutableStateOf(listOf(InstalledPlugin(manifest)))
         var available by mutableStateOf(true)
         setContent {
@@ -42,6 +45,7 @@ class ToolboxScreenTest {
             }
         }
         onNodeWithText(AppStrings.plugin_title).performScrollTo().assertIsDisplayed()
+        onNodeWithText("Hidden details").assertDoesNotExist()
         onNodeWithText("Example page").performScrollTo().performClick()
         assertIs<PluginPageScreen>(AppRoutePayloadStore.resolve(assertIs<AppRoute.Payload>(navigator.currentRoute)))
         val count = navigator.routes.size

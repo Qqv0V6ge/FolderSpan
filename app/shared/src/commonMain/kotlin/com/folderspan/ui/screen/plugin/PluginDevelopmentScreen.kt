@@ -55,7 +55,7 @@ internal object PluginDevelopmentScreen : AppScreenRoute {
             onEnabled = { operation { manager.setEnabled(it) } },
             onPair = { operation { if (manager.pair(link.trim())) link = "" } },
             onOpen = { project -> project.manifest?.let { manifest ->
-                manifest.contributes.toolboxPages.firstOrNull()?.let { navigator.openPluginPage(manifest.id, it.id, project.projectId) }
+                manifest.contributes.visibleToolboxPages.firstOrNull()?.let { navigator.openPluginPage(manifest.id, it.id, project.projectId) }
             } },
             onReload = { operation { manager.reload(it) } },
             onRestart = { operation { manager.reload(it, true) } },

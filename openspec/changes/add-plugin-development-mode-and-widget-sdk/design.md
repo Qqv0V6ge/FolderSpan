@@ -179,6 +179,18 @@ SDK 在 build 和事件边界附加 pageId、组件身份和阶段，prelude 传
 
 宿主开发页显示连接/构建状态、源码错误、重新加载、热重启和开发数据重置；终端提供 `r` 重载、`R` 热重启和连接状态操作。普通更新成功后清除对应错误，不将开发诊断散落到普通用户页面。
 
+### 10. 插件内部页面栈
+
+SDK 为每个打开的工具箱入口维护独立栈；BuildContext 提供 pageId、arguments 和 navigator.push/pop/canPop。push 返回结果 Promise，pop 或宿主返回解出 JSON/null。目标必须是本插件已声明的 Widget 页面，栈最多 16 层，参数/结果分别最多 16 KiB。相同 pageId 的不同栈项使用独立递增 id；根项 id 为 0，保留原根页面组件身份路径，后续路径增加栈项 id。
+
+沿用 render 消息，一次提交树、可见页面 id 和栈项 id 列表；宿主一起校验并发布，首次提交失败会回退。Compose 按栈项 id 保留 PluginViewState，全入口事件序号保持单调。现有 NavigationBackHandler 与顶栏返回先发送带 generation 和栈项 id 的 pageBack，重复/旧事件被忽略；根页返回由 AppNavigator 退出入口。被覆盖页面的实例继续保存，旧用户回调和 navigator 不作用于当前页面。
+
+格式 1 状态快照增加可选 navigation 字段，包含栈项 id、pageId 与参数；pages 中保存各栈项组件记录。重载重建所有栈项，只提交最上层树；旧快照按单根页恢复，移除目标页面时在第一个失效项处截断。切换期间暂存的返回事件只在新树仍对应同一栈项时重放。热重启清空栈；关闭入口释放所有实例并取消等待（push 返回 null）。未完成 Promise 沿用现有不恢复边界。
+
+采用内部栈，因为宿主顶层路由切换会释放原插件页面；无需新增依赖、宿主路由类型或宿主能力 RPC。
+
+页面配置和 PluginPage 元数据增加 showInToolbox 布尔值，默认 true，兼容已有页面。所有页面仍通过现有 contributes.toolboxPages 声明、校验和注册；visibleToolboxPages 统一过滤正式/开发工具箱入口以及开发默认打开、手动打开和移除页面后的入口选择。隐藏页面仍可作为 navigator.push 目标，不作为自动默认入口。同一个插件 id 和包中包含全部页面。
+
 ## Risks / Trade-offs
 
 - [实例重建会执行新模块初始化] → 默认模板把状态与副作用分开，提供 restored 标志，明确只保留声明状态；不承诺全局对象和外部 IO 回滚。

@@ -9,6 +9,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import com.folderspan.plugin.*
 import com.folderspan.ui.components.pagestate.*
 import com.folderspan.ui.components.error.ErrorBase
@@ -49,7 +52,8 @@ internal class PluginPageScreen(private val id: String, private val page: String
         val installed = if (projectId == null || environment != null) plugins[id] else null
         val scope = rememberCoroutineScope()
         val snackbar = remember { SnackbarHostState() }
-        val pluginViewState = remember(id, page) { PluginViewState() }
+        val pluginViewStates = remember(id, page) { mutableMapOf<String, PluginViewState>() }
+        val eventSequence = remember(id, page) { longArrayOf(0L) }
         var context by remember { mutableStateOf<JsonObject?>(null) }
         var reload by remember { mutableIntStateOf(0) }
         var images by remember { mutableStateOf<Map<String, ByteArray>>(emptyMap()) }
@@ -59,7 +63,7 @@ internal class PluginPageScreen(private val id: String, private val page: String
         LaunchedEffect(declaredPage, projectId, installed?.manifest) {
             if (projectId != null && installed != null && declaredPage == null) {
                 navigator.pop()
-                installed.manifest.contributes.toolboxPages.firstOrNull()?.let { navigator.openPluginPage(id, it.id, projectId) }
+                installed.manifest.contributes.visibleToolboxPages.firstOrNull()?.let { navigator.openPluginPage(id, it.id, projectId) }
             }
         }
         LaunchedEffect(manager, id, page, installed?.enabled, if (projectId == null) installed?.manifest?.version else null, reload, unavailable) {
@@ -98,23 +102,48 @@ internal class PluginPageScreen(private val id: String, private val page: String
             tree == null -> PageViewState.Empty(AppStrings.plugin_no_content)
             else -> PageViewState.Content
         }
+        val navigation = tree?.navigation
+        val routeIds = navigation?.routes ?: listOf("0")
+        val routeId = routeIds.last()
+        val pluginViewState = pluginViewStates.getOrPut(routeId) { PluginViewState() }
+        pluginViewState.sequence = maxOf(pluginViewState.sequence, eventSequence[0])
+        SideEffect { pluginViewStates.keys.retainAll(routeIds.toSet()) }
+        val back: () -> Unit = {
+            if (routeIds.size == 1) navigator.pop()
+            else scope.launch {
+                runCatching { send(buildJsonObject {
+                    put("type", "pageBack"); put("pageId", page); put("routeId", routeId); put("generation", tree?.generation)
+                }) }.onFailure { snackbar.showSnackbar(it.message.orEmpty()) }
+            }
+        }
+        val navigationState = rememberNavigationEventState(
+            currentInfo = PluginNavigationEventInfo(routeId),
+            backInfo = routeIds.dropLast(1).asReversed().map(::PluginNavigationEventInfo),
+        )
+        NavigationBackHandler(state = navigationState, isBackEnabled = routeIds.size > 1, onBackCompleted = back)
+        val visiblePage = installed?.manifest?.contributes?.toolboxPages?.firstOrNull { it.id == (navigation?.pageId ?: page) }
         PluginPageContent(
-            title = declaredPage?.let { pluginLocalizedText(it.title, Locale.current.language) } ?: id,
+            title = visiblePage?.let { pluginLocalizedText(it.title, Locale.current.language) } ?: id,
             state = viewState, tree = tree, images = images, snackbar = snackbar,
-            onBack = { navigator.pop() }, onReload = { scope.launch {
+            onBack = back, onReload = { scope.launch {
                 if (projectId != null) development.reload(projectId) else { manager.stop(id); reload++ }
             } },
             viewState = pluginViewState,
             onContext = { context = it },
-            onEvent = { event -> scope.launch {
-                try { send(buildJsonObject {
-                    put("type", "uiEvent"); put("pageId", page); put("handlerId", event.handlerId); put("value", event.value)
-                    put("nodeKey", event.nodeKey); put("eventName", event.eventName); put("generation", event.generation); put("sequence", event.sequence)
-                }) } catch (error: Exception) { snackbar.showSnackbar(error.message.orEmpty()) }
-            } },
+            onEvent = { event ->
+                eventSequence[0] = event.sequence
+                scope.launch {
+                    try { send(buildJsonObject {
+                        put("type", "uiEvent"); put("pageId", page); put("handlerId", event.handlerId); put("value", event.value)
+                        put("nodeKey", event.nodeKey); put("eventName", event.eventName); put("generation", event.generation); put("sequence", event.sequence)
+                    }) } catch (error: Exception) { snackbar.showSnackbar(error.message.orEmpty()) }
+                }
+            },
         )
     }
 }
+
+private data class PluginNavigationEventInfo(val routeId: String) : NavigationEventInfo()
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

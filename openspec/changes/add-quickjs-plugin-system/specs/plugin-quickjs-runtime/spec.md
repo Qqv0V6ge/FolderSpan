@@ -4,6 +4,18 @@
 
 ## ADDED Requirements
 
+### Requirement: 插件随 Pro 构建
+
+插件 SHALL 与 Pro 共用 `includeProMain` 构建开关，不提供独立插件版本。CI/CD SHALL 保持 `pro` 和 `no-pro` 两种版本。
+
+#### Scenario: Pro 包含插件
+- **WHEN** `includeProMain` 未设置或为 `true`
+- **THEN** 构建包含 Pro、插件模块、QuickJS 引擎及插件接入与资源
+
+#### Scenario: 普通版排除插件
+- **WHEN** `includeProMain` 为 `false`
+- **THEN** 构建从项目图中排除 `:proMain`、`:plugin` 与 `:plugin:quickjs-patched`，不包含插件入口、文件动作及 QuickJS 资源，Web 清理此前构建残留的插件资源
+
 ### Requirement: 跨平台一致的执行环境
 
 系统 SHALL 在 Android、Desktop（Linux、macOS、Windows x64）、iOS、Web JS 与 Web Wasm 上以 QuickJS 引擎执行插件，并提供一致的 ES2023 语言语义和 ES 模块语义。

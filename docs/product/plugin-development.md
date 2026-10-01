@@ -66,6 +66,32 @@ SDK 自动挂载页面、绑定事件、合并同一微任务内的 setState 并
 
 工具按源码相对路径加类名生成稳定类型身份，不依赖打包变量名。嵌套组件 props 可以带 key；key 仅在父级范围内唯一，不同父级可重复，同级重复会报错。传输树的 wire key 自动包含页面和父级路径，整树唯一。稳定 key 列表重排保留状态，移除组件释放状态；无 key 时按位置匹配。重命名类、移动文件或改变父级身份会创建新状态。
 
+## 页面跳转与返回
+
+一个插件可以声明多个内部页面。`plugin.config.json` 的每个 pages 项用 `showInToolbox` 控制是否显示为工具箱入口，未填写时为 true；设置 false 的页面仍可跳转和恢复状态。例如只显示主页面：
+
+```json
+"pages": [
+  {"id": "main", "title": "计数器", "entry": "src/pages/main.ts", "showInToolbox": true},
+  {"id": "details", "title": "详情", "entry": "src/pages/details.ts", "showInToolbox": false}
+]
+```
+
+以上页面都属于同一个插件 id 和安装包。开发配对、手动打开和页面移除后的默认入口选择第一个可见页面；所有页面都隐藏时不会自动打开内部页面。在主页面的用户事件中跳转：
+
+```ts
+Button({ text: '查看详情', onPressed: async () => {
+    const result = await context.navigator.push<number>('details', { count: this.state.count });
+    if (result !== null) this.setState(() => { this.state.count = result; });
+} })
+```
+
+详情页的 `initState(context)` 或 `build(context)` 通过 `context.arguments` 读取 JSON 参数，`context.pageId` 是当前页面 id。`context.navigator.pop(2)` 返回结果，`pop()` 和宿主返回按钮/系统返回的结果为 null。`canPop` 表示能否返回内部上一页；根页的 pop 返回 false，宿主返回会退出插件页面。
+
+每个工具箱入口有独立的内部页面栈，相同页面 id 可以重复入栈且状态隔离。被覆盖的页面保留 Widget 实例、输入、光标和滚动位置；退栈释放详情页，关闭入口释放整个栈，尚在等待的 push 返回 null。只有当前页面的 navigator 可以发起操作，已隐藏页面的旧事件不会影响当前页。宿主校验目标页面与导航信息，新页面构建或首次树提交失败时退回原页面。
+
+页面栈最多 16 层，参数和返回值分别最多 16 KiB，遵循 state 相同的有限、无循环普通 JSON 规则。开发保存重载会恢复页面栈、参数及所有栈内组件 state，合计仍受 512 KiB 快照限制；被移除的页面及其后续栈项被丢弃。热重启回到根页。未完成的 push Promise 和它的异步回调不跨重载恢复；需要跨重载的业务数据应放在 state 或 storage 中。
+
 ## Widget 布局与上下文
 
 组件包括 Column、Row、Stack、ListView、GridView、ScrollView、Container、Padding、SizedBox、Expanded、Card 及 Text/Button/TextField/Switch/Checkbox 等基础控件。`Text('标题', {key: 'title'})`；TextField 用 onChange，Button 用 onPressed。组合组件 children 为 Widget[]，单子组件 child 为 Widget。
@@ -102,7 +128,7 @@ npm run dev -- --host 0.0.0.0 --port 39871 --endpoint https://dev.example.test:3
 
 配对码过期/已用：重新运行 dev 获取新链接。Identity mismatch：检查是否切换了项目目录或端点，撤销旧配对再接入。CORS/证书/连接失败：检查端点监听地址、可信证书、防火墙和 --origin，开发页保留具体错误及接入指引。状态不可序列化/超限/版本改变：修复 state 或主动热重启。新增权限拒绝：批准所需能力或移除申请。插件运行环境不可用：见平台限制，开发连接不会绕过引擎或文件/网络权限边界。
 
-新的 `plugin/examples/hello-toolbox-widget/` 示例包括计数、连续输入、有限高度列表、主题/窗口上下文与源码诊断按钮；hello-toolbox 和 performance-lab 也使用同一 Widget 模式。验证记录见 开发模式验收。
+新的 `plugin/examples/hello-toolbox-widget/` 示例包括计数、连续输入、有限高度列表、详情跳转/传参/结果返回、主题/窗口上下文与源码诊断按钮；hello-toolbox 和 performance-lab 也使用同一 Widget 模式。验证记录见 开发模式验收。
 
 ## 从示例开始
 

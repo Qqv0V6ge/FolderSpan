@@ -103,7 +103,7 @@ internal fun pluginToolboxEntries(): List<ToolboxEntry> {
     val entries = if (!enabled) emptyList() else projects.values.flatMap { project ->
         val environment = development.environment(project.projectId) ?: return@flatMap emptyList()
         val plugins by environment.repository.plugins.collectAsState()
-        plugins.values.filter { it.enabled }.flatMap { plugin -> plugin.manifest.contributes.toolboxPages.map { page ->
+        plugins.values.filter { it.enabled }.flatMap { plugin -> plugin.manifest.contributes.visibleToolboxPages.map { page ->
             ToolboxEntry("plugin:development/${project.projectId}/${plugin.manifest.id}/${page.id}",
                 "${pluginLocalizedText(page.title, locale)} · ${AppStrings.plugin_dev_title}", pluginIcon(page.icon)) {
                 navigator.openPluginPage(plugin.manifest.id, page.id, project.projectId)
@@ -121,7 +121,7 @@ internal fun pluginToolboxEntries(installed: List<InstalledPlugin>, available: B
         ToolboxEntry("plugins", AppStrings.plugin_title, pluginIcon(null)) { navigator.push(PluginManageScreen) },
     ) + if (!available) emptyList() else installed.filter { it.enabled }
         .sortedBy { pluginLocalizedText(it.manifest.name, locale) }.flatMap { plugin ->
-            plugin.manifest.contributes.toolboxPages.map { page ->
+            plugin.manifest.contributes.visibleToolboxPages.map { page ->
                 ToolboxEntry("plugin:${plugin.manifest.id}/${page.id}", pluginLocalizedText(page.title, locale), pluginIcon(page.icon)) {
                     navigator.openPluginPage(plugin.manifest.id, page.id)
                 }

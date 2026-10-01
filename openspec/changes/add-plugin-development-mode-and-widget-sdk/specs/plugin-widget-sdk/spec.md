@@ -4,6 +4,26 @@
 
 ## ADDED Requirements
 
+### Requirement: 插件内部页面导航
+
+BuildContext SHALL 提供 pageId、JSON arguments 及 navigator.push/pop/canPop。push SHALL 打开同一插件配置声明的 Widget 页面并返回结果 Promise；pop SHALL 返回 JSON 结果，未提供结果和宿主返回 SHALL 解出 null。每个入口 SHALL 维护独立栈，同一页面多次入栈 SHALL 使用独立实例。栈 SHALL 限制为 16 层，参数和结果各限制为 16 KiB 有限普通 JSON。未知页面、隐藏页面操作、无效数据或超限 SHALL 被拒绝。新页面构建或首次树提交失败 SHALL 回退原页面。
+
+#### Scenario: 列表进入详情并返回结果
+- **WHEN** 列表页 push 详情页并传入条目参数，详情页 pop 返回修改结果
+- **THEN** 详情页获得参数，列表页收到结果并保留原 state、输入、光标和滚动位置，详情实例被释放
+
+#### Scenario: 宿主返回与根页退出
+- **WHEN** 用户使用顶栏或系统返回
+- **THEN** 有内部上一页时退栈，根页时退出宿主插件页面；旧 generation 或旧栈项的返回事件不会再退一层
+
+#### Scenario: 开发重载恢复页面栈
+- **WHEN** 详情页显示期间保存新代码触发重载
+- **THEN** 格式 1 快照恢复栈、参数及各栈项 state，移除的页面及其后续项被截断，未完成 Promise 不跨实例恢复
+
+#### Scenario: 关闭整个入口
+- **WHEN** 宿主关闭含内部页面栈的插件入口
+- **THEN** 全部实例被释放，仍等待的 push 解出 null，旧异步操作不再提交页面
+
 ### Requirement: Widget 页面与自定义组件
 
 SDK SHALL 提供 `Widget`、`StatelessWidget`、`StatefulWidget<S>` 和 `build(context)` 契约，以及具有类型提示的基础组件构造函数。一个默认导出的 Widget 类 SHALL 能作为配置中声明的页面入口；有状态页面 SHALL 能在一个类中声明 `state`、实现 `build()` 和调用 `setState()`，无需另写状态类、页面打开/关闭监听或 `ui.render()`。开发者 SHALL 能使用同样的 Widget 契约组合可复用的自定义组件。
