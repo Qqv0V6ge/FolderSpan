@@ -8,6 +8,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -200,7 +201,12 @@ private fun PluginDetails(
     val manifest = plugin.manifest
     var level by remember(manifest.id) { mutableStateOf<String?>(null) }
     val visibleLogs = logs.filter { level == null || it.level == level }
-    LazyColumn(modifier, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Box(modifier) {
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 88.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
         item("identity") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
@@ -228,7 +234,8 @@ private fun PluginDetails(
                 supportingContent = { Text(if (plugin.enabled) "插件正在运行" else "插件已停用") },
                 trailingContent = {
                     Switch(plugin.enabled, { onEnabled(manifest.id, it) }, enabled = !busy)
-                }
+                },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent)
             )
         }
 
@@ -251,7 +258,8 @@ private fun PluginDetails(
                                 { onPermission(manifest.id, permission, it) },
                                 enabled = !busy
                             )
-                        }
+                        },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent)
                     )
                 }
             }
@@ -277,7 +285,8 @@ private fun PluginDetails(
                     ListItem(
                         headlineContent = { Text(pluginLocalizedText(page.title, locale)) },
                         supportingContent = { Text(AppStrings.plugin_pages) },
-                        leadingContent = { Icon(pluginIcon(page.icon), null) }
+                        leadingContent = { Icon(pluginIcon(page.icon), null) },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent)
                     )
                 }
             }
@@ -286,38 +295,10 @@ private fun PluginDetails(
                     ListItem(
                         headlineContent = { Text(pluginLocalizedText(action.title, locale)) },
                         supportingContent = { Text(AppStrings.plugin_actions) },
-                        leadingContent = { Icon(pluginIcon(action.icon), null) }
+                        leadingContent = { Icon(pluginIcon(action.icon), null) },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent)
                     )
                 }
-            }
-        }
-
-        item("danger-zone-header") {
-            Text(
-                text = "危险操作",
-                modifier = Modifier.padding(top = 8.dp),
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.error
-            )
-        }
-        item("danger-zone-description") {
-            Text(
-                text = "卸载后将删除插件的所有数据，此操作无法撤销",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        item("uninstall-button") {
-            FilledTonalButton(
-                onClick = { onUninstall(manifest.id) },
-                enabled = !busy,
-                colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                    contentColor = MaterialTheme.colorScheme.onErrorContainer
-                ),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(AppStrings.plugin_uninstall)
             }
         }
 
@@ -391,6 +372,18 @@ private fun PluginDetails(
                 }
             }
         }
+    }
+
+        ExtendedFloatingActionButton(
+            onClick = { onUninstall(manifest.id) },
+            icon = { Icon(Icons.Default.Delete, null) },
+            text = { Text(AppStrings.plugin_uninstall) },
+            containerColor = MaterialTheme.colorScheme.errorContainer,
+            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(16.dp)
+        )
     }
 }
 
