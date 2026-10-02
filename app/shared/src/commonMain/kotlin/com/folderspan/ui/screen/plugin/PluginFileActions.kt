@@ -18,6 +18,7 @@ internal fun pluginFileMenuActions(
     desk: DiskBase, path: String, locale: String, manager: PluginRuntimeManager, scope: CoroutineScope,
     onFailure: suspend (String) -> Unit,
     namespace: String = "",
+    repository: PluginRepository? = null,
     isActive: () -> Boolean = { true },
 ): List<FileMenuAction> {
     val endpoint = when (desk) {
@@ -29,9 +30,12 @@ internal fun pluginFileMenuActions(
     }
     val directory = pluginFileReference(endpoint.first, endpoint.second, path)
     return PluginFileActionMatcher.match(plugins, selected, available).map { matched ->
+        val installed = plugins.first { it.manifest.id == matched.manifest.id }
         FileMenuAction("$namespace${matched.manifest.id}/${matched.action.id}",
             "${pluginLocalizedText(matched.action.title, locale)} · ${pluginLocalizedText(matched.manifest.name, locale)}",
-            pluginIcon(matched.action.icon)) {
+            pluginIcon(matched.action.icon), iconContent = { modifier ->
+                PluginPackageIcon(installed, repository, matched.action.icon, modifier)
+            }) {
             scope.launch {
                 try {
                     check(isActive()) { "Development environment was closed" }

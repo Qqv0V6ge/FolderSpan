@@ -42,6 +42,8 @@ npm run dev
 
 页面默认导出 Widget 类；动作默认导出 `(event: Events['fileAction']) => void | Promise<void>`。可另设 description、icon、files.endpoints、network.hosts；不要同时维护 manifest 或手工注册页面。重复贡献点 id、缺失入口、非法资源路径、类型错误、Node 内建模块和动态模块加载都会使构建失败。依赖须能打包为 ES2023；正式包只包含生成的 manifest、main.js 和显式资源。
 
+插件、页面、文件动作以及 Widget 的 `icon` 支持内置名称或包内图片路径，如 `"icon": "assets/icon.png"`。自定义图标需显式声明 `"assets": ["assets"]`，支持 PNG、JPEG 和静态 WebP，单张不超过 2 MiB、1024 × 1024；保留图片原色。缺失文件、越界路径、SVG/网络 URL、超限图片会在构建或安装时被拒绝；图片损坏或加载失败时显示默认扩展图标。开发重载按 revision 更新图片，同路径替换和正式升级均会重新加载。
+
 ## 自动状态与生命周期
 
 ```ts

@@ -19,6 +19,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -27,7 +28,12 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.folderspan.image.decodeImage
+import com.folderspan.plugin.InstalledPlugin
+import com.folderspan.plugin.PluginRepository
 import com.folderspan.plugin.PluginUiNode
+import com.folderspan.plugin.pluginIconAssetPath
+import com.folderspan.plugin.validatePluginIconBytes
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.*
 
 internal fun pluginIcon(name: String?): ImageVector = when (name) {
@@ -71,6 +77,33 @@ internal fun pluginIcon(name: String?): ImageVector = when (name) {
     "expand" -> Icons.Default.ExpandMore
     "collapse" -> Icons.Default.ExpandLess
     else -> Icons.Default.Extension
+}
+
+internal fun decodePluginIcon(bytes: ByteArray?): ImageBitmap? = bytes?.let {
+    runCatching { validatePluginIconBytes(it); decodeImage(it).getOrThrow() }.getOrNull()
+}
+
+@Composable
+internal fun PluginIcon(name: String?, bytes: ByteArray? = null, modifier: Modifier = Modifier.size(24.dp),
+    contentDescription: String? = null, tint: Color = LocalContentColor.current) {
+    val bitmap = remember(name, bytes) { decodePluginIcon(bytes) }
+    if (bitmap != null) Image(bitmap, contentDescription, modifier)
+    else Icon(pluginIcon(name), contentDescription, modifier, tint = tint)
+}
+
+@Composable
+internal fun PluginPackageIcon(plugin: InstalledPlugin, repository: PluginRepository?, name: String?,
+    modifier: Modifier = Modifier.size(24.dp), tint: Color = LocalContentColor.current) {
+    val path = runCatching { pluginIconAssetPath(name) }.getOrNull()
+    val bytes by produceState<ByteArray?>(null, repository, plugin.manifest, plugin.developmentBuild, path) {
+        value = null
+        if (repository != null && path != null) {
+            try { value = repository.readIcon(plugin.manifest.id, path) }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { /* Removed or unreadable packages retain the fallback icon. */ }
+        }
+    }
+    PluginIcon(name, bytes, modifier, tint = tint)
 }
 
 private fun spacingToken(token: String?) = when (token) {
@@ -206,7 +239,7 @@ private fun PluginNode(
                 "label" -> MaterialTheme.typography.labelLarge
                 else -> MaterialTheme.typography.bodyLarge
             })
-            "icon" -> Icon(pluginIcon(node.text("icon")), node.properties["contentDescription"]?.jsonPrimitive?.content, decorated)
+            "icon" -> PluginIcon(node.text("icon"), images[node.text("icon")], decorated.size(24.dp), node.properties["contentDescription"]?.jsonPrimitive?.content, color)
             "image" -> {
                 val bytes = images[node.text("src")]
                 val bitmap: ImageBitmap? = remember(bytes) { bytes?.let { decodeImage(it).getOrNull() } }
@@ -219,7 +252,7 @@ private fun PluginNode(
             }
             "button" -> {
                 val content: @Composable RowScope.() -> Unit = {
-                    node.properties["icon"]?.let { Icon(pluginIcon(it.jsonPrimitive.content), null); Spacer(Modifier.width(8.dp)) }
+                    node.properties["icon"]?.let { PluginIcon(it.jsonPrimitive.content, images[it.jsonPrimitive.content]); Spacer(Modifier.width(8.dp)) }
                     Text(node.text("text"))
                 }
                 when (node.text("style")) {
@@ -229,13 +262,13 @@ private fun PluginNode(
                     else -> Button({ emit("onClick") }, decorated, enabled, content = content)
                 }
             }
-            "iconButton" -> IconButton({ emit("onClick") }, decorated, enabled) { Icon(pluginIcon(node.text("icon")), node.text("contentDescription")) }
+            "iconButton" -> IconButton({ emit("onClick") }, decorated, enabled) { PluginIcon(node.text("icon"), images[node.text("icon")], contentDescription = node.text("contentDescription")) }
             "listItem" -> ListItem(
                 headlineContent = { Text(node.text("text")) },
                 modifier = decorated.then(if ("onClick" in node.properties) Modifier.clickable(enabled, role = Role.Button) { emit("onClick", JsonPrimitive(node.text("key"))) } else Modifier),
                 supportingContent = node.properties["supportingText"]?.let { { Text(it.jsonPrimitive.content) } },
                 trailingContent = node.properties["trailingText"]?.let { { Text(it.jsonPrimitive.content) } },
-                leadingContent = node.properties["icon"]?.let { { Icon(pluginIcon(it.jsonPrimitive.content), null) } },
+                leadingContent = node.properties["icon"]?.let { { PluginIcon(it.jsonPrimitive.content, images[it.jsonPrimitive.content]) } },
             )
             "textField" -> {
                 val input = viewState.inputs.getOrPut(node.text("key")) { PluginInputState(node.text("value")) }

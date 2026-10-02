@@ -605,7 +605,8 @@ internal fun resolveFileCardMenuPermission(
     )
 }
 
-data class FileMenuAction(val id: String, val title: String, val icon: ImageVector, val onClick: () -> Unit)
+data class FileMenuAction(val id: String, val title: String, val icon: ImageVector,
+    val iconContent: (@Composable (Modifier) -> Unit)? = null, val onClick: () -> Unit)
 
 @Composable
 fun FileMenu(
@@ -839,7 +840,9 @@ internal fun FileMenuItems(
         if (hasItemsBeforeInfo || permission.info) HorizontalDivider()
         pluginActions.take(20).forEach { action ->
             key(action.id) {
-                DropdownMenuItem(text = { Text(action.title) }, leadingIcon = { Icon(action.icon, null) },
+                DropdownMenuItem(text = { Text(action.title) }, leadingIcon = {
+                    if (action.iconContent != null) action.iconContent.invoke(Modifier.size(24.dp)) else Icon(action.icon, null)
+                },
                     onClick = { onMenuDismiss(); action.onClick() })
             }
         }

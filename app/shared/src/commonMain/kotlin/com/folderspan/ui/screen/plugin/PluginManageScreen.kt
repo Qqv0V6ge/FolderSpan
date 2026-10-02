@@ -73,6 +73,7 @@ internal object PluginManageScreen : AppScreenRoute {
             if (repository.install(bytes)) snackbar.showSnackbar(AppStrings.plugin_install_success)
         }
         PluginManageContent(
+            repository = repository,
             plugins = plugins.values.sortedBy { pluginLocalizedText(it.manifest.name, locale) },
             selectedId = selected, logs = logs[selected].orEmpty(), unavailable = unavailable,
             busy = busy, snackbar = snackbar, locale = locale,
@@ -124,6 +125,7 @@ internal fun PluginManageContent(
     onUninstall: (String) -> Unit, onClearLogs: () -> Unit,
     modifier: Modifier = Modifier, separatingPaneGap: Dp = 0.dp,
     onDevelopment: () -> Unit = {},
+    repository: PluginRepository? = null,
 ) {
     BoxWithConstraints(modifier.fillMaxSize()) {
         val size = calculateWindowSizeClass(maxWidth, maxHeight)
@@ -162,9 +164,8 @@ internal fun PluginManageContent(
                                                 modifier = Modifier.size(40.dp)
                                             ) {
                                                 Box(contentAlignment = Alignment.Center) {
-                                                    Icon(
-                                                        pluginIcon(plugin.manifest.icon),
-                                                        null,
+                                                    PluginPackageIcon(
+                                                        plugin, repository, plugin.manifest.icon,
                                                         tint = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer
                                                     )
                                                 }
@@ -184,7 +185,7 @@ internal fun PluginManageContent(
                     }
                     if (twoPanes || selected != null) {
                         PageStateLayout(if (selected == null) PageViewState.Empty(AppStrings.plugin_select) else PageViewState.Content, Modifier.weight(1f).fillMaxHeight()) {
-                            selected?.let { PluginDetails(it, logs, busy, locale, onEnabled, onPermission, onUninstall, onClearLogs, Modifier.fillMaxSize()) }
+                            selected?.let { PluginDetails(it, logs, busy, locale, onEnabled, onPermission, onUninstall, onClearLogs, Modifier.fillMaxSize(), repository) }
                         }
                     }
                 }
@@ -198,6 +199,7 @@ private fun PluginDetails(
     plugin: InstalledPlugin, logs: List<PluginLogEntry>, busy: Boolean, locale: String,
     onEnabled: (String, Boolean) -> Unit, onPermission: (String, String, Boolean) -> Unit,
     onUninstall: (String) -> Unit, onClearLogs: () -> Unit, modifier: Modifier = Modifier,
+    repository: PluginRepository? = null,
 ) {
     val manifest = plugin.manifest
     var level by remember(manifest.id) { mutableStateOf<String?>(null) }
@@ -286,7 +288,7 @@ private fun PluginDetails(
                     ListItem(
                         headlineContent = { Text(pluginLocalizedText(page.title, locale)) },
                         supportingContent = { Text(AppStrings.plugin_pages) },
-                        leadingContent = { Icon(pluginIcon(page.icon), null) },
+                        leadingContent = { PluginPackageIcon(plugin, repository, page.icon) },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent)
                     )
                 }
@@ -296,7 +298,7 @@ private fun PluginDetails(
                     ListItem(
                         headlineContent = { Text(pluginLocalizedText(action.title, locale)) },
                         supportingContent = { Text(AppStrings.plugin_actions) },
-                        leadingContent = { Icon(pluginIcon(action.icon), null) },
+                        leadingContent = { PluginPackageIcon(plugin, repository, action.icon) },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent)
                     )
                 }

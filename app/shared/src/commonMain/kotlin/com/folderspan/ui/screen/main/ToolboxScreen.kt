@@ -147,6 +147,7 @@ internal data class ToolboxEntry(
     val id: String,
     val title: String,
     val icon: ImageVector,
+    val iconContent: (@Composable (Modifier) -> Unit)? = null,
     val onClick: () -> Unit,
 )
 
@@ -171,7 +172,7 @@ private fun ToolboxGridItem(
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Spacer(Modifier.weight(1f))
-            Icon(
+            if (item.iconContent != null) item.iconContent.invoke(Modifier.size(38.dp)) else Icon(
                 imageVector = item.icon,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,

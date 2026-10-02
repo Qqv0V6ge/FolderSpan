@@ -63,6 +63,6 @@
 - openspec/specs/mcp-automation-tools / MCP 书签、收藏、最近记录、任务、已发现设备连接、网络、同步与跨数据源文件自动化工具规范：openspec/specs/mcp-automation-tools/spec.md
 - openspec/specs/mcp-http-server / MCP Streamable HTTP 传输、会话、Bearer Token 权限、TLS、Host/Origin 校验与限流规范：openspec/specs/mcp-http-server/spec.md
 
-- docs/product / API 版本 1 的 Widget SDK、页面跳转与结果、工具箱入口配置、开发工具与配对传输、状态恢复、宿主能力、正式打包及平台限制开发指南：docs/product/plugin-development.md
+- docs/product / API 版本 1 的 Widget SDK、页面跳转与结果、工具箱入口配置、包内自定义图标与尺寸限制、开发工具与配对传输、状态恢复、宿主能力、正式打包及平台限制开发指南：docs/product/plugin-development.md
 - plugin/sdk / API 版本 1 的唯一 TypeScript Widget SDK 的计数与内部页面导航、工具箱入口控制、受限公开入口、状态与生命周期和本地 npm 分发说明：plugin/sdk/README.md
-- plugin/tooling / API 版本 1 的独立开发 CLI 安装、Widget 项目与入口可见性配置、旧桥接拒绝、开发配对、监听重载、传输与正式构建说明：plugin/tooling/README.md
+- plugin/tooling / API 版本 1 的独立开发 CLI 安装、Widget 项目与入口可见性配置、包内自定义图标校验、旧桥接拒绝、开发配对、监听重载、传输与正式构建说明：plugin/tooling/README.md

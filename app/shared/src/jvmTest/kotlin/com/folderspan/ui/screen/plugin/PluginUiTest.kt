@@ -8,9 +8,17 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
+import com.folderspan.image.ImageFormat
+import com.folderspan.image.encodeImage
 import com.folderspan.plugin.validatePluginUiTree
 import com.folderspan.ui.components.pagestate.*
 import com.folderspan.utils.WindowSizeClass
@@ -20,6 +28,29 @@ import kotlin.test.*
 
 @OptIn(ExperimentalTestApi::class)
 class PluginUiTest {
+    @Test
+    fun customIconsKeepTheirColorsAndCorruptImagesUseTheFallback() = runComposeUiTest {
+        val image = ImageBitmap(8, 8)
+        Canvas(image).drawRect(0f, 0f, 8f, 8f, Paint().apply { color = Color.Red })
+        val bytes = encodeImage(image, ImageFormat.Png).getOrThrow().bytes
+        assertNotNull(decodePluginIcon(bytes))
+        assertNull(decodePluginIcon(byteArrayOf(1, 2, 3)))
+        assertNull(decodePluginIcon(null))
+        var current by mutableStateOf(bytes)
+        setContent { MaterialTheme {
+            PluginIcon("assets/icon.png", current, Modifier.size(24.dp).testTag("custom-icon"), "Custom icon", Color.Blue)
+        } }
+        onNodeWithContentDescription("Custom icon").assertIsDisplayed()
+        val pixels = onNodeWithTag("custom-icon").captureToImage().toPixelMap()
+        assertEquals(Color.Red, pixels[pixels.width / 2, pixels.height / 2])
+        Canvas(image).drawRect(0f, 0f, 8f, 8f, Paint().apply { color = Color.Green })
+        runOnIdle { current = encodeImage(image, ImageFormat.Png).getOrThrow().bytes }
+        val updated = onNodeWithTag("custom-icon").captureToImage().toPixelMap()
+        assertEquals(Color.Green, updated[updated.width / 2, updated.height / 2])
+        runOnIdle { current = byteArrayOf(1, 2, 3) }
+        onNodeWithContentDescription("Custom icon").assertIsDisplayed()
+    }
+
     @Test
     fun contextTracksWindowThemeAndInputScrollSurviveNavigationAndGenerationUntilHotRestart() = runComposeUiTest {
         fun tree(generation: Long, reset: Boolean = false) = validatePluginUiTree(buildJsonObject {

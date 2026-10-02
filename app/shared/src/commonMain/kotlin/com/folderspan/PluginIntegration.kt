@@ -1,5 +1,6 @@
 package com.folderspan
 
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.*
 import androidx.compose.ui.text.intl.Locale
@@ -17,6 +18,7 @@ import com.folderspan.ui.screen.plugin.PluginConsentHost
 import com.folderspan.ui.screen.plugin.PluginFeedbackHost
 import com.folderspan.ui.screen.plugin.PluginManageScreen
 import com.folderspan.ui.screen.plugin.PluginDevelopmentScreen
+import com.folderspan.ui.screen.plugin.PluginPackageIcon
 import com.folderspan.ui.screen.plugin.PluginPageScreen
 import com.folderspan.ui.state.main.MainState
 import com.folderspan.ui.screen.plugin.PluginRuntimeEffect as StartPluginRuntime
@@ -80,10 +82,10 @@ internal fun pluginFileMenuActionsProvider(
     val environments = if (developmentEnabled) projects.keys.mapNotNull(development::environment) else emptyList()
     val developmentPlugins = environments.associateWith { it.repository.plugins.collectAsState().value }
     return { selected, desk, path ->
-        buildPluginFileMenuActions(plugins.values, unavailable == null, selected, desk, path, locale, manager, scope, onFailure) +
+        buildPluginFileMenuActions(plugins.values, unavailable == null, selected, desk, path, locale, manager, scope, onFailure, repository = repository) +
             environments.flatMap { environment ->
                 buildPluginFileMenuActions(developmentPlugins[environment].orEmpty().values, true, selected, desk, path, locale,
-                    environment.runtime, scope, onFailure, "development/${environment.projectId}/",
+                    environment.runtime, scope, onFailure, "development/${environment.projectId}/", environment.repository,
                     { development.environment(environment.projectId) === environment })
             }
     }
@@ -105,16 +107,18 @@ internal fun pluginToolboxEntries(): List<ToolboxEntry> {
         val plugins by environment.repository.plugins.collectAsState()
         plugins.values.filter { it.enabled }.flatMap { plugin -> plugin.manifest.contributes.visibleToolboxPages.map { page ->
             ToolboxEntry("plugin:development/${project.projectId}/${plugin.manifest.id}/${page.id}",
-                "${pluginLocalizedText(page.title, locale)} · ${AppStrings.plugin_dev_title}", pluginIcon(page.icon)) {
+                "${pluginLocalizedText(page.title, locale)} · ${AppStrings.plugin_dev_title}", pluginIcon(page.icon), iconContent = { modifier ->
+                    PluginPackageIcon(plugin, environment.repository, page.icon, modifier, MaterialTheme.colorScheme.onSurfaceVariant)
+                }) {
                 navigator.openPluginPage(plugin.manifest.id, page.id, project.projectId)
             }
         } }
     }
-    return pluginToolboxEntries(installed.values.toList(), unavailable == null) + entries
+    return pluginToolboxEntries(installed.values.toList(), unavailable == null, repository) + entries
 }
 
 @Composable
-internal fun pluginToolboxEntries(installed: List<InstalledPlugin>, available: Boolean): List<ToolboxEntry> {
+internal fun pluginToolboxEntries(installed: List<InstalledPlugin>, available: Boolean, repository: PluginRepository? = null): List<ToolboxEntry> {
     val navigator = LocalAppNavigator.currentOrThrow
     val locale = Locale.current.language
     return listOf(
@@ -122,7 +126,9 @@ internal fun pluginToolboxEntries(installed: List<InstalledPlugin>, available: B
     ) + if (!available) emptyList() else installed.filter { it.enabled }
         .sortedBy { pluginLocalizedText(it.manifest.name, locale) }.flatMap { plugin ->
             plugin.manifest.contributes.visibleToolboxPages.map { page ->
-                ToolboxEntry("plugin:${plugin.manifest.id}/${page.id}", pluginLocalizedText(page.title, locale), pluginIcon(page.icon)) {
+                ToolboxEntry("plugin:${plugin.manifest.id}/${page.id}", pluginLocalizedText(page.title, locale), pluginIcon(page.icon), iconContent = { modifier ->
+                    PluginPackageIcon(plugin, repository, page.icon, modifier, MaterialTheme.colorScheme.onSurfaceVariant)
+                }) {
                     navigator.openPluginPage(plugin.manifest.id, page.id)
                 }
             }
