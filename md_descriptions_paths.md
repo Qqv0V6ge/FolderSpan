@@ -63,6 +63,9 @@
 - openspec/specs/mcp-automation-tools / MCP 书签、收藏、最近记录、任务、已发现设备连接、网络、同步与跨数据源文件自动化工具规范：openspec/specs/mcp-automation-tools/spec.md
 - openspec/specs/mcp-http-server / MCP Streamable HTTP 传输、会话、Bearer Token 权限、TLS、Host/Origin 校验与限流规范：openspec/specs/mcp-http-server/spec.md
 
-- docs/product / API 版本 1 的 Widget SDK、页面跳转与结果、工具箱入口配置、包内自定义图标与尺寸限制、开发工具与配对传输、状态恢复、宿主能力、正式打包及平台限制开发指南：docs/product/plugin-development.md
-- plugin/sdk / API 版本 1 的唯一 TypeScript Widget SDK 的计数与内部页面导航、工具箱入口控制、受限公开入口、状态与生命周期和本地 npm 分发说明：plugin/sdk/README.md
-- plugin/tooling / API 版本 1 的独立开发 CLI 安装、Widget 项目与入口可见性配置、包内自定义图标校验、旧桥接拒绝、开发配对、监听重载、传输与正式构建说明：plugin/tooling/README.md
+- docs/product / API 版本 1 的 Widget SDK、页面跳转与结果、工具箱入口配置、完整内置图标目录、包内自定义图标与尺寸限制、开发工具与配对传输、状态恢复、组件与 sx 背景及尺寸约束、完整插件教学示例、宿主能力、正式打包及平台限制开发指南：docs/product/plugin-development.md
+- plugin/sdk / API 版本 1 的唯一 TypeScript Widget SDK 的企业组件与 CSS 风格 sx、计数与内部页面导航、工具箱入口控制、受限公开入口、状态与生命周期和本地 npm 分发说明：plugin/sdk/README.md
+- plugin/tooling / API 版本 1 的独立开发 CLI 安装、Widget 项目与入口可见性配置、包内自定义图标校验、同版本教学源码导入、旧桥接拒绝、开发配对、监听重载、传输与正式构建说明：plugin/tooling/README.md
+- plugin/examples/sdk-showcase / 插件开发完整示例的本地 SDK/工具安装、功能目录与源码同步、完整图标目录及用法、可操作背景与叠层、表单及即时滑块、页面内日历与纵向范围输入、弹层和键盘焦点、六类权限、受限文件操作、网络和后台事件、配对恢复、发布打包与验证说明：plugin/examples/sdk-showcase/README.md
+
+- docs/product / 插件组件覆盖、CSS 风格 sx 背景及尺寸约束、响应式、FormController、即时滑块、页面内日历和日期时间校验、表格树事件、弹层边界与键盘焦点隔离和示例验证说明：docs/product/plugin-enterprise-widgets.md

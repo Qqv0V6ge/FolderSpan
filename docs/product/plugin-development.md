@@ -98,7 +98,7 @@ Button({ text: '查看详情', onPressed: async () => {
 
 组件包括 Column、Row、Stack、ListView、GridView、ScrollView、Container、Padding、SizedBox、Expanded、Card 及 Text/Button/TextField/Switch/Checkbox 等基础控件。`Text('标题', {key: 'title'})`；TextField 用 onChange，Button 用 onPressed。组合组件 children 为 Widget[]，单子组件 child 为 Widget。
 
-Widget 根布局有限，可使用 `Column({children: [Text('标题'), Expanded({child: ListView({children: rows})})]})`。ListView/GridView 使用懒布局并保留滚动位置。Expanded 必须是 Row/Column 的直接子项且主轴有界；不要放在无限滚动主轴中。GridView 的 columns 和 Expanded 的 flex 为 1–100 整数。width/height/minWidth/maxWidth/minHeight/maxHeight、数值 padding/gap 为 0–16384 dp；令牌样式仍可用。大小约束须自洽，不支持任意 CSS。
+Widget 根布局有限，可使用 `Column({children: [Text('标题'), Expanded({child: ListView({children: rows})})]})`。ListView/GridView 使用懒布局并保留滚动位置。Expanded 必须是 Row/Column 的直接子项且主轴有界；不要放在无限滚动主轴中。GridView 的 columns 和 Expanded 的 flex 为 1–100 整数。width/height/minWidth/maxWidth/minHeight/maxHeight、数值 padding/gap 为 0–16384 dp；令牌样式仍可用。大小约束须自洽；新增 sx 支持 CSS 风格样式对象，详见[企业组件与样式](plugin-enterprise-widgets.md)。
 
 `BuildContext` 包含实际页面可用 width/height（dp，扣除宿主顶栏）、dark、language 与 restored。宿主窗口、主题或语言变化会合并重建，保持组件状态。交互用 generation、稳定节点事件及序号隔离旧回调；输入本地即时更新、保留光标，晚到渲染不能覆盖更近输入。热重启和数据重置会重置这些临时视图状态。
 
@@ -133,6 +133,8 @@ npm run dev -- --host 0.0.0.0 --port 39871 --endpoint https://dev.example.test:3
 新的 `plugin/examples/hello-toolbox-widget/` 示例包括计数、连续输入、有限高度列表、详情跳转/传参/结果返回、主题/窗口上下文与源码诊断按钮；hello-toolbox 和 performance-lab 也使用同一 Widget 模式。验证记录见 开发模式验收。
 
 ## 从示例开始
+
+完整教学插件见 [插件开发示例](../../plugin/examples/sdk-showcase/README.md)：单一工具箱目录、15 个可搜索分类，涵盖公开组件、完整图标目录、生命周期、页面导航、宿主 API 与开发发布流程。每页提供实际演示和与运行代码同版本的只读源码；执行 `./gradlew --no-daemon :plugin:packageShowcasePlugin` 后安装 `plugin/build/examples/sdk-showcase.fsplugin`。
 
 示例位于 `plugin/examples/hello-toolbox/`，展示页面、输入、计数器、私有 KV、文件菜单动作、系统通知和闹钟。运行：
 
@@ -233,9 +235,9 @@ import { storage, fs, net, notify, alarms, ui, plugin, type Events } from '@fold
 
 使用 SDK 的 Text、Button、IconButton、ListItem、TextField、Switch、Checkbox、Image、Progress 和布局构造函数。按钮事件为 onPressed，文本输入为 onChange，开关为 onToggle；SDK 自动绑定回调并生成稳定传输身份。相同身份的输入和滚动状态按事件确认与受控值规则保持。
 
-间距令牌 none/xs/sm/md/lg/xl 对应 0/4/8/16/24/32dp；align 为 start/center/end；color 为 onSurface/onSurfaceVariant/primary/secondary/tertiary/error；typography 为 headline/title/body/label；按钮 style 为 filled/tonal/outlined/text。可以使用有界逻辑 dp 尺寸，不支持任意 CSS、颜色或字体。图片仅为包内 PNG/JPEG/WebP。
+间距令牌 none/xs/sm/md/lg/xl 对应 0/4/8/16/24/32dp；align 为 start/center/end；color 为 onSurface/onSurfaceVariant/primary/secondary/tertiary/error；typography 为 headline/title/body/label；按钮 style 为 filled/tonal/outlined/text。原有令牌保持兼容；sx 开放类型化布局、十六进制颜色、字体细节、边框、圆角、阴影、状态与响应式覆盖。背景设置 `sx.backgroundColor`，支持主题 token 或十六进制颜色；width/height 会按 min/max 限制目标尺寸。支持表单、表格、树、导航和弹层，完整接口与示例见[组件与样式](plugin-enterprise-widgets.md)。图片仍仅为包内 PNG/JPEG/WebP。
 
-内置图标：folder、file、home、settings、search、add、remove、delete、edit、save、refresh、close、check、info、warning、error、star、favorite、share、copy、download、upload、play、pause、stop、notification、alarm、language、link、lock、unlock、image、code、terminal、list、back、forward、expand、collapse。未知名称显示默认扩展图标。
+内置图标：folder、file、home、settings、search、add、remove、delete、edit、save、refresh、close、check、info、warning、error、star、favorite、share、copy、download、upload、play、pause、stop、notification、alarm、language、link、lock、unlock、image、code、terminal、list、back、forward、expand、collapse、extension。未知名称显示默认扩展图标 `extension`。安装「插件开发示例」后进入「图标目录」，可查看全部实际图标、搜索名称与用途，以及选择复制对应 TypeScript 用法。
 
 页面按宿主主题和窗口渲染；非法节点、属性、重复传输身份或超限会保留上一有效树并记录原因。相同插件页面不会重复叠加导航。页面没有注册 Widget 状态钩子时，宿主拒绝执行该页面实例；修改清单版本不能替代 Widget 页面注册。
 

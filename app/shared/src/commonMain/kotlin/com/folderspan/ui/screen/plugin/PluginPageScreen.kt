@@ -105,11 +105,13 @@ internal class PluginPageScreen(private val id: String, private val page: String
         val navigation = tree?.navigation
         val routeIds = navigation?.routes ?: listOf("0")
         val routeId = routeIds.last()
+        val pluginOverlays = remember(routeId) { PluginOverlayHost() }
         val pluginViewState = pluginViewStates.getOrPut(routeId) { PluginViewState() }
         pluginViewState.sequence = maxOf(pluginViewState.sequence, eventSequence[0])
         SideEffect { pluginViewStates.keys.retainAll(routeIds.toSet()) }
         val back: () -> Unit = {
-            if (routeIds.size == 1) navigator.pop()
+            if (pluginOverlays.dismissTop()) Unit
+            else if (routeIds.size == 1) navigator.pop()
             else scope.launch {
                 runCatching { send(buildJsonObject {
                     put("type", "pageBack"); put("pageId", page); put("routeId", routeId); put("generation", tree?.generation)
@@ -120,7 +122,7 @@ internal class PluginPageScreen(private val id: String, private val page: String
             currentInfo = PluginNavigationEventInfo(routeId),
             backInfo = routeIds.dropLast(1).asReversed().map(::PluginNavigationEventInfo),
         )
-        NavigationBackHandler(state = navigationState, isBackEnabled = routeIds.size > 1, onBackCompleted = back)
+        NavigationBackHandler(state = navigationState, isBackEnabled = routeIds.size > 1 || pluginOverlays.entries.isNotEmpty(), onBackCompleted = back)
         val visiblePage = installed?.manifest?.contributes?.toolboxPages?.firstOrNull { it.id == (navigation?.pageId ?: page) }
         PluginPageContent(
             title = visiblePage?.let { pluginLocalizedText(it.title, Locale.current.language) } ?: id,
@@ -129,6 +131,7 @@ internal class PluginPageScreen(private val id: String, private val page: String
                 if (projectId != null) development.reload(projectId) else { manager.stop(id); reload++ }
             } },
             viewState = pluginViewState,
+            overlays = pluginOverlays,
             onContext = { context = it },
             onEvent = { event ->
                 eventSequence[0] = event.sequence
@@ -158,11 +161,12 @@ internal fun PluginPageContent(
     onEvent: (PluginNodeEvent) -> Unit,
     modifier: Modifier = Modifier,
     viewState: PluginViewState = remember { PluginViewState() },
+    overlays: PluginOverlayHost = remember { PluginOverlayHost() },
     onContext: (JsonObject) -> Unit = {},
 ) {
     AppScaffold(modifier = modifier, topBar = {
         TopAppBar(title = { Text(title) }, navigationIcon = {
-            IconButton(onBack) { Icon(Icons.AutoMirrored.Default.ArrowBack, AppStrings.plugin_back) }
+            IconButton({ if (!overlays.dismissTop()) onBack() }) { Icon(Icons.AutoMirrored.Default.ArrowBack, AppStrings.plugin_back) }
         })
     }, snackbarHost = { SnackbarHost(snackbar) }) { padding ->
         BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
@@ -173,7 +177,7 @@ internal fun PluginPageContent(
             }
             PageStateLayout(state, Modifier.fillMaxSize(), onRetry = onReload,
                 error = { ErrorBase(text = it.message ?: AppStrings.ui_operation_failed, actionLabel = AppStrings.plugin_reload, onAction = onReload) }) {
-                tree?.let { PluginUiRenderer(it, images, onEvent, Modifier.fillMaxSize(), viewState) }
+                tree?.let { PluginUiRenderer(it, images, onEvent, Modifier.fillMaxSize(), viewState, overlays) }
             }
         }
     }

@@ -155,6 +155,22 @@ class PluginUiTest {
     }
 
     @Test
+    fun toggleLabelsAreInteractiveAndDisabledControlsDoNotEmit() = runComposeUiTest {
+        val tree = validatePluginUiTree(Json.parseToJsonElement("""{"type":"column","children":[
+            {"type":"switch","key":"switch","label":"Toggle label","checked":false,"onToggle":"switch"},
+            {"type":"checkbox","key":"checkbox","label":"Checkbox label","checked":false,"onToggle":"checkbox"},
+            {"type":"checkbox","key":"disabled","label":"Disabled label","checked":false,"enabled":false,"onToggle":"disabled"}
+        ]}"""), emptySet()).copy(generation = 1)
+        val events = mutableListOf<PluginNodeEvent>()
+        setContent { MaterialTheme { Box(Modifier.size(480.dp, 500.dp)) { PluginUiRenderer(tree, emptyMap(), events::add) } } }
+        onNodeWithText("Toggle label").performClick()
+        onNodeWithText("Checkbox label").performClick()
+        onNodeWithText("Disabled label").assertIsNotEnabled().performClick()
+        assertEquals(listOf("switch", "checkbox"), events.map { it.handlerId })
+        assertTrue(events.all { it.value == JsonPrimitive(true) })
+    }
+
+    @Test
     fun pageStatesExposeCrashRetryAndDisabledHint() = runComposeUiTest {
         var state: PageViewState by mutableStateOf(PageViewState.Loading)
         var retries = 0

@@ -15,6 +15,13 @@ val kotlinVersion = libs.versions.kotlin.get()
 val sqlDelightVersion = libs.versions.sqldelight.get()
 val includeProMain = findProject(":proMain") != null
 val includePlugin = findProject(":plugin") != null
+if (includePlugin) {
+    tasks.withType<Test>().configureEach {
+        dependsOn(":plugin:packageShowcasePlugin")
+        inputs.file(rootProject.layout.projectDirectory.file("plugin/build/examples/sdk-showcase.fsplugin"))
+        systemProperty("folderspan.showcasePlugin", rootProject.layout.projectDirectory.file("plugin/build/examples/sdk-showcase.fsplugin").asFile.absolutePath)
+    }
+}
 val pluginSourceExcludes = listOf(
     "**/PluginIntegration.kt",
     "**/PluginModule.kt",
