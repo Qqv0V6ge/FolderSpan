@@ -13,21 +13,6 @@ import kotlin.test.assertTrue
 class AppDrawerDeviceTest {
 
     @Test
-    fun appDrawerDeviceNetworkActionsVisible_returnsFalseWhenNoIpAddressesAvailable() {
-        assertFalse(appDrawerDeviceNetworkActionsVisible(DeviceType.JS, emptyList()))
-    }
-
-    @Test
-    fun appDrawerDeviceNetworkActionsVisible_returnsFalseForNativeContinuousDiscovery() {
-        assertFalse(appDrawerDeviceNetworkActionsVisible(DeviceType.JVM, listOf("192.168.1.8")))
-    }
-
-    @Test
-    fun appDrawerDeviceNetworkActionsVisible_returnsTrueForBrowserWithIpAddresses() {
-        assertTrue(appDrawerDeviceNetworkActionsVisible(DeviceType.JS, listOf("192.168.1.8")))
-    }
-
-    @Test
     fun deviceAddressSuggestionsShowAllIpv4Subnets() {
         assertEquals(
             listOf("192.168.1.", "10.0.0."),

@@ -709,9 +709,6 @@ class DeviceScreen : AppScreenRoute {
                                     }
                                 }
                             },
-                            onOutgoingDisconnect = { connection ->
-                                disconnectDiscoveredDevice(connection)
-                            },
                             onIncomingDisconnect = { disconnectIncomingDevice(item.id) }
                         )
                     }
@@ -757,7 +754,6 @@ class DeviceScreen : AppScreenRoute {
         onForceCloseOutgoing: () -> Unit,
         onQuickUpdateAccess: (DeviceCategory, DeviceConnectType) -> Unit,
         onOutgoingPrimaryAction: (SocketDevice) -> Unit,
-        onOutgoingDisconnect: (SocketDevice) -> Unit,
         onIncomingDisconnect: () -> Unit
     ) {
         Card(
@@ -837,7 +833,6 @@ class DeviceScreen : AppScreenRoute {
                                 connection = connection,
                                 enabled = !selectionMode,
                                 onPrimaryAction = { onOutgoingPrimaryAction(connection) },
-                                onDisconnect = { onOutgoingDisconnect(connection) }
                             )
                         }
 
@@ -929,7 +924,6 @@ internal fun DeviceOutgoingConnectionBlock(
     connection: SocketDevice,
     enabled: Boolean,
     onPrimaryAction: () -> Unit,
-    onDisconnect: () -> Unit
 ) {
     val status = rememberSocketConnectionStatus(connection)
     val actionLabel = when {

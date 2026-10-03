@@ -8,8 +8,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Dns
-import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.SwitchLeft
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -233,42 +231,6 @@ fun SortButton(
                         }
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-fun IpsButton(
-    ipAddresses: List<String>,
-    isScanning: Boolean,
-    onIpClick: (String) -> Unit,
-) {
-    var expanded by remember { mutableStateOf(false) }
-
-    Box(modifier = Modifier.wrapContentSize(Alignment.TopStart)) {
-        IconButton(
-            onClick = { expanded = true },
-            shapes = IconButtonDefaults.shapes(),
-        ) {
-            Icon(Icons.Default.Sensors, AppStrings.ui_view_ip_list)
-        }
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false }
-        ) {
-            for (ip in ipAddresses) {
-                DropdownMenuItem(
-                    text = { Text(ip) },
-                    onClick = {
-                        if (!isScanning) {
-                            onIpClick(ip)
-                            expanded = false
-                        }
-                    },
-                    enabled = !isScanning,
-                    leadingIcon = { Icon(Icons.Default.Dns, null) },
-                )
             }
         }
     }
