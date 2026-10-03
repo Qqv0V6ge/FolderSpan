@@ -2,7 +2,7 @@
 
 本文件用于汇总仓库中的专项 Markdown 文件及其路径；同步范围排除根目录其他通用文档和 `server/`，`openspec/` 仅登记主规范、活跃变更与已归档变更；描述按“目录名 + 文档内容”生成。
 
-- docs / 跨模块文档分类、主题索引与维护约定：docs/README.md
+- docs / 跨模块文档分类、产品与 Material 3 插件开发主题索引及维护约定：docs/README.md
 - docs/delivery / FolderSpan Android、Desktop（含双架构 Linux 与 Windows ARM64 createReleaseDistributable 便携包及原生 WebRTC 限制）、iOS 与 Web Release 打包命令、Pro 与插件共用构建开关、JS/Wasm 独立分发与可选兼容合包、体积优化与字体回退、Web 编译内存、签名准备及产物位置：docs/delivery/release-packaging.md
 - docs/delivery / FolderSpan 主分支 CI、共享 Linux 虚拟显示与音频测试环境、插件随 Pro 构建、X11 输入扩展运行库及分支缓存、正式网关与 Web 内存/超时配置、JS/Wasm 与 Pro/普通版独立构建矩阵及产物、跨平台 Bash 打包、预览与 Release 草稿工作流、Android 临时签名 Secrets、私钥解密排查及源码/R8 配置、多平台产物和故障排查：docs/delivery/ci-cd-pipeline.md
 - docs/networking / 网络协议新增/维护需求清单（含 S3 Ktor 实现、iOS/Web 与断点续传）：docs/networking/network-protocol-requirements.md
@@ -63,9 +63,13 @@
 - openspec/specs/mcp-automation-tools / MCP 书签、收藏、最近记录、任务、已发现设备连接、网络、同步与跨数据源文件自动化工具规范：openspec/specs/mcp-automation-tools/spec.md
 - openspec/specs/mcp-http-server / MCP Streamable HTTP 传输、会话、Bearer Token 权限、TLS、Host/Origin 校验与限流规范：openspec/specs/mcp-http-server/spec.md
 
-- docs/product / API 版本 1 的 Widget SDK、页面跳转与结果、工具箱入口配置、完整内置图标目录、包内自定义图标与尺寸限制、开发工具与配对传输、状态恢复、组件与 sx 背景及尺寸约束、完整插件教学示例、宿主能力、正式打包及平台限制开发指南：docs/product/plugin-development.md
-- plugin/sdk / API 版本 1 的唯一 TypeScript Widget SDK 的企业组件与 CSS 风格 sx、计数与内部页面导航、工具箱入口控制、受限公开入口、状态与生命周期和本地 npm 分发说明：plugin/sdk/README.md
-- plugin/tooling / API 版本 1 的独立开发 CLI 安装、Widget 项目与入口可见性配置、包内自定义图标校验、同版本教学源码导入、旧桥接拒绝、开发配对、监听重载、传输与正式构建说明：plugin/tooling/README.md
-- plugin/examples/sdk-showcase / 插件开发完整示例的本地 SDK/工具安装、功能目录与源码同步、完整图标目录及用法、可操作背景与叠层、表单及即时滑块、页面内日历与纵向范围输入、弹层和键盘焦点、六类权限、受限文件操作、网络和后台事件、配对恢复、发布打包与验证说明：plugin/examples/sdk-showcase/README.md
+- docs/product / API 1 的原生 Material 3 Widget SDK、工具箱图标继承与页面覆盖、插槽与 Modifier、控制器、插件 Scaffold、业务宿主、开发配对与正式打包指南：docs/product/plugin-development.md
+- plugin/sdk / SDK 0.2.0 的全部布局示例与内置图标清单、页面内浮层、Material 3 组件、原生插槽、状态控制器、生命周期、输出目录清理与本地 npm 分发说明：plugin/sdk/README.md
+- plugin/tooling / 工具 0.2.0 的 API 1 项目创建、严格编译、源码导入、开发配对与正式构建说明：plugin/tooling/README.md
+- plugin/examples/sdk-showcase / 全部 10 个布局与 40 个内置及包内图标、工具箱图标继承、独立滚动和源码、Material 3 全部样式、页面内浮层、1.0.2 升级包与验证说明：plugin/examples/sdk-showcase/README.md
 
-- docs/product / 插件组件覆盖、CSS 风格 sx 背景及尺寸约束、响应式、FormController、即时滑块、页面内日历和日期时间校验、表格树事件、弹层边界与键盘焦点隔离和示例验证说明：docs/product/plugin-enterprise-widgets.md
+- docs/product / 全部图标与布局图库、工具箱图标继承、页面内浮层边界、官网 36 类组件与全部样式、144 个原生工厂、命名插槽、Modifier、主题令牌、控制器与唯一 API 1 契约：docs/product/plugin-material3-ui.md
+- openspec/changes/redesign-plugin-ui-material3 / 无兼容层重设计插件 UI、对齐完整 Material 3 与 Expressive 的变更提案：openspec/changes/redesign-plugin-ui-material3/proposal.md
+- openspec/changes/redesign-plugin-ui-material3 / API 1、页面内浮层、图库全部变体直接展示、原生组件与插槽、控制器协议、插件 Scaffold、删除旧 UI 兼容与迁移及跨平台对照设计：openspec/changes/redesign-plugin-ui-material3/design.md
+- openspec/changes/redesign-plugin-ui-material3 / Material 3 插件 UI 的实现、完整图标与布局图库、工具箱图标修复、页面浮层边界及产物清理任务、自动化证据与未完成交互和 Apple 平台验收：openspec/changes/redesign-plugin-ui-material3/tasks.md
+- openspec/changes/redesign-plugin-ui-material3/specs/plugin-material3-ui / 插件 Material 3 组件、主题、Modifier、生命周期、控制器、浮层页面边界、全部图标与布局同页展示、工具箱图标继承及唯一协议规范：openspec/changes/redesign-plugin-ui-material3/specs/plugin-material3-ui/spec.md

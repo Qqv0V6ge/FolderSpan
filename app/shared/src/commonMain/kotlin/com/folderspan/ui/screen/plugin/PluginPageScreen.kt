@@ -6,6 +6,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.*
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.tooling.preview.Preview
@@ -92,6 +93,9 @@ internal class PluginPageScreen(private val id: String, private val page: String
                 send(buildJsonObject { put("type", "pageContext"); put("pageId", page); put("context", it) })
             }
         }
+        LaunchedEffect(manager, id, page) { manager.pageExits.collect { event ->
+            if (event.pluginId == id && event.pageId == page && event.generation == trees[id]?.get(page)?.generation) navigator.pop()
+        } }
         val tree = trees[id]?.get(page)
         val phase = states[id]?.phase
         val viewState = when {
@@ -122,7 +126,7 @@ internal class PluginPageScreen(private val id: String, private val page: String
             currentInfo = PluginNavigationEventInfo(routeId),
             backInfo = routeIds.dropLast(1).asReversed().map(::PluginNavigationEventInfo),
         )
-        NavigationBackHandler(state = navigationState, isBackEnabled = routeIds.size > 1 || pluginOverlays.entries.isNotEmpty(), onBackCompleted = back)
+        NavigationBackHandler(state = navigationState, isBackEnabled = true, onBackCompleted = back)
         val visiblePage = installed?.manifest?.contributes?.toolboxPages?.firstOrNull { it.id == (navigation?.pageId ?: page) }
         PluginPageContent(
             title = visiblePage?.let { pluginLocalizedText(it.title, Locale.current.language) } ?: id,
@@ -164,22 +168,19 @@ internal fun PluginPageContent(
     overlays: PluginOverlayHost = remember { PluginOverlayHost() },
     onContext: (JsonObject) -> Unit = {},
 ) {
-    AppScaffold(modifier = modifier, topBar = {
-        TopAppBar(title = { Text(title) }, navigationIcon = {
-            IconButton({ if (!overlays.dismissTop()) onBack() }) { Icon(Icons.AutoMirrored.Default.ArrowBack, AppStrings.plugin_back) }
-        })
-    }, snackbarHost = { SnackbarHost(snackbar) }) { padding ->
-        BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
-            val language = Locale.current.language
-            val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-            LaunchedEffect(maxWidth, maxHeight, dark, language) {
-                onContext(buildJsonObject { put("width", maxWidth.value); put("height", maxHeight.value); put("dark", dark); put("language", language) })
-            }
-            PageStateLayout(state, Modifier.fillMaxSize(), onRetry = onReload,
-                error = { ErrorBase(text = it.message ?: AppStrings.ui_operation_failed, actionLabel = AppStrings.plugin_reload, onAction = onReload) }) {
-                tree?.let { PluginUiRenderer(it, images, onEvent, Modifier.fillMaxSize(), viewState, overlays) }
-            }
+    BoxWithConstraints(modifier.fillMaxSize().onPreviewKeyEvent { event ->
+        if (event.key == Key.Escape && event.type == KeyEventType.KeyUp) { onBack(); true } else false
+    }) {
+        val language = Locale.current.language
+        val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+        LaunchedEffect(maxWidth, maxHeight, dark, language) {
+            onContext(buildJsonObject { put("width", maxWidth.value); put("height", maxHeight.value); put("dark", dark); put("language", language) })
         }
+        PageStateLayout(state, Modifier.fillMaxSize(), onRetry = onReload,
+            error = { ErrorBase(text = it.message ?: AppStrings.ui_operation_failed, actionLabel = AppStrings.plugin_reload, onAction = onReload) }) {
+            tree?.let { PluginUiRenderer(it, images, onEvent, Modifier.fillMaxSize(), viewState, overlays) }
+        }
+        SnackbarHost(snackbar, Modifier.align(androidx.compose.ui.Alignment.BottomCenter))
     }
 }
 

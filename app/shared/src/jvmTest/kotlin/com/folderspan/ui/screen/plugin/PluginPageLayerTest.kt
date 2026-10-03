@@ -1,0 +1,238 @@
+package com.folderspan.ui.screen.plugin
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.v2.runDesktopComposeUiTest
+import androidx.compose.ui.unit.dp
+import com.folderspan.plugin.validatePluginUiTree
+import kotlin.test.*
+import kotlinx.serialization.json.*
+
+@OptIn(ExperimentalTestApi::class)
+class PluginPageLayerTest {
+    private fun text(value: String) = """{"type":"Text","props":{"text":"$value"}}"""
+
+    private val body = text("浮层内容")
+    private val confirm =
+        """{"type":"TextButton","props":{"onClick":"confirm"},"slots":{"content":${text("确定")}}}"""
+
+    private fun controller(kind: String, initial: String) =
+        """"controller":{"kind":"$kind","initial":$initial,"commands":[]},"onStateChange":"state""""
+
+    private fun descriptor(type: String): String =
+        when (type) {
+            "AlertDialog" ->
+                """{"type":"AlertDialog","props":{"onDismissRequest":"dismiss"},"slots":{"text":$body,"confirmButton":$confirm}}"""
+            "BasicAlertDialog" ->
+                """{"type":"BasicAlertDialog","props":{"onDismissRequest":"dismiss"},"slots":{"content":$body}}"""
+            "DatePickerDialog" ->
+                """{"type":"DatePickerDialog","props":{"onDismissRequest":"dismiss"},"slots":{"content":$body,"confirmButton":$confirm}}"""
+            "TimePickerDialog" ->
+                """{"type":"TimePickerDialog","props":{"onDismissRequest":"dismiss"},"slots":{"title":${text("时间")},"content":$body,"confirmButton":$confirm}}"""
+            "ModalBottomSheet",
+            "ModalSideSheet" ->
+                """{"type":"$type","props":{${controller("sheet", """{"value":"expanded"}""")},"onDismissRequest":"dismiss"},"slots":{"content":$body}}"""
+            "ModalWideNavigationRail" ->
+                """{"type":"$type","props":{"expanded":true,"onDismissRequest":"dismiss"},"children":[{"type":"WideNavigationRailItem","selected":false,"onClick":"item","slots":{"icon":${text("图标")},"label":$body}}]}"""
+            "TooltipBox" ->
+                """{"type":"TooltipBox","props":{${controller("tooltip", """{"visible":true}""")},"isPersistent":true},"slots":{"content":${text("锚点")},"tooltip":{"type":"RichTooltip","slots":{"content":$body,"action":$confirm}}}}"""
+            "DropdownMenu" ->
+                """{"type":"DropdownMenu","props":{"expanded":true,"onDismissRequest":"dismiss","offset":{"x":9999,"y":9999}},"slots":{"anchor":${text("锚点")}},"children":[{"type":"DropdownMenuItem","props":{"onClick":"item"},"slots":{"text":$body}}]}"""
+            "ExposedDropdownMenuBox" ->
+                """{"type":"$type","props":{"expanded":true,"onExpandedChange":"expanded","anchorType":"primaryNotEditable"},"slots":{"anchor":{"type":"OutlinedTextField","props":{"value":"锚点","readOnly":true}}},"children":[{"type":"DropdownMenuItem","props":{"onClick":"item"},"slots":{"text":$body}}]}"""
+            else ->
+                """{"type":"$type","props":{${controller("search", """{"expanded":true}""")},"query":"","onQueryChange":"query","onSearch":"search"},"slots":{"content":$body}}"""
+        }
+
+    private fun flat(value: JsonElement): JsonElement =
+        when (value) {
+            is JsonArray -> JsonArray(value.map(::flat))
+            is JsonObject ->
+                JsonObject(
+                    (value - "props" + (value["props"] as? JsonObject).orEmpty()).mapValues {
+                        flat(it.value)
+                    }
+                )
+            else -> value
+        }
+
+    @Test
+    fun everyModalAndPopupStaysInPageAndLeavesHostControlsUsableAfterResize() {
+        for (type in
+            listOf(
+                "AlertDialog",
+                "BasicAlertDialog",
+                "DatePickerDialog",
+                "TimePickerDialog",
+                "ModalBottomSheet",
+                "ModalSideSheet",
+                "ModalWideNavigationRail",
+                "TooltipBox",
+                "DropdownMenu",
+                "ExposedDropdownMenuBox",
+                "SearchBar",
+                "DockedSearchBar",
+                "TopSearchBar",
+                "ExpandedFullScreenSearchBar",
+                "ExpandedFullScreenContainedSearchBar",
+                "ExpandedDockedSearchBar",
+                "ExpandedDockedSearchBarWithGap",
+            )) {
+            runDesktopComposeUiTest(width = 800, height = 700) {
+                val node =
+                    validatePluginUiTree(
+                            if (type == "SearchBar" || type == "DockedSearchBar")
+                                buildJsonObject {
+                                    put("type", "LazyColumn")
+                                    put(
+                                        "children",
+                                        JsonArray(
+                                            listOf(flat(Json.parseToJsonElement(descriptor(type))))
+                                        ),
+                                    )
+                                }
+                            else flat(Json.parseToJsonElement(descriptor(type))),
+                            emptySet(),
+                        )
+                        .copy(generation = 1)
+                var width by mutableStateOf(340)
+                var height by mutableStateOf(420)
+                var hostClicks = 0
+                val overlays = PluginOverlayHost()
+                setContent {
+                    MaterialTheme {
+                        Box(Modifier.fillMaxSize()) {
+                            Button(
+                                { hostClicks++ },
+                                Modifier.align(Alignment.TopStart).testTag("host"),
+                            ) {
+                                Text("宿主操作")
+                            }
+                            Box(
+                                Modifier.offset(120.dp, 100.dp)
+                                    .size(width.dp, height.dp)
+                                    .testTag("page")
+                            ) {
+                                PluginUiRenderer(node, emptyMap(), {}, overlays = overlays)
+                            }
+                        }
+                    }
+                }
+                fun verify() {
+                    waitForIdle()
+                    assertEquals(
+                        1,
+                        onAllNodes(isRoot()).fetchSemanticsNodes().size,
+                        "$type must not create a separate window",
+                    )
+                    val page = onNodeWithTag("page").getUnclippedBoundsInRoot()
+                    val bounds = onNodeWithText("浮层内容").getBoundsInRoot()
+                    assertTrue(
+                        bounds.left >= page.left &&
+                            bounds.top >= page.top &&
+                            bounds.right <= page.right &&
+                            bounds.bottom <= page.bottom,
+                        "$type: $bounds outside $page",
+                    )
+                    onNodeWithTag("host").performClick()
+                }
+                verify()
+                runOnIdle {
+                    width = 240
+                    height = 300
+                }
+                verify()
+                runOnIdle { assertEquals(2, hostClicks) }
+            }
+        }
+    }
+
+    @Test
+    fun buttonGroupOverflowListsOnlyHiddenItemsInsideThePage() =
+        runDesktopComposeUiTest(width = 800, height = 600) {
+            val entries =
+                listOf("一", "二", "三", "四", "五", "六").joinToString(",") {
+                    """{"type":"ButtonGroupItem","label":"$it","onClick":"$it"}"""
+                }
+            val node =
+                validatePluginUiTree(
+                    Json.parseToJsonElement(
+                        """{"type":"ButtonGroup","children":[$entries],"slots":{"overflowIndicator":{"type":"Text","text":"更多"}}}"""
+                    ),
+                    emptySet(),
+                )
+            val events = mutableListOf<PluginNodeEvent>()
+            setContent {
+                MaterialTheme {
+                    Box(Modifier.fillMaxSize()) {
+                        Box(Modifier.offset(120.dp, 100.dp).size(180.dp, 320.dp).testTag("page")) {
+                            PluginUiRenderer(node, emptyMap(), events::add)
+                        }
+                    }
+                }
+            }
+            onNodeWithText("更多").performClick()
+            val lastItem =
+                onNode(
+                    hasText("六") and
+                        SemanticsMatcher("已放置") {
+                            it.boundsInRoot.width > 0 && it.boundsInRoot.height > 0
+                        }
+                )
+            lastItem.assertIsDisplayed()
+            assertEquals(1, onAllNodes(isRoot()).fetchSemanticsNodes().size)
+            assertEquals(
+                1,
+                onAllNodesWithText("一").fetchSemanticsNodes().size,
+                "The visible first button must not be repeated in the menu",
+            )
+            val page = onNodeWithTag("page").getUnclippedBoundsInRoot()
+            val menu = lastItem.getBoundsInRoot()
+            assertTrue(
+                menu.left >= page.left &&
+                    menu.top >= page.top &&
+                    menu.right <= page.right &&
+                    menu.bottom <= page.bottom
+            )
+            lastItem.performClick()
+            runOnIdle { assertEquals("六", events.last().handlerId) }
+        }
+
+    @Test
+    fun nestedLayersDismissInOrderAndDisposeWithTheirPage() = runDesktopComposeUiTest {
+        val host = PluginOverlayHost()
+        var present by mutableStateOf(true)
+        val node =
+            validatePluginUiTree(
+                flat(
+                    Json.parseToJsonElement(
+                        """{"type":"BasicAlertDialog","props":{"key":"outer","onDismissRequest":"outer"},"slots":{"content":{"type":"BasicAlertDialog","props":{"key":"inner","onDismissRequest":"inner"},"slots":{"content":$body}}}}"""
+                    )
+                ),
+                emptySet(),
+            )
+        val events = mutableListOf<PluginNodeEvent>()
+        setContent {
+            MaterialTheme {
+                if (present) PluginUiRenderer(node, emptyMap(), events::add, overlays = host)
+            }
+        }
+        runOnIdle {
+            assertEquals(2, host.layers.size)
+            assertTrue(host.dismissTop())
+            assertEquals("inner", events.last().handlerId)
+            present = false
+        }
+        runOnIdle {
+            assertTrue(host.layers.isEmpty())
+            assertFalse(host.dismissTop())
+        }
+    }
+}

@@ -33,6 +33,9 @@
 - [权限需求与新增指引](product/permissions.md)
 - [设置与数据同步白名单](product/settings-sync-whitelist.md)
 - [任务传输提示文本](product/transfer-task-status-texts.md)
+- [插件开发指南](product/plugin-development.md)
+- [插件 Material 3 UI 系统](product/plugin-material3-ui.md)
+- [范围与限制](product/plugin-development.md)
 
 ### 安全
 

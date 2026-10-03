@@ -1,6 +1,6 @@
 # FolderSpan 插件开发
 
-插件必须通过 `@folderspan/sdk` 的 TypeScript Widget 和 `@folderspan/plugin-tools` 开发、构建。运行时由 QuickJS 执行源码 ES 模块，共享界面由 Material 3 渲染，不需要 WebView。当前插件 API 版本为 1，正式包与开发包均由工具自动生成该版本。支持 ES2023、相对模块导入和顶层 `await`，不提供 `require`、`process`、`fetch`、DOM、QuickJS `std/os` 或 npm 解析。第三方依赖须预先打包成源码模块。
+插件必须通过 `@folderspan/sdk` 的 TypeScript Widget 和 `@folderspan/plugin-tools` 开发、构建。运行时由 QuickJS 执行源码 ES 模块，共享界面由 Material 3 渲染，不需要 WebView。当前唯一插件 API 版本为 1，正式包与开发包均由工具自动生成该版本。支持 ES2023、相对模块导入和顶层 `await`，不提供 `require`、`process`、`fetch`、DOM、QuickJS `std/os` 或 npm 解析。第三方依赖须预先打包成源码模块。
 
 ## Widget 项目与工具安装
 
@@ -18,9 +18,9 @@ npm pack --pack-destination /tmp
 将两个 `.tgz` 交给插件作者，在任意工作目录执行：
 
 ```bash
-npx --package /tmp/folderspan-plugin-tools-0.1.0.tgz folderspan create my-plugin
+npx --package /tmp/folderspan-plugin-tools-0.2.0.tgz folderspan create my-plugin
 cd my-plugin
-npm install /tmp/folderspan-sdk-0.1.0.tgz /tmp/folderspan-plugin-tools-0.1.0.tgz
+npm install /tmp/folderspan-sdk-0.2.0.tgz /tmp/folderspan-plugin-tools-0.2.0.tgz
 npm run dev
 ```
 
@@ -47,15 +47,18 @@ npm run dev
 ## 自动状态与生命周期
 
 ```ts
-import { StatefulWidget, Column, Text, Button } from '@folderspan/sdk';
+import { StatefulWidget, Scaffold, TopAppBar, IconButton, Icon, Column, Text, Button, Modifier, BuildContext } from '@folderspan/sdk';
 
 export default class CounterPage extends StatefulWidget<{ count: number }> {
     state = { count: 0 };
-    build() {
-        return Column({ children: [
-            Text(`Count: ${this.state.count}`),
-            Button({ text: 'Add one', onPressed: () => this.setState(() => { this.state.count++; }) }),
-        ] });
+    build(context: BuildContext) {
+        return Scaffold({
+            topBar: TopAppBar({title: Text('计数器'), navigationIcon: IconButton({content: Icon('back', {contentDescription: '退出'}), onClick: () => context.navigator.exit()})}),
+            content: Column({modifier: Modifier.fillMaxSize().padding(16), children: [
+                Text(`Count: ${this.state.count}`),
+                Button({content: Text('Add one'), onClick: () => this.setState(() => { this.state.count++; })}),
+            ]}),
+        });
     }
 }
 ```
@@ -79,10 +82,14 @@ SDK 自动挂载页面、绑定事件、合并同一微任务内的 setState 并
 ]
 ```
 
-以上页面都属于同一个插件 id 和安装包。开发配对、手动打开和页面移除后的默认入口选择第一个可见页面；所有页面都隐藏时不会自动打开内部页面。在主页面的用户事件中跳转：
+以上页面都属于同一个插件 id 和安装包。开发配对、手动打开和页面移除后的默认入口选择第一个可见页面；所有页面都隐藏时不会自动打开内部页面。
+
+工具箱入口优先使用 `pages[].icon`；页面未指定时使用插件顶层 `icon`，两者都未指定时显示默认图标。正式安装和开发配对使用相同规则；包内图片按原色显示，内置图标使用宿主主题颜色。
+
+在主页面的用户事件中跳转：
 
 ```ts
-Button({ text: '查看详情', onPressed: async () => {
+Button({ content: Text('查看详情'), onClick: async () => {
     const result = await context.navigator.push<number>('details', { count: this.state.count });
     if (result !== null) this.setState(() => { this.state.count = result; });
 } })
@@ -96,11 +103,11 @@ Button({ text: '查看详情', onPressed: async () => {
 
 ## Widget 布局与上下文
 
-组件包括 Column、Row、Stack、ListView、GridView、ScrollView、Container、Padding、SizedBox、Expanded、Card 及 Text/Button/TextField/Switch/Checkbox 等基础控件。`Text('标题', {key: 'title'})`；TextField 用 onChange，Button 用 onPressed。组合组件 children 为 Widget[]，单子组件 child 为 Widget。
+UI 组件覆盖官网 36 类 Material 3 分类，使用原生 PascalCase 工厂、命名插槽及有序 `Modifier`。完整矩阵、状态控制器、Expressive 变体、原生作用域和资源限制见 [Material 3 UI 系统](plugin-material3-ui.md)。企业组件、旧大小和样式属性、CSS `sx` 均已删除；UI 协议直接替换旧实现，不提供兼容层或版本迁移。
 
-Widget 根布局有限，可使用 `Column({children: [Text('标题'), Expanded({child: ListView({children: rows})})]})`。ListView/GridView 使用懒布局并保留滚动位置。Expanded 必须是 Row/Column 的直接子项且主轴有界；不要放在无限滚动主轴中。GridView 的 columns 和 Expanded 的 flex 为 1–100 整数。width/height/minWidth/maxWidth/minHeight/maxHeight、数值 padding/gap 为 0–16384 dp；令牌样式仍可用。大小约束须自洽；新增 sx 支持 CSS 风格样式对象，详见[企业组件与样式](plugin-enterprise-widgets.md)。
+插件拥有完整 `Scaffold`，自行提供应用栏、导航、FAB 和 SnackbarHost。宿主保留系统返回、Esc 和退出入口；`context.navigator.exit()` 显式退出，`pop()` 返回内部上一页。根布局获得窗口可用范围；Scaffold 消费自己的 Insets，宿主不额外插入顶栏。
 
-`BuildContext` 包含实际页面可用 width/height（dp，扣除宿主顶栏）、dark、language 与 restored。宿主窗口、主题或语言变化会合并重建，保持组件状态。交互用 generation、稳定节点事件及序号隔离旧回调；输入本地即时更新、保留光标，晚到渲染不能覆盖更近输入。热重启和数据重置会重置这些临时视图状态。
+`BuildContext` 提供 width/height（dp）、dark、language、restored 和 navigator。窗口、主题或语言变化会合并重建并保留 Widget 状态。交互通过 generation、节点稳定路径及序号隔离旧回调；本地输入保留光标，晚到树不能覆盖更新输入。控制器放在 Widget 实例字段；快照包含原生已确认状态，未完成命令不跨重载恢复。
 
 ## 首次连接与保存刷新
 
@@ -154,7 +161,7 @@ TypeScript 编辑器通过安装 `@folderspan/sdk` 获取类型提示；作者�
 ./gradlew --no-daemon :plugin:packagePerformancePlugin
 ```
 
-安装 `plugin/build/examples/performance-lab.fsplugin`，打开「插件性能实验室」。默认中档、30 秒，手动选择 UI 刷新、计算与序列化、KV 并发读写或混合压力；支持停止，关闭页面也会停止。轻/中/重档分别使用 60/180/360 张复合卡片、500/250/100 ms 刷新间隔、8/32/128 KiB 载荷和 1/4/8 路 KV。重档约 1850 个节点，接近 2000 节点上限。可切换懒列表和全部展开渲染，测试期间可输入文字、选择卡片并滚动，观察界面响应。
+安装 `plugin/build/examples/performance-lab.fsplugin`，打开「插件性能实验室」。默认中档、30 秒，手动选择 UI 刷新、计算与序列化、KV 并发读写或混合压力；支持停止，关闭页面也会停止。轻/中/重档分别使用 60/180/270 张复合卡片、500/250/100 ms 刷新间隔、8/32/128 KiB 载荷和 1/4/8 路 KV。重档约 1950 个节点，接近 2000 节点上限。可切换懒列表和全部展开渲染，测试期间可输入文字、选择卡片并滚动，观察界面响应。
 
 计算测试分片执行整数运算，并做排序、JSON、Base64 往返校验；KV 测试每轮并发写入和读取并校验内容。工作轮不会叠加排队，赶不上的刷新时刻记为跳过。页面显示实际轮数/秒、宿主调用/秒、均值、P95、最大耗时和 100 ms 定时器调度延迟，保留最近 512 个样本；最近报告存入 KV，可通过按钮输出 `PERFORMANCE_REPORT` 到插件日志。停止后只删除 `bench.*` 临时键，保留报告。
 
@@ -233,9 +240,7 @@ import { storage, fs, net, notify, alarms, ui, plugin, type Events } from '@fold
 
 ## 组件与主题
 
-使用 SDK 的 Text、Button、IconButton、ListItem、TextField、Switch、Checkbox、Image、Progress 和布局构造函数。按钮事件为 onPressed，文本输入为 onChange，开关为 onToggle；SDK 自动绑定回调并生成稳定传输身份。相同身份的输入和滚动状态按事件确认与受控值规则保持。
-
-间距令牌 none/xs/sm/md/lg/xl 对应 0/4/8/16/24/32dp；align 为 start/center/end；color 为 onSurface/onSurfaceVariant/primary/secondary/tertiary/error；typography 为 headline/title/body/label；按钮 style 为 filled/tonal/outlined/text。原有令牌保持兼容；sx 开放类型化布局、十六进制颜色、字体细节、边框、圆角、阴影、状态与响应式覆盖。背景设置 `sx.backgroundColor`，支持主题 token 或十六进制颜色；width/height 会按 min/max 限制目标尺寸。支持表单、表格、树、导航和弹层，完整接口与示例见[组件与样式](plugin-enterprise-widgets.md)。图片仍仅为包内 PNG/JPEG/WebP。
+使用 SDK 原生组件和命名插槽：按钮 `onClick`、文本 `onValueChange`、开关 `onCheckedChange`。稳定节点身份由 SDK 生成，插槽中的 Widget 同样拥有生命周期。所有组件和参数见 [Material 3 UI 系统](plugin-material3-ui.md)。图片仅为包内 PNG/JPEG/WebP。
 
 内置图标：folder、file、home、settings、search、add、remove、delete、edit、save、refresh、close、check、info、warning、error、star、favorite、share、copy、download、upload、play、pause、stop、notification、alarm、language、link、lock、unlock、image、code、terminal、list、back、forward、expand、collapse、extension。未知名称显示默认扩展图标 `extension`。安装「插件开发示例」后进入「图标目录」，可查看全部实际图标、搜索名称与用途，以及选择复制对应 TypeScript 用法。
 

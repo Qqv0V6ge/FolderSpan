@@ -52,122 +52,58 @@ class PluginUiTest {
     }
 
     @Test
-    fun contextTracksWindowThemeAndInputScrollSurviveNavigationAndGenerationUntilHotRestart() = runComposeUiTest {
-        fun tree(generation: Long, reset: Boolean = false) = validatePluginUiTree(buildJsonObject {
-            put("type", "column"); put("key", "root")
+    fun controlledInputPreservesSelectionUntilAnAcknowledgedValueArrives() = runComposeUiTest {
+        fun tree(value: String, acknowledged: Long = 0) = validatePluginUiTree(buildJsonObject {
+            put("type", "Column"); put("key", "root")
             putJsonArray("children") {
-                add(buildJsonObject { put("type", "textField"); put("key", "input"); put("label", "Input"); put("value", ""); put("onChange", "change") })
-                add(buildJsonObject { put("type", "expanded"); put("key", "expand"); putJsonArray("children") {
-                    add(buildJsonObject { put("type", "list"); put("key", "list"); putJsonArray("children") {
-                        repeat(100) { index -> add(buildJsonObject { put("type", "text"); put("key", "row-$index"); put("text", "Row $index") }) }
-                    } })
-                } })
+                add(buildJsonObject { put("type", "TextField"); put("key", "input"); put("value", value); put("onValueChange", "change"); putJsonObject("slots") { putJsonObject("label") { put("type", "Text"); put("key", "label"); put("text", "Name") } } })
+                add(buildJsonObject { put("type", "Button"); put("key", "button"); put("onClick", "click"); putJsonObject("slots") { putJsonObject("content") { put("type", "Text"); put("key", "button-text"); put("text", "Click") } } })
             }
-        }, emptySet()).copy(generation = generation, resetViewState = reset)
-        var current by mutableStateOf(tree(1))
-        var dark by mutableStateOf(false)
-        var width by mutableStateOf(480.dp)
-        var height by mutableStateOf(700.dp)
-        val viewState = PluginViewState()
-        val detailViewState = PluginViewState()
-        var details by mutableStateOf(false)
-        val contexts = mutableListOf<JsonObject>()
-        setContent { MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
-            Box(Modifier.size(width, height)) { PluginPageContent("Widget", PageViewState.Content, current, emptyMap(), remember { SnackbarHostState() },
-                {}, {}, {}, viewState = if (details) detailViewState else viewState, onContext = contexts::add) }
-        } }
-        onNodeWithText("Input").performTextInput("typing")
-        onNode(hasScrollToIndexAction()).performScrollToIndex(30)
-        val selection = viewState.inputs.getValue("input").value.selection
-        runOnIdle { details = true }
-        onNodeWithText("typing").assertDoesNotExist()
-        onNodeWithText("Input").performTextInput("detail input")
-        onNode(hasScrollToIndexAction()).performScrollToIndex(10)
-        runOnIdle { details = false }
-        onNodeWithText("typing").assertIsDisplayed()
-        runOnIdle {
-            assertEquals(selection, viewState.inputs.getValue("input").value.selection)
-            assertEquals(10, detailViewState.lists.getValue("list").firstVisibleItemIndex)
-        }
-        runOnIdle { assertEquals(30, viewState.lists.getValue("list").firstVisibleItemIndex); dark = true; width = 800.dp; height = 500.dp; current = tree(2) }
-        onNodeWithText("typing").assertIsDisplayed()
-        runOnIdle {
-            assertEquals(30, viewState.lists.getValue("list").firstVisibleItemIndex)
-            assertEquals(800f, contexts.last().getValue("width").jsonPrimitive.float)
-            assertTrue(contexts.last().getValue("height").jsonPrimitive.float in 1f..499f)
-            assertTrue(contexts.last().getValue("dark").jsonPrimitive.boolean)
-            current = tree(3, reset = true)
-        }
-        onNodeWithText("typing").assertDoesNotExist()
-        runOnIdle { assertEquals(0, viewState.lists.getValue("list").firstVisibleItemIndex) }
-    }
-
-    @Test
-    fun expandedListHasFiniteHeightAndInputKeepsSelectionAcrossRenders() = runComposeUiTest {
-        fun tree(value: String, render: Long, acknowledged: Long) = validatePluginUiTree(Json.parseToJsonElement("""{"type":"column","key":"root","children":[
-            {"type":"text","key":"title","text":"Fixed title"},
-            {"type":"textField","key":"input","label":"Name","value":"$value","onChange":"change"},
-            {"type":"expanded","key":"expanded","children":[{"type":"list","key":"list","children":[
-                {"type":"text","key":"item","text":"Scrollable item"}
-            ]}]}
-        ]}"""), emptySet()).copy(generation = 1, renderSequence = render, eventSequence = acknowledged)
-        var current by mutableStateOf(tree("", 1, 0))
-        val viewState = PluginViewState()
-        val events = mutableListOf<PluginNodeEvent>()
-        setContent { MaterialTheme { Box(Modifier.size(480.dp, 700.dp)) { PluginUiRenderer(current, emptyMap(), events::add, viewState = viewState) } } }
-        onNodeWithText("Fixed title").assertIsDisplayed()
-        onNodeWithText("Scrollable item").assertIsDisplayed()
-        onNodeWithText("Name").performTextInput("Ada")
-        val selection = viewState.inputs.getValue("input").value.selection
-        runOnIdle { current = tree("", 2, 0) }
-        onNodeWithText("Ada").assertIsDisplayed()
-        assertEquals(selection, viewState.inputs.getValue("input").value.selection)
-        runOnIdle { current = tree("Ad", 3, 0) }
-        onNodeWithText("Ada").assertIsDisplayed()
-        runOnIdle { current = tree("Ada", 4, events.last().sequence) }
-        onNodeWithText("Ada").assertIsDisplayed()
-        assertEquals(selection, viewState.inputs.getValue("input").value.selection)
-        assertEquals("input", events.last().nodeKey)
-    }
-
-    @Test
-    fun widgetControlsEmitStableEventsAndAcceptAcknowledgedInput() = runComposeUiTest {
-        fun tree(value: String, acknowledged: Long = 0) = validatePluginUiTree(Json.parseToJsonElement("""{"type":"column","key":"root","children":[
-            {"type":"text","key":"title","text":"Hello"},
-            {"type":"textField","key":"input","label":"Name","value":"$value","onChange":"change"},
-            {"type":"button","key":"button","text":"Click","onClick":"click"},
-            {"type":"switch","key":"switch","label":"Toggle","checked":false,"onToggle":"toggle"}
-        ]}"""), emptySet()).copy(generation = 1, eventSequence = acknowledged)
+        }, emptySet()).copy(generation = 1, eventSequence = acknowledged)
         var current by mutableStateOf(tree(""))
+        val view = PluginViewState()
         val events = mutableListOf<PluginNodeEvent>()
-        setContent { MaterialTheme { Box(Modifier.size(480.dp, 700.dp)) { PluginUiRenderer(current, emptyMap(), events::add) } } }
-        onNodeWithText("Hello").assertIsDisplayed()
+        setContent { MaterialTheme { Box(Modifier.size(480.dp, 600.dp)) { PluginUiRenderer(current, emptyMap(), events::add, viewState = view) } } }
         onNodeWithText("Click").performClick()
         assertEquals("click", events.last().handlerId)
         onNodeWithText("Name").performTextInput("Ada")
+        val selection = view.inputs.getValue("input").value.selection
+        runOnIdle { current = tree("Ad", 0) }
         onNodeWithText("Ada").assertIsDisplayed()
-        assertEquals("change", events.last().handlerId)
-        assertEquals(JsonPrimitive("Ada"), events.last().value)
-        runOnIdle { current = tree("Server", events.last().sequence) }
+        runOnIdle { assertEquals(selection, view.inputs.getValue("input").value.selection); current = tree("Server", events.last().sequence) }
         onNodeWithText("Server").assertIsDisplayed()
-        runOnIdle { assertFails { validatePluginUiTree(Json.parseToJsonElement("""{"type":"webview"}"""), emptySet()) } }
-        onNodeWithText("Hello").assertIsDisplayed()
+        assertEquals(JsonPrimitive("Ada"), events.last().value)
     }
 
     @Test
-    fun toggleLabelsAreInteractiveAndDisabledControlsDoNotEmit() = runComposeUiTest {
-        val tree = validatePluginUiTree(Json.parseToJsonElement("""{"type":"column","children":[
-            {"type":"switch","key":"switch","label":"Toggle label","checked":false,"onToggle":"switch"},
-            {"type":"checkbox","key":"checkbox","label":"Checkbox label","checked":false,"onToggle":"checkbox"},
-            {"type":"checkbox","key":"disabled","label":"Disabled label","checked":false,"enabled":false,"onToggle":"disabled"}
+    fun nativeControlsProvideDisabledSemanticsAndBooleanEvents() = runComposeUiTest {
+        val tree = validatePluginUiTree(Json.parseToJsonElement("""{"type":"Column","key":"root","children":[
+            {"type":"Switch","key":"switch","checked":false,"onCheckedChange":"switch","modifier":[{"op":"semantics","value":{"testTag":"switch"}}]},
+            {"type":"Checkbox","key":"checkbox","checked":false,"onCheckedChange":"checkbox","modifier":[{"op":"semantics","value":{"testTag":"checkbox"}}]},
+            {"type":"Checkbox","key":"disabled","checked":false,"enabled":false,"onCheckedChange":"disabled","modifier":[{"op":"semantics","value":{"testTag":"disabled"}}]}
         ]}"""), emptySet()).copy(generation = 1)
         val events = mutableListOf<PluginNodeEvent>()
         setContent { MaterialTheme { Box(Modifier.size(480.dp, 500.dp)) { PluginUiRenderer(tree, emptyMap(), events::add) } } }
-        onNodeWithText("Toggle label").performClick()
-        onNodeWithText("Checkbox label").performClick()
-        onNodeWithText("Disabled label").assertIsNotEnabled().performClick()
+        onNodeWithTag("switch").performClick()
+        onNodeWithTag("checkbox").performClick()
+        onNodeWithTag("disabled").assertIsNotEnabled().performClick()
         assertEquals(listOf("switch", "checkbox"), events.map { it.handlerId })
         assertTrue(events.all { it.value == JsonPrimitive(true) })
+    }
+
+    @Test
+    fun nativeLazyListRetainsScrollAcrossRendersAndResetsAtHotRestart() = runComposeUiTest {
+        val source = buildJsonObject { put("type", "LazyColumn"); put("key", "list"); putJsonArray("children") { repeat(100) { add(buildJsonObject { put("type", "Text"); put("key", "row-$it"); put("text", "Row $it") }) } } }
+        fun tree(generation: Long, reset: Boolean = false) = validatePluginUiTree(source, emptySet()).copy(generation = generation, resetViewState = reset)
+        var current by mutableStateOf(tree(1))
+        val view = PluginViewState()
+        setContent { MaterialTheme { Box(Modifier.size(480.dp, 500.dp)) { PluginUiRenderer(current, emptyMap(), {}, viewState = view) } } }
+        onNode(hasScrollToIndexAction()).performScrollToIndex(30)
+        runOnIdle { assertEquals(30, view.lists.getValue("list").firstVisibleItemIndex); current = tree(2) }
+        onNodeWithText("Row 30").assertIsDisplayed()
+        runOnIdle { current = tree(3, true) }
+        onNodeWithText("Row 0").assertIsDisplayed()
+        runOnIdle { assertEquals(0, view.lists.getValue("list").firstVisibleItemIndex) }
     }
 
     @Test

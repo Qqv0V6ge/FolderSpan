@@ -1,6 +1,7 @@
 import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
+import org.jetbrains.kotlin.gradle.targets.js.ir.KotlinJsIrTarget
 import java.io.File
 
 plugins {
@@ -220,6 +221,19 @@ kotlin {
         binaries.executable()
         compilerOptions {
             freeCompilerArgs.add("-Xwasm-use-new-exception-proposal")
+        }
+    }
+
+    if (includePlugin) {
+        // Kotlin JS imports are relative to the linked entrypoint, including browser tests.
+        targets.withType<KotlinJsIrTarget>().configureEach {
+            compilations.configureEach {
+                binaries.configureEach {
+                    linkSyncTask.configure {
+                        from.from(rootProject.layout.projectDirectory.dir("plugin/src/webMain/resources"))
+                    }
+                }
+            }
         }
     }
 

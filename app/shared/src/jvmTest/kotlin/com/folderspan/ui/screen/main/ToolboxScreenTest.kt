@@ -2,60 +2,206 @@ package com.folderspan.ui.screen.main
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.v2.runComposeUiTest
+import com.folderspan.image.ImageFormat
+import com.folderspan.image.encodeImage
+import com.folderspan.plugin.*
+import com.folderspan.pluginToolboxEntries
 import com.folderspan.ui.navigation.AppRoute
 import com.folderspan.ui.navigation.AppRoutePayloadStore
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.MutableAppNavigator
 import com.folderspan.ui.screen.file.filter.FileFilterScreen
 import com.folderspan.ui.screen.file.share.FileShareManageScreen
-import strings.AppStrings
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.mutableStateOf
-import com.folderspan.plugin.*
-import com.folderspan.pluginToolboxEntries
 import com.folderspan.ui.screen.plugin.PluginPageScreen
 import com.folderspan.ui.screen.plugin.openPluginPage
-import kotlinx.serialization.json.JsonPrimitive
+import com.folderspan.ui.screen.plugin.pluginIcon
+import java.io.ByteArrayOutputStream
+import java.nio.file.Files
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import kotlin.test.Test
-import kotlin.test.assertIs
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import okio.Path.Companion.toOkioPath
+import strings.AppStrings
 
 @OptIn(ExperimentalTestApi::class)
 class ToolboxScreenTest {
     @Test
-    fun pluginPagesDisappearWhenDisabledOrUnavailableAndNavigationDoesNotDuplicate() = runComposeUiTest {
-        val navigator = MutableAppNavigator(AppRoute.Home)
-        val manifest = PluginManifest(1, "org.example.ui", JsonPrimitive("UI"), "1.0.0", 1, "main.js",
-            contributes = PluginContributions(toolboxPages = listOf(
-                PluginPage("main", JsonPrimitive("Example page")),
-                PluginPage("details", JsonPrimitive("Hidden details"), showInToolbox = false),
-            )))
-        var installed by mutableStateOf(listOf(InstalledPlugin(manifest)))
-        var available by mutableStateOf(true)
-        setContent {
-            CompositionLocalProvider(LocalAppNavigator provides navigator) {
-                MaterialTheme { ToolboxContent(pluginToolboxEntries(installed, available)) }
+    fun toolboxInheritsCustomPluginIconAndHonorsPageOverrides() {
+        val directory = Files.createTempDirectory("folderspan-toolbox-icons")
+        try {
+            runComposeUiTest {
+                fun png(color: Color): ByteArray {
+                    val image = ImageBitmap(8, 8)
+                    Canvas(image).drawRect(0f, 0f, 8f, 8f, Paint().apply { this.color = color })
+                    return encodeImage(image, ImageFormat.Png).getOrThrow().bytes
+                }
+                val manifest =
+                    PluginManifest(
+                        1,
+                        "org.example.icons",
+                        JsonPrimitive("Icons"),
+                        "1.0.0",
+                        1,
+                        "main.js",
+                        icon = "assets/plugin.png",
+                        contributes =
+                            PluginContributions(
+                                toolboxPages =
+                                    listOf(
+                                        PluginPage("main", JsonPrimitive("Inherited icon")),
+                                        PluginPage(
+                                            "custom",
+                                            JsonPrimitive("Page custom icon"),
+                                            icon = "assets/page.png",
+                                        ),
+                                        PluginPage(
+                                            "builtin",
+                                            JsonPrimitive("Page builtin icon"),
+                                            icon = "star",
+                                        ),
+                                    )
+                            ),
+                    )
+                val repository =
+                    PluginRepository(OkioPluginBlobStore(directory.toOkioPath()), { true }, {})
+                val output = ByteArrayOutputStream()
+                ZipOutputStream(output).use { zip ->
+                    for ((name, bytes) in
+                        mapOf(
+                            "manifest.json" to Json.encodeToString(manifest).encodeToByteArray(),
+                            "main.js" to "export function main() {}".encodeToByteArray(),
+                            "assets/plugin.png" to png(Color.Red),
+                            "assets/page.png" to png(Color.Blue),
+                        )) {
+                        zip.putNextEntry(ZipEntry(name))
+                        zip.write(bytes)
+                        zip.closeEntry()
+                    }
+                }
+                runBlocking { assertTrue(repository.install(output.toByteArray())) }
+                val navigator = MutableAppNavigator(AppRoute.Home)
+                setContent {
+                    CompositionLocalProvider(LocalAppNavigator provides navigator) {
+                        MaterialTheme {
+                            val entries =
+                                pluginToolboxEntries(
+                                    repository.plugins.value.values.toList(),
+                                    true,
+                                    repository,
+                                )
+                            assertEquals(
+                                pluginIcon("star"),
+                                entries.single { it.id.endsWith("/builtin") }.icon,
+                            )
+                            ToolboxContent(
+                                entries.map { entry ->
+                                    entry.copy(
+                                        iconContent =
+                                            entry.iconContent?.let { content ->
+                                                { modifier: Modifier ->
+                                                    content(modifier.testTag(entry.id))
+                                                }
+                                            }
+                                    )
+                                }
+                            )
+                        }
+                    }
+                }
+                for ((page, title, color) in
+                    listOf(
+                        Triple("main", "Inherited icon", Color.Red),
+                        Triple("custom", "Page custom icon", Color.Blue),
+                    )) {
+                    onNodeWithText(title).performScrollTo().assertIsDisplayed()
+                    waitUntil(timeoutMillis = 5000) {
+                        val pixels =
+                            onNodeWithTag("plugin:${manifest.id}/$page", useUnmergedTree = true)
+                                .captureToImage()
+                                .toPixelMap()
+                        pixels[pixels.width / 2, pixels.height / 2] == color
+                    }
+                }
             }
+        } finally {
+            directory.toFile().deleteRecursively()
         }
-        onNodeWithText(AppStrings.plugin_title).performScrollTo().assertIsDisplayed()
-        onNodeWithText("Hidden details").assertDoesNotExist()
-        onNodeWithText("Example page").performScrollTo().performClick()
-        assertIs<PluginPageScreen>(AppRoutePayloadStore.resolve(assertIs<AppRoute.Payload>(navigator.currentRoute)))
-        val count = navigator.routes.size
-        runOnIdle { navigator.openPluginPage(manifest.id, "main") }
-        assertEquals(count, navigator.routes.size)
-        runOnIdle { available = false }
-        onNodeWithText("Example page").assertDoesNotExist()
-        runOnIdle { available = true; installed = listOf(InstalledPlugin(manifest, enabled = false)) }
-        onNodeWithText("Example page").assertDoesNotExist()
     }
+
+    @Test
+    fun pluginPagesDisappearWhenDisabledOrUnavailableAndNavigationDoesNotDuplicate() =
+        runComposeUiTest {
+            val navigator = MutableAppNavigator(AppRoute.Home)
+            val manifest =
+                PluginManifest(
+                    1,
+                    "org.example.ui",
+                    JsonPrimitive("UI"),
+                    "1.0.0",
+                    1,
+                    "main.js",
+                    contributes =
+                        PluginContributions(
+                            toolboxPages =
+                                listOf(
+                                    PluginPage("main", JsonPrimitive("Example page")),
+                                    PluginPage(
+                                        "details",
+                                        JsonPrimitive("Hidden details"),
+                                        showInToolbox = false,
+                                    ),
+                                )
+                        ),
+                )
+            var installed by mutableStateOf(listOf(InstalledPlugin(manifest)))
+            var available by mutableStateOf(true)
+            setContent {
+                CompositionLocalProvider(LocalAppNavigator provides navigator) {
+                    MaterialTheme { ToolboxContent(pluginToolboxEntries(installed, available)) }
+                }
+            }
+            onNodeWithText(AppStrings.plugin_title).performScrollTo().assertIsDisplayed()
+            onNodeWithText("Hidden details").assertDoesNotExist()
+            onNodeWithText("Example page").performScrollTo().performClick()
+            assertIs<PluginPageScreen>(
+                AppRoutePayloadStore.resolve(assertIs<AppRoute.Payload>(navigator.currentRoute))
+            )
+            val count = navigator.routes.size
+            runOnIdle { navigator.openPluginPage(manifest.id, "main") }
+            assertEquals(count, navigator.routes.size)
+            runOnIdle { available = false }
+            onNodeWithText("Example page").assertDoesNotExist()
+            runOnIdle {
+                available = true
+                installed = listOf(InstalledPlugin(manifest, enabled = false))
+            }
+            onNodeWithText("Example page").assertDoesNotExist()
+        }
+
     @Test
     fun toolboxOpensFileFiltersAndShares() = runComposeUiTest {
         val navigator = MutableAppNavigator(AppRoute.Home)

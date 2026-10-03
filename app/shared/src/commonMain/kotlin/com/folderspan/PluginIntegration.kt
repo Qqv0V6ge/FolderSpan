@@ -106,9 +106,10 @@ internal fun pluginToolboxEntries(): List<ToolboxEntry> {
         val environment = development.environment(project.projectId) ?: return@flatMap emptyList()
         val plugins by environment.repository.plugins.collectAsState()
         plugins.values.filter { it.enabled }.flatMap { plugin -> plugin.manifest.contributes.visibleToolboxPages.map { page ->
+            val icon = page.icon ?: plugin.manifest.icon
             ToolboxEntry("plugin:development/${project.projectId}/${plugin.manifest.id}/${page.id}",
-                "${pluginLocalizedText(page.title, locale)} · ${AppStrings.plugin_dev_title}", pluginIcon(page.icon), iconContent = { modifier ->
-                    PluginPackageIcon(plugin, environment.repository, page.icon, modifier, MaterialTheme.colorScheme.onSurfaceVariant)
+                "${pluginLocalizedText(page.title, locale)} · ${AppStrings.plugin_dev_title}", pluginIcon(icon), iconContent = { modifier ->
+                    PluginPackageIcon(plugin, environment.repository, icon, modifier, MaterialTheme.colorScheme.onSurfaceVariant)
                 }) {
                 navigator.openPluginPage(plugin.manifest.id, page.id, project.projectId)
             }
@@ -126,8 +127,9 @@ internal fun pluginToolboxEntries(installed: List<InstalledPlugin>, available: B
     ) + if (!available) emptyList() else installed.filter { it.enabled }
         .sortedBy { pluginLocalizedText(it.manifest.name, locale) }.flatMap { plugin ->
             plugin.manifest.contributes.visibleToolboxPages.map { page ->
-                ToolboxEntry("plugin:${plugin.manifest.id}/${page.id}", pluginLocalizedText(page.title, locale), pluginIcon(page.icon), iconContent = { modifier ->
-                    PluginPackageIcon(plugin, repository, page.icon, modifier, MaterialTheme.colorScheme.onSurfaceVariant)
+                val icon = page.icon ?: plugin.manifest.icon
+                ToolboxEntry("plugin:${plugin.manifest.id}/${page.id}", pluginLocalizedText(page.title, locale), pluginIcon(icon), iconContent = { modifier ->
+                    PluginPackageIcon(plugin, repository, icon, modifier, MaterialTheme.colorScheme.onSurfaceVariant)
                 }) {
                     navigator.openPluginPage(plugin.manifest.id, page.id)
                 }
