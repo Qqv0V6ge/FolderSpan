@@ -8,8 +8,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.*
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -36,53 +35,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.*
 
-internal val pluginBuiltinIcons: Map<String, ImageVector> by lazy {
-    mapOf(
-        "folder" to Icons.Default.Folder,
-        "file" to Icons.Default.Description,
-        "home" to Icons.Default.Home,
-        "settings" to Icons.Default.Settings,
-        "search" to Icons.Default.Search,
-        "add" to Icons.Default.Add,
-        "remove" to Icons.Default.Remove,
-        "delete" to Icons.Default.Delete,
-        "edit" to Icons.Default.Edit,
-        "save" to Icons.Default.Save,
-        "refresh" to Icons.Default.Refresh,
-        "close" to Icons.Default.Close,
-        "check" to Icons.Default.Check,
-        "info" to Icons.Default.Info,
-        "warning" to Icons.Default.Warning,
-        "error" to Icons.Default.ErrorOutline,
-        "star" to Icons.Default.Star,
-        "favorite" to Icons.Default.Favorite,
-        "share" to Icons.Default.Share,
-        "copy" to Icons.Default.ContentCopy,
-        "download" to Icons.Default.Download,
-        "upload" to Icons.Default.Upload,
-        "play" to Icons.Default.PlayArrow,
-        "pause" to Icons.Default.Pause,
-        "stop" to Icons.Default.Stop,
-        "notification" to Icons.Default.Notifications,
-        "alarm" to Icons.Default.Alarm,
-        "language" to Icons.Default.Language,
-        "link" to Icons.Default.Link,
-        "lock" to Icons.Default.Lock,
-        "unlock" to Icons.Default.LockOpen,
-        "image" to Icons.Default.Image,
-        "code" to Icons.Default.Code,
-        "terminal" to Icons.Default.Terminal,
-        "list" to Icons.AutoMirrored.Default.List,
-        "back" to Icons.AutoMirrored.Default.ArrowBack,
-        "forward" to Icons.AutoMirrored.Default.ArrowForward,
-        "expand" to Icons.Default.ExpandMore,
-        "collapse" to Icons.Default.ExpandLess,
-        "extension" to Icons.Default.Extension,
-    )
-}
-
-internal fun pluginIcon(name: String?): ImageVector =
-    pluginBuiltinIcons[name] ?: Icons.Default.Extension
+internal fun pluginFallbackIcon(): ImageVector = Icons.Default.Extension
 
 internal fun decodePluginIcon(bytes: ByteArray?): ImageBitmap? =
     bytes?.let {
@@ -100,10 +53,21 @@ internal fun PluginIcon(
     modifier: Modifier = Modifier.size(24.dp),
     contentDescription: String? = null,
     tint: Color = LocalContentColor.current,
+    style: String = "outlined",
+    filled: Boolean = false,
 ) {
     val bitmap = remember(name, bytes) { decodePluginIcon(bytes) }
     if (bitmap != null) Image(bitmap, contentDescription, modifier)
-    else Icon(pluginIcon(name), contentDescription, modifier, tint = tint)
+    else if (name in pluginSymbolCodepoints)
+        PluginSymbolIcon(
+            pluginSymbolCodepoints.getValue(requireNotNull(name)),
+            style,
+            filled,
+            modifier,
+            contentDescription,
+            tint,
+        )
+    else Icon(pluginFallbackIcon(), contentDescription, modifier, tint = tint)
 }
 
 @Composable

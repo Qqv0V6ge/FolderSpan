@@ -284,7 +284,7 @@ internal fun nativePluginModifier(
                 }
                 else ->
                     modifier // Scope-specific parent data and carousel masking are applied by the
-                             // parent.
+            // parent.
             }
     }
     return modifier
@@ -437,13 +437,62 @@ internal fun PluginMaterialLayout(
                 else state.scrollToItem(params.integer("index"), params.integer("offset"))
                 JsonNull
             }
+            val iconNames =
+                (node.properties["iconNames"] as? JsonArray)?.map { it.jsonPrimitive.content }
             val content: LazyGridScope.() -> Unit = {
-                gridItemsIndexed(
-                    node.children,
-                    key = { i, child -> child.text("key", "$i") },
-                    contentType = { _, child -> child.type },
-                ) { _, child ->
-                    context.render(child)
+                if (iconNames != null) {
+                    items(iconNames, key = { it }, contentType = { "icon" }) { name ->
+                        Column(
+                            Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                name,
+                                style = MaterialTheme.typography.bodySmall,
+                                textAlign = TextAlign.Center,
+                            )
+                            val packaged = name.startsWith("assets/")
+                            for (filled in if (packaged) listOf(false) else listOf(false, true)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    for (style in
+                                        if (packaged) listOf("outlined")
+                                        else listOf("outlined", "rounded", "sharp")) {
+                                        IconButton(
+                                            onClick = {
+                                                context.emit(
+                                                    node,
+                                                    "onIconClick",
+                                                    buildJsonObject {
+                                                        put("name", name)
+                                                        put("style", style)
+                                                        put("filled", filled)
+                                                    },
+                                                )
+                                            }
+                                        ) {
+                                            PluginIcon(
+                                                name,
+                                                context.images[name],
+                                                Modifier.size(32.dp),
+                                                "$name:$style:$filled",
+                                                style = style,
+                                                filled = filled,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    gridItemsIndexed(
+                        node.children,
+                        key = { i, child -> child.text("key", "$i") },
+                        contentType = { _, child -> child.type },
+                    ) { _, child ->
+                        context.render(child)
+                    }
                 }
             }
             if (node.type == "LazyVerticalGrid")
@@ -607,6 +656,8 @@ internal fun PluginMaterialLayout(
                 modifier.size(24.dp),
                 (node.properties["contentDescription"] as? JsonPrimitive)?.contentOrNull,
                 node.color("tint", LocalContentColor.current),
+                node.text("style", "outlined"),
+                node.flag("filled"),
             )
         "Image" -> {
             val bytes = context.images[node.text("src")]

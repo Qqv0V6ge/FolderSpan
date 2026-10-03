@@ -24,7 +24,7 @@ import com.folderspan.ui.state.main.MainState
 import com.folderspan.ui.screen.plugin.PluginRuntimeEffect as StartPluginRuntime
 import com.folderspan.ui.screen.plugin.openPluginPage
 import com.folderspan.ui.screen.plugin.pluginFileMenuActions as buildPluginFileMenuActions
-import com.folderspan.ui.screen.plugin.pluginIcon
+import com.folderspan.ui.screen.plugin.pluginFallbackIcon
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -108,7 +108,7 @@ internal fun pluginToolboxEntries(): List<ToolboxEntry> {
         plugins.values.filter { it.enabled }.flatMap { plugin -> plugin.manifest.contributes.visibleToolboxPages.map { page ->
             val icon = page.icon ?: plugin.manifest.icon
             ToolboxEntry("plugin:development/${project.projectId}/${plugin.manifest.id}/${page.id}",
-                "${pluginLocalizedText(page.title, locale)} · ${AppStrings.plugin_dev_title}", pluginIcon(icon), iconContent = { modifier ->
+                "${pluginLocalizedText(page.title, locale)} · ${AppStrings.plugin_dev_title}", pluginFallbackIcon(), iconContent = { modifier ->
                     PluginPackageIcon(plugin, environment.repository, icon, modifier, MaterialTheme.colorScheme.onSurfaceVariant)
                 }) {
                 navigator.openPluginPage(plugin.manifest.id, page.id, project.projectId)
@@ -123,12 +123,12 @@ internal fun pluginToolboxEntries(installed: List<InstalledPlugin>, available: B
     val navigator = LocalAppNavigator.currentOrThrow
     val locale = Locale.current.language
     return listOf(
-        ToolboxEntry("plugins", AppStrings.plugin_title, pluginIcon(null)) { navigator.push(PluginManageScreen) },
+        ToolboxEntry("plugins", AppStrings.plugin_title, pluginFallbackIcon()) { navigator.push(PluginManageScreen) },
     ) + if (!available) emptyList() else installed.filter { it.enabled }
         .sortedBy { pluginLocalizedText(it.manifest.name, locale) }.flatMap { plugin ->
             plugin.manifest.contributes.visibleToolboxPages.map { page ->
                 val icon = page.icon ?: plugin.manifest.icon
-                ToolboxEntry("plugin:${plugin.manifest.id}/${page.id}", pluginLocalizedText(page.title, locale), pluginIcon(icon), iconContent = { modifier ->
+                ToolboxEntry("plugin:${plugin.manifest.id}/${page.id}", pluginLocalizedText(page.title, locale), pluginFallbackIcon(), iconContent = { modifier ->
                     PluginPackageIcon(plugin, repository, icon, modifier, MaterialTheme.colorScheme.onSurfaceVariant)
                 }) {
                     navigator.openPluginPage(plugin.manifest.id, page.id)

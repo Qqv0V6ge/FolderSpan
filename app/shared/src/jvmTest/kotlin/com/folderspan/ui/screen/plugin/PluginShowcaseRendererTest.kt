@@ -176,16 +176,9 @@ class PluginShowcaseRendererTest {
                 waitForIdle()
                 val grid = nodes(requireNotNull(current)).single { it.type == "LazyVerticalGrid" }
                 val iconNames =
-                    grid.children.map { cell ->
-                        cell.children
-                            .single { it.type == "Icon" }
-                            .properties
-                            .getValue("icon")
-                            .jsonPrimitive
-                            .content
-                    }
+                    grid.properties.getValue("iconNames").jsonArray.map { it.jsonPrimitive.content }
                 assertEquals(
-                    pluginBuiltinIcons.keys,
+                    pluginSymbolCodepoints.keys,
                     iconNames.filter { pluginIconAssetPath(it) == null }.toSet(),
                 )
                 val assetNames =
@@ -200,15 +193,32 @@ class PluginShowcaseRendererTest {
                     assetNames,
                     iconNames.filter { pluginIconAssetPath(it) != null }.toSet(),
                 )
-                assertEquals(pluginBuiltinIcons.size + assetNames.size, iconNames.size)
-                assertEquals(maxOf(1, (width - 16) / 112), grid.integer("columns"))
-                for ((index, name) in iconNames.withIndex()) {
+                assertEquals(pluginSymbolCodepoints.size + assetNames.size, iconNames.size)
+                assertEquals(maxOf(1, (width - 32) / 176), grid.integer("columns"))
+                // Full catalog equality is checked above; representative positions exercise native
+                // virtualization.
+                val indices =
+                    (listOf(0, iconNames.size / 2, iconNames.lastIndex) +
+                            listOf("account_circle", "bluetooth", "rocket_launch", "star", "wifi")
+                                .map(iconNames::indexOf))
+                        .distinct()
+                for (index in indices) {
+                    val name = iconNames[index]
+                    val description = "$name:outlined:false"
                     onAllNodes(hasScrollToIndexAction()).get(0).performScrollToIndex(index)
                     waitForIdle()
-                    onNodeWithContentDescription(name).assertIsDisplayed()
+                    for (style in
+                        if (name.startsWith("assets/")) listOf("outlined")
+                        else listOf("outlined", "rounded", "sharp")) {
+                        for (filled in
+                            if (name.startsWith("assets/")) listOf(false)
+                            else listOf(false, true)) {
+                            onNodeWithContentDescription("$name:$style:$filled").assertIsDisplayed()
+                        }
+                    }
                     onNodeWithText(name).assertIsDisplayed()
                     val iconBounds =
-                        onNodeWithContentDescription(name).fetchSemanticsNode().boundsInRoot
+                        onNodeWithContentDescription(description).fetchSemanticsNode().boundsInRoot
                     val pageBounds = onNodeWithTag("gallery").fetchSemanticsNode().boundsInRoot
                     assertTrue(
                         iconBounds.left >= pageBounds.left && iconBounds.right <= pageBounds.right,
@@ -224,6 +234,28 @@ class PluginShowcaseRendererTest {
                     runtime.diagnostics.value[id].toString(),
                 )
                 onAllNodes(hasScrollToIndexAction()).get(0).performScrollToIndex(0)
+                waitForIdle()
+                onAllNodes(hasScrollToIndexAction())
+                    .get(0)
+                    .performScrollToIndex(iconNames.indexOf("rocket_launch"))
+                onNodeWithContentDescription("rocket_launch:rounded:true").performClick()
+                waitUntil(timeoutMillis = 8000) {
+                    nodes(requireNotNull(current)).any { slotText(it, "label") == "Icon 示例代码" }
+                }
+                waitForIdle()
+                onNodeWithText("收起代码").assertIsDisplayed()
+                val closeBounds = onNodeWithText("收起代码").fetchSemanticsNode().boundsInRoot
+                val rootBounds = onNodeWithTag("gallery").fetchSemanticsNode().boundsInRoot
+                assertTrue(
+                    closeBounds.left >= rootBounds.left &&
+                        closeBounds.right <= rootBounds.right &&
+                        closeBounds.top >= rootBounds.top &&
+                        closeBounds.bottom <= rootBounds.bottom
+                )
+                onNodeWithText("收起代码").performClick()
+                waitUntil(timeoutMillis = 8000) {
+                    nodes(requireNotNull(current)).none { slotText(it, "label") == "Icon 示例代码" }
+                }
                 waitForIdle()
                 val iconOutput = Path.of("build/reports/material3-gallery")
                 Files.createDirectories(iconOutput)

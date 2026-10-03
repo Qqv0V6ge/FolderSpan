@@ -33,7 +33,7 @@ internal fun pluginFileMenuActions(
         val installed = plugins.first { it.manifest.id == matched.manifest.id }
         FileMenuAction("$namespace${matched.manifest.id}/${matched.action.id}",
             "${pluginLocalizedText(matched.action.title, locale)} · ${pluginLocalizedText(matched.manifest.name, locale)}",
-            pluginIcon(matched.action.icon), iconContent = { modifier ->
+            pluginFallbackIcon(), iconContent = { modifier ->
                 PluginPackageIcon(installed, repository, matched.action.icon, modifier)
             }) {
             scope.launch {

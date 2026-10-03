@@ -54,11 +54,11 @@
 - **THEN** 全部图标 MUST 保留在同一页面中，网格 MUST 按可用宽度重排，最后一个图标 MUST 可以滚动访问，无需按钮切换图标集合
 
 ### Requirement: 图库展示全部布局
-图库 SHALL 在同一滚动页面直接展示全部布局工厂的实际效果及完整源码，懒列表与懒网格 SHALL 在有限预览范围内独立滚动。
+图库 SHALL 在同一滚动页面直接展示全部布局工厂的实际效果及各 Widget 独立的使用代码，懒列表与懒网格 SHALL 在有限预览范围内独立滚动。
 
 #### Scenario: 浏览布局及源码
 - **WHEN** 用户打开布局页、滚动懒布局或展开源码
-- **THEN** 全部布局 MUST 保留在同页，四种懒布局的最后一项 MUST 可访问，Scaffold 的操作 MUST 更新示例内容，源码 MUST 不替换布局示例
+- **THEN** 全部布局 MUST 保留在同页，四种懒布局的最后一项 MUST 可访问，Scaffold 的操作 MUST 更新示例内容，代码 MUST 不替换布局示例或包含整页文件
 
 ### Requirement: 工具箱入口继承插件图标
 正式安装及开发插件的工具箱入口 SHALL 优先使用页面图标，未指定页面图标时 SHALL 使用插件顶层图标；包内图片 SHALL 保留原色。
@@ -66,3 +66,17 @@
 #### Scenario: 仅声明插件图标
 - **WHEN** 插件声明顶层包内图标且工具箱页面未声明图标
 - **THEN** 工具箱入口 MUST 显示插件自定义图标，页面显式指定图标时 MUST 覆盖顶层图标
+
+### Requirement: 单个 Widget 代码
+组件、布局和图标代码查看 SHALL 仅显示所选 Widget 的调用及必要状态、事件和控制器，不包含图库导航或其他组件的分支。
+
+#### Scenario: 查看组件代码
+- **WHEN** 用户查看 Button、Row 或某个 Icon 字形的代码
+- **THEN** 代码 MUST 使用对应公开工厂，MUST 可通过 SDK 类型校验，其他演示效果及已有交互状态 MUST 保留
+
+### Requirement: 全量离线 Material Symbols
+SDK 与宿主 SHALL 接入固定官方修订中的全部 Material Symbols，并提供 Outlined、Rounded、Sharp 的轮廓和填充字形。
+
+#### Scenario: 浏览与搜索全部图标
+- **WHEN** 用户打开图标图库、搜索名称或点击某个字形
+- **THEN** 所有字形及包内图标 MUST 在同一个可滚动页面可访问，搜索 MUST 过滤名称，代码 MUST 包含所选样式和填充参数，字体 MUST 可离线使用，图库 MUST 遵守既有树资源限制

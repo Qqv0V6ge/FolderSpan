@@ -32,7 +32,7 @@ import com.folderspan.ui.screen.file.filter.FileFilterScreen
 import com.folderspan.ui.screen.file.share.FileShareManageScreen
 import com.folderspan.ui.screen.plugin.PluginPageScreen
 import com.folderspan.ui.screen.plugin.openPluginPage
-import com.folderspan.ui.screen.plugin.pluginIcon
+import com.folderspan.ui.screen.plugin.pluginFallbackIcon
 import java.io.ByteArrayOutputStream
 import java.nio.file.Files
 import java.util.zip.ZipEntry
@@ -114,7 +114,7 @@ class ToolboxScreenTest {
                                     repository,
                                 )
                             assertEquals(
-                                pluginIcon("star"),
+                                pluginFallbackIcon(),
                                 entries.single { it.id.endsWith("/builtin") }.icon,
                             )
                             ToolboxContent(
