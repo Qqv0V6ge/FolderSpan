@@ -1,15 +1,16 @@
 package com.folderspan.ui.components.loading
 
-import strings.AppStrings
-
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import com.folderspan.ui.components.status.StatusWidget
 import com.folderspan.ui.components.status.StatusWidgetDefaults
+import strings.AppStrings
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun LoadingBase(
     loadingText: String = AppStrings.ui_loading,
@@ -21,7 +22,7 @@ fun LoadingBase(
         supportingText = supportingText,
         modifier = modifier.pointerInput(Unit) {},
     ) {
-        CircularProgressIndicator(
+        LoadingIndicator(
             modifier = Modifier.size(StatusWidgetDefaults.VisualSize),
         )
     }

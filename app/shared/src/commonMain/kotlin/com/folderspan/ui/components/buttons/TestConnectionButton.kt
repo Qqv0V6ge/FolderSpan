@@ -2,7 +2,6 @@ package com.folderspan.ui.components.buttons
 
 import strings.AppStrings
 
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Link
@@ -13,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun TestConnectionButton(
     isTesting: Boolean,
@@ -29,17 +29,16 @@ fun TestConnectionButton(
         testingText = testingText
     )
 
-    ExtendedFloatingActionButton(
+    SmallExtendedFloatingActionButton(
         onClick = onClick,
         modifier = modifier,
         containerColor = containerColor,
         contentColor = contentColor,
         icon = {
             if (contentState.showProgress) {
-                CircularProgressIndicator(
-                    modifier = Modifier.padding(2.dp).size(18.dp),
+                LoadingIndicator(
+                    modifier = Modifier.size(24.dp),
                     color = LocalContentColor.current,
-                    strokeWidth = 2.dp
                 )
             } else {
                 Icon(Icons.Default.Link, contentDescription = null)

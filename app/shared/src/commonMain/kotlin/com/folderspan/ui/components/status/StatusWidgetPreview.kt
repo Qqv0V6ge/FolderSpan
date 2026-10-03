@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -14,7 +15,7 @@ import strings.AppStrings
 @Preview
 @Composable
 private fun StatusWidgetPreview() {
-    MaterialTheme {
+    MaterialExpressiveTheme {
         StatusWidget(
             title = AppStrings.ui_file_loading_failed,
             supportingText = AppStrings.ui_check_network_connection_and_retry,

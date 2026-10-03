@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.ArrowDropUp
@@ -17,7 +16,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.unit.dp
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.file.PathInfo
 import com.folderspan.data.main.share.Share
@@ -87,7 +85,7 @@ fun AppBarPathContainer() {
     }
     val listState = rememberLazyListState((paths.size - 1).coerceAtLeast(0))
 
-    Row {
+    Row(verticalAlignment = Alignment.CenterVertically) {
         DiskSwitchButton(
             deskType = deskType,
             deviceItems = deviceItems,
@@ -166,7 +164,7 @@ fun RootPathSwitch(
             selected = false,
             label = { Text(displayText, maxLines = 1, softWrap = false) },
             border = null,
-            shape = RoundedCornerShape(25.dp),
+            shape = MaterialTheme.shapes.extraLarge,
             leadingIcon = {
                 Icon(
                     Icons.Default.Folder,
@@ -178,7 +176,7 @@ fun RootPathSwitch(
                     Icon(
                         if (expanded) Icons.Default.ArrowDropUp else Icons.Default.ArrowDropDown,
                         null,
-                        Modifier.clip(RoundedCornerShape(25.dp)).clickable { expanded = !expanded }
+                        Modifier.clip(MaterialTheme.shapes.extraLarge).clickable { expanded = !expanded }
                     )
                 }
             } else {
@@ -318,14 +316,14 @@ internal fun PathSwitch(
             selected = selected,
             label = { Text(displayText, maxLines = 1, softWrap = false) },
             border = null,
-            shape = RoundedCornerShape(25.dp),
+            shape = MaterialTheme.shapes.extraLarge,
             leadingIcon = leadingIcon,
             trailingIcon = if (dropdownUiState.items.size > 1) {
                 {
                     Icon(
                         if (expanded) Icons.Default.ArrowDropUp else Icons.Default.ArrowDropDown,
                         null,
-                        Modifier.clip(RoundedCornerShape(25.dp)).clickable { expanded = !expanded }
+                        Modifier.clip(MaterialTheme.shapes.extraLarge).clickable { expanded = !expanded }
                     )
                 }
             } else {

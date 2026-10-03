@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -21,10 +20,12 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.TaskAlt
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -60,7 +61,7 @@ internal fun FilterSheetFrame(
                 onValueChange = onSearchQueryChange,
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+                shape = MaterialTheme.shapes.medium,
                 placeholder = {
                     Text(
                         text = searchPlaceholder,
@@ -75,7 +76,10 @@ internal fun FilterSheetFrame(
                 },
                 trailingIcon = if (searchQuery.isNotBlank()) {
                     {
-                        IconButton(onClick = { onSearchQueryChange("") }) {
+                        IconButton(
+                            onClick = { onSearchQueryChange("") },
+                            shapes = IconButtonDefaults.shapes(),
+                        ) {
                             Icon(
                                 imageVector = Icons.Default.Close,
                                 contentDescription = AppStrings.ui_clear_search
@@ -94,13 +98,17 @@ internal fun FilterSheetFrame(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.End
         ) {
-            OutlinedButton(onClick = onReset, enabled = activeFilterCount > 0) {
+            OutlinedButton(
+                onClick = onReset,
+                enabled = activeFilterCount > 0,
+                shapes = ButtonDefaults.shapes(),
+            ) {
                 Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(AppStrings.ui_reset)
             }
             Spacer(modifier = Modifier.width(8.dp))
-            Button(onClick = onApply) {
+            Button(onClick = onApply, shapes = ButtonDefaults.shapes()) {
                 Icon(Icons.Default.TaskAlt, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(AppStrings.ui_application)
@@ -118,7 +126,7 @@ internal fun FilterSectionCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.large,
         tonalElevation = 1.dp,
     ) {
         Column(

@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -128,7 +127,6 @@ fun FileFilterButtonGroup(
                 selected = uiState.folderSelected,
                 label = { Text(AppStrings.ui_folder_arg0.format(arg0 = (uiState.folderCount).toString())) },
                 leadingIcon = { GetFileFilterType(FileFilterType.Folder) },
-                shape = RoundedCornerShape(25.dp),
                 onClick = { onCheckedFileFilterTypeChange(uiState.folderSelected, FileFilterType.Folder) },
             )
             Spacer(Modifier.width(8.dp))
@@ -141,7 +139,6 @@ fun FileFilterButtonGroup(
                 selected = uiState.fileSelected,
                 label = { Text(AppStrings.ui_file_filter_arg0.format(arg0 = (uiState.fileCount).toString())) },
                 leadingIcon = { GetFileFilterType(FileFilterType.File) },
-                shape = RoundedCornerShape(25.dp),
                 onClick = { onCheckedFileFilterTypeChange(uiState.fileSelected, FileFilterType.File) },
             )
             Spacer(Modifier.width(8.dp))
@@ -154,7 +151,6 @@ fun FileFilterButtonGroup(
                 selected = uiState.hiddenSelected,
                 label = { Text(AppStrings.ui_hide_arg0.format(arg0 = (uiState.hiddenCount).toString())) },
                 leadingIcon = { GetFileFilterType(FileFilterType.Hidden) },
-                shape = RoundedCornerShape(25.dp),
                 onClick = { onCheckedFileFilterTypeChange(uiState.hiddenSelected, FileFilterType.Hidden) },
             )
             Spacer(Modifier.width(8.dp))
@@ -169,7 +165,6 @@ fun FileFilterButtonGroup(
                 selected = chip.selected,
                 label = { Text("${chip.name}(${chip.count})") },
                 leadingIcon = { GetFileFilterType(chip.type) },
-                shape = RoundedCornerShape(25.dp),
                 onClick = { onCheckedFileFilterTypeChange(chip.selected, chip.type) },
             )
             Spacer(Modifier.width(8.dp))
