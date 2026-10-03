@@ -82,7 +82,7 @@ class DeviceIdentityTrustDialogTest {
                         id = "peer", name = "MacBook", pathSeparator = "/", type = DeviceType.JVM,
                         connectType = ConnectType.UnConnect, discoveryStatus = DeviceDiscoveryStatus.Unverified,
                     ),
-                    enabled = true, onPrimaryAction = { requested = true }, onDisconnect = {},
+                    enabled = true, onPrimaryAction = { requested = true },
                 )
             }
         }

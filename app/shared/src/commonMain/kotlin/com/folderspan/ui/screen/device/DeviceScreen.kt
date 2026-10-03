@@ -709,9 +709,6 @@ class DeviceScreen : AppScreenRoute {
                                     }
                                 }
                             },
-                            onOutgoingDisconnect = { connection ->
-                                disconnectDiscoveredDevice(connection)
-                            },
                             onIncomingDisconnect = { disconnectIncomingDevice(item.id) }
                         )
                     }
@@ -746,7 +743,6 @@ class DeviceScreen : AppScreenRoute {
         onForceCloseOutgoing: () -> Unit,
         onQuickUpdateAccess: (DeviceCategory, DeviceConnectType) -> Unit,
         onOutgoingPrimaryAction: (SocketDevice) -> Unit,
-        onOutgoingDisconnect: (SocketDevice) -> Unit,
         onIncomingDisconnect: () -> Unit
     ) {
         Card(
@@ -826,7 +822,6 @@ class DeviceScreen : AppScreenRoute {
                                 connection = connection,
                                 enabled = !selectionMode,
                                 onPrimaryAction = { onOutgoingPrimaryAction(connection) },
-                                onDisconnect = { onOutgoingDisconnect(connection) }
                             )
                         }
 
@@ -918,13 +913,12 @@ internal fun DeviceOutgoingConnectionBlock(
     connection: SocketDevice,
     enabled: Boolean,
     onPrimaryAction: () -> Unit,
-    onDisconnect: () -> Unit
 ) {
     val status = rememberSocketConnectionStatus(connection)
     val actionLabel = when {
         connection.connectType == Loading -> AppStrings.ui_cancel
         connection.discoveryStatus == DeviceDiscoveryStatus.Unverified -> AppStrings.ui_device_identity_confirm
-        connection.connectType == Connect -> AppStrings.ui_disconnect
+        connection.connectType == Connect -> null
         connection.connectType == New -> AppStrings.ui_process
         else -> AppStrings.ui_connect
     }
@@ -955,14 +949,14 @@ internal fun DeviceOutgoingConnectionBlock(
                 ConnectionStatusIndicator(status)
             }
 
-            actionLabel.let { label ->
+            actionLabel?.let { label ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.End
                 ) {
                     TextButton(
-                        onClick = if (connection.connectType == Connect) onDisconnect else onPrimaryAction,
+                        onClick = onPrimaryAction,
                         enabled = enabled
                     ) {
                         Text(label)

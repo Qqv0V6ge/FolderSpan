@@ -25,7 +25,6 @@ private fun SortButtonPreview() {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SortButton(sortType = FileFilterSort.NameAsc, onUpdateSort = {})
                     SortButton(sortType = FileFilterSort.SizeDesc, onUpdateSort = {}, isFilled = true)
-                    IpsButton(ipAddresses = listOf("192.168.1.10"), isScanning = false, onIpClick = {})
                 }
                 TestConnectionButton(isTesting = false, onClick = {})
                 TestConnectionButton(isTesting = true, onClick = {})
