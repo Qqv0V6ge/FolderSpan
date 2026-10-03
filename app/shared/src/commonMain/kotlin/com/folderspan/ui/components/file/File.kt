@@ -669,6 +669,7 @@ fun FileMenu(
 internal fun FileMenuTrigger(onClick: () -> Unit) {
     IconButton(
         onClick = onClick,
+        shapes = IconButtonDefaults.shapes(),
         modifier = Modifier.semantics {
             contentDescription = AppStrings.ui_more_actions
         },

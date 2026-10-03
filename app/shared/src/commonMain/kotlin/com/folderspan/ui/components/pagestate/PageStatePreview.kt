@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -148,7 +149,7 @@ private fun PageStateContentRefreshErrorPreview() {
 @Preview(name = "Refresh error banner", showBackground = true)
 @Composable
 private fun PageRefreshErrorBannerPreview() {
-    MaterialTheme {
+    MaterialExpressiveTheme {
         PageRefreshErrorBanner(
             message = AppStrings.ui_loading_failed,
             onRetry = {},
@@ -159,7 +160,7 @@ private fun PageRefreshErrorBannerPreview() {
 @Preview(name = "Append loading", showBackground = true)
 @Composable
 private fun PageAppendLoadingPreview() {
-    MaterialTheme {
+    MaterialExpressiveTheme {
         PageAppendFooter(state = PageAppendState.Loading)
     }
 }
@@ -167,7 +168,7 @@ private fun PageAppendLoadingPreview() {
 @Preview(name = "Append error", showBackground = true)
 @Composable
 private fun PageAppendErrorPreview() {
-    MaterialTheme {
+    MaterialExpressiveTheme {
         PageAppendFooter(
             state = PageAppendState.Error(AppStrings.ui_failed_load_more),
             onRetry = {},
@@ -178,7 +179,7 @@ private fun PageAppendErrorPreview() {
 @Preview(name = "Append end", showBackground = true)
 @Composable
 private fun PageAppendEndPreview() {
-    MaterialTheme {
+    MaterialExpressiveTheme {
         PageAppendFooter(state = PageAppendState.End)
     }
 }
@@ -282,7 +283,7 @@ private fun GridListRefreshErrorPreview() {
 
 @Composable
 private fun PageStatePreviewScaffold(content: @Composable () -> Unit) {
-    MaterialTheme {
+    MaterialExpressiveTheme {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()

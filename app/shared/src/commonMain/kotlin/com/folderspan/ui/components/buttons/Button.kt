@@ -2,10 +2,8 @@ package com.folderspan.ui.components.buttons
 
 import strings.AppStrings
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.wrapContentSize
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Sort
@@ -17,9 +15,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.unit.dp
 import com.folderspan.data.file.FileFilterSort
 import com.folderspan.ignore.IgnoreFileMenuItem
 
@@ -44,12 +40,18 @@ fun SortButton(
 
     Box(modifier = Modifier.wrapContentSize(Alignment.TopStart)) {
         if (isFilled) {
-            FilledIconButton({ expanded = true }) {
-                Icon(Icons.AutoMirrored.Default.Sort, null)
+            FilledIconButton(
+                onClick = { expanded = true },
+                shapes = IconButtonDefaults.shapes(),
+            ) {
+                Icon(Icons.AutoMirrored.Default.Sort, AppStrings.ui_sort)
             }
         } else {
-            IconButton({ expanded = true }) {
-                Icon(Icons.AutoMirrored.Default.Sort, null)
+            IconButton(
+                onClick = { expanded = true },
+                shapes = IconButtonDefaults.shapes(),
+            ) {
+                Icon(Icons.AutoMirrored.Default.Sort, AppStrings.ui_sort)
             }
         }
         DropdownMenu(
@@ -245,15 +247,12 @@ fun IpsButton(
     var expanded by remember { mutableStateOf(false) }
 
     Box(modifier = Modifier.wrapContentSize(Alignment.TopStart)) {
-        Icon(
-            Icons.Default.Sensors,
-            AppStrings.ui_view_ip_list,
-            Modifier
-                .clip(RoundedCornerShape(25.dp))
-                .clickable {
-                    expanded = true
-                }
-        )
+        IconButton(
+            onClick = { expanded = true },
+            shapes = IconButtonDefaults.shapes(),
+        ) {
+            Icon(Icons.Default.Sensors, AppStrings.ui_view_ip_list)
+        }
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false }

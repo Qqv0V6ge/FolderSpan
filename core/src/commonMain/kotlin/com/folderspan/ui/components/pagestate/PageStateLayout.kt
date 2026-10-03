@@ -197,6 +197,7 @@ fun PageRefreshErrorBanner(
             if (onRetry != null) {
                 FilledTonalButton(
                     onClick = onRetry,
+                    shapes = ButtonDefaults.shapes(),
                     colors = ButtonDefaults.filledTonalButtonColors(
                         containerColor = MaterialTheme.colorScheme.error,
                         contentColor = MaterialTheme.colorScheme.onError,

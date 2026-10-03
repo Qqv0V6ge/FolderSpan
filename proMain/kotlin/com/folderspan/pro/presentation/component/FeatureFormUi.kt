@@ -124,6 +124,7 @@ internal fun FeatureFormBackButton(
 ) {
     IconButton(
         onClick = onClick,
+        shapes = IconButtonDefaults.shapes(),
         enabled = enabled,
         modifier = modifier,
     ) {
@@ -256,6 +257,7 @@ internal fun FeaturePasswordField(
         trailingIcon = {
             IconButton(
                 onClick = onPasswordVisibilityToggle,
+                shapes = IconButtonDefaults.shapes(),
                 enabled = enabled,
             ) {
                 Icon(
@@ -397,6 +399,7 @@ internal fun FeatureAgreementRow(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun FeatureSubmitButton(
     text: String,
@@ -409,12 +412,13 @@ internal fun FeatureSubmitButton(
         enabled = enabled,
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 56.dp),
-        shape = MaterialTheme.shapes.extraLarge,
+            .heightIn(min = ButtonDefaults.MediumContainerHeight),
+        shapes = ButtonDefaults.shapesFor(ButtonDefaults.MediumContainerHeight),
+        contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MediumContainerHeight),
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.labelLarge,
+            style = ButtonDefaults.textStyleFor(ButtonDefaults.MediumContainerHeight),
         )
     }
 }
@@ -428,6 +432,7 @@ internal fun FeatureFullWidthTextButton(
 ) {
     TextButton(
         onClick = onClick,
+        shapes = ButtonDefaults.shapes(),
         enabled = enabled,
         modifier = modifier.fillMaxWidth(),
     ) {
@@ -455,6 +460,7 @@ internal fun FeatureAuthSwitchRow(
         )
         TextButton(
             onClick = onActionClick,
+            shapes = ButtonDefaults.shapes(),
             enabled = enabled,
         ) {
             Text(

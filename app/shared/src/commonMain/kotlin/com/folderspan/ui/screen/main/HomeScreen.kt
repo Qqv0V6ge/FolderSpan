@@ -130,7 +130,7 @@ object HomeScreen : AppScreenRoute {
             bottomBar = { HomeBottomBarContainer(snackbarHostState) },
             floatingActionButton = {
                 if (homeState.checkedFileSimpleInfo.isEmpty() && canWriteCurrentDesk) {
-                    ExtendedFloatingActionButton(
+                    SmallExtendedFloatingActionButton(
                         onClick = { homeState.updateCreateFolder(true) },
                         icon = { Icon(Icons.Filled.Add, contentDescription = null) },
                         text = { Text(AppStrings.ui_create_new_action) }
@@ -263,19 +263,28 @@ object HomeScreen : AppScreenRoute {
             modifier = modifier,
             title = title,
             navigationIcon = {
-                IconButton(onClick = onToggleDrawer) {
+                IconButton(
+                    onClick = onToggleDrawer,
+                    shapes = IconButtonDefaults.shapes(),
+                ) {
                     BadgedBox(badge = {
                         if (!isDrawerExpanded && unreadCount > 0) {
                             Badge { Text(if (unreadCount > 99) "99+" else unreadCount.toString()) }
                         }
                     }) {
-                        Icon(if (isDrawerExpanded) Icons.Default.Close else Icons.Default.Menu, null)
+                        Icon(
+                            imageVector = if (isDrawerExpanded) Icons.Default.Close else Icons.Default.Menu,
+                            contentDescription = AppStrings.ui_sidebar,
+                        )
                     }
                 }
             },
             actions = {
-                IconButton(onClick = onEditPath) {
-                    Icon(Icons.Default.Edit, null)
+                IconButton(
+                    onClick = onEditPath,
+                    shapes = IconButtonDefaults.shapes(),
+                ) {
+                    Icon(Icons.Default.Edit, AppStrings.ui_edit)
                 }
             }
         )
@@ -767,13 +776,19 @@ internal fun HomeBottomBarContent(
             }
 
             if ((isPasteCopyFile || isPasteMoveFile) && canPasteIntoCurrent) {
-                IconButton(onClick = onPasteClick) {
-                    Icon(Icons.Filled.ContentPaste, null)
+                IconButton(
+                    onClick = onPasteClick,
+                    shapes = IconButtonDefaults.shapes(),
+                ) {
+                    Icon(Icons.Filled.ContentPaste, AppStrings.ui_paste)
                 }
             }
 
-            IconButton(onClick = onCancelClick) {
-                Icon(Icons.Filled.Close, null)
+            IconButton(
+                onClick = onCancelClick,
+                shapes = IconButtonDefaults.shapes(),
+            ) {
+                Icon(Icons.Filled.Close, AppStrings.ui_cancel)
             }
 
             Spacer(Modifier.weight(1f))
@@ -791,7 +806,7 @@ internal fun HomeBottomBarContent(
                 containerColor = BottomAppBarDefaults.bottomAppBarFabColor,
                 elevation = FloatingActionButtonDefaults.bottomAppBarFabElevation()
             ) {
-                Icon(Icons.Filled.Add, null)
+                Icon(Icons.Filled.Add, AppStrings.ui_create_new_action)
             }
         }
     )

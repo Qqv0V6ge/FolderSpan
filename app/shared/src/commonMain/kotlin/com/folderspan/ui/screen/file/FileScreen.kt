@@ -19,6 +19,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.folderspan.data.StatusEnum
@@ -734,7 +735,7 @@ fun FileFilterButtons(
     var showSearchDialog by remember { mutableStateOf(false) }
     var searchDraft by remember { mutableStateOf("") }
 
-    Row(modifier) {
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         FileFilterButtonGroup(
             uiState = uiState.filterGroup,
             onCheckedFileFilterTypeChange = onFilterTypeChange,
@@ -750,20 +751,26 @@ fun FileFilterButtons(
             )
 
             if (isSearchChecked) {
-                FilledIconButton(onClick = {
-                    searchDraft = uiState.searchText
-                    showSearchDialog = true
-                }) {
+                FilledIconButton(
+                    onClick = {
+                        searchDraft = uiState.searchText
+                        showSearchDialog = true
+                    },
+                    shapes = IconButtonDefaults.shapes(),
+                ) {
                     Icon(
                         imageVector = Icons.Default.Search,
                         contentDescription = AppStrings.ui_search
                     )
                 }
             } else {
-                IconButton(onClick = {
-                    searchDraft = uiState.searchText
-                    showSearchDialog = true
-                }) {
+                IconButton(
+                    onClick = {
+                        searchDraft = uiState.searchText
+                        showSearchDialog = true
+                    },
+                    shapes = IconButtonDefaults.shapes(),
+                ) {
                     Icon(
                         imageVector = Icons.Default.Search,
                         contentDescription = AppStrings.ui_search
