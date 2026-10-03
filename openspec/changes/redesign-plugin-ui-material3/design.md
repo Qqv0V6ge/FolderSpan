@@ -14,6 +14,7 @@
 - 插件子树使用 MaterialExpressiveTheme；原生组件负责默认主题、焦点、输入和语义。Side sheet 在 commonMain 补齐。
 - 独立窗口浮层替换为插件页面内的层。保留原生 AlertDialog override、BottomSheet 和组件内容，菜单与提示复用公开 Material 3 默认值；根布局统一裁剪，遮罩仅作用于插件页面，锚点位置随布局变化重算。
 - 图库分类页用懒列表直接列出全部工厂与样式的组合，各样例使用稳定 key、独立 StatefulWidget 和控制器。尺寸／宽度／分体样式的选择按钮删除，源码在同页追加展示。
+- 演示插件使用两个独立工具箱页面：main 为 UI 图库，只列组件、布局和图标；sdk 为功能教程，只列生命周期、导航和宿主 API。两个目录各自搜索和保存状态，子页返回所属目录；不拆分 SDK npm 包。
 - 插件自行构建 Scaffold，宿主保留返回协调及 navigator.exit；Insets 在 Scaffold 内容边界消费一次。
 - 唯一 apiVersion=1；直接替换 UI 协议，不提供旧 UI 适配层、历史版本识别、自动停用或迁移。工具、正式包、开发包和所有保留示例使用同一编号；其他 API 编号直接拒绝。
 

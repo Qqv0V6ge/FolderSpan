@@ -141,7 +141,7 @@ npm run dev -- --host 0.0.0.0 --port 39871 --endpoint https://dev.example.test:3
 
 ## 从示例开始
 
-完整教学插件见 [插件开发示例](../../plugin/examples/sdk-showcase/README.md)：单一工具箱目录、15 个可搜索分类，涵盖公开组件、完整图标目录、生命周期、页面导航、宿主 API 与开发发布流程。每页提供实际演示和与运行代码同版本的只读源码；执行 `./gradlew --no-daemon :plugin:packageShowcasePlugin` 后安装 `plugin/build/examples/sdk-showcase.fsplugin`。
+完整教学插件见 [插件开发示例](../../plugin/examples/sdk-showcase/README.md)：工具箱中的「Material 3 插件 UI」提供 36 类组件、布局与全量图标图库，「SDK 功能示例」提供生命周期、页面导航、宿主 API 与开发发布教程。两个页面有各自的搜索、导航和状态；UI 图库显示单个 Widget 的代码，SDK 教程显示对应课程源码。执行 `./gradlew --no-daemon :plugin:packageShowcasePlugin` 后安装 `plugin/build/examples/sdk-showcase.fsplugin`（1.0.4）。
 
 示例位于 `plugin/examples/hello-toolbox/`，展示页面、输入、计数器、私有 KV、文件菜单动作、系统通知和闹钟。运行：
 

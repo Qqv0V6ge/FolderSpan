@@ -80,3 +80,10 @@ SDK 与宿主 SHALL 接入固定官方修订中的全部 Material Symbols，并�
 #### Scenario: 浏览与搜索全部图标
 - **WHEN** 用户打开图标图库、搜索名称或点击某个字形
 - **THEN** 所有字形及包内图标 MUST 在同一个可滚动页面可访问，搜索 MUST 过滤名称，代码 MUST 包含所选样式和填充参数，字体 MUST 可离线使用，图库 MUST 遵守既有树资源限制
+
+### Requirement: UI 与 SDK 演示页面分离
+演示插件 SHALL 提供独立的 UI 图库和 SDK 功能工具箱页面，保持现有 SDK 包与导入方式。UI 目录 SHALL 仅展示组件、布局与图标；SDK 目录 SHALL 展示生命周期、导航与宿主 API 教程。
+
+#### Scenario: 切换入口与返回目录
+- **WHEN** 用户分别进入两个页面、搜索、打开子页并返回
+- **THEN** 每个目录 MUST 独立保留搜索和导航状态，子页 MUST 返回所属目录，搜索 MUST 不混入另一目录的内容

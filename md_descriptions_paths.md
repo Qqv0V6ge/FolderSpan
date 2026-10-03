@@ -63,15 +63,15 @@
 - openspec/specs/mcp-automation-tools / MCP 书签、收藏、最近记录、任务、已发现设备连接、网络、同步与跨数据源文件自动化工具规范：openspec/specs/mcp-automation-tools/spec.md
 - openspec/specs/mcp-http-server / MCP Streamable HTTP 传输、会话、Bearer Token 权限、TLS、Host/Origin 校验与限流规范：openspec/specs/mcp-http-server/spec.md
 
-- docs/product / API 1 的原生 Material 3 Widget SDK、工具箱图标继承与页面覆盖、插槽与 Modifier、控制器、插件 Scaffold、业务宿主、开发配对与正式打包指南：docs/product/plugin-development.md
-- plugin/sdk / SDK 0.2.0 的单 Widget 代码、全量 Material Symbols 与六种字形、原生懒图标网格及布局示例、页面内浮层、Material 3 组件、原生插槽、状态控制器、生命周期、输出目录清理与本地 npm 分发说明：plugin/sdk/README.md
+- docs/product / API 1 的原生 Material 3 Widget SDK、UI/SDK 双页面演示、工具箱图标继承与页面覆盖、插槽与 Modifier、控制器、插件 Scaffold、业务宿主、开发配对与正式打包指南：docs/product/plugin-development.md
+- plugin/sdk / SDK 0.2.0 的 UI/SDK 独立演示页面、单 Widget 代码、全量 Material Symbols 与六种字形、原生懒图标网格及布局示例、页面内浮层、Material 3 组件、原生插槽、状态控制器、生命周期、输出目录清理与本地 npm 分发说明：plugin/sdk/README.md
 - plugin/tooling / 工具 0.2.0 的 API 1 项目创建、严格编译、源码导入、开发配对与正式构建说明：plugin/tooling/README.md
-- plugin/examples/sdk-showcase / 全部 10 个布局、4,306 个图标名称与六种字形、单 Widget 代码、搜索、独立滚动、工具箱图标继承、页面内浮层及 1.0.3 升级包：plugin/examples/sdk-showcase/README.md
+- plugin/examples/sdk-showcase / 全部 10 个布局、4,306 个图标名称与六种字形、单 Widget 代码、UI 与 SDK 独立页面、分别搜索与导航、独立滚动、工具箱图标继承、页面内浮层及 1.0.4 演示包：plugin/examples/sdk-showcase/README.md
 
 - docs/product / 全量 Material Symbols 与单 Widget 代码、图标搜索、工具箱图标继承、页面内浮层边界、官网 36 类组件与全部样式、144 个原生工厂、命名插槽、Modifier、主题令牌、控制器与唯一 API 1 契约：docs/product/plugin-material3-ui.md
 - openspec/changes/redesign-plugin-ui-material3 / 无兼容层重设计插件 UI、对齐完整 Material 3 与 Expressive 的变更提案：openspec/changes/redesign-plugin-ui-material3/proposal.md
-- openspec/changes/redesign-plugin-ui-material3 / API 1、页面内浮层、图库全部变体直接展示、原生组件与插槽、控制器协议、插件 Scaffold、删除旧 UI 兼容与迁移及跨平台对照设计：openspec/changes/redesign-plugin-ui-material3/design.md
-- openspec/changes/redesign-plugin-ui-material3 / Material 3 插件 UI 的实现、全量 Material Symbols、单 Widget 代码与布局图库、工具箱图标修复、页面浮层边界及产物清理任务、自动化证据与未完成交互和 Apple 平台验收：openspec/changes/redesign-plugin-ui-material3/tasks.md
-- openspec/changes/redesign-plugin-ui-material3/specs/plugin-material3-ui / 插件 Material 3 组件、主题、Modifier、生命周期、控制器、浮层页面边界、全量 Material Symbols 字形、单 Widget 代码及布局同页展示、工具箱图标继承及唯一协议规范：openspec/changes/redesign-plugin-ui-material3/specs/plugin-material3-ui/spec.md
+- openspec/changes/redesign-plugin-ui-material3 / API 1、UI/SDK 独立工具箱页面、页面内浮层、图库全部变体直接展示、原生组件与插槽、控制器协议、插件 Scaffold、删除旧 UI 兼容与迁移及跨平台对照设计：openspec/changes/redesign-plugin-ui-material3/design.md
+- openspec/changes/redesign-plugin-ui-material3 / Material 3 插件 UI 的实现、UI/SDK 独立页面验证与打包、全量 Material Symbols、单 Widget 代码与布局图库、工具箱图标修复、页面浮层边界及产物清理任务、自动化证据与未完成交互和 Apple 平台验收：openspec/changes/redesign-plugin-ui-material3/tasks.md
+- openspec/changes/redesign-plugin-ui-material3/specs/plugin-material3-ui / 插件 UI/SDK 演示页面分离、Material 3 组件、主题、Modifier、生命周期、控制器、浮层页面边界、全量 Material Symbols 字形、单 Widget 代码及布局同页展示、工具箱图标继承及唯一协议规范：openspec/changes/redesign-plugin-ui-material3/specs/plugin-material3-ui/spec.md
 
 - plugin/icons / Material Symbols 固定官方修订、Apache-2.0 许可、离线六字形生成与完整码点校验：plugin/icons/README.md
