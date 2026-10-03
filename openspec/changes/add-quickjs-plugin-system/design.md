@@ -164,7 +164,7 @@ iOS 默认子线程栈为 512 KiB，maxStackSize 设为 256 KiB，留出宿主�
 
 ### 10. 开发者资料
 - `plugin/sdk/folderspan.d.ts` 提供类型声明。
-- `plugin/examples/hello-toolbox` 同时作为 jvmTest 端到端测试夹具，由 Gradle Zip 任务打包为 `.fsplugin`。
+- 当前正式示例为 `plugin/examples/sdk-showcase`，由 `:plugin:packageShowcasePlugin` 使用统一 TypeScript 工具打包为 `.fsplugin` 并供端到端测试使用；通用 Widget 测试夹具独立放在 `plugin/tooling/test/fixtures/widget-project`。
 - `docs/product/plugin-development.md` 为开发文档。
 
 ## Risks / Trade-offs

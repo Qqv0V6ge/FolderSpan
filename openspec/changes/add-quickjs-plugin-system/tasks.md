@@ -95,7 +95,7 @@
 ## 9. 开发者资料
 
 - [x] 9.1 编写 `plugin/sdk/folderspan.d.ts` 类型声明。
-- [x] 9.2 编写 `plugin/examples/hello-toolbox` 示例插件（页面、文件动作、KV、通知、闹钟），并用 Gradle Zip 任务打包成 `.fsplugin`，作为 jvmTest 端到端测试夹具。
+- [x] 9.2 编写页面、文件动作、KV、通知、闹钟示例并打包为 `.fsplugin`，作为 jvmTest 端到端测试夹具（早期示例现已移除，由 sdk-showcase 承接教程及宿主业务回归）。
 - [x] 9.3 编写 `docs/product/plugin-development.md`：清单、权限、API、UI 协议、限额、平台限制（Windows ARM64、CORS、后台闹钟）。
 - [x] 9.4 在 `md_descriptions_paths.md` 中登记新增的 md 文件。
 
@@ -133,7 +133,7 @@
 
 - JVM 全量：`:plugin:jvmTest` 33 项、`:core:jvmTest` 1505 项（其中 3 项外部集成测试跳过）、`:app:shared:jvmTest` 404 项，共 1939 项通过、3 项跳过。关闭 Pro 后，`-PincludeProMain=false :plugin:jvmTest :app:shared:jvmTest` 分别通过 33 项和 286 项；该配置也复验了最新网络取消清理、引擎释放失败隔离与文件页提示代码。
 - JS/Wasm 浏览器各 31 项通过，覆盖真实引擎、未处理拒绝、Worker 看门狗与重建、IndexedDB，以及公共运行时/权限/配额测试。`:core` 的 Skiko 资源同时提供给两种测试链接任务，避免插件模块额外引入 Compose Gradle 插件。
-- 示例由 `:plugin:packageHelloPlugin` 生成到 `plugin/build/examples/hello-toolbox.fsplugin`，真实 JVM 端到端用例覆盖页面、文件动作、KV 重启保留、通知点击和错过闹钟。SDK 经 TypeScript strict/noEmit 校验，示例经 Node ES module 语法检查。
+- 历史验证（旧示例及打包任务已移除，当前使用 sdk-showcase）：示例由 `:plugin:packageHelloPlugin` 生成到 `plugin/build/examples/hello-toolbox.fsplugin`，真实 JVM 端到端用例覆盖页面、文件动作、KV 重启保留、通知点击和错过闹钟。SDK 经 TypeScript strict/noEmit 校验，示例经 Node ES module 语法检查。
 - 10.4/10.5 仍需手工验收：当前电脑控制工具未提供可连接的 Desktop 应用或浏览器（IAB 和 Chrome 均返回不可用），不能检查安装同意、系统通知点击及页面持续响应等完整用户流程。对应任务保持未勾选，不以构建或单元测试替代。
 - Android debug 与 JS/Wasm Web 开发产物均构建成功。五种 APK 的 QuickJS 原生库已检查；两种 Web 目录中的 bridge、Worker、自定义 WASM 模块和二进制均与源码 SHA-256 一致。最后全量命令同时通过 JVM、双浏览器测试及上述三个构建目标，构建与已跟踪子进程均已退出。
 - core 的 3 项跳过用例需要外部 FTP、SMB 或设备吞吐测试服务，当前未配置；没有将这些用例计入通过数。

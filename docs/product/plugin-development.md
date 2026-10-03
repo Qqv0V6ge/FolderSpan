@@ -137,35 +137,15 @@ npm run dev -- --host 0.0.0.0 --port 39871 --endpoint https://dev.example.test:3
 
 配对码过期/已用：重新运行 dev 获取新链接。Identity mismatch：检查是否切换了项目目录或端点，撤销旧配对再接入。CORS/证书/连接失败：检查端点监听地址、可信证书、防火墙和 --origin，开发页保留具体错误及接入指引。状态不可序列化/超限/版本改变：修复 state 或主动热重启。新增权限拒绝：批准所需能力或移除申请。插件运行环境不可用：见平台限制，开发连接不会绕过引擎或文件/网络权限边界。
 
-新的 `plugin/examples/hello-toolbox-widget/` 示例包括计数、连续输入、有限高度列表、详情跳转/传参/结果返回、主题/窗口上下文与源码诊断按钮；hello-toolbox 和 performance-lab 也使用同一 Widget 模式。验证记录见 开发模式验收。
+开发模式、状态恢复、导航和源码诊断的自动化测试使用 `plugin/tooling/test/fixtures/widget-project/` 中的计数页面。这是测试夹具，不作为示例插件分发。验证记录见 开发模式验收。
 
 ## 从示例开始
 
 完整教学插件见 [插件开发示例](../../plugin/examples/sdk-showcase/README.md)：工具箱中的「Material 3 插件 UI」提供 36 类组件、布局与全量图标图库，「SDK 功能示例」提供生命周期、页面导航、宿主 API 与开发发布教程。两个页面有各自的搜索、导航和状态；UI 图库显示单个 Widget 的代码，SDK 教程显示对应课程源码。执行 `./gradlew --no-daemon :plugin:packageShowcasePlugin` 后安装 `plugin/build/examples/sdk-showcase.fsplugin`（1.0.4）。
 
-示例位于 `plugin/examples/hello-toolbox/`，展示页面、输入、计数器、私有 KV、文件菜单动作、系统通知和闹钟。运行：
-
-```bash
-./gradlew --no-daemon :plugin:packageHelloPlugin
-```
-
-在工具箱 → 插件 → 从文件安装中选择 `plugin/build/examples/hello-toolbox.fsplugin`，阅读并确认权限。安装不会主动执行插件；打开页面、执行文件动作、点击通知或闹钟到点时才启动。
+正式示例只保留 `plugin/examples/sdk-showcase/`，正式示例打包和示例业务回归均使用该项目。安装不会主动执行插件；打开页面、执行文件动作、点击通知或闹钟到点时才启动。
 
 TypeScript 编辑器通过安装 `@folderspan/sdk` 获取类型提示；作者源码直接导入底层 `folderspan` 桥接模块会构建失败。编译配置使用 `lib: ["ES2023"]`，不加入 DOM；编译结果使用 ES module 格式。插件包仅包含源码和资源，不允许 QuickJS 字节码。
-
-## 性能测试插件
-
-`plugin/examples/performance-lab/` 提供性能实验室，只申请私有 KV 权限。打包：
-
-```bash
-./gradlew --no-daemon :plugin:packagePerformancePlugin
-```
-
-安装 `plugin/build/examples/performance-lab.fsplugin`，打开「插件性能实验室」。默认中档、30 秒，手动选择 UI 刷新、计算与序列化、KV 并发读写或混合压力；支持停止，关闭页面也会停止。轻/中/重档分别使用 60/180/270 张复合卡片、500/250/100 ms 刷新间隔、8/32/128 KiB 载荷和 1/4/8 路 KV。重档约 1950 个节点，接近 2000 节点上限。可切换懒列表和全部展开渲染，测试期间可输入文字、选择卡片并滚动，观察界面响应。
-
-计算测试分片执行整数运算，并做排序、JSON、Base64 往返校验；KV 测试每轮并发写入和读取并校验内容。工作轮不会叠加排队，赶不上的刷新时刻记为跳过。页面显示实际轮数/秒、宿主调用/秒、均值、P95、最大耗时和 100 ms 定时器调度延迟，保留最近 512 个样本；最近报告存入 KV，可通过按钮输出 `PERFORMANCE_REPORT` 到插件日志。停止后只删除 `bench.*` 临时键，保留报告。
-
-时间由毫秒级 `Date.now()` 测量；Widget 建树耗时不包含宿主树提交或实际绘制，不能当作 FPS；KV 宿主调用返回时不保证快照已落盘，不能当作磁盘吞吐。高负载下可能触发运行时保护，可在插件详情查看日志并重载。测试不自动运行、不读写用户文件，也不访问网络。
 
 ## 插件包与清单
 

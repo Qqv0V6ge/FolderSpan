@@ -4,7 +4,7 @@
 
 动机见 [proposal.md](proposal.md)。本变更建立在活跃变更 `add-quickjs-plugin-system` 的已实现代码上：
 
-- `plugin/sdk/folderspan.d.ts` 仅描述底层宿主 API 和 JSON 节点；`hello-toolbox/main.js` 自行保存打开页面集合，并在事件中手工重新提交树。
+- `plugin/sdk/folderspan.d.ts` 仅描述底层宿主 API 和 JSON 节点；已移除的早期 `hello-toolbox/main.js` 自行保存打开页面集合，并在事件中手工重新提交树。
 - `PluginRepository.install()` 只接受严格增加的正式版本；`PluginRuntimeManager.stop()` 清除树并结束实例。现有“重新加载”只重启已安装包。
 - 两个引擎都在启动时读取不可变源码包，当前 SPI 没有对象或模块热替换能力；Web 使用独立 Worker 内的 QuickJS。
 - 最初的 JSON 校验器只接受令牌样式，key 在整棵传输树中唯一；渲染器强制添加根滚动布局，这不适合有限高度的 Expanded 布局。
@@ -204,7 +204,7 @@ SDK 为每个打开的工具箱入口维护独立栈；BuildContext 提供 pageI
 
 1. 先完成 Widget 校验与渲染、Widget SDK 和 CLI 离线构建，使用真实 QuickJS 验证新模板正式包。
 2. 接入独立开发环境、配对传输及自动打开页面，再增加状态恢复、日志和源码诊断。
-3. 将 hello-toolbox、performance-lab 和计数示例统一为 TypeScript Widget 项目，正式包均通过同一工具生成；已安装旧包停用并要求重新构建，不主动删除其数据。
+3. sdk-showcase 作为唯一正式 TypeScript Widget 示例，正式包通过统一工具生成；基础计数页面放在 tooling/test/fixtures/widget-project，仅供自动化测试。旧示例源码和专属打包任务移除，不主动删除已安装插件或其数据。
 4. 验证 Desktop、Android、iOS 和 JS/Wasm 开发连接与页面流程；支持列表以真实引擎及平台验收为准，不能以构建通过替代交互证据。
 5. 更新开发指南和文档索引。发生开发通道回归时关闭开发模式即可停用该通道；正式插件也仅支持 Widget SDK。宿主与工具统一使用 API 版本 1，未知版本仍被拒绝。
 
