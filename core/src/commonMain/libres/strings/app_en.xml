@@ -4015,7 +4015,7 @@
     <string name="ui_device_identity_trust_changed">The trusted certificate changed while awaiting confirmation. Try again.</string>
     <string name="plugin_title">Plugins</string>
     <string name="plugin_install">Install from file</string>
-    <string name="plugin_empty">Install a .fsplugin or .zip file to add tools.</string>
+    <string name="plugin_empty">Install a .fsplugin encrypted for this device to add tools.</string>
     <string name="plugin_select">Select a plugin to view its settings and logs.</string>
     <string name="plugin_enabled">Enabled</string>
     <string name="plugin_disabled">Plugin disabled</string>
@@ -4080,4 +4080,5 @@
     <string name="plugin_dev_paused">Paused after failure</string>
     <string name="plugin_dev_revoked">Pairing revoked</string>
     <string name="plugin_dev_disconnected">Disconnected</string>
+    <string name="plugin_select_key">Select plugin key (.fsplugin-key)</string>
 </resources>

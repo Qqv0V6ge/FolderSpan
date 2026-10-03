@@ -9,14 +9,17 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
@@ -38,7 +41,7 @@ import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import strings.AppStrings
 
-internal typealias PluginFilePicker = (onResult: (Result<ByteArray?>) -> Unit) -> Unit
+internal typealias PluginFilePicker = (extension: String, onResult: (Result<ByteArray?>) -> Unit) -> Unit
 internal expect val pluginBrowserFilePicker: PluginFilePicker?
 
 internal object PluginManageScreen : AppScreenRoute {
@@ -50,13 +53,17 @@ internal object PluginManageScreen : AppScreenRoute {
         val navigator = LocalAppNavigator.currentOrThrow
         val plugins by repository.plugins.collectAsState()
         val logs by runtime.logs.collectAsState()
-        val unavailable by runtime.unavailableReason.collectAsState()
+        val runtimeUnavailable by runtime.unavailableReason.collectAsState()
+        val storageFailures by repository.storageFailures.collectAsState()
+        val unavailable = storageFailures["*"] ?: runtimeUnavailable
         val scope = rememberCoroutineScope()
         val snackbar = remember { SnackbarHostState() }
         var selected by remember { mutableStateOf<String?>(null) }
         var busy by remember { mutableStateOf(false) }
         var selectingFile by remember { mutableStateOf(false) }
         var uninstall by remember { mutableStateOf<String?>(null) }
+        var pendingPackage by remember { mutableStateOf<ByteArray?>(null) }
+        var selectingKey by remember { mutableStateOf(false) }
         val locale = Locale.current.language
         LaunchedEffect(runtime) { runtime.toasts.collect { if (!it.global) snackbar.showSnackbar(it.message) } }
         fun operation(action: suspend () -> Unit) {
@@ -70,19 +77,43 @@ internal object PluginManageScreen : AppScreenRoute {
             }
         }
         suspend fun install(bytes: ByteArray) {
-            if (repository.install(bytes)) snackbar.showSnackbar(AppStrings.plugin_install_success)
+            if (pluginPackageRequiresKey(bytes)) {
+                pendingPackage = bytes
+                val browserPicker = pluginBrowserFilePicker
+                if (browserPicker == null) selectingKey = true
+                else browserPicker("fsplugin-key") { result -> operation {
+                    pendingPackage = null
+                    val key = result.getOrThrow()
+                    try { if (key != null && repository.install(bytes, key)) snackbar.showSnackbar(AppStrings.plugin_install_success) }
+                    finally { key?.fill(0) }
+                } }
+            } else if (repository.install(bytes)) snackbar.showSnackbar(AppStrings.plugin_install_success)
+        }
+        suspend fun readSelectedFile(file: FileSimpleInfo, limit: Long): ByteArray {
+            val gateway = resolver.resolve(FileEndpointRef(FileProtocol.Local))
+            val size = gateway.info(file.path).getOrThrow().size
+            require(size in 1..limit) { "文件为空或超过大小限制" }
+            val bytes = ByteArray(size.toInt())
+            var offset = 0
+            while (offset < bytes.size) {
+                val chunk = gateway.readRange(file.path, offset.toLong(), minOf(1024 * 1024, bytes.size - offset)).getOrThrow()
+                require(chunk.totalSize == size && chunk.bytes.isNotEmpty()) { "文件在读取时发生变化" }
+                chunk.bytes.copyInto(bytes, offset); offset += chunk.bytes.size
+            }
+            return bytes
         }
         PluginManageContent(
             repository = repository,
             plugins = plugins.values.sortedBy { pluginLocalizedText(it.manifest.name, locale) },
             selectedId = selected, logs = logs[selected].orEmpty(), unavailable = unavailable,
+            storageFailures = storageFailures,
             busy = busy, snackbar = snackbar, locale = locale,
             onSelect = { selected = it }, onBack = { navigator.pop() },
             onDevelopment = { navigator.push(PluginDevelopmentScreen) },
             onInstall = {
                 val browserPicker = pluginBrowserFilePicker
                 if (browserPicker == null) selectingFile = true
-                else browserPicker { result -> operation { result.getOrThrow()?.let { install(it) } } }
+                else browserPicker("fsplugin") { result -> operation { result.getOrThrow()?.let { install(it) } } }
             },
             onEnabled = { id, enabled -> operation { repository.setEnabled(id, enabled) } },
             onPermission = { id, permission, enabled -> operation { repository.setPermission(id, permission, enabled) } },
@@ -96,18 +127,19 @@ internal object PluginManageScreen : AppScreenRoute {
         }
         if (selectingFile) PluginInstallFileDialog(onDismiss = { selectingFile = false }) { file ->
             selectingFile = false
-            operation {
-                val gateway = resolver.resolve(FileEndpointRef(FileProtocol.Local))
-                val size = gateway.info(file.path).getOrThrow().size
-                require(size in 22..20L * 1024 * 1024) { "Plugin archive must be at most 20 MiB" }
-                val bytes = ByteArray(size.toInt())
-                var offset = 0
-                while (offset < bytes.size) {
-                    val chunk = gateway.readRange(file.path, offset.toLong(), minOf(1024 * 1024, bytes.size - offset)).getOrThrow()
-                    require(chunk.totalSize == size && chunk.bytes.isNotEmpty()) { "Plugin archive changed while reading" }
-                    chunk.bytes.copyInto(bytes, offset); offset += chunk.bytes.size
-                }
-                install(bytes)
+            operation { install(readSelectedFile(file, 20L * 1024 * 1024)) }
+        }
+        if (selectingKey) PluginInstallFileDialog(
+            onDismiss = { selectingKey = false; pendingPackage = null },
+            extension = "fsplugin-key",
+        ) { file ->
+            selectingKey = false
+            val bytes = pendingPackage
+            pendingPackage = null
+            if (bytes != null) operation {
+                val key = readSelectedFile(file, 4096)
+                try { if (repository.install(bytes, key)) snackbar.showSnackbar(AppStrings.plugin_install_success) }
+                finally { key.fill(0) }
             }
         }
     }
@@ -126,7 +158,9 @@ internal fun PluginManageContent(
     modifier: Modifier = Modifier, separatingPaneGap: Dp = 0.dp,
     onDevelopment: () -> Unit = {},
     repository: PluginRepository? = null,
+    storageFailures: Map<String, String> = emptyMap(),
 ) {
+    var moreActions by remember { mutableStateOf(false) }
     BoxWithConstraints(modifier.fillMaxSize()) {
         val size = calculateWindowSizeClass(maxWidth, maxHeight)
         val twoPanes = pluginUsesTwoPanes(size)
@@ -137,25 +171,41 @@ internal fun PluginManageContent(
                     Icon(Icons.AutoMirrored.Default.ArrowBack, AppStrings.plugin_back)
                 }
             }, actions = {
-                TextButton(onDevelopment) { Text(AppStrings.plugin_dev_title) }
                 TextButton(onInstall, enabled = !busy && unavailable == null) { Text(AppStrings.plugin_install) }
+                Box {
+                    IconButton({ moreActions = true }) { Icon(Icons.Default.MoreVert, AppStrings.ui_more_actions) }
+                    DropdownMenu(expanded = moreActions, onDismissRequest = { moreActions = false }) {
+                        DropdownMenuItem(
+                            text = { Text(AppStrings.plugin_dev_title) },
+                            onClick = { moreActions = false; onDevelopment() },
+                        )
+                    }
+                }
             })
         }, snackbarHost = { SnackbarHost(snackbar) }) { padding ->
             Column(Modifier.fillMaxSize().padding(padding)) {
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (unavailable != null) Text(AppStrings.plugin_unavailable + ": " + unavailable,
                     Modifier.fillMaxWidth().padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.error)
+                storageFailures.filterKeys { id -> id != "*" && plugins.none { it.manifest.id == id } }.values.forEach { reason ->
+                    Text(reason, Modifier.fillMaxWidth().padding(horizontal = 16.dp).semantics { liveRegion = LiveRegionMode.Assertive },
+                        color = MaterialTheme.colorScheme.error)
+                }
+                storageFailures[selectedId]?.let { Text(it + "；请卸载后重新安装并确认权限。",
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp).semantics { liveRegion = LiveRegionMode.Assertive },
+                    color = MaterialTheme.colorScheme.error) }
                 Row(Modifier.weight(1f).fillMaxWidth()) {
                     if (twoPanes || selected == null) {
                         val listModifier = if (twoPanes) Modifier.width(if (size == WindowSizeClass.Medium) 240.dp else 320.dp).fillMaxHeight() else Modifier.fillMaxSize()
-                        PageStateLayout(if (plugins.isEmpty()) PageViewState.Empty(AppStrings.plugin_empty) else PageViewState.Content, listModifier) {
+                        PageStateLayout(if (plugins.isEmpty() && unavailable != null) PageViewState.Error(PageErrorState(PageErrorType.General, unavailable))
+                            else if (plugins.isEmpty()) PageViewState.Empty(AppStrings.plugin_empty) else PageViewState.Content, listModifier) {
                             LazyColumn(Modifier.fillMaxSize()) {
                                 items(plugins, key = { it.manifest.id }) { plugin ->
                                     val isSelected = selectedId == plugin.manifest.id
                                     ListItem(
                                         headlineContent = { Text(pluginLocalizedText(plugin.manifest.name, locale)) },
                                         supportingContent = {
-                                            Text("${plugin.manifest.version} · ${if (plugin.enabled) AppStrings.plugin_enabled else if (plugin.crashes.size >= 3) AppStrings.plugin_auto_disabled else AppStrings.plugin_disabled}")
+                                            Text(storageFailures[plugin.manifest.id] ?: "${plugin.manifest.version} · ${if (plugin.enabled) AppStrings.plugin_enabled else if (plugin.crashes.size >= 3) AppStrings.plugin_auto_disabled else AppStrings.plugin_disabled}")
                                         },
                                         leadingContent = {
                                             Surface(
@@ -391,14 +441,15 @@ private fun PluginDetails(
 }
 
 @Composable
-private fun PluginInstallFileDialog(onDismiss: () -> Unit, onFile: (FileSimpleInfo) -> Unit) {
+private fun PluginInstallFileDialog(onDismiss: () -> Unit, extension: String = "fsplugin", onFile: (FileSimpleInfo) -> Unit) {
     var selected by remember { mutableStateOf<FileSimpleInfo?>(null) }
-    FullSizeFileSelectorDialog(onDismiss, title = { Text(AppStrings.plugin_install) },
+    val title = if (extension == "fsplugin-key") AppStrings.plugin_select_key else AppStrings.plugin_install
+    FullSizeFileSelectorDialog(onDismiss, title = { Text(title) },
         dismissButton = { TextButton(onDismiss) { Text(AppStrings.ui_cancel) } },
-        confirmButton = { Button({ selected?.let(onFile) }, enabled = selected != null) { Text(AppStrings.plugin_install) } }) {
+        confirmButton = { Button({ selected?.let(onFile) }, enabled = selected != null) { Text(title) } }) {
         FileSelectorEntryRegion(openPath = PathUtils.getHomePath(), isSingleSelection = true, onFilesSelected = { selected = it.singleOrNull() },
-            displayConstraints = FileSelectorConstraints(allowedExtensions = setOf("fsplugin", "zip")),
-            selectionConstraints = FileSelectorConstraints(allowedKinds = setOf(FileSelectorEntryKind.File), allowedExtensions = setOf("fsplugin", "zip"), maxSizeBytes = 20L * 1024 * 1024))
+            displayConstraints = FileSelectorConstraints(allowedExtensions = setOf(extension)),
+            selectionConstraints = FileSelectorConstraints(allowedKinds = setOf(FileSelectorEntryKind.File), allowedExtensions = setOf(extension), maxSizeBytes = if (extension == "fsplugin-key") 4096 else 20L * 1024 * 1024))
     }
 }
 
@@ -413,5 +464,20 @@ private fun PluginManagePreview() {
     MaterialTheme {
         PluginManageContent(emptyList(), null, emptyList(), null, false, remember { SnackbarHostState() }, "en",
             {}, {}, {}, { _, _ -> }, { _, _, _ -> }, {}, {})
+    }
+}
+
+
+@Preview(widthDp = 360, heightDp = 800)
+@Preview(widthDp = 640, heightDp = 360)
+@Preview(widthDp = 720, heightDp = 900)
+@Preview(widthDp = 1024, heightDp = 768)
+@Preview(widthDp = 1366, heightDp = 900)
+@Preview(widthDp = 1600, heightDp = 900)
+@Composable
+private fun PluginManageStorageBlockedPreview() {
+    MaterialTheme {
+        PluginManageContent(emptyList(), null, emptyList(), "插件密钥不可用：请解锁系统密钥库后重启宿主。", false,
+            remember { SnackbarHostState() }, "zh-CN", {}, {}, {}, { _, _ -> }, { _, _, _ -> }, {}, {})
     }
 }

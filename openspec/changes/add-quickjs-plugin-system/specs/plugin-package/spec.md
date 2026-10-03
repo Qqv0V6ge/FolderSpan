@@ -6,10 +6,10 @@
 
 ### Requirement: 插件包格式与清单
 
-插件包 SHALL 是扩展名为 `.fsplugin` 或 `.zip` 的 zip 归档，根目录 MUST 包含 `manifest.json`。
+正式插件包 SHALL 使用唯一 v1 格式，扩展名为 `.fsplugin`；`none` 为完整 ZIP，默认 `embedded-key` 和 `external-key` 为 `FSPKG001` AES-256-GCM 认证封套。清单 MUST 记录实际 `encryption.mode` 并与封套核对。加密模式 MUST 在整包认证完成后才解析 ZIP；外部密钥包 MUST 先选择 `.fsplugin-key` 文件。根目录 MUST 包含 `manifest.json`。同一包 SHALL 支持跨设备安装。自带密钥可被持包者提取，不提供针对持包者的代码保密。安装仍需确认来源与权限。
 
 清单字段：
-- 必填：`manifestVersion`（当前为 1）、`id`、`name`、`version`、`apiVersion`、`main`。
+- 必填：`manifestVersion`（当前为 1）、`id`、`name`、`version`、`apiVersion`、`main`、`encryption`。
 - 可选：`description`、`icon`、`permissions`、`files`、`network`、`contributes`。
 
 字段规则：
@@ -22,8 +22,12 @@
 出现以下任一情况，系统 SHALL 拒绝该插件包并向用户显示具体原因：清单缺失、不是合法 JSON、缺少必填字段、字段格式非法，或 `apiVersion` 高于宿主支持的版本。
 
 #### Scenario: 合法插件包通过校验
-- **WHEN** 用户选择一个包含合法 `manifest.json` 和入口模块的 `.fsplugin` 文件
-- **THEN** 系统解析出插件 id、名称、版本、权限与贡献点，并进入安装确认
+- **WHEN** 用户选择一个模式核对和整包校验成功且包含合法 `manifest.json` 和入口模块的 `.fsplugin` 文件
+- **THEN** 系统从已认证的内存内容解析出插件 id、名称、版本、权限与贡献点，并进入安装确认
+
+#### Scenario: 未认证的正式包
+- **WHEN** 用户选择错误密钥的包或认证失败的封套
+- **THEN** 系统拒绝安装，不解析清单、不申请权限或执行其中的代码
 
 #### Scenario: 缺少入口模块
 - **WHEN** 清单 `main` 指向的文件在包内不存在
@@ -36,7 +40,7 @@
 ### Requirement: 解包安全限制
 
 系统 SHALL 在解包时强制执行以下限制。任何一项不满足，整个插件包都会被拒绝，且不留下部分写入的文件：
-- 大小：压缩包不超过 20 MiB，解压后总计不超过 32 MiB，条目不超过 512 个。
+- 大小：正式密文封套总大小不超过 20 MiB，解压后总计不超过 32 MiB，条目不超过 512 个。
 - 条目名：MUST 为相对路径，不得包含 `..` 段、反斜杠、盘符或 NUL，也不得重名（比较时不区分大小写）。
 - 压缩方式：只支持 stored 与 deflate。加密条目和符号链接条目一律拒绝。
 - 解压过程中，实际字节数一旦超过条目声明大小或总量上限，系统 SHALL 立即中止。
@@ -58,7 +62,7 @@
 系统 SHALL 允许用户从本机文件安装插件包。Android、Desktop、iOS 使用应用内文件选择器，Web 使用浏览器文件选择。
 
 安装流程 SHALL 依次为：
-1. 校验插件包。
+1. 读取模式；external-key 选择密钥文件；加密模式认证完整封套，随后校验 ZIP、清单与实际模式一致。
 2. 展示插件名称、版本、说明和全部申请的权限。
 3. 征得用户同意。
 4. 原子写入插件存储。

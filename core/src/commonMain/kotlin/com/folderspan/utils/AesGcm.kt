@@ -4,7 +4,7 @@ package com.folderspan.utils
  * AES-256-GCM with a 12-byte nonce and 16-byte tag.
  * Ciphertext layout used by callers is `nonce || ciphertext || tag`.
  */
-internal object AesGcm {
+object AesGcm {
     const val NONCE_BYTES = 12
     const val TAG_BYTES = 16
     const val BLOCK_BYTES = 16

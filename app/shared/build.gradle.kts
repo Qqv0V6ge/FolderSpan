@@ -18,9 +18,9 @@ val includeProMain = findProject(":proMain") != null
 val includePlugin = findProject(":plugin") != null
 if (includePlugin) {
     tasks.withType<Test>().configureEach {
-        dependsOn(":plugin:packageShowcasePlugin")
-        inputs.file(rootProject.layout.projectDirectory.file("plugin/build/examples/sdk-showcase.fsplugin"))
-        systemProperty("folderspan.showcasePlugin", rootProject.layout.projectDirectory.file("plugin/build/examples/sdk-showcase.fsplugin").asFile.absolutePath)
+        dependsOn(":plugin:generateWidgetFixtures")
+        inputs.file(rootProject.layout.projectDirectory.file("plugin/build/widget-fixtures/sdk-showcase.fsplugin"))
+        systemProperty("folderspan.showcasePlugin", rootProject.layout.projectDirectory.file("plugin/build/widget-fixtures/sdk-showcase.fsplugin").asFile.absolutePath)
     }
 }
 val pluginSourceExcludes = listOf(

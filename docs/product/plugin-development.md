@@ -123,7 +123,7 @@ Desktop 可把链接作为启动参数或粘贴到开发页。Android 已注册 
 
 开发包、KV、授权、日志、通知、闹钟、崩溃记录和路由均在 `development/<projectId>/` 环境，与同 id 正式安装共存。断线保留旧页面并自动重连；关闭模式或撤销配对停止连接与实例、隐藏贡献点。撤销配对在端点离线时也立即禁止本机执行；再次使用须新配对。故障达到原有限额后暂停，修复后的新 revision 或主动重启可恢复。
 
-终端持续显示有界日志与原始 TS 行列，开发页接收同一映射诊断。映射保留当前及上一构建；较老构建/旧 epoch 无映射时保留原始 stack，不能套用新源码。日志不会输出连接凭据。运行 `npm run build` 原子生成 `dist/<id>-<version>.fsplugin`，不包含配对凭据、快照、源码映射和本机路径。退出开发模式后，正式包仍能通过普通文件安装；正式安装仍拒绝相同或较低 SemVer。
+终端持续显示有界日志与原始 TS 行列，开发页接收同一映射诊断。映射保留当前及上一构建；较老构建/旧 epoch 无映射时保留原始 stack，不能套用新源码。日志不会输出连接凭据。正式发布执行 `npm run build`，按配置原子生成正式 `dist/<id>-<version>.fsplugin`，不包含配对凭据、快照、源码映射和本机路径。退出开发模式后，在目标设备通过普通文件安装；正式安装仍拒绝相同或较低 SemVer。开发热更新的 ZIP 只驻内存，通过已配对的开发连接传输，不作为正式包输出。
 
 ## 传输设置与常见错误
 
@@ -141,7 +141,7 @@ npm run dev -- --host 0.0.0.0 --port 39871 --endpoint https://dev.example.test:3
 
 ## 从示例开始
 
-完整教学插件见 [插件开发示例](../../plugin/examples/sdk-showcase/README.md)：工具箱中的「Material 3 插件 UI」提供 36 类组件、布局与全量图标图库，「SDK 功能示例」提供生命周期、页面导航、宿主 API 与开发发布教程。两个页面有各自的搜索、导航和状态；UI 图库显示单个 Widget 的代码，SDK 教程显示对应课程源码。执行 `./gradlew --no-daemon :plugin:packageShowcasePlugin` 后安装 `plugin/build/examples/sdk-showcase.fsplugin`（1.0.4）。
+完整教学插件见 [插件开发示例](../../plugin/examples/sdk-showcase/README.md)：工具箱中的「Material 3 插件 UI」提供 36 类组件、布局与全量图标图库，「SDK 功能示例」提供生命周期、页面导航、宿主 API 与开发发布教程。两个页面有各自的搜索、导航和状态；UI 图库显示单个 Widget 的代码，SDK 教程显示对应课程源码。执行 `./gradlew --no-daemon :plugin:packageShowcasePlugin`，在任意设备安装 `plugin/build/examples/sdk-showcase.fsplugin`（1.0.4）。
 
 正式示例只保留 `plugin/examples/sdk-showcase/`，正式示例打包和示例业务回归均使用该项目。安装不会主动执行插件；打开页面、执行文件动作、点击通知或闹钟到点时才启动。
 
@@ -149,7 +149,31 @@ TypeScript 编辑器通过安装 `@folderspan/sdk` 获取类型提示；作者�
 
 ## 插件包与清单
 
-`.fsplugin` 或 `.zip` 是普通 ZIP，根目录包含由工具生成的 `manifest.json`，作者只维护 plugin.config.json。以下用于说明包格式：
+正式打包支持三种模式，清单记录实际 `encryption.mode`，与加密封套核对：
+
+| 模式 | 正式包 | 安装后数据 |
+| --- | --- | --- |
+| `none` | 明文 ZIP | 明文 |
+| `embedded-key`（默认） | AES-256-GCM，携带密钥 | 使用原包密钥加密 |
+| `external-key` | AES-256-GCM，密钥单独分发 | 使用原包密钥加密 |
+
+项目可配置 `"encryption": {"mode": "external-key", "keyFile": "./author.fsplugin-key"}`；CLI 参数覆盖配置。未配置时采用自带密钥，每次打包生成随机 32 字节密钥；指定 `keyFile` 时复用文件中的密钥。两种加密模式每次生成新的 96 位 nonce，完整清单、代码、资源 ZIP 都参与加密，封套的模式、密钥 ID、nonce 与自带密钥参与认证。包和临时文件遵循所选模式。
+
+```bash
+folderspan build
+folderspan build --encryption none
+folderspan keygen ./author.fsplugin-key
+folderspan build --encryption external-key --key ./author.fsplugin-key
+# npm run build -- --encryption external-key --key ./author.fsplugin-key
+```
+
+`keygen` 独占创建包含随机 AES-256 密钥及 SHA-256 ID 的 `folderspan-plugin-key-v1` JSON，禁止覆盖已有文件。密钥路径不会进入清单；密钥文件不会进入资源或正式包。外部密钥须单独交给安装者。同一个自带密钥包可以直接安装到多个设备；外部密钥包在各设备安装时选择同一 `.fsplugin-key` 文件。整包认证成功后才解析清单、显示权限确认。安装后密钥由系统密钥库记住，重启无需重新选择。
+
+自带密钥可被持包者提取。该模式支持自动解密，不提供针对持包者的代码保密；加密认证也不提供作者签名，仍需确认来源与权限。正式入口使用唯一 v1 包格式；AES 存储只导入包密钥并重开已有密钥。
+
+开发始终采用明文 ZIP。即使正式配置为 `external-key` 且密钥文件缺失，开发也不读取或检查密钥，配对、热更新与恢复照常使用明文数据。
+
+解密后的 ZIP 根目录包含工具生成的 `manifest.json`，作者只维护 `plugin.config.json`。以下用于说明包内清单：
 
 ```json
 {
@@ -160,6 +184,7 @@ TypeScript 编辑器通过安装 `@folderspan/sdk` 获取类型提示；作者�
   "version": "1.0.0",
   "apiVersion": 1,
   "main": "main.js",
+  "encryption": {"mode": "embedded-key"},
   "icon": "code",
   "permissions": ["storage", "files.read"],
   "files": {"endpoints": ["local"]},
@@ -172,7 +197,7 @@ TypeScript 编辑器通过安装 `@folderspan/sdk` 获取类型提示；作者�
 
 `id` 是最长 128 字符的小写反向域名；首段以字母开头，可含数字、下划线，后续段还可含连字符。`version` 使用 SemVer 2.0；相同 id 仅接受更高版本。`name`、`description` 和贡献点标题可为字符串或仅含 `en`、`zh-Hans` 的本地化对象。`main` 指向包内 `.js` 或 `.mjs`；入口可以相对导入其他源码模块，不能访问包外模块或 URL。
 
-ZIP 只支持 stored/deflate：压缩包最大 20 MiB、解压最大 32 MiB、最多 512 条目。拒绝 ZIP64、加密、符号链接、路径穿越、绝对路径、反斜杠、盘符、NUL 和大小写不敏感重名；解压量超过声明大小即停止。安装采用 staging 和原子注册表切换，失败不会留下部分安装。
+正式安装文件总大小最多 20 MiB（包括加密封套）。解密后的 ZIP 只支持 stored/deflate，解压最大 32 MiB、最多 512 条目。拒绝 ZIP64、ZIP 条目自身的加密、符号链接、路径穿越、绝对路径、反斜杠、盘符、NUL 和大小写不敏感重名；解压量超过声明大小即停止。正式输出与临时文件遵循所选模式。正式安装生成完整新桶并原子切换认证索引，失败保留旧状态。
 
 ## 权限与边界
 
@@ -247,3 +272,24 @@ Web 的所有插件在一个专用 Worker 内执行，有引擎中断与主线�
 Android、Linux/macOS/Windows x64、iOS 使用 quickjs-kt 1.0.15 原生库。Windows ARM64 没有该版本原生库，显示运行环境不可用并隐藏插件贡献点，保留数据。iOS/Android 真机、release R8 与 macOS/Windows 分发仍需各平台验收。WASM 与 Kotlin 适配层补丁的重建说明见 `plugin/wasm/README.md`。
 
 闹钟不是系统后台服务，只在应用进程运行期间触发；iOS/Web 后台挂起时不执行。应用关闭期间错过的闹钟在下次启动时只补一次，周期不逐次补发。插件升级、实例重建或应用重启不会清除 KV。
+
+
+## 插件私有存储
+
+正式插件独立分桶保存完整版本包、安装记录、授权、KV、启用状态和闹钟。每桶严格遵循包模式；加密桶沿用包密钥，原始自带密钥封套不保存在私有目录。加密桶仅在内存解密，不落盘明文；明文模式和开发数据直接保存明文。密文写入使用随机 nonce，AAD 绑定格式、存储身份、桶、逻辑路径和模式。SDK 仍使用 API 1，各接口编号与参数不变。
+
+独立本机 HMAC-SHA256 密钥认证全局索引和各桶状态摘要，桶状态绑定对象摘要。索引只包含随机桶标识、模式、随机密钥引用和摘要，不暴露加密插件的清单、授权与逻辑路径。即使知道包密钥，也不能重新加密伪造本地授权。明文桶和开发数据同样验证可信摘要。
+
+启动、重载、资源和图标、KV、页面、文件动作、通知及闹钟均检查认证链；运行中还有周期检查。桶或对象损坏会停止相关插件，认证根失败禁止全部插件执行。缺失密钥、密钥库不可用或认证失败不换钥、不回退明文、不覆盖原件。未知原始数据也不会初始化新身份。插件日志和源码诊断仅驻内存。
+
+升级、更换密钥或切换模式时，先停止实例并完成 KV 写入，再生成完整新桶，最后原子提交认证索引。失败保留旧状态，提交成功后清理无引用对象与密钥。Android/Desktop 文件锁、iOS 进程互斥和 Web Locks 覆盖索引完整读改写，进程内授权摘要检查拒绝宿主之外的授权变化。
+
+开发源码、开发构建、热更新缓存、注册表、KV 和配对数据全部明文，不要求正式密钥，但仍使用可信摘要发现篡改。
+
+密钥与设置及 Pro 同步密钥独立。Android 使用 [KeyProtection](https://developer.android.com/reference/android/security/keystore/KeyProtection) 导入包 AES 密钥，并单独生成 HMAC 密钥；Apple 使用 Keychain，Windows 使用当前用户 DPAPI，Linux 使用 Secret Service（需 `secret-tool` 和可用会话密钥库）；Web 使用 [Web Crypto](https://www.w3.org/TR/WebCryptoAPI/) 导入不可导出的 CryptoKey 并存入 IndexedDB（需要安全上下文及 Web Locks）。
+
+保护范围不包括管理员、进程调试、同用户密钥库访问、Web 同源脚本和完整历史备份回滚。自带密钥不向持包者隐藏代码；开发源码由作者正常维护。备份私有数据需同时保留相应平台密钥库。无法验证 Apple/Windows 等真实平台时明确登记待验收。
+
+加密认证不提供跨重启的可信单调计数。恢复一个历史认证索引和它引用的全部对象，属于上述历史快照回滚；未变化的对象可复用，不需要再次复制。当前进程的注册表变更检测可以拒绝运行中回放，不能代替系统层面的防回滚。
+
+平台依据：[Android Keystore](https://developer.android.com/privacy-and-security/keystore)、[Apple Keychain](https://developer.apple.com/documentation/security/keychain-services)、[Windows DPAPI](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata)、[Secret Service](https://specifications.freedesktop.org/secret-service/latest/)、[Web Crypto CryptoKey](https://developer.mozilla.org/en-US/docs/Web/API/CryptoKey)。

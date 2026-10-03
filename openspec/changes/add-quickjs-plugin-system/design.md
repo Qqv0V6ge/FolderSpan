@@ -124,14 +124,15 @@ iOS 默认子线程栈为 512 KiB，maxStackSize 设为 256 KiB，留出宿主�
     - Android：`filesDir/plugins`
     - JVM：`resolveDesktopApplicationDataDirectory()/plugins`
     - iOS：`Library/Application Support/FolderSpan/plugins`
-  - Web 端用 IndexedDB（库 `folderspan-plugins`）。
-- **目录布局**：`packages/<id>/<version>/…`、`data/<id>/kv.json`、`registry.json`（插件、版本、授权、启停、崩溃记录、闹钟）。
-- **安装事务**：先写 staging，再原子切换注册表，最后清理旧版本。
+  - Web 端用版本 1 的 IndexedDB（库 `folderspan-plugins`，一次创建 blobs 和 keys）。
+- **正式包**：唯一 v1 格式；`none` 为 ZIP，默认 `embedded-key` 和 `external-key` 为 `FSPKG001` AES-256-GCM 封套。完整清单、代码和资源认证成功后才确认权限。
+- **存储布局**：正式插件独立分桶，`authenticated-v1/buckets/<随机桶>/<随机对象>` 保存完整包、独立注册记录及 KV；桶模式与包一致，加密桶导入并沿用包密钥。`packages/<id>/<version>/package.bin`、`data/<id>/kv.json` 和 `registry.json` 仅为桶内逻辑路径；全局注册表只在内存聚合。开发配对、注册表、版本包和 KV 在独立明文开发桶中保存。
+- **安装事务**：暂停实例并刷入 KV，写完整新桶，最后原子替换独立 HMAC 认证索引，再清理无引用对象与密钥。失败保留旧桶，密钥缺失或认证失败不创建替代 AES 密钥。
 - **KV**：内存 map 加 200 ms 防抖写入快照；实例停止或应用退出时立即写盘。
 - **清理**：JVM 与 Android 的“清除应用数据”目录清单加入 `plugins`；敏感路径规则已覆盖应用数据目录，插件目录自然受保护。
 
 ### 7. 权限与文件访问
-- **授权存储**：授权记录在 registry 中。
+- **授权存储**：授权在各插件的独立注册记录中，由本机 HMAC 认证链保护；每次能力调用验证认证链和授权。
 - **同意对话框**：`PluginConsentController` 采用 `SftpHostKeyTrust` 模式，用 StateFlow 请求配合 CompletableDeferred；没有宿主时直接拒绝。对话框宿主挂在 `App.kt` 的 `SftpHostKeyDialogHost` 旁边。
 - **文件访问**：
   - 文件引用映射为 `FileLocator(FileEndpointRef(protocol, sourceId), path)`，由 `FileEndpointResolver` 解析。
@@ -164,7 +165,7 @@ iOS 默认子线程栈为 512 KiB，maxStackSize 设为 256 KiB，留出宿主�
 
 ### 10. 开发者资料
 - `plugin/sdk/folderspan.d.ts` 提供类型声明。
-- 当前正式示例为 `plugin/examples/sdk-showcase`，由 `:plugin:packageShowcasePlugin` 使用统一 TypeScript 工具打包为 `.fsplugin` 并供端到端测试使用；通用 Widget 测试夹具独立放在 `plugin/tooling/test/fixtures/widget-project`。
+- 当前正式示例为 `plugin/examples/sdk-showcase`，由 `:plugin:packageShowcasePlugin` 使用统一 TypeScript 工具与三种模式生成正式 `.fsplugin`。端到端测试使用 `build/widget-fixtures/` 的独立测试包，不替代正式分发产物；通用 Widget 项目夹具放在 `plugin/tooling/test/fixtures/widget-project`。
 - `docs/product/plugin-development.md` 为开发文档。
 
 ## Risks / Trade-offs

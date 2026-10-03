@@ -1,14 +1,8 @@
 ## Context
 
-按用户确认，插件 API 版本统一为 1，Widget SDK 是唯一插件页面开发方式；下列基础现状用于说明迁移起点，不另保留手写 JSON 开发模式。
+插件使用唯一 API 1 Widget 契约。`plugin/sdk/` 提供页面生命周期、状态和原生 UI 工厂；`plugin/tooling/` 负责严格编译、稳定组件身份、开发服务和正式打包。正式插件采用独立认证分桶，开发项目在明文开发桶中隔离配对、注册、源码快照和 KV。
 
-动机见 [proposal.md](proposal.md)。本变更建立在活跃变更 `add-quickjs-plugin-system` 的已实现代码上：
-
-- `plugin/sdk/folderspan.d.ts` 仅描述底层宿主 API 和 JSON 节点；已移除的早期 `hello-toolbox/main.js` 自行保存打开页面集合，并在事件中手工重新提交树。
-- `PluginRepository.install()` 只接受严格增加的正式版本；`PluginRuntimeManager.stop()` 清除树并结束实例。现有“重新加载”只重启已安装包。
-- 两个引擎都在启动时读取不可变源码包，当前 SPI 没有对象或模块热替换能力；Web 使用独立 Worker 内的 QuickJS。
-- 最初的 JSON 校验器只接受令牌样式，key 在整棵传输树中唯一；渲染器强制添加根滚动布局，这不适合有限高度的 Expanded 布局。
-- 宿主能力在每次调用时读取授权，KV、闹钟、通知和故障记录依赖插件身份。开发同 id 的项目必须同时隔离这些路径，不能只换源码。
+`PluginRepository` 负责版本检查与授权；`PluginRuntimeManager` 通过不可变源码快照重建实例，Web 使用独立 Worker 内的 QuickJS。宿主能力在每次调用时检查认证链和权限，开发同 id 项目使用独立 projectId 隔离文件、通知、闹钟及页面身份。
 
 主规范尚未包含插件基础能力，因此本变更的三份新增规范引用并扩展该基础契约，不伪造针对缺失主规范的 MODIFIED 段。基础变更剩余的验收独立保留。
 
@@ -40,12 +34,12 @@ folderspan create my-plugin
 cd my-plugin
 npm install
 npm run dev        ← 首次选择宿主和配对，此后只保存文件
-npm run build      ← 输出 dist/<id>-<version>.fsplugin
+npm run build ← 按 encryption 配置输出正式 dist/<id>-<version>.fsplugin
 ```
 
 选择 JSON 配置作为唯一元数据来源：页面项同时包含 `id`、`title`、`entry`，文件动作项同时包含公开元数据和处理模块入口。工具据此生成 manifest 贡献点和模块装配，不在创建配置时执行用户页面代码。默认模板只有一个页面，不加入额外业务层或状态框架。
 
-备选：只包装 `ui.render()` 为便捷函数。这不能解决生命周期、状态、配置重复和发布循环，因此不采用。SDK 自建渲染引擎也不采用，布局和绘制仍由现有 Compose 实现。
+布局和绘制由宿主 Compose 完成，SDK 负责组件生命周期、状态和受限传输协议。
 
 ### 2. 单类状态组件与自动挂载
 
@@ -94,17 +88,9 @@ SDK 为组件保存稳定类型身份，开发编译使用源码相对路径与�
 
 沿用现有 `apiVersion` 字段，将当前 Widget API 统一编号为 1，不另加布局版本配置。宿主清单解析仅接受 1，正式与开发构建均生成 1。页面统一使用 Widget 的允许属性集合与有界根布局，不保留手写 JSON 渲染分支。
 
-基础范围如下：
+页面使用当前 Material 3 原生工厂、命名插槽与有序 `Modifier`。Box、Row、Column 负责组合，LazyColumn、LazyRow、LazyVerticalGrid、LazyHorizontalGrid 负责懒布局；权重通过父级作用域的 Modifier.weight 表达。完整组件、布局及控制器契约见 `plugin-material3-ui` 规范。
 
-| SDK 能力 | 宿主行为 |
-|---|---|
-| Column / Row / Expanded | 有限主轴约束与剩余空间 weight；校验直接父子关系和正整数 flex |
-| Container / Padding / SizedBox | 明确逻辑 dp 尺寸、边距、最小/最大约束和对齐 |
-| Stack | 叠放及对齐，不加入任意绘制回调 |
-| ListView / GridView | Compose 懒列表/网格，稳定 wire key，受限完整数据树 |
-| 现有文本、输入、按钮、图片等 | 沿用 Material 3 组件、主题角色和无障碍语义 |
-
-数字布局值需为有限数，尺寸非负、最大不超过 16384dp，最小值不大于最大值；flex 为 1–100 的整数。宿主还需验证 Expanded 在真实有限主轴下使用，不把“数值合法”当作布局一定合法。根可用宽高由页面 scaffold 扣除后提供，滚动仅由页面显式声明。列表仍受 2000 节点、32 层、512 KiB 限额约束；懒渲染不等于无限数据协议。
+数字布局值须有限，尺寸非负；根可用宽高由页面 Scaffold 扣除后提供，滚动由页面显式声明。节点树仍受 2000 节点、32 层、512 KiB 限额约束，懒渲染不扩展传输限额。
 
 `BuildContext` 提供页面可用宽高、主题模式、语言和 restored 标志。宿主仅在这些上下文实际变化时投递新上下文；SDK 合并重建，避免尺寸反馈循环。第一版提供页面级响应式上下文，不增加嵌套测量回调协议。
 
@@ -114,7 +100,7 @@ SDK 为组件保存稳定类型身份，开发编译使用源码相对路径与�
 
 为开发项目建立独立的环境装配，复用 `PluginRepository`、`PluginRuntimeManager`、`PluginHostApi` 与相同引擎，不复制一套文件/网络权限实现。持久化开发项目身份使用随机 projectId，与用户可编辑的插件 manifest id 分开。
 
-一个 projectId 对应一个受限前缀存储 `development/<projectId>/`，在其下复用包、KV 和开发注册表布局。基础仓库的启动清理需识别并保留 development 前缀，由开发环境管理其内部清理。通知系统身份、点击路由、闹钟调度、日志和页面 routeKey 同时包含环境/projectId，不能只靠 manifest id。正式安装的存储布局和版本检查不变。
+一个 projectId 对应一个受限前缀存储 `development/<projectId>/`，在其下复用包、KV 和开发注册表布局。基础仓库的启动清理需识别并保留 development 前缀，由开发环境管理其内部清理。通知系统身份、点击路由、闹钟调度、日志和页面 routeKey 同时包含环境/projectId，不能只靠 manifest id。正式包的独立认证分桶与版本检查不受开发项目影响。
 
 开发仓库具有专用的 revision 更新入口；只在已验证、已配对的开发环境使用，仍调用原有包读取、路径验证和权限同意。不能给正式 `install()` 增加任意调用者都可打开的“忽略版本”选项。授权在开发项目中保存；比较新增权限及范围，拒绝后保持旧构建，收窄时立即撤销对应能力。清除开发数据不触碰正式注册表。
 
@@ -128,7 +114,7 @@ CLI 使用 Node 的 `http`/`https` 和文件监听，宿主使用已有 Ktor 客
 
 - 配对、项目身份验证和能力协商。
 - `updates?after=<revision>` 长轮询，返回最新完整成功构建的描述和开发控制命令。
-- 按 revision 下载不可变 `.fsplugin` 源码包，宿主验证字节大小与摘要后解包；普通保存时包生成和下载由工具执行，作者不接触文件安装流程。
+- 按 revision 下载不可变的开发内存 ZIP，宿主验证字节大小与摘要后解包；普通保存时构建和下载由工具执行，ZIP 不落盘且不能作为正式安装输出，作者不接触文件安装流程。
 - 有界批次上传日志、原始异常、应用结果与连接状态；开发服务返回源码映射后的诊断。
 
 CLI 生成并保存 projectId 及配对材料，放在被 gitignore 的 `.folderspan/`，私密文件限制本机读取权限。首次用带过期一次性配对码的连接链接完成宿主审批；链接支持已注册的原生开发入口和 Web 开发入口，缺少自动打开能力时提供一次性的复制入口。审批后项目凭据持久化，重启 CLI 复用身份和端点配置，后续自动验证、连接和打开页面。终端不打印持久凭据，用户可从宿主撤销配对。
@@ -139,7 +125,7 @@ CLI 生成并保存 projectId 及配对材料，放在被 gitignore 的 `.folder
 
 ### 7. 同一构建管线负责类型检查、装配和发布
 
-工具依赖 TypeScript、esbuild 和 fflate：TypeScript 做严格检查与稳定组件身份注入；esbuild 打包；fflate 写兼容现有 ZIP 解包器的 stored/deflate 包。Node 标准库没有 ZIP 写入 API，不为去掉这一依赖重新实现归档格式。应用不新增这三个运行依赖。
+工具依赖 TypeScript、esbuild 和 fflate：TypeScript 做严格检查与稳定组件身份注入；esbuild 打包；fflate 写标准 stored/deflate ZIP。Node 标准库没有 ZIP 写入 API，不为去掉这一依赖重新实现归档格式。应用不新增这三个运行依赖。
 
 TypeScript 配置采用 strict、ES2023 lib、isolatedModules 和 ESM。SDK 类型不包含 DOM 或 Node；esbuild 使用 ESM 输出与 QuickJS 支持的语法目标，仅 `folderspan` 作为外部虚拟模块，SDK 和其余依赖进包。组件身份注入保留原始源码范围，TypeScript 输出映射与打包映射连续衔接，不能将插入标记后的行号误报为原始行号。检查产物 import、Node 内建模块及动态加载，不能将 Node 平台的 polyfill 自动带入插件。
 
@@ -189,7 +175,7 @@ SDK 为每个打开的工具箱入口维护独立栈；BuildContext 提供 pageI
 
 采用内部栈，因为宿主顶层路由切换会释放原插件页面；无需新增依赖、宿主路由类型或宿主能力 RPC。
 
-页面配置和 PluginPage 元数据增加 showInToolbox 布尔值，默认 true，兼容已有页面。所有页面仍通过现有 contributes.toolboxPages 声明、校验和注册；visibleToolboxPages 统一过滤正式/开发工具箱入口以及开发默认打开、手动打开和移除页面后的入口选择。隐藏页面仍可作为 navigator.push 目标，不作为自动默认入口。同一个插件 id 和包中包含全部页面。
+页面配置和 PluginPage 元数据使用 showInToolbox 布尔值，默认 true。所有页面仍通过现有 contributes.toolboxPages 声明、校验和注册；visibleToolboxPages 统一过滤正式/开发工具箱入口以及开发默认打开、手动打开和移除页面后的入口选择。隐藏页面仍可作为 navigator.push 目标，不作为自动默认入口。同一个插件 id 和包中包含全部页面。
 
 ## Risks / Trade-offs
 

@@ -190,6 +190,7 @@ smbj = { module = "com.hierynomus:smbj", version.ref = "smbj" }
 webrtc-java = { module = "dev.onvoid.webrtc:webrtc-java", version.ref = "webrtc-java" }
 webrtc-kmp = { module = "com.shepeliev:webrtc-kmp", version.ref = "webrtc-kmp" }
 jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }
+jnaPlatform = { module = "net.java.dev.jna:jna-platform", version.ref = "jna" }
 
 # 日志
 napier = { module = "io.github.aakira:napier", version.ref = "napier" }

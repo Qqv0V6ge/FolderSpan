@@ -31,6 +31,7 @@ import com.folderspan.ui.navigation.MutableAppNavigator
 import com.folderspan.ui.screen.file.filter.FileFilterScreen
 import com.folderspan.ui.screen.file.share.FileShareManageScreen
 import com.folderspan.ui.screen.plugin.PluginPageScreen
+import com.folderspan.ui.screen.plugin.PluginTestBlobStore
 import com.folderspan.ui.screen.plugin.openPluginPage
 import com.folderspan.ui.screen.plugin.pluginFallbackIcon
 import java.io.ByteArrayOutputStream
@@ -44,7 +45,6 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
-import okio.Path.Companion.toOkioPath
 import strings.AppStrings
 
 @OptIn(ExperimentalTestApi::class)
@@ -87,7 +87,7 @@ class ToolboxScreenTest {
                             ),
                     )
                 val repository =
-                    PluginRepository(OkioPluginBlobStore(directory.toOkioPath()), { true }, {})
+                    PluginRepository(PluginTestBlobStore(), { true }, {})
                 val output = ByteArrayOutputStream()
                 ZipOutputStream(output).use { zip ->
                     for ((name, bytes) in
@@ -102,7 +102,9 @@ class ToolboxScreenTest {
                         zip.closeEntry()
                     }
                 }
-                runBlocking { assertTrue(repository.install(output.toByteArray())) }
+                runBlocking {
+                    assertTrue(repository.install(output.toByteArray()))
+                }
                 val navigator = MutableAppNavigator(AppRoute.Home)
                 setContent {
                     CompositionLocalProvider(LocalAppNavigator provides navigator) {

@@ -32,22 +32,22 @@
 - openspec/changes/archive/2026-09-05-handle-pasted-url-downloads/specs/pasted-url-downloads / 主动粘贴 URL 下载任务、响应检查、重试、请求头、线程、通用任务数据映射、结果交付与成功任务清理规范：openspec/changes/archive/2026-09-05-handle-pasted-url-downloads/specs/pasted-url-downloads/spec.md
 - openspec/changes/archive/2026-09-05-handle-pasted-url-downloads/specs/share-list-drop-import / 外部文件分享导入、URL 系统分享文件列表、下载结果合并与资源生命周期规范：openspec/changes/archive/2026-09-05-handle-pasted-url-downloads/specs/share-list-drop-import/spec.md
 - openspec/changes/add-quickjs-plugin-system / 随 Pro 提供的全平台 QuickJS 第三方 JS 插件系统（侧载安装、权限、宿主 API、工具箱页面与文件动作）变更提案：openspec/changes/add-quickjs-plugin-system/proposal.md
-- openspec/changes/add-quickjs-plugin-system / :plugin 模块与 Pro 共用构建开关、时间片消息循环、Web 单 Worker 引擎、插件包存储、路径权限与声明式 UI 协议 v1、唯一 sdk-showcase 示例与独立测试夹具设计：openspec/changes/add-quickjs-plugin-system/design.md
-- openspec/changes/add-quickjs-plugin-system / QuickJS 插件系统 56/58 项实施进度、Pro 与插件版本绑定及共享 UI/资源验证、插件全量测试失败记录、宿主 API 和页面接入验证、平台验收、测试清理问题、旧示例移除及引擎补丁决策：openspec/changes/add-quickjs-plugin-system/tasks.md
+- openspec/changes/add-quickjs-plugin-system / 跨平台 QuickJS 架构、SDK、业务宿主、唯一 v1 三种正式包模式、独立认证分桶与原子换桶设计：openspec/changes/add-quickjs-plugin-system/design.md
+- openspec/changes/add-quickjs-plugin-system / 跨平台 QuickJS 插件、三种模式安装、独立认证注册记录与原子换桶、业务宿主及验证任务：openspec/changes/add-quickjs-plugin-system/tasks.md
 - openspec/changes/add-plugin-development-mode-and-widget-sdk / API 版本 1、一次启动、保存即刷新、唯一 TypeScript Widget 页面、内部导航、工具箱可见性与移除旧模式的变更提案：openspec/changes/add-plugin-development-mode-and-widget-sdk/proposal.md
-- openspec/changes/add-plugin-development-mode-and-widget-sdk / API 版本 1、单类状态组件、内部页面栈和工具箱可见性、唯一 Widget 布局协议、独立开发环境、状态恢复与源码诊断、唯一正式示例与独立测试夹具设计：openspec/changes/add-plugin-development-mode-and-widget-sdk/design.md
-- openspec/changes/add-plugin-development-mode-and-widget-sdk / API 版本 1、唯一 Widget SDK、页面导航与入口配置、开发 CLI、宿主隔离、状态恢复、旧示例清理及跨平台复验实施清单：openspec/changes/add-plugin-development-mode-and-widget-sdk/tasks.md
+- openspec/changes/add-plugin-development-mode-and-widget-sdk / 当前 API 1 Material 3 Widget、TypeScript 构建、明文隔离开发服务、状态恢复、源码诊断和三种正式包模式设计：openspec/changes/add-plugin-development-mode-and-widget-sdk/design.md
+- openspec/changes/add-plugin-development-mode-and-widget-sdk / Widget SDK、配对与内存热更新、三种模式打包、源码诊断实现验收任务：openspec/changes/add-plugin-development-mode-and-widget-sdk/tasks.md
 - openspec/changes/add-plugin-development-mode-and-widget-sdk/specs/plugin-widget-sdk / API 版本 1、TypeScript Widget、内部导航与传参返回、自动状态与生命周期、组件身份、布局及上下文规范：openspec/changes/add-plugin-development-mode-and-widget-sdk/specs/plugin-widget-sdk/spec.md
 - openspec/changes/add-plugin-development-mode-and-widget-sdk/specs/plugin-development-mode / 项目配对、revision 更新、状态恢复与重启、失败恢复、权限及正式环境隔离和重连规范：openspec/changes/add-plugin-development-mode-and-widget-sdk/specs/plugin-development-mode/spec.md
-- openspec/changes/add-plugin-development-mode-and-widget-sdk/specs/plugin-developer-tooling / 创建 Widget 项目、单一配置与工具箱可见性、旧入口拒绝、持续开发、严格编译、源码诊断与正式包构建规范：openspec/changes/add-plugin-development-mode-and-widget-sdk/specs/plugin-developer-tooling/spec.md
+- openspec/changes/add-plugin-development-mode-and-widget-sdk/specs/plugin-developer-tooling / TypeScript 工具链、明文开发构建、配对热更新、源码诊断与跨设备三种模式发布规范：openspec/changes/add-plugin-development-mode-and-widget-sdk/specs/plugin-developer-tooling/spec.md
 - plugin/wasm / 定制 QuickJS WASM 与原生 Kotlin 适配层补丁的版本、重建方法、拒绝追踪语义和验证命令：plugin/wasm/README.md
-- openspec/changes/add-quickjs-plugin-system/specs/plugin-package / 插件包格式、清单、解包安全限制与安装升级卸载生命周期规范：openspec/changes/add-quickjs-plugin-system/specs/plugin-package/spec.md
+- openspec/changes/add-quickjs-plugin-system/specs/plugin-package / 唯一 v1 三种正式包模式、外部密钥选择与认证后清单解析、解包限制及跨设备安装升级卸载规范：openspec/changes/add-quickjs-plugin-system/specs/plugin-package/spec.md
 - openspec/changes/add-quickjs-plugin-system/specs/plugin-quickjs-runtime / Pro 专属构建、跨平台 QuickJS 执行环境、隔离、资源上限、按需启动回收、自动停用与不可用降级规范：openspec/changes/add-quickjs-plugin-system/specs/plugin-quickjs-runtime/spec.md
 - openspec/changes/add-quickjs-plugin-system/specs/plugin-permissions / 插件权限声明、同意与撤销、按路径文件边界及网络域名白名单规范：openspec/changes/add-quickjs-plugin-system/specs/plugin-permissions/spec.md
 - openspec/changes/add-quickjs-plugin-system/specs/plugin-host-api / 插件键值存储、文件、网络、通知、闹钟、定时器与日志接口规范：openspec/changes/add-quickjs-plugin-system/specs/plugin-host-api/spec.md
 - openspec/changes/add-quickjs-plugin-system/specs/plugin-toolbox-pages / 工具箱插件页面与声明式 UI 协议 v1 规范：openspec/changes/add-quickjs-plugin-system/specs/plugin-toolbox-pages/spec.md
 - openspec/changes/add-quickjs-plugin-system/specs/plugin-file-actions / 插件文件菜单动作声明、匹配与调用上下文规范：openspec/changes/add-quickjs-plugin-system/specs/plugin-file-actions/spec.md
-- openspec/changes/add-quickjs-plugin-system/specs/manage-plugins / 插件管理页、从文件安装与插件详情规范：openspec/changes/add-quickjs-plugin-system/specs/manage-plugins/spec.md
+- openspec/changes/add-quickjs-plugin-system/specs/manage-plugins / 管理页、三种模式安装、外部密钥选择与启停权限日志规范：openspec/changes/add-quickjs-plugin-system/specs/manage-plugins/spec.md
 - openspec/changes/reuse-device-session-over-webrtc / 共享 Session 运行时、一次性审批授权与有界字节通道设计：openspec/changes/reuse-device-session-over-webrtc/design.md
 - openspec/changes/reuse-device-session-over-webrtc / WebRTC 复用统一 Device Session 的变更提案：openspec/changes/reuse-device-session-over-webrtc/proposal.md
 - openspec/changes/reuse-device-session-over-webrtc/specs/connect-browser-device-webrtc / connect-browser-device-webrtc 增量规范：openspec/changes/reuse-device-session-over-webrtc/specs/connect-browser-device-webrtc/spec.md
@@ -63,10 +63,10 @@
 - openspec/specs/mcp-automation-tools / MCP 书签、收藏、最近记录、任务、已发现设备连接、网络、同步与跨数据源文件自动化工具规范：openspec/specs/mcp-automation-tools/spec.md
 - openspec/specs/mcp-http-server / MCP Streamable HTTP 传输、会话、Bearer Token 权限、TLS、Host/Origin 校验与限流规范：openspec/specs/mcp-http-server/spec.md
 
-- docs/product / API 1 的原生 Material 3 Widget SDK、UI/SDK 双页面演示、工具箱图标继承与页面覆盖、插槽与 Modifier、控制器、插件 Scaffold、业务宿主、开发配对、唯一正式示例与测试夹具打包指南：docs/product/plugin-development.md
+- docs/product / v1 三种正式包加密模式、外部密钥选择、独立认证分桶与明文开发存储、失败关闭和保护边界；API 1 的 Material 3 Widget SDK、双页面演示、控制器、开发配对与唯一正式示例指南：docs/product/plugin-development.md
 - plugin/sdk / SDK 0.2.0 的 UI/SDK 独立演示页面、单 Widget 代码、全量 Material Symbols 与六种字形、原生懒图标网格及布局示例、页面内浮层、Material 3 组件、原生插槽、状态控制器、生命周期、输出目录清理与本地 npm 分发说明：plugin/sdk/README.md
-- plugin/tooling / 工具 0.2.0 的 API 1 项目创建、严格编译、源码导入、开发配对与正式构建说明：plugin/tooling/README.md
-- plugin/examples/sdk-showcase / 全部 10 个布局、4,306 个图标名称与六种字形、单 Widget 代码、UI 与 SDK 独立页面、分别搜索与导航、独立滚动、工具箱图标继承、页面内浮层及 1.0.4 演示包：plugin/examples/sdk-showcase/README.md
+- plugin/tooling / 工具 0.2.0 的 API 1 项目创建、严格编译、源码导入、明文开发构建与配对、唯一 v1 三种模式正式打包与独占密钥生成：plugin/tooling/README.md
+- plugin/examples/sdk-showcase / 10 个布局、4,306 个图标与六字形、单 Widget 代码、UI/SDK 独立页面、工具箱图标与页面内浮层、1.0.4 三种模式演示包及独立测试产物：plugin/examples/sdk-showcase/README.md
 
 - docs/product / 全量 Material Symbols 与单 Widget 代码、图标搜索、工具箱图标继承、页面内浮层边界、官网 36 类组件与全部样式、144 个原生工厂、命名插槽、Modifier、主题令牌、控制器与唯一 API 1 契约：docs/product/plugin-material3-ui.md
 - openspec/changes/redesign-plugin-ui-material3 / 无兼容层重设计插件 UI、对齐完整 Material 3 与 Expressive 的变更提案：openspec/changes/redesign-plugin-ui-material3/proposal.md
@@ -75,3 +75,8 @@
 - openspec/changes/redesign-plugin-ui-material3/specs/plugin-material3-ui / 插件 UI/SDK 演示页面分离、Material 3 组件、主题、Modifier、生命周期、控制器、浮层页面边界、全量 Material Symbols 字形、单 Widget 代码及布局同页展示、工具箱图标继承及唯一协议规范：openspec/changes/redesign-plugin-ui-material3/specs/plugin-material3-ui/spec.md
 
 - plugin/icons / Material Symbols 固定官方修订、Apache-2.0 许可、离线六字形生成与完整码点校验：plugin/icons/README.md
+
+- openspec/changes/encrypt-plugin-private-storage / v1 三种正式包模式、独立认证分桶与全明文开发提案：openspec/changes/encrypt-plugin-private-storage/proposal.md
+- openspec/changes/encrypt-plugin-private-storage / AES-GCM 原包密钥与 HMAC 认证分桶索引、独立平台密钥、包摘要、Web 锁、Android/Desktop 文件锁与 iOS 进程互斥、授权变更检测与失败关闭设计：openspec/changes/encrypt-plugin-private-storage/design.md
+- openspec/changes/encrypt-plugin-private-storage / 唯一 v1 三种模式包、认证分桶、外部密钥选择、攻击回归和冗余清理；Linux/Android/Web 验收与 Apple/Windows 和真机分发待验收任务：openspec/changes/encrypt-plugin-private-storage/tasks.md
+- openspec/changes/encrypt-plugin-private-storage/specs/plugin-private-storage / 唯一 v1 三种模式正式包、独立 HMAC 认证根、明文开发、只导入和重开 AES 包密钥、完整安装包校验、失败关闭和保护边界规范：openspec/changes/encrypt-plugin-private-storage/specs/plugin-private-storage/spec.md

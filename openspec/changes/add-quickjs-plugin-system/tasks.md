@@ -23,8 +23,8 @@
 ## 3. 存储与注册表
 
 - [x] 3.1 定义 `PluginBlobStore` 抽象。在 `quickjsMain` 用 okio 实现（Android 与 iOS 的插件根目录，JVM 用 `resolveDesktopApplicationDataDirectory()/plugins`），在 `webMain` 用 IndexedDB glue 实现。
-- [x] 3.2 实现 `registry.json` 模型：插件、版本、启停、授权、崩溃记录、闹钟。写入采用原子替换。
-- [x] 3.3 实现安装事务，包括 staging、原子切换、清理旧版本；实现升级规则（禁止降级、新增权限需重新同意）；实现卸载时的完整清理。
+- [x] 3.2 实现各插件独立注册记录：版本、启停、授权、崩溃记录、闹钟；桶模式与包一致，独立 HMAC 认证索引原子替换，全局注册表仅在内存聚合。
+- [x] 3.3 实现完整换桶事务：暂停并刷入 KV、原子提交认证索引、清理无引用对象与密钥；实现升级规则（禁止降级、新增权限需重新同意）和卸载时完整清理。
 - [x] 3.4 实现 KV 存储：内存加防抖快照，停止时立即写盘；限额为单值 1 MiB、总量 5 MiB。
 - [x] 3.5 把 `plugins` 加入 `ApplicationDataCleanup.{jvm,android}.kt` 的目录清单。
 - [x] 3.6 编写测试：commonTest 使用内存 BlobStore；jvmTest 使用 okio 临时目录；浏览器测试覆盖 IndexedDB 读写。
@@ -83,7 +83,7 @@
 - [x] 8.1 Koin 中注册 `pluginModule`；`App.kt` 在启动时初始化运行时管理器和闹钟调度器。
 - [x] 8.2 `ToolboxScreen` 改为稳定 id key，新增“插件”入口和已启用插件的页面入口。同步更新 `ToolboxScreenTest`。
 - [x] 8.3 实现插件管理页与详情页：列表、空状态、启停、权限撤销与恢复、日志、卸载确认、运行环境不可用提示。
-- [x] 8.4 实现“从文件安装”：原生端用 `FullSizeFileSelectorDialog` + `FileSelectorEntryRegion` 过滤 `.fsplugin`/`.zip`；Web 端在 app/shared webMain 中用 `<input type=file>`。
+- [x] 8.4 实现“从文件安装”：原生端用 `FullSizeFileSelectorDialog` + `FileSelectorEntryRegion` 仅过滤 `.fsplugin`；Web 端在 app/shared webMain 中用 `<input type=file>`。正式三种模式与外部密钥选择由 encrypt-plugin-private-storage 验证。
 - [x] 8.5 文件菜单：
   - `FileMenu`/`FileMenuItems` 增加带默认值的插件动作参数，插件动作单独分组；
   - 调整触发门控；

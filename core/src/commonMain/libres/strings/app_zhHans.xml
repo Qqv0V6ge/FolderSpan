@@ -4015,7 +4015,7 @@
     <string name="ui_device_identity_trust_changed">等待确认时，已信任的证书发生了变化，请重试。</string>
     <string name="plugin_title">插件</string>
     <string name="plugin_install">从文件安装</string>
-    <string name="plugin_empty">安装 .fsplugin 或 .zip 文件，添加自定义工具。</string>
+    <string name="plugin_empty">安装为本设备加密的 .fsplugin 文件，添加自定义工具。</string>
     <string name="plugin_select">选择插件，查看设置与日志。</string>
     <string name="plugin_enabled">已启用</string>
     <string name="plugin_disabled">插件已停用</string>
@@ -4080,4 +4080,5 @@
     <string name="plugin_dev_paused">故障暂停</string>
     <string name="plugin_dev_revoked">配对已撤销</string>
     <string name="plugin_dev_disconnected">未连接</string>
+    <string name="plugin_select_key">选择插件密钥（.fsplugin-key）</string>
 </resources>

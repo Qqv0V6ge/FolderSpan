@@ -24,6 +24,8 @@ import com.folderspan.ui.components.pagestate.*
 import com.folderspan.utils.WindowSizeClass
 import kotlinx.serialization.json.*
 import strings.AppStrings
+import java.nio.file.Files
+import java.nio.file.Path
 import kotlin.test.*
 
 @OptIn(ExperimentalTestApi::class)
@@ -124,4 +126,38 @@ class PluginUiTest {
     fun managementUsesCompactNavigationAndTwoPanesAtAllWiderSizes() {
         WindowSizeClass.entries.forEach { assertEquals(it != WindowSizeClass.Compact, pluginUsesTwoPanes(it)) }
     }
+    @Test
+    fun managementShowsStorageFailureAndDisablesInstallation() = runComposeUiTest {
+        val reason = "插件密钥不可用：会话密钥库已锁定"
+        setContent { MaterialTheme { Box(Modifier.size(640.dp, 360.dp)) {
+            PluginManageContent(emptyList(), null, emptyList(), reason, false, remember { SnackbarHostState() }, "zh-CN",
+                {}, {}, {}, { _, _ -> }, { _, _, _ -> }, {}, {})
+        } } }
+        onNodeWithTag(PageStateTestTags.Error).assertIsDisplayed()
+        onAllNodesWithText(reason, substring = true).onFirst().assertIsDisplayed()
+        onNodeWithText(AppStrings.plugin_install).assertIsNotEnabled()
+        System.getenv("FOLDERSPAN_STORAGE_SCREENSHOT")?.let { destination ->
+            Files.write(Path.of(destination), encodeImage(onRoot().captureToImage(), ImageFormat.Png).getOrThrow().bytes)
+        }
+        onNodeWithContentDescription(AppStrings.ui_more_actions).performClick()
+        onNodeWithText(AppStrings.plugin_dev_title).assertIsDisplayed()
+    }
+
+    @Test
+    fun normalV1ManagementHasNoMigrationNoticeAndAllowsInstallation() = runComposeUiTest {
+        setContent { MaterialTheme { Box(Modifier.size(640.dp, 360.dp)) {
+            PluginManageContent(emptyList(), null, emptyList(), null, false, remember { SnackbarHostState() }, "zh-CN",
+                {}, {}, {}, { _, _ -> }, { _, _, _ -> }, {}, {})
+        } } }
+        onNodeWithText(AppStrings.plugin_empty).assertIsDisplayed()
+        listOf("旧插件", "归档", "迁移", "重新安装").forEach { text ->
+            onAllNodesWithText(text, substring = true).assertCountEquals(0)
+        }
+        onNodeWithText(AppStrings.plugin_install).assertIsEnabled()
+        System.getenv("FOLDERSPAN_STORAGE_SCREENSHOT")?.let { destination ->
+            Files.write(Path.of(destination.removeSuffix(".png") + "-v1.png"),
+                encodeImage(onRoot().captureToImage(), ImageFormat.Png).getOrThrow().bytes)
+        }
+    }
+
 }

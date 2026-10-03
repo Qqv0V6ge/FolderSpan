@@ -23,10 +23,16 @@
 ### Requirement: 从文件安装
 
 用户 SHALL 能在插件管理页选择“从文件安装”：
-- Android、Desktop、iOS 使用应用内文件选择器，只允许选择 `.fsplugin` 与 `.zip` 文件；
-- Web 使用浏览器文件选择。
+- Android、Desktop、iOS 使用应用内文件选择器，只允许选择 `.fsplugin` 文件；
+- Web 使用浏览器文件选择，限定 `.fsplugin`。
 
 选择文件后，系统进入插件包规范定义的校验与同意流程，并在完成或失败时显示结果。
+
+管理页 SHALL 在选择外部密钥包后提供 `.fsplugin-key` 文件选择入口，取消时停止安装；整包认证成功后才请求权限。自带密钥和明文包 SHALL 可直接进入校验流程。
+
+#### Scenario: 外部密钥选择
+- **WHEN** 用户选择 external-key 正式包
+- **THEN** 页面先选择密钥文件，错误密钥和取消不会显示权限确认
 
 #### Scenario: 安装失败提示原因
 - **WHEN** 用户选择一个清单非法的插件包

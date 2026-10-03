@@ -18,7 +18,6 @@ import kotlin.test.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.*
-import okio.Path.Companion.toOkioPath
 
 @OptIn(ExperimentalTestApi::class)
 class PluginShowcaseRendererTest {
@@ -46,15 +45,17 @@ class PluginShowcaseRendererTest {
             val id = "org.folderspan.sdk-showcase"
             val directory = Files.createTempDirectory("folderspan-material-gallery")
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val store = PluginTestBlobStore()
             lateinit var runtime: PluginRuntimeManager
             val repository =
                 PluginRepository(
-                    OkioPluginBlobStore(directory.toOkioPath()),
+                    store,
                     { true },
                     { runtime.stop(it) },
                 )
             runtime = PluginRuntimeManager(repository, scope, { _, _, _ -> JsonNull }, {})
-            val bytes = Files.readAllBytes(Path.of(System.getProperty("folderspan.showcasePlugin")))
+            val packPath = Path.of(System.getProperty("folderspan.showcasePlugin"))
+            val bytes = Files.readAllBytes(packPath)
             val pack = runBlocking { PluginPackage.read(bytes) }
             var current by mutableStateOf<PluginUiNode?>(null)
             val view = PluginViewState()

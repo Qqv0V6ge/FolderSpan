@@ -29,6 +29,7 @@ internal object PluginDevelopmentScreen : AppScreenRoute {
     override fun Content() {
         val manager = koinInject<PluginDevelopmentManager>()
         val enabled by manager.enabled.collectAsState()
+        val unavailable by manager.unavailableReason.collectAsState()
         val projects by manager.projects.collectAsState()
         val diagnostics by manager.diagnostics.collectAsState()
         val pendingLink by PluginDevelopmentLinks.pending.collectAsState()
@@ -52,6 +53,7 @@ internal object PluginDevelopmentScreen : AppScreenRoute {
             }
         }
         PluginDevelopmentContent(enabled, projects.values.toList(), diagnostics, link, busy, snackbar,
+            unavailable = unavailable,
             onBack = { navigator.pop() }, onLink = { link = it },
             onEnabled = { operation { manager.setEnabled(it) } },
             onPair = { operation { if (manager.pair(link.trim())) link = "" } },
@@ -78,6 +80,7 @@ internal fun PluginDevelopmentContent(
     onBack: () -> Unit, onLink: (String) -> Unit, onEnabled: (Boolean) -> Unit, onPair: () -> Unit,
     onOpen: (PluginDevelopmentProject) -> Unit, onReload: (String) -> Unit, onRestart: (String) -> Unit,
     onReset: (String) -> Unit, onRevoke: (String) -> Unit,
+    unavailable: String? = null,
 ) {
     AppScaffold(topBar = {
         TopAppBar(title = { Text(AppStrings.plugin_dev_title, Modifier.semantics { heading() }) }, navigationIcon = {
@@ -85,6 +88,9 @@ internal fun PluginDevelopmentContent(
         })
     }, snackbarHost = { SnackbarHost(snackbar) }) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (unavailable != null) item("storage-unavailable") {
+                Text(unavailable, Modifier.semantics { liveRegion = LiveRegionMode.Assertive }, color = MaterialTheme.colorScheme.error)
+            }
             item("dev-mode-header") {
                 Text(
                     text = AppStrings.plugin_dev_title,
@@ -97,7 +103,7 @@ internal fun PluginDevelopmentContent(
                     headlineContent = { Text("开发模式") },
                     supportingContent = { Text("连接本地开发服务器，实时预览插件效果") },
                     trailingContent = {
-                        Switch(enabled, onEnabled, enabled = !busy)
+                        Switch(enabled, onEnabled, enabled = !busy && unavailable == null)
                     }
                 )
             }

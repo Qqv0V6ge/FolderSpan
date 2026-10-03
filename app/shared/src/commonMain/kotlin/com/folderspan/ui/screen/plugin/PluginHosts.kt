@@ -168,7 +168,7 @@ internal fun PluginRuntimeEffect() {
             scheduler.start(this)
             awaitCancellation()
         } catch (cancelled: CancellationException) { throw cancelled }
-        catch (failure: Exception) { LogKit.w("Plugin initialization failed: ${failure.message}") }
+        catch (_: Exception) { LogKit.w("Plugin initialization failed; see plugin management for details") }
         finally { scheduler.stop(); withContext(NonCancellable) { development.close(); manager.close() } }
     }
 }

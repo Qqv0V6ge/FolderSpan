@@ -9,10 +9,10 @@ import org.w3c.files.FileReader
 import kotlin.js.ExperimentalWasmJsInterop
 
 @OptIn(ExperimentalWasmJsInterop::class)
-internal actual val pluginBrowserFilePicker: PluginFilePicker? = { onResult ->
+internal actual val pluginBrowserFilePicker: PluginFilePicker? = { extension, onResult ->
     val input = document.createElement("input") as HTMLInputElement
     input.type = "file"
-    input.accept = ".fsplugin,.zip"
+    input.accept = ".$extension"
     input.style.display = "none"
     var completed = false
     fun complete(result: Result<ByteArray?>) {
@@ -22,7 +22,7 @@ internal actual val pluginBrowserFilePicker: PluginFilePicker? = { onResult ->
     input.addEventListener("change", {
         val file = input.files?.item(0)
         if (file == null) complete(Result.success(null))
-        else if (file.size.toDouble() > 20 * 1024 * 1024) complete(Result.failure(IllegalArgumentException("Plugin archive must be at most 20 MiB")))
+        else if (file.size.toDouble() > (if (extension == "fsplugin-key") 4096 else 20 * 1024 * 1024)) complete(Result.failure(IllegalArgumentException("Plugin archive must be at most 20 MiB")))
         else {
             val reader = FileReader()
             reader.addEventListener("load", { complete(runCatching { Int8Array(reader.result as ArrayBuffer).toByteArray() }) })

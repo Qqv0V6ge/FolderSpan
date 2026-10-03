@@ -86,7 +86,7 @@
 
 ### Requirement: 一条命令生成正式包
 
-`npm run build` SHALL 使用与开发相同的项目配置和组件源码，完成检查并生成可由正式安装流程接受的 `.fsplugin`。最终包 SHALL 包含生成的清单、入口源码和必需资源，满足既有 ZIP 与包限额，且不携带开发端点、配对凭据、开发快照或本机绝对路径。正式版本 SHALL 使用开发者配置的 SemVer，不自动用开发 revision 代替；失败 SHALL 不留下可误用的不完整发布包。
+`npm run build` SHALL 使用相同项目配置及源码，生成三种模式之一的正式 `.fsplugin`：明文 ZIP `none`、默认自带密钥 `embedded-key`、外部密钥 `external-key`。配置 SHALL 支持 `encryption: { mode, keyFile? }`，CLI `--encryption`、`--key` SHALL 覆盖配置；`keygen` SHALL 独占生成随机 32 字节密钥文件。两种加密模式 SHALL 完整 AES-256-GCM 加密并认证封套元数据，清单 SHALL 记录实际模式，密钥路径和外部密钥文件 SHALL NOT 入包。开发构建 SHALL 固定明文 ZIP 且不读取正式密钥。正式版本 SHALL 使用配置 SemVer，失败 SHALL 保留原输出。
 
 #### Scenario: 正式打包后安装
 - **WHEN** 一个成功开发过的项目执行正式构建并从文件安装产物
