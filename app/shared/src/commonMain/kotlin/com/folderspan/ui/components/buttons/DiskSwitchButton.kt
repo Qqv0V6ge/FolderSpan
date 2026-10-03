@@ -7,7 +7,6 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.wrapContentSize
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowRight
 import androidx.compose.material.icons.filled.*
@@ -18,7 +17,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.unit.dp
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.main.DiskBase
 import com.folderspan.data.main.Local
@@ -211,6 +209,7 @@ fun DiskSwitchButton(
         FilledIconButton(
             modifier = longPressModifier,
             onClick = { toggleMenu() },
+            shapes = IconButtonDefaults.shapes(),
         ) {
             Icon(
                 imageVector = when (deskType) {
@@ -242,7 +241,6 @@ fun DiskSwitchButton(
                 Text(deskType.name)
             },
             border = null,
-            shape = RoundedCornerShape(25.dp),
             trailingIcon = {
                 Icon(
                     if (expanded)

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -69,6 +70,7 @@ fun StatusWidget(
             if (actionLabel != null && onAction != null) {
                 Button(
                     onClick = onAction,
+                    shapes = ButtonDefaults.shapes(),
                     modifier = Modifier
                         .padding(top = StatusWidgetDefaults.ActionTopSpacing)
                         .widthIn(min = StatusWidgetDefaults.ActionMinWidth)

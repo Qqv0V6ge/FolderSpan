@@ -14,8 +14,10 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -59,6 +61,7 @@ fun LazyListScope.pageAppendFooter(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PageAppendFooter(
     state: PageAppendState,
@@ -81,9 +84,8 @@ fun PageAppendFooter(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
+                    LoadingIndicator(
+                        modifier = Modifier.size(32.dp),
                     )
                     Text(
                         text = AppStrings.ui_loading_more,
@@ -106,7 +108,10 @@ fun PageAppendFooter(
                         color = MaterialTheme.colorScheme.error,
                     )
                     if (onRetry != null) {
-                        FilledTonalButton(onClick = onRetry) {
+                        FilledTonalButton(
+                            onClick = onRetry,
+                            shapes = ButtonDefaults.shapes(),
+                        ) {
                             Text(AppStrings.ui_try_again)
                         }
                     }
