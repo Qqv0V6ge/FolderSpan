@@ -10,6 +10,7 @@ keystore.properties
 *.keystore
 *.p12
 *.pfx
+*.fsplugin-signing-key
 !app/androidApp/signing/debug.keystore
 app/androidApp/signing/release.keystore
 .idea

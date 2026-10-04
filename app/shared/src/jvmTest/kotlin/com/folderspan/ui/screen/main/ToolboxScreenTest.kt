@@ -34,6 +34,7 @@ import com.folderspan.ui.screen.plugin.PluginPageScreen
 import com.folderspan.ui.screen.plugin.PluginTestBlobStore
 import com.folderspan.ui.screen.plugin.openPluginPage
 import com.folderspan.ui.screen.plugin.pluginFallbackIcon
+import com.folderspan.ui.screen.plugin.signedUiTestFiles
 import java.io.ByteArrayOutputStream
 import java.nio.file.Files
 import java.util.zip.ZipEntry
@@ -90,12 +91,12 @@ class ToolboxScreenTest {
                 val output = ByteArrayOutputStream()
                 ZipOutputStream(output).use { zip ->
                     for ((name, bytes) in
-                        mapOf(
+                        signedUiTestFiles(mapOf(
                             "manifest.json" to Json.encodeToString(manifest).encodeToByteArray(),
                             "main.js" to "export function main() {}".encodeToByteArray(),
                             "assets/plugin.png" to png(Color.Red),
                             "assets/page.png" to png(Color.Blue),
-                        )) {
+                        ))) {
                         zip.putNextEntry(ZipEntry(name))
                         zip.write(bytes)
                         zip.closeEntry()

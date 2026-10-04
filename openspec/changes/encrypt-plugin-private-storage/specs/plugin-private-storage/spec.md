@@ -9,7 +9,7 @@ Formal packages SHALL support `none`, default `embedded-key`, and `external-key`
 - **THEN** no permission confirmation, installation or execution occurs
 
 ### Requirement: Mode-specific authenticated buckets
-Each formal plugin SHALL have a separate bucket containing its complete version package, registry, permissions, KV, enabled state and alarms. Every bucket SHALL follow its package mode; encrypted buckets SHALL reuse the package key. The original envelope containing an embedded raw key SHALL NOT be retained.
+Each formal plugin SHALL have a separate bucket containing its complete version package, registry, permissions, canonical signer algorithm/public key, KV, enabled state and alarms. Every bucket SHALL follow its package mode; encrypted buckets SHALL reuse the package key. The original envelope containing an embedded raw key SHALL NOT be retained.
 #### Scenario: Mixed modes
 - **WHEN** plaintext and encrypted plugins are installed together
 - **THEN** plaintext data remains plaintext and encrypted data remains encrypted, including each plugin's authorization record
@@ -32,7 +32,7 @@ The host SHALL import package keys into Android Keystore, Apple Keychain, Window
 - **THEN** affected plugins stop without silently generating a replacement
 
 ### Requirement: Atomic complete bucket replacement
-Before upgrading, changing keys or switching modes, the host SHALL stop the instance and flush KV. It SHALL construct the complete new bucket before atomically committing its authenticated index, retain old state on failure, and clean unreachable objects/keys only after commit.
+Only after verifying the actual package signature and matching the installed signer, and before upgrading, changing encryption keys or switching modes, the host SHALL stop the instance and flush KV. It SHALL construct the complete new bucket before atomically committing its authenticated index, retain old state on failure, and clean unreachable objects/keys only after commit.
 #### Scenario: Interrupted commit
 - **WHEN** the index replacement fails or the process stops before committing
 - **THEN** the old package, grants and KV remain the active committed state
@@ -44,7 +44,7 @@ Developer source, builds, hot update caches, registries, KV and pairing data SHA
 - **THEN** pairing, hot reload and restoration operate with plaintext development data
 
 ### Requirement: Verified access and documented boundary
-Startup, resources, KV, pages, file actions, notifications and alarms SHALL verify the authentication chain. SDK API numbering SHALL remain unchanged. Documentation SHALL explain that embedded keys can be extracted by package holders and do not provide code secrecy against them. Unavailable platform acceptance SHALL remain explicitly pending.
+Startup, resources, KV, pages, file actions, notifications and alarms SHALL verify the authentication chain. Restart SHALL additionally verify the actual stored file collection signature and match its canonical signer to the authenticated installation record; verification caches SHALL bind both the package digest and signer. Missing signer records SHALL be rejected without migration. SDK API numbering SHALL remain unchanged. Documentation SHALL explain that embedded keys can be extracted by package holders and do not provide code secrecy against them. Unavailable platform acceptance SHALL remain explicitly pending.
 #### Scenario: Cross-platform verification
 - **WHEN** Apple or Windows cannot be exercised on the current OS
 - **THEN** the verification record states the missing acceptance without claiming success

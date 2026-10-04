@@ -1,6 +1,9 @@
 package com.folderspan.ui.screen.plugin
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -59,6 +62,7 @@ internal object PluginManageScreen : AppScreenRoute {
         var busy by remember { mutableStateOf(false) }
         var selectingFile by remember { mutableStateOf(false) }
         var uninstall by remember { mutableStateOf<String?>(null) }
+        var signerConflict by remember { mutableStateOf<PluginSignerMismatchException?>(null) }
         var pendingPackage by remember { mutableStateOf<ByteArray?>(null) }
         var selectingKey by remember { mutableStateOf(false) }
         LaunchedEffect(runtime) { runtime.toasts.collect { if (!it.global) snackbar.showSnackbar(it.message) } }
@@ -68,6 +72,7 @@ internal object PluginManageScreen : AppScreenRoute {
                 busy = true
                 try { action() }
                 catch (cancelled: CancellationException) { throw cancelled }
+                catch (failure: PluginSignerMismatchException) { signerConflict = failure }
                 catch (failure: Exception) { snackbar.showSnackbar(failure.message ?: AppStrings.ui_operation_failed) }
                 finally { busy = false }
             }
@@ -120,6 +125,19 @@ internal object PluginManageScreen : AppScreenRoute {
                 text = { Text(AppStrings.plugin_uninstall_message) },
                 confirmButton = { TextButton({ uninstall = null; operation { repository.uninstall(id, true); runtime.clearLogs(id); selected = null } }) { Text(AppStrings.plugin_uninstall) } },
                 dismissButton = { TextButton({ uninstall = null }) { Text(AppStrings.ui_cancel) } })
+        }
+        signerConflict?.let { conflict ->
+            AlertDialog(
+                onDismissRequest = { signerConflict = null },
+                title = { Text("无法升级插件") },
+                text = {
+                    SelectionContainer {
+                        Text(requireNotNull(conflict.message), Modifier.verticalScroll(rememberScrollState())
+                            .semantics { liveRegion = LiveRegionMode.Assertive })
+                    }
+                },
+                confirmButton = { TextButton({ signerConflict = null }) { Text(AppStrings.ui_close) } },
+            )
         }
         if (selectingFile) PluginInstallFileDialog(onDismiss = { selectingFile = false }) { file ->
             selectingFile = false

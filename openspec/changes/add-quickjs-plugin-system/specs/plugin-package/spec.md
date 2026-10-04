@@ -6,7 +6,7 @@
 
 ### Requirement: 插件包格式与清单
 
-正式插件包 SHALL 使用唯一 v1 格式，扩展名为 `.fsplugin`；`none` 为完整 ZIP，默认 `embedded-key` 和 `external-key` 为 `FSPKG001` AES-256-GCM 认证封套。清单 MUST 记录实际 `encryption.mode` 并与封套核对。加密模式 MUST 在整包认证完成后才解析 ZIP；外部密钥包 MUST 先选择 `.fsplugin-key` 文件。根目录 MUST 包含 `manifest.json`。同一包 SHALL 支持跨设备安装。自带密钥可被持包者提取，不提供针对持包者的代码保密。安装仍需确认来源与权限。
+正式插件包 SHALL 使用唯一 v1 格式，扩展名为 `.fsplugin`；`none` 为完整 ZIP，默认 `embedded-key` 和 `external-key` 为 `FSPKG001` AES-256-GCM 认证封套。清单 MUST 记录实际 `encryption.mode` 并与封套核对。加密模式 MUST 在整包认证完成后才解析 ZIP；外部密钥包 MUST 先选择 `.fsplugin-key` 文件。根目录 MUST 包含 `manifest.json` 和 `signature.json`，全部正式模式 MUST 验证 ECDSA P-256/SHA-256 发布者签名。同一包 SHALL 支持跨设备安装。自带密钥可被持包者提取，不提供针对持包者的代码保密。安装仍需确认来源与权限。
 
 清单字段：
 - 必填：`manifestVersion`（当前为 1）、`id`、`name`、`version`、`apiVersion`、`main`、`encryption`。
@@ -66,7 +66,7 @@
 系统 SHALL 允许用户从本机文件安装插件包。Android、Desktop、iOS 使用应用内文件选择器，Web 使用浏览器文件选择。
 
 安装流程 SHALL 依次为：
-1. 读取模式；external-key 选择密钥文件；加密模式认证完整封套，随后校验 ZIP、清单与实际模式一致。
+1. 读取模式；external-key 选择密钥文件；加密模式认证完整封套，随后校验 ZIP 安全性、真实文件集合签名、清单及实际模式一致，最后比较已安装签名者身份。
 2. 展示插件名称、版本、说明和全部申请的权限。
 3. 征得用户同意。
 4. 原子写入插件存储。
@@ -84,8 +84,9 @@
 ### Requirement: 升级与降级保护
 
 新插件包的 id 与已安装插件相同时，系统 SHALL 按升级处理：
+- 签名者公钥 MUST 与已安装记录相同，否则在确认、停止实例或写入前拒绝；不提供强制覆盖。
 - 新版本号 MUST 严格大于已安装版本，否则拒绝，并提示不允许降级或重复安装。
-- 新版本申请了已授予权限以外的权限时，SHALL 重新征得用户同意。权限只减少或不变时沿用现有授权，被移除的权限失效。
+- 新版本声明了旧清单以外的权限或扩大访问范围时，SHALL 重新征得用户同意。权限只减少或不变时沿用现有授权及撤销状态，被移除的权限失效。
 - 升级 SHALL 保留插件的键值存储与闹钟。
 - 升级前正在运行的实例 SHALL 被停止，之后按新版本重新启动。
 
@@ -110,3 +111,21 @@
 #### Scenario: 卸载插件
 - **WHEN** 用户确认卸载某插件
 - **THEN** 插件及其存储数据被删除，之后重新安装同一插件也不会恢复旧数据
+
+### Requirement: 强制签名及持久身份绑定
+
+正式签名 SHALL 遵循 `docs/product/plugin-signing.md` 的 v1 二进制协议：规范 SPKI DER、ECDSA-P256-SHA256、固定 64 字节 r || s、UTF-8 字节排序和大端整数。根目录 signature.json SHALL 不超过 4 KiB，只有 format、algorithm、publicKey、signature 四字段，二进制字段为规范 Base64。签名 SHALL 覆盖除其自身以外的全部实际文件，并计入已有数量/体积限制。未知格式、算法、无效公钥、缺少或错误签名 SHALL 拒绝正式安装和运行。
+
+首次有效安装 SHALL 将签名者绑定到 id，规范公钥和算法纳入现有 HMAC 认证链。重启 SHALL 重新验证真实存储包的签名并与记录比较，缓存 SHALL 同时绑定摘要和签名者。内部包入口 SHALL 重新计算签名，不信任调用方标记。缺少签名信息的正式包/记录 SHALL 直接拒绝，不添加迁移或补绑。开发入口 SHALL 只接受已配对独立开发仓库的明文包，不修改正式签名者绑定。卸载 SHALL 删除绑定，重装重新确认；本版本 SHALL NOT 实现签名密钥轮换。
+
+#### Scenario: 复制身份冒名升级
+- **WHEN** B 复制 A 的 id、名称、图标和权限，提高版本号，并用 B 的密钥签名
+- **THEN** 系统在确认和停止 A 前拒绝，显示签名者冲突及双方指纹，A 的版本、数据、权限、闹钟与启停状态保持不变
+
+#### Scenario: 包文件篡改
+- **WHEN** 正式包的清单、代码或资源被修改、删除，新增文件或删除 signature.json
+- **THEN** 三种加密模式均在用户确认前拒绝，不留下安装写入
+
+#### Scenario: 卸载后重新安装
+- **WHEN** 用户卸载 A 后安装同 id、签名有效的 B
+- **THEN** 作为新插件确认权限，不继承 A 的绑定、数据或授权

@@ -95,3 +95,13 @@
 #### Scenario: 构建失败保护产物
 - **WHEN** 正式构建在编译或资源校验阶段失败
 - **THEN** 命令返回失败，不将半成品标记为可安装的最新包
+
+### Requirement: 正式签名工具与私钥隔离
+
+工具版本 SHALL 为 0.1.0，SDK 与业务 API SHALL 保持现有版本。sign-keygen SHALL 独占创建 0600 的 .fsplugin-signing-key，保存独立格式、算法、SPKI 公钥与 PKCS#8 私钥，读取 SHALL 校验公私钥匹配。正式三种模式 SHALL 先签名再打包/加密；signing.keyFile SHALL 提供配置，--signing-key SHALL 优先并映射 buildProject 的 signingKey 参数。缺少密钥 SHALL 失败，不生成新作者身份；开发模式 SHALL 不要求签名私钥。
+
+项目模板 SHALL 提供签名配置与生成步骤；私钥的配置路径、CLI 路径、专用后缀及已知格式 SHALL 排除输入、资源、源码映射和分发模板。正式示例 Gradle 入口 SHALL 使用 folderspan.pluginSigningKey；测试 SHALL 在进程内生成临时签名密钥，不提交私钥。
+
+#### Scenario: 没有签名密钥
+- **WHEN** 作者直接构建正式包但未配置或提供有效签名私钥
+- **THEN** 构建失败并保留已有产物，开发配对仍可运行

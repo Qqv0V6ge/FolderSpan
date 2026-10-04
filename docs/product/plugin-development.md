@@ -40,7 +40,7 @@ npm run dev
 }
 ```
 
-页面默认导出 Widget 类；动作默认导出 `(event: Events['fileAction']) => void | Promise<void>`。可另设 description、icon、files.endpoints、network.hosts；不要同时维护 manifest 或手工注册页面。重复贡献点 id、缺失入口、非法资源路径、类型错误、Node 内建模块和动态模块加载都会使构建失败。依赖须能打包为 ES2023；正式包只包含生成的 manifest、main.js 和显式资源。
+页面默认导出 Widget 类；动作默认导出 `(event: Events['fileAction']) => void | Promise<void>`。可另设 description、icon、files.endpoints、network.hosts；不要同时维护 manifest 或手工注册页面。重复贡献点 id、缺失入口、非法资源路径、类型错误、Node 内建模块和动态模块加载都会使构建失败。依赖须能打包为 ES2023；正式包只包含生成的 manifest、main.js、signature.json 和显式资源。
 
 插件、页面、文件动作以及 Widget 的 `icon` 支持内置名称或包内图片路径，如 `"icon": "assets/icon.png"`。自定义图标需显式声明 `"assets": ["assets"]`，支持 PNG、JPEG 和静态 WebP，单张不超过 2 MiB、1024 × 1024；保留图片原色。缺失文件、越界路径、SVG/网络 URL、超限图片会在构建或安装时被拒绝；图片损坏或加载失败时显示默认扩展图标。开发重载按 revision 更新图片，同路径替换和正式升级均会重新加载。
 
@@ -149,6 +149,8 @@ TypeScript 编辑器通过安装 `@folderspan/sdk` 获取类型提示；作者�
 
 ## 插件包与清单
 
+工具 0.1.0 的全部正式包必须使用 ECDSA P-256/SHA-256 签名；SDK 仍为 0.1.0、API 仍为 1。首次执行 `folderspan sign-keygen author.fsplugin-signing-key`，项目配置 `"signing": {"keyFile": "author.fsplugin-signing-key"}`，CLI `--signing-key` 覆盖配置。升级必须继续使用同一私钥；缺少密钥时报错，不自动生成作者身份。签名私钥不分发、不入包。签名格式、身份绑定及跨平台编码见 [插件签名与升级身份](plugin-signing.md)。
+
 正式打包支持三种模式，清单记录实际 `encryption.mode`，与加密封套核对：
 
 | 模式 | 正式包 | 安装后数据 |
@@ -167,9 +169,9 @@ folderspan build --encryption external-key --key ./author.fsplugin-key
 # npm run build -- --encryption external-key --key ./author.fsplugin-key
 ```
 
-`keygen` 独占创建包含随机 AES-256 密钥及 SHA-256 ID 的 `folderspan-plugin-key-v1` JSON，禁止覆盖已有文件。密钥路径不会进入清单；密钥文件不会进入资源或正式包。外部密钥须单独交给安装者。同一个自带密钥包可以直接安装到多个设备；外部密钥包在各设备安装时选择同一 `.fsplugin-key` 文件。整包认证成功后才解析清单、显示权限确认。安装后密钥由系统密钥库记住，重启无需重新选择。
+`keygen` 独占创建包含随机 AES-256 密钥及 SHA-256 ID 的 `folderspan-plugin-key-v1` JSON，禁止覆盖已有文件。密钥路径不会进入清单；密钥文件不会进入资源或正式包。外部密钥须单独交给安装者。同一个自带密钥包可以直接安装到多个设备；外部密钥包在各设备安装时选择同一 `.fsplugin-key` 文件。解密、实际文件验签和签名者比较成功后才显示权限确认。安装后密钥由系统密钥库记住，重启无需重新选择。
 
-自带密钥可被持包者提取。该模式支持自动解密，不提供针对持包者的代码保密；加密认证也不提供作者签名，仍需确认来源与权限。正式入口使用唯一 v1 包格式；AES 存储只导入包密钥并重开已有密钥。
+自带密钥可被持包者提取。该模式支持自动解密，不提供针对持包者的代码保密；作者身份由独立签名校验，首次下载仍需确认来源与权限。正式入口使用唯一 v1 包格式；AES 存储只导入包密钥并重开已有密钥。
 
 开发始终采用明文 ZIP。即使正式配置为 `external-key` 且密钥文件缺失，开发也不读取或检查密钥，配对、热更新与恢复照常使用明文数据。
 
@@ -216,7 +218,7 @@ folderspan build --encryption external-key --key ./author.fsplugin-key
 
 申请网络权限时声明 `network: {"hosts": ["api.example.com", "*.example.org"]}`。通配只匹配子域，不匹配裸域。禁止 IP、localhost、`.local`、`.localhost` 和无点主机。请求及每一跳重定向须为无 userinfo 的白名单 HTTPS URL；最多 5 跳。客户端独立，不携带应用令牌、设备密钥或 Cookie；Web 使用 `credentials: omit`。跨主机重定向移除 Authorization。禁止 Cookie、Host、Proxy-Authorization、Connection 和 Content-Length 请求头。
 
-升级保留 KV、闹钟与启停状态；增加权限或扩大端点/域名范围时再次征求同意。停用终止实例和定时器，但保留数据；卸载须确认，并删除包、KV、授权和闹钟。
+同 ID 升级要求签名者公钥相同且版本更高。冲突时直接拒绝并显示双方指纹，不提供强制覆盖，不停止原实例。升级保留 KV、已撤销权限、闹钟与启停状态；增加权限或扩大端点/域名范围时再次征求同意。停用终止实例和定时器，但保留数据；卸载须确认，并删除包、KV、授权和闹钟。
 
 ## 宿主 API
 
@@ -282,7 +284,7 @@ Android、Linux/macOS/Windows x64、iOS 使用 quickjs-kt 1.0.15 原生库。Win
 
 启动、重载、资源和图标、KV、页面、文件动作、通知及闹钟均检查认证链；运行中还有周期检查。桶或对象损坏会停止相关插件，认证根失败禁止全部插件执行。缺失密钥、密钥库不可用或认证失败不换钥、不回退明文、不覆盖原件。未知原始数据也不会初始化新身份。插件日志和源码诊断仅驻内存。
 
-升级、更换密钥或切换模式时，先停止实例并完成 KV 写入，再生成完整新桶，最后原子提交认证索引。失败保留旧状态，提交成功后清理无引用对象与密钥。Android/Desktop 文件锁、iOS 进程互斥和 Web Locks 覆盖索引完整读改写，进程内授权摘要检查拒绝宿主之外的授权变化。
+同签名者升级、更换加密密钥或切换模式时，先停止实例并完成 KV 写入，再生成完整新桶，最后原子提交认证索引。失败保留旧状态，提交成功后清理无引用对象与密钥。Android/Desktop 文件锁、iOS 进程互斥和 Web Locks 覆盖索引完整读改写，进程内授权摘要检查拒绝宿主之外的授权变化。
 
 开发源码、开发构建、热更新缓存、注册表、KV 和配对数据全部明文，不要求正式密钥，但仍使用可信摘要发现篡改。
 
