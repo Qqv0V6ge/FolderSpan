@@ -72,20 +72,66 @@ class WebUiAuthStoreTest {
 
 class WebUiSecurityPolicyTest {
     @Test
-    fun unregisteredWebOriginsAreAllowedAndInvalidOriginOrHostIsRejected() {
+    fun onlySameOriginIsAllowedByDefaultAndInvalidOriginOrHostIsRejected() {
         val policy = WebUiSecurityPolicy(
-            advertisedHostProvider = { setOf("127.0.0.1", "192.168.1.10") },
-
+            advertisedHostProvider = { setOf("127.0.0.1", "192.168.1.10", "runtime.example") },
         )
-        assertTrue(policy.allows("127.0.0.1:12043", "http://127.0.0.1:12043"))
-        assertTrue(policy.allows("192.168.1.10:12043", "https://192.168.1.10:12043"))
-        assertTrue(policy.allows("192.168.1.10:12043", "https://independent.example"))
+        assertTrue(policy.allows("127.0.0.1:12043", "http://127.0.0.1:12043", "http"))
+        assertTrue(policy.allows("192.168.1.10:12043", "https://192.168.1.10:12043", "https"))
+        assertFalse(policy.allows("192.168.1.10:12043", "https://independent.example", "http"))
+        assertFalse(policy.allows("192.168.1.10:12043", "http://192.168.1.10:8080", "http"))
+        assertFalse(policy.allows("192.168.1.10:12043", "https://192.168.1.10:12043", "http"))
+        assertFalse(policy.allows("192.168.1.10:12043", "http://127.0.0.1:12043", "http"))
+        assertTrue(policy.allows("192.168.1.10:12043", null, "http"))
+        assertTrue(policy.allows("localhost", "http://LOCALHOST:80", "http"))
+        assertTrue(policy.allows("[::1]:12043", "http://[::1]:12043", "http"))
+        assertTrue(policy.allows("RUNTIME.example.:12043", "http://runtime.example.:12043", "http"))
         listOf("", "null", "file:///tmp", "https://example.test/path", "https://a\\b", "https://a:99999", "https://u:p@host", "https://[notipv6]", "https://host|name", "https://host/").forEach {
-            assertFalse(policy.allows("127.0.0.1:12043", it), it)
+            assertFalse(policy.allows("127.0.0.1:12043", it, "http"), it)
         }
-        assertFalse(policy.allows("127.0.0.1:invalid", null))
-        assertFalse(policy.allows("evil.example", "http://127.0.0.1:12043"))
-        assertFalse(policy.allows(null, "http://127.0.0.1:12043"))
+        assertFalse(policy.allows("127.0.0.1:invalid", null, "http"))
+        assertFalse(policy.allows("evil.example", "http://127.0.0.1:12043", "http"))
+        assertFalse(policy.allows(null, "http://127.0.0.1:12043", "http"))
+    }
+
+    @Test
+    fun explicitlyTrustedOriginsAllowIndependentWeb() {
+        val policy = WebUiSecurityPolicy(
+            trustedOrigins = setOf("https://independent.example", "http://localhost:8080"),
+            advertisedHostProvider = { setOf("192.168.1.10") },
+        )
+        assertTrue(policy.allows("192.168.1.10:12043", "https://INDEPENDENT.example:443", "http"))
+        assertTrue(policy.allows("192.168.1.10:12043", "http://localhost:8080", "http"))
+        assertFalse(policy.allows("192.168.1.10:12043", "http://independent.example", "http"))
+        assertFalse(policy.allows("192.168.1.10:12043", "https://independent.example:444", "http"))
+        assertFalse(policy.allows("evil.example:12043", "https://independent.example", "http"))
+        listOf("*", "https://*.example", "https://example.test/", "https://user@example.test").forEach { origin ->
+            assertFailsWith<IllegalArgumentException> {
+                WebUiSecurityPolicy(setOf(origin)) { setOf("127.0.0.1") }
+            }
+        }
+    }
+
+    @Test
+    fun trustedIpOriginsMatchBrowserSerializationWithoutReinterpretingIpv4() {
+        val policy = WebUiSecurityPolicy(
+            trustedOrigins = setOf("http://[0:0:0:0:0:0:0:1]:8080", "https://[2001:0DB8:0:1::2]:8443",
+                "http://[::ffff:192.0.2.1]:8080"),
+            advertisedHostProvider = { setOf("127.0.0.1", "2001:db8:0:1:0:0:0:2") },
+        )
+        assertTrue(policy.allows("127.0.0.1:12043", "http://[::1]:8080", "http"))
+        assertTrue(policy.allows("127.0.0.1:12043", "https://[2001:db8:0:1::2]:8443", "http"))
+        assertTrue(policy.allows("127.0.0.1:12043", "http://[::ffff:c000:201]:8080", "http"))
+        assertFalse(policy.allows("127.0.0.1:12043", "http://[::ffff:c000:202]:8080", "http"))
+        assertTrue(policy.allows("[2001:db8:0:1::2]:12043", "http://[2001:db8:0:1:0:0:0:2]:12043", "http"))
+        assertTrue(policy.allows("[0:0:0:0:0:0:0:1]:12043", "http://[::1]:12043", "http"))
+        listOf("http://127.000.000.001:8080", "http://127.0.0.010:8080", "http://[::ffff:127.00.0.1]:8080",
+            "http://0x7f.0.0.1:8080", "http://0x7f000001:8080").forEach { origin ->
+            assertFailsWith<IllegalArgumentException> {
+                WebUiSecurityPolicy(setOf(origin)) { setOf("127.0.0.1") }
+            }
+            assertFalse(policy.allows("127.0.0.1:12043", origin, "http"))
+        }
     }
 }
 

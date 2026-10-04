@@ -60,10 +60,10 @@ def main():
     runtimes = []
     java = str(Path(os.environ["JAVA_HOME"]) / "bin/java") if "JAVA_HOME" in os.environ else shutil.which("java")
 
-    def start(args, directory, log):
+    def start(args, directory, log, env=None):
         log.touch(mode=0o600)
         with log.open("w") as stream:
-            child = subprocess.Popen(args, cwd=directory, stdout=stream, stderr=subprocess.STDOUT)
+            child = subprocess.Popen(args, cwd=directory, stdout=stream, stderr=subprocess.STDOUT, env=env)
         children.append(child)
         return child
 
@@ -72,6 +72,20 @@ def main():
 
     signal.signal(signal.SIGTERM, interrupted)
     try:
+        site_port = free_port()
+        site_url = f"http://127.0.0.1:{site_port}"
+        site = start([sys.executable, "-m", "http.server", str(site_port), "--bind", "127.0.0.1", "--directory", str(distribution)],
+                     output, output / "site.log")
+        deadline = time.monotonic() + 10
+        while True:
+            if site.poll() is not None or time.monotonic() >= deadline:
+                raise RuntimeError("Static fixture failed; inspect site.log")
+            try:
+                with urllib.request.urlopen(site_url, timeout=1):
+                    break
+            except OSError:
+                time.sleep(0.1)
+        runtime_env = {**os.environ, "FOLDERSPAN_WEB_UI_ALLOWED_ORIGINS": site_url}
         for label in ("a", "b"):
             directory = output / label
             for name in ("home", "prefs/.java/.userPrefs", "system-prefs", "tmp"):
@@ -89,7 +103,7 @@ def main():
                     "-cp", os.pathsep.join(classpath), "com.folderspan.runtime.MainKt"]
             argfile = directory / "java.args"
             argfile.write_text("\n".join('"' + item.replace('\\', '\\\\').replace('"', '\\"') + '"' for item in args))
-            child = start([java, "@" + str(argfile)], directory, directory / "runtime.log")
+            child = start([java, "@" + str(argfile)], directory, directory / "runtime.log", env=runtime_env)
             url = f"http://127.0.0.1:{port}"
             deadline = time.monotonic() + 45
             while True:
@@ -110,10 +124,7 @@ def main():
             device_port = free_device_port()
             runtimes.append({"url": url, "directory": str(directory), "pid": child.pid,
                              "devicePort": device_port, "sharePort": free_port(), "mcpPort": free_port()})
-        port = free_port()
-        site = start([sys.executable, "-m", "http.server", str(port), "--bind", "127.0.0.1", "--directory", str(distribution)],
-                     output, output / "site.log")
-        fixtures = {"site": {"url": f"http://127.0.0.1:{port}", "pid": site.pid}, "runtimes": runtimes}
+        fixtures = {"site": {"url": site_url, "pid": site.pid}, "runtimes": runtimes}
         (output / "fixtures.json").write_text(json.dumps(fixtures, indent=2))
         print(str(output / "fixtures.json"), flush=True)
         while True:

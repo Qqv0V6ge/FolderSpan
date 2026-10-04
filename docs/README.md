@@ -51,6 +51,7 @@
 - [2026-08-24 全仓安全审计报告（第十二轮）](security/2026-08-24-security-audit-round-12.md)（整数溢出/拷贝 IDOR 等无新登记）
 - [2026-09-02 全仓安全审计报告（第十三轮）](security/2026-09-02-security-audit-round-13.md)（WebRTC Session 启动授权、分享路径隔离、FSAR2 落盘；Device/Share 流式复制到网盘路径穿越，FS-47 已修复）
 - [2026-09-03 全仓安全审计报告（第十四轮）](security/2026-09-03-security-audit-round-14.md)（Device/Share 目录复制到本机路径穿越，FS-48 已修复）
+- [2026-10-04 全仓安全审计报告（第十五轮）](security/2026-10-04-security-audit-round-15.md)（FS-49 文件操作父目录符号链接与 FS-50 来源/CORS 边界已修复，附回归及跨端编译证据；保留原有明文 HTTP 风险）
 - [敏感与重要文件、目录清单](security/sensitive-files-and-directories.md)
 
 ## 维护约定

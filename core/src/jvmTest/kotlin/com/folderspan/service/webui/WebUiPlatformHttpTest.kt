@@ -22,7 +22,7 @@ class WebUiPlatformHttpTest {
         suspend fun request(method: String, path: String, token: String = "", bytes: ByteArray = byteArrayOf(), version: Int = WEB_UI_PROTOCOL_VERSION): LinkShareHttpResponse = handler.handle(
             LinkShareHttpRequest.from(method, path, headers = buildMap {
                 put("Host", listOf("127.0.0.1:12043"))
-                put("Origin", listOf("https://web.example"))
+                put("Origin", listOf("http://127.0.0.1:12043"))
                 if (token.isNotEmpty()) put(WEB_UI_SESSION_HEADER, listOf(token))
                 put(WEB_UI_PROTOCOL_HEADER, listOf(version.toString()))
             }, body = LinkShareHttpRequestBody.Bytes(bytes)),

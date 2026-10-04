@@ -7,19 +7,27 @@ import com.folderspan.service.mcp.file.FileEndpointErrorCode
 import com.folderspan.service.mcp.file.FileEndpointException
 import com.folderspan.service.mcp.file.FileEndpointDirectory
 import com.folderspan.service.mcp.file.LocalFileEndpointGateway
+import com.folderspan.service.mcp.file.normalizeEndpointPath
 import com.folderspan.service.mcp.file.toFileSimpleInfo
+import com.folderspan.service.mcp.file.validateEndpointLeafName
 import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
+import com.folderspan.utils.NoFollowFileChannels
 import com.folderspan.utils.PathUtils
 import com.folderspan.utils.SensitiveFileAccessPolicy
 import com.folderspan.utils.isRestrictedAliasFilesystemPath
 import com.folderspan.utils.isWriteRangeWithinFile
+import com.folderspan.utils.restrictOwnerOnlyPath
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.nio.ByteBuffer
 import java.nio.file.Files
-import com.folderspan.utils.restrictOwnerOnlyPath
+import java.nio.file.LinkOption
+import java.nio.file.NoSuchFileException
+import java.nio.file.Path
+import java.nio.file.attribute.BasicFileAttributes
 
 actual fun createWebUiPlatform(): WebUiPlatform = JvmWebUiPlatform()
 
@@ -42,31 +50,59 @@ internal suspend fun LinkShareHttpRequest.boundedBytes(limit: Int = WEB_UI_FILE_
 internal suspend inline fun <reified T> LinkShareHttpRequest.platformBody(): T =
     platformJson.decodeFromString(boundedBytes().decodeToString())
 
-internal suspend fun checkedPlatformPath(path: String, allowMissing: Boolean = false): String {
+internal suspend fun checkedPlatformPath(
+    path: String,
+    allowMissing: Boolean = false,
+    rejectSymbolicLinks: Boolean = false,
+): String {
     require(path.isNotBlank()) { "path is required" }
     SensitiveFileAccessPolicy.deniedException(path)?.let { throw it }
     require(!isRestrictedAliasFilesystemPath(path, PathUtils.getPathSeparator())) { "restricted filesystem path" }
-    val target = java.nio.file.Path.of(path).toAbsolutePath().normalize()
+    val absolute = Path.of(path).toAbsolutePath()
+    if (rejectSymbolicLinks) {
+        // Inspect before normalization: a link followed by ".." must not disappear from validation.
+        // Also inspect the normalized representation when missing components could hide a later link.
+        for (representation in listOf(absolute, absolute.normalize()).distinct()) {
+            var current = requireNotNull(representation.root)
+            for (component in representation) {
+                current = current.resolve(component)
+                val attributes = try {
+                    Files.readAttributes(current, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+                } catch (error: NoSuchFileException) {
+                    if (!allowMissing) throw error
+                    continue
+                }
+                if (attributes.isSymbolicLink || attributes.isOther) {
+                    throw FileEndpointException(FileEndpointErrorCode.PermissionDenied, "path is not accessible")
+                }
+            }
+        }
+    }
+    val target = absolute.normalize()
     var existing = target
     if (allowMissing) {
-        while (!Files.exists(existing, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+        while (!Files.exists(existing, LinkOption.NOFOLLOW_LINKS)) {
             existing = existing.parent ?: throw IllegalArgumentException("path cannot be resolved")
         }
     }
     val resolved = existing.toRealPath().resolve(existing.relativize(target)).normalize().toString()
     SensitiveFileAccessPolicy.deniedException(resolved)?.let { throw it }
     require(!isRestrictedAliasFilesystemPath(resolved, PathUtils.getPathSeparator())) { "restricted filesystem path" }
-    return path
+    return if (rejectSymbolicLinks) target.toString() else path
 }
 
 class JvmWebUiPlatform : WebUiPlatform {
     private val files = LocalFileEndpointGateway()
+    private suspend fun checkedFileEndpointPath(path: String): String = checkedPlatformPath(
+        normalizeEndpointPath(path, files.pathSeparator), allowMissing = true, rejectSymbolicLinks = true,
+    )
+
     private class Directory(val cursor: FileEndpointDirectory) {
         val mutex = Mutex()
     }
 
     override suspend fun hostInfo(session: WebUiPlatformSession): WebUiHostInfo {
-        val cache = Files.createTempDirectory("folderspan-platform-")
+        val cache = Files.createTempDirectory("folderspan-platform-").toRealPath()
         restrictOwnerOnlyPath(cache, directory = true)
         session.own(cache) { PathUtils.deleteDirectory(FileAccessPermission.Allowed, cache.toString()) }
         return WebUiHostInfo(
@@ -156,41 +192,45 @@ class JvmWebUiPlatform : WebUiPlatform {
                 platformResponse(batch)
             }
             "POST" to "/files/append" -> {
-                checkedPlatformPath(path, true)
                 val bytes = request.boundedBytes()
-                com.folderspan.utils.NoFollowFileChannels.openAppend(path).use { channel ->
-                    val buffer = java.nio.ByteBuffer.wrap(bytes)
+                val checked = checkedPlatformPath(path, allowMissing = true, rejectSymbolicLinks = true)
+                NoFollowFileChannels.openAppend(checked).use { channel ->
+                    val buffer = ByteBuffer.wrap(bytes)
                     while (buffer.hasRemaining()) channel.write(buffer)
                 }
                 platformResponse(true)
             }
             "POST" to "/files/mkdirs" -> {
                 val input = request.platformBody<WebUiPathRequest>()
-                checkedPlatformPath(input.path, true)
-                PathUtils.createDirectoryIfNotExists(FileAccessPermission.Allowed, input.path)
+                val checked = checkedPlatformPath(input.path, allowMissing = true, rejectSymbolicLinks = true)
+                PathUtils.createDirectoryIfNotExists(FileAccessPermission.Allowed, checked)
                 platformResponse(true)
             }
             "POST" to "/files/mkdir" -> {
                 val input = request.platformBody<WebUiPathRequest>()
-                files.createDirectory(input.path).getOrThrow()
+                files.createDirectory(checkedFileEndpointPath(input.path)).getOrThrow()
                 platformResponse(true)
             }
             "POST" to "/files/create" -> {
                 val input = request.platformBody<WebUiPathRequest>()
-                files.createFile(input.path).getOrThrow()
+                files.createFile(checkedFileEndpointPath(input.path)).getOrThrow()
                 platformResponse(true)
             }
             "POST" to "/files/rename" -> {
                 val input = request.platformBody<WebUiRenameRequest>()
-                require(input.oldName.isNotBlank() && input.oldName.none { it == '/' || it == '\\' })
-                files.rename(input.path.trimEnd('/', '\\') + PathUtils.getPathSeparator() + input.oldName, input.newName).getOrThrow()
+                validateEndpointLeafName(input.oldName)
+                validateEndpointLeafName(input.newName)
+                val parent = input.path.trimEnd('/', '\\') + PathUtils.getPathSeparator()
+                val source = checkedFileEndpointPath(parent + input.oldName)
+                checkedFileEndpointPath(parent + input.newName)
+                files.rename(source, input.newName).getOrThrow()
                 platformResponse(true)
             }
-            "DELETE" to "/files" -> platformResponse(files.delete(path).getOrThrow())
+            "DELETE" to "/files" -> platformResponse(files.delete(checkedFileEndpointPath(path)).getOrThrow())
             "DELETE" to "/files/tree" -> {
-                checkedPlatformPath(path, true)
-                require(java.nio.file.Path.of(path).toAbsolutePath().normalize().parent != null) { "cannot delete filesystem root" }
-                PathUtils.deleteDirectory(FileAccessPermission.Allowed, path)
+                val checked = checkedPlatformPath(path, allowMissing = true, rejectSymbolicLinks = true)
+                require(Path.of(checked).parent != null) { "cannot delete filesystem root" }
+                PathUtils.deleteDirectory(FileAccessPermission.Allowed, checked)
                 platformResponse(true)
             }
             "GET" to "/files/content" -> {
@@ -210,7 +250,7 @@ class JvmWebUiPlatform : WebUiPlatform {
                 val offset = requireNotNull(request.query("offset")?.toLongOrNull())
                 val bytes = request.boundedBytes()
                 require(isWriteRangeWithinFile(size, offset, bytes.size.toLong())) { "invalid write range" }
-                platformResponse(files.writeRange(path, size, offset, bytes).getOrThrow())
+                platformResponse(files.writeRange(checkedFileEndpointPath(path), size, offset, bytes).getOrThrow())
             }
             "DELETE" to "/resources" -> {
                 session.release(requireNotNull(request.query("handle")))

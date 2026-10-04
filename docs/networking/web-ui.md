@@ -48,7 +48,9 @@ Web 打开后直接显示“登录 FolderSpan”，不再提供独立 Web 内存
 - Web UI 凭据独立于 MCP Token（`fmcp_`）和文件分享 access key。哈希保存在本机敏感设置中，不进入 Pro 设置同步或日志。
 - 登录接口 `POST /api/web-ui/login` 在 JSON 中返回会话令牌，供 `X-FolderSpan-WebUi-Session` HTTP header 使用；不使用 cookie 自动授权。空闲 12 小时过期，最多 16 个并发会话。
 - 未认证可以加载静态资源和 bootstrap；受保护的平台 API 与登出未登录返回 401。
-- Host 必须是回环或已广告的 Web UI 主机。Origin 允许有效的 HTTP/HTTPS Web 来源，HTTP 提供不使用 cookie 的跨源访问；无效 Origin 或未允许 Host 被拒绝。用 MCP Token 登录会被拒绝。
+- Host 必须是回环或已广告的 Web UI 主机。默认仅接受与请求协议、主机、端口一致的 Origin；外部来源的登录、预检和平台操作均返回 403。未携带 Origin 的客户端仍须通过 Host 与会话鉴权。用 MCP Token 登录会被拒绝。
+- Headless 的独立静态站点或开发服务器需预先配置可信来源：启动进程前设置 `FOLDERSPAN_WEB_UI_ALLOWED_ORIGINS`，以逗号分隔完整 HTTP/HTTPS Origin，例如 `http://localhost:8080,https://files.example.com`。不接受通配符、路径或凭据；IPv4 必须使用无前导零的四段十进制地址，IPv6 的完整和压缩写法按地址值匹配。无效配置在生成访问密钥前即报错，未配置的来源不会获准。切换 Runtime 时，目标 Runtime 也必须信任当前页面来源。Desktop 默认使用自身托管页面。
+- API 只对已获准的 Origin 回显精确 CORS 来源，并设置 `Vary: Origin`；静态资源与无 Origin 请求不提供 CORS 头。
 - 登录页在明文 HTTP 下持续显示风险提示。不信任的网络应使用打印的 HTTPS 地址；浏览器需要自行信任设备自签名证书。
 
 ## 平台协议 v4
@@ -65,5 +67,7 @@ Web 与 Runtime 必须配套更新。bootstrap 声明 `transport: http`、`proto
 业务状态、任务、同步、设置、设备审批和分享授权均在 Web 执行；Runtime 不收发业务快照。共享业务通过 JS/Wasm 共用的 HTTP actual 调用宿主平台实现。文件正文不进入事件 JSON；写操作失败不会自动重放，也不会回退成浏览器本地成功。
 
 浏览器拖放与剪贴板仍由浏览器 API 读取，分块传入当前会话的临时目录，再交给共享导入任务处理冲突。任务结束或会话关闭后释放暂存资源。浏览器业务存储失败会报告错误，不降级为不保存数据的空驱动。
+
+全部本机文件变更接口（追加、目录或文件创建、重命名、内容写入及删除）在落盘前逐级检查路径，拒绝父目录或目标自身的符号链接。追加、递归建目录和整树删除还检查原始及规范化表示，包括悬空链接和 `..` 前的链接组件；其他变更继续拒绝相对路径和路径遍历。普通目录内部的链接在整树清理时只删除链接本身，不遍历链接目标。目录删除用于真实文件任务和会话缓存；链接查询、解析和普通目标读取遵循各自的文件操作语义。
 
 设备连接、发现、分享和其他监听的业务回调必须留在 Web；各项执行位置见 [平台能力清单](platform-capabilities.md)，验证状态见活跃变更的 [任务清单](../../openspec/changes/achieve-headless-gui-feature-parity/tasks.md)。编译通过不等同于设备或分享闭环已验收。

@@ -17,14 +17,17 @@ suspend fun startHeadlessPlatformRuntime(
     onStarted: (FolderSpanRuntimeStatus) -> Unit = {},
 ) {
     require(port in 1..65535)
+    val securityPolicy = WebUiSecurityPolicy(
+        trustedOrigins = System.getenv("FOLDERSPAN_WEB_UI_ALLOWED_ORIGINS").orEmpty()
+            .split(',').map(String::trim).filter(String::isNotEmpty).toSet(),
+        advertisedHostProvider = { webUiAdvertisedHosts(getAllIPAddresses(SocketClientIPEnum.ALL)).toSet() },
+    )
     val credentials = WebUiCredentialStore(settings)
     val setup = credentials.ensureInitialized()
     val handler = WebUiRequestHandler(
         credentials = credentials,
         sessions = WebUiSessionStore(),
-        securityPolicy = WebUiSecurityPolicy {
-            webUiAdvertisedHosts(getAllIPAddresses(SocketClientIPEnum.ALL)).toSet()
-        },
+        securityPolicy = securityPolicy,
         documentRoot = createWebUiDocumentRoot(),
     )
     val service = WebUiHttpService(handler)

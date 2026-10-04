@@ -62,8 +62,8 @@ class WebUiRequestHandler(
 
     suspend fun handle(request: LinkShareHttpRequest): LinkShareHttpResponse {
         val management = request.path.startsWith("/api/web-ui/")
-        if (management && (request.headers["host"]?.size != 1 || request.headers["origin"].orEmpty().size > 1 ||
-                !securityPolicy.allows(request.header("Host"), request.header("Origin")))) {
+        if (request.headers["host"]?.size != 1 || request.headers["origin"].orEmpty().size > 1 ||
+                !securityPolicy.allows(request.header("Host"), if (management) request.header("Origin") else null, request.scheme)) {
             return failure(403, "forbidden", "request host or origin is not allowed")
         }
         val response = try {
@@ -99,7 +99,16 @@ class WebUiRequestHandler(
             LogKit.e("Web platform request failed", error)
             failure(500, "platform_error", "platform operation failed")
         }
-        return response.copy(headers = response.headers.filterNot { header -> securityHeaders().any { it.name.equals(header.name, true) } } + securityHeaders())
+        val headers = securityHeaders() + if (management && request.header("Origin") != null) listOf(
+            LinkShareHttpHeader("Access-Control-Allow-Origin", request.header("Origin")!!.trim()),
+            LinkShareHttpHeader("Access-Control-Expose-Headers", "Content-Range, Accept-Ranges, Content-Length, X-FolderSpan-End, X-FolderSpan-Size"),
+            LinkShareHttpHeader("Vary", "Origin"),
+        ) else emptyList()
+        return response.copy(headers = response.headers.filterNot { header ->
+            (header.name.startsWith("Access-Control-", ignoreCase = true) &&
+                !header.name.equals("Access-Control-Allow-Methods", true) && !header.name.equals("Access-Control-Allow-Headers", true)) ||
+                headers.any { it.name.equals(header.name, true) }
+        } + headers)
     }
 
     private suspend fun login(request: LinkShareHttpRequest): LinkShareHttpResponse {
@@ -149,7 +158,9 @@ class WebUiRequestHandler(
         val methods = setOf("GET", "POST", "PUT", "DELETE")
         val allowed = setOf("content-type", WEB_UI_SESSION_HEADER.lowercase(), WEB_UI_PROTOCOL_HEADER.lowercase(), "range")
         val requested = request.header("Access-Control-Request-Headers").orEmpty().split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }
-        if (request.header("Access-Control-Request-Method") !in methods || requested.any { it !in allowed }) {
+        if (request.header("Origin") == null || request.headers["access-control-request-method"]?.size != 1 ||
+            request.headers["access-control-request-headers"].orEmpty().size > 1 ||
+            request.header("Access-Control-Request-Method") !in methods || requested.any { it !in allowed }) {
             return failure(403, "forbidden", "preflight method or headers are not allowed")
         }
         return LinkShareHttpResponse.bytes(statusCode = 204, headers = listOf(
@@ -187,8 +198,6 @@ class WebUiRequestHandler(
     )
 
     private fun securityHeaders() = listOf(
-        LinkShareHttpHeader("Access-Control-Allow-Origin", "*"),
-        LinkShareHttpHeader("Access-Control-Expose-Headers", "Content-Range, Accept-Ranges, Content-Length, X-FolderSpan-End, X-FolderSpan-Size"),
         LinkShareHttpHeader("Cache-Control", "no-store"),
         LinkShareHttpHeader("X-Content-Type-Options", "nosniff"),
     )

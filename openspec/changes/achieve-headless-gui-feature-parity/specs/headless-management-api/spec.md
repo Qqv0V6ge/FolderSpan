@@ -15,11 +15,15 @@ Web 与 Runtime SHALL 配套发布 HTTP 平台协议 v4。登录 SHALL 校验版
 - **THEN** 服务端返回 426，客户端提示更新 Web 和 Runtime
 
 ### Requirement: Host and Origin remain validated
-服务端 SHALL 校验 Host 属于回环或广告主机，校验 Origin 为合法 HTTP/HTTPS 根来源；支持独立部署的 Web，无需预登记来源。跨源访问 SHALL 使用显式令牌并禁止自动重定向传递凭据。HTTPS 页面 SHALL NOT 自动降级到 HTTP。
+服务端 SHALL 校验 Host 属于回环或广告主机。带 Origin 的管理请求 SHALL 默认只接受与请求协议、主机及端口一致的 HTTP/HTTPS 根来源；独立部署的 Web SHALL 通过 Runtime 的显式可信来源白名单授权。登录、预检与受保护操作 SHALL 使用同一来源校验。API 的 CORS 来源 SHALL 只回显已获准的 Origin，SHALL NOT 使用通配符，并设置 `Vary: Origin`；静态资源及无 Origin 请求 SHALL NOT 返回 CORS 头。跨源访问 SHALL 使用显式令牌并禁止自动重定向传递凭据。HTTPS 页面 SHALL NOT 自动降级到 HTTP。
 
 #### Scenario: Independent Web connects to Runtime
-- **WHEN** 合法 Web 来源向已选择的 Runtime 登录并提交显式令牌
+- **WHEN** 已列入可信来源白名单的独立 Web 向已选择的 Runtime 登录并提交显式令牌
 - **THEN** CORS 预检与受保护 HTTP 操作可用，Host 和路径保护仍适用
+
+#### Scenario: Foreign Web is rejected
+- **WHEN** 未列入可信来源白名单的外部页面请求登录、预检或携带有效会话令牌的平台操作
+- **THEN** 返回 403，不执行平台操作，也不返回 CORS 允许来源
 
 ### Requirement: Platform operations preserve native semantics
 平台 API SHALL 按操作显式定义参数与结果，覆盖文件目录、各网盘协议、设备连接与发现、HTTP/分享监听及其他宿主服务；复用已有数据类型，不引入反射 RPC。需要 HTTP 的同步 I/O SHALL 改为 suspend，Flow 保持异步语义，纯路径计算保持同步。平台 API SHALL NOT 接受任务编排、业务 State 或业务快照。
@@ -38,6 +42,11 @@ Web 与 Runtime SHALL 配套发布 HTTP 平台协议 v4。登录 SHALL 校验版
 #### Scenario: Write loses its response
 - **WHEN** 写请求发出后连接中断，结果不能确定
 - **THEN** 客户端报告失败或结果不确定，不自动重复写入
+
+#### Scenario: File mutations reject symbolic-link components
+- **WHEN** 任一本机文件变更接口的路径包含符号链接组件，包括悬空链接或 `..` 之前的链接
+- **THEN** 返回权限拒绝，不修改链接目标
+- **AND** 普通路径的追加、多级建目录和幂等目录清理保持可用，清理目录内部的链接不遍历其目标
 
 ### Requirement: Long polling delivers bounded platform events
 持续监听 SHALL 使用 HTTP 长轮询和会话所属句柄。回调 SHALL 以事件编号关联回复；队列、待回复数量、消息大小及资源数量 SHALL 有界。重复、过期和跨会话回复 SHALL 拒绝；队列溢出 SHALL 明确失败并释放资源。长轮询仅维持资源租约，不无限延长业务空闲会话。
