@@ -21,6 +21,7 @@ internal class PlatformDeviceTransport(
     private val owner: PlatformDeviceChannel,
     private val session: WebUiPlatformSession,
     options: WebUiDeviceTransportOpen,
+    private val eventHandle: String,
 ) {
     private val job = SupervisorJob(session.scope.coroutineContext[Job])
     private val scope = CoroutineScope(session.scope.coroutineContext + job)
@@ -29,7 +30,8 @@ internal class PlatformDeviceTransport(
     val connection = transport.connection as DeviceSessionConnection
     private val events = Channel<DeviceSessionFrame>(options.receivePlan.frameQueueCapacity())
     private val mutex = Mutex()
-    private val pollMutex = Mutex()
+    private val bodyMutex = Mutex()
+    private val bodies = Channel<DeviceSessionFrame>(options.receivePlan.frameQueueCapacity())
     private val opening = mutableMapOf<Int, CompletableDeferred<Unit>>()
     private val routes = mutableMapOf<Int, CompletableDeferred<PlatformDeviceTransfer?>>()
     private val transfers = mutableMapOf<Int, PlatformDeviceTransfer>()
@@ -37,6 +39,14 @@ internal class PlatformDeviceTransport(
     private val maxTransfers = minOf(options.sendPlan.maxFileStreams, options.receivePlan.maxFileStreams)
 
     init {
+        scope.launch {
+            try {
+                for (frame in events) session.emitBytes(eventHandle, "device-frames", DeviceSessionFrames.encodeAll(listOf(frame)))
+            } finally {
+                withContext(NonCancellable) { runCatching { session.emit(eventHandle, "device-end") } }
+                bodies.cancel()
+            }
+        }
         transport.start(scope)
         scope.launch {
             try {
@@ -51,7 +61,11 @@ internal class PlatformDeviceTransport(
                         }
                         DeviceSessionFrameType.Data -> {
                             val route = mutex.withLock { routes[frame.streamId] }
-                            if (route == null) events.send(frame)
+                            if (route == null && frame.streamId == 0) events.send(frame)
+                            else if (route == null) {
+                                bodies.send(frame)
+                                events.send(DeviceSessionFrame(DeviceSessionFrameType.Data, frame.streamId, byteArrayOf()))
+                            }
                             else {
                                 val transfer = route.await()
                                 try {
@@ -94,15 +108,10 @@ internal class PlatformDeviceTransport(
         }
     }
 
-    suspend fun poll(): LinkShareHttpResponse = pollMutex.withLock {
-        val first = withTimeoutOrNull(WEB_UI_POLL_TIMEOUT_MS) { events.receiveCatching() }
-        val frames = buildList {
-            first?.getOrNull()?.let(::add)
-            if (isNotEmpty()) repeat(15) { events.tryReceive().getOrNull()?.let(::add) }
-        }
-        first?.exceptionOrNull()?.let { throw it }
-        LinkShareHttpResponse.bytes(bytes = DeviceSessionFrames.encodeAll(frames),
-            headers = listOf(LinkShareHttpHeader("X-FolderSpan-End", (first?.isClosed == true).toString())))
+    suspend fun body(streamId: Int): LinkShareHttpResponse = bodyMutex.withLock {
+        val frame = bodies.receive()
+        require(frame.streamId == streamId) { "device body stream order mismatch" }
+        LinkShareHttpResponse.bytes(bytes = frame.payload)
     }
 
     suspend fun operate(input: WebUiDeviceOperation): WebUiDeviceOperationResult {
@@ -217,11 +226,12 @@ internal class PlatformDeviceTransfer(
     val input = Channel<ByteArray>(capacity)
     private val mutex = Mutex()
     private val progress = linkedMapOf<String, Long>()
-    private val running = kotlinx.coroutines.flow.MutableStateFlow(true)
+    private val running = kotlinx.coroutines.flow.MutableStateFlow(!request.initiallyPaused)
     private var result = FolderSpanArchiveTransferResult()
     private var error = ""
     private var complete = false
     private var worker: Job? = null
+    private var reporting: Job? = null
     @Volatile var archiveFailed = false
         private set
 
@@ -247,6 +257,24 @@ internal class PlatformDeviceTransfer(
                     input.cancel()
                     mutex.withLock { complete = true }
                 }
+            }
+        }
+        if (request.progressCallbackId.isNotBlank()) reporting = scope.launch {
+            try {
+                while (isActive) {
+                    delay(200)
+                    val snapshot = status(false)
+                    val data = platformJson.encodeToString(snapshot)
+                    if (snapshot.complete) {
+                        session.finishLatest(request.progressCallbackId, "device-progress", data)
+                        break
+                    }
+                    session.emitLatest(request.progressCallbackId, "device-progress", data)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                session.close(awaitRelease = false)
             }
         }
     }
@@ -355,11 +383,10 @@ internal class PlatformDeviceTransfer(
     }
 
     suspend fun status(pause: Boolean): WebUiDeviceTransferStatus {
-        delay(200)
         if (pause) running.value = false
         return mutex.withLock { WebUiDeviceTransferStatus(complete, progress.toMap(), result, error) }
     }
-    fun resume() { running.value = true }
+    fun setPaused(paused: Boolean) { running.value = !paused }
     fun cancel() { worker?.cancel(); input.cancel() }
     suspend fun close() {
         if (!mutex.withLock { complete }) {
@@ -367,6 +394,7 @@ internal class PlatformDeviceTransfer(
             withContext(NonCancellable) { runCatching { transport.connection.sendRst(request.streamId) } }
         }
         worker?.join()
+        reporting?.cancelAndJoin()
     }
 }
 
@@ -375,7 +403,7 @@ internal suspend fun deviceStreamPlatformRequest(request: LinkShareHttpRequest, 
         val transfer = session.resource(requireNotNull(request.query("handle"))) as? PlatformDeviceTransfer ?: error("not a device transfer")
         return when (request.method) {
             "GET" -> platformResponse(transfer.status(request.query("pause") == "true"))
-            "POST" -> { transfer.resume(); platformResponse(true) }
+            "POST" -> { transfer.setPaused(request.query("pause") == "true"); platformResponse(true) }
             else -> LinkShareHttpResponse.text(404, "unknown device transfer operation")
         }
     }
@@ -386,14 +414,19 @@ internal suspend fun deviceStreamPlatformRequest(request: LinkShareHttpRequest, 
         for (plan in listOf(options.sendPlan, options.receivePlan)) require(plan.sessionWindowBytes <= DEVICE_SESSION_WIDE_WINDOW_BYTES && plan.maxFileStreams <= DEVICE_SESSION_MAX_ACTIVE_STREAMS)
         channel.readMutex.withLock {
             check(channel.transport == null) { "device transport already started" }
-            channel.transport = PlatformDeviceTransport(channel, session, options)
+            channel.transport = PlatformDeviceTransport(channel, session, options, requireNotNull(request.query("handle")))
         }
         return platformResponse(true)
     }
     val transport = requireNotNull(channel.transport) { "device transport not started" }
     return when (request.method to operation) {
-        "GET" to "events" -> transport.poll()
-        "POST" to "control" -> platformResponse(transport.operate(request.platformBody()))
+        "GET" to "body" -> transport.body(requireNotNull(request.query("streamId")?.toIntOrNull()))
+        "POST" to "data" -> platformResponse(transport.operate(WebUiDeviceOperation("data", requireNotNull(request.query("streamId")?.toIntOrNull()), request.boundedBytes())))
+        "POST" to "control" -> {
+            val input = request.platformBody<WebUiDeviceOperation>()
+            require(input.operation != "data") { "file body requires HTTP" }
+            platformResponse(transport.operate(input))
+        }
         "POST" to "transfer" -> platformResponse(WebUiHandle(transport.transfer(request.platformBody())))
         else -> LinkShareHttpResponse.text(404, "unknown device stream operation")
     }

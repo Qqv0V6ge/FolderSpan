@@ -5,9 +5,6 @@ import com.folderspan.service.http.server.startBackgroundShareServices
 import com.folderspan.service.mcp.McpServerSettingsStore
 import com.folderspan.service.mcp.http.McpHttpServiceInterface
 import com.folderspan.service.mcp.http.McpHttpServiceLifecycle
-import com.folderspan.service.webui.DEFAULT_WEB_UI_PORT
-import com.folderspan.service.webui.WebUiCredentialStore
-import com.folderspan.service.webui.WebUiHttpServiceInterface
 import com.folderspan.ui.state.main.DeviceState
 import com.folderspan.ui.state.main.NetworkState
 import com.folderspan.ui.state.main.SyncState
@@ -16,8 +13,6 @@ import com.folderspan.ui.state.main.WebRtcRoomState
 import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.file.FileShareState
 import com.folderspan.utils.DatabaseReady
-import com.folderspan.utils.LogKit
-import com.folderspan.utils.SettingsUtils
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.CoroutineScope
@@ -45,20 +40,18 @@ data class FolderSpanRuntimeStatus(
 
 private val runtimeMutex = Mutex()
 
+/** Desktop business services; the Web UI listener belongs to startHeadlessPlatformRuntime only. */
 suspend fun startFolderSpanRuntime(
     koin: Koin = GlobalContext.get(),
-    webUiPort: Int = SettingsUtils.getInt(SettingsUtils.KEY_WEB_UI_PORT, DEFAULT_WEB_UI_PORT),
-    onStarted: (FolderSpanRuntimeStatus) -> Unit = {},
+    onStarted: () -> Unit = {},
     runOptionalServices: suspend CoroutineScope.() -> Unit = {},
-): FolderSpanRuntimeStatus = coroutineScope {
-    require(webUiPort in 1..65535) { "Invalid Web UI port" }
+): Unit = coroutineScope {
     check(runtimeMutex.tryLock()) { "FolderSpan runtime is already running" }
     RuntimeServiceFailures.clear()
     var tasks: TaskState? = null
     var sync: SyncState? = null
     var devices: DeviceState? = null
     var files: FileState? = null
-    var webUi: WebUiHttpServiceInterface? = null
     var mcpLifecycle: McpHttpServiceLifecycle? = null
     var optionalServices: Job? = null
     var sharing: Job? = null
@@ -76,16 +69,6 @@ suspend fun startFolderSpanRuntime(
         }
         devices.start()
         sync.start()
-        val setup = koin.get<WebUiCredentialStore>().ensureInitialized()
-        val service = koin.get<WebUiHttpServiceInterface>()
-        webUi = service
-        val webStatus = service.start(webUiPort)
-        if (!webStatus.running) {
-            LogKit.e(AppStrings.ui_web_ui_listener_failed_arg0.format(arg0 = webStatus.errorMessage.orEmpty()))
-            return@coroutineScope FolderSpanRuntimeStatus(
-                lockHeld = true, webUiRunning = false, webUiPort = webUiPort, errorCode = webStatus.errorCode,
-            )
-        }
         mcpLifecycle = McpHttpServiceLifecycle(
             koin.get<McpHttpServiceInterface>(), koin.get<McpServerSettingsStore>()::read,
         )
@@ -93,14 +76,12 @@ suspend fun startFolderSpanRuntime(
         sharing = launch {
             RuntimeServiceFailures.observe("sharing") { startBackgroundShareServices(koin.get<FileShareState>()) }
         }
-        printWebUiUrls(webStatus.endpoints.map { it.url }, setup.oneTimeSecret)
-        onStarted(FolderSpanRuntimeStatus(lockHeld = true, webUiRunning = true, webUiPort = webStatus.port))
+        onStarted()
         awaitCancellation()
     } finally {
         try {
             withContext(NonCancellable + Dispatchers.IO) {
                 // Every cleanup gets a chance, even if another service fails to stop.
-                RuntimeServiceFailures.observe("web-ui-stop") { webUi?.stop() }
                 RuntimeServiceFailures.observe("mcp-stop") { mcpLifecycle?.enterBackground() }
                 RuntimeServiceFailures.observe("sharing-stop") { sharing?.cancelAndJoin() }
                 RuntimeServiceFailures.observe("account-services-stop") { optionalServices?.cancelAndJoin() }

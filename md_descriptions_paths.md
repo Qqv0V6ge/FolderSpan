@@ -3,13 +3,13 @@
 本文件用于汇总仓库中的专项 Markdown 文件及其路径；同步范围排除根目录其他通用文档和 `server/`，`openspec/` 仅登记主规范、活跃变更与已归档变更；描述按“目录名 + 文档内容”生成。
 
 - docs / 跨模块文档分类、主题索引与维护约定：docs/README.md
-- docs/delivery / FolderSpan Android、Desktop（含双架构 Linux 与 Windows ARM64 createReleaseDistributable 便携包及原生 WebRTC 限制）、Headless Runtime 开发启动与生产打包、iOS 与 Web Release 打包命令、JS/Wasm 独立分发与可选兼容合包、体积优化与字体回退、Web 编译内存、签名准备及产物位置：docs/delivery/release-packaging.md
+- docs/delivery / FolderSpan Android、Desktop（含双架构 Linux 与 Windows ARM64 createReleaseDistributable 便携包及原生 WebRTC 限制）、Headless Runtime 专属管理监听、开发启动与生产打包、iOS 与 Web Release 打包命令、JS/Wasm 独立分发与可选兼容合包、体积优化与字体回退、Web 编译内存、签名准备及产物位置：docs/delivery/release-packaging.md
 - docs/delivery / FolderSpan 主分支 CI、共享 Linux 虚拟显示与音频测试环境、X11 输入扩展运行库及分支缓存、正式网关与 Web 内存/超时配置、JS/Wasm 与 Pro/普通版独立构建矩阵及产物、跨平台 Bash 打包、预览与 Release 草稿工作流、Android 临时签名 Secrets、私钥解密排查及源码/R8 配置、多平台产物和故障排查：docs/delivery/ci-cd-pipeline.md
 - docs/networking / 网络协议新增/维护需求清单（含 S3 Ktor 实现、iOS/Web 与断点续传）：docs/networking/network-protocol-requirements.md
 - docs/networking / iOS 原生网络依赖（FTP/SFTP/SMB）：docs/networking/ios-native-libs.md
 - docs/networking / Device HTTP 路由客户端 requestId、batchId 请求取消说明（Remote Share 使用 Session，不在此范围）：docs/networking/http-client-request-cancel.md
-- docs/networking / MCP Streamable HTTP 服务（含 Token Scope、本机默认监听与可选局域网、HTTP/HTTPS 端点、仅列出和连接已发现设备的工具、四数据源跨源操作、4 MiB 范围读取、512 KiB 直接写入/追加、目录创建、乐观并发条件、敏感度标记与安全说明）：docs/networking/mcp-http-server.md
-- docs/networking / Headless/Desktop Web UI（run 与 IDEA hotRun 开发版资源快速启动、访问密钥离线重置与存储位置、端口 12043、统一 runtime 登录与内联目标切换、移除 standalone、显式会话令牌、同源默认与可信跨源白名单、明文 HTTP 风险、HTTP 平台协议、宿主设备/FSAR 正文直接传输与分享范围响应、符号链接拒绝、事件长轮询、浏览器目标隔离与资源回收）：docs/networking/web-ui.md
+- docs/networking / MCP Streamable HTTP 服务（含原生生命周期与 Runtime 客户端监听归属、Token Scope、本机默认监听与可选局域网、HTTP/HTTPS 端点、仅列出和连接已发现设备的工具、四数据源跨源操作、4 MiB 范围读取、512 KiB 直接写入/追加、目录创建、乐观并发条件、敏感度标记与安全说明）：docs/networking/mcp-http-server.md
+- docs/networking / Headless Runtime Web UI 与 Desktop 原有服务隔离（run 与 IDEA hotRun 开发版资源快速启动、访问密钥离线重置与存储位置、端口 12043、统一 runtime 登录与内联目标切换、移除 standalone、显式会话令牌、同源默认与可信跨源白名单、明文 HTTP 风险、WebSocket 平台协议与 HTTP 正文、宿主设备/FSAR 正文直接传输与分享范围响应、原生目录数量与不可读回退同步、轻量递归统计、完整文件名与冲突原因、受限目录计数边界、符号链接拒绝、有界事件推送、浏览器目标隔离与资源回收）：docs/networking/web-ui.md
 - docs/networking / 同账号设备局域网自动连接（含本机默认关闭开关、五分钟可信快照、严格身份字段、显式授权模式、发现/连接签名证明、防重放与临时授权撤销）：docs/networking/account-device-lan-auto-connect.md
 - docs/networking / WebRTC 作为统一 Device Session 字节载体的建连审批、一次性授权、可靠有序通道、背压上限、关闭链路、平台装配及验证说明：docs/networking/device-session-over-webrtc.md
 - docs/networking / 唯一 FSAR2 小文件流格式、codec 能力协商、Session/WebRTC/链接分享映射、设备分享 Session 边界与跨平台回滚说明：docs/networking/fsar-stream-transfer.md
@@ -49,14 +49,14 @@
 - openspec/changes/achieve-headless-gui-feature-parity / Headless 平台 HTTP 服务与浏览器业务归属变更提案：openspec/changes/achieve-headless-gui-feature-parity/proposal.md
 - openspec/changes/achieve-headless-gui-feature-parity / 平台接口、会话句柄、HTTP 长轮询与目标隔离设计：openspec/changes/achieve-headless-gui-feature-parity/design.md
 - openspec/changes/achieve-headless-gui-feature-parity / 平台 HTTP 服务实现、已完成验证及环境限制登记任务：openspec/changes/achieve-headless-gui-feature-parity/tasks.md
-- openspec/specs/headless-runtime / 平台 HTTP 服务、客户端业务归属与资源生命周期主规范：openspec/specs/headless-runtime/spec.md
+- openspec/specs/headless-runtime / Runtime 专属 12043 管理监听、客户端原有服务隔离及资源生命周期主规范：openspec/specs/headless-runtime/spec.md
 - openspec/changes/achieve-headless-gui-feature-parity/specs/headless-runtime / 平台能力 HTTP 边界及客户端共享业务增量规范：openspec/changes/achieve-headless-gui-feature-parity/specs/headless-runtime/spec.md
-- openspec/specs/headless-management-api / 平台 HTTP 服务、宿主设备帧与直接文件流、客户端业务归属、同源与可信来源白名单、文件符号链接边界及资源生命周期主规范：openspec/specs/headless-management-api/spec.md
+- openspec/specs/headless-management-api / WebSocket 管理与 HTTP 正文服务、宿主设备帧与直接文件流、客户端业务归属、同源与可信来源白名单、完整文件名与冲突原因、轻量递归目录统计、文件符号链接边界及资源生命周期主规范：openspec/specs/headless-management-api/spec.md
 - openspec/changes/achieve-headless-gui-feature-parity/specs/headless-management-api / 平台能力 HTTP 边界、可信来源白名单、文件符号链接保护及客户端共享业务增量规范：openspec/changes/achieve-headless-gui-feature-parity/specs/headless-management-api/spec.md
-- openspec/specs/web-management-client / 平台 HTTP 服务、客户端业务归属与资源生命周期主规范：openspec/specs/web-management-client/spec.md
+- openspec/specs/web-management-client / JS/Wasm 共用 WebSocket 管理与 HTTP 正文、客户端业务归属与资源生命周期主规范：openspec/specs/web-management-client/spec.md
 - openspec/changes/achieve-headless-gui-feature-parity/specs/web-management-client / 平台能力 HTTP 边界及客户端共享业务增量规范：openspec/changes/achieve-headless-gui-feature-parity/specs/web-management-client/spec.md
 - openspec/changes/achieve-headless-gui-feature-parity/specs/headless-gui-feature-parity / 平台能力 HTTP 边界及客户端共享业务增量规范：openspec/changes/achieve-headless-gui-feature-parity/specs/headless-gui-feature-parity/spec.md
-- docs/networking / expect/actual 执行位置、HTTP 文件操作映射、宿主设备直接流与 FSAR/转发、资源边界与平台差异清单：docs/networking/platform-capabilities.md
+- docs/networking / Runtime 专属管理监听与原生客户端隔离、expect/actual 执行位置、WebSocket 命令与 HTTP 文件正文映射、宿主设备直接流与 FSAR/转发、资源边界与平台差异清单：docs/networking/platform-capabilities.md
 - docs/security / 第十五轮全仓安全审计（FS-49 八个文件变更入口的符号链接与 FS-50 来源/CORS 边界修复、源码核对修正、无旧兼容或迁移的交付约束、47 项回归及 JVM/JS/Wasm 编译证据，保留原有明文 HTTP 风险）：docs/security/2026-10-04-security-audit-round-15.md
 - docs/security / 第十六轮全仓安全审计（原 16/17 文件来自同轮扫描，登记 FS-51 / FS-52，本地读入口及 JVM/Android SFTP/SMB 已修复，82 项专项通过，注明 iOS 尚未修复与 SMB 服务端透明解析边界）：docs/security/2026-10-04-security-audit-round-16.md
 - openspec/changes/host-device-file-streams / 宿主直接执行设备文件与 FSAR 正文、浏览器保留任务和审批的变更提案：openspec/changes/host-device-file-streams/proposal.md
@@ -65,3 +65,11 @@
 - openspec/changes/host-device-file-streams/specs/host-device-file-streams / 设备正文绕过管理浏览器、任务控制和直接分享响应规范：openspec/changes/host-device-file-streams/specs/host-device-file-streams/spec.md
 - openspec/changes/host-device-file-streams/specs/web-management-client / 浏览器业务与宿主设备传输职责增量规范：openspec/changes/host-device-file-streams/specs/web-management-client/spec.md
 - openspec/changes/host-device-file-streams/specs/headless-management-api / 会话所属设备帧、宿主流和直接响应平台能力增量规范：openspec/changes/host-device-file-streams/specs/headless-management-api/spec.md
+- openspec/changes/web-ui-websocket-transport / WebSocket 管理通信、Runtime 专属管理监听、原生文件行为及目录计数设计：openspec/changes/web-ui-websocket-transport/design.md
+- openspec/changes/web-ui-websocket-transport / WebSocket 管理通信及 Runtime 专属管理端口变更提案：openspec/changes/web-ui-websocket-transport/proposal.md
+- openspec/changes/web-ui-websocket-transport / WebSocket 管理、完整文件名与冲突原因、轻量递归目录统计增量规范：openspec/changes/web-ui-websocket-transport/specs/headless-management-api/spec.md
+- openspec/changes/web-ui-websocket-transport / WebSocket 管理通信契约、设计与实施任务：openspec/changes/web-ui-websocket-transport/specs/web-management-client/spec.md
+- openspec/changes/web-ui-websocket-transport / WebSocket 管理通信契约、设计与实施任务：openspec/changes/web-ui-websocket-transport/specs/web-ui-websocket-transport/spec.md
+- openspec/changes/web-ui-websocket-transport / WebSocket 管理通信、原生文件行为及 Runtime 管理端口隔离回归任务：openspec/changes/web-ui-websocket-transport/tasks.md
+- openspec/specs/web-ui-websocket-transport / WebSocket 平台管理连接、回调、取消与宿主进度规范：openspec/specs/web-ui-websocket-transport/spec.md
+- openspec/changes/web-ui-websocket-transport/specs/headless-runtime / Runtime 专属 12043 管理监听、Desktop 原有业务与端口隔离增量规范：openspec/changes/web-ui-websocket-transport/specs/headless-runtime/spec.md

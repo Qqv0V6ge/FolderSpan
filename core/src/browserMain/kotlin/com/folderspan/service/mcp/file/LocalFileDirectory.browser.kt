@@ -17,7 +17,7 @@ internal actual suspend fun openLocalFileDirectory(path: String, endpoint: FileE
     val channel = Channel<Result<FileEndpointEntry>>(128)
     val job = CoroutineScope(Dispatchers.Default).launch {
         try {
-            directoryBatches(path).collect { batch ->
+            directoryBatches(path, includeDirectoryEntryCount = false).collect { batch ->
                 for (entry in batch.entries) channel.send(Result.success(entry.toLocalEndpointEntry(endpoint, permissions)))
                 for (issue in batch.issues) channel.send(Result.failure(IllegalStateException(issue)))
             }

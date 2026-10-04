@@ -108,7 +108,7 @@ private fun WebApp() {
             platformRuntimeReady = true
         },
     )
-    FolderSpanAppTheme { WebUiAttachedOverlay() }
+    WebUiAttachedOverlay()
 }
 
 private fun initializeWebRuntime() {

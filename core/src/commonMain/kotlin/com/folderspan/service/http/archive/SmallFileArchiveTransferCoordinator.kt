@@ -26,6 +26,7 @@ internal class SmallFileArchiveTransferCoordinator(
     private val sourceClient: DeviceFileClient?,
     private val targetClient: DeviceFileClient?,
     private val transportPreference: SmallFileArchiveTransportPreference,
+    private val isPaused: suspend () -> Boolean = { false },
 ) {
     suspend fun negotiate(): FolderSpanArchiveStreamOptions {
         val sourceCapabilities = (
@@ -93,7 +94,7 @@ internal class SmallFileArchiveTransferCoordinator(
                 DeviceSessionStreamOpen(DEVICE_SESSION_STREAM_ARCHIVE_READ, payload = ProtoBufCodec.encode(read)),
                 DeviceSessionStreamOpen(DEVICE_SESSION_STREAM_ARCHIVE_WRITE, payload = ProtoBufCodec.encode(write)),
                 DeviceSessionHostTransfer(0, DeviceSessionHostTransferKind.Relay, archiveRead = read),
-                onProgress = { onFileBytes(entries.first().relativePath, 0) })
+                onProgress = { onFileBytes(entries.first().relativePath, 0) }, isPaused = isPaused)
             val committed = result.getOrNull() ?: result.exceptionOrNull()?.completedArchiveTransferResult() ?: FolderSpanArchiveTransferResult()
             val sizes = entries.associate { it.relativePath to it.size }
             for (path in committed.completedRelativePaths) {
@@ -133,7 +134,7 @@ internal class SmallFileArchiveTransferCoordinator(
                     }
                     completed[path] = bytes
                 }
-            })
+            }, isPaused = isPaused)
         }
         return when {
             sourceClient != null && targetClient == null ->

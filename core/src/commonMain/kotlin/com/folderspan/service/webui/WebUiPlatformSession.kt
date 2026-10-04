@@ -31,11 +31,51 @@ class WebUiPlatformSession(
     private val resources = mutableMapOf<String, Resource>()
     private val replies = mutableMapOf<Long, CompletableDeferred<ByteArray>>()
     private val events = Channel<WebUiPlatformEvent>(WEB_UI_EVENT_LIMIT)
+    private val eventSignal = Channel<Unit>(Channel.CONFLATED)
+    private val latest = linkedMapOf<String, WebUiPlatformEvent>()
     private var nextId = 0L
     private var closed = false
     private val shutdown = CompletableDeferred<Unit>()
     private var polling = false
     private var lastPoll = now()
+    private var socketAttached = false
+
+    internal suspend fun attachSocket() = mutex.withLock {
+        check(!closed && !socketAttached) { "management connection already attached" }
+        socketAttached = true
+        lastPoll = now()
+    }
+
+    internal suspend fun touchLease() = mutex.withLock { check(!closed); lastPoll = now() }
+    internal suspend fun nextEvent(): WebUiPlatformEvent {
+        while (true) {
+            val event = mutex.withLock {
+                check(!closed) { "platform session closed" }
+                events.tryReceive().getOrNull() ?: latest.keys.firstOrNull()?.let { latest.remove(it) }
+            }
+            if (event != null) return event
+            eventSignal.receive()
+        }
+    }
+
+    internal suspend fun emitLatest(handle: String, type: String, data: String) {
+        require(data.encodeToByteArray().size <= WEB_UI_WIRE_BODY_LIMIT)
+        mutex.withLock {
+            check(!closed)
+            check(handle in latest || latest.size < WEB_UI_RESOURCE_LIMIT)
+            latest[handle] = WebUiPlatformEvent(++nextId, handle, type, data)
+        }
+        eventSignal.trySend(Unit)
+    }
+
+    internal suspend fun finishLatest(handle: String, type: String, data: String) {
+        mutex.withLock { latest.remove(handle) }
+        emit(handle, type, data)
+    }
+
+    internal suspend fun emitBytes(handle: String, type: String, bytes: ByteArray) {
+        publish(handle, type, "", null, bytes)
+    }
 
     suspend fun <T> runOperation(block: suspend () -> T): T {
         val pending = scope.async { block() }
@@ -81,17 +121,18 @@ class WebUiPlatformSession(
         }
     }
 
-    private suspend fun publish(handle: String, type: String, data: String, reply: CompletableDeferred<ByteArray>?): Long {
-        require(data.encodeToByteArray().size <= 32 * 1024) { "platform event too large" }
+    private suspend fun publish(handle: String, type: String, data: String, reply: CompletableDeferred<ByteArray>?, bytes: ByteArray = byteArrayOf()): Long {
+        require(data.encodeToByteArray().size <= WEB_UI_WIRE_BODY_LIMIT && bytes.size <= WEB_UI_WIRE_BODY_LIMIT) { "platform event too large" }
         var overflow = false
         val id = mutex.withLock {
             check(!closed) { "platform session closed" }
             val id = ++nextId
-            if (replies.size >= WEB_UI_EVENT_LIMIT || !events.trySend(WebUiPlatformEvent(id, handle, type, data, reply != null)).isSuccess) {
+            if (replies.size >= WEB_UI_EVENT_LIMIT || !events.trySend(WebUiPlatformEvent(id, handle, type, data, reply != null, bytes)).isSuccess) {
                 overflow = true
             } else if (reply != null) replies[id] = reply
             id
         }
+        eventSignal.trySend(Unit)
         if (overflow) {
             close(awaitRelease = false)
             error("platform event queue overflow; resources released")
@@ -132,6 +173,8 @@ class WebUiPlatformSession(
             if (closed) null else {
                 closed = true
                 events.close(IllegalStateException("platform session closed"))
+                eventSignal.close()
+                latest.clear()
                 replies.values.forEach { it.completeExceptionally(IllegalStateException("platform session closed")) }
                 replies.clear()
                 resources.values.toList().also { resources.clear() }

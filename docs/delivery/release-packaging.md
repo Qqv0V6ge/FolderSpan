@@ -348,7 +348,7 @@ app/webApp/build/dist/composeWebCompatibility/productionExecutable/
 
 ## Headless Runtime
 
-无窗口 JVM 运行时与 Desktop 共用应用数据目录和实例锁，监听 Web UI（默认 `12043`）并按设置启动 MCP。打包前会把 JS `productionExecutable` 嵌为文档根。需要完整 JDK（含 `jmods/`），指定方式与 Desktop 相同。
+无窗口 JVM 运行时与 Desktop 共用应用数据目录和实例锁，仅 Runtime 监听 Web UI（默认 `12043`）。Headless 只启动平台与鉴权服务，MCP 等业务监听由已登录的 Web 客户端按设置请求创建；Desktop 保持本地业务服务和原有端口，不启动 Web UI 管理监听。打包前会把 JS `productionExecutable` 嵌为文档根。需要完整 JDK（含 `jmods/`），指定方式与 Desktop 相同。
 
 本地运行（使用开发版 Web 资源，跳过生产版 Kotlin/JS 优化与 Webpack 压缩）：
 

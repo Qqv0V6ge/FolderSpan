@@ -93,7 +93,15 @@ class LocalFileEndpointGateway : FileEndpointGateway {
             )
             val source = localFileMetadata(resolved).getOrThrow()
             rejectUnsafeLocalEntry(source)
-            FileUtils.rename(FileAccessPermission.Allowed, parent, oldName, newName).getOrThrow()
+            val renamed = FileUtils.rename(FileAccessPermission.Allowed, parent, oldName, newName)
+            if (renamed.isFailure && PathUtils.exists(FileAccessPermission.Allowed, destination)) {
+                throw FileEndpointException(
+                    FileEndpointErrorCode.Conflict,
+                    AppStrings.ui_the_file_name_is_already_present_and_cannot_be_renamed,
+                    renamed.exceptionOrNull(),
+                )
+            }
+            renamed.getOrThrow()
             info(destination).getOrThrow()
         }
     }

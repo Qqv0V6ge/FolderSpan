@@ -10,15 +10,18 @@ import kotlinx.coroutines.withContext
 
 actual object PathUtils {
     actual suspend fun getFileAndFolder(permission: FileAccessPermission, path: String): Result<List<FileSimpleInfo>> =
-        getFileAndFolderWithIssues(permission, path).map { it.entries }
+        listDirectory(permission, path, includeDirectoryEntryCount = true).map { it.entries }
 
-    actual suspend fun getFileAndFolderWithIssues(permission: FileAccessPermission, path: String): Result<FileListingResult> = platformResult {
+    actual suspend fun getFileAndFolderWithIssues(permission: FileAccessPermission, path: String): Result<FileListingResult> =
+        listDirectory(permission, path, includeDirectoryEntryCount = false)
+
+    private suspend fun listDirectory(permission: FileAccessPermission, path: String, includeDirectoryEntryCount: Boolean): Result<FileListingResult> = platformResult {
         requireFileAccess(permission)
         if (PrivateFileStorage.owns(path)) return@platformResult FileListingResult(PrivateFileStorage.getFileAndFolder(permission, path).getOrThrow())
         val entries = mutableListOf<FileSimpleInfo>()
         val issues = mutableListOf<FileListingIssue>()
         var issueCount = 0
-        directoryBatches(path).collect { batch ->
+        directoryBatches(path, includeDirectoryEntryCount).collect { batch ->
             entries += batch.entries
             issueCount += batch.issues.size
             batch.issues.take((FILE_LISTING_ISSUE_LIMIT - issues.size).coerceAtLeast(0)).forEach { issues += FileListingIssue(path, it) }
@@ -83,8 +86,8 @@ actual object PathUtils {
     }
 }
 
-internal fun directoryBatches(path: String): Flow<WebUiDirectoryBatch> = flow {
-    val handle = WebUiPlatformClient.post<WebUiPathRequest, WebUiHandle>("/files/directories", WebUiPathRequest(path)).id
+internal fun directoryBatches(path: String, includeDirectoryEntryCount: Boolean = true): Flow<WebUiDirectoryBatch> = flow {
+    val handle = WebUiPlatformClient.post<WebUiPathRequest, WebUiHandle>("/files/directories?includeDirectoryEntryCount=$includeDirectoryEntryCount", WebUiPathRequest(path)).id
     var finished = false
     try {
         while (!finished) {

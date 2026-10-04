@@ -19,15 +19,6 @@ import com.folderspan.service.http.server.PlatformHttpCallbacks
 import com.folderspan.service.http.server.HttpShareFileServerInterface
 import com.folderspan.service.http.server.SocketClientIPEnum
 import com.folderspan.service.http.server.getAllIPAddresses
-import com.folderspan.service.webui.DEFAULT_WEB_UI_PORT
-import com.folderspan.service.webui.WebUiCredentialStore
-import com.folderspan.service.webui.WebUiHttpService
-import com.folderspan.service.webui.WebUiHttpServiceInterface
-import com.folderspan.service.webui.WebUiRequestHandler
-import com.folderspan.service.webui.WebUiSecurityPolicy
-import com.folderspan.service.webui.WebUiSessionStore
-import com.folderspan.service.webui.createWebUiDocumentRoot
-import com.folderspan.service.webui.webUiAdvertisedHosts
 import com.folderspan.service.http.clipboard.ClipboardUrlDownloadEngine
 import com.folderspan.service.http.clipboard.ClipboardUrlDownloader
 import com.folderspan.service.http.clipboard.ClipboardUrlShareInspector
@@ -194,25 +185,6 @@ val commonScreenModule = module {
         val handler = get<McpHttpRequestHandler>()
         McpHttpService(PlatformHttpCallbacks(handler::handle, handler::clearSessions))
     }
-    single { WebUiCredentialStore(get()) }
-    single { WebUiSessionStore() }
-    single {
-        WebUiSecurityPolicy(
-            advertisedHostProvider = {
-                webUiAdvertisedHosts(getAllIPAddresses(SocketClientIPEnum.ALL)).toSet()
-            },
-
-        )
-    }
-    single {
-        WebUiRequestHandler(
-            credentials = get(),
-            sessions = get(),
-            securityPolicy = get(),
-            documentRoot = createWebUiDocumentRoot(),
-        )
-    }
-    single<WebUiHttpServiceInterface> { WebUiHttpService(get()) }
 }
 
 val commonDatabaseModule = module {

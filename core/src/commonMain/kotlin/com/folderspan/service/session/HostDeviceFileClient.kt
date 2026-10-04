@@ -9,6 +9,7 @@ internal interface HostDeviceFileClient {
         open: DeviceSessionStreamOpen,
         transfer: DeviceSessionHostTransfer,
         onProgress: suspend (Map<String, Long>) -> Unit,
+        isPaused: suspend () -> Boolean = { false },
     ): Result<FolderSpanArchiveTransferResult>
     suspend fun hostRelay(
         target: HostDeviceFileClient,
@@ -16,5 +17,6 @@ internal interface HostDeviceFileClient {
         targetOpen: DeviceSessionStreamOpen,
         transfer: DeviceSessionHostTransfer,
         onProgress: suspend (Map<String, Long>) -> Unit,
+        isPaused: suspend () -> Boolean = { false },
     ): Result<FolderSpanArchiveTransferResult>
 }

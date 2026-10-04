@@ -1,12 +1,19 @@
 package com.folderspan.service.webui
 
+import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.service.http.server.linkshare.*
+import com.folderspan.service.mcp.file.LocalFileEndpointGateway
 import com.folderspan.settings.RuntimeScopedSettings
+import com.folderspan.utils.FileAccessPermission
+import com.folderspan.utils.PathUtils
 import com.folderspan.utils.SettingsUtils
 import com.russhwolf.settings.MapSettings
 import kotlinx.coroutines.*
 import kotlinx.serialization.encodeToString
+import org.junit.Assume.assumeTrue
 import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.attribute.PosixFilePermission
 import kotlin.test.*
 
 class WebUiPlatformHttpTest {
@@ -17,9 +24,10 @@ class WebUiPlatformHttpTest {
         val credentials = WebUiCredentialStore(settings)
         val secret = checkNotNull(credentials.ensureInitialized().oneTimeSecret)
         val sessions = WebUiSessionStore()
-        val handler = WebUiRequestHandler(credentials, sessions, WebUiSecurityPolicy { setOf("127.0.0.1") }, PlaceholderWebUiDocumentRoot())
+        val handler = WebUiRequestHandler(credentials, sessions, WebUiSecurityPolicy { setOf("127.0.0.1") },
+            PlaceholderWebUiDocumentRoot(), WebUiFileTestPlatform())
         val json = WebUiPlatformClient.json
-        suspend fun request(method: String, path: String, token: String = "", bytes: ByteArray = byteArrayOf(), version: Int = WEB_UI_PROTOCOL_VERSION): LinkShareHttpResponse = handler.handle(
+        suspend fun request(method: String, path: String, token: String = "", bytes: ByteArray = byteArrayOf(), version: Int = WEB_UI_PROTOCOL_VERSION): LinkShareHttpResponse = handler.handleCommand(
             LinkShareHttpRequest.from(method, path, headers = buildMap {
                 put("Host", listOf("127.0.0.1:12043"))
                 put("Origin", listOf("http://127.0.0.1:12043"))
@@ -81,6 +89,126 @@ class WebUiPlatformHttpTest {
         } finally {
             handler.stop()
             root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun directoryBatchesIncludeImmediateChildCountsWithoutFollowingLinks(): Unit = runBlocking {
+        val root = Files.createTempDirectory("webui-directory-count-").toRealPath()
+        val platform = JvmWebUiPlatform()
+        val session = WebUiPlatformSession("directory-count")
+        val json = WebUiPlatformClient.json
+        suspend fun request(method: String, suffix: String, body: ByteArray = byteArrayOf()): LinkShareHttpResponse =
+            platform.handle(LinkShareHttpRequest.from(method, WEB_UI_PLATFORM_PATH + suffix,
+                body = LinkShareHttpRequestBody.Bytes(body)), session)
+        fun LinkShareHttpResponse.bytes() = (body as LinkShareHttpResponseBody.Bytes).bytes
+        try {
+            Files.createDirectory(root.resolve("empty"))
+            val folder = Files.createDirectory(root.resolve("folder"))
+            Files.writeString(folder.resolve("child.txt"), "child")
+            Files.writeString(folder.resolve(".hidden"), "hidden")
+            val nested = Files.createDirectory(folder.resolve("nested"))
+            Files.writeString(nested.resolve("descendant.txt"), "descendant")
+            Files.createSymbolicLink(folder.resolve("nested-link"), nested)
+            Files.createSymbolicLink(root.resolve("folder-link"), folder)
+            Files.write(root.resolve("file.bin"), byteArrayOf(1, 2, 3, 4))
+            repeat(130) { Files.createFile(root.resolve("entry-$it")) }
+            // The general-purpose cursor stays cheap; Web listing supplies the display count.
+            assertEquals(-1L, LocalFileEndpointGateway().info(folder.toString()).getOrThrow().size)
+            val handle = json.decodeFromString<WebUiHandle>(request("POST", "/files/directories",
+                json.encodeToString(WebUiPathRequest(root.toString())).encodeToByteArray()).bytes().decodeToString()).id
+            val first = json.decodeFromString<WebUiDirectoryBatch>(request("GET", "/files/directories?handle=$handle").bytes().decodeToString())
+            val last = json.decodeFromString<WebUiDirectoryBatch>(request("GET", "/files/directories?handle=$handle").bytes().decodeToString())
+            assertEquals(128, first.entries.size)
+            assertFalse(first.finished)
+            assertEquals(6, last.entries.size)
+            assertTrue(last.finished)
+            val entries = (first.entries + last.entries).associateBy { it.name }
+            assertEquals(0L, entries.getValue("empty").size)
+            assertEquals(4L, entries.getValue("folder").size)
+            assertEquals(4L, entries.getValue("file.bin").size)
+            assertTrue(entries.getValue("folder-link").isSymbolicLink)
+            assertFalse(entries.getValue("folder-link").isDirectory)
+            val nativeEntries = PathUtils.getFileAndFolder(FileAccessPermission.Allowed, root.toString())
+                .getOrThrow().associateBy { it.name }
+            assertEquals(nativeEntries.keys, entries.keys)
+            for ((name, native) in nativeEntries) {
+                val web = entries.getValue(name)
+                assertEquals(native.isDirectory, web.isDirectory, name)
+                assertEquals(native.size, web.size, name)
+                assertEquals(native.isSymbolicLink, web.isSymbolicLink, name)
+            }
+        } finally {
+            session.close()
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun unreadableDirectoryCountMatchesNativeFallback(): Unit = runBlocking {
+        assumeTrue(Files.getFileStore(Path.of(System.getProperty("java.io.tmpdir"))).supportsFileAttributeView("posix"))
+        val root = Files.createTempDirectory("webui-unreadable-count-").toRealPath()
+        val blocked = Files.createDirectory(root.resolve("blocked"))
+        Files.writeString(blocked.resolve("child.txt"), "unreadable")
+        val permissions = Files.getPosixFilePermissions(blocked)
+        val session = WebUiPlatformSession("unreadable-count")
+        val platform = JvmWebUiPlatform()
+        val json = WebUiPlatformClient.json
+        try {
+            Files.setPosixFilePermissions(blocked, emptySet<PosixFilePermission>())
+            // A privileged test process can still enumerate the directory; it cannot reproduce this case.
+            assumeTrue(blocked.toFile().listFiles() == null)
+            val opened = platform.handle(LinkShareHttpRequest.from("POST", "$WEB_UI_PLATFORM_PATH/files/directories",
+                body = LinkShareHttpRequestBody.Bytes(json.encodeToString(WebUiPathRequest(root.toString())).encodeToByteArray())), session)
+            val handle = json.decodeFromString<WebUiHandle>((opened.body as LinkShareHttpResponseBody.Bytes).bytes.decodeToString()).id
+            val response = platform.handle(LinkShareHttpRequest.from("GET", "$WEB_UI_PLATFORM_PATH/files/directories?handle=$handle"), session)
+            val batch = json.decodeFromString<WebUiDirectoryBatch>((response.body as LinkShareHttpResponseBody.Bytes).bytes.decodeToString())
+            val native = PathUtils.getFileAndFolder(FileAccessPermission.Allowed, root.toString()).getOrThrow().single()
+            assertTrue(batch.finished)
+            assertEquals(0L, native.size)
+            assertEquals(native.size, batch.entries.single().size)
+        } finally {
+            session.close()
+            Files.setPosixFilePermissions(blocked, permissions)
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun systemRootDirectoryCountsRemainMetadataOnly(): Unit = runBlocking {
+        assumeTrue(PathUtils.getPathSeparator() == "/" && Files.isDirectory(Path.of("/dev")))
+        val platform = JvmWebUiPlatform()
+        val session = WebUiPlatformSession("system-root-count")
+        val json = WebUiPlatformClient.json
+        suspend fun request(method: String, suffix: String, body: ByteArray = byteArrayOf()) = platform.handle(
+            LinkShareHttpRequest.from(method, WEB_UI_PLATFORM_PATH + suffix, body = LinkShareHttpRequestBody.Bytes(body)), session)
+        try {
+            val opened = request("POST", "/files/directories", json.encodeToString(WebUiPathRequest("/")).encodeToByteArray())
+            val handle = json.decodeFromString<WebUiHandle>((opened.body as LinkShareHttpResponseBody.Bytes).bytes.decodeToString()).id
+            val entries = mutableListOf<FileSimpleInfo>()
+            do {
+                val response = request("GET", "/files/directories?handle=$handle")
+                val batch = json.decodeFromString<WebUiDirectoryBatch>((response.body as LinkShareHttpResponseBody.Bytes).bytes.decodeToString())
+                entries += batch.entries
+            } while (!batch.finished)
+            val native = PathUtils.getFileAndFolder(FileAccessPermission.Allowed, "/").getOrThrow().associateBy { it.name }
+            val web = entries.associateBy { it.name }
+            assertEquals(native.getValue("dev").size, web.getValue("dev").size)
+            native["builddir"]?.let { assertEquals(it.size, web.getValue("builddir").size) }
+            for (name in listOf("dev", "proc", "sys")) {
+                val entry = web[name] ?: continue
+                assertTrue(entry.size >= 0L, name)
+                for (operation in listOf("info", "details", "content")) {
+                    assertFailsWith<IllegalArgumentException> {
+                        request("GET", "/files/$operation?path=${encodeWebUiQuery(entry.path)}")
+                    }
+                }
+                assertFailsWith<IllegalArgumentException> {
+                    request("POST", "/files/directories", json.encodeToString(WebUiPathRequest(entry.path)).encodeToByteArray())
+                }
+            }
+        } finally {
+            session.close()
         }
     }
 

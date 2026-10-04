@@ -1,8 +1,8 @@
 # MCP HTTP 服务
 
-FolderSpan 内置 MCP（Model Context Protocol）服务，让受信任的自动化客户端在 Token 授权范围内操作书签、收藏、最近记录、文件任务、设备、网络盘、同步任务和文件。入口位于“工具箱 → MCP”。默认只监听本机；需要时再打开「允许局域网连接」。Headless runtime 与 Desktop 都会按设置启动该监听器，不依赖 Compose 生命周期。浏览器 attached Web UI 只管理 runtime 上的 MCP，自身不绑定 `52137`；standalone JS/Wasm 仍显示不可用。
+FolderSpan 内置 MCP（Model Context Protocol）服务，让受信任的自动化客户端在 Token 授权范围内操作书签、收藏、最近记录、文件任务、设备、网络盘、同步任务和文件。入口位于“工具箱 → MCP”。默认只监听本机；需要时再打开「允许局域网连接」。Desktop 由本地业务生命周期按设置启动监听器；Headless Runtime 由已登录的 Web 客户端按设置请求创建宿主监听。浏览器自身不绑定 `52137`。
 
-浏览器文件管理 UI 使用独立的 Web UI 端口 `12043`，不要把 MCP 或设备 TLS `12040` 当作 Web UI。见 [Web UI 与无界面运行时](web-ui.md)。
+`12043` 仅供 Headless Runtime 的 Web UI 管理服务使用，Desktop、Android、iOS 不启动该服务；MCP 仍使用原有默认端口 `52137`，设备 TLS 仍为 `12040`。见 [Web UI 与无界面运行时](web-ui.md)。
 
 ## 启用与访问
 

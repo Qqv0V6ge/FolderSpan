@@ -400,6 +400,13 @@ data class Device(
             }
         }
 
+        private suspend fun hostCopyPaused(task: Task, source: Device?, target: Device?): Boolean {
+            if (taskState.isTaskCancelled(task.key)) throw CancellationException(AppStrings.message_task_cancelled)
+            val paused = taskState.isTaskPaused(task.key)
+            if (!paused) ensureTransportCopyActive(task, source, target)
+            return paused
+        }
+
         private suspend fun createRemoteDirectory(path: String, client: DeviceFileClient): Result<Boolean> {
             return client.createFolders(listOf(path)).fold(
                 onSuccess = { results ->
@@ -535,7 +542,7 @@ data class Device(
                                 noteProgress(count)
                                 delta -= count
                             }
-                        }).map { noteProgress(0, force = true); true }
+                        }, isPaused = { hostCopyPaused(task, sourceDevice, targetDevice) }).map { noteProgress(0, force = true); true }
                 }
                 val hostClient = (if (sourceDevice != null && targetDevice == null) sourceClient else if (sourceDevice == null) targetClient else null) as? HostDeviceFileClient
                 val localPath = if (sourceDevice != null) targetPath else sourcePath
@@ -557,7 +564,7 @@ data class Device(
                             noteProgress(count)
                             delta -= count
                         }
-                    }).map { noteProgress(0, force = true); true }
+                    }, isPaused = { hostCopyPaused(task, sourceDevice, targetDevice) }).map { noteProgress(0, force = true); true }
                 }
                 return when {
                     sourceDevice != null && targetDevice != null -> {
@@ -990,6 +997,7 @@ data class Device(
                     sourceClient = sourceArchiveClient,
                     targetClient = targetArchiveClient,
                     transportPreference = SmallFileArchiveTransportPreference.LAN,
+                    isPaused = { hostCopyPaused(task, sourceDevice, targetDevice) },
                 )
                 val archiveSelection = archiveCoordinator.select(
                     items = files,

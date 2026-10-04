@@ -231,7 +231,8 @@ class FileEndpointResolver(
 }
 
 fun normalizeEndpointPath(path: String, separator: String): String {
-    val value = path.trim()
+    // Whitespace can be part of a filename. Never retarget an operation by trimming it.
+    val value = path
     if (value.isEmpty() || value.contains('\u0000')) {
         throw FileEndpointException(FileEndpointErrorCode.InvalidArgument, "path is invalid")
     }

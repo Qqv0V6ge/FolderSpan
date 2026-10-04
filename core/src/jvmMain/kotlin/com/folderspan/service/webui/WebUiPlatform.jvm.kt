@@ -1,16 +1,19 @@
 package com.folderspan.service.webui
 
+import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.service.http.server.linkshare.LinkShareHttpHeader
 import com.folderspan.service.http.server.linkshare.LinkShareHttpRequest
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponse
 import com.folderspan.service.mcp.file.FileEndpointErrorCode
 import com.folderspan.service.mcp.file.FileEndpointException
 import com.folderspan.service.mcp.file.FileEndpointDirectory
+import com.folderspan.service.mcp.file.FileEndpointEntry
 import com.folderspan.service.mcp.file.LocalFileEndpointGateway
 import com.folderspan.service.mcp.file.normalizeEndpointPath
 import com.folderspan.service.mcp.file.toFileSimpleInfo
 import com.folderspan.service.mcp.file.validateEndpointLeafName
 import com.folderspan.utils.FileAccessPermission
+import com.folderspan.utils.FileSensitivity
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.NoFollowFileChannels
 import com.folderspan.utils.PathUtils
@@ -18,8 +21,12 @@ import com.folderspan.utils.SensitiveFileAccessPolicy
 import com.folderspan.utils.isRestrictedAliasFilesystemPath
 import com.folderspan.utils.isWriteRangeWithinFile
 import com.folderspan.utils.restrictOwnerOnlyPath
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.nio.ByteBuffer
@@ -98,8 +105,34 @@ class JvmWebUiPlatform : WebUiPlatform {
         normalizeEndpointPath(path, files.pathSeparator), allowMissing = true, rejectSymbolicLinks = true,
     )
 
-    private class Directory(val cursor: FileEndpointDirectory) {
+    private class Directory(val cursor: FileEndpointDirectory, val includeDirectoryEntryCount: Boolean) {
         val mutex = Mutex()
+    }
+
+    private suspend fun listingEntry(entry: FileEndpointEntry): FileSimpleInfo {
+        val file = entry.toFileSimpleInfo()
+        if (!file.isDirectory || file.isSymbolicLink || file.sensitivity != FileSensitivity.None) return file
+        // Native Desktop/Android lists report 0 when child enumeration fails.
+        val count = platformResult {
+            val path = Path.of(file.path)
+            // The entry comes from an authorized parent listing. Count metadata for roots such as
+            // /dev without granting info/content access to those restricted filesystem paths.
+            checkedFileEndpointPath(requireNotNull(path.parent).toString())
+            SensitiveFileAccessPolicy.deniedException(file.path)?.let { throw it }
+            withContext(Dispatchers.IO) {
+                val attributes = Files.readAttributes(path, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+                require(attributes.isDirectory && !attributes.isSymbolicLink) { "not an ordinary directory" }
+                Files.newDirectoryStream(path).use { children ->
+                    var count = 0L
+                    for (child in children) {
+                        currentCoroutineContext().ensureActive()
+                        count++
+                    }
+                    count
+                }
+            }
+        }.getOrDefault(0L)
+        return file.withCopy(size = count)
     }
 
     override suspend fun hostInfo(session: WebUiPlatformSession): WebUiHostInfo {
@@ -170,21 +203,24 @@ class JvmWebUiPlatform : WebUiPlatform {
             }
             "POST" to "/files/directories" -> {
                 val input = request.platformBody<WebUiPathRequest>()
-                val directory = Directory(files.openDirectory(checkedFileEndpointPath(input.path)))
+                val includeDirectoryEntryCount = request.query("includeDirectoryEntryCount")?.toBooleanStrict() ?: true
+                val directory = Directory(files.openDirectory(checkedFileEndpointPath(input.path)), includeDirectoryEntryCount)
                 platformResponse(WebUiHandle(session.own(directory) { directory.cursor.close() }))
             }
             "GET" to "/files/directories" -> {
                 val id = requireNotNull(request.query("handle"))
                 val directory = session.resource(id) as? Directory ?: error("not a directory handle")
                 val batch = directory.mutex.withLock {
-                    val entries = mutableListOf<com.folderspan.data.file.FileSimpleInfo>()
+                    val entries = mutableListOf<FileSimpleInfo>()
                     val issues = mutableListOf<String>()
                     var finished = false
                     repeat(128) {
                         if (!finished) {
                             val item = directory.cursor.next()
                             if (item == null) finished = true
-                            else item.fold({ entries += it.toFileSimpleInfo() }, { issues += it.message ?: "directory entry failed" })
+                            else item.fold({
+                                entries += if (directory.includeDirectoryEntryCount) listingEntry(it) else it.toFileSimpleInfo()
+                            }, { issues += it.message ?: "directory entry failed" })
                         }
                     }
                     WebUiDirectoryBatch(entries, finished, issues)

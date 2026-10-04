@@ -536,13 +536,13 @@ internal class DeviceSessionClients(
 ) : ContinuousRangeDeviceFileClient, DevicePathClient, DeviceBookmarkClient, HostDeviceFileClient {
     override val hostTransfersAvailable: Boolean get() = peer.connection.supportsHostTransfers
 
-    override suspend fun hostFileTransfer(open: DeviceSessionStreamOpen, transfer: DeviceSessionHostTransfer, onProgress: suspend (Map<String, Long>) -> Unit): Result<FolderSpanArchiveTransferResult> = runCatching {
-        peer.transferHostStream(open, transfer, onProgress)
+    override suspend fun hostFileTransfer(open: DeviceSessionStreamOpen, transfer: DeviceSessionHostTransfer, onProgress: suspend (Map<String, Long>) -> Unit, isPaused: suspend () -> Boolean): Result<FolderSpanArchiveTransferResult> = runCatching {
+        peer.transferHostStream(open, transfer, onProgress, isPaused)
     }
 
-    override suspend fun hostRelay(target: HostDeviceFileClient, sourceOpen: DeviceSessionStreamOpen, targetOpen: DeviceSessionStreamOpen, transfer: DeviceSessionHostTransfer, onProgress: suspend (Map<String, Long>) -> Unit): Result<FolderSpanArchiveTransferResult> = runCatching {
+    override suspend fun hostRelay(target: HostDeviceFileClient, sourceOpen: DeviceSessionStreamOpen, targetOpen: DeviceSessionStreamOpen, transfer: DeviceSessionHostTransfer, onProgress: suspend (Map<String, Long>) -> Unit, isPaused: suspend () -> Boolean): Result<FolderSpanArchiveTransferResult> = runCatching {
         require(target is DeviceSessionClients)
-        peer.transferHostRelay(target.peer, sourceOpen, targetOpen, transfer, onProgress)
+        peer.transferHostRelay(target.peer, sourceOpen, targetOpen, transfer, onProgress, isPaused)
     }
 
     private data class CopyProgressSubscription(

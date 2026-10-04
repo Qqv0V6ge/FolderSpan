@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { chromium } = require(process.env.FOLDERSPAN_PLAYWRIGHT || 'playwright');
+const { observePlatform, fixtureCommand } = require('./webui_transport.cjs');
 
 async function main() {
     const fixtures = JSON.parse(await fs.readFile(process.argv[2], 'utf8'));
@@ -14,6 +15,15 @@ async function main() {
     const browser = await chromium.launch({ executablePath: process.env.FOLDERSPAN_CHROMIUM, args: ['--enable-unsafe-swiftshader'] });
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'en-US' });
     await context.addInitScript(runtimes => {
+        const NativeWebSocket = globalThis.WebSocket;
+        const managementSockets = [];
+        globalThis.WebSocket = class extends NativeWebSocket {
+            constructor(...args) {
+                super(...args);
+                if (this.url.endsWith('/api/web-ui/socket')) managementSockets.push(this);
+            }
+        };
+        globalThis.__webUiCloseFixtureSockets = () => managementSockets.forEach(socket => socket.close());
         if (!/^https?:$/.test(location.protocol)) return;
         for (const runtime of runtimes) {
             const prefix = `runtime:${runtime.url.length}:${runtime.url}:`;
@@ -33,11 +43,16 @@ async function main() {
         }
     }, fixtures.runtimes);
     const page = await context.newPage();
+    const platform = observePlatform(page);
     const navigation = [];
     page.on('framenavigated', frame => { if (frame === page.mainFrame()) navigation.push(frame.url()); });
     const errors = [], requests = [], sessions = new Map(), checks = [], tokenOrigins = new Map();
     page.on('pageerror', error => errors.push(error.stack || error.message));
-    page.on('websocket', socket => { if (socket.url().includes('/api/web-ui/')) errors.push('Unexpected management WebSocket'); });
+    page.on('response', async response => {
+        if (response.url().endsWith('/api/web-ui/login') && response.status() === 200) {
+            const login = await response.json(); tokenOrigins.set(login.sessionToken, new URL(response.url()).origin);
+        }
+    });
     page.on('request', request => {
         if (!request.url().includes('/api/web-ui/')) return;
         const headers = request.headers();
@@ -49,23 +64,42 @@ async function main() {
         const tick = () => --frames ? requestAnimationFrame(tick) : resolve();
         requestAnimationFrame(tick);
     }));
-    const click = async (x, y) => { await page.mouse.click(x, y); await render(); };
+    const click = async (x, y) => { await page.bringToFront(); await page.mouse.click(x, y); await render(); };
     const fill = async (x, y, value) => { await click(x, y); await page.keyboard.press('Control+A'); await page.keyboard.insertText(value); await render(); };
     async function field(index, value) {
         await page.getByRole('textbox').nth(index).click({ force: true });
         await render(); await page.keyboard.press('Control+A'); await page.keyboard.insertText(value); await render();
     }
-    async function select(index) {
-        await page.getByRole('heading', { name: 'Sign in to FolderSpan', exact: true }).waitFor();
-        await field(0, fixtures.runtimes[index].url);
-        await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.getByRole('button', { name: 'Switch target', exact: true }).click({ force: true })]);
+    async function select(index, connectedCanvas = false) {
+        if (connectedCanvas) {
+            // The connected overlay uses Compose's canvas at the fixed test viewport.
+            await page.screenshot({ path: path.join(output, 'switch-before.png') });
+            let focused = false;
+            for (let attempt = 0; attempt < 3 && !focused; attempt++) {
+                await click(600, 330);
+                focused = await page.waitForFunction(() => {
+                    let element = document.activeElement;
+                    while (element?.shadowRoot?.activeElement) element = element.shadowRoot.activeElement;
+                    return element && (element.tagName === 'INPUT' || element.tagName === 'TEXTAREA' || element.isContentEditable);
+                }, null, { timeout: 1500 }).then(() => true, () => false);
+            }
+            assert.ok(focused, 'Canvas runtime address field did not acquire input focus');
+            await page.keyboard.press('Control+A');
+            await page.keyboard.insertText(fixtures.runtimes[index].url); await render();
+            await page.screenshot({ path: path.join(output, 'switch-address.png') });
+            await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.mouse.click(640, 576)]);
+        } else {
+            await page.getByRole('heading', { name: 'Sign in to FolderSpan', exact: true }).waitFor();
+            await field(0, fixtures.runtimes[index].url);
+            await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.getByRole('button', { name: 'Switch target', exact: true }).click({ force: true })]);
+        }
         await render();
         assert.equal(await page.evaluate(() => sessionStorage.getItem('folderspan.webui.target')), fixtures.runtimes[index].url);
     }
     async function login(index) {
         await field(1, secrets[index].trim());
-        const businessStarted = page.waitForRequest(r => r.url().includes('/platform/files/'), { timeout: 30000 });
-        const authenticated = page.waitForResponse(r => r.url() === fixtures.runtimes[index].url + '/api/web-ui/login' && r.request().method() === 'POST');
+        const businessStarted = platform.waitForRequest(r => r.url().includes('/platform/files/'), { timeout: 30000 });
+        const authenticated = platform.waitForResponse(r => r.url() === fixtures.runtimes[index].url + '/api/web-ui/login' && r.request().method() === 'POST');
         await page.getByRole('button', { name: 'Sign in', exact: true }).click({ force: true });
         const response = await authenticated;
         assert.equal(response.status(), 200);
@@ -77,6 +111,11 @@ async function main() {
         console.log(checks.at(-1));
     }
     async function api(index, method, suffix, body) {
+        const selected = await page.evaluate(() => sessionStorage.getItem('folderspan.webui.target'));
+        if (selected === fixtures.runtimes[index].url && !suffix.startsWith('platform/files/content?')) {
+            return page.evaluate(fixtureCommand, { origin: fixtures.runtimes[index].url,
+                secret: secrets[index].trim(), method, suffix, body });
+        }
         return page.evaluate(async ({ origin, token, method, suffix, body }) => {
             const reply = await fetch(origin + '/api/web-ui/' + suffix, {
                 method, credentials: 'omit', headers: { 'X-FolderSpan-WebUi-Session': token, 'X-FolderSpan-WebUi-Version': '4',
@@ -111,7 +150,7 @@ async function main() {
         assert.equal((await api(index, 'DELETE', 'platform/files?path=' + encodeURIComponent(destination + '.renamed'))).status, 200);
         assert.equal(await fs.stat(destination + '.renamed').catch(() => null), null);
         await page.screenshot({ path: path.join(output, `files-${index}.png`) });
-        checks.push(`Runtime ${index} shared import task and binary chunks; HTTP rename/delete`);
+        checks.push(`Runtime ${index} shared import task and binary chunks; WebSocket rename/delete`);
         console.log(checks.at(-1));
     }
     try {
@@ -128,11 +167,11 @@ async function main() {
         });
         assert.equal(rangeShare.status, 206);
         assert.equal(await rangeShare.text(), ' alp');
-        checks.push('Share listener → long poll → browser business → streamed HTTP response');
+        checks.push('Share listener → WebSocket callback → browser business → streamed HTTP response');
         const firstCache = sessions.get(0).host.cache;
         await click(332, 31);
         await click(450, 232);
-        await select(1);
+        await select(1, true);
         await login(1);
         await fileFlow(1);
         const storage = await page.evaluate(() => Object.fromEntries(Object.entries(localStorage)));
@@ -143,6 +182,8 @@ async function main() {
         assert.equal((await api(0, 'GET', 'platform/files/roots')).status, 401);
         checks.push('Runtime switch isolates storage and invalidates old session');
         await context.setOffline(true);
+        // Chromium's offline emulation preserves established WebSockets; terminate those fixture connections explicitly.
+        await page.evaluate(() => globalThis.__webUiCloseFixtureSockets());
         // Session invalidation reloads the document to stop all browser business jobs.
         // With the entire browser offline, Chromium correctly shows its network error page.
         await page.waitForFunction(() => document.body?.textContent.includes('ERR_INTERNET_DISCONNECTED'), null, { timeout: 40000 });
@@ -157,13 +198,15 @@ async function main() {
             await new Promise(resolve => setTimeout(resolve, 500));
         }
         assert.equal(await fs.stat(firstCache).catch(() => null), null);
-        checks.push('Offline login recovery and page-close resource lease');
+        checks.push('Management socket interruption, offline login recovery and page-close resource lease');
         for (const request of requests) {
             assert.equal(request.cookie, false);
             if (request.token) {
                 assert.equal(tokenOrigins.get(request.token), request.origin, 'Session credential sent to the wrong Runtime');
             }
         }
+        assert.ok(platform.sockets.length >= 3, '登录后应使用管理 WebSocket');
+        assert.ok(!requests.some(request => request.path === '/api/web-ui/events'), '管理长轮询应已移除');
         assert.deepEqual(errors, []);
         await fs.writeFile(path.join(output, 'result.json'), JSON.stringify({ passed: true, checks, requestCount: requests.length }, null, 2));
         console.log(JSON.stringify({ passed: true, checks }));

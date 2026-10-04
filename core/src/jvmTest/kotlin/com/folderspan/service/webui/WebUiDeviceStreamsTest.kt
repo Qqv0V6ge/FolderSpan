@@ -134,16 +134,20 @@ class WebUiDeviceStreamsTest {
                 pair.readDelay = 8
                 val destination = pair.root.resolve("cancelled.bin")
                 val paused = CompletableDeferred<Unit>()
+                var pauseRequested = false
                 val download = pair.scope.launch {
                     pair.browser.transferHostStream(
                         DeviceSessionStreamOpen(DEVICE_SESSION_STREAM_READ, "slow.bin", content.size.toLong(), 0, content.size.toLong()),
                         DeviceSessionHostTransfer(0, DeviceSessionHostTransferKind.ReceiveFile, destination.toString(), content.size.toLong(), 0, content.size.toLong()),
-                        onProgress = { if (it.values.sum() > 0) { paused.complete(Unit); awaitCancellation() } },
+                        onProgress = { if (it.values.sum() > 0) { pauseRequested = true; paused.complete(Unit); awaitCancellation() } },
+                        isPaused = { pauseRequested },
                     )
                 }
                 paused.await()
                 val transfer = pair.session.resource(checkNotNull(pair.lastTransfer)) as PlatformDeviceTransfer
+                delay(250)
                 val before = transfer.status(false).progress
+                delay(250)
                 val after = transfer.status(false).progress
                 assertEquals(before, after)
                 download.cancelAndJoin()
@@ -185,7 +189,7 @@ class WebUiDeviceStreamsTest {
     fun deviceRelayUsesTwoHostConnectionsWithoutManagementBody(): Unit = runBlocking {
         withTimeout(20_000) {
             withStreams { source ->
-                val target = StreamPair(source.scope, source.session)
+                val target = StreamPair(source.scope, source.session, source.bridge)
                 try {
                     target.start()
                     val content = ByteArray(3 * 1024 * 1024 + 29) { (it % 233).toByte() }
@@ -248,13 +252,13 @@ class WebUiDeviceStreamsTest {
                         })
                     }
                 }
-                val first = pair.session.poll().single()
+                val first = pair.bridge.unclaimed.receive()
                 assertEquals("entry-authorization", first.handle)
                 assertEquals("device-prepare-entry", first.type)
                 assertEquals(destination.resolve("first.txt").toString(), WebUiPlatformClient.json.decodeFromString<WebUiDevicePrepareEntry>(first.data).path)
                 assertFalse(Files.exists(destination.resolve("first.txt")))
                 pair.session.reply(first.id, byteArrayOf())
-                val second = pair.session.poll().single()
+                val second = pair.bridge.unclaimed.receive()
                 assertEquals("first", Files.readString(destination.resolve("first.txt")))
                 assertFalse(Files.exists(destination.resolve("denied.txt")))
                 pair.session.reply(second.id, byteArrayOf(), failed = true)
@@ -282,11 +286,13 @@ class WebUiDeviceStreamsTest {
                 val destination = pair.root.resolve("cancelled-archive")
                 val write = FolderSpanArchiveWriteRequest(destination.toString(), 2, 490_022)
                 val paused = CompletableDeferred<Unit>()
+                var pauseRequested = false
                 val transfer = pair.scope.launch {
                     pair.browser.transferHostStream(
                         DeviceSessionStreamOpen(DEVICE_SESSION_STREAM_ARCHIVE_READ, payload = ProtoBufCodec.encode(read)),
                         DeviceSessionHostTransfer(0, DeviceSessionHostTransferKind.ReceiveArchive, archiveWrite = write),
-                        onProgress = { if ((it["partial.bin"] ?: 0) > 0) { paused.complete(Unit); awaitCancellation() } })
+                        onProgress = { if ((it["partial.bin"] ?: 0) > 0) { pauseRequested = true; paused.complete(Unit); awaitCancellation() } },
+                        isPaused = { pauseRequested })
                 }
                 paused.await()
                 val progress = (pair.session.resource(checkNotNull(pair.lastTransfer)) as PlatformDeviceTransfer).status(false).progress
@@ -338,7 +344,8 @@ class WebUiDeviceStreamsTest {
     }
 }
 
-private class StreamPair(val scope: CoroutineScope, val session: WebUiPlatformSession = WebUiPlatformSession("host-stream-test")) {
+private class StreamPair(val scope: CoroutineScope, val session: WebUiPlatformSession = WebUiPlatformSession("host-stream-test"),
+    val bridge: StreamEventBridge = StreamEventBridge(scope, session)) {
     val root: Path = Files.createTempDirectory("host-device-streams").toRealPath()
     val remoteFiles = mutableMapOf<String, ByteArray>()
     var readDelay = 0L
@@ -367,6 +374,7 @@ private class StreamPair(val scope: CoroutineScope, val session: WebUiPlatformSe
                     .copy(callbackId = checkNotNull(forcedCallbackId))).encodeToByteArray()
             } else body ?: byteArrayOf()
             maxManagementRequestBytes = maxOf(maxManagementRequestBytes, input.size)
+            if (method == "POST" && path.contains("operation=data")) managementFileBytes += input.size
             if (method == "POST" && path.contains("operation=control")) {
                 val operation = WebUiPlatformClient.json.decodeFromString<WebUiDeviceOperation>(input.decodeToString())
                 if (operation.operation == "data" && operation.streamId != 0) managementFileBytes += operation.payload.size
@@ -374,12 +382,10 @@ private class StreamPair(val scope: CoroutineScope, val session: WebUiPlatformSe
             val response = platform.handle(LinkShareHttpRequest.from(method, path, body = LinkShareHttpRequestBody.Bytes(input)), session)
             val bytes = (response.body as LinkShareHttpResponseBody.Bytes).bytes
             managementBytes += (body?.size ?: 0) + bytes.size
-            if (method == "GET" && path.contains("operation=events")) {
-                managementFileBytes += DeviceSessionFrames.decodeAll(bytes).filter { it.type == DeviceSessionFrameType.Data && it.streamId != 0 }.sumOf { it.payload.size }
-            }
+            if (method == "GET" && path.contains("operation=body")) managementFileBytes += bytes.size
             if (method == "POST" && path.contains("operation=transfer")) lastTransfer = WebUiPlatformClient.json.decodeFromString<WebUiHandle>(bytes.decodeToString()).id
             WebUiHttpExchange(response.statusCode, response.headers.associate { it.name to it.value }, bytes)
-        })
+        }, subscribe = bridge::register, unsubscribe = bridge::unregister)
         val browserChannel = object : DeviceSessionPlatformChannel {
             override fun frameTransport(sendPlan: DeviceSessionWindowPlan, receivePlan: DeviceSessionWindowPlan, isClient: Boolean, onPing: (suspend (ByteArray) -> Unit)?) = proxy
             override suspend fun read(buffer: ByteArray, offset: Int, length: Int): Int = error("raw browser reads are disabled")
@@ -448,7 +454,7 @@ private class StreamPair(val scope: CoroutineScope, val session: WebUiPlatformSe
         native.close()
         browserJob?.cancelAndJoin()
         nativeJob?.cancelAndJoin()
-        if (closeSession) session.close()
+        if (closeSession) { bridge.close(); session.close() }
         root.toFile().deleteRecursively()
     }
 }
@@ -470,4 +476,42 @@ private class StreamTestChannel(private val input: Channel<ByteArray>, private v
     override suspend fun write(buffer: ByteArray, offset: Int, length: Int) { output.send(buffer.copyOfRange(offset, offset + length)) }
     override suspend fun flush() = Unit
     override fun close() { output.close() }
+}
+
+private class StreamEventBridge(scope: CoroutineScope, private val session: WebUiPlatformSession) {
+    val unclaimed = Channel<WebUiPlatformEvent>(32)
+    private val callbacks = java.util.concurrent.ConcurrentHashMap<String, Channel<WebUiPlatformEvent>>()
+    private val workers = java.util.concurrent.ConcurrentHashMap<String, Job>()
+    private val eventScope = scope
+    private val pump = scope.launch {
+        try {
+            while (isActive) {
+                val event = session.nextEvent()
+                val target = callbacks[event.handle]
+                if (target == null) unclaimed.send(event) else target.send(event)
+            }
+        } catch (_: kotlinx.coroutines.channels.ClosedReceiveChannelException) { }
+    }
+    suspend fun register(handle: String, failed: (Throwable) -> Unit, listener: suspend (WebUiPlatformEvent) -> ByteArray) {
+        val queue = Channel<WebUiPlatformEvent>(32)
+        check(callbacks.putIfAbsent(handle, queue) == null)
+        workers[handle] = eventScope.launch {
+            try {
+                for (event in queue) {
+                    try {
+                        val reply = listener(event)
+                        if (event.requiresReply) session.reply(event.id, reply)
+                    } catch (failure: Exception) {
+                        if (event.requiresReply) session.reply(event.id, byteArrayOf(), true) else throw failure
+                    }
+                }
+            } catch (failure: CancellationException) { throw failure }
+            catch (failure: Exception) { failed(failure) }
+        }
+    }
+    suspend fun unregister(handle: String) {
+        callbacks.remove(handle)?.cancel()
+        workers.remove(handle)?.cancelAndJoin()
+    }
+    suspend fun close() { pump.cancelAndJoin(); workers.values.forEach { it.cancelAndJoin() }; unclaimed.cancel() }
 }

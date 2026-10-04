@@ -56,6 +56,7 @@ data class WebUiPlatformEvent(
     val type: String,
     val data: String = "",
     val requiresReply: Boolean = false,
+    val bytes: ByteArray = byteArrayOf(),
 )
 
 /** Only platform operations cross this boundary. No business State is owned by the server. */

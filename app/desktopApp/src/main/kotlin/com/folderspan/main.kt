@@ -96,10 +96,9 @@ fun main(args: Array<String>) {
         initKoin()
         val ready = CompletableDeferred<Unit>()
         val job = runtimeScope.launch(start = CoroutineStart.LAZY) {
-            val status = startFolderSpanRuntime(onStarted = { ready.complete(Unit) }) {
+            startFolderSpanRuntime(onStarted = { ready.complete(Unit) }) {
                 runAppBusinessServices(GlobalContext.get())
             }
-            check(status.webUiRunning) { "Web UI startup failed: ${status.errorCode}" }
         }
         runtimeJob = job
         job.invokeOnCompletion { error ->

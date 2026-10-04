@@ -15,6 +15,7 @@ actual class WebUiHttpService actual constructor(
     private val handler: WebUiRequestHandler,
 ) : WebUiHttpServiceInterface {
     private val proxy = HttpPortSchemeSwitchingProxy()
+    private val webSocket = WebUiWebSocketServer(handler)
     private var httpServer: LinkShareRawHttpServer? = null
     private var httpsServer: LinkShareRawHttpServer? = null
     private var currentStatus = WebUiHttpServiceStatus(supported = true, running = false)
@@ -31,6 +32,7 @@ actual class WebUiHttpService actual constructor(
             httpServer = LinkShareRawHttpServer(
                 "http",
                 Long.MAX_VALUE / 4,
+                upgrade = webSocket::upgrade,
                 handler = handler::handle,
             ).also { server ->
                 server.start(httpPort, "127.0.0.1", tls = false)
@@ -38,6 +40,7 @@ actual class WebUiHttpService actual constructor(
             httpsServer = LinkShareRawHttpServer(
                 "https",
                 Long.MAX_VALUE / 4,
+                upgrade = webSocket::upgrade,
                 handler = handler::handle,
             ).also { server ->
                 server.start(httpsPort, "127.0.0.1", tls = true)

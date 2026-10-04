@@ -1,10 +1,7 @@
 package com.folderspan.service.webui
 
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.*
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.encodeToString
@@ -12,32 +9,63 @@ import kotlinx.serialization.json.Json
 
 object WebUiPlatformClient {
     private val mutex = Mutex()
-    private data class Listener(val event: suspend (WebUiPlatformEvent) -> ByteArray, val failed: (Throwable) -> Unit)
+    private class Listener(val event: suspend (WebUiPlatformEvent) -> ByteArray, val failed: (Throwable) -> Unit) {
+        val queue = Channel<WebUiPlatformEvent>(WEB_UI_EVENT_LIMIT)
+        lateinit var worker: Job
+    }
+    internal var connection: WebUiManagementConnection? = null
     private val listeners = mutableMapOf<String, Listener>()
 
     suspend fun register(handle: String, failed: (Throwable) -> Unit, event: suspend (WebUiPlatformEvent) -> ByteArray) {
-        mutex.withLock { check(listeners.put(handle, Listener(event, failed)) == null) }
+        val listener = Listener(event, failed)
+        mutex.withLock {
+            check(handle !in listeners)
+            listeners[handle] = listener
+            listener.worker = CoroutineScope(Dispatchers.Default).launch {
+                try { for (next in listener.queue) dispatch(next) }
+                catch (error: CancellationException) { throw error }
+                catch (error: Exception) { listener.failed(error); connection?.close() }
+            }
+        }
     }
-    suspend fun unregister(handle: String) { mutex.withLock { listeners.remove(handle) } }
+    suspend fun unregister(handle: String) {
+        val listener = mutex.withLock { listeners.remove(handle) } ?: return
+        listener.queue.cancel()
+        if (listener.worker != currentCoroutineContext()[Job]) listener.worker.cancelAndJoin()
+    }
+    internal suspend fun enqueue(event: WebUiPlatformEvent) {
+        val listener = mutex.withLock { listeners[event.handle] }
+        if (listener == null) {
+            if (event.requiresReply) connection?.reply(event.id, byteArrayOf(), true)
+            return
+        }
+        check(listener.queue.trySend(event).isSuccess) { "browser event capacity reached" }
+    }
     suspend fun invalidate(error: Throwable) {
         val pending = mutex.withLock { listeners.values.toList().also { listeners.clear() } }
-        pending.forEach { it.failed(error) }
+        pending.forEach {
+            it.queue.cancel()
+            it.worker.cancel()
+            it.failed(error)
+        }
+        pending.forEach { if (it.worker != currentCoroutineContext()[Job]) it.worker.join() }
     }
     suspend fun dispatch(event: WebUiPlatformEvent) {
         val listener = mutex.withLock { listeners[event.handle] }
         if (listener == null) {
             // Notifications already queued at stop time are no longer relevant to their closed listener.
-            if (event.requiresReply) exchange("POST", "$WEB_UI_EVENTS_PATH?id=${event.id}&failed=true", byteArrayOf(), "application/octet-stream")
+            if (event.requiresReply) checkNotNull(connection).reply(event.id, byteArrayOf(), true)
             return
         }
         val result = try { listener.event(event) } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            if (event.requiresReply) exchange("POST", "$WEB_UI_EVENTS_PATH?id=${event.id}&failed=true", byteArrayOf(), "application/octet-stream")
+            if (event.requiresReply) checkNotNull(connection).reply(event.id, byteArrayOf(), true)
+            if (!event.requiresReply) listener.failed(error)
             return
         }
         // A failed reply is never replayed: the server may already have accepted it.
-        if (event.requiresReply) exchange("POST", "$WEB_UI_EVENTS_PATH?id=${event.id}", result, "application/octet-stream")
+        if (event.requiresReply) checkNotNull(connection).reply(event.id, result, false)
     }
 
     val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
@@ -46,9 +74,10 @@ object WebUiPlatformClient {
         val target = checkNotNull(WebUiAttachment.target) { "Select a Runtime before using host services" }
         val token = WebUiAttachment.sessionToken
         check(token.isNotBlank()) { "Runtime login required" }
-        val result = WebUiBrowserHttp.exchange(method, target.httpUrl(path), mapOf(
+        val result = if (isWebUiBodyRoute(method, path)) WebUiBrowserHttp.exchange(method, target.httpUrl(path), mapOf(
             WEB_UI_SESSION_HEADER to token, WEB_UI_PROTOCOL_HEADER to WEB_UI_PROTOCOL_VERSION.toString(),
         ), body, contentType)
+        else checkNotNull(connection) { "Runtime management connection required" }.request(method, path, body, contentType)
         check(WebUiAttachment.target == target && WebUiAttachment.sessionToken == token) { "Runtime session changed" }
         if (result.status == 401) {
             WebUiAttachment.hasSession = false

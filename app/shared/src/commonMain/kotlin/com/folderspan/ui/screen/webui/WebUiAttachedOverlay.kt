@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.folderspan.FolderSpanAppTheme
 import com.folderspan.service.webui.WebUiAttachment
 import com.folderspan.service.webui.WebUiBrowserHttp
 import com.folderspan.service.webui.WebUiMode
@@ -60,6 +61,21 @@ fun WebUiAttachedOverlay() {
     if (!WebUiAttachment.isAttached) return
     val scope = rememberCoroutineScope()
     val client = remember(scope) { WebUiRemoteClient(scope) }
+    OnAppResumeEffect { scope.launch { client.checkConnection() } }
+    LaunchedEffect(client) {
+        try {
+            awaitCancellation()
+        } finally {
+            withContext(NonCancellable) { client.disconnect() }
+        }
+    }
+    // Theme and language changes can recreate their content; keep the connection above them.
+    FolderSpanAppTheme { WebUiLoginContent(client) }
+}
+
+@Composable
+private fun WebUiLoginContent(client: WebUiRemoteClient) {
+    val scope = rememberCoroutineScope()
     val signedIn = WebUiAttachment.hasSession
     val connected = WebUiAttachment.connected
     val showLogin = WebUiAttachment.showConnectionDialog
@@ -80,16 +96,6 @@ fun WebUiAttachedOverlay() {
     val changingTarget = WebUiAttachment.target == null ||
         parsedTarget.getOrNull()?.origin != WebUiAttachment.target?.origin
     val canDismiss = signedIn && connected && !busy
-    OnAppResumeEffect { scope.launch { client.checkConnection() } }
-
-    LaunchedEffect(client) {
-        try {
-            awaitCancellation()
-        } finally {
-            withContext(NonCancellable) { client.disconnect() }
-        }
-    }
-
     if (signedIn && connected && !showLogin) {
         return
     }

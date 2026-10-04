@@ -28,7 +28,7 @@ class WebUiSecurityRegressionTest {
         private val secret = checkNotNull(credentials.ensureInitialized().oneTimeSecret)
         val handler = WebUiRequestHandler(
             credentials, WebUiSessionStore(), WebUiSecurityPolicy(trustedOrigins) { setOf("127.0.0.1") },
-            PlaceholderWebUiDocumentRoot(),
+            PlaceholderWebUiDocumentRoot(), WebUiFileTestPlatform(),
         )
 
         suspend fun request(
@@ -38,7 +38,7 @@ class WebUiSecurityRegressionTest {
             bytes: ByteArray = byteArrayOf(),
             origin: String? = "http://127.0.0.1:12043",
             extraHeaders: Map<String, List<String>> = emptyMap(),
-        ): LinkShareHttpResponse = handler.handle(LinkShareHttpRequest.from(method, path, headers = buildMap {
+        ): LinkShareHttpResponse = handler.handleCommand(LinkShareHttpRequest.from(method, path, headers = buildMap {
             put("Host", listOf("127.0.0.1:12043"))
             origin?.let { put("Origin", listOf(it)) }
             if (token.isNotEmpty()) put(WEB_UI_SESSION_HEADER, listOf(token))
@@ -109,9 +109,9 @@ class WebUiSecurityRegressionTest {
                     assertFalse((response.body as LinkShareHttpResponseBody.Bytes).bytes.decodeToString().contains("outside-content"))
                 }
             }
-            // Gateway paths trim whitespace before use; the check must inspect that same representation.
+            // Leading whitespace makes this a non-absolute path; reject it without retargeting it.
             for (operation in listOf("details", "content")) {
-                assertEquals(403, fixture.request("GET",
+                assertEquals(400, fixture.request("GET",
                     "$WEB_UI_PLATFORM_PATH/files/$operation?path=${encodeWebUiQuery("  ${link.resolve("file.txt")}  ")}",
                     token).statusCode)
             }

@@ -40,6 +40,9 @@ internal class WebUiDeviceTransport(
     private val exchange: suspend (String, String, ByteArray?) -> WebUiHttpExchange = { method, path, body ->
         WebUiPlatformClient.exchange(method, path, body, if (body != null) "application/json" else null)
     },
+    private val subscribe: suspend (String, (Throwable) -> Unit, suspend (WebUiPlatformEvent) -> ByteArray) -> Unit =
+        { id, failed, listener -> WebUiPlatformClient.register(id, failed, listener) },
+    private val unsubscribe: suspend (String) -> Unit = WebUiPlatformClient::unregister,
 ) : DeviceSessionPlatformTransport, DeviceSessionFrameConnection {
     override val connection: DeviceSessionFrameConnection get() = this
     override val supportsHostTransfers = true
@@ -59,21 +62,27 @@ internal class WebUiDeviceTransport(
     override fun start(scope: CoroutineScope): Job = scope.launch {
         try {
             check(!closed)
-            post(base, options)
-            ready.complete(Unit)
-            while (isActive && !closed) {
-                val response = exchange("GET", "$base&operation=events", null)
-                for (frame in DeviceSessionFrames.decodeAll(response.body)) {
-                    if (frame.type == DeviceSessionFrameType.Ping) onPing?.invoke(frame.payload)
-                    else {
-                        if (frame.type == DeviceSessionFrameType.GoAway) {
-                            goAway = DeviceSessionGoAway(DeviceSessionFrames.readIntLe(frame.payload))
+            val ended = CompletableDeferred<Unit>()
+            subscribe(handle, { incoming.close(it); ended.completeExceptionally(it) }) { event ->
+                if (event.type == "device-end") ended.complete(Unit)
+                else {
+                    check(event.type == "device-frames")
+                    for (item in DeviceSessionFrames.decodeAll(event.bytes)) {
+                        val frame = if (item.type == DeviceSessionFrameType.Data && item.streamId != 0)
+                            DeviceSessionFrame(DeviceSessionFrameType.Data, item.streamId, exchange("GET", "$base&operation=body&streamId=${item.streamId}", null).body)
+                        else item
+                        if (frame.type == DeviceSessionFrameType.Ping) onPing?.invoke(frame.payload)
+                        else {
+                            if (frame.type == DeviceSessionFrameType.GoAway) goAway = DeviceSessionGoAway(DeviceSessionFrames.readIntLe(frame.payload))
+                            incoming.send(frame)
                         }
-                        incoming.send(frame)
                     }
                 }
-                if (response.headers.entries.any { it.key.equals("X-FolderSpan-End", true) && it.value == "true" }) break
+                byteArrayOf()
             }
+            post(base, options)
+            ready.complete(Unit)
+            ended.await()
         } catch (error: Throwable) {
             ready.completeExceptionally(error)
             incoming.close(error)
@@ -103,11 +112,11 @@ internal class WebUiDeviceTransport(
     }
     override suspend fun acceptRemoteStream(streamId: Int) = operation("accept", streamId).accepted
     override suspend fun sendData(streamId: Int, payload: ByteArray) {
-        if (payload.isEmpty()) operation("data", streamId, payload)
+        if (payload.isEmpty()) exchange("POST", "$base&operation=data&streamId=$streamId", payload)
         var offset = 0
         while (offset < payload.size) {
             val end = minOf(offset + DEVICE_SESSION_MAX_PAYLOAD_BYTES, payload.size)
-            operation("data", streamId, payload.copyOfRange(offset, end))
+            exchange("POST", "$base&operation=data&streamId=$streamId", payload.copyOfRange(offset, end))
             offset = end
         }
     }
@@ -132,6 +141,7 @@ internal class WebUiDeviceTransport(
         closed = true
         withTimeoutOrNull(5_000) { runCatching { exchange("DELETE", "$WEB_UI_PLATFORM_PATH/resources?handle=${encodeWebUiQuery(handle)}", null) } }
         if (currentCoroutineContext()[Job] != job) job?.cancel()
+        unsubscribe(handle)
         incoming.close()
     }
 
@@ -139,33 +149,59 @@ internal class WebUiDeviceTransport(
         request: DeviceSessionHostTransfer,
         onProgress: suspend (Map<String, Long>) -> Unit,
         prepareEntry: (suspend (String, Long, Boolean) -> Unit)?,
+        isPaused: suspend () -> Boolean,
     ): FolderSpanArchiveTransferResult {
         ready.await()
         val callback = ByteArray(16).also(SecureRandom::nextBytes).joinToString("") { (it.toInt() and 255).toString(16).padStart(2, '0') }
-        if (prepareEntry != null) WebUiPlatformClient.register(callback, {}) { event ->
+        if (prepareEntry != null) subscribe(callback, {}) { event ->
             check(event.type == "device-prepare-entry")
             val entry = WebUiPlatformClient.json.decodeFromString<WebUiDevicePrepareEntry>(event.data)
             prepareEntry(entry.path, entry.size, entry.directory)
             byteArrayOf()
         }
+        val progressId = "$callback-progress"
+        val updates = Channel<WebUiDeviceTransferStatus>(Channel.CONFLATED)
+        subscribe(progressId, { updates.close(it) }) { event ->
+            check(event.type == "device-progress")
+            check(updates.trySend(WebUiPlatformClient.json.decodeFromString(event.data)).isSuccess)
+            byteArrayOf()
+        }
         var transfer: String? = null
         try {
+            val initiallyPaused = isPaused()
             transfer = WebUiPlatformClient.json.decodeFromString<WebUiHandle>(
-                post("$base&operation=transfer", request.copy(callbackId = if (prepareEntry == null) "" else callback)).body.decodeToString(),
+                post("$base&operation=transfer", request.copy(callbackId = if (prepareEntry == null) "" else callback, progressCallbackId = progressId, initiallyPaused = initiallyPaused)).body.decodeToString(),
             ).id
             val path = "$WEB_UI_PLATFORM_PATH/devices/transfers?handle=${encodeWebUiQuery(transfer)}"
-            while (true) {
-                val status = WebUiPlatformClient.json.decodeFromString<WebUiDeviceTransferStatus>(exchange("GET", "$path&pause=true", null).body.decodeToString())
-                onProgress(status.progress)
-                if (status.complete) {
-                    if (status.error.isNotBlank()) throw FolderSpanArchiveRemoteWriteException(status.error, status.result)
-                    return status.result
+            return coroutineScope {
+                val control = launch {
+                    var previous = initiallyPaused
+                    while (isActive) {
+                        val paused = isPaused()
+                        if (paused != previous) {
+                            exchange("POST", "$path&pause=$paused", null)
+                            previous = paused
+                        }
+                        delay(100)
+                    }
                 }
-                exchange("POST", "$path&pause=false", null)
+                try {
+                    while (true) {
+                        val status = updates.receive()
+                        onProgress(status.progress)
+                        if (status.complete) {
+                            if (status.error.isNotBlank()) throw FolderSpanArchiveRemoteWriteException(status.error, status.result)
+                            return@coroutineScope status.result
+                        }
+                    }
+                    @Suppress("UNREACHABLE_CODE") error("transfer ended without a result")
+                } finally { control.cancelAndJoin() }
             }
         } finally {
             withContext(NonCancellable) {
-                WebUiPlatformClient.unregister(callback)
+                unsubscribe(callback)
+                unsubscribe(progressId)
+                updates.cancel()
                 transfer?.let { withTimeoutOrNull(5_000) { runCatching { exchange("DELETE", "$WEB_UI_PLATFORM_PATH/resources?handle=${encodeWebUiQuery(it)}", null) } } }
             }
         }

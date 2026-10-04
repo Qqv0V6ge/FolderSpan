@@ -29,6 +29,7 @@ internal interface DeviceSessionFrameConnection {
         request: DeviceSessionHostTransfer,
         onProgress: suspend (Map<String, Long>) -> Unit = {},
         prepareEntry: (suspend (path: String, size: Long, directory: Boolean) -> Unit)? = null,
+        isPaused: suspend () -> Boolean = { false },
     ): FolderSpanArchiveTransferResult? = null
 }
 
@@ -62,4 +63,6 @@ internal data class DeviceSessionHostTransfer(
     val callbackId: String = "",
     val targetHandle: String = "",
     val targetStreamId: Int = 0,
+    val progressCallbackId: String = "",
+    val initiallyPaused: Boolean = false,
 )

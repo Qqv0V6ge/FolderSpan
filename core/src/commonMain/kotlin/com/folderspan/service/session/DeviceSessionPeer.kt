@@ -118,6 +118,7 @@ internal class DeviceSessionPeer(
         targetOpen: DeviceSessionStreamOpen,
         request: DeviceSessionHostTransfer,
         onProgress: suspend (Map<String, Long>) -> Unit,
+        isPaused: suspend () -> Boolean = { false },
     ): FolderSpanArchiveTransferResult {
         val sourceTrailer = CompletableDeferred<ByteArray>()
         val targetTrailer = CompletableDeferred<ByteArray>()
@@ -133,7 +134,7 @@ internal class DeviceSessionPeer(
                 sourceId = id
                 mutex.withLock { streamTrailers[id] = sourceTrailer }
                 relayed = connection.hostTransfer(request.copy(streamId = id, kind = DeviceSessionHostTransferKind.Relay,
-                    targetHandle = checkNotNull(target.connection.hostTransportHandle), targetStreamId = destination), onProgress)
+                    targetHandle = checkNotNull(target.connection.hostTransportHandle), targetStreamId = destination), onProgress, isPaused = isPaused)
             }
             target.connection.sendTrailer(destination)
             val sourcePayload = sourceTrailer.await()
@@ -162,6 +163,7 @@ internal class DeviceSessionPeer(
         open: DeviceSessionStreamOpen,
         request: DeviceSessionHostTransfer,
         onProgress: suspend (Map<String, Long>) -> Unit,
+        isPaused: suspend () -> Boolean = { false },
     ): FolderSpanArchiveTransferResult {
         check(connection.supportsHostTransfers)
         val trailer = CompletableDeferred<ByteArray>()
@@ -173,10 +175,10 @@ internal class DeviceSessionPeer(
                 allocated = streamId
                 mutex.withLock { streamTrailers[streamId] = trailer }
                 // Runtime installs the sink and releases the pending OPEN before returning progress.
-                if (receiving) result = connection.hostTransfer(request.copy(streamId = streamId), onProgress)
+                if (receiving) result = connection.hostTransfer(request.copy(streamId = streamId), onProgress, isPaused = isPaused)
             }
             if (!receiving) {
-                result = connection.hostTransfer(request.copy(streamId = id), onProgress)
+                result = connection.hostTransfer(request.copy(streamId = id), onProgress, isPaused = isPaused)
                 connection.sendTrailer(id)
             }
             val payload = trailer.await()

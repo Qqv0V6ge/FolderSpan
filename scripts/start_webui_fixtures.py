@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Disposable HTTP v4 Runtimes and static Web site; stop with Ctrl+C.
+"""Disposable WebSocket v4 Runtimes and static Web site; stop with Ctrl+C.
 
 Arguments: runtime-classpath.txt web-distribution-dir output-dir
 Writes fixtures.json (public paths/ports) and private per-Runtime secret.txt.
@@ -111,7 +111,7 @@ def main():
                     raise RuntimeError(f"Runtime {label} failed; inspect its private runtime.log")
                 try:
                     with urllib.request.urlopen(url + "/api/web-ui/bootstrap", timeout=1) as reply:
-                        if json.load(reply)["protocolVersion"] == 4:
+                        if json.load(reply) == {"mode": "attached", "protocolVersion": 4, "transport": "websocket"}:
                             break
                 except (OSError, ValueError):
                     time.sleep(0.1)

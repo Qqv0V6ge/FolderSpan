@@ -7,6 +7,7 @@ import com.folderspan.runtime.RuntimeServiceFailures
 import com.folderspan.runtime.acquireRuntimeLockOrNull
 import com.folderspan.runtime.installRuntimeShutdownHook
 import com.folderspan.runtime.startFolderSpanRuntime
+import com.folderspan.service.webui.DEFAULT_WEB_UI_PORT
 import com.folderspan.ui.state.main.NetworkState
 import com.folderspan.ui.state.main.Task
 import com.folderspan.ui.state.main.TaskState
@@ -45,12 +46,12 @@ class RuntimeLifecycleJvmTest {
             generateSequence(javaClass.classLoader) { it.parent }.filterIsInstance<URLClassLoader>()
                 .flatMap { it.urLs.asSequence() }.forEach { add(Path.of(it.toURI()).toString()) }
         }.distinct().joinToString(File.pathSeparator)
-        fun start(mode: String, port: Int, name: String): Process {
+        fun start(mode: String, name: String): Process {
             val args = listOf(
                 "-Xmx512m", "-Djava.awt.headless=true", "-Duser.home=$directory/home",
                 "-Djava.util.prefs.userRoot=$directory/prefs", "-Djava.util.prefs.systemRoot=$directory/system-prefs",
                 "-Djava.io.tmpdir=$directory/tmp", "-cp", classpath,
-                RuntimeLifecycleProbe::class.java.name, mode, port.toString(),
+                RuntimeLifecycleProbe::class.java.name, mode,
             )
             val argsFile = directory.resolve("$name.args")
             Files.writeString(argsFile, args.joinToString("\n") { arg ->
@@ -70,32 +71,29 @@ class RuntimeLifecycleJvmTest {
         var passed = false
         try {
             listOf("home", "prefs", "system-prefs", "tmp").forEach { Files.createDirectories(directory.resolve(it)) }
-            val port = ServerSocket(0).use { it.localPort }
-            repeat(2) { round ->
-                val seeded = start("seed", port, "seed-$round")
-                assertTrue(seeded.waitFor(20, TimeUnit.SECONDS))
-                assertEquals(0, seeded.exitValue(), "Seed failed; logs: $directory")
-                Files.deleteIfExists(directory.resolve("ready"))
-                Files.deleteIfExists(directory.resolve("stopped"))
-                Files.deleteIfExists(directory.resolve("target/payload.txt"))
-                val runtime = start("run", port, "runtime-$round")
-                awaitFile(directory.resolve("ready"), runtime)
-                awaitFile(directory.resolve("target/payload.txt"), runtime)
-                assertEquals("persisted sync payload", Files.readString(directory.resolve("target/payload.txt")))
-                val duplicate = start("run", port, "duplicate-$round")
-                assertTrue(duplicate.waitFor(20, TimeUnit.SECONDS))
-                assertEquals(23, duplicate.exitValue())
-                if (round == 0 && !System.getProperty("os.name").startsWith("Windows")) {
-                    assertEquals(0, ProcessBuilder("kill", "-INT", runtime.pid().toString()).start().waitFor())
-                } else runtime.destroy()
-                assertTrue(runtime.waitFor(20, TimeUnit.SECONDS), "Runtime did not stop; logs: $directory")
-                assertTrue(Files.exists(directory.resolve("stopped")))
-                ServerSocket(port).use { assertEquals(port, it.localPort) }
-            }
-            ServerSocket(port).use {
-                val occupied = start("run", port, "occupied")
-                assertTrue(occupied.waitFor(20, TimeUnit.SECONDS), "Failed startup did not exit; logs: $directory")
-                assertEquals(1, occupied.exitValue())
+            // Desktop must recover business services even when Runtime's port is occupied.
+            ServerSocket(DEFAULT_WEB_UI_PORT).use { reservedPort ->
+                repeat(2) { round ->
+                    val seeded = start("seed", "seed-$round")
+                    assertTrue(seeded.waitFor(20, TimeUnit.SECONDS))
+                    assertEquals(0, seeded.exitValue(), "Seed failed; logs: $directory")
+                    Files.deleteIfExists(directory.resolve("ready"))
+                    Files.deleteIfExists(directory.resolve("stopped"))
+                    Files.deleteIfExists(directory.resolve("target/payload.txt"))
+                    val runtime = start("run", "runtime-$round")
+                    awaitFile(directory.resolve("ready"), runtime)
+                    awaitFile(directory.resolve("target/payload.txt"), runtime)
+                    assertEquals("persisted sync payload", Files.readString(directory.resolve("target/payload.txt")))
+                    val duplicate = start("run", "duplicate-$round")
+                    assertTrue(duplicate.waitFor(20, TimeUnit.SECONDS))
+                    assertEquals(23, duplicate.exitValue())
+                    if (round == 0 && !System.getProperty("os.name").startsWith("Windows")) {
+                        assertEquals(0, ProcessBuilder("kill", "-INT", runtime.pid().toString()).start().waitFor())
+                    } else runtime.destroy()
+                    assertTrue(runtime.waitFor(20, TimeUnit.SECONDS), "Runtime did not stop; logs: $directory")
+                    assertTrue(Files.exists(directory.resolve("stopped")))
+                    assertTrue(!reservedPort.isClosed)
+                }
             }
             passed = true
         } finally {
@@ -106,7 +104,7 @@ class RuntimeLifecycleJvmTest {
                     check(process.waitFor(5, TimeUnit.SECONDS))
                 }
             }
-            // Keep failed-run logs in the system temporary directory for diagnosis; they contain the setup secret.
+            // Keep failed-run logs in the system temporary directory for diagnosis.
             if (passed) {
                 directory.toFile().deleteRecursively()
             }
@@ -153,7 +151,7 @@ object RuntimeLifecycleProbe {
             runBlocking {
                 val job = launch(Dispatchers.Default, start = CoroutineStart.LAZY) {
                     try {
-                        val status = startFolderSpanRuntime(webUiPort = args[1].toInt(), onStarted = {
+                        startFolderSpanRuntime(onStarted = {
                             check(RuntimeServiceFailures.state.value["account-services"] == "service_failed")
                             val koin = GlobalContext.get()
                             check(koin.get<NetworkState>().entries.single().network.name == "Saved fixture")
@@ -161,7 +159,6 @@ object RuntimeLifecycleProbe {
                             check(TempTaskRuntimePersistenceStore().loadTransferCheckpoint(9191, "retained")?.completedChunks == 4)
                             Files.writeString(root.resolve("ready"), "ready")
                         }) { error("optional service failure fixture") }
-                        check(status.webUiRunning)
                     } finally {
                         Files.writeString(root.resolve("stopped"), "stopped")
                     }

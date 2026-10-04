@@ -55,12 +55,30 @@ class WebUiRequestHandler(
         owned.forEach { it.close() }
     }
 
-    private suspend fun release(token: String) {
+    internal suspend fun release(token: String) {
         sessions.remove(token)
         mutex.withLock { resources.remove(token) }?.close()
     }
 
-    suspend fun handle(request: LinkShareHttpRequest): LinkShareHttpResponse {
+    internal fun allowsSocket(request: LinkShareHttpRequest): Boolean =
+        request.headers["host"]?.size == 1 && request.headers["origin"].orEmpty().size <= 1 &&
+            securityPolicy.allows(request.header("Host"), request.header("Origin"), request.scheme)
+
+    internal suspend fun attachSocket(token: String, version: Int): WebUiPlatformSession {
+        require(version == WEB_UI_PROTOCOL_VERSION) { "incompatible management protocol" }
+        val session = sessions.get(token, touch = false) ?: error("session expired")
+        val owned = mutex.withLock { resources[session.id] } ?: error("session resources released")
+        check(!owned.expired()) { "platform lease expired" }
+        owned.attachSocket()
+        return owned
+    }
+
+    internal suspend fun socketAlive(token: String): Boolean = sessions.get(token, touch = false) != null
+
+    suspend fun handle(request: LinkShareHttpRequest): LinkShareHttpResponse = handleInternal(request, false)
+    internal suspend fun handleCommand(request: LinkShareHttpRequest): LinkShareHttpResponse = handleInternal(request, true)
+
+    private suspend fun handleInternal(request: LinkShareHttpRequest, viaSocket: Boolean): LinkShareHttpResponse {
         val management = request.path.startsWith("/api/web-ui/")
         if (request.headers["host"]?.size != 1 || request.headers["origin"].orEmpty().size > 1 ||
                 !securityPolicy.allows(request.header("Host"), if (management) request.header("Origin") else null, request.scheme)) {
@@ -70,11 +88,11 @@ class WebUiRequestHandler(
             when {
                 request.method == "OPTIONS" && management -> preflight(request)
                 request.method == "GET" && request.path == WEB_UI_BOOTSTRAP_PATH ->
-                    LinkShareHttpResponse.text(text = """{"mode":"attached","protocolVersion":$WEB_UI_PROTOCOL_VERSION,"transport":"http"}""", contentType = "application/json")
+                    LinkShareHttpResponse.text(text = """{"mode":"attached","protocolVersion":$WEB_UI_PROTOCOL_VERSION,"transport":"websocket"}""", contentType = "application/json")
                 request.method == "POST" && request.path == WEB_UI_LOGIN_PATH -> login(request)
                 request.path == WEB_UI_SESSION_PATH || request.path == WEB_UI_FILES_PATH ->
-                    failure(426, "incompatible_protocol", "HTTP platform protocol v$WEB_UI_PROTOCOL_VERSION is required; update Web and Runtime together")
-                management -> authenticated(request)
+                    failure(426, "incompatible_protocol", "WebSocket platform protocol v$WEB_UI_PROTOCOL_VERSION is required; update Web and Runtime together")
+                management -> authenticated(request, viaSocket)
                 request.method == "GET" || request.method == "HEAD" -> staticAsset(request)
                 else -> failure(404, "not_found", "not found")
             }
@@ -90,7 +108,10 @@ class WebUiRequestHandler(
                 FileEndpointErrorCode.NotConnected, FileEndpointErrorCode.Conflict -> 409
                 else -> 500
             }
-            failure(status, error.code.wireValue, "platform operation failed")
+            val message = if (error.code == FileEndpointErrorCode.Conflict) {
+                error.message ?: "file operation conflict"
+            } else "platform operation failed"
+            failure(status, error.code.wireValue, message)
         } catch (_: IllegalArgumentException) {
             failure(400, "invalid_argument", "invalid platform request")
         } catch (error: IllegalStateException) {
@@ -128,7 +149,7 @@ class WebUiRequestHandler(
         }
     }
 
-    private suspend fun authenticated(request: LinkShareHttpRequest): LinkShareHttpResponse {
+    private suspend fun authenticated(request: LinkShareHttpRequest, viaSocket: Boolean): LinkShareHttpResponse {
         if (request.headers[WEB_UI_SESSION_HEADER.lowercase()]?.size != 1) return failure(401, "unauthorized", "authentication failed")
         val token = request.header(WEB_UI_SESSION_HEADER)?.trim()
         val poll = request.path == WEB_UI_EVENTS_PATH && request.method == "GET"
@@ -144,12 +165,16 @@ class WebUiRequestHandler(
                 release(session.id)
                 response(true)
             }
-            poll -> response(owned.poll())
-            request.path == WEB_UI_EVENTS_PATH && request.method == "POST" -> {
+            poll -> failure(426, "incompatible_protocol", "WebSocket management connection required")
+            request.path == WEB_UI_EVENTS_PATH && request.method == "POST" && viaSocket -> {
                 owned.reply(requireNotNull(request.query("id")?.toLongOrNull()), readBytes(request, WEB_UI_FILE_STREAM_CHUNK_BYTES), request.query("failed") == "true")
                 response(true)
             }
-            request.path.startsWith("$WEB_UI_PLATFORM_PATH/") -> owned.runOperation { platform.handle(request, owned) }
+            request.path.startsWith("$WEB_UI_PLATFORM_PATH/") -> {
+                if (!viaSocket && !isWebUiBodyRoute(request.method, request.rawUri))
+                    failure(426, "incompatible_protocol", "WebSocket platform command required")
+                else owned.runOperation { platform.handle(request, owned) }
+            }
             else -> failure(404, "not_found", "unknown platform operation")
         }
     }
