@@ -32,44 +32,47 @@
 - openspec/changes/archive/2026-09-05-handle-pasted-url-downloads/specs/paste-clipboard-files / 多平台剪贴板文件优先及非编辑态文字转交增量规范：openspec/changes/archive/2026-09-05-handle-pasted-url-downloads/specs/paste-clipboard-files/spec.md
 - openspec/changes/archive/2026-09-05-handle-pasted-url-downloads/specs/pasted-url-downloads / 主动粘贴 URL 下载任务、响应检查、重试、请求头、线程、通用任务数据映射、结果交付与成功任务清理规范：openspec/changes/archive/2026-09-05-handle-pasted-url-downloads/specs/pasted-url-downloads/spec.md
 - openspec/changes/archive/2026-09-05-handle-pasted-url-downloads/specs/share-list-drop-import / 外部文件分享导入、URL 系统分享文件列表、下载结果合并与资源生命周期规范：openspec/changes/archive/2026-09-05-handle-pasted-url-downloads/specs/share-list-drop-import/spec.md
-- openspec/changes/reuse-device-session-over-webrtc / 共享 Session 运行时、一次性审批授权与有界字节通道设计：openspec/changes/reuse-device-session-over-webrtc/design.md
-- openspec/changes/reuse-device-session-over-webrtc / WebRTC 复用统一 Device Session 的变更提案：openspec/changes/reuse-device-session-over-webrtc/proposal.md
-- openspec/changes/reuse-device-session-over-webrtc/specs/connect-browser-device-webrtc / connect-browser-device-webrtc 增量规范：openspec/changes/reuse-device-session-over-webrtc/specs/connect-browser-device-webrtc/spec.md
-- openspec/changes/reuse-device-session-over-webrtc/specs/device-session-over-webrtc / device-session-over-webrtc 增量规范：openspec/changes/reuse-device-session-over-webrtc/specs/device-session-over-webrtc/spec.md
-- openspec/changes/reuse-device-session-over-webrtc/specs/webrtc-data-channel-file-transfer / webrtc-data-channel-file-transfer 增量规范：openspec/changes/reuse-device-session-over-webrtc/specs/webrtc-data-channel-file-transfer/spec.md
-- openspec/changes/reuse-device-session-over-webrtc/specs/webrtc-device-bookmark-rpc / webrtc-device-bookmark-rpc 增量规范：openspec/changes/reuse-device-session-over-webrtc/specs/webrtc-device-bookmark-rpc/spec.md
-- openspec/changes/reuse-device-session-over-webrtc/specs/webrtc-device-file-rpc / webrtc-device-file-rpc 增量规范：openspec/changes/reuse-device-session-over-webrtc/specs/webrtc-device-file-rpc/spec.md
-- openspec/changes/reuse-device-session-over-webrtc/specs/webrtc-device-file-transfer-performance / webrtc-device-file-transfer-performance 增量规范：openspec/changes/reuse-device-session-over-webrtc/specs/webrtc-device-file-transfer-performance/spec.md
-- openspec/changes/reuse-device-session-over-webrtc/specs/webrtc-device-path-rpc / webrtc-device-path-rpc 增量规范：openspec/changes/reuse-device-session-over-webrtc/specs/webrtc-device-path-rpc/spec.md
-- openspec/changes/reuse-device-session-over-webrtc/specs/webrtc-device-rpc / webrtc-device-rpc 增量规范：openspec/changes/reuse-device-session-over-webrtc/specs/webrtc-device-rpc/spec.md
-- openspec/changes/reuse-device-session-over-webrtc / 实现任务及全平台验证收尾状态：openspec/changes/reuse-device-session-over-webrtc/tasks.md
+- openspec/changes/archive/2026-10-05-reuse-device-session-over-webrtc / 共享 Session 运行时、一次性审批授权与有界字节通道设计：openspec/changes/archive/2026-10-05-reuse-device-session-over-webrtc/design.md
+- openspec/changes/archive/2026-10-05-reuse-device-session-over-webrtc / WebRTC 复用统一 Device Session 的变更提案：openspec/changes/archive/2026-10-05-reuse-device-session-over-webrtc/proposal.md
+- openspec/changes/archive/2026-10-05-reuse-device-session-over-webrtc/specs/connect-browser-device-webrtc / connect-browser-device-webrtc 增量规范：openspec/changes/archive/2026-10-05-reuse-device-session-over-webrtc/specs/connect-browser-device-webrtc/spec.md
+- openspec/changes/archive/2026-10-05-reuse-device-session-over-webrtc/specs/device-session-over-webrtc / device-session-over-webrtc 增量规范：openspec/changes/archive/2026-10-05-reuse-device-session-over-webrtc/specs/device-session-over-webrtc/spec.md
+- openspec/changes/archive/2026-10-05-reuse-device-session-over-webrtc/specs/webrtc-data-channel-file-transfer / webrtc-data-channel-file-transfer 增量规范：openspec/changes/archive/2026-10-05-reuse-device-session-over-webrtc/specs/webrtc-data-channel-file-transfer/spec.md
+- openspec/changes/archive/2026-10-05-reuse-device-session-over-webrtc/specs/webrtc-device-bookmark-rpc / webrtc-device-bookmark-rpc 增量规范：openspec/changes/archive/2026-10-05-reuse-device-session-over-webrtc/specs/webrtc-device-bookmark-rpc/spec.md
+- openspec/changes/archive/2026-10-05-reuse-device-session-over-webrtc/specs/webrtc-device-file-rpc / webrtc-device-file-rpc 增量规范：openspec/changes/archive/2026-10-05-reuse-device-session-over-webrtc/specs/webrtc-device-file-rpc/spec.md
+- openspec/changes/archive/2026-10-05-reuse-device-session-over-webrtc/specs/webrtc-device-file-transfer-performance / webrtc-device-file-transfer-performance 增量规范：openspec/changes/archive/2026-10-05-reuse-device-session-over-webrtc/specs/webrtc-device-file-transfer-performance/spec.md
+- openspec/changes/archive/2026-10-05-reuse-device-session-over-webrtc/specs/webrtc-device-path-rpc / webrtc-device-path-rpc 增量规范：openspec/changes/archive/2026-10-05-reuse-device-session-over-webrtc/specs/webrtc-device-path-rpc/spec.md
+- openspec/changes/archive/2026-10-05-reuse-device-session-over-webrtc/specs/webrtc-device-rpc / webrtc-device-rpc 增量规范：openspec/changes/archive/2026-10-05-reuse-device-session-over-webrtc/specs/webrtc-device-rpc/spec.md
+- openspec/changes/archive/2026-10-05-reuse-device-session-over-webrtc / 实现任务及全平台验证收尾状态：openspec/changes/archive/2026-10-05-reuse-device-session-over-webrtc/tasks.md
 - openspec/specs/lan-device-beacon / 局域网签名广播、未验证设备展示、手动证书指纹信任确认与连接限制规范：openspec/specs/lan-device-beacon/spec.md
 - openspec/specs/mcp-automation-tools / MCP 书签、收藏、最近记录、任务、已发现设备连接、网络、同步与跨数据源文件自动化工具规范：openspec/specs/mcp-automation-tools/spec.md
 - openspec/specs/mcp-http-server / MCP Streamable HTTP 传输、会话、Bearer Token 权限、TLS、Host/Origin 校验与限流规范：openspec/specs/mcp-http-server/spec.md
-- openspec/changes/achieve-headless-gui-feature-parity / Headless 平台 HTTP 服务与浏览器业务归属变更提案：openspec/changes/achieve-headless-gui-feature-parity/proposal.md
-- openspec/changes/achieve-headless-gui-feature-parity / 平台接口、会话句柄、HTTP 长轮询与目标隔离设计：openspec/changes/achieve-headless-gui-feature-parity/design.md
-- openspec/changes/achieve-headless-gui-feature-parity / 平台 HTTP 服务实现、已完成验证及环境限制登记任务：openspec/changes/achieve-headless-gui-feature-parity/tasks.md
+- openspec/changes/archive/2026-10-05-achieve-headless-gui-feature-parity / Headless 平台 HTTP 服务与浏览器业务归属变更提案：openspec/changes/archive/2026-10-05-achieve-headless-gui-feature-parity/proposal.md
+- openspec/changes/archive/2026-10-05-achieve-headless-gui-feature-parity / 平台接口、会话句柄、HTTP 长轮询与目标隔离设计：openspec/changes/archive/2026-10-05-achieve-headless-gui-feature-parity/design.md
+- openspec/changes/archive/2026-10-05-achieve-headless-gui-feature-parity / 平台 HTTP 服务实现、已完成验证及环境限制登记任务：openspec/changes/archive/2026-10-05-achieve-headless-gui-feature-parity/tasks.md
 - openspec/specs/headless-runtime / Runtime 专属 12043 管理监听、客户端原有服务隔离及资源生命周期主规范：openspec/specs/headless-runtime/spec.md
-- openspec/changes/achieve-headless-gui-feature-parity/specs/headless-runtime / 平台能力 HTTP 边界及客户端共享业务增量规范：openspec/changes/achieve-headless-gui-feature-parity/specs/headless-runtime/spec.md
+- openspec/changes/archive/2026-10-05-achieve-headless-gui-feature-parity/specs/headless-runtime / 平台能力 HTTP 边界及客户端共享业务增量规范：openspec/changes/archive/2026-10-05-achieve-headless-gui-feature-parity/specs/headless-runtime/spec.md
 - openspec/specs/headless-management-api / WebSocket 管理与 HTTP 正文服务、宿主设备帧与直接文件流、客户端业务归属、同源与可信来源白名单、完整文件名与冲突原因、轻量递归目录统计、文件符号链接边界及资源生命周期主规范：openspec/specs/headless-management-api/spec.md
-- openspec/changes/achieve-headless-gui-feature-parity/specs/headless-management-api / 平台能力 HTTP 边界、可信来源白名单、文件符号链接保护及客户端共享业务增量规范：openspec/changes/achieve-headless-gui-feature-parity/specs/headless-management-api/spec.md
+- openspec/changes/archive/2026-10-05-achieve-headless-gui-feature-parity/specs/headless-management-api / 平台能力 HTTP 边界、可信来源白名单、文件符号链接保护及客户端共享业务增量规范：openspec/changes/archive/2026-10-05-achieve-headless-gui-feature-parity/specs/headless-management-api/spec.md
 - openspec/specs/web-management-client / JS/Wasm 共用 WebSocket 管理与 HTTP 正文、客户端业务归属与资源生命周期主规范：openspec/specs/web-management-client/spec.md
-- openspec/changes/achieve-headless-gui-feature-parity/specs/web-management-client / 平台能力 HTTP 边界及客户端共享业务增量规范：openspec/changes/achieve-headless-gui-feature-parity/specs/web-management-client/spec.md
-- openspec/changes/achieve-headless-gui-feature-parity/specs/headless-gui-feature-parity / 平台能力 HTTP 边界及客户端共享业务增量规范：openspec/changes/achieve-headless-gui-feature-parity/specs/headless-gui-feature-parity/spec.md
+- openspec/changes/archive/2026-10-05-achieve-headless-gui-feature-parity/specs/web-management-client / 平台能力 HTTP 边界及客户端共享业务增量规范：openspec/changes/archive/2026-10-05-achieve-headless-gui-feature-parity/specs/web-management-client/spec.md
+- openspec/changes/archive/2026-10-05-achieve-headless-gui-feature-parity/specs/headless-gui-feature-parity / 平台能力 HTTP 边界及客户端共享业务增量规范：openspec/changes/archive/2026-10-05-achieve-headless-gui-feature-parity/specs/headless-gui-feature-parity/spec.md
 - docs/networking / Runtime 专属管理监听与原生客户端隔离、expect/actual 执行位置、WebSocket 命令与 HTTP 文件正文映射、宿主设备直接流与 FSAR/转发、资源边界与平台差异清单：docs/networking/platform-capabilities.md
 - docs/security / 第十五轮全仓安全审计（FS-49 八个文件变更入口的符号链接与 FS-50 来源/CORS 边界修复、源码核对修正、无旧兼容或迁移的交付约束、47 项回归及 JVM/JS/Wasm 编译证据，保留原有明文 HTTP 风险）：docs/security/2026-10-04-security-audit-round-15.md
 - docs/security / 第十六轮全仓安全审计（原 16/17 文件来自同轮扫描，登记 FS-51 / FS-52，本地读入口及 JVM/Android SFTP/SMB 已修复，82 项专项通过，注明 iOS 尚未修复与 SMB 服务端透明解析边界）：docs/security/2026-10-04-security-audit-round-16.md
-- openspec/changes/host-device-file-streams / 宿主直接执行设备文件与 FSAR 正文、浏览器保留任务和审批的变更提案：openspec/changes/host-device-file-streams/proposal.md
-- openspec/changes/host-device-file-streams / 帧平台接口、流握手、宿主背压、归档逐条目审批及直接分享响应设计：openspec/changes/host-device-file-streams/design.md
-- openspec/changes/host-device-file-streams / 宿主流实现、复制分享接入与 JVM/JS/Wasm 验证任务：openspec/changes/host-device-file-streams/tasks.md
-- openspec/changes/host-device-file-streams/specs/host-device-file-streams / 设备正文绕过管理浏览器、任务控制和直接分享响应规范：openspec/changes/host-device-file-streams/specs/host-device-file-streams/spec.md
-- openspec/changes/host-device-file-streams/specs/web-management-client / 浏览器业务与宿主设备传输职责增量规范：openspec/changes/host-device-file-streams/specs/web-management-client/spec.md
-- openspec/changes/host-device-file-streams/specs/headless-management-api / 会话所属设备帧、宿主流和直接响应平台能力增量规范：openspec/changes/host-device-file-streams/specs/headless-management-api/spec.md
-- openspec/changes/web-ui-websocket-transport / WebSocket 管理通信、Runtime 专属管理监听、原生文件行为及目录计数设计：openspec/changes/web-ui-websocket-transport/design.md
-- openspec/changes/web-ui-websocket-transport / WebSocket 管理通信及 Runtime 专属管理端口变更提案：openspec/changes/web-ui-websocket-transport/proposal.md
-- openspec/changes/web-ui-websocket-transport / WebSocket 管理、完整文件名与冲突原因、轻量递归目录统计增量规范：openspec/changes/web-ui-websocket-transport/specs/headless-management-api/spec.md
-- openspec/changes/web-ui-websocket-transport / WebSocket 管理通信契约、设计与实施任务：openspec/changes/web-ui-websocket-transport/specs/web-management-client/spec.md
-- openspec/changes/web-ui-websocket-transport / WebSocket 管理通信契约、设计与实施任务：openspec/changes/web-ui-websocket-transport/specs/web-ui-websocket-transport/spec.md
-- openspec/changes/web-ui-websocket-transport / WebSocket 管理通信、原生文件行为及 Runtime 管理端口隔离回归任务：openspec/changes/web-ui-websocket-transport/tasks.md
+- openspec/changes/archive/2026-10-05-host-device-file-streams / 宿主直接执行设备文件与 FSAR 正文、浏览器保留任务和审批的变更提案：openspec/changes/archive/2026-10-05-host-device-file-streams/proposal.md
+- openspec/changes/archive/2026-10-05-host-device-file-streams / 帧平台接口、流握手、宿主背压、归档逐条目审批及直接分享响应设计：openspec/changes/archive/2026-10-05-host-device-file-streams/design.md
+- openspec/changes/archive/2026-10-05-host-device-file-streams / 宿主流实现、复制分享接入与 JVM/JS/Wasm 验证任务：openspec/changes/archive/2026-10-05-host-device-file-streams/tasks.md
+- openspec/changes/archive/2026-10-05-host-device-file-streams/specs/host-device-file-streams / 设备正文绕过管理浏览器、任务控制和直接分享响应规范：openspec/changes/archive/2026-10-05-host-device-file-streams/specs/host-device-file-streams/spec.md
+- openspec/changes/archive/2026-10-05-host-device-file-streams/specs/web-management-client / 浏览器业务与宿主设备传输职责增量规范：openspec/changes/archive/2026-10-05-host-device-file-streams/specs/web-management-client/spec.md
+- openspec/changes/archive/2026-10-05-host-device-file-streams/specs/headless-management-api / 会话所属设备帧、宿主流和直接响应平台能力增量规范：openspec/changes/archive/2026-10-05-host-device-file-streams/specs/headless-management-api/spec.md
+- openspec/changes/archive/2026-10-05-web-ui-websocket-transport / WebSocket 管理通信、Runtime 专属管理监听、原生文件行为及目录计数设计：openspec/changes/archive/2026-10-05-web-ui-websocket-transport/design.md
+- openspec/changes/archive/2026-10-05-web-ui-websocket-transport / WebSocket 管理通信及 Runtime 专属管理端口变更提案：openspec/changes/archive/2026-10-05-web-ui-websocket-transport/proposal.md
+- openspec/changes/archive/2026-10-05-web-ui-websocket-transport / WebSocket 管理、完整文件名与冲突原因、轻量递归目录统计增量规范：openspec/changes/archive/2026-10-05-web-ui-websocket-transport/specs/headless-management-api/spec.md
+- openspec/changes/archive/2026-10-05-web-ui-websocket-transport / WebSocket 管理通信契约、设计与实施任务：openspec/changes/archive/2026-10-05-web-ui-websocket-transport/specs/web-management-client/spec.md
+- openspec/changes/archive/2026-10-05-web-ui-websocket-transport / WebSocket 管理通信契约、设计与实施任务：openspec/changes/archive/2026-10-05-web-ui-websocket-transport/specs/web-ui-websocket-transport/spec.md
+- openspec/changes/archive/2026-10-05-web-ui-websocket-transport / WebSocket 管理通信、原生文件行为及 Runtime 管理端口隔离回归任务：openspec/changes/archive/2026-10-05-web-ui-websocket-transport/tasks.md
 - openspec/specs/web-ui-websocket-transport / WebSocket 平台管理连接、回调、取消与宿主进度规范：openspec/specs/web-ui-websocket-transport/spec.md
-- openspec/changes/web-ui-websocket-transport/specs/headless-runtime / Runtime 专属 12043 管理监听、Desktop 原有业务与端口隔离增量规范：openspec/changes/web-ui-websocket-transport/specs/headless-runtime/spec.md
+- openspec/specs/device-session-over-webrtc / WebRTC DataChannel 承载统一 Device Session 的载体、帧完整性、背压、审批绑定、生命周期与跨平台规范：openspec/specs/device-session-over-webrtc/spec.md
+- openspec/specs/host-device-file-streams / 设备正文绕过管理浏览器、任务控制与直接分享响应主规范：openspec/specs/host-device-file-streams/spec.md
+- openspec/specs/headless-gui-feature-parity / 宿主能力执行位置登记、业务单点实现与行为及失败验收主规范：openspec/specs/headless-gui-feature-parity/spec.md
+- openspec/changes/archive/2026-10-05-web-ui-websocket-transport/specs/headless-runtime / Runtime 专属 12043 管理监听、Desktop 原有业务与端口隔离增量规范：openspec/changes/archive/2026-10-05-web-ui-websocket-transport/specs/headless-runtime/spec.md
