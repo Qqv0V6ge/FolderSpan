@@ -1,0 +1,70 @@
+{
+  "core_jvm": {
+    "tests": 1529,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 3,
+    "cleanup_suites": [
+      {
+        "name": "TaskCleanupTest[jvm]",
+        "tests": "25",
+        "skipped": "0",
+        "failures": "0",
+        "errors": "0",
+        "timestamp": "2026-10-04T14:42:11.212Z",
+        "hostname": "fedora",
+        "time": "5.261",
+        "test_cases": [
+          "journalWriteFailurePreventsCreatingAnyOutput[jvm]",
+          "completeAndZeroByteFilesAreRetained[jvm]",
+          "permissionFailureKeepsTheTaskAndCanBeRetried[jvm]",
+          "batchFailureCloseRetryAndDirectDeleteOnlyAffectRemainingTasks[jvm]",
+          "corruptAndUnknownVersionAreNotLegacyEmptyJournals[jvm]",
+          "unfinishedCreationReceiptIsKeptWithoutGuessing[jvm]",
+          "deletionReportsStopTimeoutAndDirectDeletionWaitsOnlyForLocalTeardown[jvm]",
+          "documentUriIsNotMistakenForAMissingLocalFile[jvm]",
+          "partialIsRemovedAfterRestartAndExistingTargetIsPreserved[jvm]",
+          "completedChildMakesItsStructureDirectoryAProtectedResult[jvm]",
+          "externallyChangedDirectoryPermissionsPreventCleanup[jvm]",
+          "failedRecordRemovalKeepsAVisibleTask[jvm]",
+          "uiRetrySuccessRemovesTheTaskAndClearsFailureChoices[jvm]",
+          "externalModificationFailsAndDirectDeleteRetainsIt[jvm]",
+          "offlineRemoteIsRetainedAndRecordOnlyDeleteNeedsNoRemoteConnection[jvm]",
+          "emptyResultsAreRetainedAndStructureDirectoriesAreNonRecursive[jvm]",
+          "retryOnlyHandlesRemainingFilesAndMissingFilesSucceed[jvm]",
+          "inaccessibleJournalIsReportedInsteadOfAssumedLegacy[jvm]",
+          "deliveredFileWithInterruptedCompletionReceiptIsNeverDeleted[jvm]",
+          "symbolicLinkReplacementIsNeverFollowed[jvm]",
+          "mcpReturnsStableFailureAndSameIdCanRetryWithoutDialog[jvm]",
+          "credentialsAndSignedQueriesAreExcludedFromTheCleanupJournal[jvm]",
+          "cancellationWaitsForLocalTeardownAndLateCheckpointCannotResurrectRuntime[jvm]",
+          "protectedChildPreventsDirectoryDeletion[jvm]",
+          "sameContentReplacementWithPreservedModificationTimeIsRetained[jvm]"
+        ]
+      }
+    ]
+  },
+  "shared_ui_jvm": {
+    "tests": 400,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "cleanup_suites": [
+      {
+        "name": "TaskCleanupFailureDialogTest[jvm]",
+        "tests": "3",
+        "skipped": "0",
+        "failures": "0",
+        "errors": "0",
+        "timestamp": "2026-10-04T14:41:22.044Z",
+        "hostname": "fedora",
+        "time": "0.682",
+        "test_cases": [
+          "unreadableJournalDisplaysUnknownInsteadOfZeroFiles[jvm]",
+          "narrowWindowKeepsChoicesVisibleAndEscapeOnlyClosesWhenIdle[jvm]",
+          "failureChoicesAreDistinctAndBusyDisablesRepeatClicks[jvm]"
+        ]
+      }
+    ]
+  }
+}

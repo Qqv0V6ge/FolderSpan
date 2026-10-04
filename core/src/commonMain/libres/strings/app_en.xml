@@ -4013,4 +4013,16 @@
     <string name="ui_device_identity_mismatch">The responding device does not match the selected device.</string>
     <string name="ui_device_identity_invalid_fingerprint">The device returned an invalid certificate fingerprint.</string>
     <string name="ui_device_identity_trust_changed">The trusted certificate changed while awaiting confirmation. Try again.</string>
+    <string name="ui_task_cleanup_failed">Could not clean up task files</string>
+    <string name="ui_task_cleanup_notice">Deleting the task directly keeps files that could not be cleaned up.</string>
+    <string name="ui_task_cleanup_retry">Retry cleanup</string>
+    <string name="ui_task_cleanup_delete_record">Delete task directly</string>
+    <string name="ui_task_cleanup_unknown">Unable to determine remaining files</string>
+    <string name="ui_task_cleanup_count">Files that could not be cleaned up: ${arg0}</string>
+    <string name="ui_task_cleanup_busy">Cleaning up…</string>
+    <string name="ui_task_cleanup_ownership">File ownership or contents cannot be verified. The file was kept.</string>
+    <string name="ui_task_cleanup_io">Cleanup failed. The file may be unavailable, changed, or protected.</string>
+    <string name="ui_task_cleanup_stopping">The writer has not finished stopping. Try again after it stops.</string>
+    <string name="ui_task_cleanup_journal">Cleanup records cannot be read. Remaining files are unknown.</string>
+    <string name="ui_task_cleanup_record">The task record could not be removed. Try again.</string>
 </resources>

@@ -1,6 +1,13 @@
 package com.folderspan.ui.state.file
 
 import strings.AppStrings
+import com.folderspan.ui.state.main.TaskArtifact
+import com.folderspan.ui.state.main.TaskArtifactPurpose
+import com.folderspan.ui.state.main.TaskRuntimeEndpointRef
+import com.folderspan.ui.state.main.LocalTaskArtifacts
+import com.folderspan.ui.state.main.withTaskArtifact
+import kotlinx.coroutines.NonCancellable
+import kotlin.uuid.Uuid
 
 import com.folderspan.data.StatusEnum
 import com.folderspan.data.file.FileProtocol
@@ -277,6 +284,22 @@ internal class FileStateCopyCoordinator(
         sourceDesk: DiskBase,
         targetDesk: DiskBase,
     ): Result<Boolean> {
+        if (!src.isDirectory && !taskState.isTrackedArtifactPath(task.key, dest.path)) {
+            return taskState.withTaskArtifact(task, "direct:${dest.protocol}:${dest.protocolId}:${dest.path}",
+                TaskRuntimeEndpointRef(dest.protocol, dest.protocolId, dest.path)) { path ->
+                runTrackedCopyAcrossEndpoints(task, src, dest.withCopy(path = path), sourceDesk, targetDesk)
+            }
+        }
+        return runTrackedCopyAcrossEndpoints(task, src, dest, sourceDesk, targetDesk)
+    }
+
+    private suspend fun runTrackedCopyAcrossEndpoints(
+        task: Task,
+        src: FileSimpleInfo,
+        dest: FileSimpleInfo,
+        sourceDesk: DiskBase,
+        targetDesk: DiskBase,
+    ): Result<Boolean> {
         val cancellation = CancellationException(AppStrings.message_task_cancelled)
 
         suspend fun ensureRunningOrThrow() {
@@ -465,6 +488,7 @@ internal class FileStateCopyCoordinator(
                 return@runWithDeviceDisconnectWatcher directResult
             }
             copyViaLocalTemp(
+                task = task,
                 source = source,
                 copyToTemp = { tempInfo -> networkAccess.copyTo(task, source, tempInfo) },
                 copyFromTemp = { tempInfo -> device.files.copyTo(task, tempInfo, destination) }
@@ -499,6 +523,7 @@ internal class FileStateCopyCoordinator(
                 )
                 taskState.putResult(task, destination.path, AppStrings.ui_device_does_not_support_direct_copying_being_transferred_through)
                 copyViaLocalTemp(
+                task = task,
                     source = source,
                     copyToTemp = { tempInfo -> device.files.copyTo(task, source, tempInfo) },
                     copyFromTemp = { tempInfo -> device.files.copyTo(task, tempInfo, destination) },
@@ -542,6 +567,7 @@ internal class FileStateCopyCoordinator(
                     )
                     taskState.putResult(task, destination.path, AppStrings.ui_network_does_not_support_direct_copying_being_transferred_through)
                     copyViaLocalTemp(
+                task = task,
                         source = source,
                         copyToTemp = { tempInfo -> sourceNetworkAccess.copyTo(task, source, tempInfo) },
                         copyFromTemp = { tempInfo -> targetNetworkAccess.copyTo(task, tempInfo, destination) }
@@ -551,6 +577,7 @@ internal class FileStateCopyCoordinator(
         }
 
         return copyViaLocalTemp(
+                task = task,
             source = source,
             copyToTemp = { tempInfo -> sourceNetworkAccess.copyTo(task, source, tempInfo) },
             copyFromTemp = { tempInfo -> targetNetworkAccess.copyTo(task, tempInfo, destination) }
@@ -1124,20 +1151,47 @@ internal class FileStateCopyCoordinator(
     }
 
     private suspend fun copyViaLocalTemp(
+        task: Task,
         source: FileSimpleInfo,
         copyToTemp: suspend (FileSimpleInfo) -> Result<Boolean>,
         copyFromTemp: suspend (FileSimpleInfo) -> Result<Boolean>,
     ): Result<Boolean> {
-        val tempPath = buildSyncTempPath(source.name)
+        val tempPath = buildSyncTempPath()
         val tempInfo = buildSyncTempInfo(source, tempPath)
-        return try {
+        var artifact = TaskArtifact("stage:$tempPath", TaskRuntimeEndpointRef(path = tempPath),
+            purpose = TaskArtifactPurpose.TEMPORARY_FILE, cacheArtifact = true)
+        taskState.saveTaskArtifact(task.key, artifact)
+        if (LocalTaskArtifacts.supported) {
+            val owner = LocalTaskArtifacts.create(tempPath, cacheArtifact = true)
+            artifact = artifact.copy(identity = owner.identity, fingerprint = owner.fingerprint, limitation = "")
+            taskState.saveTaskArtifact(task.key, artifact)
+        }
+        var succeeded = false
+        try {
             val stageResult = copyToTemp(tempInfo)
-            if (stageResult.isFailure || !stageResult.getOrDefault(false)) {
-                return stageResult
-            }
-            copyFromTemp(tempInfo)
+            if (!stageResult.getOrDefault(false)) return stageResult
+            val result = copyFromTemp(tempInfo)
+            succeeded = result.getOrDefault(false)
+            return result
         } finally {
-            runCatching { FileUtils.deleteFile(FileAccessPermission.Allowed, tempPath) }
+            withContext(NonCancellable) {
+                if (LocalTaskArtifacts.supported) {
+                    val current = LocalTaskArtifacts.inspect(tempPath, cacheArtifact = true)
+                    if (current?.identity == artifact.identity) {
+                        artifact = artifact.copy(fingerprint = current.fingerprint)
+                        taskState.saveTaskArtifact(task.key, artifact)
+                        if (succeeded) {
+                            LocalTaskArtifacts.delete(tempPath, artifact.identity, artifact.fingerprint,
+                                directory = false, cacheArtifact = true)
+                            taskState.saveTaskArtifact(task.key, artifact.copy(cleaned = true))
+                        }
+                    }
+                } else if (succeeded) {
+                    if (FileUtils.deleteFile(FileAccessPermission.Allowed, tempPath).getOrDefault(false)) {
+                        taskState.saveTaskArtifact(task.key, artifact.copy(cleaned = true))
+                    }
+                }
+            }
         }
     }
 
@@ -1187,12 +1241,11 @@ internal class FileStateCopyCoordinator(
         )
     }
 
-    private fun buildSyncTempPath(name: String): String {
+    private fun buildSyncTempPath(): String {
         val separator = PathUtils.getPathSeparator()
         val directory = PathUtils.getCachePath().trimEnd('/', '\\') + separator + "sync-stage"
         PathUtils.createDirectoryIfNotExists(FileAccessPermission.Allowed, directory)
-        val safeName = name.ifBlank { "sync-item" }
-        return directory + separator + "${Clock.System.now().toEpochMilliseconds()}-$safeName"
+        return directory + separator + ".folderspan-${Uuid.random()}.part"
     }
 
     private fun resolveNetworkAccess(

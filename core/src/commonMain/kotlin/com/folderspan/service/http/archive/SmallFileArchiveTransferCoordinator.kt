@@ -23,6 +23,7 @@ internal class SmallFileArchiveTransferCoordinator(
     private val sourceClient: DeviceFileClient?,
     private val targetClient: DeviceFileClient?,
     private val transportPreference: SmallFileArchiveTransportPreference,
+    private val managedLocalFileWriter: (suspend (String, Long, suspend (String) -> Boolean) -> Boolean)? = null,
 ) {
     suspend fun negotiate(): FolderSpanArchiveStreamOptions {
         val sourceCapabilities = (
@@ -116,7 +117,7 @@ internal class SmallFileArchiveTransferCoordinator(
         try {
             val result = ArchiveStreamDecoder.decode(
                 chunks = chunks.receiveAsFlow(),
-                sink = ArchiveEntryExtractor(this, destinationRootPath),
+                sink = ArchiveEntryExtractor(this, destinationRootPath, managedFileWriter = managedLocalFileWriter),
                 onFileBytes = onFileBytes,
             )
             producer.await()

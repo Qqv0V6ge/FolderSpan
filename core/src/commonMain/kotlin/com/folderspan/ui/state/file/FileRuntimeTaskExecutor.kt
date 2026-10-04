@@ -1,6 +1,10 @@
 package com.folderspan.ui.state.file
 
 import strings.AppStrings
+import com.folderspan.ui.state.main.TaskArtifact
+import com.folderspan.ui.state.main.TaskArtifactPurpose
+import com.folderspan.ui.state.main.withTaskArtifact
+import com.folderspan.utils.PathUtils
 
 import com.folderspan.data.StatusEnum
 import com.folderspan.data.file.FileProtocol
@@ -25,7 +29,6 @@ import com.folderspan.ui.state.main.*
 import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
-import com.folderspan.utils.PathUtils
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -1298,6 +1301,12 @@ internal class FileRuntimeTaskExecutor(
             sourceClient = sourceClient,
             targetClient = targetClient,
             transportPreference = SmallFileArchiveTransportPreference.LAN,
+            managedLocalFileWriter = { path, _, write ->
+                val entry = queueEntries.first { it.destPath == path }
+                taskState.withTaskArtifact(task, entry.entryId, entry.dest) { actual ->
+                    Result.success(write(actual))
+                }.getOrThrow()
+            },
         )
         coordinator.negotiate()
         val destinationRootPath = taskState.loadRuntimeMeta(task.key)
@@ -1327,6 +1336,12 @@ internal class FileRuntimeTaskExecutor(
         ) { batch ->
             ensureRunning()
             val batchProgress = mutableMapOf<String, Long>()
+            batch.queuedEntries.forEach { item ->
+                if (destinationProtocol != FileProtocol.Local) {
+                    taskState.saveTaskArtifact(task.key, TaskArtifact(item.entry.entryId, item.entry.dest,
+                        limitation = "archive_ownership_unverified"))
+                }
+            }
             val result = coordinator.transferBatch(
                 entries = batch.requestEntries,
                 destinationRootPath = destinationRootPath,
@@ -1354,6 +1369,7 @@ internal class FileRuntimeTaskExecutor(
                 val requestEntry = batch.requestEntries.getOrNull(index) ?: return@forEachIndexed
                 if (requestEntry.relativePath !in completed) return@forEachIndexed
                 val entry = queuedEntry.entry
+                taskState.saveTaskArtifact(task.key, TaskArtifact(entry.entryId, entry.dest, completed = true))
                 val entryPath = entry.displayPath()
                 taskState.startRuntimeByteItem(task, entry.destPath, entry.size)
                 taskState.finishRuntimeByteItem(task, entry.destPath, entry.size)
@@ -1792,7 +1808,35 @@ internal class FileRuntimeTaskExecutor(
         task: Task,
         entry: TaskRuntimeQueueEntry,
     ): Result<Boolean> {
-        val trackedEntry = entry.toCopyRetryEntry(task.taskType)
+        if (taskState.findTaskArtifact(task.key, entry.entryId) == null &&
+            taskState.loadRuntimeTransferCheckpoint(task.key, entry.entryId)?.destPath == entry.destPath) {
+            // A released legacy checkpoint refers to the original target; do not reinterpret it as owned.
+            return executeTrackedCopyQueueEntry(task, entry)
+        }
+        val purpose = when (entry.kind) {
+            TaskRuntimeEntryKind.DIRECTORY_CREATE -> {
+                val children = if (entry.srcProtocol == FileProtocol.Local)
+                    PathUtils.getFileAndFolder(FileAccessPermission.Allowed, entry.srcPath).getOrNull() else null
+                when {
+                    children == null -> TaskArtifactPurpose.PROTECTED_DIRECTORY
+                    children.isEmpty() -> TaskArtifactPurpose.EMPTY_DIRECTORY
+                    else -> TaskArtifactPurpose.STRUCTURE_DIRECTORY
+                }
+            }
+            TaskRuntimeEntryKind.EMPTY_FILE_CREATE -> TaskArtifactPurpose.EMPTY_FILE
+            else -> TaskArtifactPurpose.FILE
+        }
+        return taskState.withTaskArtifact(task, entry.entryId, entry.dest, purpose) { path ->
+            executeTrackedCopyQueueEntry(task, entry.copy(dest = entry.dest.copy(path = path)))
+        }
+    }
+
+    private suspend fun executeTrackedCopyQueueEntry(
+        task: Task,
+        entry: TaskRuntimeQueueEntry,
+    ): Result<Boolean> {
+        val trackedEntry = entry.copy(dest = entry.dest.copy(path =
+            taskState.taskArtifactDisplayPath(task.key, entry.destPath))).toCopyRetryEntry(task.taskType)
         if (entry.kind == TaskRuntimeEntryKind.DIRECTORY_CREATE) {
             taskState.putCreatingFolderProgress(task, entry.destPath)
             val result = createDirectoryForQueueEntry(entry)

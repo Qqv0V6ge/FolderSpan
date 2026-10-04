@@ -80,6 +80,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 import strings.AppStrings
+import com.folderspan.data.StatusEnum
 
 private object TaskResultTokens {
     val spacingXs = 4.dp
@@ -139,6 +140,10 @@ class TaskResultScreen(
     override fun Content() {
         val navigator = LocalAppNavigator.currentOrThrow
         val taskState = koinInject<TaskState>()
+        var deletionRequested by remember { mutableStateOf(false) }
+        LaunchedEffect(deletionRequested, taskState.revision) {
+            if (deletionRequested && taskState.getTask(task.key) == null) navigator.pop()
+        }
 
         val revision = taskState.revision
         val currentTask = remember(revision) {
@@ -247,8 +252,8 @@ class TaskResultScreen(
             floatingActionButton = {
                 ExtendedFloatingActionButton(
                     onClick = {
-                        taskState.delete(displayTask)
-                        navigator.pop()
+                        deletionRequested = true
+                        taskState.requestDeleteTasks(listOf(displayTask.key))
                     },
                     containerColor = MaterialTheme.colorScheme.errorContainer,
                     contentColor = MaterialTheme.colorScheme.onErrorContainer,
@@ -258,7 +263,8 @@ class TaskResultScreen(
                             contentDescription = null,
                         )
                     },
-                    text = { Text(AppStrings.ui_delete_task) },
+                    text = { Text(if (displayTask.status == StatusEnum.LOADING || displayTask.status == StatusEnum.PAUSE)
+                        AppStrings.ui_cancel_task else AppStrings.ui_delete_task) },
                 )
             },
         ) { paddingValues ->

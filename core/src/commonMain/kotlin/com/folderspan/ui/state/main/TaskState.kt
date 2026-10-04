@@ -6,33 +6,96 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.snapshots.SnapshotApplyConflictException
 import com.folderspan.data.StatusEnum
+import com.folderspan.data.file.FileProtocol
 import com.folderspan.ui.state.file.ExternalFileResourceLeaseRegistry
 import com.folderspan.utils.LogKit
+import com.folderspan.utils.PathUtils
+import com.folderspan.utils.isAndroidContentUriPath
 import kotlinx.coroutines.CancellationException
 import kotlin.time.Clock
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 
 class TaskState(
     private val failureResultStore: TaskFailureResultStore = TempTaskFailureResultStore(),
     private val runtimeStore: TaskRuntimePersistenceStore = TempTaskRuntimePersistenceStore(),
+    private val cleanupStore: TaskCleanupStore = TempTaskCleanupStore(),
 ) {
     val tasks = mutableStateListOf<Task>()
     var revision by mutableIntStateOf(0)
         private set
     private val failureRevisions = mutableStateMapOf<Long, Int>()
 
+    private val artifactDisplayPaths = mutableMapOf<Pair<Long, String>, String>()
     private val byteMetricTrackers = mutableMapOf<Long, RuntimeByteMetricTracker>()
     private val rateMetricTrackers = mutableMapOf<Long, RuntimeMetricRateTracker>()
     private val snapshotLock = TaskRuntimeStoreLock()
+    private val deletionScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val deletionBusyState = MutableStateFlow(false)
+    private val cleanupFailuresState = MutableStateFlow<List<TaskCleanupFailure>>(emptyList())
+    val deletionBusy = deletionBusyState.asStateFlow()
+    val cleanupFailures = cleanupFailuresState.asStateFlow()
+
+    fun requestDeleteTasks(taskKeys: List<Long>) {
+        if (!deletionBusyState.compareAndSet(false, true)) return
+        deletionScope.launch {
+            val failures = mutableListOf<TaskCleanupFailure>()
+            try {
+                for (key in taskKeys.distinct()) {
+                    val task = getTask(key) ?: continue
+                    if (task.status == StatusEnum.LOADING || task.status == StatusEnum.PAUSE) {
+                        requestCancel(task)
+                    } else {
+                        try { failures += deleteTerminalTask(key).failures }
+                        catch (_: Exception) { failures += TaskCleanupFailure(key, null, "cleanup_failed") }
+                    }
+                }
+                cleanupFailuresState.value = failures.filter { getTask(it.taskKey) != null }
+            } finally { deletionBusyState.value = false }
+        }
+    }
+
+    fun retryTaskCleanup() = requestDeleteTasks(cleanupFailuresState.value.map { it.taskKey })
+
+    fun dismissTaskCleanupFailure() { if (!deletionBusyState.value) cleanupFailuresState.value = emptyList() }
+
+    fun directlyDeleteFailedTaskRecords() {
+        if (!deletionBusyState.compareAndSet(false, true)) return
+        val keys = cleanupFailuresState.value.map { it.taskKey }.distinct()
+        deletionScope.launch {
+            val failures = mutableListOf<TaskCleanupFailure>()
+            try {
+                for (key in keys) {
+                    try { deleteTaskRecordOnly(key) }
+                    catch (_: Exception) { failures += TaskCleanupFailure(key, null, "record_remove_failed") }
+                }
+                cleanupFailuresState.value = failures.filter { getTask(it.taskKey) != null }
+            } finally { deletionBusyState.value = false }
+        }
+    }
+
+    private val deletionMutex = Mutex()
+    private val cancelledRuntimeKeys = mutableSetOf<Long>()
+    private val deletingKeys = MutableStateFlow<Set<Long>>(emptySet())
     private val taskScheduler = TaskSerialScheduler(
         updateStatus = { task, status -> updateStatus(task, status) },
         deleteTask = { task -> delete(task) },
         getTask = { taskKey -> getTask(taskKey) },
         onCancelRequested = { task, reason ->
-            runtimeStore.clearTaskRuntime(task.key)
+            snapshotLock.lock()
+            try { cancelledRuntimeKeys.add(task.key); runtimeStore.clearTaskRuntime(task.key) } finally { snapshotLock.unlock() }
             if (reason.isNotEmpty()) {
                 putResult(task, "cancel_reason", reason)
             }
@@ -156,6 +219,7 @@ class TaskState(
 
     fun addOrUpdate(task: Task) {
         withMutableTaskSnapshot {
+            if (task.key in deletingKeys.value) return@withMutableTaskSnapshot
             val index = findIndexByKey(task.key)
             if (index >= 0) {
                 replaceTask(index, task)
@@ -169,49 +233,110 @@ class TaskState(
 
     fun update(task: Task): Boolean {
         return withMutableTaskSnapshot {
+            if (task.status == StatusEnum.LOADING && task.key in deletingKeys.value) return@withMutableTaskSnapshot false
             val index = findIndexByKey(task.key)
             index >= 0 && replaceTask(index, task)
         }
     }
 
+    /** Internal successful completion, or explicit record-only deletion after teardown. */
     fun delete(key: Long): Boolean {
         val removed = withMutableTaskSnapshot {
-            val removed = tasks.removeAll { item ->  item.key == key }
+            if (findIndexByKey(key) < 0) return@withMutableTaskSnapshot false
+            // Remove the journal first: failure must leave a visible record that can be retried.
+            cleanupStore.remove(key)
+            failureResultStore.deleteTask(key)
+            runtimeStore.deleteTaskSnapshot(key)
+            runtimeStore.clearTaskRuntime(key)
+            tasks.removeAll { it.key == key }
             clearSignals(key)
-            if (removed) {
-                clearRuntimeMetricTrackers(key)
-                failureRevisions.remove(key)
-                failureResultStore.deleteTask(key)
-                runtimeStore.deleteTaskSnapshot(key)
-                runtimeStore.clearTaskRuntime(key)
-                notifyChanged()
-            }
-            removed
+            cancelledRuntimeKeys.add(key)
+            clearRuntimeMetricTrackers(key)
+            failureRevisions.remove(key)
+            cleanupFailuresState.update { failures -> failures.filterNot { it.taskKey == key } }
+            artifactDisplayPaths.keys.removeAll { it.first == key }
+            notifyChanged()
+            true
         }
         if (removed) ExternalFileResourceLeaseRegistry.releaseTask(key)
         return removed
     }
 
-    fun delete(task: Task): Boolean {
-        val removed = withMutableTaskSnapshot {
-            val removed = tasks.removeAll { item ->  item.key == task.key }
-            if (removed) {
-                clearSignals(task.key)
-                clearRuntimeMetricTrackers(task.key)
-                failureRevisions.remove(task.key)
-                failureResultStore.deleteTask(task.key)
-                runtimeStore.deleteTaskSnapshot(task.key)
-                runtimeStore.clearTaskRuntime(task.key)
-                notifyChanged()
+    fun delete(task: Task): Boolean = delete(task.key)
+
+    internal fun loadTaskArtifacts(taskKey: Long): List<TaskArtifact>? = cleanupStore.load(taskKey)
+
+    internal fun findTaskArtifact(taskKey: Long, entryId: String): TaskArtifact? = cleanupStore.find(taskKey, taskCleanupArtifactId(entryId))
+
+    internal fun saveTaskArtifact(taskKey: Long, artifact: TaskArtifact) {
+        cleanupStore.save(taskKey, artifact.copy(
+            entryId = taskCleanupArtifactId(artifact.entryId),
+            endpoint = artifact.endpoint.copy(
+                path = taskCleanupDisplayPath(artifact.endpoint.path),
+                protocolId = taskCleanupDisplayPath(artifact.endpoint.protocolId)),
+            finalPath = taskCleanupDisplayPath(artifact.finalPath),
+        ))
+        snapshotLock.lock()
+        try { artifactDisplayPaths[taskKey to artifact.endpoint.path] = artifact.finalPath } finally { snapshotLock.unlock() }
+    }
+
+    internal fun isTrackedArtifactPath(taskKey: Long, path: String): Boolean {
+        snapshotLock.lock()
+        try { return (taskKey to path) in artifactDisplayPaths } finally { snapshotLock.unlock() }
+    }
+
+    internal fun taskArtifactDisplayPath(taskKey: Long, path: String): String {
+        snapshotLock.lock()
+        try { return artifactDisplayPaths[taskKey to path] ?: path } finally { snapshotLock.unlock() }
+    }
+
+    suspend fun deleteTerminalTask(taskKey: Long): TaskCleanupResult = deletionMutex.withLock {
+        val task = getTask(taskKey) ?: return@withLock TaskCleanupResult()
+        require(task.status == StatusEnum.SUCCESS || task.status == StatusEnum.FAILURE) { "invalid_state" }
+        deletingKeys.update { it + taskKey }
+        try {
+            if (withTimeoutOrNull(5_000) { taskScheduler.awaitTaskFinished(taskKey); true } != true) {
+                return@withLock TaskCleanupResult(listOf(TaskCleanupFailure(taskKey, null, "writer_not_stopped")))
             }
-            removed
-        }
-        if (removed) ExternalFileResourceLeaseRegistry.releaseTask(task.key)
-        return removed
+            val artifacts = try { cleanupStore.load(taskKey) } catch (_: Exception) {
+                return@withLock TaskCleanupResult(listOf(TaskCleanupFailure(taskKey, null, "journal_unreadable")))
+            }
+            val failures = mutableListOf<TaskCleanupFailure>()
+            val protectedPaths = artifacts.orEmpty().filter { it.completed }.map { it.finalPath }
+            for (artifact in artifacts.orEmpty().sortedByDescending { it.endpoint.path.length }) {
+                if (artifact.purpose == TaskArtifactPurpose.STRUCTURE_DIRECTORY && protectedPaths.any {
+                        it.startsWith(artifact.endpoint.path.trimEnd('/', '\\') + PathUtils.getPathSeparator())
+                    }) continue
+                if (artifact.completed || artifact.cleaned) continue
+                try {
+                    // A missing local path is already clean, including an interrupted creation intent.
+                    // Existing paths must still pass the platform's identity and fingerprint checks.
+                    check(artifact.endpoint.protocol == FileProtocol.Local &&
+                        !isAndroidContentUriPath(artifact.endpoint.path)) { artifact.limitation }
+                    LocalTaskArtifacts.delete(artifact.endpoint.path, artifact.identity, artifact.fingerprint,
+                        artifact.purpose == TaskArtifactPurpose.STRUCTURE_DIRECTORY, artifact.cacheArtifact)
+                    cleanupStore.save(taskKey, artifact.copy(cleaned = true))
+                } catch (_: Exception) {
+                    failures += TaskCleanupFailure(taskKey, taskCleanupDisplayPath(artifact.endpoint.path),
+                        if (artifact.identity.isBlank()) artifact.limitation else "cleanup_failed")
+                }
+            }
+            if (failures.isEmpty()) delete(task)
+            TaskCleanupResult(failures)
+        } finally { deletingKeys.update { it - taskKey } }
+    }
+
+    /** Explicit user choice after a cleanup failure; never accesses external artifacts. */
+    suspend fun deleteTaskRecordOnly(taskKey: Long): Boolean = deletionMutex.withLock {
+        val task = getTask(taskKey) ?: return@withLock true
+        require(task.status == StatusEnum.SUCCESS || task.status == StatusEnum.FAILURE) { "invalid_state" }
+        deletingKeys.update { it + taskKey }
+        try { taskScheduler.awaitTaskFinished(taskKey); delete(task) } finally { deletingKeys.update { it - taskKey } }
     }
 
     fun updateStatus(task: Task, status: StatusEnum): Boolean {
         return withMutableTaskSnapshot {
+            if (status == StatusEnum.LOADING && task.key in deletingKeys.value) return@withMutableTaskSnapshot false
             val index = findIndexByKey(task.key)
             if (index >= 0) {
                 val updated = tasks[index].withStatus(status).let { updatedTask ->
@@ -235,14 +360,18 @@ class TaskState(
     }
 
     fun requestResume(task: Task) {
-        taskScheduler.requestResume(task)
+        if (!deletingKeys.value.contains(task.key)) taskScheduler.requestResume(task)
     }
 
     fun requestCancel(task: Task, reason: String = AppStrings.ui_user_cancels_task) {
         taskScheduler.requestCancel(task, reason)
     }
 
-    fun isTaskCancelled(taskKey: Long): Boolean = taskScheduler.isTaskCancelled(taskKey)
+    fun isTaskCancelled(taskKey: Long): Boolean {
+        snapshotLock.lock()
+        try { return taskKey in cancelledRuntimeKeys || taskScheduler.isTaskCancelled(taskKey) }
+        finally { snapshotLock.unlock() }
+    }
 
     fun isTaskPaused(taskKey: Long): Boolean = taskScheduler.isTaskPaused(taskKey)
 
@@ -257,13 +386,15 @@ class TaskState(
     fun loadRuntimeMeta(taskKey: Long): TaskRuntimeMeta? = runtimeStore.loadMeta(taskKey)
 
     fun saveRuntimeMeta(meta: TaskRuntimeMeta) {
-        runtimeStore.saveMeta(meta)
+        snapshotLock.lock()
+        try { if (meta.taskKey !in cancelledRuntimeKeys) runtimeStore.saveMeta(meta) } finally { snapshotLock.unlock() }
     }
 
     fun loadRuntimeRunState(taskKey: Long): TaskRuntimeRunState? = runtimeStore.loadRunState(taskKey)
 
     fun saveRuntimeRunState(runState: TaskRuntimeRunState) {
-        runtimeStore.saveRunState(runState)
+        snapshotLock.lock()
+        try { if (runState.taskKey !in cancelledRuntimeKeys) runtimeStore.saveRunState(runState) } finally { snapshotLock.unlock() }
     }
 
     fun appendRuntimeQueueEntries(
@@ -272,7 +403,12 @@ class TaskState(
         category: TaskRuntimeQueueCategory,
         entries: List<TaskRuntimeQueueEntry>,
     ) {
-        runtimeStore.appendQueueEntries(taskKey, stage, category, entries)
+        snapshotLock.lock()
+        try {
+            if (taskKey !in cancelledRuntimeKeys) {
+                runtimeStore.appendQueueEntries(taskKey, stage, category, entries)
+            }
+        } finally { snapshotLock.unlock() }
     }
 
     fun peekNextRuntimeQueueEntry(
@@ -334,7 +470,8 @@ class TaskState(
     }
 
     fun saveRuntimeTransferCheckpoint(checkpoint: TaskRuntimeTransferCheckpoint) {
-        runtimeStore.saveTransferCheckpoint(checkpoint)
+        snapshotLock.lock()
+        try { if (checkpoint.taskKey !in cancelledRuntimeKeys) runtimeStore.saveTransferCheckpoint(checkpoint) } finally { snapshotLock.unlock() }
     }
 
     fun deleteRuntimeTransferCheckpoint(taskKey: Long, entryId: String) {
@@ -799,6 +936,7 @@ class TaskState(
     }
 
     fun canContinueTask(task: Task): Boolean {
+        if (task.key in deletingKeys.value || isTaskCancelled(task.key)) return false
         return task.status != StatusEnum.SUCCESS && runtimeStore.hasPendingEntries(task.key)
     }
 
@@ -899,7 +1037,7 @@ class TaskState(
     fun putValues(task: Task, entries: Iterable<Pair<String, String>>): Boolean {
         return withMutableTaskSnapshot {
             val index = findIndexByKey(task.key)
-            index >= 0 && replaceTask(index, tasks[index].withValues(entries))
+            index >= 0 && replaceTask(index, tasks[index].withValues(entries.map { (key, value) -> key to (artifactDisplayPaths[task.key to value] ?: value) }))
         }
     }
 
@@ -937,6 +1075,7 @@ class TaskState(
      */
     fun putResult(task: Task, key: String, value: String): Boolean {
         return withMutableTaskSnapshot {
+            val key = artifactDisplayPaths[task.key to key] ?: key
             val index = findIndexByKey(task.key)
             if (index >= 0) {
                 val normalizedValue = value.toExplicitPermissionFailureMessage()
@@ -1292,7 +1431,7 @@ class TaskState(
      * @return 无返回值
      */
     fun registerTaskHandler(task: Task, work: suspend () -> Unit) {
-        taskScheduler.registerTaskHandler(task, work)
+        if (task.key !in deletingKeys.value && !isTaskCancelled(task.key)) taskScheduler.registerTaskHandler(task, work)
     }
 
     private fun handleTaskExecutionFailure(

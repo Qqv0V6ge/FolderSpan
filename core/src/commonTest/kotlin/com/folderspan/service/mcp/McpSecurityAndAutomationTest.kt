@@ -139,7 +139,7 @@ class McpSecurityAndAutomationTest {
     }
 
     @Test
-    fun taskFacadeRedactsSecretsAndRejectsInvalidTransitions() {
+    fun taskFacadeRedactsSecretsAndRejectsInvalidTransitions() = runTest {
         val state = TaskState(TestTaskFailureResultStore(), TestTaskRuntimePersistenceStore())
         state.addOrUpdate(
             Task(

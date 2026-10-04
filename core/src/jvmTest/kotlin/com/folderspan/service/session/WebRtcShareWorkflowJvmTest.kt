@@ -266,7 +266,9 @@ object WebRtcShareWorkflowEndpoint {
                 assertEquals(StatusEnum.PAUSE, tasks.getTask(task.key)?.status)
                 assertEquals(listOf("/payload.bin"), client.listPath(ListRequest("/")).getOrThrow().map { it.path })
                 publish(directory.resolve("receiver.connected"), "ok")
-                val output = saveDirectory.resolve("payload.bin")
+                val output = Path.of(assertNotNull(tasks.loadTaskArtifacts(task.key))
+                    .first { !it.completed && it.identity.isNotBlank() }.endpoint.path)
+                assertFalse(Files.exists(saveDirectory.resolve("payload.bin")), "partial files stay private until delivery")
                 withTimeout(2_000) {
                     var previous = -1L
                     var stableSamples = 0
@@ -296,7 +298,7 @@ object WebRtcShareWorkflowEndpoint {
                     tasks.requestResume(assertNotNull(tasks.getTask(task.key)))
                     waitUntil { tasks.getTask(task.key) == null || tasks.getTask(task.key)?.status == StatusEnum.FAILURE }
                     assertNull(tasks.getTask(task.key), "Successful public save tasks must be removed")
-                    assertContentEquals(sha256(payload), sha256(output))
+                    assertContentEquals(sha256(payload), sha256(saveDirectory.resolve("payload.bin")))
                 }
                 waitUntil { !state.hasActiveShareConnection(remote.id) }
                 assertTrue(notifications.notifications.none { it.type == NotificationType.Error }, "Cancellation must not post a share failure")

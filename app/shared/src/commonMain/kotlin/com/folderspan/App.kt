@@ -26,6 +26,7 @@ import com.folderspan.ui.components.crash.CrashBoundary
 import com.folderspan.ui.components.dialog.DeviceIdentityTrustDialogHost
 import com.folderspan.ui.components.dialog.HttpDeviceConnectionFailureDialog
 import com.folderspan.ui.components.dialog.SftpHostKeyDialogHost
+import com.folderspan.ui.components.dialog.TaskCleanupFailureDialogContainer
 import com.folderspan.ui.components.image.ImagePreviewHost
 import com.folderspan.ui.effects.OnAppResumeEffect
 import com.folderspan.ui.effects.McpServerLifecycleEffect
@@ -248,6 +249,7 @@ fun App(
                                     MainScreen(windowSizeClass, homeNavigatorContent)
                                     SftpHostKeyDialogHost()
                                     DeviceIdentityTrustDialogHost()
+                                    TaskCleanupFailureDialogContainer()
                                 }
                             }
                                 overlayContent()

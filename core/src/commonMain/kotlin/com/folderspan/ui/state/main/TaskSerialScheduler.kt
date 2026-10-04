@@ -108,6 +108,12 @@ internal class TaskSerialScheduler(
         }
     }
 
+    suspend fun awaitTaskFinished(taskKey: Long) {
+        val job = queueMutex.withLock { scheduledTasks[taskKey]?.executionJob }
+        // Never wait while holding the dispatch queue lock.
+        job?.join()
+    }
+
     fun isTaskCancelled(taskKey: Long): Boolean = cancelKeys.value.contains(taskKey)
 
     fun isTaskPaused(taskKey: Long): Boolean = pauseKeys.value.contains(taskKey)

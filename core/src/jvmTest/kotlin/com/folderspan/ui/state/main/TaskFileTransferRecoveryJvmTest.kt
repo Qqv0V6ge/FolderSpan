@@ -1,6 +1,7 @@
 package com.folderspan.ui.state.main
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -11,6 +12,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.test.assertFalse
 import kotlin.time.Duration.Companion.seconds
 
 class TaskFileTransferRecoveryJvmTest {
@@ -75,7 +77,7 @@ class TaskFileTransferRecoveryJvmTest {
     }
 
     @Test
-    fun cancellationDoesNotWaitForBlockedCheckpointPersistence() = runBlocking {
+    fun cancellationWaitsForCheckpointWriterBeforeReportingTeardown() = runBlocking {
         val mebibyte = 1024L * 1024L
         val fileSize = 128L * mebibyte
         val chunkSize = (4L * mebibyte).toInt()
@@ -116,6 +118,9 @@ class TaskFileTransferRecoveryJvmTest {
         try {
             assertTrue(checkpointStarted.await(1L, TimeUnit.SECONDS))
             copy.cancel()
+            delay(30)
+            assertFalse(copy.isCompleted, "teardown must wait until the checkpoint writer has stopped")
+            checkpointRelease.countDown()
             withTimeout(1.seconds) { copy.join() }
             assertTrue(copy.isCancelled)
         } finally {

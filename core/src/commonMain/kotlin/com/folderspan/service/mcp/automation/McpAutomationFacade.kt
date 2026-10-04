@@ -336,12 +336,18 @@ class McpTaskFacade(private val tasks: TaskState) {
         tasks.requestCancel(task, "MCP cancellation requested")
     }
 
-    fun delete(id: Long): Boolean = catchingSync {
+    suspend fun delete(id: Long): Boolean = catchingSuspend {
         val task = tasks.getTask(id) ?: throw NoSuchElementException()
         if (task.status !in setOf(StatusEnum.SUCCESS, StatusEnum.FAILURE)) {
             throw McpAutomationException("invalid_state", "only terminal tasks can be deleted")
         }
-        tasks.delete(task)
+        val result = tasks.deleteTerminalTask(id)
+        if (!result.succeeded) {
+            throw McpAutomationException("task_cleanup_failed", "task $id: " + result.failures.joinToString("; ") {
+                "${it.path ?: "unknown"}: ${it.reason}"
+            })
+        }
+        true
     }
 
     private fun control(

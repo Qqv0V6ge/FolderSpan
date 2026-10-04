@@ -4013,4 +4013,16 @@
     <string name="ui_device_identity_mismatch">响应设备的身份与所选设备不一致。</string>
     <string name="ui_device_identity_invalid_fingerprint">设备返回的证书指纹无效。</string>
     <string name="ui_device_identity_trust_changed">等待确认时，已信任的证书发生了变化，请重试。</string>
+    <string name="ui_task_cleanup_failed">任务文件清理失败</string>
+    <string name="ui_task_cleanup_notice">直接删除任务后，未能清理的文件仍会保留。</string>
+    <string name="ui_task_cleanup_retry">重试清理</string>
+    <string name="ui_task_cleanup_delete_record">直接删除任务</string>
+    <string name="ui_task_cleanup_unknown">无法确定残留文件</string>
+    <string name="ui_task_cleanup_count">未能清理的文件：${arg0}</string>
+    <string name="ui_task_cleanup_busy">正在清理…</string>
+    <string name="ui_task_cleanup_ownership">无法验证文件归属或内容，已保留文件。</string>
+    <string name="ui_task_cleanup_io">清理失败，文件可能无法访问、已被修改或没有权限。</string>
+    <string name="ui_task_cleanup_stopping">写入尚未停止，请稍后重试。</string>
+    <string name="ui_task_cleanup_journal">清理记录无法读取，无法确定残留文件。</string>
+    <string name="ui_task_cleanup_record">任务记录未能移除，请重试。</string>
 </resources>
