@@ -30,32 +30,6 @@ internal fun pluginButtonColors(node: PluginUiNode, defaults: ButtonColors): But
     )
 
 @Composable
-private fun pluginIconButtonColors(
-    node: PluginUiNode,
-    defaults: IconButtonColors,
-): IconButtonColors =
-    defaults.copy(
-        containerColor = node.componentColor("containerColor"),
-        contentColor = node.componentColor("contentColor"),
-        disabledContainerColor = node.componentColor("disabledContainerColor"),
-        disabledContentColor = node.componentColor("disabledContentColor"),
-    )
-
-@Composable
-private fun pluginIconToggleColors(
-    node: PluginUiNode,
-    defaults: IconToggleButtonColors,
-): IconToggleButtonColors =
-    defaults.copy(
-        containerColor = node.componentColor("containerColor"),
-        contentColor = node.componentColor("contentColor"),
-        disabledContainerColor = node.componentColor("disabledContainerColor"),
-        disabledContentColor = node.componentColor("disabledContentColor"),
-        checkedContainerColor = node.componentColor("checkedContainerColor"),
-        checkedContentColor = node.componentColor("checkedContentColor"),
-    )
-
-@Composable
 internal fun PluginMaterialActions(
     node: PluginUiNode,
     context: PluginRenderContext,

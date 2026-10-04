@@ -382,7 +382,6 @@ internal fun PluginMaterialNavigation(
                         state.collapse()
                         context.emit(node, "onDismissRequest")
                     }
-                    Unit
                 }
                 LaunchedEffect(state.currentValue) {
                     if (
@@ -598,7 +597,6 @@ internal fun PluginMaterialNavigation(
                 state.currentValue == SearchBarValue.Expanded,
             ) {
                 scope.launch { state.animateToCollapsed() }
-                Unit
             }
             val field: @Composable () -> Unit = {
                 SearchBarDefaults.InputField(

@@ -18,9 +18,9 @@ npm pack --pack-destination /tmp
 将两个 `.tgz` 交给插件作者，在任意工作目录执行：
 
 ```bash
-npx --package /tmp/folderspan-plugin-tools-0.2.0.tgz folderspan create my-plugin
+npx --package /tmp/folderspan-plugin-tools-0.1.0.tgz folderspan create my-plugin
 cd my-plugin
-npm install /tmp/folderspan-sdk-0.2.0.tgz /tmp/folderspan-plugin-tools-0.2.0.tgz
+npm install /tmp/folderspan-sdk-0.1.0.tgz /tmp/folderspan-plugin-tools-0.1.0.tgz
 npm run dev
 ```
 
@@ -67,7 +67,7 @@ SDK 自动挂载页面、绑定事件、合并同一微任务内的 setState 并
 
 `initState(context)` 在挂载时执行。重载先恢复 state，再以 `context.restored = true` 初始化；业务应重新绑定订阅/定时器，避免再次写入外部资源。`dispose(reason)` 的 reason 为 close、reload 或 removed；清理订阅和资源。实例重建会再次运行模块入口与初始化，模块全局变量、函数、未完成 Promise 和宿主 IO 不属于可恢复状态。
 
-`state` 只允许有限、无循环的普通 JSON；拒绝 undefined、函数、访问器、symbol、特殊对象及非有限数值，整个快照最多 512 KiB、格式版本 1。用 1–2147483647 范围内的整数常量 `stateVersion = 2` 表示不兼容的状态结构改变；不声明时为 1。不兼容时保留旧页面并提示热重启。
+`state` 只允许有限、无循环的普通 JSON；拒绝 undefined、函数、访问器、symbol、特殊对象及非有限数值，整个快照最多 512 KiB、格式版本 1。快照必须包含 pages、navigation 和 controllers，仅接受当前完整结构；组件路径统一包含页面路由身份。用 1–2147483647 范围内的整数常量 `stateVersion = 2` 表示不兼容的状态结构改变；不声明时为 1。不兼容时保留旧页面并提示热重启。
 
 工具按源码相对路径加类名生成稳定类型身份，不依赖打包变量名。嵌套组件 props 可以带 key；key 仅在父级范围内唯一，不同父级可重复，同级重复会报错。传输树的 wire key 自动包含页面和父级路径，整树唯一。稳定 key 列表重排保留状态，移除组件释放状态；无 key 时按位置匹配。重命名类、移动文件或改变父级身份会创建新状态。
 

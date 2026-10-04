@@ -6,7 +6,7 @@
 
 ### Requirement: 插件内部页面导航
 
-BuildContext SHALL 提供 pageId、JSON arguments 及 navigator.push/pop/canPop。push SHALL 打开同一插件配置声明的 Widget 页面并返回结果 Promise；pop SHALL 返回 JSON 结果，未提供结果和宿主返回 SHALL 解出 null。每个入口 SHALL 维护独立栈，同一页面多次入栈 SHALL 使用独立实例。栈 SHALL 限制为 16 层，参数和结果各限制为 16 KiB 有限普通 JSON。未知页面、隐藏页面操作、无效数据或超限 SHALL 被拒绝。新页面构建或首次树提交失败 SHALL 回退原页面。
+BuildContext SHALL 提供 pageId、JSON arguments 及 navigator.push/pop/canPop。push SHALL 打开同一插件配置声明的 Widget 页面并返回结果 Promise；pop SHALL 返回 JSON 结果，未提供结果和宿主返回 SHALL 解出 null。每个入口 SHALL 维护独立栈，同一页面多次入栈 SHALL 使用独立实例。栈 SHALL 限制为 16 层，参数和结果各限制为 16 KiB 有限普通 JSON。未知页面、隐藏页面操作、无效数据或超限 SHALL 被拒绝。新页面构建或首次树提交失败 SHALL 回退原页面。状态快照 SHALL 仅接受包含 pages、navigation 和 controllers 的完整格式 1 结构，每个页面 SHALL 存在对应导航记录；缺少字段或导航记录 SHALL 拒绝恢复，不提供历史格式兼容或迁移。
 
 #### Scenario: 列表进入详情并返回结果
 - **WHEN** 列表页 push 详情页并传入条目参数，详情页 pop 返回修改结果
@@ -19,6 +19,10 @@ BuildContext SHALL 提供 pageId、JSON arguments 及 navigator.push/pop/canPop�
 #### Scenario: 开发重载恢复页面栈
 - **WHEN** 详情页显示期间保存新代码触发重载
 - **THEN** 格式 1 快照恢复栈、参数及各栈项 state，移除的页面及其后续项被截断，未完成 Promise 不跨实例恢复
+
+#### Scenario: 拒绝不完整快照
+- **WHEN** 快照缺少 pages、navigation、controllers 或某个页面的导航记录
+- **THEN** SDK 拒绝恢复，不补齐旧结构或迁移状态；宿主保留上一成功代码与页面并提示恢复失败
 
 #### Scenario: 关闭整个入口
 - **WHEN** 宿主关闭含内部页面栈的插件入口
@@ -54,7 +58,7 @@ SDK SHALL 提供 `Widget`、`StatelessWidget`、`StatefulWidget<S>` 和 `build(c
 
 ### Requirement: 稳定组件身份
 
-公开 `key` SHALL 在同一父组件的子组件范围内唯一；不同父组件下的相同局部 key SHALL 合法。SDK SHALL 使用页面、组件类型、父级身份和局部 key 或位置来区分状态实例。相同身份的组件重建 SHALL 保留状态；类型改变或节点移除 SHALL 释放对应状态。列表重排需要保持项目身份时，开发者 SHALL 能提供稳定 key。
+公开 `key` SHALL 在同一父组件的子组件范围内唯一；不同父组件下的相同局部 key SHALL 合法。SDK SHALL 使用入口页面、栈项 id、目标页面、组件类型、父级身份和局部 key 或位置来区分状态实例。相同身份的组件重建 SHALL 保留状态；类型改变或节点移除 SHALL 释放对应状态。列表重排需要保持项目身份时，开发者 SHALL 能提供稳定 key。
 
 #### Scenario: 两张卡片包含同名输入框
 - **WHEN** 两张具有不同 key 的卡片各包含一个 key 为 `name` 的输入框
@@ -66,14 +70,14 @@ SDK SHALL 提供 `Widget`、`StatelessWidget`、`StatefulWidget<S>` 和 `build(c
 
 ### Requirement: Widget 布局协议
 
-API v1 SHALL 在现有基础控件之外提供 `Container`、`Padding`、`SizedBox`、`Expanded`、`Stack`、`ListView` 和 `GridView`，支持可校验的逻辑尺寸、最小/最大尺寸、留白、对齐和剩余空间分配。`Expanded` SHALL 只在具有有限主轴约束的 Row/Column 子项中使用。列表和网格 SHALL 按可见范围渲染，但提交的总节点仍受既有树限额约束。页面 SHALL 自己声明滚动容器，宿主 SHALL 不强制把所有 Widget 页面包在滚动布局中。
+API v1 SHALL 使用当前 Material 3 工厂与命名插槽，以 `Box`、`Row`、`Column`、`Spacer`、`Surface`、`Scaffold` 组合页面，以有序 `Modifier` 表达逻辑尺寸、最小/最大尺寸、留白、对齐和剩余空间分配。`Modifier.weight` SHALL 只在具有有限主轴约束的 Row/Column 子项中使用。`LazyColumn`、`LazyRow`、`LazyVerticalGrid`、`LazyHorizontalGrid` SHALL 按可见范围渲染，但提交的总节点仍受既有树限额约束。页面 SHALL 自己声明滚动容器，宿主 SHALL 不强制把所有 Widget 页面包在滚动布局中。
 
 #### Scenario: 剩余空间布局
-- **WHEN** 有限高度页面包含固定标题和一个 Expanded 列表
+- **WHEN** 有限高度页面包含固定标题和一个通过 Modifier.weight 分配空间的懒列表
 - **THEN** 标题保持自身高度，列表使用剩余高度并可独立滚动
 
 #### Scenario: 非法布局提供诊断
-- **WHEN** 插件提交负尺寸、非有限数值、互相矛盾的尺寸约束，或在无界主轴中使用 Expanded
+- **WHEN** 插件提交负尺寸、非有限数值、互相矛盾的尺寸约束，或在无界主轴中使用 Modifier.weight
 - **THEN** 系统拒绝该布局并提供组件位置和原因，宿主继续响应
 
 ### Requirement: 响应式上下文与主题

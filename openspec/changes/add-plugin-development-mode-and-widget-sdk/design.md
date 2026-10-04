@@ -43,7 +43,7 @@ npm run build ← 按 encryption 配置输出正式 dist/<id>-<version>.fsplugin
 
 ### 2. 单类状态组件与自动挂载
 
-对外保持本次讨论确认的 API 形态；以下为设计样例，不是现有可执行 API：
+页面使用当前 Material 3 工厂与命名插槽：
 
 ```ts
 import { StatefulWidget, Column, Text, Button } from '@folderspan/sdk';
@@ -57,8 +57,8 @@ export default class CounterPage
             children: [
                 Text(`计数：${this.state.count}`),
                 Button({
-                    text: '加一',
-                    onPressed: () => this.setState(() => {
+                    content: Text('加一'),
+                    onClick: () => this.setState(() => {
                         this.state.count++;
                     }),
                 }),
@@ -167,11 +167,11 @@ SDK 在 build 和事件边界附加 pageId、组件身份和阶段，prelude 传
 
 ### 10. 插件内部页面栈
 
-SDK 为每个打开的工具箱入口维护独立栈；BuildContext 提供 pageId、arguments 和 navigator.push/pop/canPop。push 返回结果 Promise，pop 或宿主返回解出 JSON/null。目标必须是本插件已声明的 Widget 页面，栈最多 16 层，参数/结果分别最多 16 KiB。相同 pageId 的不同栈项使用独立递增 id；根项 id 为 0，保留原根页面组件身份路径，后续路径增加栈项 id。
+SDK 为每个打开的工具箱入口维护独立栈；BuildContext 提供 pageId、arguments 和 navigator.push/pop/canPop。push 返回结果 Promise，pop 或宿主返回解出 JSON/null。目标必须是本插件已声明的 Widget 页面，栈最多 16 层，参数/结果分别最多 16 KiB。相同 pageId 的不同栈项使用独立递增 id；根项 id 为 0，所有组件身份路径统一包含栈项 id 和目标 pageId。
 
 沿用 render 消息，一次提交树、可见页面 id 和栈项 id 列表；宿主一起校验并发布，首次提交失败会回退。Compose 按栈项 id 保留 PluginViewState，全入口事件序号保持单调。现有 NavigationBackHandler 与顶栏返回先发送带 generation 和栈项 id 的 pageBack，重复/旧事件被忽略；根页返回由 AppNavigator 退出入口。被覆盖页面的实例继续保存，旧用户回调和 navigator 不作用于当前页面。
 
-格式 1 状态快照增加可选 navigation 字段，包含栈项 id、pageId 与参数；pages 中保存各栈项组件记录。重载重建所有栈项，只提交最上层树；旧快照按单根页恢复，移除目标页面时在第一个失效项处截断。切换期间暂存的返回事件只在新树仍对应同一栈项时重放。热重启清空栈；关闭入口释放所有实例并取消等待（push 返回 null）。未完成 Promise 沿用现有不恢复边界。
+格式 1 状态快照必须包含 pages、navigation 和 controllers：分别保存各栈项组件记录、栈项 id/pageId/参数和控制器已确认状态。缺少字段或页面导航记录的快照直接拒绝，不提供补齐、历史识别或迁移。重载重建所有栈项，只提交最上层树；移除目标页面时在第一个失效项处截断。切换期间暂存的返回事件只在新树仍对应同一栈项时重放。热重启清空栈；关闭入口释放所有实例并取消等待（push 返回 null）。未完成 Promise 不跨实例恢复。
 
 采用内部栈，因为宿主顶层路由切换会释放原插件页面；无需新增依赖、宿主路由类型或宿主能力 RPC。
 

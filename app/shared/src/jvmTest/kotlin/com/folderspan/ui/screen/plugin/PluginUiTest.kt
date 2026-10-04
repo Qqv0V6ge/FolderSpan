@@ -31,6 +31,21 @@ import kotlin.test.*
 @OptIn(ExperimentalTestApi::class)
 class PluginUiTest {
     @Test
+    fun boundedNestedLazyListsAndOrderedScrollModifiersRender() = runComposeUiTest {
+        val tree = validatePluginUiTree(Json.parseToJsonElement("""{
+            "type":"Column","modifier":[{"op":"verticalScroll"},{"op":"height","value":300}],
+            "children":[{"type":"LazyColumn","key":"outer","children":[{
+                "type":"LazyColumn","key":"inner","modifier":[{"op":"height","value":100}],
+                "children":[{"type":"Text","text":"Nested item"}]
+            }]}]
+        }"""), emptySet())
+        setContent { MaterialTheme { Box(Modifier.size(480.dp, 500.dp)) {
+            PluginUiRenderer(tree, emptyMap(), {})
+        } } }
+        onNodeWithText("Nested item").assertIsDisplayed()
+    }
+
+    @Test
     fun customIconsKeepTheirColorsAndCorruptImagesUseTheFallback() = runComposeUiTest {
         val image = ImageBitmap(8, 8)
         Canvas(image).drawRect(0f, 0f, 8f, 8f, Paint().apply { color = Color.Red })

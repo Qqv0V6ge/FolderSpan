@@ -1,6 +1,6 @@
 # 插件 Material 3 UI 系统
 
-UI 以 [Material 3 官方组件目录](https://m3.material.io/components) 为分类依据，直接调用 Compose Multiplatform Material3 1.12.0-alpha03 的原生组件。Expressive 默认值来自原生 `MaterialExpressiveTheme`；颜色继承宿主主题。SDK/tooling 0.2.0 生成唯一的 `apiVersion: 1`。UI 协议直接替换旧实现，不提供旧 UI 或企业组件的兼容接口。标准/模态 Side sheet 在 commonMain 按 [官方 Android Side sheet 令牌](https://github.com/material-components/material-components-android/tree/master/lib/java/com/google/android/material/sidesheet/res/values) 实现，因为该 Compose 版本尚无 Side sheet。
+UI 以 [Material 3 官方组件目录](https://m3.material.io/components) 为分类依据，直接调用 Compose Multiplatform Material3 1.12.0-alpha03 的原生组件。Expressive 默认值来自原生 `MaterialExpressiveTheme`；颜色继承宿主主题。SDK/tooling 0.1.0 生成唯一的 `apiVersion: 1`。UI 协议直接替换旧实现，不提供旧 UI 或企业组件的兼容接口。标准/模态 Side sheet 在 commonMain 按 [官方 Android Side sheet 令牌](https://github.com/material-components/material-components-android/tree/master/lib/java/com/google/android/material/sidesheet/res/values) 实现，因为该 Compose 版本尚无 Side sheet。
 
 ## 组件矩阵
 

@@ -184,7 +184,6 @@ internal fun PluginMaterialPanels(
             }
             PluginOverlayRegistration(context.overlays, node, state.isOpen) {
                 scope.launch { state.close() }
-                Unit
             }
             if (node.type == "ModalNavigationDrawer")
                 ModalNavigationDrawer(

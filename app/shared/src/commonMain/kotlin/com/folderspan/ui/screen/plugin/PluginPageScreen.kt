@@ -1,8 +1,6 @@
 package com.folderspan.ui.screen.plugin
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -16,7 +14,6 @@ import androidx.navigationevent.compose.rememberNavigationEventState
 import com.folderspan.plugin.*
 import com.folderspan.ui.components.pagestate.*
 import com.folderspan.ui.components.error.ErrorBase
-import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.navigation.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
@@ -85,7 +82,12 @@ internal class PluginPageScreen(private val id: String, private val page: String
             } }
         }
         LaunchedEffect(repository, id, trees[id]?.get(page)?.generation) {
-            if (installed != null) images = repository.readPackage(id).files.filterKeys { it.substringAfterLast('.').lowercase() in setOf("png", "jpg", "jpeg", "webp") }
+            if (installed != null) {
+                try {
+                    images = repository.readPackage(id).files.filterKeys { it.substringAfterLast('.').lowercase() in setOf("png", "jpg", "jpeg", "webp") }
+                } catch (cancelled: CancellationException) { throw cancelled }
+                catch (error: Exception) { failure = error.message ?: AppStrings.ui_operation_failed }
+            }
         }
         LaunchedEffect(manager) { manager.toasts.collect { if (it.pluginId == id && !it.global) snackbar.showSnackbar(it.message) } }
         LaunchedEffect(context) {
