@@ -52,6 +52,8 @@ jobs:
   quality:
     needs: prepare
     uses: ./.github/workflows/shared-quality.yml
+    secrets:
+      PLUGIN_REPOSITORY_TOKEN: ${{ secrets.PLUGIN_REPOSITORY_TOKEN }}
 
   android:
     name: Package Android (${{ matrix.edition }})
@@ -67,6 +69,9 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
+        with:
+          token: ${{ secrets.PLUGIN_REPOSITORY_TOKEN || github.token }}
+          submodules: ${{ matrix.edition == 'pro' && secrets.PLUGIN_REPOSITORY_TOKEN != '' }}
 
       - name: Set up Java
         uses: actions/setup-java@v5
@@ -163,6 +168,9 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
+        with:
+          token: ${{ secrets.PLUGIN_REPOSITORY_TOKEN || github.token }}
+          submodules: ${{ matrix.edition == 'pro' && secrets.PLUGIN_REPOSITORY_TOKEN != '' }}
 
       - name: Set up Java
         uses: actions/setup-java@v5
@@ -248,6 +256,9 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
+        with:
+          token: ${{ secrets.PLUGIN_REPOSITORY_TOKEN || github.token }}
+          submodules: ${{ matrix.edition == 'pro' && secrets.PLUGIN_REPOSITORY_TOKEN != '' }}
 
       - name: Set up Java
         uses: actions/setup-java@v5

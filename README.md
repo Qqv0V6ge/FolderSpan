@@ -8,7 +8,18 @@
 * [/app/webApp](./app/webApp/src) 存放 Web (JS/Wasm) 应用入口和浏览器资源。
 * [/app/iosApp](./app/iosApp/iosApp) 包含 iOS 入口工程（用 Xcode 管理），并依赖 `app:shared` 产出的 `ComposeApp` framework。
 * [/core](./core/src) 存放跨端领域/数据逻辑、SQLDelight schema、共享资源与平台实现。
+* [/plugin](https://github.com/Qqv0V6ge/plugin) 是私有的可选插件子模块，包含 QuickJS 运行时、TypeScript SDK、开发工具与示例。
 * [/server](./server) 保留服务端模块目录，用于存放相关文档与配置；当前源码已移除。
+
+## 可选插件
+
+普通克隆无需初始化插件子模块，FolderSpan 会自动关闭插件功能，Pro 与本地功能仍可运行。需要插件时，在仓库根目录执行：
+
+```shell
+git submodule update --init plugin
+```
+
+该命令需要读取 `git@github.com:Qqv0V6ge/plugin.git` 的权限。初始化后，默认构建接入插件与 QuickJS；`-PincludeProMain=false` 仍同时关闭 Pro 与插件。详细说明见 [Release 打包指南](docs/delivery/release-packaging.md#pro-与插件版本)。
 
 ## 构建和运行 Android 应用
 

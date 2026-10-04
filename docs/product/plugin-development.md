@@ -4,7 +4,7 @@
 
 ## Widget 项目与工具安装
 
-运行工具需要 Node.js 22 或更新版本。SDK 是 `@folderspan/sdk`，CLI 是 `@folderspan/plugin-tools`；插件作者不需要 Kotlin 或宿主仓库。当前仓库提供本地 npm 包入口，尚未发布 npm registry。仓库维护者先生成分发包：
+运行工具需要 Node.js 22 或更新版本。SDK 是 `@folderspan/sdk`，CLI 是 `@folderspan/plugin-tools`；插件作者不需要 Kotlin 或宿主仓库。插件源码位于独立的私有 [plugin 仓库](https://github.com/Qqv0V6ge/plugin)（需仓库读取权限），提供本地 npm 包入口，尚未发布 npm registry。在 FolderSpan 仓库中先执行 `git submodule update --init plugin`，再按以下命令生成分发包；单独克隆插件仓库时使用其中的 `sdk/` 和 `tooling/` 目录。FolderSpan 没有插件目录时仍能构建运行，但不显示插件入口。
 
 ```bash
 cd plugin/sdk

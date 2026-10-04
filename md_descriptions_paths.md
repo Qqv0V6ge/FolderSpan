@@ -4,8 +4,8 @@
 
 - .codex/skills/folderspan-plugin-docs-sync / 插件变更与文档站教程同步、可配置教程目录、主题页面定位及验证要求：.codex/skills/folderspan-plugin-docs-sync/SKILL.md
 - docs / 跨模块文档分类、产品与 Material 3 插件开发主题索引及维护约定：docs/README.md
-- docs/delivery / FolderSpan Android、Desktop（含双架构 Linux 与 Windows ARM64 createReleaseDistributable 便携包及原生 WebRTC 限制）、iOS 与 Web Release 打包命令、Pro 与插件共用构建开关、JS/Wasm 独立分发与可选兼容合包、体积优化与字体回退、Web 编译内存、签名准备及产物位置：docs/delivery/release-packaging.md
-- docs/delivery / FolderSpan 主分支 CI、共享 Linux 虚拟显示与音频测试环境、插件随 Pro 构建、X11 输入扩展运行库及分支缓存、正式网关与 Web 内存/超时配置、JS/Wasm 与 Pro/普通版独立构建矩阵及产物、跨平台 Bash 打包、预览与 Release 草稿工作流、Android 临时签名 Secrets、私钥解密排查及源码/R8 配置、多平台产物和故障排查：docs/delivery/ci-cd-pipeline.md
+- docs/delivery / FolderSpan Android、Desktop（含双架构 Linux 与 Windows ARM64 createReleaseDistributable 便携包及原生 WebRTC 限制）、iOS 与 Web Release 打包命令、私有插件的公开 Git 历史隔离、可选插件子模块与缺失目录自动关闭、Pro 与插件共用构建开关、JS/Wasm 独立分发与可选兼容合包、体积优化与字体回退、Web 编译内存、签名准备及产物位置：docs/delivery/release-packaging.md
+- docs/delivery / FolderSpan 主分支 CI、共享 Linux 虚拟显示与音频测试环境、可选插件子模块凭据与无插件 CI、插件随 Pro 构建、X11 输入扩展运行库及分支缓存、正式网关与 Web 内存/超时配置、JS/Wasm 与 Pro/普通版独立构建矩阵及产物、跨平台 Bash 打包、预览与 Release 草稿工作流、Android 临时签名 Secrets、私钥解密排查及源码/R8 配置、多平台产物和故障排查：docs/delivery/ci-cd-pipeline.md
 - docs/networking / 网络协议新增/维护需求清单（含 S3 Ktor 实现、iOS/Web 与断点续传）：docs/networking/network-protocol-requirements.md
 - docs/networking / iOS 原生网络依赖（FTP/SFTP/SMB）：docs/networking/ios-native-libs.md
 - docs/networking / Device HTTP 路由客户端 requestId、batchId 请求取消说明（Remote Share 使用 Session，不在此范围）：docs/networking/http-client-request-cancel.md
@@ -44,7 +44,7 @@
 - openspec/changes/add-plugin-development-mode-and-widget-sdk/specs/plugin-widget-sdk / API 版本 1、TypeScript Widget、内部导航与传参返回、完整快照拒绝缺项、自动状态与生命周期、组件身份、Material 3 与 Modifier 布局及上下文规范：openspec/changes/add-plugin-development-mode-and-widget-sdk/specs/plugin-widget-sdk/spec.md
 - openspec/changes/add-plugin-development-mode-and-widget-sdk/specs/plugin-development-mode / 项目配对、revision 更新、状态恢复与重启、失败恢复、权限及正式环境隔离和重连规范：openspec/changes/add-plugin-development-mode-and-widget-sdk/specs/plugin-development-mode/spec.md
 - openspec/changes/add-plugin-development-mode-and-widget-sdk/specs/plugin-developer-tooling / TypeScript 工具链、明文开发构建、配对热更新、源码诊断、强制签名私钥生成与隔离、跨设备三种模式发布规范：openspec/changes/add-plugin-development-mode-and-widget-sdk/specs/plugin-developer-tooling/spec.md
-- plugin/wasm / 定制 QuickJS WASM 与原生 Kotlin 适配层补丁的版本、重建方法、拒绝追踪语义和验证命令：plugin/wasm/README.md
+- plugin/wasm / 独立仓库文档链接与宿主构建位置、定制 QuickJS WASM 与原生 Kotlin 适配层补丁的版本、重建方法、拒绝追踪语义和验证命令：plugin/wasm/README.md
 - openspec/changes/add-quickjs-plugin-system/specs/plugin-package / 唯一 v1 三种正式包模式、外部密钥选择与认证后清单解析、ECDSA 强制签名与同 ID 身份绑定、解包限制及跨设备安装升级卸载规范：openspec/changes/add-quickjs-plugin-system/specs/plugin-package/spec.md
 - openspec/changes/add-quickjs-plugin-system/specs/plugin-quickjs-runtime / Pro 专属构建、跨平台 QuickJS 执行环境、隔离、资源上限、按需启动回收、自动停用与不可用降级规范：openspec/changes/add-quickjs-plugin-system/specs/plugin-quickjs-runtime/spec.md
 - openspec/changes/add-quickjs-plugin-system/specs/plugin-permissions / 插件权限声明、同意与撤销、按路径文件边界及网络域名白名单规范：openspec/changes/add-quickjs-plugin-system/specs/plugin-permissions/spec.md
@@ -67,10 +67,10 @@
 - openspec/specs/mcp-automation-tools / MCP 书签、收藏、最近记录、任务、已发现设备连接、网络、同步与跨数据源文件自动化工具规范：openspec/specs/mcp-automation-tools/spec.md
 - openspec/specs/mcp-http-server / MCP Streamable HTTP 传输、会话、Bearer Token 权限、TLS、Host/Origin 校验与限流规范：openspec/specs/mcp-http-server/spec.md
 
-- docs/product / v1 三种正式包加密模式、外部密钥选择、独立认证分桶与明文开发存储、失败关闭和保护边界；SDK/工具统一 0.1.0、强制签名与同 ID 同签名者升级、API 1 Material 3 Widget、名称与标题仅用字符串、完整当前快照、双页面演示、控制器、开发配对与唯一正式示例指南：docs/product/plugin-development.md
-- plugin/sdk / SDK 0.1.0 的 UI/SDK 独立演示页面、单 Widget 代码、全量 Material Symbols 与六种字形、原生懒图标网格及布局示例、页面内浮层、Material 3 组件、原生插槽、状态控制器、生命周期、输出目录清理与本地 npm 分发说明：plugin/sdk/README.md
-- plugin/tooling / 工具 0.1.0 的 API 1 项目创建、强制 ECDSA 签名、私钥隔离、严格编译、源码导入、明文开发构建与配对、唯一 v1 三种模式正式打包与独占密钥生成：plugin/tooling/README.md
-- plugin/examples/sdk-showcase / 10 个布局、4,306 个图标与六字形、单 Widget 代码、UI/SDK 独立页面、工具箱图标与页面内浮层、1.0.4 三种模式签名演示包、Gradle 签名参数及独立测试产物：plugin/examples/sdk-showcase/README.md
+- docs/product / 独立私有插件仓库与可选子模块、v1 三种正式包加密模式、外部密钥选择、独立认证分桶与明文开发存储、失败关闭和保护边界；SDK/工具统一 0.1.0、强制签名与同 ID 同签名者升级、API 1 Material 3 Widget、名称与标题仅用字符串、完整当前快照、双页面演示、控制器、开发配对与唯一正式示例指南：docs/product/plugin-development.md
+- plugin/sdk / 独立仓库文档链接与宿主构建位置、SDK 0.1.0 的 UI/SDK 独立演示页面、单 Widget 代码、全量 Material Symbols 与六种字形、原生懒图标网格及布局示例、页面内浮层、Material 3 组件、原生插槽、状态控制器、生命周期、输出目录清理与本地 npm 分发说明：plugin/sdk/README.md
+- plugin/tooling / 独立仓库文档链接与宿主构建位置、工具 0.1.0 的 API 1 项目创建、强制 ECDSA 签名、私钥隔离、严格编译、源码导入、明文开发构建与配对、唯一 v1 三种模式正式打包与独占密钥生成：plugin/tooling/README.md
+- plugin/examples/sdk-showcase / 独立仓库文档链接与宿主构建位置、10 个布局、4,306 个图标与六字形、单 Widget 代码、UI/SDK 独立页面、工具箱图标与页面内浮层、1.0.4 三种模式签名演示包、Gradle 签名参数及独立测试产物：plugin/examples/sdk-showcase/README.md
 
 - docs/product / 全量 Material Symbols 与单 Widget 代码、图标搜索、工具箱图标继承、页面内浮层边界、官网 36 类组件与全部样式、144 个原生工厂、命名插槽、Modifier、主题令牌、控制器与唯一 API 1 契约：docs/product/plugin-material3-ui.md
 - openspec/changes/redesign-plugin-ui-material3 / 无兼容层重设计插件 UI、对齐完整 Material 3 与 Expressive 的变更提案：openspec/changes/redesign-plugin-ui-material3/proposal.md
@@ -86,3 +86,4 @@
 - openspec/changes/encrypt-plugin-private-storage/specs/plugin-private-storage / 唯一 v1 三种模式正式包、独立 HMAC 认证根、明文开发、只导入和重开 AES 包密钥、完整安装包签名与持久签名者校验、失败关闭和保护边界规范：openspec/changes/encrypt-plugin-private-storage/specs/plugin-private-storage/spec.md
 
 - docs/product / 工具 0.1.0 的 ECDSA P-256/SHA-256 强制签名、规范二进制输入、公钥身份绑定、冲突拒绝、开发隔离与跨平台互通契约：docs/product/plugin-signing.md
+- plugin / 独立私有插件仓库结构、SDK 与工具构建、本地 npm 分发、可选子模块接入及缺失目录时的宿主行为：plugin/README.md

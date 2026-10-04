@@ -30,7 +30,7 @@
 ./gradlew --no-daemon :core:jvmTest :app:shared:jvmTest :core:verifyNotificationRoutes
 ```
 
-测试逻辑统一位于 `shared-quality.yml`，同时验证 Pro 与普通版；Pro 版本另外执行 `:proMain:jvmTest`。插件与 Pro 共用 `includeProMain` 开关：`pro` 包含插件与 QuickJS，`no-pro` 一并移除，CI/CD 保持现有两种版本与测试任务。Linux Runner 安装 Xvfb 和 WebRTC 原生运行库，在虚拟显示环境中执行真实桌面剪贴板及 WebRTC 测试。运行库列表依据 [webrtc-java 官方说明](https://jrtc.dev/guide/get-started)，保留 PulseAudio、udev、D-Bus 和 X11 输入扩展库 `libxi6` 等依赖。
+测试逻辑统一位于 `shared-quality.yml`，同时验证 Pro 与普通版；Pro 版本另外执行 `:proMain:jvmTest`。插件与 Pro 共用 `includeProMain` 开关：`pro` 在插件子模块已初始化时包含插件与 QuickJS，`no-pro` 一并移除，CI/CD 保持现有两种版本与测试任务。插件仓库使用独立权限：可选 Secret `PLUGIN_REPOSITORY_TOKEN` 需具有宿主仓库和 `Qqv0V6ge/plugin` 的源码读取权限；配置后 Pro Job 检出主仓库固定的插件提交。未配置时不初始化插件子模块，Pro 及普通版均能正常构建，其中 Pro 保留账号等功能。Fork PR 没有该 Secret 时也使用无插件构建。Linux Runner 安装 Xvfb 和 WebRTC 原生运行库，在虚拟显示环境中执行真实桌面剪贴板及 WebRTC 测试。运行库列表依据 [webrtc-java 官方说明](https://jrtc.dev/guide/get-started)，保留 PulseAudio、udev、D-Bus 和 X11 输入扩展库 `libxi6` 等依赖。
 
 无声卡的 Runner 还会启动 PulseAudio，并通过 [`module-null-sink`](https://wiki.freedesktop.org/www/Software/PulseAudio/Documentation/User/Modules/) 提供虚拟输出和监听输入；仅安装 `libpulse0` 不足以初始化 WebRTC 音频模块。测试结束后停止本次启动的音频服务。
 

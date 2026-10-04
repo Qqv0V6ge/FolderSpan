@@ -119,7 +119,12 @@ listOf("js", "wasmJs").forEach { target ->
     } else {
         tasks.register<Delete>("removeQuickJsResourcesFrom$targetName") {
             description = "Removes plugin resources left by builds with plugins enabled."
-            delete(pluginResources.listFiles().orEmpty().map { webResources.get().file(it.name) })
+            // 子模块缺失时仍须清理之前启用插件的构建产物。
+            delete(listOf(
+                "folderspan-plugin-engine.worker.mjs",
+                "folderspan-plugin-web.mjs",
+                "quickjs-custom",
+            ).map { webResources.get().file(it) })
         }
     }
     tasks.matching { it.name == "${target}ProcessResources" }.configureEach {

@@ -40,9 +40,12 @@ include(":app:desktopApp")
 include(":app:shared")
 include(":app:webApp")
 include(":core")
-// 默认包含 Pro 和插件；no-pro 传入 -PincludeProMain=false，一并移除 Pro、插件和 QuickJS。
+// 默认包含 Pro；插件子模块已初始化时才接入插件和 QuickJS。
+// no-pro 传入 -PincludeProMain=false，一并移除 Pro、插件和 QuickJS。
 if (providers.gradleProperty("includeProMain").orNull != "false") {
     include(":proMain")
-    include(":plugin")
-    include(":plugin:quickjs-patched")
+    if (file("plugin/build.gradle.kts").isFile) {
+        include(":plugin")
+        include(":plugin:quickjs-patched")
+    }
 }
