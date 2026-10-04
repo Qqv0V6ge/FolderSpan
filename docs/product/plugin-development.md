@@ -141,7 +141,7 @@ npm run dev -- --host 0.0.0.0 --port 39871 --endpoint https://dev.example.test:3
 
 ## 从示例开始
 
-完整教学插件见 [插件开发示例](../../plugin/examples/sdk-showcase/README.md)：工具箱中的「Material 3 插件 UI」提供 36 类组件、布局与全量图标图库，「SDK 功能示例」提供生命周期、页面导航、宿主 API 与开发发布教程。两个页面有各自的搜索、导航和状态；UI 图库显示单个 Widget 的代码，SDK 教程显示对应课程源码。执行 `./gradlew --no-daemon :plugin:packageShowcasePlugin`，在任意设备安装 `plugin/build/examples/sdk-showcase.fsplugin`（1.0.4）。
+完整教学插件见 [插件开发示例](../../plugin/examples/sdk-showcase/README.md)：工具箱中的「Material 3 插件 UI」提供 36 类组件、布局与全量图标图库，「SDK 功能示例」提供生命周期、页面导航、宿主 API 与开发发布教程。两个页面有各自的搜索、导航和状态；UI 图库显示单个 Widget 的代码，SDK 教程显示对应课程源码。首个正式版本为 1.0.0；执行 `./gradlew --no-daemon :plugin:packageShowcasePlugin -Pfolderspan.pluginSigningKey=/abs/author.fsplugin-signing-key`，在任意设备安装 `plugin/build/examples/sdk-showcase.fsplugin`。
 
 正式示例只保留 `plugin/examples/sdk-showcase/`，正式示例打包和示例业务回归均使用该项目。安装不会主动执行插件；打开页面、执行文件动作、点击通知或闹钟到点时才启动。
 
