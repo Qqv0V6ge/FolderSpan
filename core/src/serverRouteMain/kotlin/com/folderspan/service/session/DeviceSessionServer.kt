@@ -48,6 +48,7 @@ import com.folderspan.service.http.archive.FolderSpanArchiveEntryRequest
 import com.folderspan.service.http.archive.FolderSpanArchiveReadRequest
 import com.folderspan.service.http.archive.FolderSpanArchiveStreamCapabilities
 import com.folderspan.service.http.archive.FolderSpanArchiveStreamException
+import com.folderspan.service.http.archive.completedArchiveTransferResult
 import com.folderspan.service.http.archive.FolderSpanArchiveTransferResult
 import com.folderspan.service.http.archive.FolderSpanArchiveWriteRequest
 import com.folderspan.ui.state.device.DeviceTokenFingerprint
@@ -604,6 +605,20 @@ internal class DeviceSessionServer(
     }
 
     private suspend fun startWrite(streamId: Int, token: String, open: DeviceSessionStreamOpen) {
+        if (transport.connection.supportsHostTransfers) {
+            startHostFileStream(streamId) {
+                val lock = writeLocksMutex.withLock { writeLocks.getOrPut(open.path) { Mutex() } }
+                lock.withLock {
+                    val prepared = dispatcher.fileService.prepareWriteBytes(token,
+                        WriteBytesStreamRequest(fileSize = open.fileSize, blockIndex = 0L, blockLength = open.endOffset - open.startOffset, path = open.path, blockStartOffset = open.startOffset),
+                        maxBlockLength = Long.MAX_VALUE).getOrThrow()
+                    transport.connection.hostTransfer(DeviceSessionHostTransfer(streamId, DeviceSessionHostTransferKind.ReceiveFile,
+                        prepared.path, prepared.fileSize, prepared.blockOffset, prepared.blockOffset + prepared.blockLength))
+                }
+                transport.connection.sendTrailer(streamId)
+            }
+            return
+        }
         val lock = writeLocksMutex.withLock {
             writeLocks.getOrPut(open.path) { Mutex() }
         }
@@ -696,19 +711,25 @@ internal class DeviceSessionServer(
                     maxRangeLength = Long.MAX_VALUE,
                 ).getOrThrow()
                 LogKit.i(AppStrings.ui_device_session_read_stream_started_arg0_path_arg1_start_arg2_end_arg3.format(arg0 = (streamId).toString(), arg1 = (prepared.path), arg2 = (prepared.startOffset).toString(), arg3 = (prepared.endOffset).toString()))
-                FileUtils.readFileRangeChunks(
-                    permission = FileAccessPermission.Allowed,
-                    path = prepared.path,
-                    start = prepared.startOffset,
-                    end = prepared.endOffset,
-                    chunkSize = DEVICE_SESSION_FILE_READ_BLOCK_BYTES.toLong(),
-                ).collect { chunkResult ->
-                    val chunk = chunkResult.getOrThrow().second
-                    if (chunk.isNotEmpty()) {
-                        val sendStarted = TimeSource.Monotonic.markNow()
-                        transport.connection.sendData(streamId, chunk)
-                        sendDataDuration += sendStarted.elapsedNow()
-                        bytesSent += chunk.size.toLong()
+                if (transport.connection.supportsHostTransfers) {
+                    transport.connection.hostTransfer(DeviceSessionHostTransfer(streamId, DeviceSessionHostTransferKind.SendFile,
+                        prepared.path, prepared.endOffset, prepared.startOffset, prepared.endOffset))
+                    bytesSent = prepared.endOffset - prepared.startOffset
+                } else {
+                    FileUtils.readFileRangeChunks(
+                        permission = FileAccessPermission.Allowed,
+                        path = prepared.path,
+                        start = prepared.startOffset,
+                        end = prepared.endOffset,
+                        chunkSize = DEVICE_SESSION_FILE_READ_BLOCK_BYTES.toLong(),
+                    ).collect { chunkResult ->
+                        val chunk = chunkResult.getOrThrow().second
+                        if (chunk.isNotEmpty()) {
+                            val sendStarted = TimeSource.Monotonic.markNow()
+                            transport.connection.sendData(streamId, chunk)
+                            sendDataDuration += sendStarted.elapsedNow()
+                            bytesSent += chunk.size.toLong()
+                        }
                     }
                 }
                 transport.connection.sendTrailer(streamId)
@@ -747,12 +768,19 @@ internal class DeviceSessionServer(
             val completed = linkedSetOf<String>()
             var committedFileBytes = 0L
             try {
-                ArchiveStreamEncoder.encode(
-                    entries = request.entries,
-                    options = request.options,
-                    readFileChunks = { entry -> archiveFileChunks(token, entry) },
-                ).collect { chunk ->
-                    transport.connection.sendData(streamId, chunk)
+                if (transport.connection.supportsHostTransfers) {
+                    // Keep per-source role/path checks in the browser before the host reads content.
+                    request.entries.forEach { entry -> archiveFileChunks(token, entry) }
+                    transport.connection.hostTransfer(DeviceSessionHostTransfer(streamId, DeviceSessionHostTransferKind.SendArchive,
+                        archiveRead = request))
+                } else {
+                    ArchiveStreamEncoder.encode(
+                        entries = request.entries,
+                        options = request.options,
+                        readFileChunks = { entry -> archiveFileChunks(token, entry) },
+                    ).collect { chunk ->
+                        transport.connection.sendData(streamId, chunk)
+                    }
                 }
                 request.entries.forEach { entry ->
                     completed += entry.relativePath
@@ -802,6 +830,30 @@ internal class DeviceSessionServer(
     }
 
     private suspend fun startArchiveWrite(streamId: Int, token: String, open: DeviceSessionStreamOpen) {
+        if (transport.connection.supportsHostTransfers) {
+            val request = ProtoBufCodec.decode<FolderSpanArchiveWriteRequest>(open.payload)
+            startHostFileStream(streamId) {
+                val response = try {
+                    val result = checkNotNull(transport.connection.hostTransfer(
+                        DeviceSessionHostTransfer(streamId, DeviceSessionHostTransferKind.ReceiveArchive, archiveWrite = request),
+                        prepareEntry = { path, size, directory ->
+                            if (directory) {
+                                check(dispatcher.fileService.createFolders(token, CreateFolderRequest(listOf(path))).getOrThrow().single().getOrThrow())
+                            } else {
+                                dispatcher.fileService.prepareStreamWrite(token, path, size).getOrThrow()
+                            }
+                        },
+                    ))
+                    DeviceSessionArchiveTrailer(result)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Throwable) {
+                    DeviceSessionArchiveTrailer(error.completedArchiveTransferResult(), error.message.orEmpty().ifBlank { "archive extraction failed" })
+                }
+                transport.connection.sendTrailer(streamId, ProtoBufCodec.encode(response))
+            }
+            return
+        }
         val request = ProtoBufCodec.decode<FolderSpanArchiveWriteRequest>(open.payload)
         require(request.destinationRootPath.isNotBlank()) { "archive destination root is empty" }
         require(request.expectedEntries in 1..FOLDER_SPAN_ARCHIVE_MAX_ENTRIES) {
@@ -866,6 +918,24 @@ internal class DeviceSessionServer(
                 runCatching {
                     transport.connection.sendTrailer(streamId, ProtoBufCodec.encode(response))
                 }
+                fileStreamSlots.release()
+            }
+        }
+        outgoingStreamsMutex.withLock { outgoingStreams[streamId] = job }
+        job.start()
+    }
+
+    private suspend fun startHostFileStream(streamId: Int, block: suspend () -> Unit) {
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            try {
+                block()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Throwable) {
+                LogKit.e("host device file stream failed: ${error.message}", error)
+                runCatching { transport.connection.sendRst(streamId) }
+            } finally {
+                outgoingStreamsMutex.withLock { outgoingStreams.remove(streamId) }
                 fileStreamSlots.release()
             }
         }

@@ -212,7 +212,6 @@ object WebRtcShareWorkflowEndpoint {
             val self = getSocketDevice().withCopy(host = "127.0.0.1")
             if (role == "receiver") server = RawTlsHttpServer().also {
                 it.start(port)
-                (field(it, "beaconAdvertiser") as DeviceLanBeaconAdvertiser).stop()
             }
             publish(directory.resolve("$role.device"), Json.encodeToString(self))
             publish(directory.resolve("$role.signal"), relay.port.toString())

@@ -17,10 +17,11 @@ internal class DeviceSessionTransport(
     private val isClient: Boolean,
     onPing: (suspend (ByteArray) -> Unit)? = null,
 ) {
+    private val platform = (channel as? DeviceSessionPlatformChannel)?.frameTransport(sendPlan, receivePlan, isClient, onPing)
     private val outgoing = Channel<DeviceSessionFrame>(capacity = sendPlan.frameQueueCapacity())
     private val incoming = Channel<DeviceSessionFrame>(capacity = receivePlan.frameQueueCapacity())
     val sendCredit = DeviceSessionCredit(sendPlan)
-    val connection = DeviceSessionConnection(
+    val connection: DeviceSessionFrameConnection = platform?.connection ?: DeviceSessionConnection(
         outgoing = outgoing,
         incoming = incoming,
         sendCredit = sendCredit,
@@ -30,6 +31,7 @@ internal class DeviceSessionTransport(
     )
 
     fun start(scope: CoroutineScope): Job {
+        platform?.let { return it.start(scope) }
         val role = if (isClient) "client" else "server"
         LogKit.i(
             AppStrings.ui_device_session_transmission_start_role_arg0_sendwindow_arg1.format(arg0 = (role), arg1 = (sendPlan.sessionWindowBytes).toString()) +
@@ -80,7 +82,7 @@ internal class DeviceSessionTransport(
                 }
             }
             try {
-                connection.run()
+                (connection as DeviceSessionConnection).run()
             } finally {
                 LogKit.i(AppStrings.ui_device_session_transmission_stop_role_arg0.format(arg0 = (role)))
                 writer.cancel()

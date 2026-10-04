@@ -7,6 +7,8 @@ import com.folderspan.service.http.server.PlatformHttpCallbacks
 import com.folderspan.service.http.server.defaultLinkShareHttpsPort
 import com.folderspan.service.http.server.linkshare.*
 import com.folderspan.service.http.tls.currentDeviceTlsFingerprint
+import com.folderspan.utils.FileUtils
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.service.mcp.McpServerSettings
 import com.folderspan.service.mcp.http.McpHttpService
 import kotlinx.coroutines.*
@@ -43,6 +45,22 @@ internal suspend fun relayPlatformHttp(session: WebUiPlatformSession, callback: 
             require(value.none { it == '\r' || it == '\n' || it == '\u0000' })
             LinkShareHttpHeader(name, value)
         }.filterNot { it.name.equals("Transfer-Encoding", true) || it.name.equals("Content-Length", true) }
+        response.hostFileRange?.let { file ->
+            require(file.offset >= 0 && file.length >= 0 && file.offset <= Long.MAX_VALUE - file.length)
+            require(response.contentLength == file.length) { "host response length mismatch" }
+            val path = checkedPlatformPath(file.path, rejectSymbolicLinks = true)
+            val info = FileUtils.getFile(FileAccessPermission.Allowed, path).getOrThrow()
+            require(!info.isDirectory && file.offset + file.length <= info.size)
+            return LinkShareHttpResponse.stream(response.status, file.length, headers = headers) {
+                try {
+                    FileUtils.readFileRangeChunks(FileAccessPermission.Allowed, path, file.offset, file.offset + file.length, 256L * 1024).collect {
+                        write(it.getOrThrow().second)
+                    }
+                } finally {
+                    withContext(NonCancellable) { session.release(id) }
+                }
+            }
+        }
         pending.expected = response.contentLength
         pending.ready.complete(Unit)
         return LinkShareHttpResponse.stream(response.status, response.contentLength, headers = headers) {

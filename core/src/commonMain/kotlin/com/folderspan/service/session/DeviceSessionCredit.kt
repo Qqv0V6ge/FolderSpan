@@ -3,6 +3,7 @@ package com.folderspan.service.session
 import com.folderspan.service.operation.HttpTransferRuntimeMemoryStatus
 import com.folderspan.service.operation.HttpTransferRuntimeMemoryStatusProvider
 import com.folderspan.service.operation.HttpTransferStatus
+import kotlinx.serialization.Serializable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
@@ -21,6 +22,7 @@ private const val LOW_MEMORY_MODERATE_BYTES = 32L * 1024L * 1024L
 private const val CONSTRAINED_MAX_HEAP_BYTES = 128L * 1024L * 1024L
 private const val SMALL_MAX_HEAP_BYTES = 256L * 1024L * 1024L
 
+@Serializable
 internal data class DeviceSessionWindowPlan(
     val sessionWindowBytes: Int,
     val streamWindowBytes: Int,

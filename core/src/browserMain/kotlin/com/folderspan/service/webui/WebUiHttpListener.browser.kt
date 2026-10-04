@@ -92,6 +92,10 @@ internal class BrowserHttpListener(
             is LinkShareHttpResponseBody.Bytes -> body.bytes.size.toLong()
             is LinkShareHttpResponseBody.Stream -> body.contentLength
         }
+        val hostFile = (response.body as? LinkShareHttpResponseBody.Stream)?.hostFileRange
+        if (hostFile != null) return WebUiPlatformClient.json.encodeToString(
+            WebUiOutgoingHttp(response.statusCode, response.headers.map { it.name to it.value }, length, hostFile),
+        ).encodeToByteArray()
         owner.launch {
             var failed = true
             try {

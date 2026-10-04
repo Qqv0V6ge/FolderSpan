@@ -9,7 +9,7 @@
 - docs/networking / iOS 原生网络依赖（FTP/SFTP/SMB）：docs/networking/ios-native-libs.md
 - docs/networking / Device HTTP 路由客户端 requestId、batchId 请求取消说明（Remote Share 使用 Session，不在此范围）：docs/networking/http-client-request-cancel.md
 - docs/networking / MCP Streamable HTTP 服务（含 Token Scope、本机默认监听与可选局域网、HTTP/HTTPS 端点、仅列出和连接已发现设备的工具、四数据源跨源操作、4 MiB 范围读取、512 KiB 直接写入/追加、目录创建、乐观并发条件、敏感度标记与安全说明）：docs/networking/mcp-http-server.md
-- docs/networking / Headless/Desktop Web UI（run 与 IDEA hotRun 开发版资源快速启动、访问密钥离线重置与存储位置、端口 12043、统一 runtime 登录与内联目标切换、移除 standalone、显式会话令牌、同源默认与可信跨源白名单、明文 HTTP 风险、HTTP 平台协议、符号链接拒绝、事件长轮询、浏览器目标隔离与资源回收）：docs/networking/web-ui.md
+- docs/networking / Headless/Desktop Web UI（run 与 IDEA hotRun 开发版资源快速启动、访问密钥离线重置与存储位置、端口 12043、统一 runtime 登录与内联目标切换、移除 standalone、显式会话令牌、同源默认与可信跨源白名单、明文 HTTP 风险、HTTP 平台协议、宿主设备/FSAR 正文直接传输与分享范围响应、符号链接拒绝、事件长轮询、浏览器目标隔离与资源回收）：docs/networking/web-ui.md
 - docs/networking / 同账号设备局域网自动连接（含本机默认关闭开关、五分钟可信快照、严格身份字段、显式授权模式、发现/连接签名证明、防重放与临时授权撤销）：docs/networking/account-device-lan-auto-connect.md
 - docs/networking / WebRTC 作为统一 Device Session 字节载体的建连审批、一次性授权、可靠有序通道、背压上限、关闭链路、平台装配及验证说明：docs/networking/device-session-over-webrtc.md
 - docs/networking / 唯一 FSAR2 小文件流格式、codec 能力协商、Session/WebRTC/链接分享映射、设备分享 Session 边界与跨平台回滚说明：docs/networking/fsar-stream-transfer.md
@@ -51,11 +51,17 @@
 - openspec/changes/achieve-headless-gui-feature-parity / 平台 HTTP 服务实现、已完成验证及环境限制登记任务：openspec/changes/achieve-headless-gui-feature-parity/tasks.md
 - openspec/specs/headless-runtime / 平台 HTTP 服务、客户端业务归属与资源生命周期主规范：openspec/specs/headless-runtime/spec.md
 - openspec/changes/achieve-headless-gui-feature-parity/specs/headless-runtime / 平台能力 HTTP 边界及客户端共享业务增量规范：openspec/changes/achieve-headless-gui-feature-parity/specs/headless-runtime/spec.md
-- openspec/specs/headless-management-api / 平台 HTTP 服务、客户端业务归属、同源与可信来源白名单、文件符号链接边界及资源生命周期主规范：openspec/specs/headless-management-api/spec.md
+- openspec/specs/headless-management-api / 平台 HTTP 服务、宿主设备帧与直接文件流、客户端业务归属、同源与可信来源白名单、文件符号链接边界及资源生命周期主规范：openspec/specs/headless-management-api/spec.md
 - openspec/changes/achieve-headless-gui-feature-parity/specs/headless-management-api / 平台能力 HTTP 边界、可信来源白名单、文件符号链接保护及客户端共享业务增量规范：openspec/changes/achieve-headless-gui-feature-parity/specs/headless-management-api/spec.md
 - openspec/specs/web-management-client / 平台 HTTP 服务、客户端业务归属与资源生命周期主规范：openspec/specs/web-management-client/spec.md
 - openspec/changes/achieve-headless-gui-feature-parity/specs/web-management-client / 平台能力 HTTP 边界及客户端共享业务增量规范：openspec/changes/achieve-headless-gui-feature-parity/specs/web-management-client/spec.md
 - openspec/changes/achieve-headless-gui-feature-parity/specs/headless-gui-feature-parity / 平台能力 HTTP 边界及客户端共享业务增量规范：openspec/changes/achieve-headless-gui-feature-parity/specs/headless-gui-feature-parity/spec.md
-- docs/networking / expect/actual 执行位置、HTTP 文件操作映射、资源边界与平台差异清单：docs/networking/platform-capabilities.md
+- docs/networking / expect/actual 执行位置、HTTP 文件操作映射、宿主设备直接流与 FSAR/转发、资源边界与平台差异清单：docs/networking/platform-capabilities.md
 - docs/security / 第十五轮全仓安全审计（FS-49 八个文件变更入口的符号链接与 FS-50 来源/CORS 边界修复、源码核对修正、无旧兼容或迁移的交付约束、47 项回归及 JVM/JS/Wasm 编译证据，保留原有明文 HTTP 风险）：docs/security/2026-10-04-security-audit-round-15.md
 - docs/security / 第十六轮全仓安全审计（原 16/17 文件来自同轮扫描，登记 FS-51 / FS-52，本地读入口及 JVM/Android SFTP/SMB 已修复，82 项专项通过，注明 iOS 尚未修复与 SMB 服务端透明解析边界）：docs/security/2026-10-04-security-audit-round-16.md
+- openspec/changes/host-device-file-streams / 宿主直接执行设备文件与 FSAR 正文、浏览器保留任务和审批的变更提案：openspec/changes/host-device-file-streams/proposal.md
+- openspec/changes/host-device-file-streams / 帧平台接口、流握手、宿主背压、归档逐条目审批及直接分享响应设计：openspec/changes/host-device-file-streams/design.md
+- openspec/changes/host-device-file-streams / 宿主流实现、复制分享接入与 JVM/JS/Wasm 验证任务：openspec/changes/host-device-file-streams/tasks.md
+- openspec/changes/host-device-file-streams/specs/host-device-file-streams / 设备正文绕过管理浏览器、任务控制和直接分享响应规范：openspec/changes/host-device-file-streams/specs/host-device-file-streams/spec.md
+- openspec/changes/host-device-file-streams/specs/web-management-client / 浏览器业务与宿主设备传输职责增量规范：openspec/changes/host-device-file-streams/specs/web-management-client/spec.md
+- openspec/changes/host-device-file-streams/specs/headless-management-api / 会话所属设备帧、宿主流和直接响应平台能力增量规范：openspec/changes/host-device-file-streams/specs/headless-management-api/spec.md

@@ -1,6 +1,7 @@
 package com.folderspan.service.webui
 
 import kotlinx.serialization.Serializable
+import com.folderspan.service.http.server.linkshare.LinkShareHostFileRange
 
 @Serializable
 internal data class WebUiListenerOpen(val callbackId: String, val kind: String, val port: Int, val lanAccess: Boolean = true)
@@ -16,7 +17,7 @@ internal data class WebUiIncomingHttp(
 )
 
 @Serializable
-internal data class WebUiOutgoingHttp(val status: Int, val headers: List<Pair<String, String>>, val contentLength: Long?)
+internal data class WebUiOutgoingHttp(val status: Int, val headers: List<Pair<String, String>>, val contentLength: Long?, val hostFileRange: LinkShareHostFileRange? = null)
 
 @Serializable
 internal data class WebUiAcceptedDevice(val handle: String, val remoteHost: String?)

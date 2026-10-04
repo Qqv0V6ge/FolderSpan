@@ -5,6 +5,7 @@ import com.folderspan.service.http.server.linkshare.*
 import com.folderspan.service.webui.BrowserHttpListener
 import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
+import com.folderspan.utils.PrivateFileStorage
 
 actual class HttpShareFileServer actual constructor(callbacks: PlatformHttpCallbacks) : HttpShareFileServerCommon(callbacks) {
     private val listener = BrowserHttpListener(callbacks)
@@ -21,9 +22,13 @@ actual class HttpShareFileServer actual constructor(callbacks: PlatformHttpCallb
         val start = range?.first ?: 0L
         val length = range?.let { it.last - it.first + 1 } ?: target.size
         val headers = presentation.headers + if (range == null) emptyList() else listOf(LinkShareHttpHeader("Content-Range", "bytes ${range.first}-${range.last}/${target.size}"))
-        return LinkShareHttpResponse.stream(if (range == null) 200 else 206, length, presentation.contentType, headers) {
+        val response = LinkShareHttpResponse.stream(if (range == null) 200 else 206, length, presentation.contentType, headers) {
             FileUtils.readFileRangeChunks(FileAccessPermission.Allowed, filePath, start, start + length, 1024L * 1024).collect { write(it.getOrThrow().second) }
         }
+        if (PrivateFileStorage.owns(filePath)) return response
+        return response.copy(body = (response.body as LinkShareHttpResponseBody.Stream).copy(
+            hostFileRange = LinkShareHostFileRange(filePath, start, length),
+        ))
     }
 }
 

@@ -533,7 +533,18 @@ internal class DeviceSessionClients(
     private val peer: DeviceSessionPeer,
     private val transferStatus: HttpTransferStatus,
     private val archiveCapabilities: FolderSpanArchiveStreamCapabilities,
-) : ContinuousRangeDeviceFileClient, DevicePathClient, DeviceBookmarkClient {
+) : ContinuousRangeDeviceFileClient, DevicePathClient, DeviceBookmarkClient, HostDeviceFileClient {
+    override val hostTransfersAvailable: Boolean get() = peer.connection.supportsHostTransfers
+
+    override suspend fun hostFileTransfer(open: DeviceSessionStreamOpen, transfer: DeviceSessionHostTransfer, onProgress: suspend (Map<String, Long>) -> Unit): Result<FolderSpanArchiveTransferResult> = runCatching {
+        peer.transferHostStream(open, transfer, onProgress)
+    }
+
+    override suspend fun hostRelay(target: HostDeviceFileClient, sourceOpen: DeviceSessionStreamOpen, targetOpen: DeviceSessionStreamOpen, transfer: DeviceSessionHostTransfer, onProgress: suspend (Map<String, Long>) -> Unit): Result<FolderSpanArchiveTransferResult> = runCatching {
+        require(target is DeviceSessionClients)
+        peer.transferHostRelay(target.peer, sourceOpen, targetOpen, transfer, onProgress)
+    }
+
     private data class CopyProgressSubscription(
         val callback: (suspend (CopyPathProgress) -> Unit)?,
     )

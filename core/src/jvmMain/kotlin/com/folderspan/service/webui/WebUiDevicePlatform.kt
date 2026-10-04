@@ -9,19 +9,22 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.encodeToString
 
 internal class PlatformDeviceChannel(val channel: DeviceSessionByteChannel) {
+    var transport: PlatformDeviceTransport? = null
     val readMutex = Mutex()
     val writeMutex = Mutex()
     val closed = CompletableDeferred<Unit>()
     fun close() { try { channel.close() } finally { closed.complete(Unit) } }
+    suspend fun shutdown() { close(); transport?.close() }
 }
 
 internal suspend fun ownDeviceChannel(session: WebUiPlatformSession, channel: DeviceSessionByteChannel): Pair<String, PlatformDeviceChannel> {
     val owned = PlatformDeviceChannel(channel)
-    return session.own(owned) { owned.close() } to owned
+    return session.own(owned) { owned.shutdown() } to owned
 }
 
 internal suspend fun devicePlatformRequest(request: LinkShareHttpRequest, session: WebUiPlatformSession): LinkShareHttpResponse {
     val operation = request.path.removePrefix("$WEB_UI_PLATFORM_PATH/devices/")
+    if (operation == "transport" || operation == "transfers") return deviceStreamPlatformRequest(request, session)
     return when (request.method to operation) {
         "POST" to "connect" -> {
             val input = request.platformBody<WebUiDeviceConnect>()
@@ -32,6 +35,7 @@ internal suspend fun devicePlatformRequest(request: LinkShareHttpRequest, sessio
         }
         "GET" to "channel" -> {
             val channel = session.resource(requireNotNull(request.query("handle"))) as? PlatformDeviceChannel ?: error("not a device channel")
+            check(channel.transport == null) { "device channel uses framed transport" }
             val size = requireNotNull(request.query("length")?.toIntOrNull())
             require(size in 1..WEB_UI_FILE_STREAM_CHUNK_BYTES)
             channel.readMutex.withLock {
@@ -42,6 +46,7 @@ internal suspend fun devicePlatformRequest(request: LinkShareHttpRequest, sessio
         }
         "PUT" to "channel" -> {
             val channel = session.resource(requireNotNull(request.query("handle"))) as? PlatformDeviceChannel ?: error("not a device channel")
+            check(channel.transport == null) { "device channel uses framed transport" }
             val bytes = request.boundedBytes()
             channel.writeMutex.withLock { channel.channel.writeAndFlush(bytes, 0, bytes.size) }
             platformResponse(true)

@@ -11,6 +11,8 @@ import com.folderspan.utils.LogKit
 import com.folderspan.utils.ProtoBufCodec
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -56,7 +58,7 @@ internal class DeviceSessionPeer(
     private var controlEndpoint: DeviceSessionControlEndpoint? = null
     private var dispatcherJob: Job? = null
 
-    val connection: DeviceSessionConnection
+    val connection: DeviceSessionFrameConnection
         get() = transport.connection
 
     fun start(scope: CoroutineScope): Job {
@@ -108,6 +110,88 @@ internal class DeviceSessionPeer(
             return Result.failure(rpcFailure(response))
         }
         return ProtoBufCodec.decode<SerializableResult>(response.payload).toResult()
+    }
+
+    suspend fun transferHostRelay(
+        target: DeviceSessionPeer,
+        sourceOpen: DeviceSessionStreamOpen,
+        targetOpen: DeviceSessionStreamOpen,
+        request: DeviceSessionHostTransfer,
+        onProgress: suspend (Map<String, Long>) -> Unit,
+    ): FolderSpanArchiveTransferResult {
+        val sourceTrailer = CompletableDeferred<ByteArray>()
+        val targetTrailer = CompletableDeferred<ByteArray>()
+        var sourceId: Int? = null
+        var targetId: Int? = null
+        try {
+            val destination = target.connection.openStream(DeviceSessionProtocol.encodeStreamOpen(targetOpen)) { id ->
+                targetId = id
+                target.mutex.withLock { target.streamTrailers[id] = targetTrailer }
+            }
+            var relayed: FolderSpanArchiveTransferResult? = null
+            connection.openStream(DeviceSessionProtocol.encodeStreamOpen(sourceOpen)) { id ->
+                sourceId = id
+                mutex.withLock { streamTrailers[id] = sourceTrailer }
+                relayed = connection.hostTransfer(request.copy(streamId = id, kind = DeviceSessionHostTransferKind.Relay,
+                    targetHandle = checkNotNull(target.connection.hostTransportHandle), targetStreamId = destination), onProgress)
+            }
+            target.connection.sendTrailer(destination)
+            val sourcePayload = sourceTrailer.await()
+            val targetPayload = targetTrailer.await()
+            if (sourceOpen.kind == DEVICE_SESSION_STREAM_ARCHIVE_READ) {
+                val sourceResult = ProtoBufCodec.decode<DeviceSessionArchiveTrailer>(sourcePayload)
+                val targetResult = ProtoBufCodec.decode<DeviceSessionArchiveTrailer>(targetPayload)
+                if (sourceResult.errorMessage.isNotBlank()) throw FolderSpanArchiveRemoteWriteException(sourceResult.errorMessage, sourceResult.result)
+                if (targetResult.errorMessage.isNotBlank()) throw FolderSpanArchiveRemoteWriteException(targetResult.errorMessage, targetResult.result)
+                return targetResult.result
+            }
+            return checkNotNull(relayed)
+        } catch (error: Throwable) {
+            withContext(NonCancellable) {
+                sourceId?.let { runCatching { connection.sendRst(it) } }
+                targetId?.let { runCatching { target.connection.sendRst(it) } }
+            }
+            throw error
+        } finally {
+            sourceId?.let { mutex.withLock { streamTrailers.remove(it) } }
+            targetId?.let { target.mutex.withLock { target.streamTrailers.remove(it) } }
+        }
+    }
+
+    suspend fun transferHostStream(
+        open: DeviceSessionStreamOpen,
+        request: DeviceSessionHostTransfer,
+        onProgress: suspend (Map<String, Long>) -> Unit,
+    ): FolderSpanArchiveTransferResult {
+        check(connection.supportsHostTransfers)
+        val trailer = CompletableDeferred<ByteArray>()
+        val receiving = request.kind == DeviceSessionHostTransferKind.ReceiveFile || request.kind == DeviceSessionHostTransferKind.ReceiveArchive
+        var allocated: Int? = null
+        var result: FolderSpanArchiveTransferResult? = null
+        try {
+            val id = connection.openStream(DeviceSessionProtocol.encodeStreamOpen(open)) { streamId ->
+                allocated = streamId
+                mutex.withLock { streamTrailers[streamId] = trailer }
+                // Runtime installs the sink and releases the pending OPEN before returning progress.
+                if (receiving) result = connection.hostTransfer(request.copy(streamId = streamId), onProgress)
+            }
+            if (!receiving) {
+                result = connection.hostTransfer(request.copy(streamId = id), onProgress)
+                connection.sendTrailer(id)
+            }
+            val payload = trailer.await()
+            if (open.kind == DEVICE_SESSION_STREAM_ARCHIVE_READ || open.kind == DEVICE_SESSION_STREAM_ARCHIVE_WRITE) {
+                val response = ProtoBufCodec.decode<DeviceSessionArchiveTrailer>(payload)
+                if (response.errorMessage.isNotBlank()) throw FolderSpanArchiveRemoteWriteException(response.errorMessage, response.result)
+                return if (receiving) checkNotNull(result) else response.result
+            }
+            return checkNotNull(result)
+        } catch (error: Throwable) {
+            allocated?.let { id -> withContext(NonCancellable) { runCatching { connection.sendRst(id) } } }
+            throw error
+        } finally {
+            allocated?.let { id -> mutex.withLock { streamTrailers.remove(id) } }
+        }
     }
 
     suspend fun openWriteStream(

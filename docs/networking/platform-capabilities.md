@@ -31,7 +31,7 @@
 | [`clipboardUrlDownloadPlatformCapabilities`](../../core/src/commonMain/kotlin/com/folderspan/service/http/clipboard/ClipboardUrlHttpClientFactory.kt) | Web 通过宿主 HTTP 引擎支持请求头控制，浏览器页面凭据不自动发送。 |
 | [`createClipboardUrlPlatformHttpClient`](../../core/src/commonMain/kotlin/com/folderspan/service/http/clipboard/ClipboardUrlHttpClientFactory.kt) | 浏览器共用 RuntimeHttpEngine → /platform/http；宿主复用已有无代理/TLS 固定指纹/发现客户端；流式请求与响应。 |
 | [`startFileShareService`](../../core/src/commonMain/kotlin/com/folderspan/service/http/server/FileShareService.kt) | 共享业务创建 DeviceListenerCallbacks、调度信标；runDeviceListener actual 仅负责宿主监听/通道。 |
-| [`HttpShareFileServer`](../../core/src/commonMain/kotlin/com/folderspan/service/http/server/HttpShareFileServer.kt) | 浏览器保留业务 HTTP handler，PlatformHttpCallbacks 经长轮询回调；Runtime 仅监听、读写二进制请求/响应。 |
+| [`HttpShareFileServer`](../../core/src/commonMain/kotlin/com/folderspan/service/http/server/HttpShareFileServer.kt) | 浏览器保留业务 HTTP handler，PlatformHttpCallbacks 经长轮询回调；Runtime 监听并代理业务回调；已授权宿主分享文件以范围描述直接响应，正文不经过浏览器。 |
 | [`DeviceTlsIdentity`](../../core/src/commonMain/kotlin/com/folderspan/service/http/tls/DeviceTlsIdentity.kt) | 登录缓存公开身份；签名/验签 HTTP → Runtime 现有 TLS 身份；私钥保留宿主。 |
 | [`localFileMetadata`](../../core/src/commonMain/kotlin/com/folderspan/service/mcp/file/LocalFileEndpointGateway.kt) | 浏览器复用文件代理/目录批次；原生平台读取本机元数据/目录。 |
 | [`openLocalFileDirectory`](../../core/src/commonMain/kotlin/com/folderspan/service/mcp/file/LocalFileEndpointGateway.kt) | 浏览器复用文件代理/目录批次；原生平台读取本机元数据/目录。 |
@@ -39,8 +39,8 @@
 | [`NetworkClientFactory`](../../core/src/commonMain/kotlin/com/folderspan/service/network/NetworkClient.kt) | browserMain HTTP 网盘客户端 → /platform/networks → 现有 JVM FTP/FTPS、SFTP、SMB、WebDAV、S3 实现。SFTP 信任确认回调回 Web。 |
 | [`HttpTransferRuntimeMemoryStatusProvider`](../../core/src/commonMain/kotlin/com/folderspan/service/operation/HttpTransferStatus.kt) | 当前业务执行平台内存能力；浏览器无可移植强制 GC/堆采样 API，分别不强制 GC、明确报告 unknown。 |
 | [`DeviceLanBeaconUdp`](../../core/src/commonMain/kotlin/com/folderspan/service/session/DeviceLanBeaconUdp.kt) | HTTP 广播/监听句柄 → JVM UDP；有界长轮询传递包，Web 校验信标和作业务判断。 |
-| [`connectPinnedDeviceSessionChannel`](../../core/src/commonMain/kotlin/com/folderspan/service/session/DeviceSessionTlsConnect.kt) | suspend HTTP → JVM 既有 TLS/ALPN 连接；会话所属字节通道，固定指纹验证语义保留。 |
-| [`connectUnpinnedDeviceSessionChannel`](../../core/src/commonMain/kotlin/com/folderspan/service/session/DeviceSessionTlsConnect.kt) | suspend HTTP → JVM 既有 TLS/ALPN 连接；会话所属字节通道，固定指纹验证语义保留。 |
+| [`connectPinnedDeviceSessionChannel`](../../core/src/commonMain/kotlin/com/folderspan/service/session/DeviceSessionTlsConnect.kt) | suspend HTTP → JVM 既有 TLS/ALPN 连接；会话所属通道及宿主帧传输；窗口、普通文件/FSAR 正文和设备间转发在 Runtime 执行，控制和审批留在 Web，固定指纹验证语义保留。 |
+| [`connectUnpinnedDeviceSessionChannel`](../../core/src/commonMain/kotlin/com/folderspan/service/session/DeviceSessionTlsConnect.kt) | suspend HTTP → JVM 既有 TLS/ALPN 连接；会话所属通道及宿主帧传输；窗口、普通文件/FSAR 正文和设备间转发在 Runtime 执行，控制和审批留在 Web，固定指纹验证语义保留。 |
 | [`createWebRtcDeviceSessionServerLauncher`](../../core/src/commonMain/kotlin/com/folderspan/service/session/WebRtcDeviceSessionServerLauncher.kt) | 共享 serverRouteMain 实现，业务 Session/审批在客户端；WebRTC 通道仍使用浏览器。 |
 | [`WebRtcPeerConnection`](../../core/src/commonMain/kotlin/com/folderspan/service/webrtc/models/WebRtcPeer.kt) | 客户端原生 WebRTC；浏览器 WebRTC API，不代理至 Runtime。 |
 | [`WebUiBrowserHttp`](../../core/src/commonMain/kotlin/com/folderspan/service/webui/WebUiBrowserHttp.kt) | browserMain 共用 HTTP 传输及目标选择；底层 browserPlatformHttpClient 分别选用 JS/Wasm 浏览器引擎。原生不使用浏览器管理入口。 |
@@ -110,3 +110,11 @@
 - 写失败不自动重放。已确认写入的块可能保留；调用方收到错误，任务不会伪装成功。
 - 浏览器私有记录受 localStorage/IndexedDB 配额约束；配额错误不降级。相同 Runtime 的多个标签页当前没有跨页业务数据库合并机制，避免同时编辑同一配置。
 - 宿主路径检查、敏感目录保护、NOFOLLOW 写入与原生权限仍在服务端执行；客户端登录缓存不是授权依据。
+
+## 设备文件直接传输
+
+Runtime 持有的设备连接使用 `/platform/devices/transport` 的帧控制和 `/platform/devices/transfers` 的直接流能力。浏览器继续执行 Connect 审批、角色/分享路径检查、共享任务编排、暂停与取消；Runtime 复用原生帧传输、窗口和文件读写，直接执行普通文件、FSAR 及设备间正文转发。客户端打开流先分配再开始，接收器和结果订阅必须在 OPEN 前安装。
+
+进度为累计字节快照，不携带正文；获取快照时暂停宿主搬运，客户端完成暂停/取消检查后继续。归档接收逐条目回调浏览器进行权限准备。所有句柄归当前登录会话所有，释放或租约到期关闭传输，未完成的新文件复用 Session 清理语义。浏览器本机文件、浏览器下载和浏览器 WebRTC 载体继续由浏览器处理。
+
+直接流的正文隔离、审批、取消与编译证据见 [范围与限制](../../openspec/changes/host-device-file-streams/design.md)。

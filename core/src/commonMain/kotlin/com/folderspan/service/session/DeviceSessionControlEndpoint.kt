@@ -41,7 +41,7 @@ internal fun interface DeviceSessionRequestHandler {
 }
 
 internal class DeviceSessionControlEndpoint(
-    private val connection: DeviceSessionConnection,
+    private val connection: DeviceSessionFrameConnection,
     private val role: DeviceSessionEndpointRole,
     private val scope: CoroutineScope,
     requestHandler: DeviceSessionRequestHandler? = null,

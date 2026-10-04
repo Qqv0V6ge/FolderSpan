@@ -16,12 +16,16 @@ internal actual suspend fun connectUnpinnedDeviceSessionChannel(host: String, po
     return DeviceSessionBootstrapConnection(BrowserDeviceChannel(response.handle), response.fingerprint)
 }
 
-internal class BrowserDeviceChannel(private val handle: String) : DeviceSessionByteChannel {
+internal class BrowserDeviceChannel(private val handle: String) : DeviceSessionPlatformChannel {
     private val session = WebUiAttachment.sessionToken
     private val readMutex = Mutex()
     private val writeMutex = Mutex()
     private var closed = false
     private fun checkOpen() { check(!closed && session == WebUiAttachment.sessionToken) { "device channel closed" } }
+    override fun frameTransport(sendPlan: DeviceSessionWindowPlan, receivePlan: DeviceSessionWindowPlan, isClient: Boolean, onPing: (suspend (ByteArray) -> Unit)?): DeviceSessionPlatformTransport {
+        checkOpen()
+        return WebUiDeviceTransport(handle, WebUiDeviceTransportOpen(sendPlan, receivePlan, isClient), onPing)
+    }
     override suspend fun read(buffer: ByteArray, offset: Int, length: Int): Int = readMutex.withLock {
         checkOpen(); require(offset >= 0 && length >= 0 && length <= buffer.size - offset)
         if (length == 0) return@withLock 0

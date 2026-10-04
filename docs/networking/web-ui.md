@@ -61,6 +61,8 @@ Web 与 Runtime 必须配套更新。bootstrap 声明 `transport: http`、`proto
 - `/api/web-ui/platform/networks/*`：已有网盘协议的连接、目录、文件操作与二进制传输。
 - `/api/web-ui/events`：平台事件长轮询；需要业务判断的回调按事件编号回复。
 - `/api/web-ui/platform/resources`：释放当前会话所属句柄。
+- `/api/web-ui/platform/devices/transport`：宿主设备帧连接及流操作，复用原生窗口/背压。
+- `/api/web-ui/platform/devices/transfers`：宿主直接文件/FSAR 流及设备间转发，只返回进度与结果。
 
 目录批次至多 128 项，文件块至多 1 MiB；每会话至多 64 个平台资源和 32 个排队事件。长轮询等待最多 25 秒，连续 60 秒没有轮询会释放会话资源。长轮询不延长 12 小时业务空闲期限。队列溢出、过期或登出会关闭连接和监听器，不静默丢弃事件。
 
@@ -70,4 +72,6 @@ Web 与 Runtime 必须配套更新。bootstrap 声明 `transport: http`、`proto
 
 全部本机文件变更接口（追加、目录或文件创建、重命名、内容写入及删除）在落盘前逐级检查路径，拒绝父目录或目标自身的符号链接。追加、递归建目录和整树删除还检查原始及规范化表示，包括悬空链接和 `..` 前的链接组件；其他变更继续拒绝相对路径和路径遍历。普通目录内部的链接在整树清理时只删除链接本身，不遍历链接目标。目录删除用于真实文件任务和会话缓存；链接查询、解析和普通目标读取遵循各自的文件操作语义。
 
-设备连接、发现、分享和其他监听的业务回调必须留在 Web；各项执行位置见 [平台能力清单](platform-capabilities.md)，验证状态见活跃变更的 [任务清单](../../openspec/changes/achieve-headless-gui-feature-parity/tasks.md)。编译通过不等同于设备或分享闭环已验收。
+宿主与设备之间的普通文件、FSAR 小文件归档以及宿主持有的两个设备连接之间的复制，正文在 Runtime 直接搬运，不经过浏览器。浏览器保留任务编排、审批、暂停取消和进度。已授权的宿主分享下载返回文件范围描述，由宿主监听器直接响应。浏览器文件选择、浏览器下载及浏览器 WebRTC 载体仍需要浏览器处理正文。关闭页面后仍不保证任务继续；直接流属于管理会话，失联、登出或过期会回收。
+
+设备连接、发现、分享和其他监听的业务回调必须留在 Web；各项执行位置见 [平台能力清单](platform-capabilities.md)，验证状态见活跃变更的 [任务清单](../../openspec/changes/achieve-headless-gui-feature-parity/tasks.md) 与 [范围与限制](../../openspec/changes/host-device-file-streams/design.md)。编译通过不等同于设备或分享闭环已验收。
