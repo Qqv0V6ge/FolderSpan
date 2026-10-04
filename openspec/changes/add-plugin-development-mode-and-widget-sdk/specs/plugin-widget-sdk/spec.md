@@ -4,6 +4,18 @@
 
 ## ADDED Requirements
 
+### Requirement: 开发页直接提供项目配对
+
+宿主插件开发页 SHALL 直接显示配对表单和已配对项目，不显示开发模式开关。进入页面 SHALL 准备开发连接并恢复已有可信项目；一次性链接仅填入表单，新项目 SHALL 由用户点击配对并审批权限后执行。存储不可用时 SHALL 保留表单和错误反馈，但禁止配对。
+
+#### Scenario: 首次进入开发页
+- **WHEN** 用户打开插件开发页且尚未配对任何项目
+- **THEN** 直接显示一次性链接输入框与配对按钮，用户无需先开启开发模式
+
+#### Scenario: 开发存储不可用
+- **WHEN** 插件开发页收到存储不可用原因
+- **THEN** 展示该原因与配对表单，输入与配对按钮禁用，不发送配对请求
+
 ### Requirement: 插件内部页面导航
 
 BuildContext SHALL 提供 pageId、JSON arguments 及 navigator.push/pop/canPop。push SHALL 打开同一插件配置声明的 Widget 页面并返回结果 Promise；pop SHALL 返回 JSON 结果，未提供结果和宿主返回 SHALL 解出 null。每个入口 SHALL 维护独立栈，同一页面多次入栈 SHALL 使用独立实例。栈 SHALL 限制为 16 层，参数和结果各限制为 16 KiB 有限普通 JSON。未知页面、隐藏页面操作、无效数据或超限 SHALL 被拒绝。新页面构建或首次树提交失败 SHALL 回退原页面。状态快照 SHALL 仅接受包含 pages、navigation 和 controllers 的完整格式 1 结构，每个页面 SHALL 存在对应导航记录；缺少字段或导航记录 SHALL 拒绝恢复，不提供历史格式兼容或迁移。

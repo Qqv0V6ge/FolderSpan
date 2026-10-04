@@ -48,10 +48,14 @@ internal object PluginDevelopmentScreen : AppScreenRoute {
                 finally { busy = false }
             }
         }
+        LaunchedEffect(manager) {
+            try { manager.setEnabled(true) }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) { snackbar.showSnackbar(failure.message ?: AppStrings.ui_operation_failed) }
+        }
         PluginDevelopmentContent(enabled, projects.values.toList(), diagnostics, link, busy, snackbar,
             unavailable = unavailable,
             onBack = { navigator.pop() }, onLink = { link = it },
-            onEnabled = { operation { manager.setEnabled(it) } },
             onPair = { operation { if (manager.pair(link.trim())) link = "" } },
             onOpen = { project -> project.manifest?.let { manifest ->
                 manifest.contributes.visibleToolboxPages.firstOrNull()?.let { navigator.openPluginPage(manifest.id, it.id, project.projectId) }
@@ -73,7 +77,7 @@ internal object PluginDevelopmentScreen : AppScreenRoute {
 internal fun PluginDevelopmentContent(
     enabled: Boolean, projects: List<PluginDevelopmentProject>, diagnostics: Map<String, List<JsonObject>>,
     link: String, busy: Boolean, snackbar: SnackbarHostState,
-    onBack: () -> Unit, onLink: (String) -> Unit, onEnabled: (Boolean) -> Unit, onPair: () -> Unit,
+    onBack: () -> Unit, onLink: (String) -> Unit, onPair: () -> Unit,
     onOpen: (PluginDevelopmentProject) -> Unit, onReload: (String) -> Unit, onRestart: (String) -> Unit,
     onReset: (String) -> Unit, onRevoke: (String) -> Unit,
     unavailable: String? = null,
@@ -87,150 +91,131 @@ internal fun PluginDevelopmentContent(
             if (unavailable != null) item("storage-unavailable") {
                 Text(unavailable, Modifier.semantics { liveRegion = LiveRegionMode.Assertive }, color = MaterialTheme.colorScheme.error)
             }
-            item("dev-mode-header") {
+            item("pair-header") {
                 Text(
-                    text = AppStrings.plugin_dev_title,
+                    text = AppStrings.plugin_dev_pair_title,
+                    modifier = Modifier.semantics { heading() },
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.primary
                 )
             }
-            item("dev-mode-switch") {
-                ListItem(
-                    headlineContent = { Text("开发模式") },
-                    supportingContent = { Text("连接本地开发服务器，实时预览插件效果") },
-                    trailingContent = {
-                        Switch(enabled, onEnabled, enabled = !busy && unavailable == null)
-                    }
+            item("pair-input") {
+                OutlinedTextField(
+                    value = link,
+                    onValueChange = onLink,
+                    label = { Text(AppStrings.plugin_dev_link) },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !busy && unavailable == null
+                )
+            }
+            item("pair-button") {
+                Button(
+                    onClick = onPair,
+                    enabled = enabled && !busy && unavailable == null && link.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(AppStrings.plugin_dev_pair)
+                }
+            }
+            item("pair-hint") {
+                Text(
+                    text = AppStrings.plugin_dev_empty,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
-            if (enabled) {
-                item("pair-header") {
+            if (projects.isNotEmpty()) {
+                item("projects-header") {
                     Text(
-                        text = "配对项目",
-                        modifier = Modifier.padding(top = 8.dp),
+                        text = AppStrings.plugin_dev_projects,
+                        modifier = Modifier.padding(top = 8.dp).semantics { heading() },
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
-                item("pair-input") {
-                    OutlinedTextField(
-                        value = link,
-                        onValueChange = onLink,
-                        label = { Text("一次性链接") },
+            }
+
+            projects.forEach { project ->
+                item("project-${project.projectId}") {
+                    val phase = when (project.status.phase) {
+                        "connected" -> AppStrings.plugin_dev_connected
+                        "updating" -> AppStrings.plugin_dev_updating
+                        "connecting", "reconnecting" -> AppStrings.plugin_dev_connecting
+                        "disabled" -> AppStrings.plugin_dev_off
+                        "paused" -> AppStrings.plugin_dev_paused
+                        "revoked" -> AppStrings.plugin_dev_revoked
+                        else -> AppStrings.plugin_dev_disconnected
+                    }
+                    Column(
                         modifier = Modifier.fillMaxWidth(),
-                        enabled = !busy
-                    )
-                }
-                item("pair-button") {
-                    Button(
-                        onClick = onPair,
-                        enabled = !busy && link.isNotBlank(),
-                        modifier = Modifier.fillMaxWidth()
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("配对")
-                    }
-                }
-                item("pair-hint") {
-                    Text(
-                        text = "在插件项目根目录运行 npm run dev 生成链接",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                if (projects.isNotEmpty()) {
-                    item("projects-header") {
                         Text(
-                            text = "已配对项目",
-                            modifier = Modifier.padding(top = 8.dp),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.primary
+                            text = project.manifest?.name ?: project.projectId,
+                            Modifier.semantics { heading() },
+                            style = MaterialTheme.typography.titleMedium
                         )
-                    }
-                }
-
-                projects.forEach { project ->
-                    item("project-${project.projectId}") {
-                        val phase = when (project.status.phase) {
-                            "connected" -> AppStrings.plugin_dev_connected
-                            "updating" -> AppStrings.plugin_dev_updating
-                            "connecting", "reconnecting" -> AppStrings.plugin_dev_connecting
-                            "disabled" -> AppStrings.plugin_dev_off
-                            "paused" -> AppStrings.plugin_dev_paused
-                            "revoked" -> AppStrings.plugin_dev_revoked
-                            else -> AppStrings.plugin_dev_disconnected
-                        }
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        Text(
+                            text = "${project.projectId} · ${project.endpoint}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            shape = MaterialTheme.shapes.small
                         ) {
                             Text(
-                                text = project.manifest?.name ?: project.projectId,
-                                Modifier.semantics { heading() },
-                                style = MaterialTheme.typography.titleMedium
+                                text = "$phase · ${AppStrings.plugin_dev_revision} ${project.status.revision}",
+                                Modifier.padding(horizontal = 12.dp, vertical = 6.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
                             )
-                            Text(
-                                text = "${project.projectId} · ${project.endpoint}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                        }
+                        project.status.error?.let {
                             Surface(
-                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                color = MaterialTheme.colorScheme.errorContainer,
                                 shape = MaterialTheme.shapes.small
                             ) {
                                 Text(
-                                    text = "$phase · ${AppStrings.plugin_dev_revision} ${project.status.revision}",
-                                    Modifier.padding(horizontal = 12.dp, vertical = 6.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                    text = it,
+                                    modifier = Modifier.padding(12.dp),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer
                                 )
                             }
-                            project.status.error?.let {
-                                Surface(
-                                    color = MaterialTheme.colorScheme.errorContainer,
-                                    shape = MaterialTheme.shapes.small
-                                ) {
-                                    Text(
-                                        text = it,
-                                        modifier = Modifier.padding(12.dp),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onErrorContainer
-                                    )
-                                }
+                        }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilledTonalButton({ onOpen(project) }, enabled = enabled && project.manifest != null) {
+                                Text(AppStrings.plugin_dev_open)
                             }
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                FilledTonalButton({ onOpen(project) }, enabled = enabled && project.manifest != null) {
-                                    Text(AppStrings.plugin_dev_open)
-                                }
-                                OutlinedButton({ onReload(project.projectId) }, enabled = enabled && !busy) {
-                                    Text(AppStrings.plugin_reload)
-                                }
-                                OutlinedButton({ onRestart(project.projectId) }, enabled = enabled && !busy) {
-                                    Text(AppStrings.plugin_dev_restart)
-                                }
-                                OutlinedButton({ onReset(project.projectId) }, enabled = enabled && !busy) {
-                                    Text(AppStrings.plugin_dev_reset)
-                                }
-                                TextButton({ onRevoke(project.projectId) }, enabled = !busy) {
-                                    Text(AppStrings.plugin_dev_revoke, color = MaterialTheme.colorScheme.error)
-                                }
+                            OutlinedButton({ onReload(project.projectId) }, enabled = enabled && !busy) {
+                                Text(AppStrings.plugin_reload)
                             }
-                            diagnostics[project.projectId].orEmpty().takeLast(10).forEach { diagnostic ->
-                                Surface(
-                                    color = MaterialTheme.colorScheme.surfaceVariant,
-                                    shape = MaterialTheme.shapes.small
-                                ) {
-                                    Text(
-                                        text = listOfNotNull(
-                                            diagnostic["message"]?.jsonPrimitive?.content,
-                                            diagnostic["stack"]?.jsonPrimitive?.content
-                                        ).joinToString("\n"),
-                                        modifier = Modifier.padding(12.dp),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                }
+                            OutlinedButton({ onRestart(project.projectId) }, enabled = enabled && !busy) {
+                                Text(AppStrings.plugin_dev_restart)
+                            }
+                            OutlinedButton({ onReset(project.projectId) }, enabled = enabled && !busy) {
+                                Text(AppStrings.plugin_dev_reset)
+                            }
+                            TextButton({ onRevoke(project.projectId) }, enabled = !busy) {
+                                Text(AppStrings.plugin_dev_revoke, color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                        diagnostics[project.projectId].orEmpty().takeLast(10).forEach { diagnostic ->
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                shape = MaterialTheme.shapes.small
+                            ) {
+                                Text(
+                                    text = listOfNotNull(
+                                        diagnostic["message"]?.jsonPrimitive?.content,
+                                        diagnostic["stack"]?.jsonPrimitive?.content
+                                    ).joinToString("\n"),
+                                    modifier = Modifier.padding(12.dp),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
                             }
                         }
                     }
@@ -249,7 +234,7 @@ internal fun PluginDevelopmentContent(
 @Composable
 private fun PluginDevelopmentPreview() {
     MaterialTheme {
-        PluginDevelopmentContent(false, emptyList(), emptyMap(), "", false, remember { SnackbarHostState() },
-            {}, {}, {}, {}, {}, {}, {}, {}, {})
+        PluginDevelopmentContent(true, emptyList(), emptyMap(), "", false, remember { SnackbarHostState() },
+            {}, {}, {}, {}, {}, {}, {}, {})
     }
 }

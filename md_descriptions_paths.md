@@ -38,10 +38,10 @@
 - openspec/changes/add-quickjs-plugin-system/specs/plugin-package / 插件包与清单、名称和描述仅用字符串、侧载安装、升级与数据生命周期规范：openspec/changes/add-quickjs-plugin-system/specs/plugin-package/spec.md
 - openspec/changes/add-quickjs-plugin-system/specs/plugin-toolbox-pages / 工具箱页面入口、标题仅用字符串、声明式组件树与导航规范：openspec/changes/add-quickjs-plugin-system/specs/plugin-toolbox-pages/spec.md
 - openspec/changes/add-quickjs-plugin-system/specs/plugin-file-actions / 文件动作字符串标题、匹配条件、菜单呈现与调用上下文规范：openspec/changes/add-quickjs-plugin-system/specs/plugin-file-actions/spec.md
-- openspec/changes/add-plugin-development-mode-and-widget-sdk / API 版本 1、一次启动、保存即刷新、唯一 TypeScript Widget 页面、内部导航、工具箱可见性与移除旧模式的变更提案：openspec/changes/add-plugin-development-mode-and-widget-sdk/proposal.md
-- openspec/changes/add-plugin-development-mode-and-widget-sdk / 当前 API 1 Material 3 Widget、统一路由组件身份、完整快照、TypeScript 构建、明文隔离开发服务、源码诊断和三种正式包模式设计：openspec/changes/add-plugin-development-mode-and-widget-sdk/design.md
-- openspec/changes/add-plugin-development-mode-and-widget-sdk / Widget SDK、配对与内存热更新、仅接受完整当前快照、三种模式打包、源码诊断实现验收任务：openspec/changes/add-plugin-development-mode-and-widget-sdk/tasks.md
-- openspec/changes/add-plugin-development-mode-and-widget-sdk/specs/plugin-widget-sdk / API 版本 1、TypeScript Widget、内部导航与传参返回、完整快照拒绝缺项、自动状态与生命周期、组件身份、Material 3 与 Modifier 布局及上下文规范：openspec/changes/add-plugin-development-mode-and-widget-sdk/specs/plugin-widget-sdk/spec.md
+- openspec/changes/add-plugin-development-mode-and-widget-sdk / API 版本 1、开发页直接配对、一次启动、保存即刷新、唯一 TypeScript Widget 页面、内部导航、工具箱可见性与移除旧模式的变更提案：openspec/changes/add-plugin-development-mode-and-widget-sdk/proposal.md
+- openspec/changes/add-plugin-development-mode-and-widget-sdk / 当前 API 1 Material 3 Widget、开发页直接配对与撤销、统一路由组件身份、完整快照、TypeScript 构建、明文隔离开发服务、源码诊断和三种正式包模式设计：openspec/changes/add-plugin-development-mode-and-widget-sdk/design.md
+- openspec/changes/add-plugin-development-mode-and-widget-sdk / Widget SDK、开发页直接配对与连接准备、内存热更新、仅接受完整当前快照、三种模式打包、源码诊断实现验收任务：openspec/changes/add-plugin-development-mode-and-widget-sdk/tasks.md
+- openspec/changes/add-plugin-development-mode-and-widget-sdk/specs/plugin-widget-sdk / API 版本 1、开发页直接配对与不可用状态、TypeScript Widget、内部导航与传参返回、完整快照拒绝缺项、自动状态与生命周期、组件身份、Material 3 与 Modifier 布局及上下文规范：openspec/changes/add-plugin-development-mode-and-widget-sdk/specs/plugin-widget-sdk/spec.md
 - openspec/changes/add-plugin-development-mode-and-widget-sdk/specs/plugin-development-mode / 项目配对、revision 更新、状态恢复与重启、失败恢复、权限及正式环境隔离和重连规范：openspec/changes/add-plugin-development-mode-and-widget-sdk/specs/plugin-development-mode/spec.md
 - openspec/changes/add-plugin-development-mode-and-widget-sdk/specs/plugin-developer-tooling / TypeScript 工具链、明文开发构建、配对热更新、源码诊断、强制签名私钥生成与隔离、跨设备三种模式发布规范：openspec/changes/add-plugin-development-mode-and-widget-sdk/specs/plugin-developer-tooling/spec.md
 - plugin/wasm / 独立仓库文档链接与宿主构建位置、定制 QuickJS WASM 与原生 Kotlin 适配层补丁的版本、重建方法、拒绝追踪语义和验证命令：plugin/wasm/README.md
@@ -67,7 +67,7 @@
 - openspec/specs/mcp-automation-tools / MCP 书签、收藏、最近记录、任务、已发现设备连接、网络、同步与跨数据源文件自动化工具规范：openspec/specs/mcp-automation-tools/spec.md
 - openspec/specs/mcp-http-server / MCP Streamable HTTP 传输、会话、Bearer Token 权限、TLS、Host/Origin 校验与限流规范：openspec/specs/mcp-http-server/spec.md
 
-- docs/product / 独立私有插件仓库与可选子模块、v1 三种正式包加密模式、外部密钥选择、独立认证分桶与明文开发存储、失败关闭和保护边界；SDK/工具统一 0.1.0、强制签名与同 ID 同签名者升级、API 1 Material 3 Widget、名称与标题仅用字符串、完整当前快照、双页面演示、控制器、开发配对与唯一正式示例指南：docs/product/plugin-development.md
+- docs/product / 独立私有插件仓库与可选子模块、v1 三种正式包加密模式、外部密钥选择、独立认证分桶与明文开发存储、失败关闭和保护边界；SDK/工具统一 0.1.0、强制签名与同 ID 同签名者升级、API 1 Material 3 Widget、名称与标题仅用字符串、完整当前快照、双页面演示、控制器、开发页直接配对与项目列表及唯一正式示例指南：docs/product/plugin-development.md
 - plugin/sdk / 独立仓库文档链接与宿主构建位置、SDK 0.1.0 的 UI/SDK 独立演示页面、单 Widget 代码、全量 Material Symbols 与六种字形、原生懒图标网格及布局示例、页面内浮层、Material 3 组件、原生插槽、状态控制器、生命周期、输出目录清理与本地 npm 分发说明：plugin/sdk/README.md
 - plugin/tooling / 独立仓库文档链接与宿主构建位置、工具 0.1.0 的 API 1 项目创建、强制 ECDSA 签名、私钥隔离、严格编译、源码导入、明文开发构建与配对、唯一 v1 三种模式正式打包与独占密钥生成：plugin/tooling/README.md
 - plugin/examples/sdk-showcase / 独立仓库文档链接与宿主构建位置、10 个布局、4,306 个图标与六字形、单 Widget 代码、UI/SDK 独立页面、工具箱图标与页面内浮层、首版 1.0.0 三种模式签名演示包、Gradle 签名参数及独立测试产物：plugin/examples/sdk-showcase/README.md

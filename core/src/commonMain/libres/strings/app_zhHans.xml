@@ -4060,10 +4060,10 @@
     <string name="plugin_actions">文件动作</string>
     <string name="plugin_all_logs">全部级别</string>
     <string name="plugin_dev_title">插件开发</string>
-    <string name="plugin_dev_enabled">插件开发模式</string>
-    <string name="plugin_dev_description">默认关闭。配对项目使用独立开发存储，关闭后停止所有开发连接和插件。</string>
-    <string name="plugin_dev_link">一次性开发连接链接</string>
-    <string name="plugin_dev_pair">配对并审批项目</string>
+    <string name="plugin_dev_pair_title">配对项目</string>
+    <string name="plugin_dev_link">一次性链接</string>
+    <string name="plugin_dev_pair">配对</string>
+    <string name="plugin_dev_projects">已配对项目</string>
     <string name="plugin_dev_source">开发来源</string>
     <string name="plugin_dev_empty">在 Widget 项目运行 npm run dev，再粘贴一次性连接链接。</string>
     <string name="plugin_dev_transport">同设备可用 loopback HTTP；手机和局域网须使用可信 HTTPS 证书，Web 还须配置准确的 Origin。</string>

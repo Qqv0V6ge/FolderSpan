@@ -119,7 +119,7 @@ CLI 使用 Node 的 `http`/`https` 和文件监听，宿主使用已有 Ktor 客
 
 CLI 生成并保存 projectId 及配对材料，放在被 gitignore 的 `.folderspan/`，私密文件限制本机读取权限。首次用带过期一次性配对码的连接链接完成宿主审批；链接支持已注册的原生开发入口和 Web 开发入口，缺少自动打开能力时提供一次性的复制入口。审批后项目凭据持久化，重启 CLI 复用身份和端点配置，后续自动验证、连接和打开页面。终端不打印持久凭据，用户可从宿主撤销配对。
 
-默认只监听 loopback。移动设备或远程宿主需要显式启用局域网端点，并使用受信任 HTTPS；Web 同时限制允许的 Origin，预检不授予执行权限。工具提供一次性端点/证书接入指引并保存配置；不承诺浏览器或 iOS 可访问任意明文局域网端点，不引导关闭平台保护。关闭开发模式后不继续发现或连接端点。
+默认只监听 loopback。移动设备或远程宿主需要显式启用局域网端点，并使用受信任 HTTPS；Web 同时限制允许的 Origin，预检不授予执行权限。工具提供一次性端点/证书接入指引并保存配置；不承诺浏览器或 iOS 可访问任意明文局域网端点，不引导关闭平台保护。宿主开发页直接显示配对表单和项目列表，在页面入口准备开发连接，不显示模式开关；新项目仍需点击配对并审批权限，撤销配对后停止该项目的连接与执行。
 
 凭据验证先于包/日志处理，端点只提供本项目构建，不充当任意文件服务器；消息、请求体、排队和日志仍有边界。数据通道只传编译源码与开发控制，不开放 JS 调试器任意执行入口。
 
@@ -192,6 +192,6 @@ SDK 为每个打开的工具箱入口维护独立栈；BuildContext 提供 pageI
 2. 接入独立开发环境、配对传输及自动打开页面，再增加状态恢复、日志和源码诊断。
 3. sdk-showcase 作为唯一正式 TypeScript Widget 示例，正式包通过统一工具生成；基础计数页面放在 tooling/test/fixtures/widget-project，仅供自动化测试。旧示例源码和专属打包任务移除，不主动删除已安装插件或其数据。
 4. 验证 Desktop、Android、iOS 和 JS/Wasm 开发连接与页面流程；支持列表以真实引擎及平台验收为准，不能以构建通过替代交互证据。
-5. 更新开发指南和文档索引。发生开发通道回归时关闭开发模式即可停用该通道；正式插件也仅支持 Widget SDK。宿主与工具统一使用 API 版本 1，未知版本仍被拒绝。
+5. 更新开发指南和文档索引。发生开发通道回归时撤销开发项目配对即可停用该项目；正式插件也仅支持 Widget SDK。宿主与工具统一使用 API 版本 1，未知版本仍被拒绝。
 
 技术依据：[Flutter 状态与热重载边界](https://docs.flutter.dev/tools/hot-reload)、[esbuild TypeScript 类型检查边界](https://esbuild.github.io/content-types/#typescript)、[Node SourceMap](https://nodejs.org/api/module.html#class-sourcemap)、[fflate ZIP](https://github.com/101arrowz/fflate)、[浏览器混合内容限制](https://developer.mozilla.org/en-US/docs/Web/Security/Defenses/Mixed_content)。

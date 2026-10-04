@@ -4060,10 +4060,10 @@
     <string name="plugin_actions">File actions</string>
     <string name="plugin_all_logs">All levels</string>
     <string name="plugin_dev_title">Development</string>
-    <string name="plugin_dev_enabled">Plugin development mode</string>
-    <string name="plugin_dev_description">Off by default. Paired projects run in separate development storage. Turning this off stops all development connections and plugins.</string>
-    <string name="plugin_dev_link">One-time development link</string>
-    <string name="plugin_dev_pair">Pair and approve project</string>
+    <string name="plugin_dev_pair_title">Pair project</string>
+    <string name="plugin_dev_link">One-time link</string>
+    <string name="plugin_dev_pair">Pair</string>
+    <string name="plugin_dev_projects">Paired projects</string>
     <string name="plugin_dev_source">Development source</string>
     <string name="plugin_dev_empty">Run npm run dev in a Widget project, then paste its one-time link here.</string>
     <string name="plugin_dev_transport">Loopback HTTP works on the same device. Mobile and LAN require a trusted HTTPS certificate; Web also requires the exact allowed Origin.</string>

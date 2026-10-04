@@ -14,14 +14,18 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.folderspan.image.ImageFormat
 import com.folderspan.image.encodeImage
 import com.folderspan.plugin.validatePluginUiTree
+import com.folderspan.plugin.PluginDevelopmentProject
 import com.folderspan.ui.components.pagestate.*
 import com.folderspan.utils.WindowSizeClass
+import io.github.skeptick.libres.LibresSettings
 import kotlinx.serialization.json.*
 import strings.AppStrings
 import java.nio.file.Files
@@ -30,6 +34,71 @@ import kotlin.test.*
 
 @OptIn(ExperimentalTestApi::class)
 class PluginUiTest {
+    @Test
+    fun developmentFormIsVisibleBeforePreparationAndProjectsRemainAccessible() {
+        for ((width, height) in listOf(360 to 640, 640 to 360)) runComposeUiTest {
+            var ready by mutableStateOf(false)
+            var link by mutableStateOf("")
+            var pairedLink: String? = null
+            val project = PluginDevelopmentProject("paired-project", "http://127.0.0.1:39871")
+            setContent { MaterialTheme { Box(Modifier.size(width.dp, height.dp)) {
+                PluginDevelopmentContent(ready, listOf(project), emptyMap(), link, false, remember { SnackbarHostState() },
+                    onBack = {}, onLink = { link = it }, onPair = { pairedLink = link },
+                    onOpen = {}, onReload = {}, onRestart = {}, onReset = {}, onRevoke = {})
+            } } }
+            onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch)).assertCountEquals(0)
+            onNodeWithText(AppStrings.plugin_dev_link).assertIsDisplayed().performTextInput("folderspan://plugin-development?code=example")
+            onNodeWithText(AppStrings.plugin_dev_pair).assertIsNotEnabled()
+            runOnIdle { ready = true }
+            onNodeWithText(AppStrings.plugin_dev_pair).assertIsEnabled().performClick()
+            runOnIdle { assertEquals(link, pairedLink) }
+            onNode(hasScrollToIndexAction()).performScrollToNode(hasText(project.projectId))
+            onNodeWithText(project.projectId).assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun developmentStorageFailureKeepsFormVisibleAndPreventsPairing() = runComposeUiTest {
+        var pairCalls = 0
+        setContent { MaterialTheme { Box(Modifier.size(360.dp, 640.dp).testTag("development-page")) {
+            PluginDevelopmentContent(true, emptyList(), emptyMap(), "folderspan://plugin-development", false,
+                remember { SnackbarHostState() }, onBack = {}, onLink = {}, onPair = { pairCalls++ },
+                onOpen = {}, onReload = {}, onRestart = {}, onReset = {}, onRevoke = {},
+                unavailable = "Development storage unavailable")
+        } } }
+        onNodeWithText("Development storage unavailable").assertIsDisplayed()
+        onNodeWithText(AppStrings.plugin_dev_link).assertIsDisplayed().assertIsNotEnabled()
+        onNodeWithText(AppStrings.plugin_dev_pair).assertIsNotEnabled().performClick()
+        assertEquals(0, pairCalls)
+        val output = Path.of("build/reports/plugin-development")
+        Files.createDirectories(output)
+        Files.write(output.resolve("storage-unavailable.png"), encodeImage(onNodeWithTag("development-page").captureToImage(), ImageFormat.Png).getOrThrow().bytes)
+    }
+
+    @Test
+    fun developmentPairingFormRendersInLightAndDarkThemes() {
+        val previousLanguage = LibresSettings.languageCode
+        try {
+            LibresSettings.languageCode = "zhHans"
+            for (dark in listOf(false, true)) runComposeUiTest {
+                setContent { MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
+                    Box(Modifier.size(360.dp, 640.dp).testTag("development-page")) {
+                        PluginDevelopmentContent(true, emptyList(), emptyMap(), "", false, remember { SnackbarHostState() },
+                            {}, {}, {}, {}, {}, {}, {}, {})
+                    }
+                } }
+                onNodeWithText(AppStrings.plugin_dev_link).assertIsDisplayed()
+                onNodeWithText(AppStrings.plugin_dev_pair).assertIsNotEnabled()
+                val output = Path.of("build/reports/plugin-development")
+                Files.createDirectories(output)
+                Files.write(output.resolve("pairing-${if (dark) "dark" else "light"}.png"),
+                    encodeImage(onNodeWithTag("development-page").captureToImage(), ImageFormat.Png).getOrThrow().bytes)
+            }
+        } finally {
+            LibresSettings.languageCode = previousLanguage
+        }
+    }
+
     @Test
     fun boundedNestedLazyListsAndOrderedScrollModifiersRender() = runComposeUiTest {
         val tree = validatePluginUiTree(Json.parseToJsonElement("""{
