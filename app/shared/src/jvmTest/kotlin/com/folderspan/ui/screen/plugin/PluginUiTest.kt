@@ -145,7 +145,7 @@ class PluginUiTest {
     fun managementShowsStorageFailureAndDisablesInstallation() = runComposeUiTest {
         val reason = "插件密钥不可用：会话密钥库已锁定"
         setContent { MaterialTheme { Box(Modifier.size(640.dp, 360.dp)) {
-            PluginManageContent(emptyList(), null, emptyList(), reason, false, remember { SnackbarHostState() }, "zh-CN",
+            PluginManageContent(emptyList(), null, emptyList(), reason, false, remember { SnackbarHostState() },
                 {}, {}, {}, { _, _ -> }, { _, _, _ -> }, {}, {})
         } } }
         onNodeWithTag(PageStateTestTags.Error).assertIsDisplayed()
@@ -161,7 +161,7 @@ class PluginUiTest {
     @Test
     fun normalV1ManagementHasNoMigrationNoticeAndAllowsInstallation() = runComposeUiTest {
         setContent { MaterialTheme { Box(Modifier.size(640.dp, 360.dp)) {
-            PluginManageContent(emptyList(), null, emptyList(), null, false, remember { SnackbarHostState() }, "zh-CN",
+            PluginManageContent(emptyList(), null, emptyList(), null, false, remember { SnackbarHostState() },
                 {}, {}, {}, { _, _ -> }, { _, _, _ -> }, {}, {})
         } } }
         onNodeWithText(AppStrings.plugin_empty).assertIsDisplayed()

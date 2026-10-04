@@ -15,7 +15,7 @@ import kotlinx.coroutines.launch
 
 internal fun pluginFileMenuActions(
     plugins: Collection<InstalledPlugin>, available: Boolean, selected: List<FileSimpleInfo>,
-    desk: DiskBase, path: String, locale: String, manager: PluginRuntimeManager, scope: CoroutineScope,
+    desk: DiskBase, path: String, manager: PluginRuntimeManager, scope: CoroutineScope,
     onFailure: suspend (String) -> Unit,
     namespace: String = "",
     repository: PluginRepository? = null,
@@ -32,7 +32,7 @@ internal fun pluginFileMenuActions(
     return PluginFileActionMatcher.match(plugins, selected, available).map { matched ->
         val installed = plugins.first { it.manifest.id == matched.manifest.id }
         FileMenuAction("$namespace${matched.manifest.id}/${matched.action.id}",
-            "${pluginLocalizedText(matched.action.title, locale)} · ${pluginLocalizedText(matched.manifest.name, locale)}",
+            "${matched.action.title} · ${matched.manifest.name}",
             pluginFallbackIcon(), iconContent = { modifier ->
                 PluginPackageIcon(installed, repository, matched.action.icon, modifier)
             }) {

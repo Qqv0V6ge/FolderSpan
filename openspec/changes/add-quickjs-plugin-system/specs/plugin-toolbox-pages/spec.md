@@ -6,7 +6,7 @@
 
 ### Requirement: 工具箱页面入口
 
-插件可以在清单 `contributes.toolboxPages` 中声明页面，每个页面包含 `id`、`title`（可本地化）与可选的 `icon`。
+插件可以在清单 `contributes.toolboxPages` 中声明页面，每个页面包含 `id`、`title` 与可选的 `icon`。`title` MUST 为非空白字符串，不接受本地化对象；宿主直接显示该标题。
 
 入口规则：
 - 系统 SHALL 在工具箱中显示“插件”入口。

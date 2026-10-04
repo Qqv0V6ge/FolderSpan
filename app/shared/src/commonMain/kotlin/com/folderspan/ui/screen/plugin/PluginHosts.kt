@@ -7,7 +7,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.unit.dp
 import com.folderspan.plugin.*
 import com.folderspan.utils.LogKit
@@ -42,7 +41,7 @@ internal fun PluginConsentHost() {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
-                            text = pluginLocalizedText(manifest.name, Locale.current.language),
+                            text = manifest.name,
                             style = MaterialTheme.typography.titleMedium
                         )
                         Text(
@@ -66,7 +65,7 @@ internal fun PluginConsentHost() {
                     }
                     manifest.description?.let {
                         Text(
-                            text = pluginLocalizedText(it, Locale.current.language),
+                            text = it,
                             style = MaterialTheme.typography.bodyMedium
                         )
                     }
@@ -181,7 +180,7 @@ internal fun PluginFeedbackHost() {
     LaunchedEffect(manager) {
         manager.toasts.collect { event ->
             if (event.global) {
-                val name = repository.plugins.value[event.pluginId]?.manifest?.name?.let { pluginLocalizedText(it) } ?: event.pluginId
+                val name = repository.plugins.value[event.pluginId]?.manifest?.name ?: event.pluginId
                 snackbar.showSnackbar("$name · ${event.message}")
             }
         }

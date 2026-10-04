@@ -8,7 +8,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.folderspan.PluginDevelopmentLinks
@@ -167,7 +166,7 @@ internal fun PluginDevelopmentContent(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
-                                text = project.manifest?.let { pluginLocalizedText(it.name, Locale.current.language) } ?: project.projectId,
+                                text = project.manifest?.name ?: project.projectId,
                                 Modifier.semantics { heading() },
                                 style = MaterialTheme.typography.titleMedium
                             )

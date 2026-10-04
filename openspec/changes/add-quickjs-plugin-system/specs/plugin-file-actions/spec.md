@@ -7,7 +7,7 @@
 ### Requirement: 文件动作声明与匹配
 
 插件可以在清单 `contributes.fileActions` 中声明动作。每个动作包含：
-- `id`、`title`（可本地化）、可选 `icon`；
+- `id`、`title`、可选 `icon`；`title` MUST 为非空白字符串，不接受本地化对象，宿主直接显示该标题；
 - 可选 `when` 条件：
   - `targets`：`file`、`directory` 或二者；
   - `multiple`：是否允许多选；

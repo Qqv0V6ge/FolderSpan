@@ -16,7 +16,7 @@
 - `id` MUST 为小写反向域名格式，匹配 `^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_-]*)+$`，长度不超过 128。
 - `version` MUST 为 semver 2.0。
 - `main` MUST 指向包内的 `.js` 或 `.mjs` 模块。
-- `name` 与 `description` 可以是字符串，也可以是以 `en`、`zh-Hans` 为键的本地化对象。
+- `name` 与 `description` MUST 为字符串，不接受本地化对象；`name` MUST 非空白，`description` 可以省略或留空。
 - `icon` MUST 是宿主内置图标集中的名称；名称未知时显示默认图标。
 
 出现以下任一情况，系统 SHALL 拒绝该插件包并向用户显示具体原因：清单缺失、不是合法 JSON、缺少必填字段、字段格式非法，或 `apiVersion` 高于宿主支持的版本。
@@ -32,6 +32,10 @@
 #### Scenario: 缺少入口模块
 - **WHEN** 清单 `main` 指向的文件在包内不存在
 - **THEN** 系统拒绝安装，并提示入口文件缺失
+
+#### Scenario: 名称或描述使用本地化对象
+- **WHEN** 清单 `name` 或 `description` 使用以语言为键的对象
+- **THEN** 系统拒绝安装，开发工具也拒绝构建该配置
 
 #### Scenario: 不支持的 API 版本
 - **WHEN** 清单 `apiVersion` 大于宿主支持的最高版本

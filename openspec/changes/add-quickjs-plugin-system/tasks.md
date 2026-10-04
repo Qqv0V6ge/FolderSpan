@@ -17,7 +17,7 @@
 
 - [x] 2.1 实现 zip 中央目录读取器与 inflate：支持 stored/deflate；拒绝 zip64、加密条目、符号链接条目；按条目和全局配额计量。
 - [x] 2.2 实现条目名校验：拒绝穿越、绝对路径、反斜杠、盘符、NUL，以及大小写不敏感的重名；实现数量与体积上限。
-- [x] 2.3 实现清单模型与校验：id、semver、apiVersion、main、本地化名称、图标名、permissions、`files.endpoints`、`network.hosts` 域名规则、`contributes`（toolboxPages、fileActions 与 when 条件）。
+- [x] 2.3 实现清单模型与校验：id、semver、apiVersion、main、字符串名称与描述、图标名、permissions、`files.endpoints`、`network.hosts` 域名规则、`contributes`（toolboxPages、fileActions 的字符串标题与 when 条件）。
 - [x] 2.4 在 commonTest 中覆盖 plugin-package 规范的全部场景，以及畸形清单和各类恶意 zip 夹具。
 
 ## 3. 存储与注册表

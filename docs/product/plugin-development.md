@@ -31,7 +31,7 @@ npm run dev
 ```json
 {
   "id": "org.example.counter",
-  "name": {"en": "Counter", "zh-Hans": "计数器"},
+  "name": "计数器",
   "version": "1.0.0",
   "permissions": [],
   "pages": [{"id": "main", "title": "Counter", "entry": "src/pages/main.ts"}],
@@ -179,7 +179,7 @@ folderspan build --encryption external-key --key ./author.fsplugin-key
 {
   "manifestVersion": 1,
   "id": "org.example.counter",
-  "name": {"en": "Counter", "zh-Hans": "计数器"},
+  "name": "计数器",
   "description": "A persistent counter",
   "version": "1.0.0",
   "apiVersion": 1,
@@ -195,7 +195,7 @@ folderspan build --encryption external-key --key ./author.fsplugin-key
 }
 ```
 
-`id` 是最长 128 字符的小写反向域名；首段以字母开头，可含数字、下划线，后续段还可含连字符。`version` 使用 SemVer 2.0；相同 id 仅接受更高版本。`name`、`description` 和贡献点标题可为字符串或仅含 `en`、`zh-Hans` 的本地化对象。`main` 指向包内 `.js` 或 `.mjs`；入口可以相对导入其他源码模块，不能访问包外模块或 URL。
+`id` 是最长 128 字符的小写反向域名；首段以字母开头，可含数字、下划线，后续段还可含连字符。`version` 使用 SemVer 2.0；相同 id 仅接受更高版本。`name`、`description` 和贡献点标题仅支持字符串，不再接受本地化对象；名称和标题不能全为空白，描述可省略或留空。`main` 指向包内 `.js` 或 `.mjs`；入口可以相对导入其他源码模块，不能访问包外模块或 URL。
 
 正式安装文件总大小最多 20 MiB（包括加密封套）。解密后的 ZIP 只支持 stored/deflate，解压最大 32 MiB、最多 512 条目。拒绝 ZIP64、ZIP 条目自身的加密、符号链接、路径穿越、绝对路径、反斜杠、盘符、NUL 和大小写不敏感重名；解压量超过声明大小即停止。正式输出与临时文件遵循所选模式。正式安装生成完整新桶并原子切换认证索引，失败保留旧状态。
 

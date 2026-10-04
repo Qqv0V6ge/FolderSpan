@@ -44,7 +44,6 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonPrimitive
 import strings.AppStrings
 
 @OptIn(ExperimentalTestApi::class)
@@ -63,7 +62,7 @@ class ToolboxScreenTest {
                     PluginManifest(
                         1,
                         "org.example.icons",
-                        JsonPrimitive("Icons"),
+                        "Icons",
                         "1.0.0",
                         1,
                         "main.js",
@@ -72,15 +71,15 @@ class ToolboxScreenTest {
                             PluginContributions(
                                 toolboxPages =
                                     listOf(
-                                        PluginPage("main", JsonPrimitive("Inherited icon")),
+                                        PluginPage("main", "Inherited icon"),
                                         PluginPage(
                                             "custom",
-                                            JsonPrimitive("Page custom icon"),
+                                            "Page custom icon",
                                             icon = "assets/page.png",
                                         ),
                                         PluginPage(
                                             "builtin",
-                                            JsonPrimitive("Page builtin icon"),
+                                            "Page builtin icon",
                                             icon = "star",
                                         ),
                                     )
@@ -162,7 +161,7 @@ class ToolboxScreenTest {
                 PluginManifest(
                     1,
                     "org.example.ui",
-                    JsonPrimitive("UI"),
+                    "UI",
                     "1.0.0",
                     1,
                     "main.js",
@@ -170,10 +169,10 @@ class ToolboxScreenTest {
                         PluginContributions(
                             toolboxPages =
                                 listOf(
-                                    PluginPage("main", JsonPrimitive("Example page")),
+                                    PluginPage("main", "Example page"),
                                     PluginPage(
                                         "details",
-                                        JsonPrimitive("Hidden details"),
+                                        "Hidden details",
                                         showInToolbox = false,
                                     ),
                                 )

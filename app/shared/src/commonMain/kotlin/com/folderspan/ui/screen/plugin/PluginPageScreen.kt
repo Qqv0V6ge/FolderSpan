@@ -131,7 +131,7 @@ internal class PluginPageScreen(private val id: String, private val page: String
         NavigationBackHandler(state = navigationState, isBackEnabled = true, onBackCompleted = back)
         val visiblePage = installed?.manifest?.contributes?.toolboxPages?.firstOrNull { it.id == (navigation?.pageId ?: page) }
         PluginPageContent(
-            title = visiblePage?.let { pluginLocalizedText(it.title, Locale.current.language) } ?: id,
+            title = visiblePage?.title ?: id,
             state = viewState, tree = tree, images = images, snackbar = snackbar,
             onBack = back, onReload = { scope.launch {
                 if (projectId != null) development.reload(projectId) else { manager.stop(id); reload++ }

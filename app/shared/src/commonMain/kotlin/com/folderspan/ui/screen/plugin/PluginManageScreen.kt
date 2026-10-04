@@ -18,7 +18,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -62,7 +61,6 @@ internal object PluginManageScreen : AppScreenRoute {
         var uninstall by remember { mutableStateOf<String?>(null) }
         var pendingPackage by remember { mutableStateOf<ByteArray?>(null) }
         var selectingKey by remember { mutableStateOf(false) }
-        val locale = Locale.current.language
         LaunchedEffect(runtime) { runtime.toasts.collect { if (!it.global) snackbar.showSnackbar(it.message) } }
         fun operation(action: suspend () -> Unit) {
             if (busy) return
@@ -102,10 +100,10 @@ internal object PluginManageScreen : AppScreenRoute {
         }
         PluginManageContent(
             repository = repository,
-            plugins = plugins.values.sortedBy { pluginLocalizedText(it.manifest.name, locale) },
+            plugins = plugins.values.sortedBy { it.manifest.name },
             selectedId = selected, logs = logs[selected].orEmpty(), unavailable = unavailable,
             storageFailures = storageFailures,
-            busy = busy, snackbar = snackbar, locale = locale,
+            busy = busy, snackbar = snackbar,
             onSelect = { selected = it }, onBack = { navigator.pop() },
             onDevelopment = { navigator.push(PluginDevelopmentScreen) },
             onInstall = {
@@ -149,7 +147,7 @@ internal fun pluginUsesTwoPanes(size: WindowSizeClass) = size != WindowSizeClass
 @Composable
 internal fun PluginManageContent(
     plugins: List<InstalledPlugin>, selectedId: String?, logs: List<PluginLogEntry>, unavailable: String?,
-    busy: Boolean, snackbar: SnackbarHostState, locale: String,
+    busy: Boolean, snackbar: SnackbarHostState,
     onSelect: (String?) -> Unit, onBack: () -> Unit, onInstall: () -> Unit,
     onEnabled: (String, Boolean) -> Unit, onPermission: (String, String, Boolean) -> Unit,
     onUninstall: (String) -> Unit, onClearLogs: () -> Unit,
@@ -201,7 +199,7 @@ internal fun PluginManageContent(
                                 items(plugins, key = { it.manifest.id }) { plugin ->
                                     val isSelected = selectedId == plugin.manifest.id
                                     ListItem(
-                                        headlineContent = { Text(pluginLocalizedText(plugin.manifest.name, locale)) },
+                                        headlineContent = { Text(plugin.manifest.name) },
                                         supportingContent = {
                                             Text(storageFailures[plugin.manifest.id] ?: "${plugin.manifest.version} · ${if (plugin.enabled) AppStrings.plugin_enabled else if (plugin.crashes.size >= 3) AppStrings.plugin_auto_disabled else AppStrings.plugin_disabled}")
                                         },
@@ -233,7 +231,7 @@ internal fun PluginManageContent(
                     }
                     if (twoPanes || selected != null) {
                         PageStateLayout(if (selected == null) PageViewState.Empty(AppStrings.plugin_select) else PageViewState.Content, Modifier.weight(1f).fillMaxHeight()) {
-                            selected?.let { PluginDetails(it, logs, busy, locale, onEnabled, onPermission, onUninstall, onClearLogs, Modifier.fillMaxSize(), repository) }
+                            selected?.let { PluginDetails(it, logs, busy, onEnabled, onPermission, onUninstall, onClearLogs, Modifier.fillMaxSize(), repository) }
                         }
                     }
                 }
@@ -244,7 +242,7 @@ internal fun PluginManageContent(
 
 @Composable
 private fun PluginDetails(
-    plugin: InstalledPlugin, logs: List<PluginLogEntry>, busy: Boolean, locale: String,
+    plugin: InstalledPlugin, logs: List<PluginLogEntry>, busy: Boolean,
     onEnabled: (String, Boolean) -> Unit, onPermission: (String, String, Boolean) -> Unit,
     onUninstall: (String) -> Unit, onClearLogs: () -> Unit, modifier: Modifier = Modifier,
     repository: PluginRepository? = null,
@@ -261,7 +259,7 @@ private fun PluginDetails(
         item("identity") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = pluginLocalizedText(manifest.name, locale),
+                    text = manifest.name,
                     style = MaterialTheme.typography.headlineSmall
                 )
                 Text(
@@ -271,7 +269,7 @@ private fun PluginDetails(
                 )
                 manifest.description?.let {
                     Text(
-                        text = pluginLocalizedText(it, locale),
+                        text = it,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -334,7 +332,7 @@ private fun PluginDetails(
             manifest.contributes.toolboxPages.forEach { page ->
                 item("page-${page.id}") {
                     ListItem(
-                        headlineContent = { Text(pluginLocalizedText(page.title, locale)) },
+                        headlineContent = { Text(page.title) },
                         supportingContent = { Text(AppStrings.plugin_pages) },
                         leadingContent = { PluginPackageIcon(plugin, repository, page.icon) },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent)
@@ -344,7 +342,7 @@ private fun PluginDetails(
             manifest.contributes.fileActions.forEach { action ->
                 item("action-${action.id}") {
                     ListItem(
-                        headlineContent = { Text(pluginLocalizedText(action.title, locale)) },
+                        headlineContent = { Text(action.title) },
                         supportingContent = { Text(AppStrings.plugin_actions) },
                         leadingContent = { PluginPackageIcon(plugin, repository, action.icon) },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent)
@@ -460,7 +458,7 @@ private fun PluginInstallFileDialog(onDismiss: () -> Unit, extension: String = "
 @Composable
 private fun PluginManagePreview() {
     MaterialTheme {
-        PluginManageContent(emptyList(), null, emptyList(), null, false, remember { SnackbarHostState() }, "en",
+        PluginManageContent(emptyList(), null, emptyList(), null, false, remember { SnackbarHostState() },
             {}, {}, {}, { _, _ -> }, { _, _, _ -> }, {}, {})
     }
 }
@@ -476,6 +474,6 @@ private fun PluginManagePreview() {
 private fun PluginManageStorageBlockedPreview() {
     MaterialTheme {
         PluginManageContent(emptyList(), null, emptyList(), "插件密钥不可用：请解锁系统密钥库后重启宿主。", false,
-            remember { SnackbarHostState() }, "zh-CN", {}, {}, {}, { _, _ -> }, { _, _, _ -> }, {}, {})
+            remember { SnackbarHostState() }, {}, {}, {}, { _, _ -> }, { _, _, _ -> }, {}, {})
     }
 }
