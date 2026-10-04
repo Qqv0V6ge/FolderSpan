@@ -72,7 +72,8 @@ internal suspend fun checkedPlatformPath(
                     if (!allowMissing) throw error
                     continue
                 }
-                if (attributes.isSymbolicLink || attributes.isOther) {
+                if (attributes.isSymbolicLink || attributes.isOther ||
+                    (current != representation && !attributes.isDirectory)) {
                     throw FileEndpointException(FileEndpointErrorCode.PermissionDenied, "path is not accessible")
                 }
             }
@@ -140,10 +141,10 @@ class JvmWebUiPlatform : WebUiPlatform {
         val path by lazy { request.query("path").orEmpty() }
         return when (request.method to operation) {
             "GET" to "/files/info" -> {
-                checkedPlatformPath(path)
-                platformResponse(FileUtils.getFile(FileAccessPermission.Allowed, path).getOrThrow())
+                val checked = checkedPlatformPath(path, rejectSymbolicLinks = true)
+                platformResponse(FileUtils.getFile(FileAccessPermission.Allowed, checked).getOrThrow())
             }
-            "GET" to "/files/details" -> platformResponse(files.details(path).getOrThrow())
+            "GET" to "/files/details" -> platformResponse(files.details(checkedFileEndpointPath(path)).getOrThrow())
             "GET" to "/files/roots" -> platformResponse(files.roots().getOrThrow())
             "GET" to "/files/space" -> {
                 checkedPlatformPath(path)
@@ -169,7 +170,7 @@ class JvmWebUiPlatform : WebUiPlatform {
             }
             "POST" to "/files/directories" -> {
                 val input = request.platformBody<WebUiPathRequest>()
-                val directory = Directory(files.openDirectory(input.path))
+                val directory = Directory(files.openDirectory(checkedFileEndpointPath(input.path)))
                 platformResponse(WebUiHandle(session.own(directory) { directory.cursor.close() }))
             }
             "GET" to "/files/directories" -> {
@@ -234,12 +235,13 @@ class JvmWebUiPlatform : WebUiPlatform {
                 platformResponse(true)
             }
             "GET" to "/files/content" -> {
-                val info = files.info(path).getOrThrow()
+                val checked = checkedFileEndpointPath(path)
+                val info = files.info(checked).getOrThrow()
                 require(!info.isDirectory)
                 val offset = request.query("offset")?.toLongOrNull() ?: 0L
                 val length = request.query("length")?.toIntOrNull() ?: WEB_UI_FILE_STREAM_CHUNK_BYTES
                 require(offset in 0..info.size && length in 1..WEB_UI_FILE_STREAM_CHUNK_BYTES) { "invalid file range" }
-                val bytes = if (offset == info.size) byteArrayOf() else files.readRange(path, offset, length).getOrThrow().bytes
+                val bytes = if (offset == info.size) byteArrayOf() else files.readRange(checked, offset, length).getOrThrow().bytes
                 LinkShareHttpResponse.bytes(bytes = bytes, contentType = "application/octet-stream", headers = listOf(
                     LinkShareHttpHeader("Accept-Ranges", "bytes"),
                     LinkShareHttpHeader("Content-Range", if (bytes.isEmpty()) "bytes */${info.size}" else "bytes $offset-${offset + bytes.size - 1}/${info.size}"),

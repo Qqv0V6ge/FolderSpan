@@ -4,6 +4,7 @@ import strings.AppStrings
 
 import com.folderspan.PlatformType
 import com.folderspan.data.main.device.DeviceType
+import com.folderspan.exception.AuthorityException
 import com.folderspan.exception.NetworkUnsupportedException
 import com.folderspan.utils.LogKit
 import kotlinx.coroutines.CancellationException
@@ -143,7 +144,7 @@ internal class SftpNetworkClient(
     ): Result<List<NetworkFileEntry>> {
         return withClient { client ->
             val target = normalizePath(path)
-            val entries = client.readDir(target)
+            val entries = client.readDir(checkedPath(client, target))
                 .filterNot { entry -> isUnsafeNetworkPathSegment(entry.filename) }
                 .map { entry ->
                     val attrs = entry.attributes
@@ -172,8 +173,9 @@ internal class SftpNetworkClient(
         onProgress: (Long, Long) -> Unit
     ): Result<Boolean> {
         return withClient { client ->
+            val checked = checkedPath(client, remotePath)
             openLocalSinkNoFollow(localPath).use { channel ->
-                client.read(normalizePath(remotePath)).use { input ->
+                client.read(checked).use { input ->
                     java.nio.channels.Channels.newOutputStream(channel).use { output ->
                         copyStreamWithProgress(input, output, size, onProgress)
                     }
@@ -189,7 +191,7 @@ internal class SftpNetworkClient(
         onChunk: suspend (chunk: ByteArray, totalBytes: Long) -> Result<Unit>,
     ): Result<Boolean> {
         return withClient { client ->
-            client.read(normalizePath(remotePath)).use { input ->
+            client.read(checkedPath(client, remotePath)).use { input ->
                 relayStreamByChunks(input, size.coerceAtLeast(0L), onChunk).getOrElse { error ->
                     throw error
                 }
@@ -206,7 +208,7 @@ internal class SftpNetworkClient(
     ): Result<Boolean> {
         return openLocalSourceNoFollow(localPath).use { channel ->
             withClient { client ->
-                client.write(normalizePath(remotePath)).use { output ->
+                client.write(checkedPath(client, remotePath, allowMissingLeaf = true)).use { output ->
                     java.nio.channels.Channels.newInputStream(channel).use { input ->
                         copyStreamWithProgress(input, output, size, onProgress)
                     }
@@ -223,7 +225,7 @@ internal class SftpNetworkClient(
         readChunk: suspend () -> ByteArray?,
     ): Result<Boolean> {
         return withClient { client ->
-            client.write(normalizePath(remotePath)).use { output ->
+            client.write(checkedPath(client, remotePath, allowMissingLeaf = true)).use { output ->
                 pumpUploadChunks(
                     size = size,
                     onProgress = onProgress,
@@ -239,8 +241,8 @@ internal class SftpNetworkClient(
         return withClient { client ->
             copyFileWithSftpExtension(
                 extension = client.getExtension(CopyFileExtension::class.java),
-                sourcePath = normalizePath(sourcePath),
-                targetPath = normalizePath(targetPath),
+                sourcePath = checkedPath(client, sourcePath),
+                targetPath = checkedPath(client, targetPath, allowMissingLeaf = true),
             )
             true
         }
@@ -248,7 +250,7 @@ internal class SftpNetworkClient(
 
     override suspend fun rename(path: String, newPath: String): Result<Boolean> {
         return withClient { client ->
-            client.rename(normalizePath(path), normalizePath(newPath))
+            client.rename(checkedPath(client, path), checkedPath(client, newPath, allowMissingLeaf = true))
             true
         }
     }
@@ -256,9 +258,9 @@ internal class SftpNetworkClient(
     override suspend fun delete(path: String, isDirectory: Boolean): Result<Boolean> {
         return withClient { client ->
             if (isDirectory) {
-                client.rmdir(normalizePath(path))
+                client.rmdir(checkedPath(client, path))
             } else {
-                client.remove(normalizePath(path))
+                client.remove(checkedPath(client, path))
             }
             true
         }
@@ -266,20 +268,46 @@ internal class SftpNetworkClient(
 
     override suspend fun createFolder(path: String): Result<Boolean> {
         return withClient { client ->
-            client.mkdir(normalizePath(path))
+            client.mkdir(checkedPath(client, path, allowMissingLeaf = true))
             true
         }
     }
 
     override suspend fun createFile(path: String): Result<Boolean> {
         return withClient { client ->
-            client.write(normalizePath(path)).use { }
+            client.write(checkedPath(client, path, allowMissingLeaf = true)).use { }
             true
         }
     }
 
+    private fun checkedPath(client: SftpClient, path: String, allowMissingLeaf: Boolean = false): String {
+        val normalized = normalizePath(path).trimEnd('/').ifEmpty { "/" }
+        // 只解析会话工作目录；解析请求路径会抹掉需要拒绝的链接组件。
+        val absolute = if (normalized.startsWith('/')) "/${normalized.trimStart('/')}" else {
+            val workingDirectory = client.canonicalPath(".")
+            require(workingDirectory.startsWith('/')) { AppStrings.ui_remote_path_invalid }
+            "${workingDirectory.trimEnd('/')}/$normalized"
+        }
+        requireSafeNetworkWritePath(absolute)
+        val components = absolute.trim('/').split('/').filter { it.isNotEmpty() }
+        val prefixes = listOf("/") + components.indices.map { index -> "/" + components.take(index + 1).joinToString("/") }
+        for ((index, prefix) in prefixes.withIndex()) {
+            val isLeaf = index == prefixes.lastIndex
+            val attributes = try {
+                client.lstat(prefix)
+            } catch (error: SftpException) {
+                if (allowMissingLeaf && isLeaf && error.status == SftpConstants.SSH_FX_NO_SUCH_FILE) return absolute
+                throw error
+            }
+            if (attributes.isSymbolicLink || attributes.isOther || !isLeaf && !attributes.isDirectory) {
+                throw AuthorityException(AppStrings.ui_remote_path_invalid)
+            }
+        }
+        return absolute
+    }
+
     private fun normalizePath(path: String): String {
-        if (path.isBlank()) return network.pathSeparator
+        if (path.isBlank()) return "/"
         val normalized = path.replace("\\", "/")
         requireSafeNetworkWritePath(normalized)
         return normalized

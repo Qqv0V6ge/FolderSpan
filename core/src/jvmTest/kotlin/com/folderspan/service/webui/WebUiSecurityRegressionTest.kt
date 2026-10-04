@@ -1,9 +1,14 @@
 package com.folderspan.service.webui
 
+import com.folderspan.data.file.FileInfo
+import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.service.http.server.linkshare.LinkShareHttpRequest
 import com.folderspan.service.http.server.linkshare.LinkShareHttpRequestBody
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponse
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponseBody
+import com.folderspan.service.mcp.file.FileEndpointErrorCode
+import com.folderspan.service.mcp.file.FileEndpointException
+import com.folderspan.service.mcp.file.LocalFileEndpointGateway
 import com.folderspan.utils.SettingsUtils
 import com.russhwolf.settings.MapSettings
 import kotlinx.coroutines.runBlocking
@@ -11,6 +16,7 @@ import kotlinx.serialization.encodeToString
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -52,6 +58,142 @@ class WebUiSecurityRegressionTest {
         fun pathBody(path: String) = json.encodeToString(WebUiPathRequest(path)).encodeToByteArray()
     }
 
+    private inline fun <reified T> LinkShareHttpResponse.value(): T = WebUiPlatformClient.json.decodeFromString(
+        (body as LinkShareHttpResponseBody.Bytes).bytes.decodeToString(),
+    )
+
+    @Test
+    fun readsKeepPermissionDeniedForNonDirectoryAncestors(): Unit = runBlocking {
+        val fixture = Fixture()
+        val root = Files.createTempDirectory("webui-read-nondirectory-").toRealPath()
+        val file = Files.createFile(root.resolve("file.txt"))
+        try {
+            val token = fixture.token()
+            val directoryPath = file.resolve("child").toString()
+            val error = assertFailsWith<FileEndpointException> { LocalFileEndpointGateway().openDirectory(directoryPath) }
+            assertEquals(FileEndpointErrorCode.PermissionDenied, error.code)
+            assertEquals(403, fixture.request("POST", "$WEB_UI_PLATFORM_PATH/files/directories", token,
+                fixture.pathBody(directoryPath)).statusCode)
+            val path = encodeWebUiQuery(file.resolve("child/nested").toString())
+            for (operation in listOf("details", "content")) {
+                assertEquals(403, fixture.request("GET", "$WEB_UI_PLATFORM_PATH/files/$operation?path=$path", token).statusCode)
+            }
+        } finally {
+            fixture.handler.stop()
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun readsRejectParentLeafAndDanglingLinksBeforeCanonicalization(): Unit = runBlocking {
+        val fixture = Fixture()
+        val root = Files.createTempDirectory("webui-read-links-").toRealPath()
+        val selected = Files.createDirectory(root.resolve("selected"))
+        val outside = Files.createDirectory(root.resolve("outside"))
+        val nested = Files.createDirectory(outside.resolve("nested"))
+        val file = Files.writeString(outside.resolve("file.txt"), "outside-content")
+        Files.writeString(nested.resolve("file.txt"), "outside-content")
+        val empty = Files.createFile(outside.resolve("empty.txt"))
+        val link = Files.createSymbolicLink(selected.resolve("link"), outside)
+        val leaf = Files.createSymbolicLink(selected.resolve("leaf.txt"), file)
+        val emptyLeaf = Files.createSymbolicLink(selected.resolve("empty.txt"), empty)
+        val dangling = Files.createSymbolicLink(selected.resolve("dangling"), root.resolve("missing"))
+        try {
+            val token = fixture.token()
+            for (target in listOf(link.resolve("file.txt"), link.resolve("nested/file.txt"),
+                link.resolve("missing.txt"), leaf, emptyLeaf, dangling, dangling.resolve("file.txt"))) {
+                for (operation in listOf("info", "details", "content")) {
+                    val response = fixture.request("GET",
+                        "$WEB_UI_PLATFORM_PATH/files/$operation?path=${encodeWebUiQuery(target.toString())}", token)
+                    assertEquals(403, response.statusCode, operation)
+                    assertFalse((response.body as LinkShareHttpResponseBody.Bytes).bytes.decodeToString().contains("outside-content"))
+                }
+            }
+            // Gateway paths trim whitespace before use; the check must inspect that same representation.
+            for (operation in listOf("details", "content")) {
+                assertEquals(403, fixture.request("GET",
+                    "$WEB_UI_PLATFORM_PATH/files/$operation?path=${encodeWebUiQuery("  ${link.resolve("file.txt")}  ")}",
+                    token).statusCode)
+            }
+            for (target in listOf(link, link.resolve("nested"), dangling)) {
+                assertEquals(403, fixture.request("POST", "$WEB_UI_PLATFORM_PATH/files/directories", token,
+                    fixture.pathBody(target.toString())).statusCode)
+            }
+            for (target in listOf(link.resolve("../file.txt"), selected.resolve("missing/../link/file.txt"))) {
+                val query = encodeWebUiQuery(target.toString())
+                assertTrue(fixture.request("GET", "$WEB_UI_PLATFORM_PATH/files/info?path=$query", token).statusCode !in 200..299)
+                for (operation in listOf("details", "content")) {
+                    assertEquals(400, fixture.request("GET", "$WEB_UI_PLATFORM_PATH/files/$operation?path=$query", token).statusCode)
+                }
+            }
+        } finally {
+            fixture.handler.stop()
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun ordinaryReadsKeepMetadataRangesAndLinkEntryListing(): Unit = runBlocking {
+        val fixture = Fixture()
+        val root = Files.createTempDirectory("webui-ordinary-reads-").toRealPath()
+        val selected = Files.createDirectory(root.resolve("selected"))
+        val file = Files.writeString(selected.resolve("file.txt"), "ordinary")
+        val nested = Files.createDirectory(selected.resolve("nested"))
+        val outside = Files.createDirectory(root.resolve("outside"))
+        Files.writeString(outside.resolve("unlisted.txt"), "outside-content")
+        val link = Files.createSymbolicLink(selected.resolve("link"), outside)
+        try {
+            val token = fixture.token()
+            val path = encodeWebUiQuery(file.toString())
+            val info = fixture.request("GET", "$WEB_UI_PLATFORM_PATH/files/info?path=$path", token)
+            assertEquals(200, info.statusCode)
+            assertEquals(file.toString(), info.value<FileSimpleInfo>().path)
+            assertEquals(8L, info.value<FileSimpleInfo>().size)
+            val dotInfo = fixture.request("GET",
+                "$WEB_UI_PLATFORM_PATH/files/info?path=${encodeWebUiQuery(nested.resolve("../file.txt").toString())}", token)
+            assertEquals(200, dotInfo.statusCode)
+            assertEquals(file.toString(), dotInfo.value<FileSimpleInfo>().path)
+            val details = fixture.request("GET", "$WEB_UI_PLATFORM_PATH/files/details?path=$path", token)
+            assertEquals(200, details.statusCode)
+            assertEquals(file.toString(), details.value<FileInfo>().path)
+            assertEquals(8L, details.value<FileInfo>().size)
+            val directoryPath = encodeWebUiQuery(selected.toString())
+            assertEquals(3L, fixture.request("GET", "$WEB_UI_PLATFORM_PATH/files/info?path=$directoryPath", token)
+                .value<FileSimpleInfo>().size)
+            assertEquals(-1L, fixture.request("GET", "$WEB_UI_PLATFORM_PATH/files/details?path=$directoryPath", token)
+                .value<FileInfo>().size)
+            val range = fixture.request("GET", "$WEB_UI_PLATFORM_PATH/files/content?path=$path&offset=2&length=3", token)
+            assertEquals(200, range.statusCode)
+            assertEquals("din", (range.body as LinkShareHttpResponseBody.Bytes).bytes.decodeToString())
+            assertEquals("bytes 2-4/8", range.header("Content-Range"))
+            val eof = fixture.request("GET", "$WEB_UI_PLATFORM_PATH/files/content?path=$path&offset=8&length=3", token)
+            assertEquals(200, eof.statusCode)
+            assertTrue((eof.body as LinkShareHttpResponseBody.Bytes).bytes.isEmpty())
+            assertEquals("bytes */8", eof.header("Content-Range"))
+            assertEquals(400, fixture.request("GET", "$WEB_UI_PLATFORM_PATH/files/content?path=$path&offset=9", token).statusCode)
+            assertEquals(400, fixture.request("GET", "$WEB_UI_PLATFORM_PATH/files/content?path=$path&length=0", token).statusCode)
+            assertEquals(404, fixture.request("GET",
+                "$WEB_UI_PLATFORM_PATH/files/info?path=${encodeWebUiQuery(selected.resolve("missing").toString())}", token).statusCode)
+            val opened = fixture.request("POST", "$WEB_UI_PLATFORM_PATH/files/directories", token,
+                fixture.pathBody(selected.toString()))
+            assertEquals(200, opened.statusCode)
+            val handle = opened.value<WebUiHandle>().id
+            val listed = fixture.request("GET", "$WEB_UI_PLATFORM_PATH/files/directories?handle=$handle", token)
+            assertEquals(200, listed.statusCode)
+            val batch = listed.value<WebUiDirectoryBatch>()
+            assertTrue(batch.finished)
+            assertTrue(batch.issues.isEmpty())
+            assertEquals(setOf("file.txt", "nested", "link"), batch.entries.map { it.name }.toSet())
+            val linkEntry = batch.entries.single { it.path == link.toString() }
+            assertTrue(linkEntry.isSymbolicLinkKnown)
+            assertTrue(linkEntry.isSymbolicLink)
+            assertFalse(linkEntry.isDirectory)
+        } finally {
+            fixture.handler.stop()
+            root.toFile().deleteRecursively()
+        }
+    }
+
     @Test
     fun mutationsRejectParentLinksIncludingMissingAndDotPaths(): Unit = runBlocking {
         val fixture = Fixture()
@@ -80,6 +222,14 @@ class WebUiSecurityRegressionTest {
             assertFalse(Files.exists(sandbox.resolve("file.txt")))
             assertFalse(Files.exists(sandbox.resolve("new")))
             assertFalse(Files.exists(sandbox.resolve("missing")))
+            val listed = fixture.request("POST", "$WEB_UI_PLATFORM_PATH/files/directories", token,
+                fixture.pathBody(link.toString()))
+            assertTrue(listed.statusCode !in 200..299)
+            val read = fixture.request("GET",
+                "$WEB_UI_PLATFORM_PATH/files/content?path=${encodeWebUiQuery(link.resolve("file.txt").toString())}&offset=0&length=16",
+                token)
+            assertTrue(read.statusCode !in 200..299)
+            assertFalse((read.body as? LinkShareHttpResponseBody.Bytes)?.bytes?.decodeToString()?.contains("original") == true)
             for (path in listOf(link, dangling)) {
                 assertEquals(403, fixture.request("POST", "$WEB_UI_PLATFORM_PATH/files/mkdirs", token,
                     fixture.pathBody(path.toString())).statusCode)

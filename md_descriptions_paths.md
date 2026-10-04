@@ -58,3 +58,4 @@
 - openspec/changes/achieve-headless-gui-feature-parity/specs/headless-gui-feature-parity / 平台能力 HTTP 边界及客户端共享业务增量规范：openspec/changes/achieve-headless-gui-feature-parity/specs/headless-gui-feature-parity/spec.md
 - docs/networking / expect/actual 执行位置、HTTP 文件操作映射、资源边界与平台差异清单：docs/networking/platform-capabilities.md
 - docs/security / 第十五轮全仓安全审计（FS-49 八个文件变更入口的符号链接与 FS-50 来源/CORS 边界修复、源码核对修正、无旧兼容或迁移的交付约束、47 项回归及 JVM/JS/Wasm 编译证据，保留原有明文 HTTP 风险）：docs/security/2026-10-04-security-audit-round-15.md
+- docs/security / 第十六轮全仓安全审计（原 16/17 文件来自同轮扫描，登记 FS-51 / FS-52，本地读入口及 JVM/Android SFTP/SMB 已修复，82 项专项通过，注明 iOS 尚未修复与 SMB 服务端透明解析边界）：docs/security/2026-10-04-security-audit-round-16.md
