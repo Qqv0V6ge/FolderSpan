@@ -61,12 +61,6 @@ private suspend fun createSchemaWithAwait(driver: SqlDriver) {
             setUserVersion(driver, currentVersion)
             LogKit.i("SQLDelight schema created for JS worker driver at version $currentVersion.")
         }
-        userVersion == 0L && hasTables -> {
-            applySchemaStatements(driver, "legacy schema migrate") { item ->
-                FolderSpanDatabase.Schema.migrate(item, 1L, currentVersion)
-            }
-            setUserVersion(driver, currentVersion)
-        }
         userVersion < currentVersion -> {
             applySchemaStatements(driver, "schema migrate") { item ->
                 FolderSpanDatabase.Schema.migrate(item, userVersion, currentVersion)

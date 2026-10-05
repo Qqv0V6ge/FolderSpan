@@ -3,8 +3,6 @@ package com.folderspan.service.http.server.raw
 import strings.AppStrings
 
 import com.folderspan.routes.*
-import com.folderspan.service.http.crypto.HTTP_ENCRYPTED_PAYLOAD_HEADER
-import com.folderspan.service.http.crypto.HTTP_ENCRYPTED_PAYLOAD_VERSION
 import com.folderspan.service.http.server.LinkShareRawHttpServer
 import com.folderspan.service.http.server.defaultDeviceShareApprovalPort
 import com.folderspan.service.http.tls.DeviceTlsIdentity
@@ -227,7 +225,6 @@ internal class RawTlsHttpServer(private val callbacks: DeviceListenerCallbacks =
         if (contentLength !in 0L..maxRequestBodyBytes) {
             throw IllegalArgumentException(AppStrings.ui_the_request_body_is_too_large)
         }
-        val isEncryptedPayload = headers[HTTP_ENCRYPTED_PAYLOAD_HEADER.lowercase()] == HTTP_ENCRYPTED_PAYLOAD_VERSION
         val bodyReader = if (shouldStreamRawHttpRequestBody(path, contentLength, isChunked)) {
             ConnectionRawHttpRequestBodyReader(connection, contentLength)
         } else {
