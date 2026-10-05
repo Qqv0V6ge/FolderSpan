@@ -5,7 +5,6 @@ import strings.AppStrings
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
-import com.folderspan.ui.components.status.StatusWidget
 import com.folderspan.ui.effects.OnAppResumeEffect
 import com.folderspan.service.webui.DEFAULT_WEB_UI_ADDRESS
 import com.folderspan.service.webui.WebUiRuntimeAddress
@@ -19,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -95,7 +93,6 @@ private fun WebUiLoginContent(client: WebUiRemoteClient) {
     }
     val changingTarget = WebUiAttachment.target == null ||
         parsedTarget.getOrNull()?.origin != WebUiAttachment.target?.origin
-    val canDismiss = signedIn && connected && !busy
     if (signedIn && connected && !showLogin) {
         return
     }
@@ -164,13 +161,6 @@ private fun WebUiLoginContent(client: WebUiRemoteClient) {
                         enabled = !busy,
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text(AppStrings.ui_web_ui_runtime_reload) }
-                } else if (signedIn) {
-                    StatusWidget(
-                        title = if (connected) AppStrings.ui_connected else AppStrings.ui_web_ui_runtime_reconnecting,
-                        actionLabel = AppStrings.ui_web_ui_runtime_logout,
-                        onAction = { scope.launch { client.logout() } },
-                        visualContent = { if (!connected) CircularProgressIndicator() },
-                    )
                 } else {
                     PasswordOutlinedTextField(
                         value = secret,
@@ -209,11 +199,6 @@ private fun WebUiLoginContent(client: WebUiRemoteClient) {
                             )
                         }
                         Text(AppStrings.ui_web_ui_login_submit)
-                    }
-                }
-                if (canDismiss) {
-                    TextButton(onClick = { WebUiAttachment.showConnectionDialog = false }) {
-                        Text(AppStrings.ui_close)
                     }
                 }
             }

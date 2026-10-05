@@ -4009,7 +4009,6 @@
     <string name="ui_web_ui_login_http_warning">当前页面通过明文 HTTP 提供。路径上的观察者可以读取凭据。在不信任的网络中请优先使用打印的 HTTPS 地址。</string>
     <string name="ui_web_ui_session_expired">Web UI 会话已过期或运行时已重启，请重新登录。</string>
     <string name="ui_web_ui_reconnecting">正在重新连接 FolderSpan 运行时…</string>
-    <string name="ui_web_ui_runtime_select">连接 runtime / 切换目标</string>
     <string name="ui_web_ui_runtime_address">Runtime 地址</string>
     <string name="ui_web_ui_runtime_reload">切换目标</string>
     <string name="ui_web_ui_runtime_switch_note">切换将重新加载页面并丢弃未保存的编辑。请先保存需要保留的内容；原 runtime 已接受的任务会继续运行。</string>

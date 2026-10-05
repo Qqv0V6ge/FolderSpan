@@ -4009,7 +4009,6 @@
     <string name="ui_web_ui_login_http_warning">This page is served over plain HTTP. Credentials can be read by anyone on the path. Prefer the printed HTTPS URL on untrusted networks.</string>
     <string name="ui_web_ui_session_expired">The Web UI session expired or the runtime restarted. Sign in again.</string>
     <string name="ui_web_ui_reconnecting">Reconnecting to the FolderSpan runtime…</string>
-    <string name="ui_web_ui_runtime_select">Connect to runtime / switch target</string>
     <string name="ui_web_ui_runtime_address">Runtime address</string>
     <string name="ui_web_ui_runtime_reload">Switch target</string>
     <string name="ui_web_ui_runtime_switch_note">Switching reloads this page and discards unsaved edits. Save anything you need first. Tasks already accepted by the previous runtime will continue.</string>
