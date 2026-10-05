@@ -1,7 +1,7 @@
 package com.folderspan.service.webui
 
 const val DEFAULT_WEB_UI_PORT: Int = 12043
-const val WEB_UI_PROTOCOL_VERSION: Int = 4
+const val WEB_UI_PROTOCOL_VERSION: Int = 1
 const val WEB_UI_MAX_MESSAGE_BYTES: Long = 1024 * 1024
 const val WEB_UI_SESSION_IDLE_TIMEOUT_MS: Long = 12L * 60L * 60L * 1000L
 const val WEB_UI_MAX_SESSIONS: Int = 16

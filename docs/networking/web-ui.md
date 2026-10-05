@@ -53,9 +53,9 @@ Web 打开后直接显示“登录 FolderSpan”，不再提供独立 Web 内存
 - API 只对已获准的 Origin 回显精确 CORS 来源，并设置 `Vary: Origin`；静态资源与无 Origin 请求不提供 CORS 头。
 - 登录页在明文 HTTP 下持续显示风险提示。不信任的网络应使用打印的 HTTPS 地址；浏览器需要自行信任设备自签名证书。
 
-## 平台协议 v4
+## 平台协议 v1
 
-Web 与 Runtime 必须配套更新。bootstrap 声明 `transport: websocket`、`protocolVersion: 4`；登录提交版本并返回宿主路径元数据与会话缓存目录。受保护 HTTP 请求同时携带 `X-FolderSpan-WebUi-Version: 4`，WebSocket 首条消息提交版本 4。旧 `/api/web-ui/session`、`/api/web-ui/files` 返回 426，不支持旧业务 WebSocket 协议；管理命令使用新的二进制平台协议。
+Web 与 Runtime 必须配套更新。bootstrap 声明 `transport: websocket`、`protocolVersion: 1`；登录提交版本并返回宿主路径元数据与会话缓存目录。受保护 HTTP 请求同时携带 `X-FolderSpan-WebUi-Version: 1`，WebSocket 首条消息提交版本 1。旧 `/api/web-ui/session`、`/api/web-ui/files` 返回 426，不支持旧业务 WebSocket 协议；管理命令使用新的二进制平台协议。
 
 - `/api/web-ui/platform/files/*`：文件与目录元数据、增删改查、范围二进制读写、目录批次。
 - `/api/web-ui/platform/networks/*`：已有网盘协议的连接、目录、文件操作与二进制传输。
