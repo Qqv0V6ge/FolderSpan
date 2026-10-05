@@ -4,6 +4,8 @@ import com.folderspan.data.StatusEnum
 import com.folderspan.plugin.*
 import com.folderspan.service.mcp.file.FileGatewayTaskSubmitter
 import com.folderspan.service.mcp.file.FileTransferReport
+import com.folderspan.ui.state.main.DeviceState
+import com.folderspan.ui.state.main.NetworkState
 import com.folderspan.ui.state.main.TaskState
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.Json
@@ -17,6 +19,11 @@ private val pluginScope = named("pluginScope")
 val pluginModule = module {
     single(pluginScope) { CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate) }
     single { PluginConsentController() }
+    single {
+        val devices = get<DeviceState>()
+        val networks = get<NetworkState>()
+        PluginEndpointApi { pluginEndpointSources(devices, networks) }
+    }
     single<PluginBlobStore> { createPluginBlobStore() }
     single {
         val consent = get<PluginConsentController>()
@@ -49,7 +56,7 @@ val pluginModule = module {
         }
     }
     single {
-        PluginHostApi(get(), get(), get(pluginScope), get(), log = { id, message -> get<PluginRuntimeManager>().appendLog(id, "error", message) })
+        PluginHostApi(get(), get(), get(pluginScope), get(), log = { id, message -> get<PluginRuntimeManager>().appendLog(id, "error", message) }, endpoints = get())
     }
     single {
         val host = get<PluginHostApi>()
@@ -60,6 +67,6 @@ val pluginModule = module {
         PluginAlarmScheduler(get(), manager::send, { id, message -> manager.appendLog(id, "error", message) })
     }
     single {
-        PluginDevelopmentManager(get(), get(), get(pluginScope), get<PluginConsentController>()::confirm)
+        PluginDevelopmentManager(get(), get(), get(pluginScope), get<PluginConsentController>()::confirm, endpoints = get())
     }
 }

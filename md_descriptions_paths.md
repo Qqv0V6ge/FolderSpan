@@ -68,7 +68,7 @@
 - openspec/specs/mcp-http-server / MCP Streamable HTTP 传输、会话、Bearer Token 权限、TLS、Host/Origin 校验与限流规范：openspec/specs/mcp-http-server/spec.md
 
 - docs/product / 独立私有插件仓库与可选子模块、v1 三种正式包加密模式、外部密钥选择、独立认证分桶与明文开发存储、失败关闭和保护边界；SDK/工具统一 0.1.0、强制签名与同 ID 同签名者升级、API 1 Material 3 Widget、名称与标题仅用字符串、完整当前快照、双页面演示、控制器、开发页直接配对与项目列表及唯一正式示例指南：docs/product/plugin-development.md
-- plugin/sdk / 独立仓库文档链接与宿主构建位置、SDK 0.1.0 的 UI/SDK 独立演示页面、单 Widget 代码、全量 Material Symbols 与六种字形、原生懒图标网格及布局示例、页面内浮层、Material 3 组件、原生插槽、状态控制器、生命周期、输出目录清理与本地 npm 分发说明：plugin/sdk/README.md
+- plugin/sdk / 独立仓库文档链接与宿主构建位置、SDK 0.1.0 的 UI/SDK 独立演示页面、单 Widget 代码、全量 Material Symbols 与六种字形、原生懒图标网格及布局示例、页面内浮层、Material 3 组件、原生插槽、状态控制器、生命周期、输出目录清理与本地 npm 分发说明、Endpoint 四类来源专用对象、标准目录、书签与文件引用衔接：plugin/sdk/README.md
 - plugin/tooling / 独立仓库文档链接与宿主构建位置、工具 0.1.0 的 API 1 项目创建、强制 ECDSA 签名、私钥隔离、严格编译、源码导入、明文开发构建与配对、唯一 v1 三种模式正式打包与独占密钥生成：plugin/tooling/README.md
 - plugin/examples/sdk-showcase / 独立仓库文档链接与宿主构建位置、10 个布局、4,306 个图标与六字形、单 Widget 代码、UI/SDK 独立页面、工具箱图标与页面内浮层、首版 1.0.0 三种模式签名演示包、Gradle 签名参数及独立测试产物：plugin/examples/sdk-showcase/README.md
 
@@ -87,3 +87,8 @@
 
 - docs/product / 工具 0.1.0 的 ECDSA P-256/SHA-256 强制签名、规范二进制输入、公钥身份绑定、冲突拒绝、开发隔离与跨平台互通契约：docs/product/plugin-signing.md
 - plugin / 独立私有插件仓库结构、SDK 与工具构建、本地 npm 分发、可选子模块接入及缺失目录时的宿主行为：plugin/README.md
+
+- openspec/changes/add-plugin-endpoint-sdk / Endpoint 四类来源对象、标准目录、书签与共享入口的变更提案：openspec/changes/add-plugin-endpoint-sdk/proposal.md
+- openspec/changes/add-plugin-endpoint-sdk / 来源专用 API、标准目录 Session/WebRTC 查询、授权检查及文件引用设计：openspec/changes/add-plugin-endpoint-sdk/design.md
+- openspec/changes/add-plugin-endpoint-sdk / 四类来源重整、标准目录、SDK、权限与引用测试及教程同步任务：openspec/changes/add-plugin-endpoint-sdk/tasks.md
+- openspec/changes/add-plugin-endpoint-sdk/specs/plugin-endpoint-sdk / Endpoint 来源专用对象、本地/设备标准目录和书签、当前授权及引用衔接规范：openspec/changes/add-plugin-endpoint-sdk/specs/plugin-endpoint-sdk/spec.md

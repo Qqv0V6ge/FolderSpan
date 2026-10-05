@@ -7,6 +7,9 @@ import com.folderspan.service.operation.HttpTransferStatus
 import kotlinx.coroutines.flow.Flow
 
 interface DevicePathClient {
+    suspend fun getDirectories(): Result<DeviceDirectories> =
+        Result.failure(UnsupportedOperationException("Directory locations are unavailable on this transport"))
+
     /**
      * 返回最近一次路径列表请求携带的设备端负载状态，用于遍历阶段动态收缩或放大并发。
      * 非 HTTP 传输没有服务端状态时保持默认值，调用方会继续使用本机状态和请求耗时调节。

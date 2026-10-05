@@ -480,6 +480,7 @@ class DeviceSessionProtocolTest {
     @Test
     fun shareSessionAllowsOnlyVirtualPathListingAndReadStreams() {
         assertTrue(isDeviceShareSessionRpcAllowed(DEVICE_SESSION_RPC_ROOT_PATHS))
+        assertFalse(isDeviceShareSessionRpcAllowed(DEVICE_SESSION_RPC_DIRECTORIES))
         assertTrue(isDeviceShareSessionRpcAllowed(DEVICE_SESSION_RPC_LIST_PATH))
         assertFalse(isDeviceShareSessionRpcAllowed(DEVICE_SESSION_RPC_GET_FILE_BY_PATH))
         assertFalse(isDeviceShareSessionRpcAllowed(DEVICE_SESSION_RPC_CREATE_FILES))
