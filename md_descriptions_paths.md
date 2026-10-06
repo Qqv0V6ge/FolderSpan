@@ -52,20 +52,31 @@
 - openspec/changes/add-quickjs-plugin-system/specs/plugin-toolbox-pages / 工具箱插件页面与声明式 UI 协议 v1 规范：openspec/changes/add-quickjs-plugin-system/specs/plugin-toolbox-pages/spec.md
 - openspec/changes/add-quickjs-plugin-system/specs/plugin-file-actions / 插件文件菜单动作声明、匹配与调用上下文规范：openspec/changes/add-quickjs-plugin-system/specs/plugin-file-actions/spec.md
 - openspec/changes/add-quickjs-plugin-system/specs/manage-plugins / 管理页、三种模式签名安装、外部密钥选择、仅诊断的签名者冲突提示与启停权限日志规范：openspec/changes/add-quickjs-plugin-system/specs/manage-plugins/spec.md
-- openspec/changes/reuse-device-session-over-webrtc / 共享 Session 运行时、一次性审批授权与有界字节通道设计：openspec/changes/reuse-device-session-over-webrtc/design.md
-- openspec/changes/reuse-device-session-over-webrtc / WebRTC 复用统一 Device Session 的变更提案：openspec/changes/reuse-device-session-over-webrtc/proposal.md
-- openspec/changes/reuse-device-session-over-webrtc/specs/connect-browser-device-webrtc / connect-browser-device-webrtc 增量规范：openspec/changes/reuse-device-session-over-webrtc/specs/connect-browser-device-webrtc/spec.md
-- openspec/changes/reuse-device-session-over-webrtc/specs/device-session-over-webrtc / device-session-over-webrtc 增量规范：openspec/changes/reuse-device-session-over-webrtc/specs/device-session-over-webrtc/spec.md
-- openspec/changes/reuse-device-session-over-webrtc/specs/webrtc-data-channel-file-transfer / webrtc-data-channel-file-transfer 增量规范：openspec/changes/reuse-device-session-over-webrtc/specs/webrtc-data-channel-file-transfer/spec.md
-- openspec/changes/reuse-device-session-over-webrtc/specs/webrtc-device-bookmark-rpc / webrtc-device-bookmark-rpc 增量规范：openspec/changes/reuse-device-session-over-webrtc/specs/webrtc-device-bookmark-rpc/spec.md
-- openspec/changes/reuse-device-session-over-webrtc/specs/webrtc-device-file-rpc / webrtc-device-file-rpc 增量规范：openspec/changes/reuse-device-session-over-webrtc/specs/webrtc-device-file-rpc/spec.md
-- openspec/changes/reuse-device-session-over-webrtc/specs/webrtc-device-file-transfer-performance / webrtc-device-file-transfer-performance 增量规范：openspec/changes/reuse-device-session-over-webrtc/specs/webrtc-device-file-transfer-performance/spec.md
-- openspec/changes/reuse-device-session-over-webrtc/specs/webrtc-device-path-rpc / webrtc-device-path-rpc 增量规范：openspec/changes/reuse-device-session-over-webrtc/specs/webrtc-device-path-rpc/spec.md
-- openspec/changes/reuse-device-session-over-webrtc/specs/webrtc-device-rpc / webrtc-device-rpc 增量规范：openspec/changes/reuse-device-session-over-webrtc/specs/webrtc-device-rpc/spec.md
-- openspec/changes/reuse-device-session-over-webrtc / 实现任务及全平台验证收尾状态：openspec/changes/reuse-device-session-over-webrtc/tasks.md
+- openspec/changes/archive/2026-10-07-reuse-device-session-over-webrtc / 共享 Session 运行时、一次性审批授权与有界字节通道设计：openspec/changes/archive/2026-10-07-reuse-device-session-over-webrtc/design.md
+- openspec/changes/archive/2026-10-07-reuse-device-session-over-webrtc / WebRTC 复用统一 Device Session 的变更提案：openspec/changes/archive/2026-10-07-reuse-device-session-over-webrtc/proposal.md
+- openspec/changes/archive/2026-10-07-reuse-device-session-over-webrtc/specs/connect-browser-device-webrtc / connect-browser-device-webrtc 增量规范：openspec/changes/archive/2026-10-07-reuse-device-session-over-webrtc/specs/connect-browser-device-webrtc/spec.md
+- openspec/changes/archive/2026-10-07-reuse-device-session-over-webrtc/specs/device-session-over-webrtc / device-session-over-webrtc 增量规范：openspec/changes/archive/2026-10-07-reuse-device-session-over-webrtc/specs/device-session-over-webrtc/spec.md
+- openspec/changes/archive/2026-10-07-reuse-device-session-over-webrtc/specs/webrtc-data-channel-file-transfer / webrtc-data-channel-file-transfer 增量规范：openspec/changes/archive/2026-10-07-reuse-device-session-over-webrtc/specs/webrtc-data-channel-file-transfer/spec.md
+- openspec/changes/archive/2026-10-07-reuse-device-session-over-webrtc/specs/webrtc-device-bookmark-rpc / webrtc-device-bookmark-rpc 增量规范：openspec/changes/archive/2026-10-07-reuse-device-session-over-webrtc/specs/webrtc-device-bookmark-rpc/spec.md
+- openspec/changes/archive/2026-10-07-reuse-device-session-over-webrtc/specs/webrtc-device-file-rpc / webrtc-device-file-rpc 增量规范：openspec/changes/archive/2026-10-07-reuse-device-session-over-webrtc/specs/webrtc-device-file-rpc/spec.md
+- openspec/changes/archive/2026-10-07-reuse-device-session-over-webrtc/specs/webrtc-device-file-transfer-performance / webrtc-device-file-transfer-performance 增量规范：openspec/changes/archive/2026-10-07-reuse-device-session-over-webrtc/specs/webrtc-device-file-transfer-performance/spec.md
+- openspec/changes/archive/2026-10-07-reuse-device-session-over-webrtc/specs/webrtc-device-path-rpc / webrtc-device-path-rpc 增量规范：openspec/changes/archive/2026-10-07-reuse-device-session-over-webrtc/specs/webrtc-device-path-rpc/spec.md
+- openspec/changes/archive/2026-10-07-reuse-device-session-over-webrtc/specs/webrtc-device-rpc / webrtc-device-rpc 增量规范：openspec/changes/archive/2026-10-07-reuse-device-session-over-webrtc/specs/webrtc-device-rpc/spec.md
+- openspec/changes/archive/2026-10-07-reuse-device-session-over-webrtc / 实现任务及全平台验证收尾状态：openspec/changes/archive/2026-10-07-reuse-device-session-over-webrtc/tasks.md
+- openspec/changes/archive/2026-10-07-reuse-device-session-over-webrtc / 真实传输回归矩阵、全平台证据、权限边界及新旧性能对比与取舍：openspec/changes/archive/2026-10-07-reuse-device-session-over-webrtc/verification.md
 - openspec/specs/lan-device-beacon / 局域网签名广播、未验证设备展示、手动证书指纹信任确认与连接限制规范：openspec/specs/lan-device-beacon/spec.md
 - openspec/specs/mcp-automation-tools / MCP 书签、收藏、最近记录、任务、已发现设备连接、网络、同步与跨数据源文件自动化工具规范：openspec/specs/mcp-automation-tools/spec.md
 - openspec/specs/mcp-http-server / MCP Streamable HTTP 传输、会话、Bearer Token 权限、TLS、Host/Origin 校验与限流规范：openspec/specs/mcp-http-server/spec.md
+- openspec/specs/plugin-directory-access / 四类来源精确身份、通配目录、用户修改、动态用途与逐次执行边界规范：openspec/specs/plugin-directory-access/spec.md
+- openspec/specs/plugin-endpoint-sdk / Endpoint 来源专用对象、本地/设备标准目录和书签、当前授权及引用衔接规范：openspec/specs/plugin-endpoint-sdk/spec.md
+- openspec/specs/device-session-over-webrtc / WebRTC 作为统一 Device Session 载体的建连、有序可靠通道、背压、审批绑定与跨平台行为规范：openspec/specs/device-session-over-webrtc/spec.md
+- openspec/specs/connect-browser-device-webrtc / 浏览器经 HTTP 信令建立 WebRTC 并在对等连接上完成 Device Session 后暴露远端能力规范：openspec/specs/connect-browser-device-webrtc/spec.md
+- openspec/specs/webrtc-data-channel-file-transfer / WebRTC 测试页用生产 Session 协议传文件、多对等会话与进度展示规范：openspec/specs/webrtc-data-channel-file-transfer/spec.md
+- openspec/specs/webrtc-device-bookmark-rpc / WebRTC 承载的 Device Session 远端书签与权限复用规范：openspec/specs/webrtc-device-bookmark-rpc/spec.md
+- openspec/specs/webrtc-device-file-rpc / WebRTC 承载的 Device Session 文件操作、权限与复制终态规范：openspec/specs/webrtc-device-file-rpc/spec.md
+- openspec/specs/webrtc-device-file-transfer-performance / Session 信用量、持久 DataChannel 与并发流隔离的 WebRTC 传输规范：openspec/specs/webrtc-device-file-transfer-performance/spec.md
+- openspec/specs/webrtc-device-path-rpc / WebRTC 承载的 Device Session 远端路径浏览、权限与符号链接边界规范：openspec/specs/webrtc-device-path-rpc/spec.md
+- openspec/specs/webrtc-device-rpc / WebRTC 先审批再建连，并用 Device Session 信封承载设备 RPC 的规范：openspec/specs/webrtc-device-rpc/spec.md
 
 - docs/product / 独立私有插件仓库与可选子模块、v1 包加密与强制签名、API 1 Material 3 Widget、目录授权、Canvas 与十种图表、Compose 语言映射、源码诊断和保留原实例的首帧原子热重载指南：docs/product/plugin-development.md
 - plugin/sdk / SDK 0.1.0 的 UI/SDK 演示、Endpoint 与目录授权、Canvas/图表入口、Compose 原声明映射、图形资源归属及同步与异步调用边界：plugin/sdk/README.md
@@ -94,10 +105,10 @@
 - docs/product / 工具 0.1.0 的 ECDSA P-256/SHA-256 强制签名、规范二进制输入、公钥身份绑定、冲突拒绝、开发隔离与跨平台互通契约：docs/product/plugin-signing.md
 - plugin / 独立私有插件仓库结构、SDK 与工具构建、本地 npm 分发、可选子模块接入及缺失目录时的宿主行为：plugin/README.md
 
-- openspec/changes/add-plugin-endpoint-sdk / Endpoint 四类来源对象、标准目录、书签与共享入口的变更提案：openspec/changes/add-plugin-endpoint-sdk/proposal.md
-- openspec/changes/add-plugin-endpoint-sdk / 来源专用 API、标准目录 Session/WebRTC 查询、授权检查及文件引用设计：openspec/changes/add-plugin-endpoint-sdk/design.md
-- openspec/changes/add-plugin-endpoint-sdk / 四类来源重整、标准目录、SDK、权限与引用测试及教程同步任务：openspec/changes/add-plugin-endpoint-sdk/tasks.md
-- openspec/changes/add-plugin-endpoint-sdk/specs/plugin-endpoint-sdk / Endpoint 来源专用对象、本地/设备标准目录和书签、当前授权及引用衔接规范：openspec/changes/add-plugin-endpoint-sdk/specs/plugin-endpoint-sdk/spec.md
+- openspec/changes/archive/2026-10-07-add-plugin-endpoint-sdk / Endpoint 四类来源对象、标准目录、书签与共享入口的变更提案：openspec/changes/archive/2026-10-07-add-plugin-endpoint-sdk/proposal.md
+- openspec/changes/archive/2026-10-07-add-plugin-endpoint-sdk / 来源专用 API、标准目录 Session/WebRTC 查询、授权检查及文件引用设计：openspec/changes/archive/2026-10-07-add-plugin-endpoint-sdk/design.md
+- openspec/changes/archive/2026-10-07-add-plugin-endpoint-sdk / 四类来源重整、标准目录、SDK、权限与引用测试及教程同步任务：openspec/changes/archive/2026-10-07-add-plugin-endpoint-sdk/tasks.md
+- openspec/changes/archive/2026-10-07-add-plugin-endpoint-sdk/specs/plugin-endpoint-sdk / Endpoint 来源专用对象、本地/设备标准目录和书签、当前授权及引用衔接规范：openspec/changes/archive/2026-10-07-add-plugin-endpoint-sdk/specs/plugin-endpoint-sdk/spec.md
 
 - openspec/changes/add-plugin-canvas-and-charts / 插件原生 Canvas、完整 Compose 绘图契约与十种交互图表变更提案：openspec/changes/add-plugin-canvas-and-charts/proposal.md
 - openspec/changes/add-plugin-canvas-and-charts / 图形 SDK 与原生桥接、资源和任务归属、Worker 隔离、平台集成及发布兼容依据设计：openspec/changes/add-plugin-canvas-and-charts/design.md
@@ -105,7 +116,7 @@
 - openspec/changes/add-plugin-canvas-and-charts/specs/plugin-canvas-compose-parity / Compose 绘图共同闭包、原语言语义、声明映射和行为一致性规范：openspec/changes/add-plugin-canvas-and-charts/specs/plugin-canvas-compose-parity/spec.md
 - openspec/changes/add-plugin-canvas-and-charts/specs/plugin-canvas-execution / Canvas 原生执行、同步输入、显示帧、资源域、销毁和开发重载规范：openspec/changes/add-plugin-canvas-and-charts/specs/plugin-canvas-execution/spec.md
 - openspec/changes/add-plugin-canvas-and-charts/specs/plugin-charts / 十种图表、数据与控制器、交互视口、同步自定义绘制和导出规范：openspec/changes/add-plugin-canvas-and-charts/specs/plugin-charts/spec.md
-- openspec/changes/restrict-plugin-directory-access / 插件目录白名单、可编辑授权与动态用途申请变更提案：openspec/changes/restrict-plugin-directory-access/proposal.md
-- openspec/changes/restrict-plugin-directory-access / 目录状态匹配、认证授权、多平台本地目录句柄执行与远端失败关闭设计：openspec/changes/restrict-plugin-directory-access/design.md
-- openspec/changes/restrict-plugin-directory-access / 目录授权、文件网关、UI/SDK、教程和安全验证实施任务：openspec/changes/restrict-plugin-directory-access/tasks.md
-- openspec/changes/restrict-plugin-directory-access/specs/plugin-directory-access / 四类来源精确身份、通配目录、用户修改、动态用途与逐次执行边界规范：openspec/changes/restrict-plugin-directory-access/specs/plugin-directory-access/spec.md
+- openspec/changes/archive/2026-10-07-restrict-plugin-directory-access / 插件目录白名单、可编辑授权与动态用途申请变更提案：openspec/changes/archive/2026-10-07-restrict-plugin-directory-access/proposal.md
+- openspec/changes/archive/2026-10-07-restrict-plugin-directory-access / 目录状态匹配、认证授权、多平台本地目录句柄执行与远端失败关闭设计：openspec/changes/archive/2026-10-07-restrict-plugin-directory-access/design.md
+- openspec/changes/archive/2026-10-07-restrict-plugin-directory-access / 目录授权、文件网关、UI/SDK、教程和安全验证实施任务：openspec/changes/archive/2026-10-07-restrict-plugin-directory-access/tasks.md
+- openspec/changes/archive/2026-10-07-restrict-plugin-directory-access/specs/plugin-directory-access / 四类来源精确身份、通配目录、用户修改、动态用途与逐次执行边界规范：openspec/changes/archive/2026-10-07-restrict-plugin-directory-access/specs/plugin-directory-access/spec.md

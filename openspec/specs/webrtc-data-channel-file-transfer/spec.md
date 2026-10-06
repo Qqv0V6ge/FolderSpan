@@ -19,41 +19,43 @@ The WebRTC test page SHALL provide manual inputs for WSS URL, roomId, local devi
 - **AND** it starts `offer/answer/ice` exchange with the preferred peer when that peer is available
 
 ### Requirement: Multiple peer sessions in one room
-The WebRTC test page SHALL allow multiple simultaneous peer connections within the same signaling room and SHALL manage them independently by `SocketDevice.id`.
+The WebRTC test page SHALL allow multiple simultaneous peer connections within the same signaling room and SHALL manage an independent Device Session for each peer by `SocketDevice.id`.
 
 #### Scenario: Connect to multiple peers in one room
 - **WHEN** the user is joined to a room and starts sessions to two different peers
-- **THEN** the client maintains separate `PeerConnection` and data-channel state for each peer
+- **THEN** the client maintains separate `PeerConnection`, Session DataChannel and Device Session state for each peer
 - **AND** disconnecting one peer session does not close the other peer sessions or the room signaling connection
 
 ### Requirement: Send files over data channel with peer-targeted progress
-The WebRTC test page SHALL allow the user to select files, choose a connected target peer, and send the files over that peer's dedicated reusable payload data channel with visible transfer progress.
+The WebRTC test page SHALL allow the user to select files, choose a connected target peer, and send the files through logical streams on that peer's WebRTC-backed Device Session with visible transfer progress.
 
 #### Scenario: Send selected files to the active peer
 - **WHEN** multiple peer sessions are connected and the user selects one peer as the active transfer target before sending files
-- **THEN** the files are sent only over that peer's dedicated reusable payload data channel
+- **THEN** the files are sent only through that peer's Device Session
 - **AND** the UI shows per-file progress until each transfer completes or fails together with the target peer identity
 
-#### Scenario: Consecutive files reuse the payload channel
+#### Scenario: Consecutive files reuse the Session DataChannel
 - **WHEN** two files are sent sequentially to the same peer in one connected session
-- **THEN** the second file reuses the existing payload data channel from the first file
-- **AND** the sender does not create a fresh per-file payload channel between those transfers
+- **THEN** both file streams reuse the existing Session DataChannel
+- **AND** the sender does not create a fresh per-file DataChannel
 
-#### Scenario: Transfer completion waits for receiver confirmation
-- **WHEN** the sender has finished one round of file payload delivery
-- **THEN** the sender SHALL wait for receiver-side completion confirmation before marking the transfer successful
-- **AND** if the receiver reports missing ranges, the sender SHALL retransmit only those missing ranges
+#### Scenario: Transfer completion follows Session stream state
+- **WHEN** the sender has produced all file data
+- **THEN** the sender waits for the common Device Session stream and task terminal state before marking the transfer successful
+- **AND** the test page does not run a separate missing-range retransmission protocol
 
-#### Scenario: Progress reflects confirmed chunks
+#### Scenario: Progress reflects common transfer state
 - **WHEN** a file transfer is in progress
-- **THEN** the displayed chunk progress SHALL represent receiver-confirmed completed chunks rather than estimated chunks derived only from sent bytes
+- **THEN** displayed progress is sourced from the common Device Session file-transfer task
+- **AND** progress is not derived from a WebRTC-only chunk confirmation state machine
 
 ### Requirement: Receive files without persistence
-The WebRTC test page SHALL discard incoming file data immediately after processing and SHALL keep only transfer progress state in memory.
+The WebRTC test page SHALL consume incoming data through the common Device Session file stream, discard file contents after processing, and keep only transfer progress state in memory.
 
 #### Scenario: Receive incoming file
-- **WHEN** the client receives file metadata and chunk data
-- **THEN** the client updates transfer progress for the sending peer and discards the data without saving to disk
+- **WHEN** the client receives an incoming Device Session file stream
+- **THEN** the client updates common transfer progress for the sending peer
+- **AND** discards the data without saving it to disk
 
 ### Requirement: Real-time transfer speed display
 The WebRTC test page SHALL display real-time transfer speed for active send and receive operations.
@@ -62,9 +64,15 @@ The WebRTC test page SHALL display real-time transfer speed for active send and 
 - **WHEN** a transfer is in progress
 - **THEN** the UI shows the current transfer speed alongside progress and its peer attribution
 
-### Requirement: Plain ProtoBuf File-Stream Control Envelopes
-WebRTC file-stream control envelopes SHALL be encoded as plain ProtoBuf bytes on the WebRTC data channel and SHALL NOT be wrapped in application-level symmetric encryption.
+### Requirement: Test page SHALL exercise the production Session over WebRTC protocol
+The WebRTC test page SHALL use the same Session handshake, framing, RPC, stream and carrier backpressure behavior as production WebRTC device connections. Test-only presentation or discard sinks MUST NOT introduce a second transfer protocol.
 
-#### Scenario: Control envelope exchange
-- **WHEN** a peer sends a file-stream control envelope over an established data channel
-- **THEN** the receiving peer decodes the envelope directly as ProtoBuf bytes
+#### Scenario: Establish a test-page peer session
+- **WHEN** the test page completes signaling with a compatible peer
+- **THEN** it establishes a Device Session on the peer's ordered reliable DataChannel
+- **AND** connection state distinguishes signaling, PeerConnection and Session readiness
+
+#### Scenario: Carrier or Session fails
+- **WHEN** the test page encounters a DataChannel closure, protocol error or Session timeout
+- **THEN** it displays the corresponding peer-scoped failure
+- **AND** it does not silently retry through the removed WebRTC file protocol

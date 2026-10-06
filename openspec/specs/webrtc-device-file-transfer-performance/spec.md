@@ -4,66 +4,76 @@
 TBD - created by archiving change update-webrtc-device-transfer-throughput. Update Purpose after archive.
 ## Requirements
 ### Requirement: Production WebRTC file transfer SHALL negotiate transport throughput safely
-The production WebRTC device file transfer path SHALL exchange transport capabilities on the control channel and derive a safe serial transfer plan from both peers before sending payload frames on a reusable payload data channel.
+The production WebRTC device file transfer path SHALL derive safe Session frame size, carrier message size and buffer limits from capabilities supported by both peers before sending file streams. Device Session credit SHALL control logical-stream flow, while WebRTC carrier watermarks SHALL bound DataChannel buffering.
 
 #### Scenario: Remote capabilities arrive before transfer starts
-- **WHEN** both peers have opened a control channel
-- **AND** each side sends a transport capability frame
-- **THEN** the sender derives chunk size, queue capacity, buffer limits, and frame size from the safest common values
-- **AND** the sender reuses one payload data channel for sequential file transfers in that peer session
+- **WHEN** both peers establish the WebRTC-backed Device Session and exchange supported limits
+- **THEN** each side uses the safest common frame, message and buffer limits
+- **AND** file streams use Session credit without creating a WebRTC-specific serial transfer plan
 
-#### Scenario: Remote capabilities are unavailable
-- **WHEN** a transfer starts before remote transport capabilities are received
-- **THEN** the sender falls back to a local safe transfer profile
-- **AND** the sender still uses one reusable payload data channel for that peer session
+#### Scenario: Safe limits cannot be agreed
+- **WHEN** peers cannot agree on compatible Session or carrier limits
+- **THEN** the Session fails with a protocol compatibility error before payload transfer starts
+- **AND** the system does not fall back to the old WebRTC file protocol
 
 ### Requirement: Production WebRTC file payloads SHALL use a persistent payload channel
-The production WebRTC device file transfer path SHALL send file payloads on a dedicated data channel separate from the control channel and SHALL reuse that payload channel across sequential file transfers in the same peer session.
+The production WebRTC device file transfer path SHALL carry file payloads as Device Session streams on the persistent, ordered and reliable Session DataChannel. The channel SHALL be reused for RPC and multiple concurrent or sequential logical streams during the peer session, and the system SHALL NOT create a per-file DataChannel.
 
 #### Scenario: Start the first payload transfer in a peer session
-- **WHEN** a file transfer starts and the peer session has an open reusable payload data channel
-- **THEN** the sender emits payload frames on that existing payload channel
+- **WHEN** a file transfer starts and the WebRTC-backed Device Session is open
+- **THEN** the sender opens a logical Session stream on the existing Session DataChannel
 - **AND** the sender does not create a new per-file payload channel
 
-#### Scenario: Start a consecutive file transfer
-- **WHEN** one file transfer finishes and another file transfer starts in the same peer session
-- **THEN** the second file reuses the same payload data channel
-- **AND** the sender does not depend on per-file SCTP stream teardown before continuing
+#### Scenario: Start consecutive or concurrent file transfers
+- **WHEN** another file transfer starts in the same peer session
+- **THEN** it opens an independently controlled logical Session stream on the same DataChannel
+- **AND** it does not depend on SCTP stream or DataChannel teardown
 
-#### Scenario: Payload channel is unavailable
-- **WHEN** the reusable payload data channel cannot be opened or closes during transfer
-- **THEN** the active transfer fails
-- **AND** later transfers require the session to recreate the payload channel before payload sending resumes
+#### Scenario: Session DataChannel is unavailable
+- **WHEN** the Session DataChannel cannot be opened or closes during transfer
+- **THEN** active file streams fail with a connection error
+- **AND** later file transfers require a new Device Session
 
 ### Requirement: Production WebRTC transfer completion SHALL wait for buffered payload drain
-The production WebRTC device file transfer path SHALL not mark a send as completed until buffered payload data has drained from the active reusable payload channel.
+The production WebRTC device file transfer path SHALL not mark a send as completed until the Session confirms the logical stream terminal state and the WebRTC carrier has accepted all corresponding frames without a pending transport failure.
 
-#### Scenario: Payload queued but not drained
-- **WHEN** the sender has emitted the last payload frame
-- **AND** the reusable payload channel still reports buffered data
-- **THEN** the transfer remains in progress until the payload buffer drains or timeout
+#### Scenario: Payload queued but not accepted by the carrier
+- **WHEN** the sender has produced the final stream data but the DataChannel is above its buffer watermark
+- **THEN** the transfer remains in progress until frames are accepted and the Session reaches its terminal state or timeout
 
-#### Scenario: Payload channel closes before completion
-- **WHEN** the reusable payload channel closes before all bytes are delivered
+#### Scenario: Session DataChannel closes before completion
+- **WHEN** the Session DataChannel closes before the logical stream reaches successful terminal state
 - **THEN** the transfer fails
-- **AND** the failure reason indicates that the data channel closed
+- **AND** the failure reason indicates that the session carrier closed
 
 ### Requirement: Production WebRTC stream transfers SHALL support cooperative pause and cancel control
-The production WebRTC device file transfer path SHALL let the initiating side pause, resume, and cancel an active payload-channel file stream without tearing down the peer session.
+The production WebRTC device file transfer path SHALL use the common Device Session task and stream controls to pause, resume, and cancel an active file transfer without tearing down the peer session.
 
 #### Scenario: Pause an active transfer
-- **WHEN** a local file task pauses an active WebRTC stream upload or download
-- **THEN** the controller SHALL send or apply a transfer pause control for that specific transfer
-- **AND** the active sender SHALL stop reading new file chunks and stop enqueueing new payload frames after any already-buffered payload drains
-- **AND** the transfer SHALL remain resumable on the existing peer session
+- **WHEN** a local file task pauses an active WebRTC-backed Session upload or download
+- **THEN** the common task controller stops producing or consuming new data for that logical stream after already-accepted data is handled
+- **AND** other Session RPC and streams remain usable
 
 #### Scenario: Resume a paused transfer
-- **WHEN** a paused WebRTC stream transfer is resumed
-- **THEN** payload emission SHALL continue on the existing peer session
-- **AND** progress SHALL continue from the already confirmed byte position instead of restarting from zero
+- **WHEN** a paused transfer is resumed
+- **THEN** transfer continues through the existing Device Session
+- **AND** progress continues from the position maintained by the common transfer implementation instead of restarting from zero
 
 #### Scenario: Cancel an active transfer
-- **WHEN** a local file task cancels an active WebRTC stream upload or download
-- **THEN** both peers SHALL stop the transfer promptly
-- **AND** any incomplete receive target created for that transfer SHALL be cleaned up
-- **AND** the operation SHALL return a cancellation result instead of a generic transport failure
+- **WHEN** a local file task cancels an active WebRTC-backed Session upload or download
+- **THEN** both peers stop the corresponding logical stream promptly
+- **AND** any incomplete receive target created for that transfer is cleaned up
+- **AND** the operation returns the common cancellation result instead of a generic transport failure
+
+### Requirement: WebRTC-backed Session SHALL preserve concurrent stream isolation
+The system SHALL allow multiple Device Session file streams and RPC calls to make progress over one WebRTC DataChannel subject to negotiated global and per-stream limits. Pausing, cancelling or failing one logical stream MUST NOT implicitly stop unrelated streams.
+
+#### Scenario: Transfer multiple files concurrently
+- **WHEN** multiple file operations run concurrently on one WebRTC-backed Device Session
+- **THEN** each operation has independent progress and terminal state
+- **AND** Session credit prevents one stream from consuming unbounded memory
+
+#### Scenario: One stream is cancelled
+- **WHEN** one of several active file streams is cancelled
+- **THEN** only that stream ends with cancellation
+- **AND** unrelated streams and RPC calls remain active
