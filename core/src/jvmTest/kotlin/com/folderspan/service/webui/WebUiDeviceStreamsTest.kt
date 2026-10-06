@@ -3,6 +3,8 @@ package com.folderspan.service.webui
 import com.folderspan.service.http.archive.*
 import com.folderspan.service.http.server.linkshare.*
 import com.folderspan.service.session.*
+import com.folderspan.service.operation.HttpTransferStatus
+import com.folderspan.ui.state.file.copyLocalRangeToContinuousDevice
 import com.folderspan.utils.ProtoBufCodec
 import com.folderspan.utils.SettingsUtils
 import com.russhwolf.settings.MapSettings
@@ -16,6 +18,48 @@ import java.nio.file.Path
 import kotlin.test.*
 
 class WebUiDeviceStreamsTest {
+    @Test
+    fun checkpointUploadResumesThroughRuntimeAndNeverProxiesFileBodies(): Unit = runBlocking {
+        withTimeout(20_000) {
+            withStreams { pair ->
+                val content = ByteArray(4 * 1024 * 1024 + 73) { (it % 251).toByte() }
+                val source = Files.write(pair.root.resolve("checkpoint-source.bin"), content)
+                val target = content.copyOf()
+                val startOffset = 1024 * 1024L
+                target.fill(0, startOffset.toInt())
+                val confirmed = mutableListOf<Pair<Long, Int>>()
+                val commits = mutableListOf<Pair<Long, Int>>()
+                pair.native.setStreamOpenHandler(DeviceSessionStreamOpenHandler { id, open ->
+                    var offset = open.startOffset.toInt()
+                    object : DeviceSessionIncomingStream {
+                        override suspend fun onData(chunk: ByteArray) {
+                            chunk.copyInto(target, offset)
+                            offset += chunk.size
+                        }
+                        override suspend fun onTrailer(payload: ByteArray) {
+                            assertEquals(open.endOffset, offset.toLong())
+                            confirmed += open.startOffset to (open.endOffset - open.startOffset).toInt()
+                            pair.native.connection.sendTrailer(id)
+                        }
+                    }
+                })
+                val client = DeviceSessionClients(pair.browser, HttpTransferStatus.default(), FolderSpanArchiveStreamCapabilities.unsupported())
+                assertTrue(copyLocalRangeToContinuousDevice(
+                    client, source.toString(), "remote.bin", content.size.toLong(), startOffset, content.size.toLong(),
+                    segmentSize = 1024 * 1024,
+                    onBytesCommitted = { offset, bytes ->
+                        assertEquals(confirmed.last(), offset to bytes)
+                        commits += offset to bytes
+                    },
+                ).getOrThrow())
+                assertEquals(confirmed, commits)
+                assertEquals(4, commits.size)
+                assertContentEquals(content, target)
+                assertEquals(0, pair.managementFileBytes)
+            }
+        }
+    }
+
     @Test
     fun largeControlAndBrowserOwnedStreamsStayWithinManagementRequestLimit(): Unit = runBlocking {
         withTimeout(20_000) {

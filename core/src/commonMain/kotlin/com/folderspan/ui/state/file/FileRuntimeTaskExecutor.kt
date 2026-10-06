@@ -21,11 +21,17 @@ import com.folderspan.service.http.archive.SmallFileArchiveTransferCoordinator
 import com.folderspan.service.http.archive.SmallFileArchiveTransportPreference
 import com.folderspan.service.http.archive.completedArchiveTransferResult
 import com.folderspan.service.operation.*
+import com.folderspan.service.session.DEVICE_SESSION_STREAM_WRITE
+import com.folderspan.service.session.DeviceSessionHostTransfer
+import com.folderspan.service.session.DeviceSessionHostTransferKind
+import com.folderspan.service.session.DeviceSessionStreamOpen
+import com.folderspan.service.session.HostDeviceFileClient
 import com.folderspan.ui.state.main.*
 import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.PathUtils
+import com.folderspan.utils.PrivateFileStorage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -91,6 +97,7 @@ internal suspend fun copyLocalRangeToContinuousDevice(
     endOffset: Long,
     segmentSize: Int = DEVICE_DIRECT_MAX_LENGTH,
     ensureRunning: suspend () -> Unit = {},
+    isPaused: suspend () -> Boolean = { false },
     onBytesCommitted: suspend (offset: Long, bytesWritten: Int) -> Unit,
 ): Result<Boolean> {
     if (fileSize < 0L || startOffset < 0L || endOffset < startOffset || endOffset > fileSize) {
@@ -100,18 +107,33 @@ internal suspend fun copyLocalRangeToContinuousDevice(
         return Result.failure(IllegalArgumentException(AppStrings.ui_invalid_segment_size_for_local_upload))
     }
     return try {
+        val hostClient = targetClient as? HostDeviceFileClient
+        val privateRoot = PrivateFileStorage.getAppPath().trimEnd('/')
+        val privateLocalPath = localPath == privateRoot || localPath.startsWith("$privateRoot/")
+        val hostDirect = hostClient?.hostTransfersAvailable == true && !privateLocalPath
         var segmentStart = startOffset
         while (segmentStart < endOffset) {
             ensureRunning()
-            val segmentEnd = minOf(segmentStart + segmentSize.toLong(), endOffset)
-            val uploaded = targetClient.uploadRangeFromFile(
+            val segmentEnd = segmentStart + minOf(segmentSize.toLong(), endOffset - segmentStart)
+            val uploadResult = if (hostDirect) {
+                checkNotNull(hostClient).hostFileTransfer(
+                    open = DeviceSessionStreamOpen(DEVICE_SESSION_STREAM_WRITE, remotePath, fileSize, segmentStart, segmentEnd),
+                    transfer = DeviceSessionHostTransfer(0, DeviceSessionHostTransferKind.SendFile, localPath, fileSize, segmentStart, segmentEnd),
+                    onProgress = { ensureRunning() },
+                    isPaused = isPaused,
+                ).map { result ->
+                    check(result.committedFileBytes == segmentEnd - segmentStart) { AppStrings.ui_write_failed }
+                    true
+                }
+            } else targetClient.uploadRangeFromFile(
                 localPath = localPath,
                 localStartOffset = segmentStart,
                 localEndOffset = segmentEnd,
                 remotePath = remotePath,
                 remoteFileSize = fileSize,
                 remoteStartOffset = segmentStart,
-            ).getOrElse { error -> throw error }
+            )
+            val uploaded = uploadResult.getOrElse { error -> throw error }
             if (!uploaded) throw IllegalStateException(AppStrings.ui_write_failed)
             onBytesCommitted(segmentStart, (segmentEnd - segmentStart).toInt())
             segmentStart = segmentEnd
@@ -2038,6 +2060,12 @@ internal class FileRuntimeTaskExecutor(
                         startOffset = startOffset,
                         endOffset = endOffset,
                         ensureRunning = { ensureQueuedTaskRunning(task) },
+                        isPaused = {
+                            if (taskState.isTaskCancelled(task.key)) {
+                                throw CancellationException(AppStrings.message_task_cancelled)
+                            }
+                            taskState.isTaskPaused(task.key)
+                        },
                         onBytesCommitted = onBytesCommitted,
                     )
                 }
