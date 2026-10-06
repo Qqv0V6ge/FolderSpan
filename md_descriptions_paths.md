@@ -67,10 +67,16 @@
 - openspec/specs/mcp-automation-tools / MCP 书签、收藏、最近记录、任务、已发现设备连接、网络、同步与跨数据源文件自动化工具规范：openspec/specs/mcp-automation-tools/spec.md
 - openspec/specs/mcp-http-server / MCP Streamable HTTP 传输、会话、Bearer Token 权限、TLS、Host/Origin 校验与限流规范：openspec/specs/mcp-http-server/spec.md
 
-- docs/product / 独立私有插件仓库与可选子模块、v1 三种正式包加密模式、外部密钥选择、独立认证分桶与明文开发存储、失败关闭和保护边界；SDK/工具统一 0.1.0、强制签名与同 ID 同签名者升级、API 1 Material 3 Widget、可编辑目录规则、用途必填动态申请及跨平台本地目录失败关闭执行指南：docs/product/plugin-development.md
-- plugin/sdk / 独立仓库文档链接与宿主构建位置、SDK 0.1.0 的 UI/SDK 独立演示页面、Endpoint 四类来源、标准目录、书签、只限定范围的目录规则、全局文件权限和动态目录申请：plugin/sdk/README.md
+- docs/product / 独立私有插件仓库与可选子模块、v1 包加密与强制签名、API 1 Material 3 Widget、目录授权、Canvas 与十种图表、Compose 语言映射、源码诊断和保留原实例的首帧原子热重载指南：docs/product/plugin-development.md
+- plugin/sdk / SDK 0.1.0 的 UI/SDK 演示、Endpoint 与目录授权、Canvas/图表入口、Compose 原声明映射、图形资源归属及同步与异步调用边界：plugin/sdk/README.md
+- plugin/graphics-api / Compose 图形 API 固定基线、原语言映射、默认参数与重载、生成及行为证据范围：plugin/graphics-api/README.md
+- plugin/graphics-api / Compose 图形共同闭包的完整声明、参数、返回值与原 Kotlin 签名参考：plugin/graphics-api/reference.md
+- plugin/sdk/src/graphics / CanvasWidget 原生承载、页面资源域、输入与显示帧、生命周期和图像编码接口：plugin/sdk/src/graphics/README.md
+- plugin/sdk/src/charts / 十种原生图表的数据、控制器、视口与跟随、同步绘制、可访问数据及图像导出接口：plugin/sdk/src/charts/README.md
+
+- plugin/docs-sync / 插件文档同步验证脚本、补丁与报告仅本地保留、Git 忽略规则及临时副本清理约定：plugin/docs-sync/README.md
 - plugin/tooling / 独立仓库文档链接与宿主构建位置、工具 0.1.0 的 API 1 项目创建、目录规则校验、强制 ECDSA 签名、私钥隔离、严格编译、源码导入、明文开发构建与配对：plugin/tooling/README.md
-- plugin/examples/sdk-showcase / 独立仓库文档链接与宿主构建位置、文件目录规则动态申请/查询示例、UI/SDK 独立页面、首版 1.0.0 三种模式签名演示包及独立测试产物：plugin/examples/sdk-showcase/README.md
+- plugin/examples/sdk-showcase / 文件目录授权、UI/SDK 独立页面、Canvas 与十种图表及 Compose 绘画课程、覆盖检查和三种模式签名演示包：plugin/examples/sdk-showcase/README.md
 
 - docs/product / 全量 Material Symbols 与单 Widget 代码、图标搜索、工具箱图标继承、页面内浮层边界、官网 36 类组件与全部样式、144 个原生工厂、命名插槽、Modifier、主题令牌、控制器与唯一 API 1 契约：docs/product/plugin-material3-ui.md
 - openspec/changes/redesign-plugin-ui-material3 / 无兼容层重设计插件 UI、对齐完整 Material 3 与 Expressive 的变更提案：openspec/changes/redesign-plugin-ui-material3/proposal.md
@@ -93,6 +99,12 @@
 - openspec/changes/add-plugin-endpoint-sdk / 四类来源重整、标准目录、SDK、权限与引用测试及教程同步任务：openspec/changes/add-plugin-endpoint-sdk/tasks.md
 - openspec/changes/add-plugin-endpoint-sdk/specs/plugin-endpoint-sdk / Endpoint 来源专用对象、本地/设备标准目录和书签、当前授权及引用衔接规范：openspec/changes/add-plugin-endpoint-sdk/specs/plugin-endpoint-sdk/spec.md
 
+- openspec/changes/add-plugin-canvas-and-charts / 插件原生 Canvas、完整 Compose 绘图契约与十种交互图表变更提案：openspec/changes/add-plugin-canvas-and-charts/proposal.md
+- openspec/changes/add-plugin-canvas-and-charts / 图形 SDK 与原生桥接、资源和任务归属、Worker 隔离、平台集成及发布兼容依据设计：openspec/changes/add-plugin-canvas-and-charts/design.md
+- openspec/changes/add-plugin-canvas-and-charts / 图形 API、Canvas 执行、图表、平台测试及文档同步任务与未完成验收范围：openspec/changes/add-plugin-canvas-and-charts/tasks.md
+- openspec/changes/add-plugin-canvas-and-charts/specs/plugin-canvas-compose-parity / Compose 绘图共同闭包、原语言语义、声明映射和行为一致性规范：openspec/changes/add-plugin-canvas-and-charts/specs/plugin-canvas-compose-parity/spec.md
+- openspec/changes/add-plugin-canvas-and-charts/specs/plugin-canvas-execution / Canvas 原生执行、同步输入、显示帧、资源域、销毁和开发重载规范：openspec/changes/add-plugin-canvas-and-charts/specs/plugin-canvas-execution/spec.md
+- openspec/changes/add-plugin-canvas-and-charts/specs/plugin-charts / 十种图表、数据与控制器、交互视口、同步自定义绘制和导出规范：openspec/changes/add-plugin-canvas-and-charts/specs/plugin-charts/spec.md
 - openspec/changes/restrict-plugin-directory-access / 插件目录白名单、可编辑授权与动态用途申请变更提案：openspec/changes/restrict-plugin-directory-access/proposal.md
 - openspec/changes/restrict-plugin-directory-access / 目录状态匹配、认证授权、多平台本地目录句柄执行与远端失败关闭设计：openspec/changes/restrict-plugin-directory-access/design.md
 - openspec/changes/restrict-plugin-directory-access / 目录授权、文件网关、UI/SDK、教程和安全验证实施任务：openspec/changes/restrict-plugin-directory-access/tasks.md

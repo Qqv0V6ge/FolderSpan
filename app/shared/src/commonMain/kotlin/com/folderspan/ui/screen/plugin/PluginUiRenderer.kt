@@ -12,6 +12,7 @@ import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -26,6 +27,8 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.folderspan.image.decodeImage
 import com.folderspan.plugin.*
+import com.folderspan.plugin.graphics.host.PluginGraphicsSurface
+import com.folderspan.plugin.graphics.host.PluginGraphicsTheme
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
@@ -290,8 +293,29 @@ internal fun PluginUiRenderer(
 }
 
 @Composable
+internal fun currentPluginGraphicsTheme(): PluginGraphicsTheme {
+    val colors = MaterialTheme.colorScheme
+    val animationScale = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor
+    return PluginGraphicsTheme(colors.surface, colors.onSurface, colors.outlineVariant,
+        listOf(colors.primary, colors.secondary, colors.tertiary, colors.error),
+        colors.primary, colors.error, colors.surfaceContainerHighest, colors.tertiary,
+        colors.primary, MaterialTheme.typography.bodySmall, animationScale == 0f)
+}
+
+@Composable
 private fun PluginNode(node: PluginUiNode, context: PluginRenderContext, modifier: Modifier) {
     val decorated = nativePluginModifier(node, context, modifier)
+    if (node.type == "Canvas" || node.type == "Chart") {
+        val handle = requireNotNull(node.graphicsSurface)
+        val theme = currentPluginGraphicsTheme()
+        SideEffect { if (!handle.state.value.closed) handle.updateTheme(theme) }
+        PluginGraphicsSurface(handle, decorated, registerOverlay = { dismiss ->
+            val entry = "graphics-table:${handle.graphicsId}" to dismiss
+            context.overlays.entries += entry
+            AutoCloseable { context.overlays.entries.remove(entry) }
+        })
+        return
+    }
     when (pluginMaterial3Components.getValue(node.type).family) {
         "layout",
         "primitive" -> PluginMaterialLayout(node, context, decorated)

@@ -47,5 +47,7 @@ if (providers.gradleProperty("includeProMain").orNull != "false") {
     if (file("plugin/build.gradle.kts").isFile) {
         include(":plugin")
         include(":plugin:quickjs-patched")
+        include(":plugin:graphics")
+        include(":plugin:worker-graphics")
     }
 }

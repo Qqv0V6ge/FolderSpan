@@ -141,7 +141,7 @@ internal fun handlePluginNotificationClick(data: NotificationPayload, scope: Cor
         if (projectId != null && environment == null) return@launch
         val manager = environment?.runtime ?: koin().get<PluginRuntimeManager>()
         try {
-            manager.send(pluginId, buildJsonObject {
+            manager.sendUserEvent(pluginId, buildJsonObject {
                 put("type", "notificationClick")
                 put("id", data["pluginNotificationId"].orEmpty())
                 put("data", data["pluginData"]?.let(Json::parseToJsonElement) ?: JsonNull)

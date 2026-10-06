@@ -7,11 +7,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.intl.Locale
+import androidx.compose.ui.platform.LocalFontFamilyResolver
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import com.folderspan.plugin.*
+import com.folderspan.plugin.graphics.host.GraphicsHostEnvironment
 import com.folderspan.ui.components.pagestate.*
 import com.folderspan.ui.components.error.ErrorBase
 import com.folderspan.ui.navigation.*
@@ -42,6 +46,18 @@ internal class PluginPageScreen(private val id: String, private val page: String
         val environment = projectId?.let { if (developmentEnabled && it in developmentProjects) development.environment(it) else null }
         val repository = environment?.repository ?: koinInject<PluginRepository>()
         val manager = environment?.runtime ?: koinInject<PluginRuntimeManager>()
+        val fontResolver = LocalFontFamilyResolver.current
+        val currentFontResolver by rememberUpdatedState(fontResolver)
+        val density = LocalDensity.current
+        val direction = LocalLayoutDirection.current
+        val platformOwner = capturePluginGraphicsPlatformOwner()
+        val currentGraphicsEnvironment by rememberUpdatedState(GraphicsHostEnvironment(density.density, density.fontScale,
+            direction, currentPluginGraphicsTheme(), platformOwner))
+        DisposableEffect(manager, id, page) {
+            val attachment = manager.attachGraphicsPageEnvironment(id, page,
+                { currentGraphicsEnvironment }, { currentFontResolver })
+            onDispose { attachment.close() }
+        }
         val navigator = LocalAppNavigator.currentOrThrow
         val plugins by repository.plugins.collectAsState()
         val states by manager.states.collectAsState()

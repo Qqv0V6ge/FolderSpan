@@ -209,7 +209,19 @@ internal fun PluginDevelopmentContent(
                             ) {
                                 Text(
                                     text = listOfNotNull(
+                                        listOfNotNull(diagnostic["pageId"]?.jsonPrimitive?.content?.takeIf { it.isNotEmpty() },
+                                            diagnostic["pageInstance"]?.jsonPrimitive?.content?.takeIf { it.isNotEmpty() },
+                                            diagnostic["componentPath"]?.jsonPrimitive?.content?.takeIf { it.isNotEmpty() },
+                                            diagnostic["phase"]?.jsonPrimitive?.content?.takeIf { it.isNotEmpty() }).takeIf { it.isNotEmpty() }?.joinToString(" / "),
                                         diagnostic["message"]?.jsonPrimitive?.content,
+                                        (diagnostic["invocations"] as? JsonArray)?.take(16)?.mapNotNull { value ->
+                                            val invocation = value as? JsonObject ?: return@mapNotNull null
+                                            val owner = (invocation["owner"] as? JsonPrimitive)?.content ?: return@mapNotNull null
+                                            val name = (invocation["name"] as? JsonPrimitive)?.content ?: return@mapNotNull null
+                                            val operation = (invocation["operation"] as? JsonPrimitive)?.content ?: return@mapNotNull null
+                                            val id = (invocation["declarationId"] as? JsonPrimitive)?.content ?: return@mapNotNull null
+                                            "$operation $owner.$name [$id]"
+                                        }?.takeIf { it.isNotEmpty() }?.joinToString("\n"),
                                         diagnostic["stack"]?.jsonPrimitive?.content
                                     ).joinToString("\n"),
                                     modifier = Modifier.padding(12.dp),

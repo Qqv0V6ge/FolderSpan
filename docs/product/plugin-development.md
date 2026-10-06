@@ -109,6 +109,22 @@ UI 组件覆盖官网 36 类 Material 3 分类，使用原生 PascalCase 工厂�
 
 `BuildContext` 提供 width/height（dp）、dark、language、restored 和 navigator。窗口、主题或语言变化会合并重建并保留 Widget 状态。交互通过 generation、节点稳定路径及序号隔离旧回调；本地输入保留光标，晚到树不能覆盖更新输入。控制器放在 Widget 实例字段；快照包含原生已确认状态，未完成命令不跨重载恢复。
 
+## Canvas 与图表
+
+当前开发变更提供 `@folderspan/sdk/graphics` 的 `CanvasWidget`、`@folderspan/sdk/charts` 的十种图表，以及 `@folderspan/sdk/compose/<原 Kotlin 包路径>` 的 Compose Multiplatform 1.12.1 绘图声明。原 foundation Canvas 返回 `void`，原 graphics Canvas 返回 Canvas 代理；路径、文字测量和像素查询保持同步，原 suspend 方法返回 Promise。包内二进制资源通过同步 `assets.readBytes(path, {offset, length})` 分块读取，每块最多 16384 字节，返回 `Uint8Array` 和精确范围信息；路径仅能访问已经验证的插件包文件。文件和网络数据继续通过既有授权接口取得。固定共同闭包包含 3124 项声明（包括完整 PathMeasure 工厂与接口），参数顺序、重载、原默认表达式与语言规则见 [完整 API 参考](../../plugin/graphics-api/reference.md) 和 [语言映射说明](../../plugin/graphics-api/README.md)。
+
+`CanvasWidget` 的 `layoutModifier` 控制插件 Widget 的尺寸，绘图内容使用原 Compose Modifier。`invalidate()` 只请求当前画布重绘；原 `Unit` 方法和回调返回 `void`，只有显式 `StaticType(types.Unit, kotlin.Unit)` 表示 Unit 值，普通 `undefined` 继续表示省略可选参数；`onFrame` 由宿主显示帧驱动，时间使用 bigint。输入带实际画布坐标、连续采样和显示帧身份，不能用页面宽高代替画布范围。原生资源放在 Widget 实例字段，开发快照只保存笔画点、视口和资源来源等 JSON 数据，恢复后重建资源。
+
+原 Kotlin 静态方法通过 `kotlin.Member(kotlin.StaticType(type, object), name)` 表达，静态属性使用 `kotlin.Property`。同页面资源域内，原枚举返回值与对应枚举常量保持代理身份；原泛型调用的类型检查、数值解箱与 null 规则需要对应的实际行为证据，不能仅依据 TypeScript 编译结果判断。
+
+配套 `graphics.encodeImage(bitmap, options)` 同步取得原位图的独立快照并编码 PNG/JPEG/WebP，保持原位图所有权。分块读取需先关闭上个块，关闭后字节清零；JPEG 要求实际不透明源，不支持格式明确拒绝。文件写入仍调用现有授权接口。接口和调用代码见 [Canvas 说明](../../plugin/sdk/src/graphics/README.md)。
+
+图表包含折线、面积、柱状、散点、饼图、环形、雷达、热力、K 线和关系图。控制器支持替换或增量更新、视口、图例、选择、调试快照、可访问数据与图像导出；`state.followLatest` 为各轴明确指定数值或精确时间窗口，手动平移或缩放会暂停该轴跟随，显式 `setState` 可恢复；同步 formatter 与自定义绘制回调使用实际绘图布局。接口、数据边界及调试方法见 [图表 SDK](../../plugin/sdk/src/charts/README.md)，示例见唯一 [sdk-showcase](../../plugin/examples/sdk-showcase/README.md) 的 Canvas、图表与绘画课程。
+
+异步图形调用依赖宿主真实 VM 任务归属服务；未安装该服务的目标会明确拒绝 scoped suspend 回调。当前实现与实际验证范围见 [范围与限制](../../openspec/changes/add-plugin-canvas-and-charts/design.md)。完整签名、编译通过和部分 Desktop 测试不能代替全部平台行为验收。
+
+开发页的绘图/自定义图表诊断包含页面实例、组件路径、阶段、可验证的 API 声明 ID/操作/名称和源码栈；工具沿该构建的 source map 映射 TypeScript 位置。公开 `WidgetDiagnostic.invocations` 只有固定声明标签，不传调用参数、资源内容或任务令牌。同步输入/事件、await 后错误与原值重抛保持准确来源；已捕获或没有真实调用证据的错误不借用上一次 API。诊断附加元数据受预算约束，预算不足时仍保原错误路径。
+
 ## 首次连接与保存刷新
 
 进入工具箱 → 插件 → 插件开发，直接显示配对表单和已配对项目，不提供开发模式开关；进入页面时准备开发连接并恢复已配对项目。`npm run dev` 默认监听 `127.0.0.1:39871`，首次成功构建后打印五分钟内有效的一次性 folderspan 链接。原生平台可打开链接，或粘贴到开发页；点击配对后，审批会显示项目 UUID、来源、插件元数据和权限。配对后自动打开默认页面，之后只保存源码、配置或资源。
@@ -117,7 +133,7 @@ Desktop 可把链接作为启动参数或粘贴到开发页。Android 已注册 
 
 `.folderspan/project.json` 保存项目身份与凭据摘要；宿主私有开发注册表保存该设备的连接凭据。不要提交 `.folderspan/`，不要删除 project.json 后期待沿用原配对。endpoint.json 保存端口、Origin、证书路径，后续 `npm run dev` 可复用。每个项目同时只允许一个开发服务，异常退出留下的锁在旧进程不存在后自动清理；活跃服务不能被新服务覆盖。
 
-服务启动使用新 epoch，成功构建 revision 递增，下载按 epoch/revision 不可变且验证 SHA-256、包和大小限制。源码/资源/配置监听处理编辑器原子保存、增加和删除，合并连续保存；输入变化期间不发布混合构建。类型错误保留现有实例，旧页面仍可操作。启动、恢复或首树失败时重建上一成功代码及快照；切换期间旧树占位并暂存交互，首次有效新树原子接管。完成的文件写入、网络请求和通知不会随代码恢复而撤销。
+服务启动使用新 epoch，成功构建 revision 递增，下载按 epoch/revision 不可变且验证 SHA-256、包和大小限制。源码/资源/配置监听处理编辑器原子保存、增加和删除，合并连续保存；输入变化期间不发布混合构建。类型错误保留现有实例，旧页面仍可操作。候选构建期间暂停并保留原实例及已发布画面；候选启动、恢复或首帧失败时恢复该实例。成功切换前，按稳定页面路径恢复已经测量的画布尺寸、密度、字体缩放和方向，并取得有效新帧，再原子接管页面和释放旧实例。新增画布等到首次实际测量后绘制。完成的文件写入、网络请求和通知不会随代码恢复而撤销。
 
 终端 `r` 重载最新编译成功包并尝试恢复状态，`R` 热重启并清空临时状态，`s` 显示连接状态，Ctrl+C 停止服务与构建子进程。开发页提供相同操作；「重置开发数据」另行确认，清理此项目的 KV、闹钟和临时状态，保留配对/授权。新增权限或扩大范围会再次审批，拒绝后保留原构建；收窄权限立即生效。
 
