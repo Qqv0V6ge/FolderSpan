@@ -31,6 +31,7 @@ internal fun pluginPermissionLabel(permission: String) = when (permission) {
 internal fun PluginConsentHost() {
     val controller = koinInject<PluginConsentController>()
     val pending by controller.request.collectAsState()
+    val directories by controller.directoryRequest.collectAsState()
     DisposableEffect(controller) { controller.attachHost(); onDispose { controller.detachHost() } }
     pending?.let { request ->
         val manifest = request.details.manifest
@@ -94,7 +95,7 @@ internal fun PluginConsentHost() {
                             }
                         }
                     }
-                    PluginScopeDetails(manifest)
+                    PluginScopeDetails(manifest, directories = request.details.directoryGrants ?: manifest.files.directories)
                 }
             },
             confirmButton = {
@@ -109,10 +110,17 @@ internal fun PluginConsentHost() {
             },
         )
     }
+    directories?.let { request ->
+        PluginDirectoryRuleDialog(request.details.manifest, request.details.rules,
+            onConfirm = { controller.respond(request, it) }, onDismiss = { controller.respond(request, null) },
+            reason = request.details.reason, developmentSource = request.details.developmentSource,
+            singleRule = request.details.rules.size == 1)
+    }
 }
 
 @Composable
-internal fun PluginScopeDetails(manifest: PluginManifest, modifier: Modifier = Modifier) {
+internal fun PluginScopeDetails(manifest: PluginManifest, modifier: Modifier = Modifier,
+    directories: List<PluginDirectoryRule> = manifest.files.directories) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (manifest.permissions.any { it.startsWith("files.") }) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -131,6 +139,14 @@ internal fun PluginScopeDetails(manifest: PluginManifest, modifier: Modifier = M
                         style = MaterialTheme.typography.bodyMedium
                     )
                 }
+            }
+        }
+        if (manifest.permissions.any { it.startsWith("files.") }) {
+            Text("目录规则", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+            if (directories.isEmpty()) Text("未授权任何目录", style = MaterialTheme.typography.bodyMedium)
+            directories.forEach { rule ->
+                Text("${rule.endpoint}${rule.id?.let { " · $it" }.orEmpty()}\n${rule.pattern}",
+                    style = MaterialTheme.typography.bodyMedium)
             }
         }
         if ("network" in manifest.permissions) {

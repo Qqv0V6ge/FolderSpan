@@ -7,6 +7,7 @@ import com.folderspan.exception.AuthorityException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlin.math.min
+import kotlin.random.Random
 import kotlin.time.Clock
 import strings.AppStrings
 
@@ -16,8 +17,11 @@ interface WebExternalFileSource {
 
 object WebInMemoryFileStore {
     private const val ROOT_PATH = "/"
+    private var nextIdentity = 0L
+    private val identitySession = Random.nextLong().toString(16)
 
     private sealed interface Node {
+        val identity: Long
         var name: String
         var createdAt: Long
         var updatedAt: Long
@@ -28,6 +32,7 @@ object WebInMemoryFileStore {
         override var createdAt: Long,
         override var updatedAt: Long,
         val children: MutableMap<String, Node> = mutableMapOf(),
+        override val identity: Long = ++nextIdentity,
     ) : Node
 
     private data class FileNode(
@@ -38,6 +43,7 @@ object WebInMemoryFileStore {
         var mineType: String,
         var content: ByteArray? = null,
         var source: WebExternalFileSource? = null,
+        override val identity: Long = ++nextIdentity,
     ) : Node
 
     private val root = DirectoryNode(name = "", createdAt = now(), updatedAt = now())
@@ -77,6 +83,8 @@ object WebInMemoryFileStore {
     }
 
     fun exists(path: String): Boolean = getNode(normalizePath(path)) != null
+
+    fun objectIdentity(path: String): String? = getNode(normalizePath(path))?.let { "$identitySession:${it.identity}" }
 
     fun get(path: String): Result<FileSimpleInfo> {
         val normalized = normalizePath(path)

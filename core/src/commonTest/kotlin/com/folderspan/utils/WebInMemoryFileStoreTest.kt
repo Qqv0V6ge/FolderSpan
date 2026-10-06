@@ -4,9 +4,30 @@ import com.folderspan.test.runSuspendTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class WebInMemoryFileStoreTest {
+    @Test
+    fun directoryIdentitySurvivesEditsButNotReplacement() {
+        val root = "/web-directory-identity-test"
+        WebInMemoryFileStore.ensureDirectory(root).getOrThrow()
+        val identity = assertNotNull(WebInMemoryFileStore.objectIdentity(root))
+        try {
+            WebInMemoryFileStore.writeBytes("$root/note.txt", 3, "abc".encodeToByteArray(), 0).getOrThrow()
+            assertEquals(identity, WebInMemoryFileStore.objectIdentity(root))
+            WebInMemoryFileStore.rename("/", root.removePrefix("/"), "web-directory-identity-renamed").getOrThrow()
+            assertEquals(identity, WebInMemoryFileStore.objectIdentity("/web-directory-identity-renamed"))
+            WebInMemoryFileStore.delete("/web-directory-identity-renamed").getOrThrow()
+            WebInMemoryFileStore.createDirectory(root).getOrThrow()
+            assertNotEquals(identity, WebInMemoryFileStore.objectIdentity(root))
+        } finally {
+            WebInMemoryFileStore.delete(root)
+            WebInMemoryFileStore.delete("/web-directory-identity-renamed")
+        }
+    }
+
     @Test
     fun putFileWithExternalSourceReadsRangeWithoutStoringContent() = runSuspendTest {
         val basePath = "/web-drop-source-test"

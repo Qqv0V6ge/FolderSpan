@@ -189,7 +189,7 @@ folderspan build --encryption external-key --key ./author.fsplugin-key
   "encryption": {"mode": "embedded-key"},
   "icon": "code",
   "permissions": ["storage", "files.read"],
-  "files": {"endpoints": ["local"]},
+  "files": {"endpoints": ["local"], "directories": [{"endpoint": "local", "pattern": "/data/projects/*/exports"}]},
   "contributes": {
     "toolboxPages": [{"id": "main", "title": "Counter", "icon": "code"}],
     "fileActions": [{"id": "summary", "title": "Summary", "when": {"targets": ["file"], "multiple": true, "extensions": ["md"], "endpoints": ["local"]}}]
@@ -217,6 +217,14 @@ folderspan build --encryption external-key --key ./author.fsplugin-key
 文件引用是 `{endpoint, path}`，端点为 `local`、`device:<id>`、`share:<id>` 或 `network:<id>`。路径须为端点内的绝对路径；`files.endpoints` 默认仅 `local`。应用私有数据、缓存、数据库、安全存储、插件目录、平台敏感路径、穿越段与指向受保护位置的符号链接均不可访问。远端还受连接状态和端点自身权限约束。
 
 申请网络权限时声明 `network: {"hosts": ["api.example.com", "*.example.org"]}`。通配只匹配子域，不匹配裸域。禁止 IP、localhost、`.local`、`.localhost` 和无点主机。请求及每一跳重定向须为无 userinfo 的白名单 HTTPS URL；最多 5 跳。客户端独立，不携带应用令牌、设备密钥或 Cookie；Web 使用 `credentials: omit`。跨主机重定向移除 Authorization。禁止 Cookie、Host、Proxy-Authorization、Connection 和 Content-Length 请求头。
+
+目录授权默认空，与全局文件能力同时检查。`files.directories` 使用 `{endpoint, id?, pattern}`：local 不携带 id，device/share/network 必须携带精确原始 id；读取和写入由全局 `files.read`、`files.write` 权限控制，目录规则只限定范围。pattern 必须为含固定目录前缀的绝对规则，`*` 不跨段，独立 `**` 匹配零层或多层，匹配目录及其子树（包括未来新增匹配目录）受授权。禁止全盘、穿越、路径别名；最多 64 条、每条 1024 字符/128 段/32 个星号，单段 255 字符。
+
+安装逐项确认，用户可修改目录和 ID；详情可新增、编辑和撤销，保存实际批准规则。升级保留仍声明的能力/类型内的用户规则，新目录申请另行确认；开发失败回滚保留最新用户撤权、编辑及停用，也不恢复已卸载插件。`fs.requestAccess({...rule, reason})` 允许前台动态申请未预声明的目录，reason 必填非空、最多 512 字符；返回实际批准规则或 null。需 15 秒内的宿主用户交互，每次交互最多一次新申请、每插件 60 秒最多一次弹窗；后台和没有确认界面时拒绝，确认等待中授权变化使结果失效。`fs.getAccess()` 返回当前有效规则，不读取文件或授予权限。
+
+复制同时要求全局 `files.read`、`files.write`，并且源、目标位于已批准的目录范围内；移动源还需全局写入权限。实际 I/O、递归和任务逐次检查当前授权，禁止删除/改名授权根，插件传输不能通过普通任务重试恢复。端点列表仅显示有目录授权的精确来源；标准目录、根、书签和文件事件受当前读取权限及目录范围限制。
+
+当前本地安全执行覆盖 Android、iOS、Web（JS/Wasm）以及 Windows/macOS/Linux Desktop；各平台使用目录描述符、原生句柄或 Web 虚拟目录对象身份，并受操作系统、浏览器存储范围和文件系统能力约束。Linux 使用 openat2、statx 等边界；其他平台无法建立安全目录边界时明确返回 unsupported 或 permission_denied，禁止回退到普通文件提供器。device/share/network 的安全文件 I/O 和目录发现仍返回 unsupported。本地授权绑定固定前缀对象身份，拒绝符号链接、多硬链接、特殊文件、跨挂载/跨卷和前缀对象替换；敏感保护覆盖等价路径。单请求网关操作/目录遍历有 4096 项上限。此范围仅覆盖插件宿主文件能力，不改变操作系统或远端服务自身权限。
 
 同 ID 升级要求签名者公钥相同且版本更高。冲突时直接拒绝并显示双方指纹，不提供强制覆盖，不停止原实例。升级保留 KV、已撤销权限、闹钟与启停状态；增加权限或扩大端点/域名范围时再次征求同意。停用终止实例和定时器，但保留数据；卸载须确认，并删除包、KV、授权和闹钟。
 

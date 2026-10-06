@@ -47,8 +47,8 @@
 - plugin/wasm / 独立仓库文档链接与宿主构建位置、定制 QuickJS WASM 与原生 Kotlin 适配层补丁的版本、重建方法、拒绝追踪语义和验证命令：plugin/wasm/README.md
 - openspec/changes/add-quickjs-plugin-system/specs/plugin-package / 唯一 v1 三种正式包模式、外部密钥选择与认证后清单解析、ECDSA 强制签名与同 ID 身份绑定、解包限制及跨设备安装升级卸载规范：openspec/changes/add-quickjs-plugin-system/specs/plugin-package/spec.md
 - openspec/changes/add-quickjs-plugin-system/specs/plugin-quickjs-runtime / Pro 专属构建、跨平台 QuickJS 执行环境、隔离、资源上限、按需启动回收、自动停用与不可用降级规范：openspec/changes/add-quickjs-plugin-system/specs/plugin-quickjs-runtime/spec.md
-- openspec/changes/add-quickjs-plugin-system/specs/plugin-permissions / 插件权限声明、同意与撤销、按路径文件边界及网络域名白名单规范：openspec/changes/add-quickjs-plugin-system/specs/plugin-permissions/spec.md
-- openspec/changes/add-quickjs-plugin-system/specs/plugin-host-api / 插件键值存储、文件、网络、通知、闹钟、定时器与日志接口规范：openspec/changes/add-quickjs-plugin-system/specs/plugin-host-api/spec.md
+- openspec/changes/add-quickjs-plugin-system/specs/plugin-permissions / 插件权限声明、同意与撤销、运行时检查与单项申请、按路径文件边界及网络域名白名单规范：openspec/changes/add-quickjs-plugin-system/specs/plugin-permissions/spec.md
+- openspec/changes/add-quickjs-plugin-system/specs/plugin-host-api / 插件权限检查与申请、键值存储、文件、网络、通知、闹钟、定时器与日志接口规范：openspec/changes/add-quickjs-plugin-system/specs/plugin-host-api/spec.md
 - openspec/changes/add-quickjs-plugin-system/specs/plugin-toolbox-pages / 工具箱插件页面与声明式 UI 协议 v1 规范：openspec/changes/add-quickjs-plugin-system/specs/plugin-toolbox-pages/spec.md
 - openspec/changes/add-quickjs-plugin-system/specs/plugin-file-actions / 插件文件菜单动作声明、匹配与调用上下文规范：openspec/changes/add-quickjs-plugin-system/specs/plugin-file-actions/spec.md
 - openspec/changes/add-quickjs-plugin-system/specs/manage-plugins / 管理页、三种模式签名安装、外部密钥选择、仅诊断的签名者冲突提示与启停权限日志规范：openspec/changes/add-quickjs-plugin-system/specs/manage-plugins/spec.md
@@ -67,10 +67,10 @@
 - openspec/specs/mcp-automation-tools / MCP 书签、收藏、最近记录、任务、已发现设备连接、网络、同步与跨数据源文件自动化工具规范：openspec/specs/mcp-automation-tools/spec.md
 - openspec/specs/mcp-http-server / MCP Streamable HTTP 传输、会话、Bearer Token 权限、TLS、Host/Origin 校验与限流规范：openspec/specs/mcp-http-server/spec.md
 
-- docs/product / 独立私有插件仓库与可选子模块、v1 三种正式包加密模式、外部密钥选择、独立认证分桶与明文开发存储、失败关闭和保护边界；SDK/工具统一 0.1.0、强制签名与同 ID 同签名者升级、API 1 Material 3 Widget、名称与标题仅用字符串、完整当前快照、双页面演示、控制器、开发页直接配对与项目列表及唯一正式示例指南：docs/product/plugin-development.md
-- plugin/sdk / 独立仓库文档链接与宿主构建位置、SDK 0.1.0 的 UI/SDK 独立演示页面、单 Widget 代码、全量 Material Symbols 与六种字形、原生懒图标网格及布局示例、页面内浮层、Material 3 组件、原生插槽、状态控制器、生命周期、输出目录清理与本地 npm 分发说明、Endpoint 四类来源专用对象、标准目录、书签与文件引用衔接：plugin/sdk/README.md
-- plugin/tooling / 独立仓库文档链接与宿主构建位置、工具 0.1.0 的 API 1 项目创建、强制 ECDSA 签名、私钥隔离、严格编译、源码导入、明文开发构建与配对、唯一 v1 三种模式正式打包与独占密钥生成：plugin/tooling/README.md
-- plugin/examples/sdk-showcase / 独立仓库文档链接与宿主构建位置、10 个布局、4,306 个图标与六字形、单 Widget 代码、UI/SDK 独立页面、工具箱图标与页面内浮层、首版 1.0.0 三种模式签名演示包、Gradle 签名参数及独立测试产物：plugin/examples/sdk-showcase/README.md
+- docs/product / 独立私有插件仓库与可选子模块、v1 三种正式包加密模式、外部密钥选择、独立认证分桶与明文开发存储、失败关闭和保护边界；SDK/工具统一 0.1.0、强制签名与同 ID 同签名者升级、API 1 Material 3 Widget、可编辑目录规则、用途必填动态申请及跨平台本地目录失败关闭执行指南：docs/product/plugin-development.md
+- plugin/sdk / 独立仓库文档链接与宿主构建位置、SDK 0.1.0 的 UI/SDK 独立演示页面、Endpoint 四类来源、标准目录、书签、只限定范围的目录规则、全局文件权限和动态目录申请：plugin/sdk/README.md
+- plugin/tooling / 独立仓库文档链接与宿主构建位置、工具 0.1.0 的 API 1 项目创建、目录规则校验、强制 ECDSA 签名、私钥隔离、严格编译、源码导入、明文开发构建与配对：plugin/tooling/README.md
+- plugin/examples/sdk-showcase / 独立仓库文档链接与宿主构建位置、文件目录规则动态申请/查询示例、UI/SDK 独立页面、首版 1.0.0 三种模式签名演示包及独立测试产物：plugin/examples/sdk-showcase/README.md
 
 - docs/product / 全量 Material Symbols 与单 Widget 代码、图标搜索、工具箱图标继承、页面内浮层边界、官网 36 类组件与全部样式、144 个原生工厂、命名插槽、Modifier、主题令牌、控制器与唯一 API 1 契约：docs/product/plugin-material3-ui.md
 - openspec/changes/redesign-plugin-ui-material3 / 无兼容层重设计插件 UI、对齐完整 Material 3 与 Expressive 的变更提案：openspec/changes/redesign-plugin-ui-material3/proposal.md
@@ -92,3 +92,8 @@
 - openspec/changes/add-plugin-endpoint-sdk / 来源专用 API、标准目录 Session/WebRTC 查询、授权检查及文件引用设计：openspec/changes/add-plugin-endpoint-sdk/design.md
 - openspec/changes/add-plugin-endpoint-sdk / 四类来源重整、标准目录、SDK、权限与引用测试及教程同步任务：openspec/changes/add-plugin-endpoint-sdk/tasks.md
 - openspec/changes/add-plugin-endpoint-sdk/specs/plugin-endpoint-sdk / Endpoint 来源专用对象、本地/设备标准目录和书签、当前授权及引用衔接规范：openspec/changes/add-plugin-endpoint-sdk/specs/plugin-endpoint-sdk/spec.md
+
+- openspec/changes/restrict-plugin-directory-access / 插件目录白名单、可编辑授权与动态用途申请变更提案：openspec/changes/restrict-plugin-directory-access/proposal.md
+- openspec/changes/restrict-plugin-directory-access / 目录状态匹配、认证授权、多平台本地目录句柄执行与远端失败关闭设计：openspec/changes/restrict-plugin-directory-access/design.md
+- openspec/changes/restrict-plugin-directory-access / 目录授权、文件网关、UI/SDK、教程和安全验证实施任务：openspec/changes/restrict-plugin-directory-access/tasks.md
+- openspec/changes/restrict-plugin-directory-access/specs/plugin-directory-access / 四类来源精确身份、通配目录、用户修改、动态用途与逐次执行边界规范：openspec/changes/restrict-plugin-directory-access/specs/plugin-directory-access/spec.md

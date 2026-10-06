@@ -142,10 +142,13 @@ internal class PluginPageScreen(private val id: String, private val page: String
             onEvent = { event ->
                 eventSequence[0] = event.sequence
                 scope.launch {
-                    try { send(buildJsonObject {
-                        put("type", "uiEvent"); put("pageId", page); put("handlerId", event.handlerId); put("value", event.value)
-                        put("nodeKey", event.nodeKey); put("eventName", event.eventName); put("generation", event.generation); put("sequence", event.sequence)
-                    }) } catch (error: Exception) { snackbar.showSnackbar(error.message.orEmpty()) }
+                    try {
+                        val eventMessage = buildJsonObject {
+                            put("type", "uiEvent"); put("pageId", page); put("handlerId", event.handlerId); put("value", event.value)
+                            put("nodeKey", event.nodeKey); put("eventName", event.eventName); put("generation", event.generation); put("sequence", event.sequence)
+                        }
+                        if (environment != null) environment.sendUserEvent(id, eventMessage) else manager.sendUserEvent(id, eventMessage)
+                    } catch (error: Exception) { snackbar.showSnackbar(error.message.orEmpty()) }
                 }
             },
         )

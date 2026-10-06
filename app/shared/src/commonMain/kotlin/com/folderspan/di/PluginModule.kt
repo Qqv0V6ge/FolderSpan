@@ -3,6 +3,7 @@ package com.folderspan.di
 import com.folderspan.data.StatusEnum
 import com.folderspan.plugin.*
 import com.folderspan.service.mcp.file.FileGatewayTaskSubmitter
+import com.folderspan.service.mcp.file.FileGatewayTransferCoordinator
 import com.folderspan.service.mcp.file.FileTransferReport
 import com.folderspan.ui.state.main.DeviceState
 import com.folderspan.ui.state.main.NetworkState
@@ -27,13 +28,14 @@ val pluginModule = module {
     single<PluginBlobStore> { createPluginBlobStore() }
     single {
         val consent = get<PluginConsentController>()
-        PluginRepository(get(), consent::confirm) { id -> get<PluginRuntimeManager>().stop(id) }
+        PluginRepository(get(), consent::confirm, { id -> get<PluginRuntimeManager>().stop(id) }, consent::confirmDirectories)
     }
     single {
         val submitter = get<FileGatewayTaskSubmitter>()
         val tasks = get<TaskState>()
-        PluginFileApi(get()) { move, sources, target, conflict ->
-            val id = if (move) submitter.submitMove(sources, target, conflict) else submitter.submitCopy(sources, target, conflict)
+        PluginFileApi(get()) { move, sources, target, conflict, resolver ->
+            val coordinator = FileGatewayTransferCoordinator(resolver)
+            val id = if (move) submitter.submitMove(sources, target, conflict, coordinator) else submitter.submitCopy(sources, target, conflict, coordinator)
             try {
                 while (true) {
                     val task = tasks.getTask(id) ?: throw PluginApiException("cancelled", "File task was removed")
@@ -67,6 +69,7 @@ val pluginModule = module {
         PluginAlarmScheduler(get(), manager::send, { id, message -> manager.appendLog(id, "error", message) })
     }
     single {
-        PluginDevelopmentManager(get(), get(), get(pluginScope), get<PluginConsentController>()::confirm, endpoints = get())
+        val consent = get<PluginConsentController>()
+        PluginDevelopmentManager(get(), get(), get(pluginScope), consent::confirm, endpoints = get(), directoryConsent = consent::confirmDirectories)
     }
 }

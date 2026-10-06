@@ -59,6 +59,7 @@ internal object PluginManageScreen : AppScreenRoute {
         val scope = rememberCoroutineScope()
         val snackbar = remember { SnackbarHostState() }
         var selected by remember { mutableStateOf<String?>(null) }
+        var editingDirectories by remember { mutableStateOf<InstalledPlugin?>(null) }
         var busy by remember { mutableStateOf(false) }
         var selectingFile by remember { mutableStateOf(false) }
         var uninstall by remember { mutableStateOf<String?>(null) }
@@ -119,7 +120,14 @@ internal object PluginManageScreen : AppScreenRoute {
             onEnabled = { id, enabled -> operation { repository.setEnabled(id, enabled) } },
             onPermission = { id, permission, enabled -> operation { repository.setPermission(id, permission, enabled) } },
             onUninstall = { uninstall = it }, onClearLogs = { selected?.let(runtime::clearLogs) },
+            onDirectories = { id -> editingDirectories = plugins[id] },
         )
+        editingDirectories?.let { current ->
+            PluginDirectoryRuleDialog(current.manifest, current.directoryGrants,
+                onConfirm = { rules -> editingDirectories = null; operation {
+                    repository.setDirectoryGrants(current.manifest.id, rules, current.accessRevision)
+                } }, onDismiss = { editingDirectories = null })
+        }
         uninstall?.let { id ->
             AlertDialog(onDismissRequest = { uninstall = null }, title = { Text(AppStrings.plugin_uninstall) },
                 text = { Text(AppStrings.plugin_uninstall_message) },
@@ -173,6 +181,7 @@ internal fun PluginManageContent(
     onDevelopment: () -> Unit = {},
     repository: PluginRepository? = null,
     storageFailures: Map<String, String> = emptyMap(),
+    onDirectories: (String) -> Unit = {},
 ) {
     var moreActions by remember { mutableStateOf(false) }
     BoxWithConstraints(modifier.fillMaxSize()) {
@@ -249,7 +258,8 @@ internal fun PluginManageContent(
                     }
                     if (twoPanes || selected != null) {
                         PageStateLayout(if (selected == null) PageViewState.Empty(AppStrings.plugin_select) else PageViewState.Content, Modifier.weight(1f).fillMaxHeight()) {
-                            selected?.let { PluginDetails(it, logs, busy, onEnabled, onPermission, onUninstall, onClearLogs, Modifier.fillMaxSize(), repository) }
+                            selected?.let { PluginDetails(it, logs, busy, onEnabled, onPermission, onUninstall, onClearLogs,
+                                Modifier.fillMaxSize(), repository, onDirectories) }
                         }
                     }
                 }
@@ -264,6 +274,7 @@ private fun PluginDetails(
     onEnabled: (String, Boolean) -> Unit, onPermission: (String, String, Boolean) -> Unit,
     onUninstall: (String) -> Unit, onClearLogs: () -> Unit, modifier: Modifier = Modifier,
     repository: PluginRepository? = null,
+    onDirectories: (String) -> Unit = {},
 ) {
     val manifest = plugin.manifest
     var level by remember(manifest.id) { mutableStateOf<String?>(null) }
@@ -333,7 +344,10 @@ private fun PluginDetails(
 
             if (manifest.permissions.any { it.startsWith("files.") } || "network" in manifest.permissions) {
                 item("scope-details") {
-                    PluginScopeDetails(manifest)
+                    PluginScopeDetails(manifest, directories = plugin.directoryGrants)
+                    if (manifest.permissions.any { it.startsWith("files.") }) {
+                        TextButton({ onDirectories(manifest.id) }, enabled = !busy) { Text("编辑目录授权") }
+                    }
                 }
             }
         }
