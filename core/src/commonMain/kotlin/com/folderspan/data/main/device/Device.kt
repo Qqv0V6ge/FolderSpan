@@ -43,6 +43,8 @@ import com.folderspan.ui.state.file.DrawerBookmarkType
 import com.folderspan.ui.state.main.*
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
+import com.folderspan.service.session.*
+import com.folderspan.utils.PrivateFileStorage
 import com.folderspan.utils.PathUtils
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.Flow
@@ -398,6 +400,13 @@ data class Device(
             }
         }
 
+        private suspend fun hostCopyPaused(task: Task, source: Device?, target: Device?): Boolean {
+            if (taskState.isTaskCancelled(task.key)) throw CancellationException(AppStrings.message_task_cancelled)
+            val paused = taskState.isTaskPaused(task.key)
+            if (!paused) ensureTransportCopyActive(task, source, target)
+            return paused
+        }
+
         private suspend fun createRemoteDirectory(path: String, client: DeviceFileClient): Result<Boolean> {
             return client.createFolders(listOf(path)).fold(
                 onSuccess = { results ->
@@ -518,6 +527,44 @@ data class Device(
                         )
                     )
                     lastProgressReportedAt = now
+                }
+                if (sourceClient is HostDeviceFileClient && targetClient is HostDeviceFileClient &&
+                    sourceClient.hostTransfersAvailable && targetClient.hostTransfersAvailable) {
+                    return sourceClient.hostRelay(targetClient,
+                        DeviceSessionStreamOpen(DEVICE_SESSION_STREAM_READ, sourcePath, file.size, 0, file.size),
+                        DeviceSessionStreamOpen(DEVICE_SESSION_STREAM_WRITE, targetPath, file.size, 0, file.size),
+                        DeviceSessionHostTransfer(0, DeviceSessionHostTransferKind.Relay, sourcePath, file.size, 0, file.size),
+                        onProgress = { progress ->
+                            ensureRunning()
+                            var delta = (progress.values.sum() - transferred).coerceAtLeast(0)
+                            while (delta > 0) {
+                                val count = minOf(delta, Int.MAX_VALUE.toLong()).toInt()
+                                noteProgress(count)
+                                delta -= count
+                            }
+                        }, isPaused = { hostCopyPaused(task, sourceDevice, targetDevice) }).map { noteProgress(0, force = true); true }
+                }
+                val hostClient = (if (sourceDevice != null && targetDevice == null) sourceClient else if (sourceDevice == null) targetClient else null) as? HostDeviceFileClient
+                val localPath = if (sourceDevice != null) targetPath else sourcePath
+                val privateRoot = PrivateFileStorage.getAppPath().trimEnd('/')
+                if (hostClient?.hostTransfersAvailable == true && localPath != privateRoot && !localPath.startsWith("$privateRoot/")) {
+                    val receiving = sourceDevice != null
+                    val open = DeviceSessionStreamOpen(
+                        kind = if (receiving) DEVICE_SESSION_STREAM_READ else DEVICE_SESSION_STREAM_WRITE,
+                        path = if (receiving) sourcePath else targetPath,
+                        fileSize = file.size, startOffset = 0, endOffset = file.size,
+                    )
+                    return hostClient.hostFileTransfer(open, DeviceSessionHostTransfer(0,
+                        if (receiving) DeviceSessionHostTransferKind.ReceiveFile else DeviceSessionHostTransferKind.SendFile,
+                        localPath, file.size, 0, file.size), onProgress = { progress ->
+                        ensureRunning()
+                        var delta = (progress.values.sum() - transferred).coerceAtLeast(0)
+                        while (delta > 0) {
+                            val count = minOf(delta, Int.MAX_VALUE.toLong()).toInt()
+                            noteProgress(count)
+                            delta -= count
+                        }
+                    }, isPaused = { hostCopyPaused(task, sourceDevice, targetDevice) }).map { noteProgress(0, force = true); true }
                 }
                 return when {
                     sourceDevice != null && targetDevice != null -> {
@@ -679,7 +726,7 @@ data class Device(
                     ?: PathUtils.getPathSeparator().ifBlank { "/" }
             }
 
-            fun resolveCopyTarget(sourcePath: String): String {
+            suspend fun resolveCopyTarget(sourcePath: String): String {
                 return resolveDirectoryCopyTargetPath(
                     sourceRoot = srcFileSimpleInfo.path,
                     sourcePath = sourcePath,
@@ -696,7 +743,7 @@ data class Device(
                 }
             }
 
-            fun recordRejectedEntry(entry: FileSimpleInfo, error: Throwable) {
+            suspend fun recordRejectedEntry(entry: FileSimpleInfo, error: Throwable) {
                 rejectedEntryCount++
                 val targetPath = runCatching { resolveCopyTarget(entry.path) }
                     .getOrDefault(destFileSimpleInfo.path)
@@ -950,6 +997,7 @@ data class Device(
                     sourceClient = sourceArchiveClient,
                     targetClient = targetArchiveClient,
                     transportPreference = SmallFileArchiveTransportPreference.LAN,
+                    isPaused = { hostCopyPaused(task, sourceDevice, targetDevice) },
                 )
                 val archiveSelection = archiveCoordinator.select(
                     items = files,

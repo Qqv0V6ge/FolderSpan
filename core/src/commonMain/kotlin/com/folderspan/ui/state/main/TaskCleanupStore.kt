@@ -1,8 +1,7 @@
 package com.folderspan.ui.state.main
 
 import com.folderspan.utils.FileAccessPermission
-import com.folderspan.utils.FileUtils
-import com.folderspan.utils.PathUtils
+import com.folderspan.utils.PrivateFileStorage
 import com.folderspan.utils.ProtoBufCodec
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -44,20 +43,20 @@ interface TaskCleanupStore {
 
 /** One protobuf file per artifact bounds update cost and preserves successful cleanup receipts. */
 class TempTaskCleanupStore(
-    private val basePath: String = PathUtils.getCachePath().trimEnd('/', '\\') +
-        PathUtils.getPathSeparator() + "task-cleanup",
+    private val basePath: String = PrivateFileStorage.getCachePath().trimEnd('/', '\\') +
+        PrivateFileStorage.getPathSeparator() + "task-cleanup",
 ) : TaskCleanupStore {
     private val lock = TaskRuntimeStoreLock()
 
     override fun load(taskKey: Long): List<TaskArtifact>? = locked {
         val directory = directory(taskKey)
         if (!taskCleanupPathExists(directory)) return@locked null
-        val files = PathUtils.getFileAndFolder(FileAccessPermission.Allowed, directory).getOrThrow()
+        val files = PrivateFileStorage.getFileAndFolder(FileAccessPermission.Allowed, directory).getOrThrow()
         // A leftover replacement means an interrupted/failed journal update, never an empty journal.
         check(files.none { it.name.endsWith(".tmp") }) { "journal_unreadable" }
         files.filter { it.name.endsWith(".pb64") }.map { file ->
             val artifact = ProtoBufCodec.decode<TaskArtifact>(Base64.decode(
-                FileUtils.readFile(FileAccessPermission.Allowed, file.path).getOrThrow().decodeToString(),
+                PrivateFileStorage.readFile(FileAccessPermission.Allowed, file.path).getOrThrow().decodeToString(),
             ))
             check(artifact.schemaVersion == 1) { "journal_version_unsupported" }
             artifact
@@ -65,20 +64,20 @@ class TempTaskCleanupStore(
     }
 
     override fun find(taskKey: Long, entryId: String): TaskArtifact? = locked {
-        val path = directory(taskKey) + PathUtils.getPathSeparator() + entryId.encodeToByteArray().sha256().hexLower + ".pb64"
+        val path = directory(taskKey) + PrivateFileStorage.getPathSeparator() + entryId.encodeToByteArray().sha256().hexLower + ".pb64"
         check(!taskCleanupPathExists("$path.tmp")) { "journal_unreadable" }
         if (!taskCleanupPathExists(path)) return@locked null
         val artifact = ProtoBufCodec.decode<TaskArtifact>(Base64.decode(
-            FileUtils.readFile(FileAccessPermission.Allowed, path).getOrThrow().decodeToString()))
+            PrivateFileStorage.readFile(FileAccessPermission.Allowed, path).getOrThrow().decodeToString()))
         check(artifact.schemaVersion == 1 && artifact.entryId == entryId) { "journal_unreadable" }
         artifact
     }
 
     override fun save(taskKey: Long, artifact: TaskArtifact) = locked {
         val directory = directory(taskKey)
-        PathUtils.createDirectoryIfNotExists(FileAccessPermission.Allowed, directory)
+        PrivateFileStorage.createDirectoryIfNotExists(FileAccessPermission.Allowed, directory)
         val name = artifact.entryId.encodeToByteArray().sha256().hexLower + ".pb64"
-        val path = directory + PathUtils.getPathSeparator() + name
+        val path = directory + PrivateFileStorage.getPathSeparator() + name
         val text = Base64.encode(ProtoBufCodec.encode(artifact))
         replaceTaskCleanupFile(path, text)
     }
@@ -86,11 +85,11 @@ class TempTaskCleanupStore(
     override fun remove(taskKey: Long) = locked {
         val path = directory(taskKey)
         if (taskCleanupPathExists(path)) {
-            PathUtils.deleteDirectory(FileAccessPermission.Allowed, path)
+            PrivateFileStorage.deleteDirectory(FileAccessPermission.Allowed, path)
         }
     }
 
-    private fun directory(taskKey: Long) = basePath + PathUtils.getPathSeparator() + taskKey
+    private fun directory(taskKey: Long) = basePath + PrivateFileStorage.getPathSeparator() + taskKey
     private inline fun <T> locked(block: () -> T): T {
         lock.lock()
         try { return block() } finally { lock.unlock() }

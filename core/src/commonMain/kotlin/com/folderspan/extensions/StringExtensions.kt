@@ -10,7 +10,7 @@ fun String.replaceLast(oldValue: String, newValue: String): String {
     return this.substring(0, lastIndex) + newValue + this.substring(lastIndex + oldValue.length)
 }
 
-fun String.getFileAndFolder(permission: FileAccessPermission): Result<List<FileSimpleInfo>> =
+suspend fun String.getFileAndFolder(permission: FileAccessPermission): Result<List<FileSimpleInfo>> =
     PathUtils.getFileAndFolder(permission, this)
 
 fun String.pathLevel(): Int {

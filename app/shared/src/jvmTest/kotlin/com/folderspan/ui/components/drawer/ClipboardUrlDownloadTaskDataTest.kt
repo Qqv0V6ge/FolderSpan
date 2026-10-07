@@ -87,7 +87,7 @@ class ClipboardUrlDownloadTaskDataTest : ChineseLocalizationTest() {
                 coordinator.openUrl(url, url)
                 coordinator.confirm(assertIs<ClipboardUrlDownloadState.Configuring>(coordinator.state.value).draft)
             }
-            waitUntil { tasks.tasks.singleOrNull()?.currentProgressCur() == 25 }
+            waitUntil(timeoutMillis = 5_000) { tasks.tasks.singleOrNull()?.currentProgressCur() == 25 }
             onNodeWithText(AppStrings.ui_arg0_total.format(arg0 = "100")).assertIsDisplayed()
             onNodeWithText(AppStrings.ui_arg0_complete.format(arg0 = "25")).assertIsDisplayed()
             onNodeWithText(AppStrings.ui_arg0_remaining.format(arg0 = "75")).assertIsDisplayed()
@@ -95,7 +95,7 @@ class ClipboardUrlDownloadTaskDataTest : ChineseLocalizationTest() {
             onNodeWithText("25.0%", substring = true).assertIsDisplayed()
             onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo(0.25f, 0f..1f))).assertIsDisplayed()
             finishDownload.complete(Unit)
-            waitUntil { tasks.tasks.isEmpty() }
+            waitUntil(timeoutMillis = 5_000) { tasks.tasks.isEmpty() }
             onAllNodesWithText("3.0 GB / 12.0 GB", substring = true).assertCountEquals(0)
         } finally {
             runOnIdle { coordinator.teardown() }

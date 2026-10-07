@@ -286,7 +286,7 @@ class DeviceCertificateState(private val database: FolderSpanDatabase) {
         return scope.grants.map { grant -> grant.path }.distinct()
     }
 
-    private fun isSafeDeviceShareContentPath(
+    private suspend fun isSafeDeviceShareContentPath(
         fileAccessPermission: FileAccessPermission,
         scope: DeviceSharePathScope,
         path: String,

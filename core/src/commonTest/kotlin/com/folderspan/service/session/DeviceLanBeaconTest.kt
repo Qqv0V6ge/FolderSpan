@@ -16,7 +16,7 @@ import kotlin.test.assertTrue
 
 class DeviceLanBeaconTest {
     @Test
-    fun invalidSignatureIsVisibleButMalformedOrExpiredBeaconIsIgnored() {
+    fun invalidSignatureIsVisibleButMalformedOrExpiredBeaconIsIgnored() = kotlinx.coroutines.test.runTest {
         val beacon = DeviceLanBeacon(
             deviceId = "peer", name = "Phone", type = DeviceType.IOS,
             sessionPort = 12040, approvalPort = 12042,
@@ -56,7 +56,7 @@ class DeviceLanBeaconTest {
     }
 
     @Test
-    fun unsignedOrWrongProtocolBeaconsAreRejected() {
+    fun unsignedOrWrongProtocolBeaconsAreRejected() = kotlinx.coroutines.test.runTest {
         val beacon = DeviceLanBeacon(
             deviceId = "dev-1",
             name = "Phone",
@@ -112,7 +112,7 @@ class DeviceLanBeaconTest {
     }
 
     @Test
-    fun beaconReusingSessionPortAsApprovalPortIsRejected() {
+    fun beaconReusingSessionPortAsApprovalPortIsRejected() = kotlinx.coroutines.test.runTest {
         val beacon = DeviceLanBeacon(
             deviceId = "peer-1",
             name = "Phone",

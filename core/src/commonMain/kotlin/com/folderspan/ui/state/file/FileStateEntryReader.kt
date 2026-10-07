@@ -67,7 +67,11 @@ internal class FileStateEntryReader(
     suspend fun getFileAndFolder(path: String): Result<List<FileSimpleInfo>> =
         getFileAndFolder(currentDesk(), path)
 
-    suspend fun getFileAndFolder(desk: DiskBase, path: String): Result<List<FileSimpleInfo>> {
+    suspend fun getFileAndFolder(
+        desk: DiskBase,
+        path: String,
+        onBatch: suspend (List<FileSimpleInfo>) -> Unit = {},
+    ): Result<List<FileSimpleInfo>> {
         return withContext(Dispatchers.Default) {
             when (desk) {
                 is Local -> path.getFileAndFolder(FileAccessPermission.Allowed)
@@ -90,21 +94,20 @@ internal class FileStateEntryReader(
         }
     }
 
-    suspend fun getRootPaths(): List<PathInfo> {
-        return withContext(Dispatchers.Default) {
-            when (val desk = currentDesk()) {
-                is Local -> PathUtils.getRootPaths(FileAccessPermission.Allowed).getOrDefault(listOf())
-                is Device -> desk.paths.getRootPaths().getOrDefault(listOf())
-                is Share -> listOf(PathInfo("/", 0L, 0L))
-                is NetworkAccess -> desk.getRootPaths()
-                else -> listOf()
-            }
+    suspend fun getRootPaths(desk: DiskBase = currentDesk()): List<PathInfo> = withContext(Dispatchers.Default) {
+        when (desk) {
+            is Local -> PathUtils.getRootPaths(FileAccessPermission.Allowed).getOrDefault(emptyList())
+            is Device -> desk.paths.getRootPaths().getOrDefault(emptyList())
+            is Share -> listOf(PathInfo("/", 0L, 0L))
+            is NetworkAccess -> desk.getRootPaths()
+            else -> emptyList()
         }
     }
 
     suspend fun getFileInfo(path: String): Result<FileInfo> {
         return withContext(Dispatchers.Default) {
-            when (val desk = currentDesk()) {
+            val desk = currentDesk()
+            when (desk) {
                 is Local -> FileUtils.getFileInfo(FileAccessPermission.Allowed, path)
                 is Device -> desk.files.getInfo(path)
                 is Share -> if (desk.protocol == ShareProtocol.System) {

@@ -1,0 +1,41 @@
+## MODIFIED Requirements
+
+### Requirement: Web selects and authenticates one Runtime
+Web SHALL 统一使用地址选择和登录界面，不提供 standalone 内存盘。Runtime 托管页面从 bootstrap 选择当前来源；独立页面默认地址为 `127.0.0.1:12043`，允许 IPv4/IPv6/域名/端口及 HTTP/HTTPS。地址不得内嵌凭据；仅非敏感目标地址可被记住。
+
+#### Scenario: First visit from a static host
+- **WHEN** 页面来源没有 Runtime bootstrap
+- **THEN** 显示统一登录界面及可编辑默认地址，不假装本地文件操作可用
+
+### Requirement: Shared business runs in Web
+登录并取得宿主元数据后，Web SHALL 启动现有共享业务路径，包括任务执行、同步调度、设备协议与审批判断。JS/Wasm SHALL 共用 HTTP 平台代理，仅浏览器 API 差异保留独立实现。共享 State SHALL NOT 保留 attached 业务命令或快照分支。
+
+#### Scenario: User copies files
+- **WHEN** Web 用户创建复制任务
+- **THEN** 共享任务编排在 Web 运行，文件 actual 调用 Runtime，进度与结果由客户端业务管理
+
+### Requirement: Browser persistence is isolated by Runtime address
+设置、书签、网盘配置、任务与同步记录 SHALL 持久化在浏览器，并以规范化 Runtime 来源隔离。Runtime SHALL NOT 接收这些业务数据的权威副本，也不与 Desktop 共用业务数据库。存储失败 SHALL 明确报告，不回退到空实现并声称保存成功。
+
+#### Scenario: Refresh the same target
+- **WHEN** 用户刷新并重新登录同一 Runtime 地址
+- **THEN** 恢复该目标在浏览器保存的业务配置和记录
+
+#### Scenario: Switch targets
+- **WHEN** 用户切换从 Runtime A 到 B
+- **THEN** 先处理未保存编辑，停止旧会话并重新加载隔离的数据，B 独立认证
+- **AND** A 的令牌与旧响应不得作用于 B
+
+### Requirement: Browser owns interactive platform features
+剪贴板、文件选择、下载、通知、主题与视口 SHALL 使用浏览器能力。宿主文件路径 SHALL 只由平台 actual 解释；文件导入 SHALL 复用共享任务、冲突确认和结果处理，正文分块传输。
+
+#### Scenario: Drop a browser file
+- **WHEN** 用户将本机文件拖入 Web
+- **THEN** 浏览器读取所选文件，分块传到会话缓存，共享业务处理目标冲突和任务结果
+
+### Requirement: Disconnect stops access without replay
+断网、会话失效或切换目标时 Web SHALL 停止旧平台工作，显示连接问题或重新登录，不伪造成功、不自动重放写操作。页面关闭后 SHALL NOT 保证任务或调度继续；宿主会话资源由租约回收。
+
+#### Scenario: Runtime restarts
+- **WHEN** Runtime 重启使原令牌失效
+- **THEN** 旧平台操作失败并要求重新登录，已保存的浏览器记录仍保留

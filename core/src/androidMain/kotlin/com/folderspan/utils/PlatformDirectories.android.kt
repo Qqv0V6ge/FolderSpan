@@ -40,7 +40,7 @@ actual fun getPlatformDirectories(): List<PlatformDirectoryItem> {
         Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).absolutePath
     )
 
-    PathUtils.getRootPaths(FileAccessPermission.Allowed)
+    NativePathUtils.getRootPaths(FileAccessPermission.Allowed)
         .getOrNull()
         .orEmpty()
         .forEach { root ->

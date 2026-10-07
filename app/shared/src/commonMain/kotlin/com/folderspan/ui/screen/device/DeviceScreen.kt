@@ -176,7 +176,7 @@ class DeviceScreen : AppScreenRoute {
             socketDevices = deviceState.socketDevices,
             incomingConnectedDevices = incomingConnectedDevices,
             searchQuery = searchQuery,
-            deviceType = deviceType
+            deviceType = deviceType,
         )
         val selectableDeviceIds = displayItems
             .filter { item -> item.isManageable }
@@ -722,18 +722,7 @@ class DeviceScreen : AppScreenRoute {
                 onConnect = { isAuto ->
                     val socketDevice = pendingNewDevice!!
                     scope.launch {
-                        database.deviceConnectQueries.upsert(
-                            id = socketDevice.id,
-                            connectionType = if (isAuto) {
-                                AUTO_CONNECT
-                            } else {
-                                WAITING
-                            },
-                            category = DeviceCategory.CLIENT,
-                            roleId = -1L,
-                        ).awaitDatabaseReady()
-                        deviceState.updateSocketDeviceConnectType(socketDevice, Loading)
-                        deviceState.connectInBackground(socketDevice)
+                        deviceState.confirmNewDeviceConnection(socketDevice, isAuto)
                         deviceState.consumeConnectNewDevice()
                     }
                 },
@@ -1300,7 +1289,7 @@ internal fun buildDeviceDisplayItems(
     socketDevices: List<SocketDevice>,
     incomingConnectedDevices: List<DbDevice>,
     searchQuery: String,
-    deviceType: DeviceType?
+    deviceType: DeviceType?,
 ): List<DeviceDisplayItem> {
     val devicesById = devices.associateBy { device -> device.id }
     val clientAccessById = clientAccessDevices.associateBy { device -> device.id }

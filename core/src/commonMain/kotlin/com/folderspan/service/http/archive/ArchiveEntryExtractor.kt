@@ -127,7 +127,7 @@ internal class ArchiveEntryExtractor(
     )
 }
 
-private fun createArchiveParentDirectoryIfNeeded(path: String) {
+private suspend fun createArchiveParentDirectoryIfNeeded(path: String) {
     val separator = PathUtils.getPathSeparator().ifBlank { "/" }
     val parent = path.substringBeforeLast(separator, missingDelimiterValue = "")
     if (parent.isNotBlank()) {

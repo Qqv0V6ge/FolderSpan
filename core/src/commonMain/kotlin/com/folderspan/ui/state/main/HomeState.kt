@@ -155,7 +155,7 @@ class HomeState : KoinComponent {
             fileState.deskType.value is Local ||
             (fileState.deskType.value is Share && (fileState.deskType.value as Share).protocol == ShareProtocol.System)
         ) {
-            FileUtils.openFile(FileAccessPermission.Allowed, file.path)
+            fileState.mainScope.launch { FileUtils.openFile(FileAccessPermission.Allowed, file.path) }
             return
         }
         _remoteOpenFile.value = file

@@ -1,6 +1,7 @@
 package com.folderspan.service.http.server
 
 import com.folderspan.createSettings
+import com.folderspan.runtime.RuntimeServiceFailures
 import com.folderspan.ui.state.file.FileShareState
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.SettingsUtils
@@ -61,7 +62,7 @@ suspend fun startEasyFileShareService(
         val settings = createSettings()
         SettingsUtils.init(settings)
         val port = SettingsUtils.easyFileShare.getPort()
-        val server = HttpShareFileServer.getInstance(fileShareState)
+        val server = fileShareState.httpServer
         runEasyFileShareService(
             port = port,
             server = server,
@@ -97,6 +98,7 @@ internal suspend fun runEasyFileShareService(
     } catch (error: CancellationException) {
         throw error
     } catch (error: Throwable) {
+        RuntimeServiceFailures.report("easy-sharing", error)
         val message = error.toServerStartFailureMessage(port)
         LogKit.e(AppStrings.ui_simple_share_service_start_failed_arg0.format(arg0 = (message)), error)
         if (error.isPortInUseFailure()) {

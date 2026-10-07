@@ -27,7 +27,7 @@ internal fun shouldResolveRemoteShareSession(protocolId: String): Boolean {
     return protocolId.isNotBlank() && protocolId != SYSTEM_SHARE_DESK_ID
 }
 
-internal fun isUsableLocalUploadPath(path: String): Boolean {
+internal suspend fun isUsableLocalUploadPath(path: String): Boolean {
     if (path.isBlank()) return false
     if (path.startsWith("content:", ignoreCase = true)) return false
     return PathUtils.exists(FileAccessPermission.Allowed, path)
@@ -107,7 +107,7 @@ internal fun resolveRemoteCopyPath(
     return resolved
 }
 
-internal fun resolveLocalCopyPath(
+internal suspend fun resolveLocalCopyPath(
     sourceRoot: String,
     sourcePath: String,
     destRoot: String,
@@ -156,7 +156,7 @@ internal fun resolveLocalCopyPath(
     return resolved
 }
 
-internal fun resolveDirectoryCopyTargetPath(
+internal suspend fun resolveDirectoryCopyTargetPath(
     sourceRoot: String,
     sourcePath: String,
     destRoot: String,

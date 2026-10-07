@@ -50,6 +50,8 @@ class NetworkShare(
     val baseUrl: String
         get() = host
 
+    override suspend fun close() = routeClient.close()
+
     override fun disconnect(): Boolean {
         return routeClient.disconnect()
     }

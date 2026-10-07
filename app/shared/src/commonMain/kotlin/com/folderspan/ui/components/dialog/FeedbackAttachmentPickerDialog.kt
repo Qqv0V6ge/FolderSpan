@@ -323,7 +323,7 @@ internal suspend fun saveFeedbackAttachmentDownload(
     }
 }
 
-private fun availableFeedbackTemporaryName(directory: String, finalName: String): String {
+private suspend fun availableFeedbackTemporaryName(directory: String, finalName: String): String {
     val separator = PathUtils.getPathSeparator()
     val prefix = ".$finalName.part"
     for (index in 0 until MAX_FEEDBACK_DOWNLOAD_NAME_ATTEMPTS) {
@@ -334,7 +334,7 @@ private fun availableFeedbackTemporaryName(directory: String, finalName: String)
     throw IllegalStateException(AppStrings.ui_feedback_attachment_save_failed)
 }
 
-private fun availableFeedbackAttachmentPath(directory: String, fileName: String): String {
+private suspend fun availableFeedbackAttachmentPath(directory: String, fileName: String): String {
     val separator = PathUtils.getPathSeparator()
     fun path(name: String): String = directory.trimEnd('/', '\\') + separator + name
 

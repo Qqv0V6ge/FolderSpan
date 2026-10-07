@@ -1,5 +1,6 @@
 package com.folderspan.service.mcp.http
 
+import com.folderspan.service.http.server.PlatformHttpCallbacks
 import com.folderspan.service.mcp.McpServerSettings
 import kotlinx.serialization.Serializable
 
@@ -54,7 +55,7 @@ interface McpHttpServiceInterface {
     fun status(): McpHttpServiceStatus
 }
 
-expect class McpHttpService(handler: McpHttpRequestHandler) : McpHttpServiceInterface {
+expect class McpHttpService(handler: PlatformHttpCallbacks) : McpHttpServiceInterface {
     override suspend fun start(settings: McpServerSettings): McpHttpServiceStatus
     override suspend fun stop(): McpHttpServiceStatus
     override suspend fun restart(settings: McpServerSettings): McpHttpServiceStatus

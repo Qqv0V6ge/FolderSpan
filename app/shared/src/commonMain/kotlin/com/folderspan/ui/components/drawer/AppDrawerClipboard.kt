@@ -178,7 +178,7 @@ internal class ClipboardOpenState(
         }
     }
 
-    private fun resolveClipboardCandidates(paths: List<String>): List<ClipboardPathCandidate> {
+    private suspend fun resolveClipboardCandidates(paths: List<String>): List<ClipboardPathCandidate> {
         val result = LinkedHashMap<String, ClipboardPathCandidate>()
         paths.forEach { rawPath ->
             val info = FileUtils.getFile(FileAccessPermission.Allowed, rawPath).getOrNull() ?: return@forEach

@@ -1,5 +1,7 @@
 package com.folderspan.di
 
+import com.folderspan.runtime.RuntimeServiceFailures
+import kotlinx.coroutines.flow.map
 import com.folderspan.proBindings
 import com.folderspan.createSettings
 import com.folderspan.cleanup.ApplicationDataCleanupState
@@ -13,7 +15,7 @@ import com.folderspan.service.account.AccountDeviceAutomation
 import com.folderspan.service.account.AccountDeviceNonceReplayCache
 import com.folderspan.service.account.AccountDeviceTrustRegistry
 import com.folderspan.service.account.InMemoryAccountDeviceTrustRegistry
-import com.folderspan.service.http.server.HttpShareFileServer
+import com.folderspan.service.http.server.PlatformHttpCallbacks
 import com.folderspan.service.http.server.HttpShareFileServerInterface
 import com.folderspan.service.http.server.SocketClientIPEnum
 import com.folderspan.service.http.server.getAllIPAddresses
@@ -154,7 +156,7 @@ val commonScreenModule = module {
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
         )
     }
-    single<HttpShareFileServerInterface> { HttpShareFileServer.getInstance(get()) }
+    single<HttpShareFileServerInterface> { get<FileShareState>().httpServer }
     single<McpShareAddressProvider> {
         McpShareAddressProvider { getAllIPAddresses(SocketClientIPEnum.ALL).ifEmpty { listOf("localhost") } }
     }
@@ -179,7 +181,10 @@ val commonScreenModule = module {
     }
     single { McpHttpSecurityPolicy(get()) }
     single { McpHttpRequestHandler(get(), get(), get()) }
-    single<McpHttpServiceInterface> { McpHttpService(get()) }
+    single<McpHttpServiceInterface> {
+        val handler = get<McpHttpRequestHandler>()
+        McpHttpService(PlatformHttpCallbacks(handler::handle, handler::clearSessions))
+    }
 }
 
 val commonDatabaseModule = module {

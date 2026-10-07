@@ -86,7 +86,7 @@ class DeviceBookmarkService(
         authToken: String,
         permission: String,
         forbiddenMessage: String,
-        block: () -> Result<Boolean>,
+        block: suspend () -> Result<Boolean>,
     ): Result<Boolean> {
         val authResult = ensureAuthorized(authToken)
         if (authResult.isFailure) {

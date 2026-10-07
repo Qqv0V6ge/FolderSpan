@@ -1,8 +1,8 @@
 package com.folderspan.ui.state.main
 
 import com.folderspan.utils.FileAccessPermission
-import com.folderspan.utils.PathUtils
-import com.folderspan.utils.SensitiveFileAccessPolicy
+import com.folderspan.utils.NativePathUtils
+import com.folderspan.utils.nativeSensitivePathDeniedException
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Paths
@@ -16,9 +16,9 @@ internal actual object LocalTaskArtifacts {
 
     private fun guarded(path: String, cacheArtifact: Boolean = false): java.nio.file.Path {
         if (cacheArtifact) {
-            val root = PathUtils.getCachePath().trimEnd('/', '\\') + PathUtils.getPathSeparator() + "sync-stage"
-            check(PathUtils.isPathWithinRoot(FileAccessPermission.Allowed, root, path, allowNonExistentLeaf = true))
-        } else SensitiveFileAccessPolicy.deniedException(path)?.let { throw it }
+            val root = NativePathUtils.getCachePath().trimEnd('/', '\\') + NativePathUtils.getPathSeparator() + "sync-stage"
+            check(NativePathUtils.isPathWithinRoot(FileAccessPermission.Allowed, root, path, allowNonExistentLeaf = true))
+        } else nativeSensitivePathDeniedException(path)?.let { throw it }
         val target = Paths.get(path).toAbsolutePath().normalize()
         var component = target.root
         for (part in target) {

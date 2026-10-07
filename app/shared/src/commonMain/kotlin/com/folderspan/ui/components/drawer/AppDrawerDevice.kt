@@ -17,9 +17,6 @@ import androidx.compose.ui.unit.dp
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.main.DiskBase
 import com.folderspan.data.main.device.Device
-import com.folderspan.data.main.device.DeviceCategory
-import com.folderspan.data.main.device.DeviceConnectType
-import com.folderspan.db.FolderSpanDatabase
 import com.folderspan.extensions.DeviceIcon
 import com.folderspan.service.data.ConnectType
 import com.folderspan.service.data.ConnectType.*
@@ -37,7 +34,6 @@ import com.folderspan.ui.state.main.DeviceState
 import com.folderspan.ui.state.main.DrawerState
 import com.folderspan.ui.state.main.MainState
 import com.folderspan.ui.state.main.NetworkState
-import com.folderspan.utils.awaitDatabaseReady
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
@@ -100,7 +96,6 @@ internal fun rememberAppDrawerDeviceUiState(): AppDrawerDeviceUiState {
 
     val deviceState = koinInject<DeviceState>()
     val networkState = koinInject<NetworkState>()
-    val database = koinInject<FolderSpanDatabase>()
     val scope = rememberCoroutineScope()
     LaunchedEffect(networkState) {
         networkState.loadPersisted()
@@ -153,13 +148,7 @@ internal fun rememberAppDrawerDeviceUiState(): AppDrawerDeviceUiState {
         onDismissNewDeviceDialog = { pendingSocketDevice = null },
         onConnectNewDevice = { socketDevice, isAuto ->
             scope.launch {
-                database.deviceConnectQueries.upsert(
-                    id = socketDevice.id,
-                    connectionType = if (isAuto) DeviceConnectType.AUTO_CONNECT else DeviceConnectType.WAITING,
-                    category = DeviceCategory.CLIENT,
-                    roleId = -1L,
-                ).awaitDatabaseReady()
-                updateDeviceStateAndConnect(deviceState, socketDevice, Loading, shouldConnect = true)
+                deviceState.confirmNewDeviceConnection(socketDevice, isAuto)
                 pendingSocketDevice = null
             }
         },

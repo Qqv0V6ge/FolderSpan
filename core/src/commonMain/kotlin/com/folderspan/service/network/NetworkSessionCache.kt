@@ -1,6 +1,5 @@
 package com.folderspan.service.network
 
-import com.folderspan.data.main.network.Network
 import com.folderspan.data.main.network.NetworkProtocol
 import com.folderspan.utils.NetworkHostUtils
 import kotlinx.coroutines.CancellationException
@@ -20,6 +19,7 @@ import strings.AppStrings
 
 internal data class NetworkSessionKey(
     private val protocol: String,
+    val owner: String,
     val host: String,
     val port: Int,
     val username: String,
@@ -31,7 +31,7 @@ internal data class NetworkSessionKey(
 }
 
 internal fun networkSessionKey(
-    network: Network,
+    network: NetworkConnectionConfig,
     defaultPort: Int,
     trust: SftpHostKeyTrust? = null,
 ): NetworkSessionKey {
@@ -43,7 +43,7 @@ internal fun networkSessionKey(
         else -> error(AppStrings.ui_connection_failed)
     }
     return NetworkSessionKey(
-        network.protocol, endpoint.host, endpoint.port ?: defaultPort,
+        network.protocol, network.sessionOwner, endpoint.host, endpoint.port ?: defaultPort,
         network.username, network.password, extras, trust,
     )
 }
@@ -112,6 +112,19 @@ internal class NetworkSessionCache<T : Any>(
             }
         }
         error(AppStrings.ui_connection_failed)
+    }
+
+    suspend fun closeOwner(owner: String) = withContext(NonCancellable) {
+        require(owner.isNotEmpty())
+        val owned = mutex.withLock {
+            entries.keys.filter { it.owner == owner }.flatMap { key ->
+                entries.remove(key).orEmpty().onEach { it.retired = true; it.idleJob?.cancel() }
+            }
+        }
+        owned.forEach { entry ->
+            val connection = entry.mutex.withLock { entry.connection.also { entry.connection = null } }
+            if (connection != null) close(connection)
+        }
     }
 
     // 调用方持有 mutex；只移除当前会话，不影响同一配置下仍在使用的其他连接。

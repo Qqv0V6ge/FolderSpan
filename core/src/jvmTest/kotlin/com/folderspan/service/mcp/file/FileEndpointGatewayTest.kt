@@ -26,6 +26,29 @@ import kotlin.test.assertTrue
 
 class FileEndpointGatewayTest {
     @Test
+    fun localDirectoryReadsMetadataLazilyAndDoesNotCountDescendants() = runBlocking(Dispatchers.IO) {
+        val root = Files.createTempDirectory("mcp-lazy-directory-")
+        val child = Files.createDirectory(root.resolve("child"))
+        val file = Files.writeString(root.resolve("file.txt"), "before")
+        Files.writeString(child.resolve("nested.txt"), "nested")
+        try {
+            val gateway = LocalFileEndpointGateway()
+            assertEquals(-1L, gateway.info(root.toString()).getOrThrow().size)
+            assertEquals(-1L, gateway.details(root.toString()).getOrThrow().size)
+            gateway.openDirectory(root.toString()).use { directory ->
+                Files.writeString(file, "changed after opening")
+                val entries = buildList {
+                    while (true) add(directory.next()?.getOrThrow() ?: break)
+                }
+                assertEquals(21L, entries.single { !it.isDirectory }.size)
+                assertEquals(-1L, entries.single { it.isDirectory }.size)
+            }
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
     fun localAndStagingGatewaysAllowOrdinaryAuthorizedFileAccess() = runBlocking(Dispatchers.IO) {
         val directory = Files.createTempDirectory("mcp-file-authorized-").toFile()
         try {
@@ -225,6 +248,35 @@ class FileEndpointGatewayTest {
             assertFalse(linkError.message.orEmpty().contains("folderspan.db"))
         } finally {
             Files.deleteIfExists(link)
+            directory.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun localListingKeepsOrdinaryEntriesWhenDirectoryContainsSymlinks() = runBlocking(Dispatchers.IO) {
+        val directory = Files.createTempDirectory("mcp-list-links-")
+        try {
+            val target = Files.writeString(directory.resolve("notes.txt"), "hello")
+            val link = directory.resolve("notes-link.txt")
+            runCatching { Files.createSymbolicLink(link, target) }.getOrNull() ?: return@runBlocking
+            val gateway = LocalFileEndpointGateway()
+            val entries = gateway.list(directory.toString()).getOrThrow()
+            assertEquals(setOf("notes.txt", "notes-link.txt"), entries.map { it.name }.toSet())
+            assertTrue(entries.single { it.name == "notes-link.txt" }.isSymbolicLink)
+            assertEquals("hello", gateway.readRange(target.toString(), 0, 16).getOrThrow().bytes.decodeToString())
+            val destination = Files.createTempDirectory("mcp-list-links-copy-")
+            try {
+                val resolver = FileEndpointResolver(mapOf(FileProtocol.Local to { gateway }))
+                val report = FileGatewayTransferCoordinator(resolver).copy(
+                    listOf(FileLocator(gateway.endpoint, directory.toString())),
+                    FileLocator(gateway.endpoint, destination.toString()),
+                )
+                assertFalse(report.succeeded)
+                assertTrue(Files.exists(target))
+            } finally {
+                destination.toFile().deleteRecursively()
+            }
+        } finally {
             directory.toFile().deleteRecursively()
         }
     }

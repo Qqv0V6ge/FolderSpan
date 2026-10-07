@@ -6,9 +6,8 @@ import com.folderspan.utils.FileAccessPermission
 import com.folderspan.data.main.device.DeviceType
 import com.folderspan.ui.state.file.FileShareStatus
 import com.folderspan.ui.state.main.TaskRuntimeStoreLock
-import com.folderspan.utils.FileUtils
+import com.folderspan.utils.PrivateFileStorage
 import com.folderspan.utils.LogKit
-import com.folderspan.utils.PathUtils
 import com.folderspan.utils.ProtoBufCodec
 import kotlinx.serialization.Serializable
 import kotlin.io.encoding.Base64
@@ -164,11 +163,11 @@ class TempShareHistoryStore(
 
     private fun appendRecord(record: ShareHistoryRecord) {
         ensureParentDirectory(buildHistoryFilePath())
-        FileUtils.createFile(FileAccessPermission.Allowed, buildHistoryFilePath()).onFailure { error ->
+        PrivateFileStorage.createFile(FileAccessPermission.Allowed, buildHistoryFilePath()).onFailure { error ->
             LogKit.e(AppStrings.ui_create_sharing_history_file_failure, error)
         }
         runCatching {
-            FileUtils.appendToFile(FileAccessPermission.Allowed,
+            PrivateFileStorage.appendToFile(FileAccessPermission.Allowed,
                 buildHistoryFilePath(),
                 encodeProtoLine(record) + "\n",
             )
@@ -179,8 +178,8 @@ class TempShareHistoryStore(
 
     private fun loadRecords(): List<ShareHistoryRecord> {
         val path = buildHistoryFilePath()
-        if (!PathUtils.exists(FileAccessPermission.Allowed, path)) return emptyList()
-        return FileUtils.readFileLines(FileAccessPermission.Allowed, path)
+        if (!PrivateFileStorage.exists(FileAccessPermission.Allowed, path)) return emptyList()
+        return PrivateFileStorage.readFileLines(FileAccessPermission.Allowed, path)
             .mapNotNull { line ->
                 val trimmed = line.trim()
                 if (trimmed.isEmpty()) return@mapNotNull null
@@ -213,9 +212,9 @@ class TempShareHistoryStore(
 
     private fun loadMeta(): ShareHistoryStoreMeta {
         val path = buildMetaFilePath()
-        if (!PathUtils.exists(FileAccessPermission.Allowed, path)) return ShareHistoryStoreMeta()
+        if (!PrivateFileStorage.exists(FileAccessPermission.Allowed, path)) return ShareHistoryStoreMeta()
         return runCatching {
-            val content = FileUtils.readFile(FileAccessPermission.Allowed, path).getOrElse { failure -> throw failure }.decodeToString()
+            val content = PrivateFileStorage.readFile(FileAccessPermission.Allowed, path).getOrElse { failure -> throw failure }.decodeToString()
             decodeProtoLine<ShareHistoryStoreMeta>(content)
         }.onFailure { error ->
             LogKit.e(AppStrings.ui_reading_metadata_for_shared_history_failed_path_arg0.format(arg0 = (path)), error)
@@ -234,13 +233,13 @@ class TempShareHistoryStore(
         ensureParentDirectory(path)
         val tempPath = "$path.tmp"
         runCatching {
-            if (PathUtils.exists(FileAccessPermission.Allowed, tempPath)) {
-                FileUtils.deleteFile(FileAccessPermission.Allowed, tempPath).getOrElse { failure -> throw failure }
+            if (PrivateFileStorage.exists(FileAccessPermission.Allowed, tempPath)) {
+                PrivateFileStorage.deleteFile(FileAccessPermission.Allowed, tempPath).getOrElse { failure -> throw failure }
             }
-            FileUtils.createFile(FileAccessPermission.Allowed, tempPath).getOrElse { failure -> throw failure }
-            FileUtils.appendToFile(FileAccessPermission.Allowed, tempPath, content)
-            if (PathUtils.exists(FileAccessPermission.Allowed, path)) {
-                FileUtils.deleteFile(FileAccessPermission.Allowed, path).getOrElse { failure -> throw failure }
+            PrivateFileStorage.createFile(FileAccessPermission.Allowed, tempPath).getOrElse { failure -> throw failure }
+            PrivateFileStorage.appendToFile(FileAccessPermission.Allowed, tempPath, content)
+            if (PrivateFileStorage.exists(FileAccessPermission.Allowed, path)) {
+                PrivateFileStorage.deleteFile(FileAccessPermission.Allowed, path).getOrElse { failure -> throw failure }
             }
             renameSiblingFile(tempPath, path).getOrElse { failure -> throw failure }
         }.onFailure { error ->
@@ -249,15 +248,15 @@ class TempShareHistoryStore(
     }
 
     private fun deleteFileIfExists(path: String, label: String) {
-        if (!PathUtils.exists(FileAccessPermission.Allowed, path)) return
-        FileUtils.deleteFile(FileAccessPermission.Allowed, path).onFailure { error ->
+        if (!PrivateFileStorage.exists(FileAccessPermission.Allowed, path)) return
+        PrivateFileStorage.deleteFile(FileAccessPermission.Allowed, path).onFailure { error ->
             LogKit.e(AppStrings.ui_failed_delete_arg0_path_arg1.format(arg0 = (label), arg1 = (path)), error)
         }
     }
 
     private fun renameSiblingFile(fromPath: String, toPath: String): Result<Boolean> {
-        val separator = PathUtils.getPathSeparator()
-        return FileUtils.rename(FileAccessPermission.Allowed,
+        val separator = PrivateFileStorage.getPathSeparator()
+        return PrivateFileStorage.rename(FileAccessPermission.Allowed,
             path = buildParentPath(fromPath),
             oldName = fromPath.substringAfterLast(separator),
             newName = toPath.substringAfterLast(separator),
@@ -265,7 +264,7 @@ class TempShareHistoryStore(
     }
 
     private fun ensureParentDirectory(path: String) {
-        PathUtils.createDirectoryIfNotExists(FileAccessPermission.Allowed, buildParentPath(path))
+        PrivateFileStorage.createDirectoryIfNotExists(FileAccessPermission.Allowed, buildParentPath(path))
     }
 
     private fun buildMetaFilePath(): String {
@@ -277,7 +276,7 @@ class TempShareHistoryStore(
     }
 
     private fun buildParentPath(path: String): String {
-        val separator = PathUtils.getPathSeparator()
+        val separator = PrivateFileStorage.getPathSeparator()
         val normalized = path.trimEnd('/', '\\')
         val index = normalized.lastIndexOf(separator)
         return if (index <= 0) separator else normalized.substring(0, index)
@@ -302,11 +301,11 @@ class TempShareHistoryStore(
 }
 
 private fun buildDefaultShareHistoryStoreDir(): String {
-    return joinPath(PathUtils.getAppPath().trimEnd('/', '\\'), SHARE_HISTORY_STORE_DIR_NAME)
+    return joinPath(PrivateFileStorage.getAppPath().trimEnd('/', '\\'), SHARE_HISTORY_STORE_DIR_NAME)
 }
 
 private fun joinPath(parent: String, child: String): String {
-    val separator = PathUtils.getPathSeparator()
+    val separator = PrivateFileStorage.getPathSeparator()
     val normalizedParent = parent.trimEnd('/', '\\')
     return if (normalizedParent.endsWith(separator)) {
         normalizedParent + child

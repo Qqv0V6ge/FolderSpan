@@ -58,13 +58,13 @@ class ApplicationPrivateEditorLineIndexCache : EditorLineIndexCacheStore {
         }
     }
 
-    private fun cachePath(key: String): String = joinPath(
+    private suspend fun cachePath(key: String): String = joinPath(
         cacheDirectory(),
         key.filter { it.isLetterOrDigit() || it == '_' || it == '-' } +
             EDITOR_LINE_INDEX_CACHE_EXTENSION,
     )
 
-    private fun cacheDirectory(): String {
+    private suspend fun cacheDirectory(): String {
         val directory = joinPath(PathUtils.getCachePath(), EDITOR_LINE_INDEX_CACHE_DIRECTORY)
         PathUtils.createDirectoryIfNotExists(FileAccessPermission.Allowed, directory)
         return directory

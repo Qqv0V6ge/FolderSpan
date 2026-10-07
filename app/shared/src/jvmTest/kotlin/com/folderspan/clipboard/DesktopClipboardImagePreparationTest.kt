@@ -20,6 +20,7 @@ import javax.swing.JPanel
 import javax.swing.JTextField
 import kotlin.test.AfterTest
 import kotlin.test.Test
+import kotlinx.coroutines.runBlocking
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
@@ -42,7 +43,7 @@ class DesktopClipboardImagePreparationTest {
     }
 
     @Test
-    fun awtClipboardImageIsEncodedAsLeasedPngFile() {
+    fun awtClipboardImageIsEncodedAsLeasedPngFile() = runBlocking {
         val image = BufferedImage(2, 3, BufferedImage.TYPE_INT_ARGB).apply {
             setRGB(0, 0, Color.RED.rgb)
         }
@@ -66,7 +67,7 @@ class DesktopClipboardImagePreparationTest {
     }
 
     @Test
-    fun desktopClipboardPrefersARealFileOverItsImageRepresentation() {
+    fun desktopClipboardPrefersARealFileOverItsImageRepresentation() = runBlocking {
         val root = Files.createTempDirectory("folderspan-desktop-clipboard")
         try {
             val file = root.resolve("photo.png").toFile().apply { writeText("real-file") }
@@ -87,7 +88,7 @@ class DesktopClipboardImagePreparationTest {
     }
 
     @Test
-    fun desktopClipboardIgnoresTextAndReportsInvalidImage() {
+    fun desktopClipboardIgnoresTextAndReportsInvalidImage() = runBlocking {
         val textOnly = prepareDesktopClipboardTransferable(StringSelection("/tmp/not-a-file"))
         assertTrue(textOnly.files.isEmpty())
         assertTrue(textOnly.skipped.isEmpty())

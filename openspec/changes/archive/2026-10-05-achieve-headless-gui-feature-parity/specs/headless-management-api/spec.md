@@ -1,0 +1,67 @@
+## MODIFIED Requirements
+
+### Requirement: Every platform request requires explicit authentication
+所有受保护操作与登出 SHALL 要求 `X-FolderSpan-WebUi-Session` 显式令牌，包括回环请求。静态资源、bootstrap、登录及合法预检 MAY 匿名访问。密钥 SHALL 独立于 MCP 和文件分享凭据，仅在生成/轮换时显示，持久化仅保存哈希；凭据 SHALL NOT 放入 URL、日志或错误。
+
+#### Scenario: Cookie alone cannot authorize a write
+- **WHEN** 请求没有显式有效令牌，仅有 cookie
+- **THEN** 返回 401 且不执行平台操作
+
+### Requirement: Protocol incompatibility is explicit
+Web 与 Runtime SHALL 配套发布 HTTP 平台协议 v4。登录 SHALL 校验版本并返回路径分隔符、根目录、home 和会话缓存路径。旧业务会话、WebSocket、命令和快照 SHALL 移除；旧管理入口或版本 SHALL 明确返回不兼容，客户端不得降级到旧协议或本地假成功。
+
+#### Scenario: Old client logs in
+- **WHEN** 客户端未提交协议 v4 或调用旧会话入口
+- **THEN** 服务端返回 426，客户端提示更新 Web 和 Runtime
+
+### Requirement: Host and Origin remain validated
+服务端 SHALL 校验 Host 属于回环或广告主机。带 Origin 的管理请求 SHALL 默认只接受与请求协议、主机及端口一致的 HTTP/HTTPS 根来源；独立部署的 Web SHALL 通过 Runtime 的显式可信来源白名单授权。登录、预检与受保护操作 SHALL 使用同一来源校验。API 的 CORS 来源 SHALL 只回显已获准的 Origin，SHALL NOT 使用通配符，并设置 `Vary: Origin`；静态资源及无 Origin 请求 SHALL NOT 返回 CORS 头。跨源访问 SHALL 使用显式令牌并禁止自动重定向传递凭据。HTTPS 页面 SHALL NOT 自动降级到 HTTP。
+
+#### Scenario: Independent Web connects to Runtime
+- **WHEN** 已列入可信来源白名单的独立 Web 向已选择的 Runtime 登录并提交显式令牌
+- **THEN** CORS 预检与受保护 HTTP 操作可用，Host 和路径保护仍适用
+
+#### Scenario: Foreign Web is rejected
+- **WHEN** 未列入可信来源白名单的外部页面请求登录、预检或携带有效会话令牌的平台操作
+- **THEN** 返回 403，不执行平台操作，也不返回 CORS 允许来源
+
+### Requirement: Platform operations preserve native semantics
+平台 API SHALL 按操作显式定义参数与结果，覆盖文件目录、各网盘协议、设备连接与发现、HTTP/分享监听及其他宿主服务；复用已有数据类型，不引入反射 RPC。需要 HTTP 的同步 I/O SHALL 改为 suspend，Flow 保持异步语义，纯路径计算保持同步。平台 API SHALL NOT 接受任务编排、业务 State 或业务快照。
+
+#### Scenario: File operation is invoked by shared code
+- **WHEN** Web 共享业务调用文件或网盘 actual
+- **THEN** actual 经显式 HTTP 调用 JVM 平台实现，业务判断和回调继续在 Web 执行
+
+### Requirement: Binary ranges and directory batches are bounded
+文件正文 SHALL 使用二进制分块/范围传输，单次传输有上限；目录 SHALL 分批返回。权限拒绝、读取错误、取消和进度 SHALL 传递给共享业务。写失败 SHALL NOT 自动重放，也不得回退为浏览器本地写入成功。宿主敏感路径、规范化路径与符号链接边界检查 SHALL 保留。
+
+#### Scenario: Transfer exceeds one chunk
+- **WHEN** 文件大于单次 HTTP 上限
+- **THEN** 客户端按范围传输并报告进度，校验最终内容，不将完整正文塞入 JSON
+
+#### Scenario: Write loses its response
+- **WHEN** 写请求发出后连接中断，结果不能确定
+- **THEN** 客户端报告失败或结果不确定，不自动重复写入
+
+#### Scenario: File mutations reject symbolic-link components
+- **WHEN** 任一本机文件变更接口的路径包含符号链接组件，包括悬空链接或 `..` 之前的链接
+- **THEN** 返回权限拒绝，不修改链接目标
+- **AND** 普通路径的追加、多级建目录和幂等目录清理保持可用，清理目录内部的链接不遍历其目标
+
+### Requirement: Long polling delivers bounded platform events
+持续监听 SHALL 使用 HTTP 长轮询和会话所属句柄。回调 SHALL 以事件编号关联回复；队列、待回复数量、消息大小及资源数量 SHALL 有界。重复、过期和跨会话回复 SHALL 拒绝；队列溢出 SHALL 明确失败并释放资源。长轮询仅维持资源租约，不无限延长业务空闲会话。
+
+#### Scenario: Callback decision stays in Web
+- **WHEN** 宿主监听器收到请求或 SFTP 要求主机密钥确认
+- **THEN** 平台事件到达 Web，由现有共享业务作出决定并按事件编号回复
+
+#### Scenario: Queue overflows
+- **WHEN** 浏览器无法及时消费，事件队列达到上限
+- **THEN** 会话失败且资源回收，不静默丢事件或无限增长
+
+### Requirement: Sessions expire and cap concurrent ownership
+管理会话 SHALL 在登出或连续 12 小时无有效平台操作后失效，最多 16 个并发会话。资源租约 SHALL 在持续失联后提前失效；本会话句柄 SHALL NOT 操作其他会话资源。
+
+#### Scenario: Expired handle is reused
+- **WHEN** 请求携带已释放会话的连接或监听句柄
+- **THEN** 明确失败，不新建同名资源或回退其他端点

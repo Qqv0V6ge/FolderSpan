@@ -55,14 +55,14 @@ data class FileSelectorDependencies(
 
 val LocalFileSelectorDependencies = staticCompositionLocalOf { FileSelectorDependencies() }
 
-private class FileSelectorDataSource(
+internal class FileSelectorDataSource(
     val sessionKey: String,
     val pathSeparator: String,
     val loadRootPaths: suspend () -> Result<List<PathInfo>>,
     val loadFiles: suspend (String) -> Result<List<FileSimpleInfo>>,
 )
 
-private fun createFileSelectorDataSource(deskType: DiskBase): FileSelectorDataSource {
+internal fun createFileSelectorDataSource(deskType: DiskBase): FileSelectorDataSource {
     val pathSeparator = deskType.pathSeparator.ifBlank { PathUtils.getPathSeparator() }
     return when (deskType) {
         is Local -> FileSelectorDataSource(

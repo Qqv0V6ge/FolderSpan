@@ -3,14 +3,13 @@ package com.folderspan.service.http.server.raw
 import strings.AppStrings
 
 import com.folderspan.routes.*
-import com.folderspan.service.http.crypto.HTTP_ENCRYPTED_PAYLOAD_HEADER
-import com.folderspan.service.http.crypto.HTTP_ENCRYPTED_PAYLOAD_VERSION
 import com.folderspan.service.http.server.LinkShareRawHttpServer
 import com.folderspan.service.http.server.defaultDeviceShareApprovalPort
 import com.folderspan.service.http.tls.DeviceTlsIdentity
 import com.folderspan.service.http.tls.restrictToModernTls
 import com.folderspan.service.session.DEVICE_SESSION_ALPN
-import com.folderspan.service.session.DeviceLanBeaconAdvertiser
+import com.folderspan.service.session.DeviceListenerCallbacks
+import com.folderspan.service.session.createDeviceListenerCallbacks
 import com.folderspan.service.session.DeviceSessionServerApprovalContext
 import com.folderspan.service.session.DeviceSessionServerRuntimeLauncher
 import com.folderspan.service.session.JvmDeviceSessionByteChannel
@@ -28,17 +27,16 @@ import javax.net.ssl.SSLException
 import javax.net.ssl.SSLServerSocket
 import javax.net.ssl.SSLSocket
 
-class RawTlsHttpServer internal constructor(
-    private val allocateInternalPort: (IntArray) -> Int,
+internal class RawTlsHttpServer(
+    private val callbacks: DeviceListenerCallbacks = createDeviceListenerCallbacks(),
+    private val allocateInternalPort: (IntArray) -> Int = ::allocateInternalRawHttpServerPort,
 ) {
-    constructor() : this(::allocateInternalRawHttpServerPort)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val dispatcher = RawHttpApiDispatcher()
     private val shareApprovalServer = LinkShareRawHttpServer(
         scheme = "https",
         maxRequestBodyBytes = DEVICE_SHARE_APPROVAL_MAX_REQUEST_BODY_BYTES,
-        handler = dispatcher::dispatchDeviceShareApproval,
+        handler = callbacks.approval,
     )
     private val clientSemaphore = Semaphore(MAX_CONCURRENT_CLIENTS)
     private val routeCapacity = RawHttpRouteCapacity(
@@ -52,7 +50,6 @@ class RawTlsHttpServer internal constructor(
     private var plainAcceptJob: Job? = null
     private var tlsServerSocket: SSLServerSocket? = null
     private var tlsAcceptJob: Job? = null
-    private val beaconAdvertiser = DeviceLanBeaconAdvertiser(scope)
 
     suspend fun start(port: Int) {
         var shouldCleanupOnFailure = false
@@ -76,7 +73,6 @@ class RawTlsHttpServer internal constructor(
                 )
                 startPlainHttpServer(internalHttpPort)
                 startTlsHttpServer(internalTlsPort)
-                beaconAdvertiser.start(port)
                 LogKit.i(AppStrings.ui_raw_tls_http_file_sharing_service_starts_listening_arg0.format(arg0 = (port).toString()))
             }
         } catch (error: Throwable) {
@@ -161,7 +157,6 @@ class RawTlsHttpServer internal constructor(
         val jobs = withContext(NonCancellable + Dispatchers.IO) {
             runCatching { schemeSwitchingProxy.stop() }
             runCatching { shareApprovalServer.stop() }
-            beaconAdvertiser.stop()
             val plainSocket = plainServerSocket
             plainServerSocket = null
             runCatching { plainSocket?.close() }
@@ -196,12 +191,7 @@ class RawTlsHttpServer internal constructor(
                             return@withContext
                         }
                         LogKit.i(AppStrings.ui_device_session_tls_complete_remote_arg0_alpn_arg1.format(arg0 = (client.inetAddress?.hostAddress).toString(), arg1 = (DEVICE_SESSION_ALPN)))
-                        DeviceSessionServerRuntimeLauncher.run(
-                            dispatcher = dispatcher,
-                            channel = JvmDeviceSessionByteChannel(client),
-                            remoteHost = client.inetAddress?.hostAddress,
-                            scope = scope,
-                            approvalContext = DeviceSessionServerApprovalContext.Standard,
+                        callbacks.accept(JvmDeviceSessionByteChannel(client), client.inetAddress?.hostAddress, scope
                         )
                         return@withContext
                     }
@@ -217,7 +207,7 @@ class RawTlsHttpServer internal constructor(
                         var keepAlive = request.shouldKeepAliveConnection()
                         val routeClass = request.routeClass()
                         val admitted = routeCapacity.withAdmittedRequestOrNull(routeClass) {
-                            val response = dispatcher.dispatch(request)
+                            val response = callbacks.http(request)
                             if (keepAlive) {
                                 keepAlive = request.discardUnreadBody()
                             }
@@ -296,7 +286,6 @@ class RawTlsHttpServer internal constructor(
         if (contentLength !in 0L..maxRequestBodyBytes) {
             throw IllegalArgumentException(AppStrings.ui_the_request_body_is_too_large)
         }
-        val isEncryptedPayload = headers[HTTP_ENCRYPTED_PAYLOAD_HEADER.lowercase()] == HTTP_ENCRYPTED_PAYLOAD_VERSION
         val bodyReader = if (shouldStreamRawHttpRequestBody(path, contentLength, isChunked = false)) {
             InputStreamRawHttpRequestBodyReader(input, contentLength)
         } else {

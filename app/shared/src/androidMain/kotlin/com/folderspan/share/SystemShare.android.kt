@@ -7,10 +7,9 @@ import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import com.folderspan.androidContext
-import com.folderspan.utils.FileAccessPermission
-import com.folderspan.utils.PathUtils
 import com.folderspan.utils.SensitiveFileAccessPolicy
 import java.io.File
+import java.nio.file.Files
 import java.util.Locale
 
 @SuppressLint("NewApi")
@@ -27,7 +26,7 @@ actual fun shareSystemItems(items: List<SystemShareItem>): Boolean {
         val uri = if (path.startsWith("content://")) {
             path.toUri()
         } else {
-            if (PathUtils.isSymbolicLink(FileAccessPermission.Allowed, path)) continue
+            if (Files.isSymbolicLink(File(path).toPath())) continue
             if (SensitiveFileAccessPolicy.deniedExceptionForFileProvider(path) != null) continue
             val file = File(path)
             if (!file.exists()) continue

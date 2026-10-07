@@ -19,6 +19,13 @@ class DeviceFileEndpointGateway(
     override val pathSeparator: String = device.pathSeparator
     override val permissions = FileEndpointPermissions.from(device.menuPermission)
 
+    override suspend fun roots() = device.paths.getRootPaths()
+
+    override suspend fun details(path: String) = runCatching {
+        val entry = info(path).getOrThrow()
+        device.files.getInfo(entry.path).getOrThrow().copy(protocol = endpoint.protocol, protocolId = endpoint.sourceId)
+    }
+
     override suspend fun list(path: String): Result<List<FileEndpointEntry>> =
         device.paths.getList(normalizeEndpointPath(path, pathSeparator)).map { entries ->
             entries.map { it.scoped(endpoint).toEndpointEntry(endpoint, permissions) }
@@ -243,30 +250,13 @@ private fun rejectUnknownOrSymbolicLink(entry: FileSimpleInfo) {
     }
 }
 
-private fun FileEndpointEntry.toFileSimpleInfo(): FileSimpleInfo = FileSimpleInfo(
-    name = name,
-    isDirectory = isDirectory,
-    isHidden = isHidden,
-    path = path,
-    mineType = mimeType,
-    size = size,
-    createdDate = createdAt,
-    updatedDate = updatedAt,
-    protocol = endpoint.protocol,
-    protocolId = endpoint.sourceId,
-    isSymbolicLink = isSymbolicLink,
-    isSymbolicLinkKnown = isSymbolicLinkKnown,
-    sensitivity = sensitivity,
-    sensitivityCategory = sensitivityCategory,
-)
-
 private fun stagingPath(sourceId: String, path: String): String {
     val separator = PathUtils.getPathSeparator()
     val suffix = (31 * sourceId.hashCode() + path.hashCode()).toUInt().toString(16)
     return PathUtils.getCachePath().trimEnd('/', '\\') + separator + "mcp-file-staging" + separator + "$suffix.tmp"
 }
 
-private fun ensureStagingParent(path: String) {
+private suspend fun ensureStagingParent(path: String) {
     val separator = PathUtils.getPathSeparator()
     val parent = path.substringBeforeLast(separator)
     if (FileUtils.getFile(FileAccessPermission.Allowed, parent).isFailure) {

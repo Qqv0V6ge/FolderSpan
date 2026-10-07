@@ -21,7 +21,7 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class NetworkSessionCacheTest {
-    private val key = NetworkSessionKey("SFTP", "localhost", 22, "test", "password", SftpDriveExtras(), SftpHostKeyTrust(MapSettings()))
+    private val key = NetworkSessionKey("SFTP", "", "localhost", 22, "test", "password", SftpDriveExtras(), SftpHostKeyTrust(MapSettings()))
 
     private class Connection {
         var open = true

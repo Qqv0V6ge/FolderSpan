@@ -107,13 +107,17 @@ internal suspend fun RawHttpApiDispatcher.handleDevice(request: RawHttpRequest):
             val colorScheme = mainState.currentColorSchemes.value?.let { item ->
                 if (body.isDark) item.dark else item.light
             } ?: getDefaultColorScheme(body.isDark)
-            protobuf(DeviceThemeResponse(colorScheme.toSerializable()))
+            protobuf(Result.success(DeviceThemeResponse(colorScheme.toSerializable())).toSerializableResult())
         }
 
         "/api/devices/heartbeat" -> {
             requireAuth(request)?.let { return it }
             request.decodeProtobuf<DeviceHeartbeatRequest>()
-            protobuf(DeviceHeartbeatResponse(serverTimeMillis = Clock.System.now().toEpochMilliseconds()))
+            protobuf(
+                Result.success(
+                    DeviceHeartbeatResponse(serverTimeMillis = Clock.System.now().toEpochMilliseconds())
+                ).toSerializableResult()
+            )
         }
 
         "/api/devices/connect" -> handleDeviceConnect(request)
@@ -124,13 +128,12 @@ internal suspend fun RawHttpApiDispatcher.handleDevice(request: RawHttpRequest):
 internal suspend fun RawHttpApiDispatcher.handleDeviceConnect(request: RawHttpRequest): RawHttpResponse {
     val body = request.decodeProtobuf<DeviceConnectRequest>()
     ensureDiscoveryAccepted(request, body.device)?.let { return it }
-    return protobuf(
-        evaluateDeviceConnect(
-            body = body,
-            fingerprint = request.buildDeviceFingerprint(body.device.id),
-            allowShareSessionAuthorization = false,
-        )
+    val response = evaluateDeviceConnect(
+        body = body,
+        fingerprint = request.buildDeviceFingerprint(body.device.id),
+        allowShareSessionAuthorization = false,
     )
+    return protobuf(Result.success(response).toSerializableResult())
 }
 
 internal suspend fun RawHttpApiDispatcher.evaluateDeviceConnect(

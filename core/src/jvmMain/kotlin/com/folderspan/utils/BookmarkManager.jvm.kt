@@ -15,7 +15,7 @@ actual object BookmarkManager : KoinComponent {
     private val database by inject<FolderSpanDatabase>()
     private val settings by lazy { createSettings() }
 
-    actual fun getBookmarks(): List<DrawerBookmark> {
+    actual suspend fun getBookmarks(): List<DrawerBookmark> {
         val allBookmarks = database.fileBookmarkQueries.selectAll().executeAsList().map { item ->  item.toDrawerBookmark() }
         if (allBookmarks.isNotEmpty()) {
             return allBookmarks
@@ -56,7 +56,7 @@ actual object BookmarkManager : KoinComponent {
         }
     }
 
-    actual fun createBookmark(
+    actual suspend fun createBookmark(
         name: String,
         path: String,
         iconType: DrawerBookmarkType,
@@ -77,7 +77,7 @@ actual object BookmarkManager : KoinComponent {
         }
     }
 
-    actual fun updateBookmark(
+    actual suspend fun updateBookmark(
         id: Long,
         name: String,
         path: String,
@@ -104,7 +104,7 @@ actual object BookmarkManager : KoinComponent {
         }
     }
 
-    actual fun deleteBookmark(id: Long): Result<Boolean> {
+    actual suspend fun deleteBookmark(id: Long): Result<Boolean> {
         return try {
             database.fileBookmarkQueries.deleteById(id)
             Result.success(true)
@@ -113,7 +113,7 @@ actual object BookmarkManager : KoinComponent {
         }
     }
 
-    actual fun updateSort(bookmarks: List<DrawerBookmark>): Result<Boolean> {
+    actual suspend fun updateSort(bookmarks: List<DrawerBookmark>): Result<Boolean> {
         return try {
             bookmarks.forEachIndexed { index, bookmark ->
                 database.fileBookmarkQueries.updateSort(
@@ -127,7 +127,11 @@ actual object BookmarkManager : KoinComponent {
         }
     }
 
-    actual fun replaceBookmarks(bookmarks: List<DrawerBookmark>): Result<Boolean> {
+
+
+
+
+    actual suspend fun replaceBookmarks(bookmarks: List<DrawerBookmark>): Result<Boolean> {
         return try {
             database.fileBookmarkQueries.deleteAll()
             bookmarks.forEachIndexed { index, bookmark ->
@@ -145,7 +149,7 @@ actual object BookmarkManager : KoinComponent {
         }
     }
 
-    actual fun resetToDefaults(): Result<Boolean> {
+    actual suspend fun resetToDefaults(): Result<Boolean> {
         return try {
             // 清除所有现有书签
             database.fileBookmarkQueries.selectAll().executeAsList().forEach { bookmark ->

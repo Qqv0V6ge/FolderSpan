@@ -6,12 +6,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import com.folderspan.browser.BrowserExternalItem
 import com.folderspan.browser.stageBrowserExternalItems
+import com.folderspan.service.webui.WebUiAttachment
+import com.folderspan.service.webui.joinWebUiRelative
 import com.folderspan.ui.state.file.ExternalFileResourceLease
 import com.folderspan.ui.state.file.ExternalFileResourceLeaseRegistry
+import com.folderspan.ui.state.file.ExternalFileSkip
+import com.folderspan.ui.state.file.ExternalFileSkipReason
 import com.folderspan.ui.state.file.PreparedExternalFileBatch
 import com.folderspan.ui.state.file.buildPreparedExternalFileBatch
 import com.folderspan.ui.state.file.newExternalFileLeaseId
-import com.folderspan.utils.WebInMemoryFileStore
 import kotlinx.browser.document
 import kotlinx.coroutines.await
 import org.w3c.dom.DataTransfer
@@ -69,15 +72,20 @@ actual fun PlatformClipboardFilePasteEffect(
     }
 }
 
-internal fun prepareBrowserClipboardBatch(items: List<BrowserExternalItem>): PreparedExternalFileBatch {
+internal suspend fun prepareBrowserClipboardBatch(items: List<BrowserExternalItem>): PreparedExternalFileBatch {
     if (items.isEmpty()) return PreparedExternalFileBatch()
+    check(WebUiAttachment.hasSession) { "Runtime login required" }
     val leaseId = newExternalFileLeaseId()
     val rootName = ".folderspan-clipboard-$leaseId"
-    val basePath = "/$rootName"
-    WebInMemoryFileStore.overwriteDirectory("/", rootName)
-    val staged = stageBrowserExternalItems(basePath, items)
+    val basePath = joinWebUiRelative(WebUiAttachment.cachePath, rootName)
+    val staged = runCatching { stageBrowserExternalItems(basePath, items) }.getOrElse {
+        return PreparedExternalFileBatch(
+            skipped = items.map { ExternalFileSkip(ExternalFileSkipReason.Unreadable) },
+            representedItemCount = items.size,
+        )
+    }
     if (staged.files.isEmpty()) {
-        WebInMemoryFileStore.delete(basePath)
+        com.folderspan.service.webui.WebUiPlatformClient.releaseTemporary(basePath)
         return PreparedExternalFileBatch(
             skipped = staged.skipped,
             representedItemCount = items.size,
@@ -85,7 +93,7 @@ internal fun prepareBrowserClipboardBatch(items: List<BrowserExternalItem>): Pre
     }
     val lease = ExternalFileResourceLease(leaseId)
     ExternalFileResourceLeaseRegistry.register(lease) {
-        WebInMemoryFileStore.delete(basePath)
+        com.folderspan.service.webui.WebUiPlatformClient.releaseTemporary(basePath)
     }
     return buildPreparedExternalFileBatch(
         files = staged.files,

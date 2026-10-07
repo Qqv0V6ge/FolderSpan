@@ -29,6 +29,8 @@ import org.koin.core.component.inject
 import kotlin.time.Clock
 
 class FileShareState : KoinComponent {
+    val httpServer by lazy { com.folderspan.service.http.server.createHttpShareFileServer(this) }
+
     private val notificationState by inject<NotificationState>()
     private val deviceState by inject<DeviceState>()
     private val networkState by inject<NetworkState>()

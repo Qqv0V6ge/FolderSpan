@@ -18,6 +18,9 @@ import com.folderspan.ui.components.pagestate.PageErrorState
 import com.folderspan.ui.components.pagestate.PageRefreshState
 import com.folderspan.ui.components.pagestate.toPageErrorState
 import com.folderspan.utils.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.jvm.JvmName
@@ -49,13 +52,14 @@ class WebRtcRoomState(
     val officialHasMore: Boolean
         get() = officialRooms.size < officialTotal
 
-    suspend fun loadPersisted() {
-        if (hasLoaded) return
-        hasLoaded = true
-        refreshRooms()
+    private val loadMutex = Mutex()
+
+    suspend fun loadPersisted(): Boolean = loadMutex.withLock {
+        if (!hasLoaded) hasLoaded = refreshRooms()
+        hasLoaded
     }
 
-    suspend fun refreshRooms() {
+    suspend fun refreshRooms(): Boolean {
         val persisted = try {
             withContext(Dispatchers.Default) {
                 database.webRtcRoomQueries.deleteBySource(WebRtcRoomSource.Official.name).awaitDatabaseReady()
@@ -63,14 +67,17 @@ class WebRtcRoomState(
                     .map { item -> item.toProfile() }
                     .filter { item -> item.source == WebRtcRoomSource.Other }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             LogKit.w(AppStrings.ui_failed_load_webrtc_room_arg0.format(arg0 = (e.message).toString()))
-            emptyList()
+            return false
         }
 
         localRooms.clear()
         localRooms.addAll(persisted)
         publishRooms()
+        return true
     }
 
     suspend fun loadOfficialRooms(reset: Boolean = true) {

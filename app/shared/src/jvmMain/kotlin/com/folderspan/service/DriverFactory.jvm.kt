@@ -23,19 +23,14 @@ actual class DriverFactory {
             setUserVersion(driver, currentVersion)
         } else {
             val storedVersion = readUserVersion(driver)
-            val sourceVersion = if (storedVersion == 0L) LEGACY_SCHEMA_VERSION else storedVersion
             when {
-                sourceVersion < currentVersion -> {
-                    FolderSpanDatabase.Schema.migrate(driver, sourceVersion, currentVersion)
+                storedVersion < currentVersion -> {
+                    FolderSpanDatabase.Schema.migrate(driver, storedVersion, currentVersion)
                     setUserVersion(driver, currentVersion)
                 }
 
-                sourceVersion == currentVersion && storedVersion == 0L -> {
-                    setUserVersion(driver, currentVersion)
-                }
-
-                sourceVersion > currentVersion -> LogKit.w(
-                    "Desktop database version $sourceVersion is newer than code version $currentVersion."
+                storedVersion > currentVersion -> LogKit.w(
+                    "Desktop database version $storedVersion is newer than code version $currentVersion."
                 )
             }
         }
@@ -83,9 +78,5 @@ actual class DriverFactory {
 
     private fun setUserVersion(driver: SqlDriver, version: Long) {
         driver.execute(null, "PRAGMA user_version = $version", 0).value
-    }
-
-    private companion object {
-        const val LEGACY_SCHEMA_VERSION: Long = 1L
     }
 }

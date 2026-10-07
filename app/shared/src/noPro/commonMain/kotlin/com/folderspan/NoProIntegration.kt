@@ -10,6 +10,7 @@ import com.folderspan.ui.effects.UserNotificationLifecycleEffect
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.state.main.MainState
 import com.russhwolf.settings.Settings
+import kotlinx.coroutines.awaitCancellation
 import org.koin.core.Koin
 import org.koin.core.module.Module
 import strings.AppStrings
@@ -17,6 +18,10 @@ import strings.AppStrings
 internal const val PRO_AVAILABLE = false
 internal object ProRuntimeDependencies
 internal fun loadProRuntimeDependencies(koin: Koin) = ProRuntimeDependencies
+internal fun initializeProAuthSession(settings: Settings) = Unit
+internal suspend fun runProRuntime(dependencies: ProRuntimeDependencies, settings: Settings) {
+    awaitCancellation()
+}
 
 @Composable
 internal fun ProRuntimeEffects(dependencies: ProRuntimeDependencies, settings: Settings) {

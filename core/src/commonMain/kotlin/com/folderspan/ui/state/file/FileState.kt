@@ -19,6 +19,7 @@ import com.folderspan.editor.FileEditorContentSource
 import com.folderspan.exception.EmptyDataException
 import com.folderspan.extensions.*
 import com.folderspan.service.operation.TraversalScanProgress
+import com.folderspan.service.mcp.file.FileEndpointRef
 import com.folderspan.ui.state.main.*
 import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.PathUtils
@@ -224,6 +225,7 @@ class FileState : KoinComponent {
     private val taskSubmissionCoordinator by lazy {
         FileStateTaskSubmissionCoordinator(
             taskState = taskState,
+            scope = mainScope,
             webRtcBrowserZipDownloader = webRtcBrowserZipDownloader,
             executeCopyTask = { task, src, dest -> executeCopyTask(task, src, dest) },
             executeDeleteTask = { task, target -> executeDeleteTask(task, target) },
@@ -372,6 +374,7 @@ class FileState : KoinComponent {
     val contentLocation: StateFlow<FileScrollLocation?> = _contentLocation
     private val fileListRequestMutex = Mutex()
     private var activeFileListRequest: Any? = null
+    private var activeFileListJob: Job? = null
 
     private val _rootPath: MutableStateFlow<PathInfo> = MutableStateFlow(PathInfo("", 0, 0))
     val rootPath: StateFlow<PathInfo> = _rootPath
@@ -379,9 +382,11 @@ class FileState : KoinComponent {
     val rootPaths: StateFlow<List<PathInfo>> = _rootPaths
 
     init {
-        PathUtils.getRootPaths(FileAccessPermission.Allowed).onSuccess {
-            _rootPaths.value = it
-            _rootPath.value = it.firstOrNull() ?: PathInfo("", 0, 0)
+        mainScope.launch {
+            PathUtils.getRootPaths(FileAccessPermission.Allowed).onSuccess {
+                _rootPaths.value = it
+                _rootPath.value = it.firstOrNull() ?: PathInfo("", 0, 0)
+            }
         }
     }
 
@@ -487,6 +492,14 @@ class FileState : KoinComponent {
 
     // 刷新当前路径的文件列表
     suspend fun updateFileAndFolder() {
+        try {
+            coroutineScope { updateFileAndFolder(currentCoroutineContext().job) }
+        } catch (cancelled: CancellationException) {
+            currentCoroutineContext().ensureActive()
+        }
+    }
+
+    private suspend fun updateFileAndFolder(requestJob: Job) {
         val request = fileListRequestMutex.withLock {
             val desk = _deskType.value
             val path = _path.value
@@ -498,6 +511,8 @@ class FileState : KoinComponent {
                 previousContentLocation = _contentLocation.value,
                 previousException = _exception.value,
             ).also { context ->
+                activeFileListJob?.cancel()
+                activeFileListJob = requestJob
                 activeFileListRequest = context.token
                 _isLoading.value = true
                 _contentLocation.value = null
@@ -506,6 +521,7 @@ class FileState : KoinComponent {
         }
 
         var wasCancelled = false
+        var receivedBatch = false
         try {
             cancelListRequestsForDesk(request.desk)
             val canLoad = fileListRequestMutex.withLock {
@@ -513,7 +529,17 @@ class FileState : KoinComponent {
             }
             if (!canLoad) return
 
-            val fileAndFolderResult = getFileAndFolder(request.path)
+            val fileAndFolderResult = entryReader.getFileAndFolder(request.desk, request.path) { batch ->
+                withContext(Dispatchers.Main) {
+                    fileListRequestMutex.withLock {
+                        if (!isCurrentFileListRequest(request)) throw CancellationException("file list superseded")
+                        if (!receivedBatch) fileAndFolder.clear()
+                        receivedBatch = true
+                        fileAndFolder.addAll(batch)
+                        _contentLocation.value = request.location
+                    }
+                }
+            }
             val fileListError = fileAndFolderResult.exceptionOrNull()
             if (fallbackToLocalAfterFileListFailure(request, fileListError)) return
 
@@ -569,11 +595,12 @@ class FileState : KoinComponent {
             withContext(NonCancellable) {
                 fileListRequestMutex.withLock {
                     if (activeFileListRequest === request.token) {
-                        if (wasCancelled) {
+                        if (wasCancelled && !receivedBatch) {
                             _contentLocation.value = request.previousContentLocation
                             _exception.value = request.previousException
                         }
                         activeFileListRequest = null
+                        activeFileListJob = null
                         _isLoading.value = false
                     }
                 }
@@ -605,8 +632,18 @@ class FileState : KoinComponent {
 
     // 获取当前桌面的根路径列表
     suspend fun getRootPaths(): List<PathInfo> {
-        val roots = entryReader.getRootPaths()
-        _rootPaths.value = roots
+        val desk = _deskType.value
+        val roots = try {
+            entryReader.getRootPaths(desk)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            if (_deskType.value == desk) {
+                _exception.value = error
+            }
+            emptyList()
+        }
+        if (_deskType.value == desk) _rootPaths.value = roots
         return roots
     }
 
@@ -639,7 +676,6 @@ class FileState : KoinComponent {
     init {
         mainScope.launch {
             withContext(Dispatchers.Default) {
-                // 预热根路径，避免依赖 AppBar 首项进入可见区后才初始化 rootPath。
                 getRootPaths()
                 updateFileAndFolder()
             }
@@ -723,12 +759,13 @@ class FileState : KoinComponent {
     suspend fun summarizeFileProperties(
         file: FileSimpleInfo,
         onProgress: suspend (FilePropertySummary) -> Unit = {},
-    ): Result<FilePropertySummary> = propertySummarizer.summarizeFileProperties(file, onProgress)
+    ): Result<FilePropertySummary> =  propertySummarizer.summarizeFileProperties(file, onProgress)
 
     suspend fun summarizeFileProperties(
         files: List<FileSimpleInfo>,
         onProgress: suspend (FilePropertySummary) -> Unit = {},
-    ): Result<FilePropertySummary> = propertySummarizer.summarizeFileProperties(files, onProgress)
+    ): Result<FilePropertySummary> =  propertySummarizer.summarizeFileProperties(files, onProgress)
+
 
     /**
      * 为文件编辑器创建协议无关、内存有界的内容源。

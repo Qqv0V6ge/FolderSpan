@@ -16,7 +16,7 @@ class DeviceRequestLogUtils(private val device: Device) {
     private val mutex = Mutex()
 
     private val logFilePath: String
-        get() = "${PathUtils.getCachePath()}${PathUtils.getPathSeparator()}device_logs${PathUtils.getPathSeparator()}${device.id}.txt"
+        get() = "${PrivateFileStorage.getCachePath()}${PrivateFileStorage.getPathSeparator()}device_logs${PrivateFileStorage.getPathSeparator()}${device.id}.txt"
 
     /**
      * 添加请求路径
@@ -57,7 +57,7 @@ class DeviceRequestLogUtils(private val device: Device) {
 
     private fun deleteLogFileLocked() {
         memoryLogs.clear()
-        FileUtils.deleteFile(FileAccessPermission.Allowed, logFilePath)
+        PrivateFileStorage.deleteFile(FileAccessPermission.Allowed, logFilePath)
     }
 
     /**
@@ -67,7 +67,7 @@ class DeviceRequestLogUtils(private val device: Device) {
         try {
             ensureLogDirExists()
             val content = memoryLogs.joinToString("\n") + "\n"
-            FileUtils.appendToFile(FileAccessPermission.Allowed, logFilePath, content)
+            PrivateFileStorage.appendToFile(FileAccessPermission.Allowed, logFilePath, content)
         } catch (e: Exception) {
             e.printStackTrace()
         }
@@ -78,10 +78,10 @@ class DeviceRequestLogUtils(private val device: Device) {
      */
     private fun readFromFile(): List<String> {
         return try {
-            if (!PathUtils.exists(FileAccessPermission.Allowed, logFilePath)) {
+            if (!PrivateFileStorage.exists(FileAccessPermission.Allowed, logFilePath)) {
                 return emptyList()
             }
-            FileUtils.readFileLines(FileAccessPermission.Allowed, logFilePath)
+            PrivateFileStorage.readFileLines(FileAccessPermission.Allowed, logFilePath)
         } catch (e: Exception) {
             e.printStackTrace()
             emptyList()
@@ -89,8 +89,8 @@ class DeviceRequestLogUtils(private val device: Device) {
     }
 
     private fun ensureLogDirExists() {
-        val dirPath = "${PathUtils.getCachePath()}${PathUtils.getPathSeparator()}device_logs"
-        PathUtils.createDirectoryIfNotExists(FileAccessPermission.Allowed, dirPath)
+        val dirPath = "${PrivateFileStorage.getCachePath()}${PrivateFileStorage.getPathSeparator()}device_logs"
+        PrivateFileStorage.createDirectoryIfNotExists(FileAccessPermission.Allowed, dirPath)
     }
 
     companion object {
@@ -99,8 +99,8 @@ class DeviceRequestLogUtils(private val device: Device) {
          */
         suspend fun clearAllLogs() = withContext(Dispatchers.Default) {
             try {
-                val dirPath = "${PathUtils.getCachePath()}${PathUtils.getPathSeparator()}device_logs"
-                PathUtils.deleteDirectory(FileAccessPermission.Allowed, dirPath)
+                val dirPath = "${PrivateFileStorage.getCachePath()}${PrivateFileStorage.getPathSeparator()}device_logs"
+                PrivateFileStorage.deleteDirectory(FileAccessPermission.Allowed, dirPath)
             } catch (e: Exception) {
                 e.printStackTrace()
             }

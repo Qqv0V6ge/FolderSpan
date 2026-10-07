@@ -388,7 +388,7 @@ fun AppDrawerContainer() {
                 try {
                     deviceState.connectDeviceByAddress(
                         ip = ip,
-                        port = (port ?: SettingsUtils.fileShare.getPort()).toString().toInt(),
+                        port = port?.toInt() ?: SettingsUtils.fileShare.getPort(),
                     )
                 } catch (t: Throwable) {
                     if (t is CancellationException) throw t

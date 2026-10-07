@@ -39,7 +39,7 @@ import platform.posix.stat
 import platform.posix.timespec
 import platform.posix.write
 
-actual object FileUtils {
+internal actual object NativeFileUtils {
     private val fileManager = NSFileManager.defaultManager
     private const val MAX_IN_MEMORY_READ_BYTES = 64L * 1024 * 1024
 
@@ -133,7 +133,7 @@ actual object FileUtils {
         if (!hasFileAccess(permission)) return deniedFileAccessResult()
         val normalizedPath = path.trim()
         return IosSecurityScopeStore.withSecurityScopeIfNeeded(normalizedPath) {
-            if (PathUtils.isSymbolicLink(permission, normalizedPath)) {
+            if (NativePathUtils.isSymbolicLink(permission, normalizedPath)) {
                 return@withSecurityScopeIfNeeded symbolicLinkAccessFailure()
             }
             if (fileManager.fileExistsAtPath(normalizedPath)) return@withSecurityScopeIfNeeded Result.success(true)
@@ -187,7 +187,7 @@ actual object FileUtils {
         val normalizedPath = path.trim()
         return try {
             IosSecurityScopeStore.withCoordinatedReadIfNeeded(normalizedPath) { coordinatedPath ->
-                if (PathUtils.isSymbolicLink(permission, coordinatedPath)) {
+                if (NativePathUtils.isSymbolicLink(permission, coordinatedPath)) {
                     return@withCoordinatedReadIfNeeded symbolicLinkAccessFailure()
                 }
                 if (!fileManager.fileExistsAtPath(coordinatedPath)) {
@@ -230,7 +230,7 @@ actual object FileUtils {
             val normalizedPath = path.trim()
             try {
                 IosSecurityScopeStore.withCoordinatedReadIfNeeded(normalizedPath) { coordinatedPath ->
-                    if (PathUtils.isSymbolicLink(permission, coordinatedPath)) {
+                    if (NativePathUtils.isSymbolicLink(permission, coordinatedPath)) {
                         return@withCoordinatedReadIfNeeded symbolicLinkAccessFailure()
                     }
                     if (!fileManager.fileExistsAtPath(coordinatedPath)) return@withCoordinatedReadIfNeeded Result.failure(Exception("File not found"))
@@ -307,7 +307,7 @@ actual object FileUtils {
 
         val fileSize = try {
             IosSecurityScopeStore.withCoordinatedReadIfNeeded(normalizedPath) { coordinatedPath ->
-                if (PathUtils.isSymbolicLink(permission, coordinatedPath)) throw symbolicLinkAccessException()
+                if (NativePathUtils.isSymbolicLink(permission, coordinatedPath)) throw symbolicLinkAccessException()
                 if (!fileManager.fileExistsAtPath(coordinatedPath)) {
                     throw Exception("File not found")
                 }
@@ -328,7 +328,7 @@ actual object FileUtils {
             val expectedSize = minOf(chunkSize, end - offset).toInt()
             val chunk = try {
                 IosSecurityScopeStore.withCoordinatedReadIfNeeded(normalizedPath) { coordinatedPath ->
-                    if (PathUtils.isSymbolicLink(permission, coordinatedPath)) throw symbolicLinkAccessException()
+                    if (NativePathUtils.isSymbolicLink(permission, coordinatedPath)) throw symbolicLinkAccessException()
                     val fd = openFileDescriptor(coordinatedPath, O_RDONLY)
                     try {
                         readBytesAt(fd, offset, expectedSize)
@@ -360,7 +360,7 @@ actual object FileUtils {
             if (!hasFileAccess(permission)) return@withContext deniedFileAccessResult()
             val normalizedPath = path.trim()
             IosSecurityScopeStore.withSecurityScopeIfNeeded(normalizedPath) {
-                if (PathUtils.isSymbolicLink(permission, normalizedPath)) {
+                if (NativePathUtils.isSymbolicLink(permission, normalizedPath)) {
                     return@withSecurityScopeIfNeeded symbolicLinkAccessFailure()
                 }
                 if (!isWriteRangeWithinFile(fileSize, offset, data.size.toLong())) {
@@ -397,7 +397,7 @@ actual object FileUtils {
         if (!hasFileAccess(permission)) return@withContext deniedFileAccessResult()
         val normalizedPath = path.trim()
         IosSecurityScopeStore.withSecurityScopeIfNeeded(normalizedPath) {
-            if (PathUtils.isSymbolicLink(permission, normalizedPath)) {
+            if (NativePathUtils.isSymbolicLink(permission, normalizedPath)) {
                 return@withSecurityScopeIfNeeded symbolicLinkAccessFailure()
             }
             runCatching {
@@ -440,7 +440,7 @@ actual object FileUtils {
         if (!hasFileAccess(permission)) return@withContext deniedFileAccessResult()
         val normalizedPath = path.trim()
         IosSecurityScopeStore.withSecurityScopeIfNeeded(normalizedPath) {
-            if (PathUtils.isSymbolicLink(permission, normalizedPath)) {
+            if (NativePathUtils.isSymbolicLink(permission, normalizedPath)) {
                 return@withSecurityScopeIfNeeded symbolicLinkAccessFailure()
             }
             runCatching {
@@ -484,7 +484,7 @@ actual object FileUtils {
         if (!hasFileAccess(permission)) return deniedFileAccessResult()
         val normalizedPath = path.trim()
         return IosSecurityScopeStore.withSecurityScopeIfNeeded(normalizedPath) {
-            if (PathUtils.isSymbolicLink(permission, normalizedPath)) {
+            if (NativePathUtils.isSymbolicLink(permission, normalizedPath)) {
                 return@withSecurityScopeIfNeeded symbolicLinkAccessFailure()
             }
             runCatching {
@@ -501,7 +501,7 @@ actual object FileUtils {
         requireFileAccess(permission)
         val normalizedPath = path.trim()
         return IosSecurityScopeStore.withSecurityScopeIfNeeded(normalizedPath) {
-            if (PathUtils.isSymbolicLink(permission, normalizedPath)) throw symbolicLinkAccessException()
+            if (NativePathUtils.isSymbolicLink(permission, normalizedPath)) throw symbolicLinkAccessException()
             if (!fileManager.fileExistsAtPath(normalizedPath)) {
                 throw Exception("File not found")
             }
@@ -527,7 +527,7 @@ actual object FileUtils {
         requireFileAccess(permission)
         val normalizedPath = path.trim()
         IosSecurityScopeStore.withSecurityScopeIfNeeded(normalizedPath) {
-            if (PathUtils.isSymbolicLink(permission, normalizedPath)) throw symbolicLinkAccessException()
+            if (NativePathUtils.isSymbolicLink(permission, normalizedPath)) throw symbolicLinkAccessException()
             if (!fileManager.fileExistsAtPath(normalizedPath)) {
                 throw Exception("File not found")
             }
@@ -640,7 +640,7 @@ actual object FileUtils {
     }
 
     private fun pathExistsNoFollow(permission: FileAccessPermission, path: String): Boolean =
-        fileManager.fileExistsAtPath(path) || PathUtils.isSymbolicLink(permission, path)
+        fileManager.fileExistsAtPath(path) || NativePathUtils.isSymbolicLink(permission, path)
 
     private fun symbolicLinkAccessException(): AuthorityException =
         AuthorityException(AppStrings.ui_file_access_through_symbolic_links_was_rejected)

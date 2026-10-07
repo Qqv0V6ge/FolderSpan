@@ -3,28 +3,17 @@ package com.folderspan.service.http.server
 import com.folderspan.service.http.server.linkshare.LinkShareHttpRequest
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponse
 import com.folderspan.service.http.server.linkshare.LinkSharePlatformFileResponder
-import com.folderspan.service.http.server.linkshare.LinkShareRouteDispatcher
-import com.folderspan.ui.state.file.FileShareState
-import org.koin.core.component.KoinComponent
 
-/**
- * Platform-independent link-share server base.
- *
- * Platform source sets own listener lifecycle and local-file streaming; shared code owns
- * browser/API route behavior through [LinkShareRouteDispatcher].
- */
-abstract class HttpShareFileServerCommon(
-    protected val fileShareState: FileShareState,
-) : HttpShareFileServerInterface,
-    LinkSharePlatformFileResponder,
-    KoinComponent {
-    private val dispatcher = LinkShareRouteDispatcher(fileShareState, this)
+/** Listener callbacks contain no business state; their owner runs routing and authorization. */
+class PlatformHttpCallbacks(
+    val handle: suspend (LinkShareHttpRequest) -> LinkShareHttpResponse,
+    val clearSessions: suspend () -> Unit = {},
+    val configurePorts: (Int, Int?) -> Unit = { _, _ -> },
+    val running: (Boolean) -> Unit = {},
+)
 
-    protected fun configureLinkSharePorts(httpPort: Int, httpsPort: Int?) {
-        dispatcher.configurePorts(httpPort, httpsPort)
-    }
-
-    protected suspend fun dispatchLinkShareRequest(request: LinkShareHttpRequest): LinkShareHttpResponse {
-        return dispatcher.dispatch(request)
-    }
+abstract class HttpShareFileServerCommon(protected val callbacks: PlatformHttpCallbacks) :
+    HttpShareFileServerInterface, LinkSharePlatformFileResponder {
+    protected fun configureLinkSharePorts(httpPort: Int, httpsPort: Int?) = callbacks.configurePorts(httpPort, httpsPort)
+    protected suspend fun dispatchLinkShareRequest(request: LinkShareHttpRequest) = callbacks.handle(request)
 }

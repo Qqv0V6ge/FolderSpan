@@ -453,7 +453,7 @@ class DeviceFileService(
             if (path.isEmpty()) Result.failure(IllegalArgumentException(AppStrings.ui_path_empty))
             else Result.success(Unit)
         },
-        load: () -> Result<FileSimpleInfo>,
+        load: suspend () -> Result<FileSimpleInfo>,
     ): Result<FileSimpleInfo> {
         val authResult = ensureAuthorized(authToken)
         if (authResult.isFailure) return Result.failure(authResult.exceptionOrNull()!!)
@@ -480,7 +480,7 @@ class DeviceFileService(
             if (path.isEmpty()) Result.failure(IllegalArgumentException(AppStrings.ui_path_empty))
             else Result.success(Unit)
         },
-        load: () -> Result<FileInfo>,
+        load: suspend () -> Result<FileInfo>,
     ): Result<FileInfo> {
         val authResult = ensureAuthorized(authToken)
         if (authResult.isFailure) return Result.failure(authResult.exceptionOrNull()!!)

@@ -25,9 +25,14 @@ import com.folderspan.db.FolderSpanDatabase
 import com.folderspan.di.initKoin
 import com.folderspan.notification.LocalNotifier
 import com.folderspan.notification.initializeDesktopNotificationBackend
+import com.folderspan.runtime.acquireRuntimeLockOrNull
+import com.folderspan.runtime.exitIfRuntimeLocked
+import com.folderspan.runtime.startFolderSpanRuntime
+import com.folderspan.runtime.installRuntimeShutdownHook
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import com.folderspan.service.data.ConnectType
 import com.folderspan.service.data.SocketDevice
-import com.folderspan.service.http.server.startBackgroundShareServices
 import com.folderspan.ui.components.drawer.DeviceConnectNewDialog
 import com.folderspan.ui.navigation.matchesScreen
 import com.folderspan.ui.screen.file.share.FileShareScreen
@@ -51,8 +56,12 @@ import com.mmk.kmpnotifier.notification.configuration.NotificationPlatformConfig
 import com.folderspan.utils.installAppLogging
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.painterResource
 import org.koin.core.context.GlobalContext
@@ -74,15 +83,31 @@ private var desktopNotificationsInitialized = false
 fun main(args: Array<String>) {
     ComposeUiFlags.pollSystemTheme = true
 
-    ApplicationDataCleanup.completePendingCleanup().onFailure { error ->
-        System.err.println("FolderSpan local data cleanup failed: ${error.message}")
-    }
     installAppLogging()
+    val instanceLock = acquireRuntimeLockOrNull()
+    exitIfRuntimeLocked(instanceLock)
     val startupSystemScale = DesktopDpiSupport.readSystemScale()
     DesktopDpiSupport.applyDesktopUiScaleProperty(systemScale = startupSystemScale)
-
-    application {
+    val runtimeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    var runtimeJob: Job? = null
+    var shutdownHook: Thread? = null
+    try {
+        ApplicationDataCleanup.completePendingCleanup().getOrThrow()
         initKoin()
+        val ready = CompletableDeferred<Unit>()
+        val job = runtimeScope.launch(start = CoroutineStart.LAZY) {
+            startFolderSpanRuntime(onStarted = { ready.complete(Unit) }) {
+                runAppBusinessServices(GlobalContext.get())
+            }
+        }
+        runtimeJob = job
+        job.invokeOnCompletion { error ->
+            if (!ready.isCompleted) ready.completeExceptionally(error ?: IllegalStateException("Runtime stopped before startup"))
+        }
+        shutdownHook = installRuntimeShutdownHook(job, instanceLock)
+        job.start()
+        runBlocking { ready.await() }
+    application {
 
         val koin = remember { GlobalContext.get() }
         val externalPathArguments = remember(args) { args.toList() }
@@ -215,11 +240,6 @@ fun main(args: Array<String>) {
             }
 
             val fileShareState = remember(koin) { koin.get<FileShareState>() }
-            LaunchedEffect(fileShareState) {
-                launch(Dispatchers.IO) {
-                    startBackgroundShareServices(fileShareState)
-                }
-            }
 
             val clipboardUrlDownloadCoordinator = remember(koin) {
                 koin.get<ClipboardUrlDownloadCoordinator>()
@@ -243,6 +263,13 @@ fun main(args: Array<String>) {
                 }
             }
         }
+    }
+    } finally {
+        runtimeJob?.cancel()
+        runBlocking { runtimeJob?.join() }
+        runtimeScope.cancel()
+        shutdownHook?.let { hook -> runCatching { Runtime.getRuntime().removeShutdownHook(hook) } }
+        instanceLock?.close()
     }
 }
 

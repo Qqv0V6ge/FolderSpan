@@ -33,6 +33,7 @@ import com.folderspan.utils.parseSmbAddress
 import com.folderspan.utils.parseWebDavBaseUrl
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 
@@ -42,8 +43,13 @@ class NetworkAddEntryScreen : AppScreenRoute {
     override fun Content() {
         val navigator = LocalAppNavigator.currentOrThrow
         val networkState = koinInject<NetworkState>()
-        val scope = rememberCoroutineScope()
+        val notificationScope = rememberCoroutineScope()
         val snackbarHostState = remember { SnackbarHostState() }
+        val scope = rememberCoroutineScope {
+            CoroutineExceptionHandler { _, error ->
+                notificationScope.launch { snackbarHostState.showLatestSnackbar(error.message ?: AppStrings.ui_connection_failed) }
+            }
+        }
 
         val initialProtocol = remember {
             if (PlatformType == DeviceType.JS) NetworkAddProtocol.Share else NetworkAddProtocol.FTP

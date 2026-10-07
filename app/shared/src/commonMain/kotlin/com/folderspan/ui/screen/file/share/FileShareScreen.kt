@@ -33,7 +33,6 @@ import com.folderspan.extensions.timestampToSyncDate
 import com.folderspan.service.data.ConnectType
 import com.folderspan.service.data.ConnectType.*
 import com.folderspan.service.data.SocketDevice
-import com.folderspan.service.http.server.HttpShareFileServer
 import com.folderspan.service.http.server.SocketClientIPEnum
 import com.folderspan.service.http.server.getAllIPAddresses
 import com.folderspan.share.SystemShareItem
@@ -187,7 +186,7 @@ object FileShareScreen : AppScreenRoute {
 
         // 服务卡片
         var openQrCodeDialog by remember { mutableStateOf<Pair<String, ImageRequest>?>(null) }
-        val httpShareFileServer = HttpShareFileServer.getInstance(fileShareState)
+        val httpShareFileServer = fileShareState.httpServer
         var curLinkDevice by remember { mutableStateOf<Device?>(null) }
         var showDeviceLogDialog by remember { mutableStateOf(false) }
         var selectedDeviceForLog by remember { mutableStateOf<Device?>(null) }

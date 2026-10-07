@@ -5,7 +5,7 @@ import strings.AppStrings
 import com.folderspan.data.main.network.*
 
 actual object NetworkClientFactory {
-    actual fun create(network: Network): NetworkClient {
+    actual fun create(network: NetworkConnectionConfig): NetworkClient {
         return when (network.protocol) {
             NetworkProtocol.FTP.name -> FtpNetworkClient(network)
             NetworkProtocol.SFTP.name -> SftpNetworkClient(network)

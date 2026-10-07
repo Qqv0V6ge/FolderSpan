@@ -1,6 +1,5 @@
 package com.folderspan.service.network
 
-import com.folderspan.data.main.network.Network
 import com.folderspan.data.main.network.WebDavAuthType
 import com.folderspan.data.main.network.WebDavDriveExtras
 import com.folderspan.exception.NetworkUnsupportedException
@@ -25,7 +24,7 @@ private const val WEBDAV_STREAM_BUFFER_SIZE = 64 * 1024
 private const val WEBDAV_CHUNK_SIZE = 1024L * 1024L
 
 internal class WebDavNetworkClient(
-    private val network: Network,
+    private val network: NetworkConnectionConfig,
     overrideClient: HttpClient? = null,
 ) : NetworkClient, ChunkReadableNetworkClient {
     private val extras = network.extras.webdav
@@ -65,6 +64,8 @@ internal class WebDavNetworkClient(
     private val baseUrl = network.host.trim()
     private val baseUrlParsed: Url? = runCatching { Url(baseUrl) }.getOrNull()
     private val baseEncodedPath: String = baseUrlParsed?.encodedPath?.trimEnd('/') ?: ""
+
+    override suspend fun close() { client.close() }
 
     override suspend fun list(
         path: String,
@@ -550,10 +551,11 @@ internal class WebDavNetworkClient(
             else -> baseEncodedPath
         }
         val normalizedPath = if (!path.startsWith("/")) "/$path" else path
-        return if (normalizedBase.isNotEmpty() && normalizedPath.startsWith(normalizedBase)) {
-            normalizedPath.removePrefix(normalizedBase).ifBlank { "/" }
-        } else {
-            "/"
+        return when {
+            normalizedBase.isEmpty() -> normalizedPath
+            normalizedPath == normalizedBase || normalizedPath.startsWith("$normalizedBase/") ->
+                normalizedPath.removePrefix(normalizedBase).ifBlank { "/" }
+            else -> "/"
         }
     }
 

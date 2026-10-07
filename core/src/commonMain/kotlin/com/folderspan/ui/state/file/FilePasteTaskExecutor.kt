@@ -51,6 +51,7 @@ internal class FilePasteTaskExecutor(
         srcFiles: List<FileSimpleInfo>,
         fileOperationState: FileOperationState,
     ) {
+
         if (webRtcBrowserZipDownloader.shouldUseBrowserZipDownloadForPaste(destFileInfo, srcFiles)) {
             val destDirectory = if (destFileInfo.isDirectory) {
                 destFileInfo.path
@@ -200,6 +201,7 @@ internal class FilePasteTaskExecutor(
         fileOperationState: FileOperationState,
     ) {
         val destFileInfo = getFile(destPath).getOrNull() ?: return
+
         val fileOperations = resolvePasteOperations(destFileInfo, srcFiles, fileOperationState) ?: return
         enqueuePasteOperations(
             fileOperations = fileOperations,

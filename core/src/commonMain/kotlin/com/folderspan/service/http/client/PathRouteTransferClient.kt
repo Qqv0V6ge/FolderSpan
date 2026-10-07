@@ -112,7 +112,7 @@ internal class PathRouteTransferClient(
             }
         }
 
-        fun resolveCopyTarget(sourcePath: String): String {
+        suspend fun resolveCopyTarget(sourcePath: String): String {
             return resolveDirectoryCopyTargetPath(
                 sourceRoot = srcFileSimpleInfo.path,
                 sourcePath = sourcePath,
@@ -129,7 +129,7 @@ internal class PathRouteTransferClient(
             }
         }
 
-        fun recordRejectedEntry(entry: FileSimpleInfo, error: Throwable) {
+        suspend fun recordRejectedEntry(entry: FileSimpleInfo, error: Throwable) {
             val targetPath = runCatching { resolveCopyTarget(entry.path) }
                 .getOrDefault(destFileSimpleInfo.path)
             val message = error.message.orEmpty().ifBlank { AppStrings.file_symbolic_link_copy_not_supported }

@@ -85,15 +85,8 @@ internal fun httpExceptionFromBody(
     return httpStatusException(status, text)
 }
 
-internal inline fun <reified T> decodeHttpResultBody(bodyBytes: ByteArray): Result<T> {
-    val wrapped = runCatching {
-        ProtoBufCodec.decode<SerializableResult>(bodyBytes)
-    }.getOrNull()
-    if (wrapped != null && wrapped.looksLikeHttpResult()) {
-        return wrapped.toResult()
-    }
-    return runCatching { ProtoBufCodec.decode<T>(bodyBytes) }
-}
+internal inline fun <reified T> decodeHttpResultBody(bodyBytes: ByteArray): Result<T> =
+    runCatching { ProtoBufCodec.decode<SerializableResult>(bodyBytes) }.getOrThrow().toResult()
 
 internal inline fun <reified T> decodeHttpSuccessBody(bodyBytes: ByteArray): T =
     decodeHttpResultBody<T>(bodyBytes).getOrThrow()

@@ -1,6 +1,9 @@
 package com.folderspan.ui.state.file
 
 import strings.AppStrings
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 import com.folderspan.data.StatusEnum
 import com.folderspan.data.file.FileProtocol
@@ -16,6 +19,7 @@ import com.folderspan.utils.PathUtils
 
 internal class FileStateTaskSubmissionCoordinator(
     private val taskState: TaskState,
+    private val scope: CoroutineScope,
     private val webRtcBrowserZipDownloader: FileStateWebRtcBrowserZipDownloader,
     private val executeCopyTask: suspend (Task, FileSimpleInfo, FileSimpleInfo) -> Result<Boolean>,
     private val executeDeleteTask: suspend (Task, FileSimpleInfo) -> Result<Boolean>,
@@ -23,6 +27,7 @@ internal class FileStateTaskSubmissionCoordinator(
     private val updateFileAndFolder: suspend () -> Unit,
 ) {
     fun deleteFile(task: Task, deleteFileSimpleInfo: FileSimpleInfo) {
+
         LogKit.i(AppStrings.ui_start_deleting_files_arg0.format(arg0 = deleteFileSimpleInfo.path))
         taskState.addOrUpdate(task)
         taskState.registerTaskHandler(task) {
@@ -52,6 +57,7 @@ internal class FileStateTaskSubmissionCoordinator(
         srcFileSimpleInfo: FileSimpleInfo,
         destFileSimpleInfo: FileSimpleInfo,
     ) {
+
         LogKit.i(AppStrings.ui_start_copying_files_arg0_arg1.format(arg0 = srcFileSimpleInfo.path, arg1 = destFileSimpleInfo.path))
         taskState.addOrUpdate(task)
         taskState.registerTaskHandler(task) {
@@ -76,6 +82,7 @@ internal class FileStateTaskSubmissionCoordinator(
         }
     }
 
+
     fun downloadRemoteFile(file: FileSimpleInfo, destDirectory: String) {
         if (webRtcBrowserZipDownloader.shouldUseBrowserZipDownload(file)) {
             webRtcBrowserZipDownloader.startFolderZipDownload(file, destDirectory)
@@ -84,7 +91,6 @@ internal class FileStateTaskSubmissionCoordinator(
         val separator = PathUtils.getPathSeparator()
         val targetDirectory = if (destDirectory.endsWith(separator)) destDirectory else destDirectory + separator
         val targetPath = targetDirectory + file.name
-        PathUtils.createDirectoryIfNotExists(FileAccessPermission.Allowed, destDirectory)
 
         val destFileInfo = FileSimpleInfo.nullFileSimpleInfo().copy(
             name = file.name,
@@ -109,6 +115,7 @@ internal class FileStateTaskSubmissionCoordinator(
         taskState.addOrUpdate(task)
         taskState.registerTaskHandler(task) {
             try {
+                PathUtils.createDirectoryIfNotExists(FileAccessPermission.Allowed, destDirectory)
                 val result = executeCopyTask(task, file, destFileInfo)
                 if (result.isSuccess && result.getOrDefault(false)) {
                     val hasFailedEntries = taskState.hasFailedRetryEntries(task)

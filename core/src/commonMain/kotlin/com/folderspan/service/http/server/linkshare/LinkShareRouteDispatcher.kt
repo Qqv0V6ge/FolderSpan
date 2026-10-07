@@ -1874,7 +1874,7 @@ class LinkShareRouteDispatcher(
         return null
     }
 
-    private fun readDevelopmentResourceBytes(resourcePath: String): ByteArray? {
+    private suspend fun readDevelopmentResourceBytes(resourcePath: String): ByteArray? {
         val bundledRelative = normalizeLinkShareBundledResourcePath(resourcePath) ?: return null
         var root: String? = PathUtils.getAppPath().trimEnd('/', '\\')
         repeat(DEVELOPMENT_RESOURCE_ROOT_SEARCH_DEPTH) {

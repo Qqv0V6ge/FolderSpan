@@ -232,6 +232,8 @@ class TaskState(
         restorePersistedTasks()
     }
 
+    suspend fun stop() = taskScheduler.stop()
+
     private fun notifyChanged() {
         revision++
     }
@@ -259,6 +261,7 @@ class TaskState(
         notifyChanged()
         return true
     }
+
 
     fun addOrUpdate(task: Task) {
         withMutableTaskSnapshot {

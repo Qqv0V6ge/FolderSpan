@@ -4,10 +4,11 @@ import com.folderspan.service.http.server.LinkShareRawHttpServer
 import com.folderspan.service.http.server.SocketClientIPEnum
 import com.folderspan.service.http.server.getAllIPAddresses
 import com.folderspan.service.http.tls.currentDeviceTlsFingerprint
+import com.folderspan.service.http.server.PlatformHttpCallbacks
 import com.folderspan.service.mcp.McpServerSettings
 
 actual class McpHttpService actual constructor(
-    private val handler: McpHttpRequestHandler,
+    private val handler: PlatformHttpCallbacks,
 ) : McpHttpServiceInterface {
     private var server: LinkShareRawHttpServer? = null
     private var currentStatus = McpHttpServiceStatus(supported = true, running = false)
@@ -25,8 +26,8 @@ actual class McpHttpService actual constructor(
         currentStatus = try {
             server = LinkShareRawHttpServer(
                 "auto",
-                McpHttpRequestHandler.MAX_REQUEST_BODY_BYTES.toLong(),
-                handler::handle,
+                (1024L * 1024),
+                handler.handle,
                 allowPlainHttpOnLan = false,
             ).also { item -> item.start(settings.port, bindLoopback = !settings.lanAccess) }
             startedLanAccess = settings.lanAccess

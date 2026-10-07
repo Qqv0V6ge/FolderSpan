@@ -1,8 +1,7 @@
 package com.folderspan.ui.state.main
 
 import com.folderspan.utils.FileAccessPermission
-import com.folderspan.utils.FileUtils
-import com.folderspan.utils.PathUtils
+import com.folderspan.utils.PrivateFileStorage
 
 internal actual object LocalTaskArtifacts {
     actual val supported: Boolean = false
@@ -14,16 +13,16 @@ internal actual object LocalTaskArtifacts {
 
 internal actual fun replaceTaskCleanupFile(path: String, content: String) {
     val temporary = "$path.tmp"
-    if (PathUtils.exists(FileAccessPermission.Allowed, temporary)) {
-        FileUtils.deleteFile(FileAccessPermission.Allowed, temporary).getOrThrow()
+    if (PrivateFileStorage.exists(FileAccessPermission.Allowed, temporary)) {
+        PrivateFileStorage.deleteFile(FileAccessPermission.Allowed, temporary).getOrThrow()
     }
-    FileUtils.createFile(FileAccessPermission.Allowed, temporary).getOrThrow()
-    FileUtils.appendToFile(FileAccessPermission.Allowed, temporary, content)
-    if (PathUtils.exists(FileAccessPermission.Allowed, path)) {
-        FileUtils.deleteFile(FileAccessPermission.Allowed, path).getOrThrow()
+    PrivateFileStorage.createFile(FileAccessPermission.Allowed, temporary).getOrThrow()
+    PrivateFileStorage.appendToFile(FileAccessPermission.Allowed, temporary, content)
+    if (PrivateFileStorage.exists(FileAccessPermission.Allowed, path)) {
+        PrivateFileStorage.deleteFile(FileAccessPermission.Allowed, path).getOrThrow()
     }
-    check(FileUtils.rename(FileAccessPermission.Allowed, path.substringBeforeLast(PathUtils.getPathSeparator()),
-        temporary.substringAfterLast(PathUtils.getPathSeparator()), path.substringAfterLast(PathUtils.getPathSeparator())).getOrThrow())
+    check(PrivateFileStorage.rename(FileAccessPermission.Allowed, path.substringBeforeLast(PrivateFileStorage.getPathSeparator()),
+        temporary.substringAfterLast(PrivateFileStorage.getPathSeparator()), path.substringAfterLast(PrivateFileStorage.getPathSeparator())).getOrThrow())
 }
 
-internal actual fun taskCleanupPathExists(path: String): Boolean = PathUtils.exists(FileAccessPermission.Allowed, path)
+internal actual fun taskCleanupPathExists(path: String): Boolean = PrivateFileStorage.exists(FileAccessPermission.Allowed, path)

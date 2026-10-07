@@ -60,6 +60,16 @@ class FileContentWriter(
         )
     }
 
+    suspend fun createFile(locator: FileLocator): Result<FileEndpointEntry> = runCatching {
+        val (gateway, path) = resolver.resolve(locator)
+        requireWriteCapability(gateway)
+        parentAndName(path, gateway.pathSeparator)
+        if (probeTarget(gateway, path).entry != null) {
+            throw FileEndpointException(FileEndpointErrorCode.Conflict, "target already exists")
+        }
+        gateway.createFile(path).getOrThrow()
+    }
+
     suspend fun createDirectory(locator: FileLocator): Result<FileEndpointEntry> = runCatching {
         val (gateway, path) = resolver.resolve(locator)
         requireWriteCapability(gateway)
