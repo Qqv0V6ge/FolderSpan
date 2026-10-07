@@ -6,19 +6,25 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -65,12 +71,41 @@ class FileDragPreviewTest : ChineseLocalizationTest() {
         }
         onNodeWithText(file.name).assertIsDisplayed().assertHasNoClickAction()
         val firstBounds = onNodeWithText(file.name).fetchSemanticsNode().boundsInRoot
-        assertEquals(272f, firstBounds.left, absoluteTolerance = 1f)
-        assertEquals(292f, firstBounds.top, absoluteTolerance = 1f)
+        assertEquals(240f, firstBounds.center.x, absoluteTolerance = 1f)
+        assertEquals(260f, firstBounds.center.y, absoluteTolerance = 1f)
         runOnIdle { session.value = session.value.copy(horizontal = 300f, vertical = 280f) }
         val movedBounds = onNodeWithText(file.name).fetchSemanticsNode().boundsInRoot
         assertEquals(60f, movedBounds.left - firstBounds.left, absoluteTolerance = 1f)
         assertEquals(20f, movedBounds.top - firstBounds.top, absoluteTolerance = 1f)
+    }
+
+    @Test
+    fun fileIconUsesThemeContentColorWhenSwitchingToDarkMode() = runComposeUiTest {
+        val file = file("folder").copy(isDirectory = true)
+        val darkTheme = mutableStateOf(false)
+        setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f), LocalContentColor provides Color.Red) {
+                MaterialTheme(
+                    colorScheme = if (darkTheme.value) {
+                        darkColorScheme(onSurface = Color.White)
+                    } else {
+                        lightColorScheme(onSurface = Color.Black)
+                    },
+                ) {
+                    FileDragPreviewContent(file, count = 1)
+                }
+            }
+        }
+        fun assertIconColor(expected: Color) {
+            val pixels = onNodeWithText(file.name).captureToImage().toPixelMap()
+            val iconPixels = (12 until 44).sumOf { x ->
+                (12 until pixels.height - 12).count { y -> pixels[x, y] == expected }
+            }
+            assertTrue(iconPixels > 0, "文件图标应使用当前主题的内容色 $expected")
+        }
+        assertIconColor(Color.Black)
+        runOnIdle { darkTheme.value = true }
+        assertIconColor(Color.White)
     }
 
     @Test
@@ -175,16 +210,23 @@ class FileDragPreviewTest : ChineseLocalizationTest() {
     }
 
     @Test
-    fun previewFlipsAwayFromViewportEdgesAndClampsOutsideCoordinates() {
+    fun mousePreviewCentersOnPointerAndClampsAtViewportEdges() {
         val viewport = IntSize(400, 300)
         val preview = IntSize(120, 60)
-        assertEquals(IntOffset(116, 116), fileDragPreviewOffset(Offset(100f, 100f), viewport, preview, 16f, false))
-        assertEquals(IntOffset(244, 204), fileDragPreviewOffset(Offset(380f, 280f), viewport, preview, 16f, false))
-        assertEquals(IntOffset(116, 24), fileDragPreviewOffset(Offset(100f, 100f), viewport, preview, 16f, true))
-        assertEquals(IntOffset(116, 26), fileDragPreviewOffset(Offset(100f, 10f), viewport, preview, 16f, true))
+        assertEquals(IntOffset(40, 70), fileDragPreviewOffset(Offset(100f, 100f), viewport, preview, 32f, false))
+        assertEquals(IntOffset(280, 240), fileDragPreviewOffset(Offset(380f, 280f), viewport, preview, 32f, false))
         assertEquals(IntOffset.Zero, fileDragPreviewOffset(Offset(-100f, -100f), viewport, preview, 16f, false))
         assertEquals(IntOffset(280, 240), fileDragPreviewOffset(Offset(900f, 900f), viewport, preview, 16f, false))
         assertEquals(IntOffset.Zero, fileDragPreviewOffset(Offset.Zero, IntSize(30, 20), preview, 16f, false))
+    }
+
+    @Test
+    fun touchPreviewFlipsAwayFromViewportEdgesWithFingerGap() {
+        val viewport = IntSize(400, 300)
+        val preview = IntSize(120, 60)
+        assertEquals(IntOffset(132, 8), fileDragPreviewOffset(Offset(100f, 100f), viewport, preview, 32f, true))
+        assertEquals(IntOffset(132, 42), fileDragPreviewOffset(Offset(100f, 10f), viewport, preview, 32f, true))
+        assertEquals(IntOffset(228, 188), fileDragPreviewOffset(Offset(380f, 280f), viewport, preview, 32f, true))
     }
 
     private fun file(name: String): FileSimpleInfo = FileSimpleInfo.nullFileSimpleInfo().copy(name = name, path = "/$name")

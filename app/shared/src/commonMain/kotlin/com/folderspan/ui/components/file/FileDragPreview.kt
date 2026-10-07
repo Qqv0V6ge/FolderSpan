@@ -14,9 +14,11 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,7 +49,7 @@ internal fun FileDragPreview(session: FileDragSession?, modifier: Modifier = Mod
     var origin by remember { mutableStateOf(Offset.Zero) }
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
     var previewSize by remember { mutableStateOf(IntSize.Zero) }
-    val pointerGap = with(LocalDensity.current) { (if (session.isTouch) 32.dp else 16.dp).toPx() }
+    val pointerGap = with(LocalDensity.current) { 32.dp.toPx() }
     Box(
         modifier = modifier.fillMaxSize().onGloballyPositioned { coordinates ->
             origin = coordinates.positionInRoot()
@@ -86,7 +88,9 @@ internal fun FileDragPreviewContent(file: FileSimpleInfo, count: Int, modifier: 
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        FileIcon(file, Modifier.size(32.dp))
+        CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
+            FileIcon(file, Modifier.size(32.dp))
+        }
         Column(modifier = Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 text = file.name,
@@ -117,15 +121,18 @@ internal fun fileDragPreviewOffset(
     pointerGap: Float,
     abovePointer: Boolean,
 ): IntOffset {
-    val right = pointer.x + pointerGap
-    val left = pointer.x - pointerGap - previewSize.width
-    val below = pointer.y + pointerGap
-    val above = pointer.y - pointerGap - previewSize.height
-    val horizontal = if (right + previewSize.width <= viewportSize.width) right else left
-    val vertical = if (abovePointer) {
-        if (above >= 0f) above else below
+    val horizontal: Float
+    val vertical: Float
+    if (abovePointer) {
+        val right = pointer.x + pointerGap
+        val left = pointer.x - pointerGap - previewSize.width
+        val below = pointer.y + pointerGap
+        val above = pointer.y - pointerGap - previewSize.height
+        horizontal = if (right + previewSize.width <= viewportSize.width) right else left
+        vertical = if (above >= 0f) above else below
     } else {
-        if (below + previewSize.height <= viewportSize.height) below else above
+        horizontal = pointer.x - previewSize.width / 2f
+        vertical = pointer.y - previewSize.height / 2f
     }
     return IntOffset(
         horizontal.roundToInt().coerceIn(0, (viewportSize.width - previewSize.width).coerceAtLeast(0)),
