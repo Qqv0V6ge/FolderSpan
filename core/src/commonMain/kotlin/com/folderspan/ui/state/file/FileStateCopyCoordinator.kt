@@ -183,6 +183,13 @@ internal class FileStateCopyCoordinator(
                             ?: Result.failure(EmptyDataException())
                     }
 
+                    CopyRoute.ShareToDevice -> {
+                        ensureRunningOrThrow()
+                        val device = resolveDevice(currentDesk(), destFileSimpleInfo.protocolId)
+                            ?: return@withContext Result.failure(EmptyDataException())
+                        copyShareToDevice(task, srcFileSimpleInfo, destFileSimpleInfo, device)
+                    }
+
                     CopyRoute.NetworkToDevice -> {
                         ensureRunningOrThrow()
                         val networkAccess = resolveNetworkAccess(
@@ -380,6 +387,13 @@ internal class FileStateCopyCoordinator(
                         networkAccess?.copyTo(task, src, dest) ?: Result.failure(EmptyDataException())
                     }
 
+                    CopyRoute.ShareToDevice -> {
+                        ensureRunningOrThrow()
+                        val device = resolveDevice(targetDesk, dest.protocolId)
+                            ?: return@withContext Result.failure(EmptyDataException())
+                        copyShareToDevice(task, src, dest, device)
+                    }
+
                     CopyRoute.NetworkToDevice -> {
                         ensureRunningOrThrow()
                         val networkAccess = resolveNetworkAccess(sourceDesk, src.protocolId)
@@ -459,6 +473,27 @@ internal class FileStateCopyCoordinator(
                 error,
             )
             Result.failure(error)
+        }
+    }
+
+    private suspend fun copyShareToDevice(
+        task: Task,
+        source: FileSimpleInfo,
+        destination: FileSimpleInfo,
+        device: Device,
+    ): Result<Boolean> {
+        if (source.protocolId == SYSTEM_SHARE_DESK_ID) {
+            return device.files.copyTo(task, source.copy(protocol = FileProtocol.Local, protocolId = ""), destination)
+        }
+        val share = deviceState.shares.firstOrNull { it.id == source.protocolId }
+            ?: return Result.failure(EmptyDataException())
+        return runWithDeviceDisconnectWatcher(task, device.id, AppStrings.ui_target_device, destination.path) {
+            copyViaLocalTemp(
+                task = task,
+                source = source,
+                copyToTemp = { temporary -> share.copyTo(task, source, temporary) },
+                copyFromTemp = { temporary -> device.files.copyTo(task, temporary, destination) },
+            )
         }
     }
 

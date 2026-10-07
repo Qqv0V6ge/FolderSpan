@@ -13,6 +13,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.snapshots.SnapshotApplyConflictException
@@ -42,11 +43,48 @@ class TaskState(
     private val byteMetricTrackers = mutableMapOf<Long, RuntimeByteMetricTracker>()
     private val rateMetricTrackers = mutableMapOf<Long, RuntimeMetricRateTracker>()
     private val snapshotLock = TaskRuntimeStoreLock()
+    private val sessionTaskControls = mutableMapOf<Long, SessionTaskControl>()
     private val deletionScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val deletionBusyState = MutableStateFlow(false)
     private val cleanupFailuresState = MutableStateFlow<List<TaskCleanupFailure>>(emptyList())
     val deletionBusy = deletionBusyState.asStateFlow()
     val cleanupFailures = cleanupFailuresState.asStateFlow()
+
+    private class SessionTaskControl(
+        val onCancel: () -> Unit,
+        val onRetry: () -> Unit,
+        val status: MutableStateFlow<StatusEnum?>,
+    )
+
+    internal fun registerSessionTask(task: Task, onCancel: () -> Unit, onRetry: () -> Unit) {
+        withMutableTaskSnapshot {
+            sessionTaskControls[task.key] = SessionTaskControl(onCancel, onRetry, MutableStateFlow(task.status))
+            cancelledRuntimeKeys.remove(task.key)
+            val index = findIndexByKey(task.key)
+            if (index >= 0) {
+                replaceTask(index, task)
+            } else {
+                tasks.add(task)
+                notifyChanged()
+            }
+        }
+    }
+
+    private fun sessionTaskControl(taskKey: Long): SessionTaskControl? {
+        snapshotLock.lock()
+        try { return sessionTaskControls[taskKey] } finally { snapshotLock.unlock() }
+    }
+
+    internal suspend fun awaitSessionTaskRunning(taskKey: Long): Boolean {
+        val control = sessionTaskControl(taskKey) ?: return false
+        return control.status.first { it != StatusEnum.PAUSE } == StatusEnum.LOADING
+    }
+
+    internal fun retrySessionTask(task: Task): Boolean {
+        val control = sessionTaskControl(task.key) ?: return false
+        if (canContinueTask(task)) control.onRetry()
+        return true
+    }
 
     fun requestDeleteTasks(taskKeys: List<Long>) {
         if (!deletionBusyState.compareAndSet(false, true)) return
@@ -55,7 +93,7 @@ class TaskState(
             try {
                 for (key in taskKeys.distinct()) {
                     val task = getTask(key) ?: continue
-                    if (task.status == StatusEnum.LOADING || task.status == StatusEnum.PAUSE) {
+                    if (sessionTaskControl(key) != null || task.status == StatusEnum.LOADING || task.status == StatusEnum.PAUSE) {
                         requestCancel(task)
                     } else {
                         try { failures += deleteTerminalTask(key).failures }
@@ -212,7 +250,12 @@ class TaskState(
             return true
         }
         tasks[index] = newTask
-        runtimeStore.saveTaskSnapshot(newTask)
+        val sessionControl = sessionTaskControls[newTask.key]
+        if (sessionControl == null) {
+            runtimeStore.saveTaskSnapshot(newTask)
+        } else if (sessionControl.status.value != null) {
+            sessionControl.status.value = newTask.status
+        }
         notifyChanged()
         return true
     }
@@ -225,7 +268,7 @@ class TaskState(
                 replaceTask(index, task)
             } else {
                 tasks.add(task)
-                runtimeStore.saveTaskSnapshot(task)
+                if (task.key !in sessionTaskControls) runtimeStore.saveTaskSnapshot(task)
                 notifyChanged()
             }
         }
@@ -249,6 +292,7 @@ class TaskState(
             runtimeStore.deleteTaskSnapshot(key)
             runtimeStore.clearTaskRuntime(key)
             tasks.removeAll { it.key == key }
+            sessionTaskControls.remove(key)?.status?.value = null
             clearSignals(key)
             cancelledRuntimeKeys.add(key)
             clearRuntimeMetricTrackers(key)
@@ -292,6 +336,10 @@ class TaskState(
 
     suspend fun deleteTerminalTask(taskKey: Long): TaskCleanupResult = deletionMutex.withLock {
         val task = getTask(taskKey) ?: return@withLock TaskCleanupResult()
+        if (sessionTaskControl(taskKey) != null) {
+            requestCancel(task)
+            return@withLock TaskCleanupResult()
+        }
         require(task.status == StatusEnum.SUCCESS || task.status == StatusEnum.FAILURE) { "invalid_state" }
         deletingKeys.update { it + taskKey }
         try {
@@ -329,6 +377,10 @@ class TaskState(
     /** Explicit user choice after a cleanup failure; never accesses external artifacts. */
     suspend fun deleteTaskRecordOnly(taskKey: Long): Boolean = deletionMutex.withLock {
         val task = getTask(taskKey) ?: return@withLock true
+        if (sessionTaskControl(taskKey) != null) {
+            requestCancel(task)
+            return@withLock true
+        }
         require(task.status == StatusEnum.SUCCESS || task.status == StatusEnum.FAILURE) { "invalid_state" }
         deletingKeys.update { it + taskKey }
         try { taskScheduler.awaitTaskFinished(taskKey); delete(task) } finally { deletingKeys.update { it - taskKey } }
@@ -356,27 +408,43 @@ class TaskState(
     }
 
     fun requestPause(task: Task) {
-        taskScheduler.requestPause(task)
+        if (sessionTaskControl(task.key) != null) {
+            if (task.status == StatusEnum.LOADING) updateStatus(task, StatusEnum.PAUSE)
+        } else taskScheduler.requestPause(task)
     }
 
     fun requestResume(task: Task) {
-        if (!deletingKeys.value.contains(task.key)) taskScheduler.requestResume(task)
+        if (deletingKeys.value.contains(task.key)) return
+        if (sessionTaskControl(task.key) != null) {
+            if (task.status == StatusEnum.PAUSE) updateStatus(task, StatusEnum.LOADING)
+        } else taskScheduler.requestResume(task)
     }
 
     fun requestCancel(task: Task, reason: String = AppStrings.ui_user_cancels_task) {
-        taskScheduler.requestCancel(task, reason)
+        val control = sessionTaskControl(task.key)
+        if (control != null) {
+            control.status.value = null
+            control.onCancel()
+        } else taskScheduler.requestCancel(task, reason)
     }
 
     fun isTaskCancelled(taskKey: Long): Boolean {
         snapshotLock.lock()
-        try { return taskKey in cancelledRuntimeKeys || taskScheduler.isTaskCancelled(taskKey) }
+        try {
+            return taskKey in cancelledRuntimeKeys ||
+                sessionTaskControls[taskKey]?.let { it.status.value == null } == true ||
+                taskScheduler.isTaskCancelled(taskKey)
+        }
         finally { snapshotLock.unlock() }
     }
 
-    fun isTaskPaused(taskKey: Long): Boolean = taskScheduler.isTaskPaused(taskKey)
+    fun isTaskPaused(taskKey: Long): Boolean = sessionTaskControl(taskKey)?.let {
+        it.status.value == StatusEnum.PAUSE
+    } ?: taskScheduler.isTaskPaused(taskKey)
 
     suspend fun awaitIfPaused(taskKey: Long): Boolean {
-        return taskScheduler.awaitIfPaused(taskKey)
+        return if (sessionTaskControl(taskKey) != null) awaitSessionTaskRunning(taskKey)
+        else taskScheduler.awaitIfPaused(taskKey)
     }
 
     fun clearSignals(taskKey: Long) {
@@ -937,6 +1005,9 @@ class TaskState(
 
     fun canContinueTask(task: Task): Boolean {
         if (task.key in deletingKeys.value || isTaskCancelled(task.key)) return false
+        sessionTaskControl(task.key)?.let { control ->
+            return task.status == StatusEnum.FAILURE && control.status.value != null
+        }
         return task.status != StatusEnum.SUCCESS && runtimeStore.hasPendingEntries(task.key)
     }
 

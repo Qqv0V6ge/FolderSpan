@@ -8,6 +8,7 @@ import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.main.DiskBase
 import com.folderspan.data.main.device.Device
 import com.folderspan.data.main.network.NetworkAccess
+import com.folderspan.data.main.share.SYSTEM_SHARE_DESK_ID
 import com.folderspan.extensions.parentPath
 import com.folderspan.ui.state.main.DeviceEndpointUnavailableException
 import com.folderspan.ui.state.main.Task
@@ -134,6 +135,8 @@ internal class FilePasteTaskExecutor(
         srcFiles: List<FileSimpleInfo>,
         fileOperationState: FileOperationState,
         lease: ExternalFileResourceLease?,
+        sourceDownloadUrls: Map<String, String> = emptyMap(),
+        onCopyStarted: suspend () -> Unit = {},
     ): List<Long> {
         val fileOperations = resolvePasteOperations(
             destFileInfo = target.destination,
@@ -144,13 +147,51 @@ internal class FilePasteTaskExecutor(
             },
             destinationUnavailableIsFailure = true,
         ) ?: return emptyList()
-        return enqueuePasteOperations(
-            fileOperations = fileOperations,
-            taskType = TaskType.Copy,
-            fallbackMessage = AppStrings.ui_file_copy_failed,
-            execute = executeCopyTask,
-            lease = lease,
-        )
+        val urlOperations = fileOperations.filter {
+            it.src.protocol == FileProtocol.Share && it.src.protocolId == SYSTEM_SHARE_DESK_ID &&
+                sourceDownloadUrls[it.src.path] != null
+        }
+        val queuedOperations = fileOperations - urlOperations.toSet()
+        val downloadedTaskKeys = mutableListOf<Long>()
+        var leaseTransferred = false
+        try {
+            for (operation in urlOperations) {
+                val url = sourceDownloadUrls.getValue(operation.src.path)
+                val downloaded = downloadUrlForCopy(url) { task, staged ->
+                    val path = staged.localPath ?: return@downloadUrlForCopy Result.success(false)
+                    onCopyStarted()
+                    val replaced = deleteReplaceTargetIfNeeded(task, operation.replaceTarget)
+                    if (replaced.isFailure || !replaced.getOrDefault(false)) return@downloadUrlForCopy replaced
+                    val localFile = operation.src.withCopy(
+                        path = path,
+                        size = staged.size,
+                        mineType = staged.contentType.orEmpty(),
+                        protocol = FileProtocol.Local,
+                        protocolId = "",
+                    )
+                    executeCopyTask(task, localFile, operation.dest).also { result ->
+                        if (result.getOrDefault(false)) {
+                            downloadedTaskKeys += task.key
+                            updateFileAndFolder()
+                        }
+                    }
+                }
+                if (!downloaded) return emptyList()
+            }
+            if (queuedOperations.isEmpty()) return downloadedTaskKeys
+            val taskKeys = enqueuePasteOperations(
+                fileOperations = queuedOperations,
+                taskType = TaskType.Copy,
+                fallbackMessage = AppStrings.ui_file_copy_failed,
+                execute = executeCopyTask,
+                lease = lease,
+                onTasksSubmitted = onCopyStarted,
+            )
+            leaseTransferred = true
+            return downloadedTaskKeys + taskKeys
+        } finally {
+            if (!leaseTransferred) lease?.let { ExternalFileResourceLeaseRegistry.releaseProducer(it.id) }
+        }
     }
 
     suspend fun pasteMoveFile(
@@ -209,6 +250,7 @@ internal class FilePasteTaskExecutor(
         execute: suspend (Task, FileSimpleInfo, FileSimpleInfo) -> Result<Boolean>,
         lease: ExternalFileResourceLease? = null,
         awaitCompletion: Boolean = false,
+        onTasksSubmitted: suspend () -> Unit = {},
     ): List<Long> {
         val tasks = fileOperations.map { operation ->
             val taskValues = buildMap {
@@ -235,6 +277,12 @@ internal class FilePasteTaskExecutor(
             tasks.forEach { (task, _, _) -> taskState.addOrUpdate(task) }
             if (lease != null) {
                 ExternalFileResourceLeaseRegistry.bindTasks(lease, tasks.map { (task, _, _) -> task.key })
+            }
+            try {
+                onTasksSubmitted()
+            } catch (error: CancellationException) {
+                tasks.forEach { (task, _, _) -> taskState.delete(task) }
+                throw error
             }
             tasks.forEach { (task, operation, completion) ->
                 taskState.registerTaskHandler(task) {

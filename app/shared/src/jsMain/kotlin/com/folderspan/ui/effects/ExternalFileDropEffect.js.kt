@@ -10,6 +10,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import com.folderspan.browser.BrowserExternalItem
 import com.folderspan.browser.stageBrowserExternalItems
 import com.folderspan.ui.state.file.FileState
+import com.folderspan.ui.state.file.FileDropSessionRegistry
+import com.folderspan.ui.state.file.ExternalFileResourceLease
+import com.folderspan.ui.state.file.ExternalFileResourceLeaseRegistry
+import com.folderspan.ui.state.file.PreparedExternalFileBatch
+import com.folderspan.ui.state.file.buildPreparedExternalFileBatch
+import com.folderspan.ui.state.file.newExternalFileLeaseId
 import com.folderspan.ui.state.file.ShareListDropRegistry
 import com.folderspan.ui.state.file.ShareListDropResourceRegistry
 import com.folderspan.ui.state.file.normalizeShareListDropFiles
@@ -21,6 +27,7 @@ import kotlinx.coroutines.await
 import kotlinx.coroutines.launch
 import org.w3c.dom.DataTransfer
 import org.w3c.dom.DragEvent
+import org.w3c.dom.HTMLCanvasElement
 import org.w3c.dom.events.Event
 import kotlin.js.Promise
 import kotlin.time.Clock
@@ -34,18 +41,30 @@ fun ExternalFileDropEffect(fileState: FileState) {
             val event = rawEvent.unsafeCast<DragEvent>()
             val dataTransfer = event.dataTransfer
             if (dataTransfer != null && hasFilePayload(dataTransfer)) {
+                moveBrowserFileDrag(event)
                 event.preventDefault()
                 event.stopPropagation()
                 dataTransfer.dropEffect = "copy"
             }
         }
 
-        val dropListener: (Event) -> Unit = { rawEvent ->
+        val dropListener: (Event) -> Unit = listener@{ rawEvent ->
             val event = rawEvent.unsafeCast<DragEvent>()
             val dataTransfer = event.dataTransfer
             if (dataTransfer != null && hasFilePayload(dataTransfer)) {
                 event.preventDefault()
                 event.stopPropagation()
+                moveBrowserFileDrag(event)
+                val destination = FileDropSessionRegistry.captureEndpoint()?.let(fileState::captureFileDropDestination)
+                FileDropSessionRegistry.end()
+                if (destination != null) {
+                    val sourcePromise = extractDroppedItemsPromise(dataTransfer)
+                    fileState.dropCopyCoordinator.submit(destination) {
+                        val items = sourcePromise.await().unsafeCast<Array<BrowserExternalItem>>().toList()
+                        prepareBrowserDropCopy(items)
+                    }
+                    return@listener
+                }
                 scope.launch(start = CoroutineStart.UNDISPATCHED) {
                     runCatching {
                         val droppedItems = extractDroppedItems(dataTransfer)
@@ -57,12 +76,47 @@ fun ExternalFileDropEffect(fileState: FileState) {
             }
         }
 
+        val leaveListener: (Event) -> Unit = { rawEvent ->
+            val event = rawEvent.unsafeCast<DragEvent>()
+            if (event.relatedTarget == null) FileDropSessionRegistry.end()
+        }
+        document.addEventListener("dragenter", dragOverListener)
         document.addEventListener("dragover", dragOverListener)
+        document.addEventListener("dragleave", leaveListener)
         document.addEventListener("drop", dropListener)
         onDispose {
+            FileDropSessionRegistry.end()
+            document.removeEventListener("dragenter", dragOverListener)
             document.removeEventListener("dragover", dragOverListener)
+            document.removeEventListener("dragleave", leaveListener)
             document.removeEventListener("drop", dropListener)
         }
+    }
+}
+
+private fun moveBrowserFileDrag(event: DragEvent) {
+    val canvas = document.querySelector("canvas") as? HTMLCanvasElement
+    val rect = canvas?.getBoundingClientRect()
+    val horizontal = if (canvas != null && rect != null && rect.width > 0.0) {
+        (event.clientX - rect.left) * canvas.width / rect.width
+    } else event.clientX.toDouble()
+    val vertical = if (canvas != null && rect != null && rect.height > 0.0) {
+        (event.clientY - rect.top) * canvas.height / rect.height
+    } else event.clientY.toDouble()
+    FileDropSessionRegistry.moveExternal(horizontal.toFloat(), vertical.toFloat())
+}
+
+private fun prepareBrowserDropCopy(items: List<BrowserExternalItem>): PreparedExternalFileBatch {
+    val lease = ExternalFileResourceLease(newExternalFileLeaseId())
+    val root = "/.folderspan-copy-drop-${lease.id}"
+    WebInMemoryFileStore.overwriteDirectory("/", root.substringAfterLast('/'))
+    ExternalFileResourceLeaseRegistry.register(lease) { WebInMemoryFileStore.delete(root) }
+    return try {
+        val staged = stageBrowserExternalItems(root, items)
+        buildPreparedExternalFileBatch(staged.files, staged.skipped, lease)
+    } catch (error: Throwable) {
+        ExternalFileResourceLeaseRegistry.releaseProducer(lease.id)
+        throw error
     }
 }
 

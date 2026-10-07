@@ -48,6 +48,12 @@
 - openspec/changes/reuse-device-session-over-webrtc/specs/webrtc-device-rpc / webrtc-device-rpc 增量规范：openspec/changes/reuse-device-session-over-webrtc/specs/webrtc-device-rpc/spec.md
 - openspec/changes/reuse-device-session-over-webrtc / 实现任务及全平台验证收尾状态：openspec/changes/reuse-device-session-over-webrtc/tasks.md
 - openspec/specs/lan-device-beacon / 局域网签名广播、未验证设备展示、手动证书指纹信任确认与连接限制规范：openspec/specs/lan-device-beacon/spec.md
-- openspec/specs/manage-file-operation-tasks / 文件操作任务恢复、失败项重试、运行指标与多端控制规范；含取消与删除分离、产物归属、成果保护、清理失败弹窗及各入口一致性：openspec/specs/manage-file-operation-tasks/spec.md
+- openspec/specs/manage-file-operation-tasks / 文件操作任务恢复、失败项重试、运行指标与多端控制规范；含取消与删除分离、成果保护、清理失败弹窗，以及拖拽准备会话 Task 和独立复制 Task 交接删除：openspec/specs/manage-file-operation-tasks/spec.md
 - openspec/specs/mcp-automation-tools / MCP 书签、收藏、最近记录、任务、已发现设备连接、网络、同步与跨数据源文件自动化工具规范；含终态任务残留清理、失败错误与同 ID 重试：openspec/specs/mcp-automation-tools/spec.md
 - openspec/specs/mcp-http-server / MCP Streamable HTTP 传输、会话、Bearer Token 权限、TLS、Host/Origin 校验与限流规范：openspec/specs/mcp-http-server/spec.md
+- openspec/specs/cross-source-file-drop-copy / 全来源拖拽复制、临时本地落点、固定快照与目录回退、连接等待、多端外部导入和指针预览规范：openspec/specs/cross-source-file-drop-copy/spec.md
+- openspec/changes/archive/2026-10-07-add-cross-source-drag-copy / 全来源拖拽复制、会话准备任务交接和移动预览追记提案：openspec/changes/archive/2026-10-07-add-cross-source-drag-copy/proposal.md
+- openspec/changes/archive/2026-10-07-add-cross-source-drag-copy / 拖拽会话、目录解析、Task 交接、资源租约与跨端预览设计及验证风险：openspec/changes/archive/2026-10-07-add-cross-source-drag-copy/design.md
+- openspec/changes/archive/2026-10-07-add-cross-source-drag-copy / 已实现任务、413项Shared与33项Core专项验证及Core超时和iOS人工验收限制：openspec/changes/archive/2026-10-07-add-cross-source-drag-copy/tasks.md
+- openspec/changes/archive/2026-10-07-add-cross-source-drag-copy/specs/cross-source-file-drop-copy / 来源快照、临时本地落点、连接回退、多端外部导入与指针预览增量规范：openspec/changes/archive/2026-10-07-add-cross-source-drag-copy/specs/cross-source-file-drop-copy/spec.md
+- openspec/changes/archive/2026-10-07-add-cross-source-drag-copy/specs/manage-file-operation-tasks / 准备连接会话 Task、独立复制 Task 交接删除及任务控制增量规范：openspec/changes/archive/2026-10-07-add-cross-source-drag-copy/specs/manage-file-operation-tasks/spec.md

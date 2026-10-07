@@ -10,6 +10,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.folderspan.ui.components.file.scrollOnFileDrag
+import com.folderspan.ui.state.file.FileDropSessionRegistry
+import com.folderspan.ui.state.file.FileDropEndpoint
+import com.folderspan.ui.state.file.FileDropTargetKind
+import com.folderspan.utils.PathUtils
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -34,6 +40,7 @@ import com.folderspan.PRO_AVAILABLE
 import com.folderspan.isProAuthenticated
 import com.folderspan.proFeedbackScreen
 import com.folderspan.PlatformType
+import com.folderspan.data.main.Local
 import com.folderspan.clipboard.rememberClipboardFilePasteController
 import com.folderspan.crash.exitApp
 import com.folderspan.extensions.DeviceIcon
@@ -68,11 +75,22 @@ import com.folderspan.ui.state.main.DrawerState as MainDrawerState
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppDrawerContainer() {
+    val fileDragSession by FileDropSessionRegistry.session.collectAsState()
+    val drawerListState = rememberLazyListState()
+    var dragExpandDevice by remember { mutableStateOf(false) }
+    var dragExpandNetwork by remember { mutableStateOf(false) }
+    LaunchedEffect(fileDragSession != null) {
+        if (fileDragSession == null) {
+            dragExpandDevice = false
+            dragExpandNetwork = false
+        }
+    }
     val mainState = koinInject<MainState>()
     val taskState = koinInject<TaskState>()
     val drawerState = koinInject<MainDrawerState>()
     val deviceState = koinInject<DeviceState>()
     val fileState = koinInject<FileState>()
+    val currentDesk by fileState.deskType.collectAsState()
     val fileOperationState = koinInject<FileOperationState>()
     val clipboardUrlDownloadCoordinator = koinInject<ClipboardUrlDownloadCoordinator>()
     val clipboardUrlShareInspector = koinInject<ClipboardUrlShareInspector>()
@@ -196,7 +214,7 @@ fun AppDrawerContainer() {
             )
         )
         HorizontalDivider()
-        LazyColumn {
+        LazyColumn(state = drawerListState, modifier = Modifier.scrollOnFileDrag(drawerListState)) {
             item(
                 key = "drawer_toolbox",
                 contentType = "drawer_toolbox_row",
@@ -241,8 +259,16 @@ fun AppDrawerContainer() {
             ) {
                 HorizontalDivider()
             }
+            if (fileDragSession != null && currentDesk !is Local) {
+                val endpoint = FileDropEndpoint(FileDropTargetKind.Local)
+                val localPath = fileState.captureFileDropDestination(endpoint).rememberedPath
+                    ?: PathUtils.getHomePath().ifBlank { PathUtils.getAppPath() }
+                appDrawerLocalDropTarget(localPath, fileDragSession?.hoveredEndpoint == endpoint)
+            }
             if (isShowDevice) {
-                deviceUiState?.let { state -> appDrawerDevice(state) }
+                deviceUiState?.let { state ->
+                    appDrawerDevice(state.copy(isExpanded = state.isExpanded || dragExpandDevice)) { dragExpandDevice = true }
+                }
                 item(
                     key = "drawer_device_divider",
                     contentType = "drawer_divider",
@@ -268,7 +294,9 @@ fun AppDrawerContainer() {
             }
             appDrawerShare(shareUiState)
             if (isShowNetwork) {
-                networkUiState?.let { state -> appDrawerNetwork(state) }
+                networkUiState?.let { state ->
+                    appDrawerNetwork(state.copy(isExpanded = state.isExpanded || dragExpandNetwork)) { dragExpandNetwork = true }
+                }
             }
             if (isShowNetwork || isShowSync) {
                 item(

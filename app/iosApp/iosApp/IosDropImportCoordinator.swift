@@ -15,10 +15,14 @@ enum IosDropImportCoordinator {
         "public.data",
     ]
 
-    static func handle(providers: [NSItemProvider]) -> Bool {
+    static func handle(providers: [NSItemProvider], dropRequestId: String? = nil) -> Bool {
         let textProviders = providers.filter { ExternalTextProvider.typeIdentifier(for: $0) != nil }
         let fileProviders = providers.filter { ExternalTextProvider.typeIdentifier(for: $0) == nil }
         let filesStarted = prepare(providers: fileProviders, requireFileIdentity: false) { completedURLs, _ in
+            if let requestId = dropRequestId {
+                IosDropImportHandlerKt.completeIosFileDrop(urls: completedURLs.map { $0 as Any }, requestId: requestId)
+                return
+            }
             guard !completedURLs.isEmpty else { return }
             IosDropImportHandlerKt.handleIosDroppedFiles(urls: completedURLs.map { $0 as Any })
         }

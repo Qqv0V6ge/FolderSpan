@@ -16,10 +16,17 @@ import com.folderspan.ui.navigation.matchesScreen
 import com.folderspan.ui.screen.file.share.FileShareScreen
 import com.folderspan.ui.state.file.FileShareState
 import com.folderspan.ui.state.file.FileState
+import com.folderspan.ui.state.file.FileDropSessionRegistry
+import com.folderspan.ui.state.file.ExternalFileResourceLease
+import com.folderspan.ui.state.file.ExternalFileResourceLeaseRegistry
+import com.folderspan.ui.state.file.newExternalFileLeaseId
 import com.folderspan.ui.state.file.ShareListDropResourceRegistry
 import com.folderspan.ui.state.file.normalizeShareListDropFiles
 import com.folderspan.ui.state.main.MainState
 import com.folderspan.utils.ShareHandler
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 /**
  * 负责处理所有入口 Intent 中的分享/查看操作。
@@ -97,15 +104,51 @@ class ShareIntentHandler(
     fun handleDragEvent(event: DragEvent): Boolean {
         return when (event.action) {
             DragEvent.ACTION_DRAG_STARTED -> {
+                val hasFiles = event.clipDescription?.hasMimeType("text/uri-list") == true ||
+                    event.clipDescription?.let { description ->
+                        (0 until description.mimeTypeCount).any { index ->
+                            description.getMimeType(index) != "text/plain"
+                        }
+                    } == true
+                if (hasFiles) FileDropSessionRegistry.moveExternal(event.x, event.y)
                 event.clipDescription != null || event.clipData != null
             }
 
+            DragEvent.ACTION_DRAG_ENTERED, DragEvent.ACTION_DRAG_LOCATION -> {
+                if (event.clipDescription?.let { description ->
+                        (0 until description.mimeTypeCount).any { description.getMimeType(it) != "text/plain" }
+                    } == true) {
+                    FileDropSessionRegistry.moveExternal(event.x, event.y)
+                }
+                true
+            }
+
+            DragEvent.ACTION_DRAG_EXITED, DragEvent.ACTION_DRAG_ENDED -> {
+                FileDropSessionRegistry.end()
+                true
+            }
+
             DragEvent.ACTION_DROP -> {
+                if (FileDropSessionRegistry.session.value?.external == true) {
+                    FileDropSessionRegistry.moveExternal(event.x, event.y)
+                }
+                val destination = FileDropSessionRegistry.captureEndpoint()?.let(fileState::captureFileDropDestination)
+                FileDropSessionRegistry.end()
                 val uris = extractGrantedContentUris(event.clipData)
                 if (uris.isEmpty()) {
                     return ClipboardTextOpenBus.publish(extractSharedClipText(event.clipData).orEmpty())
                 }
                 val permission = requestDropPermissions(event) ?: return false
+                if (destination != null) {
+                    val lease = ExternalFileResourceLease(newExternalFileLeaseId())
+                    ExternalFileResourceLeaseRegistry.register(lease) { runCatching { permission.release() } }
+                    fileState.dropCopyCoordinator.submit(destination, heldLease = lease) {
+                        withContext(NonCancellable) {
+                            withContext(Dispatchers.Default) { ShareHandler.prepareClipboardFiles(activity, uris) }
+                        }
+                    }
+                    return true
+                }
                 ShareHandler.handleDroppedFilesForShare(activity, fileState, uris) { result ->
                     if (!result.deliveredToShareList && result.files.isNotEmpty()) {
                         deliverFilesToShareScreen(result.files)

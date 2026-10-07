@@ -1,6 +1,7 @@
 package com.folderspan.ui.state.file
 
 import com.folderspan.data.file.FileSimpleInfo
+import com.folderspan.ui.state.main.TaskRuntimeStoreLock
 
 typealias ShareListDropReceiver = (List<FileSimpleInfo>) -> Unit
 
@@ -53,9 +54,12 @@ object ShareListDropResourceRegistry {
     private data class ResourceBatch(
         val referencedPaths: Set<String>,
         val release: () -> Unit,
+        var listHeld: Boolean = true,
+        var copyHolders: Int = 0,
     )
 
     private val batches = mutableListOf<ResourceBatch>()
+    private val lock = TaskRuntimeStoreLock()
 
     fun register(referencedPaths: Iterable<String>, release: () -> Unit): Boolean {
         val paths = referencedPaths.filter { item -> item.isNotBlank() }.toSet()
@@ -63,20 +67,58 @@ object ShareListDropResourceRegistry {
             release()
             return false
         }
-        batches += ResourceBatch(paths, release)
+        withLock { batches += ResourceBatch(paths, release) }
         return true
     }
 
     fun retainReferencedPaths(referencedPaths: Iterable<String>) {
         val retainedPaths = referencedPaths.filter { item -> item.isNotBlank() }.toSet()
-        val expired = batches.filter { batch -> batch.referencedPaths.none(retainedPaths::contains) }
-        batches.removeAll(expired)
-        expired.forEach { batch -> runCatching { batch.release() } }
+        val releases = withLock {
+            batches.forEach { batch -> batch.listHeld = batch.referencedPaths.any(retainedPaths::contains) }
+            takeUnheldReleases()
+        }
+        releases.forEach { runCatching(it) }
+    }
+
+    fun retainForCopy(sourcePaths: Iterable<String>): ExternalFileResourceLease? {
+        val paths = sourcePaths.toSet()
+        val retained = withLock {
+            batches.filter { batch ->
+                batch.referencedPaths.any { root -> paths.any { it == root || it.startsWith(root.trimEnd('/') + "/") } }
+            }.also { retained -> retained.forEach { it.copyHolders++ } }
+        }
+        if (retained.isEmpty()) return null
+        val lease = ExternalFileResourceLease(newExternalFileLeaseId())
+        ExternalFileResourceLeaseRegistry.register(lease) {
+            val releases = withLock {
+                retained.forEach { it.copyHolders-- }
+                takeUnheldReleases()
+            }
+            releases.forEach { runCatching(it) }
+        }
+        return lease
     }
 
     fun releaseAll() {
-        val pending = batches.toList()
-        batches.clear()
-        pending.forEach { batch -> runCatching { batch.release() } }
+        val releases = withLock {
+            batches.forEach { it.listHeld = false }
+            takeUnheldReleases()
+        }
+        releases.forEach { runCatching(it) }
+    }
+
+    private fun takeUnheldReleases(): List<() -> Unit> {
+        val expired = batches.filter { !it.listHeld && it.copyHolders == 0 }
+        batches.removeAll(expired)
+        return expired.map { it.release }
+    }
+
+    private inline fun <Result> withLock(block: () -> Result): Result {
+        lock.lock()
+        return try {
+            block()
+        } finally {
+            lock.unlock()
+        }
     }
 }

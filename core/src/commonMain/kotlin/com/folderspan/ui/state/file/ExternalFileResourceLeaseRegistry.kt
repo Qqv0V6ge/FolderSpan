@@ -75,6 +75,17 @@ object ExternalFileResourceLeaseRegistry {
         releaseAction?.invoke()
     }
 
+    internal fun retainReference(leaseId: String): Boolean = withLock {
+        val entry = leases[leaseId] ?: return@withLock false
+        entry.referenceCount++
+        true
+    }
+
+    internal fun releaseReference(leaseId: String) {
+        val releaseAction = withLock { decrementLocked(leaseId) }
+        releaseAction?.invoke()
+    }
+
     fun restoreTaskBindings(tasks: Collection<Task>) {
         val activeRoots = mutableSetOf<String>()
         withLock {

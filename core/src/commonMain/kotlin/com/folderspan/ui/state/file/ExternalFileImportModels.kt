@@ -43,6 +43,9 @@ data class PreparedExternalFileBatch(
     val lease: ExternalFileResourceLease? = null,
     val representedItemCount: Int = files.size + skipped.size,
     val dedupeKeys: Set<ExternalFileDedupeKey> = files.map(::externalFileDedupeKey).toSet(),
+    val sourceDownloadUrls: Map<String, String> = files.mapNotNull { file ->
+        ClipboardUrlShareFiles.downloadUrl(file)?.let { file.path to it }
+    }.toMap(),
 )
 
 data class ExternalFileImportTarget(

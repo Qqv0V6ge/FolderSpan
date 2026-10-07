@@ -10,6 +10,8 @@ import com.folderspan.data.main.DiskBase
 import com.folderspan.data.main.Local
 import com.folderspan.data.main.device.Device
 import com.folderspan.data.main.network.NetworkAccess
+import com.folderspan.data.main.network.Network
+import com.folderspan.service.data.ConnectType
 import com.folderspan.data.main.share.SYSTEM_SHARE_DESK_ID
 import com.folderspan.data.main.share.buildSystemShareDesk
 import com.folderspan.db.FolderSpanDatabase
@@ -20,6 +22,7 @@ import com.folderspan.service.operation.TraversalScanProgress
 import com.folderspan.ui.state.main.*
 import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.PathUtils
+import com.folderspan.utils.isDropDirectoryWritable
 import com.folderspan.utils.PlatformMemoryManager
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
@@ -237,6 +240,131 @@ class FileState : KoinComponent {
 
     // 每个磁盘在当前会话中的最后路径缓存。
     private val lastPathsByDisk = mutableMapOf<String, String>()
+    private val dropConnectionMutexes = mutableMapOf<FileDropEndpoint, Mutex>()
+    val dropOperationState = FileOperationState()
+    val dropCopyCoordinator by lazy {
+        FileDropCopyCoordinator(
+            scope = mainScope,
+            taskState = taskState,
+            resolveTarget = ::resolveFileDropTarget,
+            validateSources = ::validateFileDropSources,
+            execute = { target, batch, onCopyStarted ->
+                try {
+                    pasteTaskExecutor.pasteExternalFiles(
+                        target = target,
+                        srcFiles = batch.files,
+                        fileOperationState = dropOperationState,
+                        lease = batch.lease,
+                        sourceDownloadUrls = batch.sourceDownloadUrls,
+                        onCopyStarted = onCopyStarted,
+                    )
+                } finally {
+                    dropOperationState.files.clear()
+                    dropOperationState.updateWarningOperationDialog(false)
+                }
+            },
+        )
+    }
+
+    fun captureFileDropDestination(endpoint: FileDropEndpoint): FileDropDestination {
+        val desk = when (endpoint.kind) {
+            FileDropTargetKind.Local -> Local()
+            FileDropTargetKind.Device -> deviceState.devices.firstOrNull { it.id == endpoint.id }
+            FileDropTargetKind.Network -> networkState.networks.firstOrNull { it.protocolId == endpoint.id }
+        }
+        val pathKey = when (endpoint.kind) {
+            FileDropTargetKind.Local -> "local"
+            FileDropTargetKind.Device -> "device:${endpoint.id}"
+            FileDropTargetKind.Network -> endpoint.id
+        }
+        val rememberedPath = desk?.let {
+            if (buildDiskPathKey(it) == buildDiskPathKey(_deskType.value)) _path.value
+            else rememberedPathForDesk(it)
+        } ?: lastPathsByDisk[pathKey]
+        return FileDropDestination(endpoint, rememberedPath, desk)
+    }
+
+    private suspend fun resolveFileDropTarget(destination: FileDropDestination): ExternalFileImportTarget {
+        val endpoint = destination.endpoint
+        val desk = withTimeout(30_000L) {
+            dropConnectionMutexes.getOrPut(endpoint) { Mutex() }.withLock {
+                when (endpoint.kind) {
+                    FileDropTargetKind.Local -> Local()
+                    FileDropTargetKind.Device -> {
+                        var device = resolveDevice(null, endpoint.id)
+                        if (device == null) {
+                            val socket = deviceState.socketDevices.firstOrNull { it.id == endpoint.id }
+                                ?: error(AppStrings.message_task_target_device_disconnected)
+                            if (socket.connectType != ConnectType.Loading) {
+                                deviceState.updateSocketDeviceConnectType(socket, ConnectType.Loading)
+                                try {
+                                    deviceState.connect(socket)
+                                } catch (error: Throwable) {
+                                    if (error !is CancellationException) {
+                                        deviceState.updateSocketDeviceConnectType(socket, ConnectType.Fail)
+                                    }
+                                    throw error
+                                }
+                            }
+                            while (device == null) {
+                                val state = deviceState.socketDevices.firstOrNull { it.id == endpoint.id }?.connectType
+                                if (state == null || state == ConnectType.Fail || state == ConnectType.Rejected ||
+                                    state == ConnectType.UnConnect) error(AppStrings.message_task_target_device_disconnected)
+                                delay(100L)
+                                device = resolveDevice(null, endpoint.id)
+                            }
+                        }
+                        device
+                    }
+                    FileDropTargetKind.Network -> {
+                        val entry = networkState.entries.firstOrNull { it.network.protocolId == endpoint.id }
+                            ?: error(AppStrings.message_task_target_network_disconnected)
+                        val network = destination.desk as? Network ?: entry.network
+                        if (networkState.connectedEntries.none { it.id == entry.id }) {
+                            network.getList(network.getRootPaths().firstOrNull()?.path ?: network.pathSeparator).getOrThrow()
+                            networkState.connectEntry(entry)
+                        }
+                        network
+                    }
+                }
+            }
+        }
+        require(desk.menuPermission?.paste == true) { AppStrings.ui_clipboard_file_paste_permission_denied }
+        val directory = resolveFileDropDirectory(
+            rememberedPath = destination.rememberedPath,
+            defaultPath = {
+                when (desk) {
+                    is Local -> homePath
+                    is Device -> desk.paths.getRootPaths().getOrThrow().firstOrNull()?.path
+                    is NetworkAccess -> desk.getRootPaths().firstOrNull()?.path ?: desk.pathSeparator
+                    else -> null
+                }
+            },
+            validate = { candidatePath ->
+                val file = entryReader.getFile(desk, candidatePath).getOrNull()
+                when {
+                    file?.isDirectory != true -> null
+                    desk is Local && !withContext(Dispatchers.Default) { isDropDirectoryWritable(candidatePath) } -> null
+                    entryReader.getFileAndFolder(desk, candidatePath).isFailure -> null
+                    else -> file
+                }
+            },
+        ) ?: error(AppStrings.ui_clipboard_file_paste_target_unavailable)
+        return ExternalFileImportTarget(desk, directory, directory.path)
+    }
+
+    private suspend fun validateFileDropSources(files: List<FileSimpleInfo>) = withContext(Dispatchers.Default) {
+        for (file in files) {
+            val available = when (file.protocol) {
+                FileProtocol.Local -> entryReader.getFile(Local(), file.path).isSuccess
+                FileProtocol.Device -> resolveDevice(null, file.protocolId)?.files?.get(file.path)?.isSuccess == true
+                FileProtocol.Network -> resolveNetworkAccess(null, file.protocolId)?.getFile(file.path)?.isSuccess == true
+                FileProtocol.Share -> file.protocolId == SYSTEM_SHARE_DESK_ID ||
+                    deviceState.shares.any { it.id == file.protocolId }
+            }
+            require(available) { AppStrings.ui_drop_copy_source_unavailable.format(arg0 = file.name) }
+        }
+    }
 
     val fileAndFolder = mutableStateListOf<FileSimpleInfo>()
     private val scrollPositions = mutableMapOf<FileScrollLocation, FileScrollPosition>()
@@ -547,7 +675,9 @@ class FileState : KoinComponent {
         targetDesk = targetDesk,
     )
 
-    fun continueTask(task: Task) = runtimeTaskExecutor.continueTask(task)
+    fun continueTask(task: Task) {
+        if (!taskState.retrySessionTask(task)) runtimeTaskExecutor.continueTask(task)
+    }
 
     internal suspend fun executeCopyTask(
         task: Task,

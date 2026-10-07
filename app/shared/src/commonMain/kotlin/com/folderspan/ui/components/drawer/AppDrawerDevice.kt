@@ -28,6 +28,11 @@ import com.folderspan.service.data.DeviceTransportType
 import com.folderspan.service.data.SocketDevice
 import com.folderspan.ui.screen.device.DeviceScreen
 import com.folderspan.ui.state.file.FileState
+import com.folderspan.ui.state.file.FileDropEndpoint
+import com.folderspan.ui.state.file.FileDropTargetKind
+import com.folderspan.ui.components.file.fileDropTarget
+import com.folderspan.ui.components.file.fileDropNavigationColors
+import com.folderspan.ui.components.file.expandOnFileDragHover
 import com.folderspan.ui.state.main.DeviceState
 import com.folderspan.ui.state.main.DrawerState
 import com.folderspan.ui.state.main.MainState
@@ -161,7 +166,28 @@ internal fun rememberAppDrawerDeviceUiState(): AppDrawerDeviceUiState {
     )
 }
 
-internal fun LazyListScope.appDrawerDevice(uiState: AppDrawerDeviceUiState) {
+internal fun LazyListScope.appDrawerLocalDropTarget(path: String, hovered: Boolean) {
+    item(key = "drawer_local_drop_target", contentType = "drawer_local_drop_target") {
+        LocalFileDropRow(path = path, hovered = hovered)
+    }
+}
+
+@Composable
+internal fun LocalFileDropRow(path: String, hovered: Boolean, modifier: Modifier = Modifier) {
+    ListItem(
+        headlineContent = { Text(AppStrings.ui_local) },
+        supportingContent = {
+            Text(if (hovered) AppStrings.ui_drop_copy_received.format(arg0 = path) else AppStrings.ui_drop_copy_local_hint)
+        },
+        leadingContent = { Icon(Icons.Default.Computer, contentDescription = null) },
+        colors = ListItemDefaults.colors(
+            containerColor = if (hovered) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
+        ),
+        modifier = modifier.fileDropTarget(FileDropEndpoint(FileDropTargetKind.Local)),
+    )
+}
+
+internal fun LazyListScope.appDrawerDevice(uiState: AppDrawerDeviceUiState, onHoverExpand: () -> Unit = {}) {
     item(
         key = "drawer_device_header",
         contentType = "drawer_group_header",
@@ -169,6 +195,8 @@ internal fun LazyListScope.appDrawerDevice(uiState: AppDrawerDeviceUiState) {
         AppDrawerHeader(
             title = AppStrings.ui_device_arg0.format(arg0 = (uiState.socketDeviceCount).toString()),
             actions = { AppDrawerDeviceActions(uiState) },
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 12.dp)
+                .expandOnFileDragHover(!uiState.isExpanded, onHoverExpand),
         )
     }
 
@@ -319,6 +347,7 @@ internal fun DeviceDrawerListItem(
         },
         label = { Text(device.name) },
         selected = selected,
+        colors = fileDropNavigationColors(FileDropEndpoint(FileDropTargetKind.Device, device.id)),
         onClick = onClick,
         modifier = modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
     )
@@ -336,6 +365,7 @@ private fun DeviceDrawerStateListItem(
         selected = selected,
         onClick = onClick,
         onCancelConnectionClick = onCancelConnectionClick,
+        modifier = Modifier.fileDropTarget(FileDropEndpoint(FileDropTargetKind.Device, device.id), excludeActions = true),
     )
 }
 

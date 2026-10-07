@@ -16,6 +16,8 @@ object ClipboardUrlShareFiles {
         val file: FileSimpleInfo,
         val url: String?,
         val release: () -> Unit,
+        var listHeld: Boolean = true,
+        var copyHolders: Int = 0,
     )
 
     private val lock = TaskRuntimeStoreLock()
@@ -24,8 +26,34 @@ object ClipboardUrlShareFiles {
     fun add(file: FileSimpleInfo, url: String? = null, release: () -> Unit): FileSimpleInfo {
         val sharedFile = file.withCopy(protocol = FileProtocol.Share, protocolId = SYSTEM_SHARE_DESK_ID)
         val previous = withLock { entries.put(file.path, Entry(sharedFile, url, release)) }
-        previous?.release?.invoke()
+        previous?.let { entry ->
+            val release = withLock {
+                entry.listHeld = false
+                if (entry.copyHolders == 0) entry.release else null
+            }
+            release?.invoke()
+        }
         return sharedFile
+    }
+
+    internal fun retainForCopy(files: List<FileSimpleInfo>): ExternalFileResourceLease? {
+        val retained = withLock {
+            files.filter { it.protocol == FileProtocol.Share && it.protocolId == SYSTEM_SHARE_DESK_ID }
+                .mapNotNull { entries[it.path] }.distinct()
+                .also { retained -> retained.forEach { it.copyHolders++ } }
+        }
+        if (retained.isEmpty()) return null
+        val lease = ExternalFileResourceLease(newExternalFileLeaseId())
+        ExternalFileResourceLeaseRegistry.register(lease) {
+            val releases = withLock {
+                retained.mapNotNull { entry ->
+                    entry.copyHolders--
+                    if (!entry.listHeld && entry.copyHolders == 0) entry.release else null
+                }
+            }
+            releases.forEach { runCatching(it) }
+        }
+        return lease
     }
 
     fun add(staged: ClipboardStagedDownload): Boolean {
@@ -72,7 +100,12 @@ object ClipboardUrlShareFiles {
     }
 
     fun clear() {
-        val releases = withLock { entries.values.map { it.release }.also { entries.clear() } }
+        val releases = withLock {
+            entries.values.mapNotNull { entry ->
+                entry.listHeld = false
+                if (entry.copyHolders == 0) entry.release else null
+            }.also { entries.clear() }
+        }
         releases.forEach { release -> runCatching(release) }
     }
 

@@ -13,6 +13,12 @@ import com.folderspan.data.main.device.Device
 import com.folderspan.data.main.network.NetworkAccess
 import com.folderspan.di.initKoin
 import com.folderspan.ui.state.file.FileState
+import com.folderspan.ui.state.file.FileDropSessionRegistry
+import com.folderspan.ui.state.file.ExternalFileResourceLease
+import com.folderspan.ui.state.file.ExternalFileResourceLeaseRegistry
+import com.folderspan.ui.state.file.PreparedExternalFileBatch
+import com.folderspan.ui.state.file.buildPreparedExternalFileBatch
+import com.folderspan.ui.state.file.newExternalFileLeaseId
 import com.folderspan.ui.state.file.ShareListDropRegistry
 import com.folderspan.ui.state.file.ShareListDropResourceRegistry
 import com.folderspan.ui.state.file.normalizeShareListDropFiles
@@ -22,6 +28,7 @@ import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.PathUtils
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -32,8 +39,65 @@ import platform.Foundation.NSArray
 import platform.Foundation.NSURL
 
 private val dropImportScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+private val pendingDropCopies = mutableMapOf<String, CompletableDeferred<PreparedExternalFileBatch>>()
 private const val IOS_DROP_IMPORT_STAGING_DIRECTORY = "ios-drop-import"
 private const val OPEN_IN_PLACE_ROOT = "open://"
+
+fun moveIosFileDrop(horizontal: Float, vertical: Float) {
+    FileDropSessionRegistry.moveExternal(horizontal, vertical)
+}
+
+fun endIosFileDrop() {
+    FileDropSessionRegistry.end()
+}
+
+fun beginIosFileDrop(horizontal: Float, vertical: Float): String? {
+    FileDropSessionRegistry.moveExternal(horizontal, vertical)
+    val endpoint = FileDropSessionRegistry.captureEndpoint()
+    initKoin()
+    val fileState = KoinPlatformTools.defaultContext().get().get<FileState>()
+    val destination = endpoint?.let(fileState::captureFileDropDestination)
+    FileDropSessionRegistry.end()
+    if (destination == null) return null
+    val batch = CompletableDeferred<PreparedExternalFileBatch>()
+    val requestId = fileState.dropCopyCoordinator.submit(destination) { batch.await() }
+    pendingDropCopies[requestId] = batch
+    return requestId
+}
+
+fun completeIosFileDrop(urls: NSArray, requestId: String) {
+    val pending = pendingDropCopies.remove(requestId)
+    val paths = buildList {
+        repeat(urls.count.toInt()) { index ->
+            (urls.objectAtIndex(index.toULong()) as? NSURL)?.path?.let(::add)
+        }
+    }.distinct()
+    val fileState = KoinPlatformTools.defaultContext().get().get<FileState>()
+    if (pending == null || fileState.dropCopyCoordinator.requests.value.none { it.id == requestId }) {
+        paths.forEach(::cleanupStagedDropSource)
+        return
+    }
+    dropImportScope.launch {
+        val lease = ExternalFileResourceLease(newExternalFileLeaseId())
+        ExternalFileResourceLeaseRegistry.register(lease) { paths.forEach(::cleanupStagedDropSource) }
+        try {
+            val files = withContext(Dispatchers.Default) {
+                paths.mapNotNull { path ->
+                    FileUtils.getFile(FileAccessPermission.Allowed, path).getOrNull()
+                        ?.copy(protocol = FileProtocol.Local, protocolId = "")
+                }
+            }
+            if (fileState.dropCopyCoordinator.requests.value.none { it.id == requestId }) {
+                ExternalFileResourceLeaseRegistry.releaseProducer(lease.id)
+            } else {
+                pending.complete(buildPreparedExternalFileBatch(files, lease = lease))
+            }
+        } catch (error: Throwable) {
+            ExternalFileResourceLeaseRegistry.releaseProducer(lease.id)
+            pending.completeExceptionally(error)
+        }
+    }
+}
 
 private data class DropImportTarget(
     val protocol: FileProtocol,
@@ -111,6 +175,8 @@ private fun handleIosDroppedSources(urls: List<NSURL>) {
 }
 
 fun releaseIosDropImportResources() {
+    pendingDropCopies.values.forEach { it.cancel() }
+    pendingDropCopies.clear()
     ShareListDropResourceRegistry.releaseAll()
 }
 

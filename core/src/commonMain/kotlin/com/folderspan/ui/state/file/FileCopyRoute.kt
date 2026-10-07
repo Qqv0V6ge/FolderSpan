@@ -25,6 +25,8 @@ internal enum class CopyRoute {
     // 分享内容同步到网络存储，按块流式上传，不经过本地完整落地。
     ShareToNetwork,
 
+    ShareToDevice,
+
     // 系统分享内容保存到本地，直接复用本地文件复制。
     SystemShareToLocal,
 
@@ -52,6 +54,7 @@ internal fun resolveCopyRoute(
         srcProtocol == FileProtocol.Network && destProtocol == FileProtocol.Device -> CopyRoute.NetworkToDevice
         srcProtocol == FileProtocol.Device && destProtocol == FileProtocol.Network -> CopyRoute.DeviceToNetwork
         srcProtocol == FileProtocol.Network && destProtocol == FileProtocol.Network -> CopyRoute.NetworkToNetwork
+        srcProtocol == FileProtocol.Share && destProtocol == FileProtocol.Device -> CopyRoute.ShareToDevice
         srcProtocol == FileProtocol.Device || destProtocol == FileProtocol.Device -> CopyRoute.DeviceRoute
         srcProtocol == FileProtocol.Share &&
                 destProtocol == FileProtocol.Local &&

@@ -34,7 +34,12 @@ import kotlin.test.assertTrue
 
 class ClipboardUrlFilePasteJvmTest {
     @Test
-    fun inspectedUrlCanBePastedToTheSelectedDirectoryAfterConfirmation(): Unit = runBlocking {
+    fun inspectedUrlCanBePastedToTheSelectedDirectoryAfterConfirmation(): Unit = verifyUrlCopy(copyViaDrop = false)
+
+    @Test
+    fun inspectedUrlDropKeepsSourceAfterListChangesAndDoesNotDeadlockSerialTaskQueue(): Unit = verifyUrlCopy(copyViaDrop = true)
+
+    private fun verifyUrlCopy(copyViaDrop: Boolean): Unit = runBlocking {
         val directory = Files.createTempDirectory("folderspan-url-paste-test-")
         val content = "文件内容".encodeToByteArray()
         val ranges = mutableListOf<String?>()
@@ -67,6 +72,7 @@ class ClipboardUrlFilePasteJvmTest {
         )
         var stagedPath: Path? = null
         var refreshes = 0
+        var copyStarts = 0
         val executor = FilePasteTaskExecutor(
             taskState = tasks,
             webRtcBrowserZipDownloader = FileStateWebRtcBrowserZipDownloader(
@@ -81,6 +87,7 @@ class ClipboardUrlFilePasteJvmTest {
             getFileAndFolderForDesk = { _, _ -> Result.success(emptyList()) },
             getFile = { Result.failure(UnsupportedOperationException()) },
             executeCopyTask = { task, source, destination ->
+                assertEquals(if (copyViaDrop) 1 else 0, copyStarts)
                 assertEquals(TaskType.Download, task.taskType)
                 assertEquals(FileProtocol.Local, source.protocol)
                 stagedPath = Path.of(source.path)
@@ -107,12 +114,25 @@ class ClipboardUrlFilePasteJvmTest {
             assertTrue(tasks.tasks.isEmpty())
 
             val target = directory.resolve("fixture.bin")
+            val batch = buildPreparedExternalFileBatch(listOf(source), lease = if (copyViaDrop) retainFileDropResources(listOf(source)) else null)
+            if (copyViaDrop) ClipboardUrlShareFiles.clear()
             val paste = async(start = CoroutineStart.UNDISPATCHED) {
-                executor.pasteCopyFile(
-                    FileSimpleInfo.pathFileSimpleInfo(directory.toString()),
-                    listOf(source),
-                    FileOperationState(),
-                )
+                if (copyViaDrop) {
+                    executor.pasteExternalFiles(
+                        ExternalFileImportTarget(Local(), FileSimpleInfo.pathFileSimpleInfo(directory.toString()), directory.toString()),
+                        batch.files,
+                        FileOperationState(),
+                        batch.lease,
+                        batch.sourceDownloadUrls,
+                        onCopyStarted = { copyStarts++ },
+                    )
+                } else {
+                    executor.pasteCopyFile(
+                        FileSimpleInfo.pathFileSimpleInfo(directory.toString()),
+                        listOf(source),
+                        FileOperationState(),
+                    )
+                }
             }
             val draft = assertIs<ClipboardUrlDownloadState.Configuring>(coordinator.state.value).draft
             assertEquals(listOf<String?>("bytes=0-0"), ranges)

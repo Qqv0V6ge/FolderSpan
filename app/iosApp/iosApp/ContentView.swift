@@ -24,6 +24,48 @@ struct ContentView: View {
     var body: some View {
         ComposeView()
             .ignoresSafeArea()
-            .onDrop(of: acceptedDropTypes, isTargeted: nil, perform: IosDropImportCoordinator.handle)
+            .onDrop(of: acceptedDropTypes, delegate: FileCopyDropDelegate(types: acceptedDropTypes))
+    }
+}
+
+private struct FileCopyDropDelegate: DropDelegate {
+    let types: [String]
+
+    private func hasFiles(_ info: DropInfo) -> Bool {
+        info.itemProviders(for: types).contains { ExternalTextProvider.typeIdentifier(for: $0) == nil }
+    }
+
+    private func updateLocation(_ info: DropInfo) {
+        guard hasFiles(info) else { return }
+        IosDropImportHandlerKt.moveIosFileDrop(
+            horizontal: Float(info.location.x * UIScreen.main.scale),
+            vertical: Float(info.location.y * UIScreen.main.scale)
+        )
+    }
+
+    func validateDrop(info: DropInfo) -> Bool {
+        info.hasItemsConforming(to: types)
+    }
+
+    func dropEntered(info: DropInfo) {
+        updateLocation(info)
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        updateLocation(info)
+        return DropProposal(operation: .copy)
+    }
+
+    func dropExited(info: DropInfo) {
+        IosDropImportHandlerKt.endIosFileDrop()
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        let requestId = hasFiles(info) ? IosDropImportHandlerKt.beginIosFileDrop(
+            horizontal: Float(info.location.x * UIScreen.main.scale),
+            vertical: Float(info.location.y * UIScreen.main.scale)
+        ) : nil
+        IosDropImportHandlerKt.endIosFileDrop()
+        return IosDropImportCoordinator.handle(providers: info.itemProviders(for: types), dropRequestId: requestId)
     }
 }

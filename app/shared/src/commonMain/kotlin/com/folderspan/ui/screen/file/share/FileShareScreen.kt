@@ -45,6 +45,7 @@ import com.folderspan.ui.components.dialog.FileShareQrCodeDialog
 import com.folderspan.ui.components.dialog.FileShareSelectFilesDialog
 import com.folderspan.ui.components.drawer.AppDrawerHeader
 import com.folderspan.ui.components.file.FileIcon
+import com.folderspan.ui.components.file.fileDragSource
 import com.folderspan.ui.components.fileshare.FileShareLinkCardContainer
 import com.folderspan.ui.components.grid.GridListFabPadding
 import com.folderspan.ui.components.model.FileSelectionUiState
@@ -58,6 +59,9 @@ import com.folderspan.ui.state.file.ShareListDropResourceRegistry
 import com.folderspan.ui.state.file.FileShareState
 import com.folderspan.ui.state.file.FileShareStatus
 import com.folderspan.ui.state.file.FileShareType
+import com.folderspan.ui.state.file.FileState
+import com.folderspan.ui.state.file.buildPreparedExternalFileBatch
+import com.folderspan.ui.state.file.retainFileDropResources
 import com.folderspan.ui.state.main.DeviceState
 import com.folderspan.ui.state.main.MainState
 import com.folderspan.ui.state.settings.SettingsState
@@ -83,6 +87,7 @@ object FileShareScreen : AppScreenRoute {
         val scope = rememberCoroutineScope()
 
         val deviceState = koinInject<DeviceState>()
+        val fileState = koinInject<FileState>()
 
         val fileShareState = koinInject<FileShareState>()
         val settingsState = koinInject<SettingsState>()
@@ -945,7 +950,19 @@ object FileShareScreen : AppScreenRoute {
                                         Icon(Icons.Default.Delete, contentDescription = AppStrings.ui_remove_shared_files)
                                     }
                                 },
-                                modifier = Modifier.clickable { toggleFileSelection(file) }
+                                modifier = Modifier
+                                    .fileDragSource(
+                                        file = file,
+                                        selectedFiles = { fileShareState.checkedFiles.toList() },
+                                        onDrop = { endpoint, files ->
+                                            val destination = fileState.captureFileDropDestination(endpoint)
+                                            val lease = retainFileDropResources(files)
+                                            val batch = buildPreparedExternalFileBatch(files)
+                                            fileState.dropCopyCoordinator.submit(destination, heldLease = lease) { batch }
+                                        },
+                                        onStationaryLongPress = null,
+                                    )
+                                    .clickable { toggleFileSelection(file) }
                             )
                         }
                     }

@@ -4025,4 +4025,12 @@
     <string name="ui_task_cleanup_stopping">The writer has not finished stopping. Try again after it stops.</string>
     <string name="ui_task_cleanup_journal">Cleanup records cannot be read. Remaining files are unknown.</string>
     <string name="ui_task_cleanup_record">The task record could not be removed. Try again.</string>
+    <string name="ui_drop_copy_local_hint">Drop here to copy locally</string>
+    <string name="ui_drop_copy_self_path">Cannot copy to the source path or inside the source directory.</string>
+    <string name="ui_drop_copy_source_unavailable">Source is unavailable or disconnected: ${arg0}</string>
+    <string name="ui_drop_copy_preparing_source">Preparing source files…</string>
+    <string name="ui_drop_copy_waiting_target">Waiting for the destination connection…</string>
+    <string name="ui_drop_copy_preparation_failed">Copy preparation failed</string>
+    <string name="ui_drop_copy_received">Copying to: ${arg0}</string>
+    <string name="ui_drop_copy_timeout">Destination connection timed out. Retry or cancel.</string>
 </resources>
