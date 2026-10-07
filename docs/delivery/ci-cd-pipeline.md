@@ -29,19 +29,19 @@ git submodule update --init --recursive proMain
 
 流水线使用 Gradle Wrapper 和 JDK 17，在不同 GitHub 托管 Runner 上完成测试、打包和发布。
 
-| 触发方式 | 共享测试 | Android | Web | Desktop | GitHub Release |
-| --- | --- | --- | --- | --- | --- |
-| 推送 `main` / Pull Request 到 `main` | 执行 | 不执行 | 不执行 | 不执行 | 不创建 |
-| 推送 `develop` | 执行 | Debug APK | JS / Wasm 独立 Development ZIP | 全平台 Debug 预览包 | 不创建 |
-| Pull Request 到 `develop` | 执行 | Debug APK | JS / Wasm 独立 Development ZIP | 不执行 | 不创建 |
-| 手动运行 `Build Preview` | 执行 | Debug APK | JS / Wasm 独立 Development ZIP | 全平台 Debug 预览包 | 不创建 |
-| 手动运行 `Build and Release` | 执行 | 签名 APK/AAB | JS / Wasm 独立生产 ZIP | 全平台 Release 包 | 默认创建草稿，可取消 |
-| 推送 `v*` 标签 | 执行 | 签名 APK/AAB | JS / Wasm 独立生产 ZIP | 全平台 | 创建或更新草稿 |
+| 触发方式 | 共享测试 | Android | Web | Desktop | Headless Runtime | GitHub Release |
+| --- | --- | --- | --- | --- | --- | --- |
+| 推送 `main` / Pull Request 到 `main` | 执行 | 不执行 | 不执行 | 不执行 | 不执行 | 不创建 |
+| 推送 `develop` | 执行 | Debug APK | JS / Wasm 独立 Development ZIP | 全平台 Debug 预览包 | 全平台预览包 | 不创建 |
+| Pull Request 到 `develop` | 执行 | Debug APK | JS / Wasm 独立 Development ZIP | 不执行 | 不执行 | 不创建 |
+| 手动运行 `Build Preview` | 执行 | Debug APK | JS / Wasm 独立 Development ZIP | 全平台 Debug 预览包 | 全平台预览包 | 不创建 |
+| 手动运行 `Build and Release` | 执行 | 签名 APK/AAB | JS / Wasm 独立生产 ZIP | 全平台 Release 包 | 全平台 Release 包 | 默认创建草稿，可取消 |
+| 推送 `v*` 标签 | 执行 | 签名 APK/AAB | JS / Wasm 独立生产 ZIP | 全平台 | 全平台 Release 包 | 创建或更新草稿 |
 
 共享测试包含：
 
 ```bash
-./gradlew --no-daemon :core:jvmTest :app:shared:jvmTest :core:verifyNotificationRoutes
+./gradlew --no-daemon :core:jvmTest :app:shared:jvmTest :app:desktopApp:test :app:headlessRuntime:compileKotlin :core:verifyNotificationRoutes
 ```
 
 测试逻辑统一位于 `shared-quality.yml`，同时验证 Pro 与普通版；Pro 版本另外执行 `:proMain:jvmTest`。Linux Runner 安装 Xvfb 和 WebRTC 原生运行库，在虚拟显示环境中执行真实桌面剪贴板及 WebRTC 测试。运行库列表依据 [webrtc-java 官方说明](https://jrtc.dev/guide/get-started)，保留 PulseAudio、udev、D-Bus 和 X11 输入扩展库 `libxi6` 等依赖。
@@ -64,6 +64,22 @@ Web 冷构建在托管 Linux Runner 上可能超过 40 分钟，因此正式 Web
 
 `Build Preview` 不读取发布签名，只生成使用调试证书签名的 Debug APK。全平台 Desktop 预览包只在直接推送 `develop` 或手动运行预览工作流时构建，Pull Request 不执行耗时较长的 Desktop 矩阵。
 
+## Headless Runtime 打包
+
+Headless Runtime 与 Android、Web、Desktop 一样，在 `build-preview.yml` 和 `build-release.yml` 中分别定义打包 Job；平台构建沿用 Desktop 的 `tasks` / `paths` 矩阵配置构建任务和产物上传。每条流程覆盖 Linux、Windows、macOS 的 x64/ARM64、Pro/普通版和三种互相独立的界面组合，共 36 个矩阵 Job：
+
+| `runtimeWebUi` | 内容 |
+| --- | --- |
+| `none` | 不包含前端资源，跳过 JS/Wasm 构建；可连接单独部署的 Web 客户端 |
+| `js` | 仅内嵌 JS production Web UI |
+| `wasm` | 仅内嵌 Wasm production Web UI |
+
+内嵌界面在预览和正式包中均使用 production 资源，并显式配置正式网关。JS 与 Wasm 不合并、不自动回退。每个 Job 只编译选中的前端；`none` 不运行前端任务。共享质量检查在三种桌面 Runner 上编译 Runtime，核心 JVM 测试验证从发行 JAR 加载界面及 Wasm MIME 类型。
+
+预览产物名为 `preview-headless-runtime-<platform>-<none|js|wasm>-<pro|no-pro>`；正式产物名为 `release-headless-runtime-<platform>-<none|js|wasm>-<pro|no-pro>`。Linux 提供 DEB、RPM、TAR.GZ，Windows x64 提供 MSI/EXE，Windows ARM64 使用 Microsoft JDK 17 构建便携 ZIP，macOS 提供 DMG/PKG。包内包含 Java Runtime。
+
+Runtime 的前端生产构建配置 8 GiB Node.js 堆、单个 Gradle worker 和 120 分钟超时。Runtime 预览与 Desktop 相同，只在推送 `develop` 或手动运行时打包。正式 Release 必须等待全部 Runtime 组合成功，随后将产物和其他平台包一起写入草稿及 `SHA256SUMS.txt`。
+
 ## 自动发布产物
 
 推送符合 `vMAJOR.MINOR.PATCH` 格式的标签后，流水线会生成以下产物：
@@ -79,6 +95,10 @@ Web 冷构建在托管 Linux Runner 上可能超过 40 分钟，因此正式 Web
 | Windows | ARM64 | 便携 ZIP |
 | macOS | Intel x64 | DMG、PKG |
 | macOS | Apple Silicon arm64 | DMG、PKG |
+| Headless Runtime Linux | x64、ARM64；各含 `none` / `js` / `wasm`、Pro / 普通版 | DEB、RPM、TAR.GZ |
+| Headless Runtime Windows | x64；各含三种界面组合、Pro / 普通版 | MSI、EXE |
+| Headless Runtime Windows | ARM64；各含三种界面组合、Pro / 普通版 | 便携 ZIP |
+| Headless Runtime macOS | Intel x64、Apple Silicon arm64；各含三种界面组合、Pro / 普通版 | DMG、PKG |
 
 自动发布提供 JS 和 Wasm 独立分发，不包含自动选择后端的兼容合包。需要兼容合包时，可按[本地 Web 打包指南](release-packaging.md#js--wasm-兼容合包可选)执行 `composeCompatibilityBrowserDistribution`。
 

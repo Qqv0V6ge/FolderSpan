@@ -12,6 +12,16 @@ plugins {
 
 val runtimePackageName = "com.folderspan.runtime"
 val runtimeAppName = "FolderSpan-Runtime"
+val runtimeWebUi = providers.gradleProperty("runtimeWebUi").orElse("js").get()
+require(runtimeWebUi in setOf("none", "js", "wasm")) {
+    "runtimeWebUi must be none, js, or wasm, but was '$runtimeWebUi'."
+}
+val runtimeWebTarget = when (runtimeWebUi) {
+    "js" -> "js"
+    "wasm" -> "wasmJs"
+    else -> null
+}
+val runtimeWebUiDirectory = layout.buildDirectory.dir("generated/web-ui/$runtimeWebUi")
 val runtimePackageVersion = providers.gradleProperty("releaseVersion")
     .map { item -> item.removePrefix("v") }
     .orElse("1.0.0")
@@ -60,20 +70,25 @@ dependencies {
     implementation(libs.kotlinx.coroutines.core)
 }
 
-val embedWebUi = tasks.register<Copy>("embedWebUiDistribution") {
+val embedWebUi = tasks.register<Sync>("embedWebUiDistribution") {
     group = "distribution"
-    description = "Embed the JS production Web UI into the headless runtime classpath."
-    dependsOn(":app:webApp:jsBrowserDistribution")
-    from(project(":app:webApp").layout.buildDirectory.dir("dist/js/productionExecutable"))
-    into(layout.buildDirectory.dir("generated/web-ui"))
+    description = "Embed the selected production Web UI into the headless runtime classpath."
+    if (runtimeWebTarget != null) {
+        dependsOn(":app:webApp:${runtimeWebTarget}BrowserDistribution")
+        from(project(":app:webApp").layout.buildDirectory.dir("dist/$runtimeWebTarget/productionExecutable"))
+    }
+    into(runtimeWebUiDirectory)
 }
 
 // Embed production assets only when packaging; IDE hot runs also consume processResources.
 tasks.named<Jar>("jar") {
-    dependsOn(embedWebUi)
-    from(layout.buildDirectory.dir("generated/web-ui")) {
-        into("web-ui")
-        duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    inputs.property("runtimeWebUi", runtimeWebUi)
+    if (runtimeWebTarget != null) {
+        dependsOn(embedWebUi)
+        from(runtimeWebUiDirectory) {
+            into("web-ui")
+            duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+        }
     }
 }
 
@@ -97,6 +112,12 @@ compose.desktop {
             packageName = runtimeAppName
             modules("java.sql")
         }
+        buildTypes {
+            release {
+                // Retain the core's JNI and reflection-based integrations, as in Desktop.
+                proguard.isEnabled.set(false)
+            }
+        }
     }
 }
 
@@ -107,22 +128,42 @@ afterEvaluate {
         setDependsOn(listOf("prepareAppResources"))
         classpath = files(sourceSets.main.get().output, configurations.runtimeClasspath)
     }
-    tasks.withType<JavaExec>().matching { it.name == "run" || it.name == "hotRun" }.configureEach {
-        dependsOn(":app:webApp:jsBrowserDevelopmentExecutableDistribution")
-        systemProperty(
-            "folderspan.webUi.root",
-            project(":app:webApp").layout.buildDirectory.dir("dist/js/developmentExecutable").get().asFile.absolutePath,
-        )
-    }
-    // The IDE can also launch hotRunAsync through this argument-file task.
-    tasks.matching { it.name == "hotRunArgfile" }.configureEach {
-        dependsOn(":app:webApp:jsBrowserDevelopmentExecutableDistribution")
+    if (runtimeWebTarget != null) {
+        tasks.withType<JavaExec>().matching { it.name == "run" || it.name == "hotRun" }.configureEach {
+            dependsOn(":app:webApp:${runtimeWebTarget}BrowserDevelopmentExecutableDistribution")
+            systemProperty(
+                "folderspan.webUi.root",
+                project(":app:webApp").layout.buildDirectory.dir("dist/$runtimeWebTarget/developmentExecutable").get().asFile.absolutePath,
+            )
+        }
+        // The IDE can also launch hotRunAsync through this argument-file task.
+        tasks.matching { it.name == "hotRunArgfile" }.configureEach {
+            dependsOn(":app:webApp:${runtimeWebTarget}BrowserDevelopmentExecutableDistribution")
+        }
     }
 }
 
+fun registerTarGzTask(taskName: String, appImageTaskName: String, binaryDirectoryName: String) {
+    tasks.register<Tar>(taskName) {
+        dependsOn(appImageTaskName)
+        from(layout.buildDirectory.dir("compose/binaries/$binaryDirectoryName/app/$runtimeAppName"))
+        archiveBaseName.set(runtimePackageName)
+        archiveAppendix.set(runtimeWebUi)
+        archiveVersion.set(runtimePackageVersion)
+        archiveExtension.set("tar.gz")
+        compression = Compression.GZIP
+        destinationDirectory.set(layout.buildDirectory.dir("compose/binaries/$binaryDirectoryName/targz"))
+        group = "compose desktop"
+        description = "Package the headless runtime app image as a .tar.gz archive."
+        onlyIf { System.getProperty("os.name").lowercase().contains("linux") }
+    }
+}
+
+registerTarGzTask("packageTarGz", "packageAppImage", "main")
+registerTarGzTask("packageReleaseTarGz", "packageReleaseAppImage", "main-release")
+
 tasks.withType<AbstractJLinkTask>().configureEach {
     freeArgs.add("--compress=1")
-    dependsOn(embedWebUi)
     doFirst {
         val javaHomePath = javaHome.get()
         check(File(javaHomePath, "jmods").isDirectory) {

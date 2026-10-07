@@ -348,19 +348,27 @@ app/webApp/build/dist/composeWebCompatibility/productionExecutable/
 
 ## Headless Runtime
 
-无窗口 JVM 运行时与 Desktop 共用应用数据目录和实例锁，仅 Runtime 监听 Web UI（默认 `12043`）。Headless 只启动平台与鉴权服务，MCP 等业务监听由已登录的 Web 客户端按设置请求创建；Desktop 保持本地业务服务和原有端口，不启动 Web UI 管理监听。打包前会把 JS `productionExecutable` 嵌为文档根。需要完整 JDK（含 `jmods/`），指定方式与 Desktop 相同。
+无窗口 JVM 运行时与 Desktop 共用应用数据目录和实例锁，仅 Runtime 监听 Web UI（默认 `12043`）。Headless 只启动平台与鉴权服务，MCP 等业务监听由已登录的 Web 客户端按设置请求创建；Desktop 保持本地业务服务和原有端口，不启动 Web UI 管理监听。需要完整 JDK（含 `jmods/`），指定方式与 Desktop 相同。
 
-本地运行（使用开发版 Web 资源，跳过生产版 Kotlin/JS 优化与 Webpack 压缩）：
+通过 `-PruntimeWebUi=none|js|wasm` 选择发行内容，默认 `js`。三种产物独立：`none` 不包含前端，也不运行 JS/Wasm 构建；`js` 只嵌入 JS production 资源；`wasm` 只嵌入 Wasm production 资源。无内置界面的包仍保留平台与鉴权监听，可使用单独部署的 Web 客户端，并按 [Web UI 文档](../networking/web-ui.md#鉴权与-origin)配置可信来源。
+
+本地运行默认使用 JS 开发版资源，传入 `-PruntimeWebUi=wasm` 改为 Wasm 开发版，传入 `none` 跳过前端编译：
 
 ```bash
 ./gradlew --no-daemon :app:headlessRuntime:run
 ```
 
-无窗口发行：
+无窗口发行（分别执行需要的组合）：
 
 ```bash
-./gradlew --no-daemon :app:headlessRuntime:packageReleaseDistributionForCurrentOS
+./gradlew --no-daemon :app:headlessRuntime:packageReleaseDistributionForCurrentOS -PruntimeWebUi=none -PfolderspanBuildType=release
+./gradlew --no-daemon :app:headlessRuntime:packageReleaseDistributionForCurrentOS -PruntimeWebUi=js -PfolderspanBuildType=release
+./gradlew --no-daemon :app:headlessRuntime:packageReleaseDistributionForCurrentOS -PruntimeWebUi=wasm -PfolderspanBuildType=release
 ```
+
+Linux 便携包使用 `:app:headlessRuntime:packageReleaseTarGz`。Windows ARM64 使用 `:app:headlessRuntime:createReleaseDistributable` 生成应用目录，再压缩为 ZIP；CI 已完成此归档步骤。普通版另外传入 `-PincludeProMain=false`。
+
+Runtime Release 与 Desktop 默认配置一样，不进行 ProGuard 裁剪，保留核心模块使用的 JNI 和反射集成。
 
 产物位置：
 
@@ -368,7 +376,12 @@ app/webApp/build/dist/composeWebCompatibility/productionExecutable/
 | --- | --- |
 | `run` | 本机启动无窗口 runtime，Web 资源来自 `app/webApp/build/dist/js/developmentExecutable/` |
 | `packageReleaseDistributionForCurrentOS` | `app/headlessRuntime/build/compose/binaries/main-release/` |
-| 嵌入的 Web UI | `app/headlessRuntime/build/generated/web-ui/`（来自 `:app:webApp:jsBrowserDistribution`） |
+| `packageReleaseTarGz` | `app/headlessRuntime/build/compose/binaries/main-release/targz/`，文件名含 `none` / `js` / `wasm` |
+| `createReleaseDistributable` | `app/headlessRuntime/build/compose/binaries/main-release/app/FolderSpan-Runtime/` |
+| 内嵌 JS Web UI | `app/headlessRuntime/build/generated/web-ui/js/`（来自 `:app:webApp:jsBrowserDistribution`） |
+| 内嵌 Wasm Web UI | `app/headlessRuntime/build/generated/web-ui/wasm/`（来自 `:app:webApp:wasmJsBrowserDistribution`） |
+
+预览包对应不含 `Release` 的任务，产物位于 `compose/binaries/main/`。CI 分别上传三种界面组合，覆盖 Linux/Windows/macOS 的 x64/ARM64 和 Pro/普通版，详情见 [CI/CD 流水线](ci-cd-pipeline.md#headless-runtime-打包)。
 
 Desktop GUI 发行任务仍是 `:app:desktopApp:...`，不要把窗口包改成无界面 runtime。
 

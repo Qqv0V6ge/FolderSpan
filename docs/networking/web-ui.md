@@ -39,9 +39,9 @@ Web 打开后直接显示“登录 FolderSpan”，不再提供独立 Web 内存
 - `12043` 仅供 Headless Runtime 的 Web UI 管理监听使用，全部网卡、同端口 HTTP/HTTPS，HTTPS 使用设备 TLS 身份。Desktop、Android、iOS 不启动该监听器；原有设备、分享与 MCP 服务端口保持原样。
 - 这不是设备 TLS 端口 `12040`，也不是 MCP 端口 `52137`。浏览器不要把 `12040` 当 HTTP 使用。
 - `GET /api/web-ui/bootstrap` 返回 attached 模式及协议能力。Web 始终作为 runtime 客户端；来源没有 bootstrap 时仍可在登录界面选择其他目标。
-- 本地 `run` / `hotRun` / `hotRunAsync` 的 `GET /` 从 `app/webApp/build/dist/js/developmentExecutable` 提供资源；发行包嵌入 JS `productionExecutable` 文档根。未知静态路径返回 404，不会把 URL 映射成本机任意文件。
+- 本地 `run` / `hotRun` / `hotRunAsync` 默认从 `app/webApp/build/dist/js/developmentExecutable` 提供资源；`-PruntimeWebUi=wasm` 使用 Wasm 开发版，`none` 跳过前端编译。发行包通过同一属性选择无前端、仅 JS、仅 Wasm 三种独立内容。未知静态路径返回 404，不会把 URL 映射成本机任意文件。
 
-发行包通过 `:app:headlessRuntime:embedWebUiDistribution` 把 `app/webApp/build/dist/js/productionExecutable` 拷进 runtime 的 `web-ui/` 资源目录。命令与产物路径见 [Release 打包指南](../delivery/release-packaging.md)。
+内置界面的发行包通过 `:app:headlessRuntime:embedWebUiDistribution` 把选中的 `js` 或 `wasmJs` production 资源拷进 runtime JAR 的 `web-ui/` 目录，运行时从 JAR 读取资源；Wasm 文件使用 `application/wasm`。`none` 不包含完整界面，首页返回占位提示，平台与鉴权接口保持可用，可连接另行部署的 Web 客户端。命令与产物路径见 [Release 打包指南](../delivery/release-packaging.md)。
 
 ## 鉴权与 Origin
 

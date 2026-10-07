@@ -61,7 +61,7 @@ jobs:
         if: runner.os != 'Windows'
         shell: bash
         run: |
-          tasks=(:core:jvmTest :app:shared:jvmTest :app:desktopApp:test :core:verifyNotificationRoutes)
+          tasks=(:core:jvmTest :app:shared:jvmTest :app:desktopApp:test :app:headlessRuntime:compileKotlin :core:verifyNotificationRoutes)
           if [[ "$ORG_GRADLE_PROJECT_includeProMain" == "true" ]]; then
             tasks+=(:proMain:jvmTest)
           fi
@@ -88,7 +88,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $gradleTasks = @(':core:jvmTest', ':app:shared:jvmTest', ':app:desktopApp:test', ':core:verifyNotificationRoutes')
+          $gradleTasks = @(':core:jvmTest', ':app:shared:jvmTest', ':app:desktopApp:test', ':app:headlessRuntime:compileKotlin', ':core:verifyNotificationRoutes')
           if ($env:ORG_GRADLE_PROJECT_includeProMain -eq 'true') {
             $gradleTasks += ':proMain:jvmTest'
           }
