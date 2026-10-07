@@ -8,7 +8,22 @@
 * [/app/webApp](./app/webApp/src) 存放 Web (JS/Wasm) 应用入口和浏览器资源。
 * [/app/iosApp](./app/iosApp/iosApp) 包含 iOS 入口工程（用 Xcode 管理），并依赖 `app:shared` 产出的 `ComposeApp` framework。
 * [/core](./core/src) 存放跨端领域/数据逻辑、SQLDelight schema、共享资源与平台实现。
+* [/proMain](./proMain) 是独立的 Pro Kotlin Multiplatform 模块，以 [proMain 仓库](https://github.com/Qqv0V6ge/proMain)的 Git 子模块接入，并依赖 `:core`。
 * [/server](./server) 保留服务端模块目录，用于存放相关文档与配置；当前源码已移除。
+
+## 拉取 Pro 源码
+
+默认构建包含 Pro 功能。克隆主仓库后，需要使用有权访问私有 `proMain` 仓库的账号初始化子模块：
+
+```shell
+git submodule update --init --recursive proMain
+```
+
+Pro 模块仍需从主仓库根目录构建。若只构建普通版，可跳过子模块并传入 `-PincludeProMain=false`，例如：
+
+```shell
+./gradlew --no-daemon -PincludeProMain=false :app:desktopApp:run
+```
 
 ## 构建和运行 Android 应用
 

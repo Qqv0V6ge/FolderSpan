@@ -2,6 +2,10 @@ name: Test Shared Code
 
 on:
   workflow_call:
+    secrets:
+      PROMAIN_REPOSITORY_TOKEN:
+        description: "读取主仓库和私有 proMain 子模块的令牌"
+        required: false
 
 permissions:
   contents: read
@@ -28,6 +32,9 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
+        with:
+          token: ${{ matrix.edition == 'pro' && secrets.PROMAIN_REPOSITORY_TOKEN || github.token }}
+          submodules: ${{ matrix.edition == 'pro' }}
 
       - name: Set up Java
         uses: actions/setup-java@v5

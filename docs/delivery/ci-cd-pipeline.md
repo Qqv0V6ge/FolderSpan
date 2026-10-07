@@ -11,6 +11,20 @@
 
 各平台的本地 Release 打包命令参见[《各平台 Release 打包指南》](release-packaging.md)。
 
+## Pro 子模块访问
+
+`proMain` 通过 Git 子模块接入私有仓库 `git@github.com:Qqv0V6ge/proMain.git`。主仓库保存固定的提交指针；Pro 测试与打包在 checkout 时拉取该提交，普通版跳过子模块。
+
+在主仓库的 Actions Repository Secrets 中配置 `PROMAIN_REPOSITORY_TOKEN`。建议使用仅授予主仓库和 `proMain` 仓库 `Contents: Read` 权限的 fine-grained personal access token；主仓库默认的 `github.token` 无法读取另一个私有仓库。调用共享测试的工作流会显式传递该 Secret。缺少令牌时，Pro Job 无法拉取源码。
+
+本地使用有权访问 `proMain` 的 SSH 账号，在主仓库根目录执行：
+
+```bash
+git submodule update --init --recursive proMain
+```
+
+修改 Pro 源码后，先在 `proMain` 内提交并推送，再在主仓库提交更新后的子模块指针。Pro 模块依赖主仓库的 `:core` 和构建配置，仍从主仓库根目录运行 Gradle。普通版可不初始化子模块，并通过 `-PincludeProMain=false` 构建。
+
 ## 流水线概览
 
 流水线使用 Gradle Wrapper 和 JDK 17，在不同 GitHub 托管 Runner 上完成测试、打包和发布。
