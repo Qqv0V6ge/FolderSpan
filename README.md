@@ -13,17 +13,19 @@
 
 ## 拉取 Pro 源码
 
-默认构建包含 Pro 功能。克隆主仓库后，需要使用有权访问私有 `proMain` 仓库的账号初始化子模块：
+本地存在 `proMain/build.gradle.kts` 时默认构建包含 Pro 功能；缺少该文件时自动构建普通版，无需额外参数。需要 Pro 功能时，使用有权访问私有 `proMain` 仓库的账号初始化子模块：
 
 ```shell
 git submodule update --init --recursive proMain
 ```
 
-Pro 模块仍需从主仓库根目录构建。若只构建普通版，可跳过子模块并传入 `-PincludeProMain=false`，例如：
+Pro 模块仍需从主仓库根目录构建。已拉取子模块时，也可通过 `-PincludeProMain=false` 构建普通版，例如：
 
 ```shell
 ./gradlew --no-daemon -PincludeProMain=false :app:desktopApp:run
 ```
+
+`-PincludeProMain=true` 仅在本地存在 Pro 模块时启用；缺少模块时仍自动构建普通版。
 
 ## 构建和运行 Android 应用
 
