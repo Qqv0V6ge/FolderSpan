@@ -41,7 +41,7 @@ include(":app:headlessRuntime")
 include(":app:shared")
 include(":app:webApp")
 include(":core")
-// 开发默认包含 Pro；商店打包传入 -PincludeProMain=false，从项目图中移除模块。
-if (providers.gradleProperty("includeProMain").orNull != "false") {
+// 本地存在 Pro 模块时默认启用；传入 -PincludeProMain=false 可构建普通版。
+if (file("proMain/build.gradle.kts").isFile && providers.gradleProperty("includeProMain").orNull != "false") {
     include(":proMain")
 }
