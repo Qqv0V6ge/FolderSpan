@@ -34,6 +34,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okio.FileSystem
+import okio.Path.Companion.toPath
 import org.koin.mp.KoinPlatformTools
 import platform.Foundation.NSArray
 import platform.Foundation.NSURL
@@ -331,12 +333,7 @@ private fun cleanupStagedDropSource(path: String) {
     }
 
     runCatching {
-        val source = FileUtils.getFile(FileAccessPermission.Allowed, normalizedPath).getOrNull()
-        if (source?.isDirectory == true) {
-            PathUtils.deleteDirectory(FileAccessPermission.Allowed, normalizedPath)
-        } else {
-            FileUtils.deleteFile(FileAccessPermission.Allowed, normalizedPath).getOrThrow()
-        }
+        FileSystem.SYSTEM.deleteRecursively(normalizedPath.toPath())
     }.onFailure { error ->
         LogKit.w(AppStrings.ui_ios_drag_import_cleanup_failed_arg0.format(arg0 = (error.message).toString()), error)
     }
@@ -345,7 +342,7 @@ private fun cleanupStagedDropSource(path: String) {
     val parentPath = normalizedPath.substringBeforeLast(separator, "")
     if (parentPath.isNotEmpty() && parentPath.startsWith(stagingRoot)) {
         runCatching {
-            FileUtils.deleteFile(FileAccessPermission.Allowed, parentPath).getOrThrow()
+            FileSystem.SYSTEM.deleteRecursively(parentPath.toPath())
         }
     }
 }
