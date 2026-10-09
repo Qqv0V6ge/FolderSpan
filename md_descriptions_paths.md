@@ -32,26 +32,26 @@
 - openspec/changes/archive/2026-09-05-handle-pasted-url-downloads/specs/paste-clipboard-files / 多平台剪贴板文件优先及非编辑态文字转交增量规范：openspec/changes/archive/2026-09-05-handle-pasted-url-downloads/specs/paste-clipboard-files/spec.md
 - openspec/changes/archive/2026-09-05-handle-pasted-url-downloads/specs/pasted-url-downloads / 主动粘贴 URL 下载任务、响应检查、重试、请求头、线程、通用任务数据映射、结果交付与成功任务清理规范：openspec/changes/archive/2026-09-05-handle-pasted-url-downloads/specs/pasted-url-downloads/spec.md
 - openspec/changes/archive/2026-09-05-handle-pasted-url-downloads/specs/share-list-drop-import / 外部文件分享导入、URL 系统分享文件列表、下载结果合并与资源生命周期规范：openspec/changes/archive/2026-09-05-handle-pasted-url-downloads/specs/share-list-drop-import/spec.md
-- openspec/changes/add-quickjs-plugin-system / 随 Pro 提供的全平台 QuickJS 第三方 JS 插件系统、宿主 SDK 三来源模块解析、侧载安装、权限、工具箱页面与文件动作变更提案：openspec/changes/add-quickjs-plugin-system/proposal.md
-- openspec/changes/add-quickjs-plugin-system / 跨平台 QuickJS 架构、宿主版本化 SDK 模块、私有桥接、唯一 v1 三种正式包模式、独立认证分桶与原子换桶设计：openspec/changes/add-quickjs-plugin-system/design.md
-- openspec/changes/add-quickjs-plugin-system / 跨平台 QuickJS 插件、签名 runtimeModules、宿主模块加载、三种模式安装、独立认证注册记录与验证任务：openspec/changes/add-quickjs-plugin-system/tasks.md
-- openspec/changes/add-quickjs-plugin-system/specs/plugin-package / 唯一 v1 三种正式包模式、外部密钥选择与认证后清单解析、ECDSA 强制签名与同 ID 身份绑定、解包限制及跨设备安装升级卸载规范：openspec/changes/add-quickjs-plugin-system/specs/plugin-package/spec.md
-- openspec/changes/add-quickjs-plugin-system/specs/plugin-toolbox-pages / 工具箱页面入口、标题仅用字符串、声明式组件树与导航规范：openspec/changes/add-quickjs-plugin-system/specs/plugin-toolbox-pages/spec.md
-- openspec/changes/add-quickjs-plugin-system/specs/plugin-file-actions / 文件动作字符串标题、匹配条件、菜单呈现与调用上下文规范：openspec/changes/add-quickjs-plugin-system/specs/plugin-file-actions/spec.md
+- openspec/changes/archive/2026-10-10-add-quickjs-plugin-system / 随 Pro 提供的全平台 QuickJS 第三方 JS 插件系统、宿主 SDK 三来源模块解析、侧载安装、权限、工具箱页面与文件动作变更提案：openspec/changes/archive/2026-10-10-add-quickjs-plugin-system/proposal.md
+- openspec/changes/archive/2026-10-10-add-quickjs-plugin-system / 跨平台 QuickJS 架构、宿主版本化 SDK 模块、私有桥接、唯一 v1 三种正式包模式、独立认证分桶与原子换桶设计：openspec/changes/archive/2026-10-10-add-quickjs-plugin-system/design.md
+- openspec/changes/archive/2026-10-10-add-quickjs-plugin-system / 跨平台 QuickJS 插件、签名 runtimeModules、宿主模块加载、三种模式安装、独立认证注册记录、宿主 SDK 协调及 Desktop/Web 手工验收完成、61/61 收尾任务：openspec/changes/archive/2026-10-10-add-quickjs-plugin-system/tasks.md
+- openspec/changes/archive/2026-10-10-add-quickjs-plugin-system/specs/plugin-package / 插件包与签名 runtimeModules 清单、名称和描述字符串、侧载安装、升级与数据生命周期规范：openspec/changes/archive/2026-10-10-add-quickjs-plugin-system/specs/plugin-package/spec.md
+- openspec/changes/archive/2026-10-10-add-quickjs-plugin-system/specs/plugin-toolbox-pages / 工具箱页面入口、标题仅用字符串、声明式组件树与导航规范：openspec/changes/archive/2026-10-10-add-quickjs-plugin-system/specs/plugin-toolbox-pages/spec.md
+- openspec/changes/archive/2026-10-10-add-quickjs-plugin-system/specs/plugin-file-actions / 文件动作字符串标题、匹配条件、菜单呈现与调用上下文规范：openspec/changes/archive/2026-10-10-add-quickjs-plugin-system/specs/plugin-file-actions/spec.md
 - openspec/changes/add-plugin-development-mode-and-widget-sdk / API 版本 1、宿主 SDK external、开发页直接配对、保存即刷新、唯一 TypeScript Widget 页面、内部导航与工具箱可见性变更提案：openspec/changes/add-plugin-development-mode-and-widget-sdk/proposal.md
 - openspec/changes/add-plugin-development-mode-and-widget-sdk / 当前 API 1 Material 3 Widget、宿主 SDK external 与能力握手、统一路由组件身份、完整快照、源码诊断和三种正式包模式设计：openspec/changes/add-plugin-development-mode-and-widget-sdk/design.md
 - openspec/changes/add-plugin-development-mode-and-widget-sdk / Widget SDK、宿主模块需求生成与开发握手、内存热更新、完整快照、三种模式打包和源码诊断验收任务：openspec/changes/add-plugin-development-mode-and-widget-sdk/tasks.md
 - openspec/changes/add-plugin-development-mode-and-widget-sdk/specs/plugin-widget-sdk / API 版本 1、开发页直接配对与不可用状态、TypeScript Widget、内部导航与传参返回、完整快照拒绝缺项、自动状态与生命周期、组件身份、Material 3 与 Modifier 布局及上下文规范：openspec/changes/add-plugin-development-mode-and-widget-sdk/specs/plugin-widget-sdk/spec.md
 - openspec/changes/add-plugin-development-mode-and-widget-sdk/specs/plugin-development-mode / 项目配对、revision 更新、状态恢复与重启、失败恢复、权限及正式环境隔离和重连规范：openspec/changes/add-plugin-development-mode-and-widget-sdk/specs/plugin-development-mode/spec.md
 - openspec/changes/add-plugin-development-mode-and-widget-sdk/specs/plugin-developer-tooling / TypeScript 工具链、宿主 SDK external、runtimeModules 生成、开发能力握手、源码诊断、强制签名与跨设备三种模式发布规范：openspec/changes/add-plugin-development-mode-and-widget-sdk/specs/plugin-developer-tooling/spec.md
-- plugin/wasm / 独立仓库文档链接与宿主构建位置、定制 QuickJS WASM、原生适配层与自有引擎、Windows JNI 重建入口、拒绝追踪语义和验证命令：plugin/wasm/README.md
-- openspec/changes/add-quickjs-plugin-system/specs/plugin-package / 唯一 v1 三种正式包模式、外部密钥选择与认证后清单解析、ECDSA 强制签名与同 ID 身份绑定、解包限制及跨设备安装升级卸载规范：openspec/changes/add-quickjs-plugin-system/specs/plugin-package/spec.md
-- openspec/changes/add-quickjs-plugin-system/specs/plugin-quickjs-runtime / Pro 专属构建、包内与宿主 SDK 模块解析、私有 folderspan 桥接、跨平台 QuickJS 隔离、资源上限与不可用降级规范：openspec/changes/add-quickjs-plugin-system/specs/plugin-quickjs-runtime/spec.md
-- openspec/changes/add-quickjs-plugin-system/specs/plugin-permissions / 插件权限声明、同意与撤销、运行时检查与单项申请、按路径文件边界及网络域名白名单规范：openspec/changes/add-quickjs-plugin-system/specs/plugin-permissions/spec.md
-- openspec/changes/add-quickjs-plugin-system/specs/plugin-host-api / 可信宿主 SDK 私有 folderspan 桥接、权限检查与申请、键值存储、文件、网络、通知、闹钟、定时器与日志接口规范：openspec/changes/add-quickjs-plugin-system/specs/plugin-host-api/spec.md
-- openspec/changes/add-quickjs-plugin-system/specs/plugin-toolbox-pages / 工具箱插件页面与声明式 UI 协议 v1 规范：openspec/changes/add-quickjs-plugin-system/specs/plugin-toolbox-pages/spec.md
-- openspec/changes/add-quickjs-plugin-system/specs/plugin-file-actions / 插件文件菜单动作声明、匹配与调用上下文规范：openspec/changes/add-quickjs-plugin-system/specs/plugin-file-actions/spec.md
-- openspec/changes/add-quickjs-plugin-system/specs/manage-plugins / 管理页、三种模式签名安装、外部密钥选择、仅诊断的签名者冲突提示与启停权限日志规范：openspec/changes/add-quickjs-plugin-system/specs/manage-plugins/spec.md
+- plugin/wasm / 独立仓库文档链接与宿主构建位置、定制 QuickJS WASM、原生适配层与自有引擎、Windows/macOS JNI 重建入口、拒绝追踪语义和验证命令：plugin/wasm/README.md
+- openspec/changes/archive/2026-10-10-add-quickjs-plugin-system/specs/plugin-package / 唯一 v1 三种正式包模式、外部密钥选择与认证后清单解析、ECDSA 强制签名与同 ID 身份绑定、解包限制及跨设备安装升级卸载规范：openspec/changes/archive/2026-10-10-add-quickjs-plugin-system/specs/plugin-package/spec.md
+- openspec/changes/archive/2026-10-10-add-quickjs-plugin-system/specs/plugin-quickjs-runtime / Pro 专属构建、包内与宿主 SDK 模块解析、私有 folderspan 桥接、跨平台 QuickJS 隔离、资源上限与不可用降级规范：openspec/changes/archive/2026-10-10-add-quickjs-plugin-system/specs/plugin-quickjs-runtime/spec.md
+- openspec/changes/archive/2026-10-10-add-quickjs-plugin-system/specs/plugin-permissions / 插件权限声明、同意与撤销、运行时检查与单项申请、按路径文件边界及网络域名白名单规范：openspec/changes/archive/2026-10-10-add-quickjs-plugin-system/specs/plugin-permissions/spec.md
+- openspec/changes/archive/2026-10-10-add-quickjs-plugin-system/specs/plugin-host-api / 可信宿主 SDK 私有 folderspan 桥接、权限检查与申请、键值存储、文件、网络、通知、闹钟、定时器与日志接口规范：openspec/changes/archive/2026-10-10-add-quickjs-plugin-system/specs/plugin-host-api/spec.md
+- openspec/changes/archive/2026-10-10-add-quickjs-plugin-system/specs/plugin-toolbox-pages / 工具箱插件页面与声明式 UI 协议 v1 规范：openspec/changes/archive/2026-10-10-add-quickjs-plugin-system/specs/plugin-toolbox-pages/spec.md
+- openspec/changes/archive/2026-10-10-add-quickjs-plugin-system/specs/plugin-file-actions / 插件文件菜单动作声明、匹配与调用上下文规范：openspec/changes/archive/2026-10-10-add-quickjs-plugin-system/specs/plugin-file-actions/spec.md
+- openspec/changes/archive/2026-10-10-add-quickjs-plugin-system/specs/manage-plugins / 管理页、三种模式签名安装、外部密钥选择、仅诊断的签名者冲突提示与启停权限日志规范：openspec/changes/archive/2026-10-10-add-quickjs-plugin-system/specs/manage-plugins/spec.md
 - openspec/changes/archive/2026-10-07-reuse-device-session-over-webrtc / 共享 Session 运行时、一次性审批授权与有界字节通道设计：openspec/changes/archive/2026-10-07-reuse-device-session-over-webrtc/design.md
 - openspec/changes/archive/2026-10-07-reuse-device-session-over-webrtc / WebRTC 复用统一 Device Session 的变更提案：openspec/changes/archive/2026-10-07-reuse-device-session-over-webrtc/proposal.md
 - openspec/changes/archive/2026-10-07-reuse-device-session-over-webrtc/specs/connect-browser-device-webrtc / connect-browser-device-webrtc 增量规范：openspec/changes/archive/2026-10-07-reuse-device-session-over-webrtc/specs/connect-browser-device-webrtc/spec.md
@@ -78,7 +78,7 @@
 - openspec/specs/webrtc-device-path-rpc / WebRTC 承载的 Device Session 远端路径浏览、权限与符号链接边界规范：openspec/specs/webrtc-device-path-rpc/spec.md
 - openspec/specs/webrtc-device-rpc / WebRTC 先审批再建连，并用 Device Session 信封承载设备 RPC 的规范：openspec/specs/webrtc-device-rpc/spec.md
 
-- docs/product / 独立私有插件仓库与可选子模块、v1 包加密与强制签名、API 1 Material 3 Widget、目录授权、Canvas 与十种图表、Compose 语言映射、源码诊断和保留原实例的首帧原子热重载指南；Android 真机/R8、Apple Keychain 与 Windows DPAPI 验收范围；宿主 SDK 外部化、签名模块 ABI、Worker 执行与宿主参考目录说明；Windows 自有 QuickJS JNI 构建、真实图库通过与构建工具要求：docs/product/plugin-development.md
+- docs/product / 独立私有插件仓库与可选子模块、v1 包加密与强制签名、API 1 Material 3 Widget、目录授权、Canvas 与十种图表、Compose 语言映射、源码诊断和保留原实例的首帧原子热重载指南；Android 真机/R8、Apple Keychain 与 Windows DPAPI 验收范围；宿主 SDK 外部化、签名模块 ABI、Worker 执行与宿主参考目录说明；Windows 自有 QuickJS JNI 构建、真实图库通过与构建工具要求；macOS 自有 JNI、真实图库与便携构建、Darwin 目录 ABI 和构建工具要求：docs/product/plugin-development.md
 - plugin/sdk / SDK 0.1.0 的 UI/SDK 演示、Endpoint 与目录授权、Canvas/图表入口、Compose 原声明映射、图形资源归属及同步与异步调用边界；宿主 SDK 外部化、签名模块 ABI、Worker 执行与宿主参考目录说明：plugin/sdk/README.md
 - plugin/graphics-api / Compose 图形 API 固定基线、原语言映射、默认参数与重载、生成及行为证据范围：plugin/graphics-api/README.md
 - plugin/graphics-api / Compose 图形共同闭包的完整声明、参数、返回值与原 Kotlin 签名参考：plugin/graphics-api/reference.md
@@ -104,7 +104,7 @@
 - openspec/changes/archive/2026-10-09-encrypt-plugin-private-storage/specs/plugin-private-storage / 唯一 v1 三种模式正式包、独立 HMAC 认证根、明文开发、只导入和重开 AES 包密钥、完整安装包签名与持久签名者校验、失败关闭和保护边界规范：openspec/changes/archive/2026-10-09-encrypt-plugin-private-storage/specs/plugin-private-storage/spec.md
 
 - docs/product / 工具 0.1.0 的 ECDSA P-256/SHA-256 强制签名、规范二进制输入、公钥身份绑定、冲突拒绝、开发隔离与跨平台互通契约：docs/product/plugin-signing.md
-- plugin / 独立私有插件仓库结构、SDK 与工具构建、本地 npm 分发、可选子模块接入及缺失目录时的宿主行为；宿主 SDK 外部化、签名模块 ABI、Worker 执行与宿主参考目录说明；Windows JNI 构建工具和重建入口：plugin/README.md
+- plugin / 独立私有插件仓库结构、SDK 与工具构建、本地 npm 分发、可选子模块接入及缺失目录时的宿主行为；宿主 SDK 外部化、签名模块 ABI、Worker 执行与宿主参考目录说明；Windows JNI 构建工具和重建入口；macOS JNI 构建工具、重建入口与签名核对：plugin/README.md
 
 - openspec/changes/archive/2026-10-07-add-plugin-endpoint-sdk / Endpoint 四类来源对象、标准目录、书签与共享入口的变更提案：openspec/changes/archive/2026-10-07-add-plugin-endpoint-sdk/proposal.md
 - openspec/changes/archive/2026-10-07-add-plugin-endpoint-sdk / 来源专用 API、标准目录 Session/WebRTC 查询、授权检查及文件引用设计：openspec/changes/archive/2026-10-07-add-plugin-endpoint-sdk/design.md
@@ -135,3 +135,10 @@
 - plugin/ios-host-sdk-test / Apple Silicon 专用 UIKit 测试应用的 Debug/Release 构建、真实 Native/图形运行、冷进程验收与证据清理说明：plugin/ios-host-sdk-test/README.md
 
 - openspec/specs/plugin-material3-ui / 原生 Material 3 插件组件、控制器、页面边界、图库、图标及唯一 API 1 的主规范：openspec/specs/plugin-material3-ui/spec.md
+- openspec/specs/manage-plugins / 定义用户管理插件的界面：从工具箱进入插件管理，安装插件包，查看已安装插件及其详情，撤销或恢复权限，查看运行日志，启用、停用与卸载。插件的整个生命周期都能由用户掌控。主规范：openspec/specs/manage-plugins/spec.md
+- openspec/specs/plugin-file-actions / 定义插件在文件与目录菜单中贡献的动作：插件如何声明适用条件，系统如何在单项菜单和多选批量菜单中匹配这些条件，以及调用时传给插件的上下文。插件借此在文件管理的主流程中直接处理用户选中的条目。主规范：openspec/specs/plugin-file-actions/spec.md
+- openspec/specs/plugin-host-api / 定义可信宿主 SDK 模块通过私有 `folderspan` 桥接调用的底层宿主接口：键值存储、文件、网络、通知、闹钟、定时器与日志，以及它们的错误码和配额。插件作者通过 `@folderspan/sdk` 使用对应公开能力；所有平台上的底层接口形态与错误语义一致。主规范：openspec/specs/plugin-host-api/spec.md
+- openspec/specs/plugin-package / 规定 FolderSpan 第三方插件包 `.fsplugin` 的格式、清单字段和解包时的安全限制，以及插件从侧载安装、升级、启停到卸载的生命周期。各平台行为一致。主规范：openspec/specs/plugin-package/spec.md
+- openspec/specs/plugin-permissions / 定义插件权限的声明方式、安装和升级时征得用户同意的流程、事后撤销，以及文件路径访问边界、敏感路径排除和网络域名白名单。插件只能使用用户明确同意过的能力。主规范：openspec/specs/plugin-permissions/spec.md
+- openspec/specs/plugin-quickjs-runtime / 规定插件 JavaScript 在各平台的执行环境：Android、Desktop、iOS 与 Web JS/Wasm 上一致的语言与模块语义、插件之间的隔离、资源上限、按需启动与空闲回收、异常终止与自动停用，以及平台不支持时的降级表现。主规范：openspec/specs/plugin-quickjs-runtime/spec.md
+- openspec/specs/plugin-toolbox-pages / 定义插件在工具箱中贡献页面的方式，以及声明式 UI 协议 v1：插件提交组件树，宿主按应用 Material 3 主题渲染，用户交互以事件形式回传给插件。整个过程不使用 WebView，也不执行插件提供的原生界面代码。主规范：openspec/specs/plugin-toolbox-pages/spec.md

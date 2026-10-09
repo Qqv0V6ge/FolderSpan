@@ -23,6 +23,9 @@ import com.folderspan.image.ImageFormat
 import com.folderspan.image.encodeImage
 import com.folderspan.plugin.validatePluginUiTree
 import com.folderspan.plugin.PluginDevelopmentProject
+import com.folderspan.plugin.InstalledPlugin
+import com.folderspan.plugin.PluginLogEntry
+import com.folderspan.plugin.PluginManifest
 import com.folderspan.ui.components.pagestate.*
 import com.folderspan.utils.WindowSizeClass
 import io.github.skeptick.libres.LibresSettings
@@ -209,6 +212,31 @@ class PluginUiTest {
     @Test
     fun managementUsesCompactNavigationAndTwoPanesAtAllWiderSizes() {
         WindowSizeClass.entries.forEach { assertEquals(it != WindowSizeClass.Compact, pluginUsesTwoPanes(it)) }
+    }
+
+    @Test
+    fun managementShowsLogsWithIdenticalTimestampsAndFiltersTheirLevels() = runComposeUiTest {
+        val plugin = InstalledPlugin(PluginManifest(1, "org.test.logs", "Logs", "1.0.0", 1, "main.js"))
+        val logs = listOf(
+            PluginLogEntry(42, "error", "First failure", sequence = 1),
+            PluginLogEntry(42, "error", "Second failure", sequence = 2),
+            PluginLogEntry(42, "info", "Recovered", sequence = 3),
+        )
+        setContent { MaterialTheme { Box(Modifier.size(360.dp, 640.dp)) {
+            PluginManageContent(listOf(plugin), plugin.manifest.id, logs, null, false, remember { SnackbarHostState() },
+                {}, {}, {}, { _, _ -> }, { _, _, _ -> }, {}, {})
+        } } }
+        for (message in listOf("First failure", "Second failure", "Recovered")) {
+            onNode(hasScrollToIndexAction()).performScrollToNode(hasText(message))
+            onNodeWithText(message).assertIsDisplayed()
+        }
+        onNode(hasScrollToIndexAction()).performScrollToNode(hasText("error"))
+        onNodeWithText("error").performClick()
+        onNodeWithText("Recovered").assertDoesNotExist()
+        for (message in listOf("First failure", "Second failure")) {
+            onNode(hasScrollToIndexAction()).performScrollToNode(hasText(message))
+            onNodeWithText(message).assertIsDisplayed()
+        }
     }
     @Test
     fun managementShowsStorageFailureAndDisablesInstallation() = runComposeUiTest {

@@ -423,7 +423,7 @@ private fun PluginDetails(
             }
         } else {
             visibleLogs.forEach { entry ->
-                item("log-${entry.time}") {
+                item("log-${entry.sequence}") {
                     ListItem(
                         headlineContent = {
                             Text(

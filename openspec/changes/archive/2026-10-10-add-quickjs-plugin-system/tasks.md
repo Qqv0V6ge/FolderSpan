@@ -104,16 +104,29 @@
 - [x] 10.1 运行 `./gradlew --no-daemon :plugin:jvmTest :core:jvmTest :app:shared:jvmTest`，再以 `-PincludeProMain=false` 运行 `:app:shared:jvmTest`。
 - [x] 10.2 运行 `./gradlew --no-daemon :plugin:jsBrowserTest :plugin:wasmJsBrowserTest`。
 - [x] 10.3 构建 `./gradlew --no-daemon :app:androidApp:assembleDebug :app:webApp:jsBrowserDevelopmentExecutableDistribution :app:webApp:wasmJsBrowserDevelopmentExecutableDistribution`。
-- [ ] 10.4 Desktop 手工冒烟，运行 `:app:desktopApp:run`：安装示例插件，依次检查同意、页面交互、文件动作、KV 重启保留、通知点击、闹钟、日志、死循环插件被自动停用。
-- [ ] 10.5 Web 手工冒烟，运行 `:app:webApp:wasmJsBrowserDevelopmentRun`：重复 10.4 的核心流程，并确认死循环插件不会冻结页面。
+- [x] 10.4 Desktop 手工冒烟，运行 `:app:desktopApp:run`：安装示例插件，依次检查同意、页面交互、文件动作、KV 重启保留、通知点击、闹钟、日志、死循环插件被自动停用。
+- [x] 10.5 Web 手工冒烟，运行 `:app:webApp:wasmJsBrowserDevelopmentRun`：重复 10.4 的核心流程，并确认死循环插件不会冻结页面。
 - [x] 10.6 记录无法在 Linux 上验证的项目：iOS 编译与运行、Android 真机与 R8 release 运行、macOS/Windows 打包、Windows ARM64 不可用提示的真机表现。
 - [x] 10.7 插件与 Pro 共用 `includeProMain` 开关，移除独立插件版本；CI 沿用 `pro` / `no-pro` 矩阵与测试任务；验证两种版本的项目图、共享 UI 测试与 Web 资源清理。
 
 ## 11. 宿主版本化 SDK 协调
 
-- [ ] 11.1 按 `host-versioned-plugin-sdk-runtime` 扩展签名清单 `runtimeModules`、安装/启用/启动兼容检查和应用降级后的不兼容状态，重建全部未发布包与夹具。
-- [ ] 11.2 将 Native 与 Web 模块加载改为 `plugin:/`、`host:/` 和 SDK 私有 `folderspan` 三来源，拒绝作者直接导入底层桥接并保持实例隔离。
-- [ ] 11.3 运行清单、真实 QuickJS、JS/Wasm Worker、正式安装和跨平台冒烟，确认旧自包含 SDK 工作树产物失败关闭且不保留双轨执行路径。
+- [x] 11.1 按 `host-versioned-plugin-sdk-runtime` 扩展签名清单 `runtimeModules`、安装/启用/启动兼容检查和已安装插件的不兼容状态，重建全部未发布包与夹具；未发布旧包拒绝执行，不增加应用升级/降级兼容逻辑。
+- [x] 11.2 将 Native 与 Web 模块加载改为 `plugin:/`、`host:/` 和 SDK 私有 `folderspan` 三来源，拒绝作者直接导入底层桥接并保持实例隔离。
+- [x] 11.3 运行清单、真实 QuickJS、JS/Wasm Worker、正式安装和跨平台冒烟，确认旧自包含 SDK 工作树产物失败关闭且不保留双轨执行路径。
+
+## 最终收尾（2026-10-10）
+
+- Desktop 最后一项真实系统通知点击通过：发送示例通知后离开插件页面，点击 GNOME 系统横幅，重新打开页面读取后台事件，出现 `notificationClick`、`id: showcase.notification`、`receivedAt: 1791564339493`。未注入点击回调或模拟系统信号。
+- 用户授权临时关闭勿扰后执行验收；完成后恢复勿扰，复核 `show-banners=false`。本次 `--no-daemon :app:desktopApp:run` 以 SIGINT 结束，启动树 `remaining={}`，应用进程已退出。
+- 当前 61/61 项完成，10.4 已勾选。此前的待验记录为当日历史；完整共享 `check` 的已记录失败及平台未验范围仍保留在 [相关设计与约束](design.md)。本变更未归档、提交或推送。
+
+## 收尾验收（2026-10-09）
+
+- Windows x64 自有 JNI 21/21、共享 UI 32/32、真实图库和 Desktop 编译通过；macOS arm64 自有 JNI 21/21、插件 24/24、共享 UI 6/6、日志回归 1/1 与便携 `.app` 构建通过。
+- Desktop 安装、同意、页面交互、文件动作、KV 跨 JVM 保留、闹钟、日志和死循环自动停用已手工验证。系统通知已发送，但后台事件未出现实际点击，10.4 保留待验。
+- Web 核心手工验收通过：正式安装、权限同意、首帧与交互、文件动作、KV/闹钟记录重载保留、死循环期间宿主导航、连续三次后自动停用与真实日志。当前无痕浏览器系统通知明确不可用，未模拟点击。修复主题传输后 JS/Wasm 回归各 2/2、插件浏览器各 86/86、实际 Webpack Worker 15 项通过。
+- 当前 60/61 项完成，不归档。完整共享 `check` 仍有此前已记录的图表超时与 Android Host 失败、Linux iOS 工具限制；最终定向复验同样保留图表失败。原始证据、源码摘要、平台边界及进程退出结果见 [相关设计与约束](design.md)。
 
 ## 实施记录（2026-09-28）
 
