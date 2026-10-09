@@ -23,6 +23,7 @@ if (includePlugin) {
         dependsOn(":plugin:generateWidgetFixtures")
         inputs.file(rootProject.layout.projectDirectory.file("plugin/build/widget-fixtures/sdk-showcase.fsplugin"))
         systemProperty("folderspan.showcasePlugin", rootProject.layout.projectDirectory.file("plugin/build/widget-fixtures/sdk-showcase.fsplugin").asFile.absolutePath)
+        systemProperty("folderspan.liveProjectScript", rootProject.layout.projectDirectory.file("plugin/tooling/test/live-project.mjs").asFile.absolutePath)
     }
     // Rebuilt graphics KLIBs require whole linking to retain scalar companions.
     tasks.withType<KotlinJsIrLink>().configureEach {
