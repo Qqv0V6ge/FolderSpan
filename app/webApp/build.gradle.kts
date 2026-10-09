@@ -1,11 +1,15 @@
 import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 import org.jetbrains.kotlin.gradle.targets.js.webpack.KotlinWebpack
+import org.jetbrains.kotlin.gradle.targets.js.ir.KotlinJsIrTarget
+import org.jetbrains.kotlin.gradle.targets.js.ir.KotlinJsIrLink
 
 plugins {
     alias(libs.plugins.kotlinMultiplatform)
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeCompiler)
 }
+
+val includePlugin = findProject(":plugin") != null
 
 kotlin {
     js {
@@ -23,6 +27,22 @@ kotlin {
     }
 
     applyDefaultHierarchyTemplate()
+
+    targets.withType<KotlinJsIrTarget>().all {
+        val targetName = name
+        compilations.all { binaries.all {
+            val mode = when {
+                linkSyncTask.name.contains("DevelopmentExecutable") -> "Development"
+                linkSyncTask.name.contains("ProductionExecutable") -> "Production"
+                else -> null
+            }
+            if (includePlugin && mode != null) linkSyncTask.configure {
+                dependsOn(":plugin:packagePluginGraphicsWorker${targetName.replaceFirstChar(Char::uppercaseChar)}$mode")
+                from.from(project(":plugin").layout.buildDirectory.dir("generated/worker-graphics/$targetName/${mode.lowercase()}"))
+                from.from(rootProject.file("plugin/graphics/src/webMain/resources/folderspan-graphics-callbacks.mjs"))
+            }
+        } }
+    }
 
     sourceSets {
         val commonMain = getByName("commonMain")
@@ -42,6 +62,16 @@ kotlin {
 
 tasks.withType<KotlinWebpack>().matching { it.name.endsWith("ProductionWebpack") }.configureEach {
     sourceMaps = false
+}
+if (includePlugin) {
+    tasks.withType<KotlinWebpack>().configureEach {
+        inputs.file(rootProject.file("plugin/webpack-worker-resources.cjs"))
+    }
+    // Rebuilt graphics KLIBs need whole linking to retain scalar companions and unique vTables.
+    tasks.withType<KotlinJsIrLink>().configureEach {
+        incrementalJsIr = false
+        if (name.endsWith("KotlinJs")) compilerOptions.freeCompilerArgs.add("-Xir-per-module=false")
+    }
 }
 
 val linkShareStaticResourcesDir = rootProject.file("core/src/commonMain/composeResources/files/share-file/static")

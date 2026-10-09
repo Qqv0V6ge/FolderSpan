@@ -9,17 +9,18 @@
 正式插件包 SHALL 使用唯一 v1 格式，扩展名为 `.fsplugin`；`none` 为完整 ZIP，默认 `embedded-key` 和 `external-key` 为 `FSPKG001` AES-256-GCM 认证封套。清单 MUST 记录实际 `encryption.mode` 并与封套核对。加密模式 MUST 在整包认证完成后才解析 ZIP；外部密钥包 MUST 先选择 `.fsplugin-key` 文件。根目录 MUST 包含 `manifest.json` 和 `signature.json`，全部正式模式 MUST 验证 ECDSA P-256/SHA-256 发布者签名。同一包 SHALL 支持跨设备安装。自带密钥可被持包者提取，不提供针对持包者的代码保密。安装仍需确认来源与权限。
 
 清单字段：
-- 必填：`manifestVersion`（当前为 1）、`id`、`name`、`version`、`apiVersion`、`main`、`encryption`。
+- 必填：`manifestVersion`（当前为 1）、`id`、`name`、`version`、`apiVersion`、`runtimeModules`、`main`、`encryption`。
 - 可选：`description`、`icon`、`permissions`、`files`、`network`、`contributes`。
 
 字段规则：
 - `id` MUST 为小写反向域名格式，匹配 `^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_-]*)+$`，长度不超过 128。
 - `version` MUST 为 semver 2.0。
 - `main` MUST 指向包内的 `.js` 或 `.mjs` 模块。
+- `runtimeModules` MUST 记录构建实际使用的宿主管理模块及精确 ABI；模块名和 ABI MUST 来自宿主有限集合，且该字段 MUST 被正式签名覆盖。
 - `name` 与 `description` MUST 为字符串，不接受本地化对象；`name` MUST 非空白，`description` 可以省略或留空。
 - `icon` MUST 是宿主内置图标集中的名称；名称未知时显示默认图标。
 
-出现以下任一情况，系统 SHALL 拒绝该插件包并向用户显示具体原因：清单缺失、不是合法 JSON、缺少必填字段、字段格式非法，或 `apiVersion` 高于宿主支持的版本。
+出现以下任一情况，系统 SHALL 拒绝该插件包并向用户显示具体原因：清单缺失、不是合法 JSON、缺少必填字段、字段格式非法、`apiVersion` 高于宿主支持的版本，或 `runtimeModules` 含未知模块、非法 ABI 或当前宿主缺失的精确 ABI。
 
 #### Scenario: 合法插件包通过校验
 - **WHEN** 用户选择一个模式核对和整包校验成功且包含合法 `manifest.json` 和入口模块的 `.fsplugin` 文件
@@ -40,6 +41,10 @@
 #### Scenario: 不支持的 API 版本
 - **WHEN** 清单 `apiVersion` 大于宿主支持的最高版本
 - **THEN** 系统拒绝安装，并提示需要更新应用
+
+#### Scenario: 不支持的运行时模块
+- **WHEN** 清单要求当前宿主未提供的受管模块 ABI
+- **THEN** 系统在权限确认和作者代码执行前拒绝安装，并提示升级应用或使用兼容 SDK 重建
 
 ### Requirement: 解包安全限制
 

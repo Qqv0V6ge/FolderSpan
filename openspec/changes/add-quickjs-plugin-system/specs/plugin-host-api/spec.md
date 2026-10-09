@@ -1,12 +1,12 @@
 ## Purpose
 
-定义插件通过 `folderspan` 模块可调用的宿主接口：键值存储、文件、网络、通知、闹钟、定时器与日志，以及它们的错误码和配额。所有平台上的接口形态与错误语义一致。
+定义可信宿主 SDK 模块通过私有 `folderspan` 桥接调用的底层宿主接口：键值存储、文件、网络、通知、闹钟、定时器与日志，以及它们的错误码和配额。插件作者通过 `@folderspan/sdk` 使用对应公开能力；所有平台上的底层接口形态与错误语义一致。
 
 ## ADDED Requirements
 
 ### Requirement: 异步调用与统一错误
 
-`folderspan` 模块提供 `storage`、`fs`、`net`、`notify`、`alarms`、`ui` 与 `plugin` 命名空间。
+私有 `folderspan` 模块向可信宿主 SDK 提供 `storage`、`fs`、`net`、`notify`、`alarms`、`ui` 与 `plugin` 命名空间。作者入口和包内业务模块 SHALL NOT 直接解析该模块；公开 SDK SHALL 在不削弱权限、限额和错误语义的前提下封装这些命名空间。
 
 - 除 `ui.render`、`ui.toast` 与日志外，访问宿主资源的调用 SHALL 返回 Promise。
 - 调用失败时，Promise SHALL 以带 `code` 与 `message` 的错误对象拒绝。`code` 取值为：`permission_denied`、`not_found`、`invalid_argument`、`conflict`、`not_connected`、`unsupported`、`resource_exhausted`、`io_error`、`network_error`、`timeout`、`cancelled`。

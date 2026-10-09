@@ -16,6 +16,18 @@ SDK SHALL 以 Compose 1.12.1 编译产物及匹配官方源码的公开共享声
 - **WHEN** 一个绘图重载、公开属性、依赖类型成员或公开扩展未映射或未实现
 - **THEN** 完整性检查失败，该能力不得标记为完整或通过删减基线使检查通过
 
+### Requirement: 运行分片与完整参考目录分离
+
+Compose 完整基线 SHALL 从同一固定输入生成 npm 类型、宿主运行时模块分片和开发参考目录，但三类产物 SHALL 保持独立。Graphics、Charts 或具体 Compose 子路径 SHALL 只加载其实际依赖的运行时核心与包级声明分片，SHALL NOT 依赖完整声明全集的副作用注册；完整 API 索引和逐项来源 SHALL 由宿主开发者中心、文档或测试资源提供，SHALL NOT 进入正式插件包。
+
+#### Scenario: 插件只使用 DrawScope
+- **WHEN** 插件导入 DrawScope 对应 SDK 子路径并启动
+- **THEN** 宿主只加载 DrawScope 的运行时分片和传递依赖，不加载完整 Compose 参考目录或无关声明包
+
+#### Scenario: 开发者检索完整声明
+- **WHEN** 开发者按包或声明 ID 查看固定 Compose 1.12.1 对照
+- **THEN** 应用从宿主参考资源按需读取完整详情，showcase 包不承担目录分发
+
 ### Requirement: 语言映射保持接口与类型契约
 
 SDK SHALL 保持基线名称、参数顺序、默认值、重载可接受输入、返回值、可空性、可变性和对象身份/值语义。Kotlin 接收者、扩展、命名调用、运算符、数值和语言标准类型 SHALL 只进行 TypeScript 必需的可审查表达转换；每种转换 SHALL 有对应表和类型/运行时验证，不得借转换重新命名接口、合并掉有效重载或暴露仅有声明的占位实现。Float、Double、整数、颜色、单位及合法的特殊值 SHALL 按对应基线语义处理，不得因统一 JSON 校验而把 Compose 合法输入改为非法。

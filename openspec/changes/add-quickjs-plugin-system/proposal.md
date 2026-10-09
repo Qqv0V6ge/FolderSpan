@@ -8,9 +8,11 @@ FolderSpan 目前没有扩展机制：工具箱的 7 个入口和文件菜单全
   - Android、Desktop、iOS 使用 QuickJS（`io.github.dokar3:quickjs-kt`）。
   - Web 使用编译为 WebAssembly 的 QuickJS，所有插件运行时集中在一个专用 Web Worker 里。
   - 每个插件一个隔离实例，设有内存、执行时间、并发与队列上限。超限或崩溃时终止该插件；反复异常时自动停用。
+  - 模块解析区分插件包内模块、宿主版本化 SDK 模块和 SDK 私有 `folderspan` 桥接；作者代码不能直接导入底层桥接。
 - 新增 `.fsplugin` 插件包格式（zip 加 `manifest.json`）：
   - 支持从本地文件侧载安装、升级（禁止降级）、启用/停用和卸载。
   - 解包时做严格的安全校验：路径穿越、压缩炸弹、条目数量与体积上限。
+  - 签名清单记录实际使用的宿主运行时模块及精确 ABI，安装和启动在执行作者代码前完成兼容检查。
 - 新增权限模型：`storage`、`files.read`、`files.write`、`network`、`notifications`、`alarms`。
   - 安装时展示并征得同意，升级新增权限时需要重新同意，之后可以逐项撤销。
   - 文件权限按路径访问，可限定端点类型。应用私有数据和敏感路径始终禁止访问。

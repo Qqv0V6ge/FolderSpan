@@ -22,13 +22,18 @@
 
 模块与全局环境：
 - 入口模块与它通过相对路径导入的模块均从插件包内加载。
-- 宿主 API 通过虚拟模块 `folderspan` 导入。
+- 清单声明的 `@folderspan/sdk` 及受管子路径从宿主版本化模块注册表按精确 ABI 加载，插件包不能覆盖同名模块。
+- 底层宿主 API 通过 SDK 私有虚拟模块 `folderspan` 提供，只有可信宿主 SDK 模块可以导入；作者业务模块直接导入时 SHALL 失败。
 - 插件模块 SHALL 可以使用顶层 `await`。
 - 除 ECMAScript 内置对象外，系统 SHALL 只提供宿主定义的全局对象：`console`、`setTimeout`、`clearTimeout`、`setInterval`、`clearInterval`、`queueMicrotask`。不提供文件系统、网络、进程或 DOM 等环境对象。
 
 #### Scenario: 导入包内模块与宿主模块
-- **WHEN** 插件入口执行 `import { storage } from "folderspan"` 和 `import { util } from "./lib/util.js"`
+- **WHEN** 插件入口执行 `import { StatefulWidget } from "@folderspan/sdk"` 和 `import { util } from "./lib/util.js"`
 - **THEN** 两个导入都能解析，插件在所有平台上行为相同
+
+#### Scenario: 作者直接导入底层桥接
+- **WHEN** 插件入口或包内相对模块执行 `import { storage } from "folderspan"`
+- **THEN** 模块加载在执行该业务模块前失败，且不能绕过 SDK 的生命周期、状态和资源约束
 
 #### Scenario: 禁止导入包外模块
 - **WHEN** 插件尝试导入 `../other/x.js`、绝对路径或网络 URL
@@ -59,7 +64,7 @@
 | 资源 | 上限 |
 |---|---|
 | 堆内存 | 32 MiB |
-| 调用栈 | 256 KiB |
+| 调用栈 | Android 512 KiB；Desktop、iOS 与 Web Worker 256 KiB |
 | 单次事件处理的连续执行时间 | 250 ms（入口模块首次执行为 1 s） |
 | 同时在途的宿主调用 | 16 |
 | 待处理事件队列 | 256 |

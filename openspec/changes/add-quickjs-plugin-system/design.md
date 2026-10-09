@@ -42,7 +42,7 @@
 
 **Non-Goals:**
 - 后台常驻执行（Android WorkManager、iOS BGTask）；进程外调度。
-- 插件间通信、插件依赖其他插件、npm 依赖解析（插件需要自行打包成 ES 模块）。
+- 插件间通信、插件依赖其他插件、通用 npm 运行时依赖解析（普通第三方依赖仍由工具打包；FolderSpan 管理的 SDK 模块由宿主注册表解析）。
 - 字节码分发（包内只允许源码，避免引擎版本绑定和不可信字节码）。
 - 开发期热重载和调试器。
 
@@ -82,9 +82,12 @@
 
 ### 3. 启动与模块加载
 启动流程：
-1. 先执行内置 prelude。它由 `plugin/src/prelude/folderspan-runtime.js` 在构建期生成为 Kotlin 常量，提供 `folderspan` 虚拟模块、console、定时器、Promise 调用表、base64 编解码、handler 注册表和 rejection 兜底。
-2. 再以全局脚本执行 `import("plugin:/<main>").catch(__fs_report); undefined`，让入口模块的顶层 await 在之后的时间片中继续推进，不阻塞启动片。
-3. ModuleLoader 从内存中的插件包提供源码：`folderspan` 映射到 prelude 导出，相对路径按包内路径规范化，其余一律拒绝。
+1. 校验签名清单中的 `apiVersion` 与 `runtimeModules`，从单一生成的 HostSdkRegistry 选择精确 ABI 及依赖闭包；缺少任一模块时不创建作者执行环境。
+2. 执行内置 prelude。它由 `plugin/src/prelude/folderspan-runtime.js` 在构建期生成为 Kotlin 常量，提供 SDK 私有 `folderspan` 虚拟模块、console、定时器、Promise 调用表、base64 编解码、handler 注册表和 rejection 兜底。
+3. 再以全局脚本执行 `import("plugin:/<main>").catch(__fs_report); undefined`，让入口模块的顶层 await 在之后的时间片中继续推进，不阻塞启动片。
+4. ModuleLoader 区分三类来源：相对路径规范化到 `plugin:/` 并从插件包读取；受管 `@folderspan/sdk` import 按签名 ABI 规范化到不可覆盖的 `host:/` 并从宿主注册表读取；`folderspan` 只允许可信 `host:/` 模块解析。其他 bare import、网络 URL、绝对路径和作者对 `folderspan` 的直接导入一律拒绝。
+
+Native loader 引用应用级只读宿主源码映射；Web Worker 从同一模块目录生成的资源清单按需加载并缓存源码。缓存不共享模块实例：每个插件仍有独立 QuickJS runtime/context、模块状态、回调和资源所有权。
 
 Web 端未处理的 rejection 由定制 WASM 的引擎级 tracker 收集，在时间片微任务清空后记录日志，同片内已被处理的拒绝不记录。tracker 保留最近 500 条待处理拒绝，与日志容量一致；实例释放时清理引用。原生端采用本地 `:plugin:quickjs-patched` 模块，从固定的 quickjs-kt 1.0.15 发布源码生成 Kotlin 适配层，增加 `unhandledRejectionHandler`，在时间片结束后分发全部未处理拒绝；不再只向宿主抛出第一条。JNI 与 iOS cinterop 复用原有发布制品。仅包装全局 Promise 不能捕获游离 async 函数的内建 Promise，不作为完整保证。
 
@@ -95,10 +98,10 @@ Web 端未处理的 rejection 由定制 WASM 的引擎级 tracker 收集，在�
 - 按需启动，满足空闲条件 10 分钟后停止。
 - 时间片超时、OOM 或引擎异常时丢弃实例，下次需要时重建。
 - 滑动窗口内异常次数达到 3 次就自动停用，并通过全局反馈总线提示用户。
-- 原生端使用 `Dispatchers.Default.limitedParallelism(2)`，同一实例的时间片串行执行。
+- 原生实例固定在平台对应的单一物理执行域，同一实例的时间片串行执行；图形实例遵循原 ComposeView/UIKit/Skiko UI 所有者的线程约束。
 - 限额数值见各 spec；集中定义为 `PluginLimits` 常量，测试可以覆盖。
 
-iOS 默认子线程栈为 512 KiB，maxStackSize 设为 256 KiB，留出宿主调用栈余量。
+iOS 保持 256 KiB QuickJS 栈预算，为平台线程留出宿主调用栈余量。Android 同步 JNI/ART 与 Compose 回调经实测需要 512 KiB，其他平台保持 256 KiB；堆、超时和队列限额不变。Web 遇到不可恢复的 Wasm/调用栈错误或 VM 清理失败时终止原 Worker，通知所有旧实例失效；后续创建在新 Worker 中重新校验模块需求，普通 ABI 拒绝不重建 Worker。
 
 ### 5. Web Worker 引擎
 - **Glue 与 Worker**：`webMain/resources/` 下放两个文件，`folderspan-plugin-web.mjs`（主线程 glue）与 `folderspan-plugin-engine.worker.mjs`。
@@ -187,3 +190,7 @@ iOS 默认子线程栈为 512 KiB，maxStackSize 设为 256 KiB，留出宿主�
 ## Open Questions
 
 - 内置图标集已确定为固定的 39 个名称，见 `docs/product/plugin-development.md`；未知名称使用默认扩展图标。
+
+## 归档验收边界
+
+归档时完整共享 `check` 仍未通过：JVM 存在真实图表超时，Android Host 存在既有失败，Linux 原生工具链限制 iOS 任务。Windows/macOS 自有 JNI、定向插件与 UI 回归不等于安装包分发、真实系统 DPI/输入法或 iOS 真机验收；这些范围不能借定向通过补算。

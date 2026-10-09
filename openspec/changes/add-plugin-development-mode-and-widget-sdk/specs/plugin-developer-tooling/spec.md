@@ -54,7 +54,7 @@
 
 ### Requirement: 严格编译与运行环境一致性
 
-开发和正式构建 SHALL 对 TypeScript 做严格类型检查，并将 SDK 与可用第三方依赖打包为宿主可执行的源码 ES 模块。插件代码的类型环境 SHALL 不默认包含 DOM 或 Node 宿主 API；构建 SHALL 拒绝未打包依赖、Node 内建模块和已知不受支持的动态模块路径。构建不能把浏览器预览或 Node 执行成功当作真实插件引擎验证。
+开发和正式构建 SHALL 对 TypeScript 做严格类型检查，并将受管 `@folderspan/sdk` 模块及其子路径保留为宿主 external，只把插件业务代码和允许的普通第三方依赖打包为宿主可执行的源码 ES 模块。构建 SHALL 从实际模块图生成签名 `runtimeModules` 精确 ABI 需求，并拒绝最终 bundle 中残留的 SDK 实现或 Compose 生成绑定。插件代码的类型环境 SHALL 不默认包含 DOM 或 Node 宿主 API；构建 SHALL 拒绝未打包的非受管依赖、Node 内建模块和已知不受支持的动态模块路径。构建不能把浏览器预览或 Node 执行成功当作真实插件引擎验证。
 
 #### Scenario: 类型错误阻止发布
 - **WHEN** 开发者向要求布尔值的组件属性传入不合法类型
@@ -63,6 +63,18 @@
 #### Scenario: 引用 Node 内建模块
 - **WHEN** 页面尝试导入 Node 的文件系统模块
 - **THEN** 工具提示插件环境不支持该模块，不生成看似成功但无法运行的包
+
+#### Scenario: 使用宿主 SDK 与普通第三方依赖
+- **WHEN** 页面同时导入 `@folderspan/sdk` 和一个允许的纯 JavaScript 第三方依赖
+- **THEN** 构建保留宿主 SDK import、记录对应 ABI，并只把第三方依赖打进业务 bundle
+
+### Requirement: 开发宿主能力握手
+
+开发配对和每次成功构建发布前，工具 SHALL 获取目标宿主支持的插件 API 与运行时模块 ABI，并与本地 SDK 编译元数据比较。不兼容构建 SHALL NOT 替换宿主中的上一成功 revision，终端和宿主开发界面 SHALL 显示缺失模块、所需 ABI 及升级宿主或切换 SDK 的处理建议。
+
+#### Scenario: 本地 SDK 新于宿主
+- **WHEN** 作者升级本地 SDK 后保存源码，而已配对宿主缺少构建要求的模块 ABI
+- **THEN** 工具不发布该 revision，宿主继续运行上一成功版本并显示兼容诊断
 
 ### Requirement: 源码诊断与日志
 

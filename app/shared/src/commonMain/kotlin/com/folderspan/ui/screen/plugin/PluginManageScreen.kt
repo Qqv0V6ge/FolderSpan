@@ -228,7 +228,7 @@ internal fun PluginManageContent(
                                     ListItem(
                                         headlineContent = { Text(plugin.manifest.name) },
                                         supportingContent = {
-                                            Text(storageFailures[plugin.manifest.id] ?: "${plugin.manifest.version} · ${if (plugin.enabled) AppStrings.plugin_enabled else if (plugin.crashes.size >= 3) AppStrings.plugin_auto_disabled else AppStrings.plugin_disabled}")
+                                            Text(storageFailures[plugin.manifest.id] ?: plugin.incompatibleReason ?: "${plugin.manifest.version} · ${if (plugin.enabled) AppStrings.plugin_enabled else if (plugin.crashes.size >= 3) AppStrings.plugin_auto_disabled else AppStrings.plugin_disabled}")
                                         },
                                         leadingContent = {
                                             Surface(
@@ -309,9 +309,9 @@ private fun PluginDetails(
         item("enabled-switch") {
             ListItem(
                 headlineContent = { Text(AppStrings.plugin_enabled) },
-                supportingContent = { Text(if (plugin.enabled) "插件正在运行" else "插件已停用") },
+                supportingContent = { Text(plugin.incompatibleReason ?: if (plugin.enabled) "插件正在运行" else "插件已停用") },
                 trailingContent = {
-                    Switch(plugin.enabled, { onEnabled(manifest.id, it) }, enabled = !busy)
+                    Switch(plugin.enabled, { onEnabled(manifest.id, it) }, enabled = !busy && plugin.incompatibleReason == null)
                 },
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent)
             )

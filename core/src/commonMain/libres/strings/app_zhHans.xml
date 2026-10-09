@@ -4060,6 +4060,10 @@
     <string name="plugin_actions">文件动作</string>
     <string name="plugin_all_logs">全部级别</string>
     <string name="plugin_dev_title">插件开发</string>
+    <string name="plugin_reference_title">Compose API 参考</string>
+    <string name="plugin_reference_search">名称、包、类型或声明 ID</string>
+    <string name="plugin_reference_select">选择 API 条目查看详情</string>
+    <string name="plugin_reference_runtime_note">代码参考基于 Compose 1.12.1；类型检查记录不代表所有平台运行验收。</string>
     <string name="plugin_dev_pair_title">配对项目</string>
     <string name="plugin_dev_link">一次性链接</string>
     <string name="plugin_dev_pair">配对</string>

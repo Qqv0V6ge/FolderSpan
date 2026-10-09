@@ -62,7 +62,8 @@ internal object PluginDevelopmentScreen : AppScreenRoute {
             } },
             onReload = { operation { manager.reload(it) } },
             onRestart = { operation { manager.reload(it, true) } },
-            onReset = { resetting = it }, onRevoke = { operation { manager.revoke(it) } })
+            onReset = { resetting = it }, onRevoke = { operation { manager.revoke(it) } },
+            onReference = { navigator.push(PluginReferenceScreen) })
         resetting?.let { id ->
             AlertDialog(onDismissRequest = { resetting = null }, title = { Text(AppStrings.plugin_dev_reset) },
                 text = { Text(AppStrings.plugin_dev_reset_message) },
@@ -81,11 +82,12 @@ internal fun PluginDevelopmentContent(
     onOpen: (PluginDevelopmentProject) -> Unit, onReload: (String) -> Unit, onRestart: (String) -> Unit,
     onReset: (String) -> Unit, onRevoke: (String) -> Unit,
     unavailable: String? = null,
+    onReference: () -> Unit = {},
 ) {
     AppScaffold(topBar = {
         TopAppBar(title = { Text(AppStrings.plugin_dev_title, Modifier.semantics { heading() }) }, navigationIcon = {
             IconButton(onBack) { Icon(Icons.AutoMirrored.Default.ArrowBack, AppStrings.plugin_back) }
-        })
+        }, actions = { TextButton(onReference) { Text(AppStrings.plugin_reference_title) } })
     }, snackbarHost = { SnackbarHost(snackbar) }) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (unavailable != null) item("storage-unavailable") {

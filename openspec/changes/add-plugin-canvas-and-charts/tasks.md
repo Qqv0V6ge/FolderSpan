@@ -119,7 +119,7 @@
 - [x] 11.1 扩展唯一 sdk-showcase 的 UI 目录，展示完整绘图 API 对照与十种图表/变体，并提供每项调用代码。（当前3124完整目录含3075份严格TypeScript调用/type/read配方和49份原Kotlin上下文，142资源与候选逐字一致、旧3117 ID删除0、新PathMeasure 7项全纳；真实Runtime/Repository/开发包98以冻结新SDK与matching Native实际搜索getSegment、逐字代码、仅ID快照、重载恢复相同完整代码、HIDDEN上下文、关闭取消无晚树全部0。十图/变体、Canvas和144 M3目录/课程已有实际原范围证据；3075代码只作为完整审查展示，逐项API行为和各设备/Browser仍第10节，不能把目录通过当所有代码已在SDK执行。）
 - [x] 11.2 扩展 SDK 目录的完整交互绘画、动画、实时曲线和小游戏示例，包含帧/输入/资源/导出/重载行为。（唯一课程stateVersion3实际原Runtime/SDK两项与App Compose编译通过，包含连续笔画、单指平移/双触点缩放、键盘游戏、14显示帧实时追加/暂停、同原绘制体离屏PNG完整块、关闭及真实开发重载保状态/旧位图/独立原资源/采样14→28与12/24不同ID；当前3117 SDK的144 M3/4图形页strict源码检查亦退出0。设备/Browser及完整API/一般资源生命周期继续在第10节和第3/6组验证。）
 - [x] 11.3 从 API 基线生成完整参考和语言对应文档，更新 plugin SDK、产品开发指南与真实平台验收记录。（3124共同基线/42任务根、3075严格TS配方/49原Kotlin上下文及原签名/anchor保留；SDK28-v2 whole/direct31文件211真实断言、Builder八方法的1144原Function1值调用及104直接Unit lambda均公开SDK→正式175宿主/JNI实际通过。文档区分原TypeArguments的R:Any、Function1静态值来源、NNUnit coercion与NullableUnit；十九公共TS例strict0、旧十八逐字保。其余泛型/作者接口、一般物理owner及全部平台仍继续，不以参考或局部原语言通过宣称完整行为。）
-- [x] 11.4 按 folderspan-plugin-docs-sync 技能及实际配置同步文档站 Canvas/图表参考、widgets、components、development、troubleshooting 与导航/代码示例，遵循目标仓库说明。（2026-10-06 已实际应用校验过原 SHA 的文档与 SDK/工具包补丁；保留既有未提交修改，3473 个锚点按本站 MDX 标题语法保持原 ID，控制器命令明确在挂载后调用。真实站点 typecheck/build、144 预览、插件项目 install/sign/build 与 17 公开示例严格编译通过，四页 HTML 原锚点/本页链接缺失为零。实际目标摘要与检查见 plugin/docs-sync/build/target-applied-20261006T025729/verification.json；不冒完整原生或跨平台验收。）（后续SDK27增量已实际应用，18公开例、目标站build/typecheck/144预览与真实安装签名打包再次通过，见 `plugin/docs-sync/build/target-sdk27-applied-20261006/verification.json`。）
+- [x] 11.4 按 folderspan-plugin-docs-sync 技能及实际配置同步文档站 Canvas/图表参考、widgets、components、development、troubleshooting 与导航/代码示例，遵循目标仓库说明。（2026-10-06 已实际应用校验过原 SHA 的文档与 SDK/工具包补丁；保留既有未提交修改，3473 个锚点按本站 MDX 标题语法保持原 ID，控制器命令明确在挂载后调用。真实站点 typecheck/build、144 预览、插件项目 install/sign/build 与 17 公开示例严格编译通过，四页 HTML 原锚点/本页链接缺失为零。实际目标摘要与检查见 plugin/docs-sync/records/target-applied-20261006T025729/verification.json；不冒完整原生或跨平台验收。）（后续SDK27增量已实际应用，18公开例、目标站build/typecheck/144预览与真实安装签名打包再次通过，见 `plugin/docs-sync/records/target-sdk27-applied-20261006/verification.json`。）
 - [x] 11.5 在文档站运行实际存在的 typecheck/build、插件项目与 Widget 预览验证，检查链接及公开签名/默认值/同步语义；更新宿主 md_descriptions_paths.md。（SDK28-v2冻结源码与不变CLI001实际pack、project --install v16/sign/build/envelope/signature/assets/4306icons全0、临时项目/密钥无残留，原脚本未改；十九公开TS例严格ES2023/noDOM/noNode/noSkipLibCheck0，原十八例逐字保。review v32原typecheck/144预览/build全部0，四页HTML3559 IDs/7997本地目标缺失0。SDK443873字节/8aaf8f...、CLI19635/bcfa保持0.1.0未发布。另续作实际已应用SDK27、14当前目标SHA核一致；本线程SDK28增量补丁1089477字节/9cd627...以该真实目标为base、git apply --check0但未写新版目标，metadata两范围分别保。所有自身进程退出，不冒Browser/完整API或全平台。）
 
 ## 12. 最终交付检查
@@ -127,3 +127,9 @@
 - [x] 12.1 重新核对宿主/plugin 发布 tag 和实际版本，分别决定兼容/迁移/版本要求，保持未发布 SDK/工具当前开发版本，不自动提升协议或添加旧格式兼容。（10-06两仓库非浅克隆、宿主本地v1.0.0实际tree不含插件/集成、plugin本地无tag；当前远端socket/SSH配置权限使查询失败，发布完整性标记未知而不推断从未发布。SDK/工具保持任务已授权0.1.0、API/manifest1，既有包/存储契约不变且Canvas资源仅内存态；宿主正式发布另选新releaseVersion，不在实施中发布/自动改号。完整只读证据与独立决定见design及release-status-local-and-remote-v2。）
 - [ ] 12.2 执行严格 OpenSpec 校验及需求-任务-证据核对，检查不存在占位 API、删减范围或伪造平台通过。
 - [ ] 12.3 汇总完整 API、所有平台、十种图表、文档和进程清理证据；所有必需项通过后才将本变更标记实现完成，提交/发布另按用户授权处理。
+
+## 13. 宿主版本化 SDK 协调
+
+- [ ] 13.1 将 Compose 单体生成绑定拆为运行时核心和按包/能力模块分片，为 Graphics、Charts 与完整 Compose 入口生成精确 ABI 和依赖闭包。
+- [ ] 13.2 将完整 API 对照目录迁移到宿主开发者中心、文档和测试资源，精简 sdk-showcase 为可运行示例与选择性代码片段，正式包不超过 192 KiB。
+- [ ] 13.3 验证 npm 类型、宿主 Native/Web 模块、参考目录和固定 Compose 1.12.1 基线摘要一致，并重新执行完整 API、32 MiB QuickJS 与跨平台对照门槛。

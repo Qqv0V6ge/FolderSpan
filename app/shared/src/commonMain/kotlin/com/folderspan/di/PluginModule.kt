@@ -2,6 +2,7 @@ package com.folderspan.di
 
 import com.folderspan.data.StatusEnum
 import com.folderspan.plugin.*
+import com.folderspan.ui.screen.plugin.PluginReferenceController
 import com.folderspan.service.mcp.file.FileGatewayTaskSubmitter
 import com.folderspan.service.mcp.file.FileGatewayTransferCoordinator
 import com.folderspan.service.mcp.file.FileTransferReport
@@ -18,6 +19,7 @@ import org.koin.dsl.module
 private val pluginScope = named("pluginScope")
 
 val pluginModule = module {
+    factory { PluginReferenceController() }
     single(pluginScope) { CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate) }
     single { PluginConsentController() }
     single {

@@ -9,6 +9,7 @@
 - 页面配置支持 showInToolbox，可隐藏同一插件的详情等内部页面，只展示选定的工具箱入口。
 - 完善 API v1 的 Widget 布局契约，支持尺寸约束、`Modifier.weight`、Box 叠放、懒列表/网格和响应式页面上下文；沿用宿主 Material 3 主题、无障碍与安全校验，**BREAKING**：插件页面只接受 Widget SDK/API v1，移除手写 JSON 页面模式。
 - 提供创建项目、`npm run dev` 和 `npm run build` 工作流，自动生成清单及页面注册代码，开发者只声明一次元数据，无需 Kotlin 仓库或 Gradle。
+- `@folderspan/sdk` 继续提供 npm 类型、编译元数据和测试支持，但受管 SDK 运行时代码由宿主版本化模块注册表提供；开发与正式构建只打包作者代码、允许的第三方依赖和插件专属资源。
 - 宿主开发页直接提供配对表单与项目列表，不显示开发模式开关；进入页面准备连接，首次配对和授权后自动连接、打开页面并接收源码构建；开发构建以 revision 更新，不要求修改正式版本号或重新安装。
 - 保存后自动刷新并恢复 SDK 管理的可序列化页面状态及有效节点的输入/滚动状态；同时提供清空临时页面状态的热重启。明确这是状态恢复式重载，不承诺 Dart VM 式对象热替换。
 - 编译失败保留可用页面；运行错误显示源码位置和组件路径，终端持续接收宿主日志，断线后自动重连到最新成功构建。
@@ -33,7 +34,7 @@
 ## Impact
 
 - 基于已实现的 `add-quickjs-plugin-system`；其尚未完成的平台验收继续保留，本变更不替代验收或归档。
-- `plugin/sdk/` 从类型声明扩展为可打包的 TypeScript SDK；新增 `plugin/tooling/` 提供开发者 CLI、项目模板和构建流程。
+- `plugin/sdk/` 从类型声明扩展为 npm 作者 SDK 与宿主同源运行时模块；新增 `plugin/tooling/` 提供开发者 CLI、项目模板、宿主 SDK external 和构建流程。
 - `:plugin` 的清单版本校验、UI 树校验、消息协议、运行时管理和存储装配接入 API v1 与开发会话；复用现有 QuickJS 引擎、权限和宿主 API。
 - `:app:shared` 的插件管理页、页面导航和渲染器接入开发模式、开发状态、布局上下文与错误反馈；Android、Desktop、iOS、Web JS/Wasm 使用相同的插件源码和会话语义。
 - 开发工具使用 Node.js 标准库处理监听和本地服务，增加 TypeScript 类型检查、esbuild 打包和 fflate ZIP 写入依赖；应用继续复用现有 Ktor 客户端，不引入 Flutter、Dart 或 WebView。

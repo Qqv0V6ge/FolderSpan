@@ -44,6 +44,8 @@
 
 生成每项的稳定来源 id、完整签名、默认值表达、同步/suspend 标志、数值类别、nullability、可变性、来源摘要、TypeScript 对应项和测试证据。用编译器可见性过滤 internal/private 和编译器生成的非公开细节。覆盖报告由全集差集产生，不设置任意“覆盖百分比达到某值即可完成”的阈值。
 
+同一生成输入产生三类不同交付物：npm 类型与 ABI 元数据、宿主运行时核心及按 Kotlin 包/能力划分的声明分片、应用开发者中心/文档使用的完整参考目录。运行模块不得依赖单体 `generated.ts` 的副作用注册，Graphics 或 Charts 子路径只加载真实依赖闭包；完整参考目录不进入 `.fsplugin` 或普通插件启动路径。
+
 源码中的一个例子是 DrawScope 有 9 组直接绘图方法、19 个声明重载；这只用于交叉检查生成器，不能充当完整基线。`drawText`、`drawLayer` 等扩展、Canvas 低层操作及依赖类型都必须继续收集。
 
 备选：按能力分类手写清单。该方式无法证明完整且容易漏掉重载、扩展和默认值，因此不采用。
@@ -62,7 +64,7 @@
 
 ### 3. 同步图形服务与插件执行上下文共置
 
-选择受管理的同步图形服务：插件执行域中保存图形 session、实际 Compose 资源和同步 host function。原生引擎绑定直接调用固定版本 Compose 图形/文字操作；Web 可见 Widget 页的默认工厂使用 same-Main-owner 的 QuickJS-WASM 与原 GraphicsHostBridge，原 UI 输入直接同步调用同一拥有域并取得作者条件消费，借用实际父页面的字体/布局环境。后台隔离使用显式 createIsolatedWebPluginEngine，其真实 Worker 仍加载同版本、同后端共享图形服务并在 Worker 本地同步查询；Main 的消息承载只能确认排队与后续 ACK，不能替代本次原输入的消费。两种拥有域都保持既有 32 MiB 堆/256 KiB 栈/250 ms 切片约束。Web 不为同步查询往返另一个线程，不依靠 SharedArrayBuffer 阻塞主线程，也不以浏览器 Canvas2D 或 JS 自行近似文字/路径算法替代。
+选择受管理的同步图形服务：插件执行域中保存图形 session、实际 Compose 资源和同步 host function。原生引擎绑定直接调用固定版本 Compose 图形/文字操作；Web 可见 Widget 页和后台插件统一使用专用 Worker，在 Worker 内执行 QuickJS-WASM、原 GraphicsHostBridge、同步查询和作者回调。JS/Wasm Main 共用独立链接的 JS 图形 Worker，其中 QuickJS 与 Skiko 各自使用 Wasm；Main 仅承载原生宿主 UI、远程位图及有界输入消息，并通过后续 ACK 获取消费结果；异步结果不用于回溯改变已经返回的 Main 输入事件。主题、字体和布局环境使用既有可验证载体传入 Worker，不传递 Main Kotlin 对象。两种平台执行域保持 32 MiB 堆/250 ms 切片约束；Android 的 JNI/ART 同步回调使用经实测的 512 KiB 栈预算，Desktop、iOS 与 Web Worker 保持 256 KiB。Web 不为同步查询往返另一个线程，不依靠 SharedArrayBuffer 阻塞主线程，也不以浏览器 Canvas2D 或 JS 自行近似文字/路径算法替代。
 
 图形服务限定为 API 基线中的操作与其资源，不能提供任意 Kotlin 调用或逃逸文件/网络权限。实例内引擎和图形 session 串行执行；资源操作、查询与绘图保持同一顺序。平台要求特定线程的原生对象由该平台的执行/绘制适配器提供合法的拥有线程，不能通过跨线程直接触碰 UI 对象制造“同步成功”。
 
@@ -72,7 +74,7 @@
 
 实施期间用户明确要求完成全部可实施任务，只跳过当前环境确实不能执行的单项检查。因此，无 Mac、设备或浏览器受环境限制的实际运行检查保留为未执行，正式集成继续推进；代码或语义失败仍须修复，不能以跳过检查消除完整 API 与平台要求。
 
-原 Worker-only 可见页设计的异步 ACK 无法在 Main 原输入返回前提供作者条件消费，因此已经修正拥有域选择。原 Parent ComposeScene 在 JS/Wasm 的消费/放行、父滚动、键盘与 Final-pass 对照已分别通过；正式 Main 工厂与完整 Runtime 导航/十图路径继续集成，首绘制失败不得接受透明旧内容，尚失败的检查保持待修。原 VM 中断属于协作检查，原 C 内部分配/GC 已有超出单切片观测时间的负向；不能宣称硬实时停止，后台需要独立终止时使用隔离引擎。复用异步 host call、给查询预取旧缓存或引入 WebView 的方案不满足上述同步结果与原 Compose 执行约束。
+2026-10-08 用户确认在开发阶段直接采用 Worker-only，并扩大 `host-versioned-plugin-sdk-runtime` 范围迁移 Web 可见图形页面。此前 same-Main-owner 的 Parent ComposeScene 消费/放行、父滚动、键盘与 Final-pass 对照仅为旧实现证据，不能作为新 Worker 输入验收结论。新路径按有界异步输入及精确 ACK 验证；首绘制失败不得接受透明旧内容，尚失败的检查保持待修。原 VM 中断属于协作检查，原 C 内部分配/GC 已有超出单切片观测时间的负向；不能宣称硬实时停止，由 Main 看门狗终止卡住的 Worker。同步图形查询仍在 Worker 内执行，不用异步 host call、旧缓存或 WebView 替代。
 
 ### 4. 静态 UI 注册与画布内容分开传输
 
@@ -162,7 +164,7 @@ API 对照由固定基线生成签名测试、映射检查和待验收列表，�
 
 2026-10-06 已再次只读核对：两仓库仍非浅克隆，宿主本地仍仅上述 `v1.0.0`，其实际 tree 不含插件模块/集成与 `.gitmodules`；plugin 本地 tag 仍为空。当前 SDK/工具均为 `0.1.0`，API/manifest 保持 `1`，Android/Desktop 的 `releaseVersion` 默认仍为 `1.0.0`，发布工作流由 tag/显式输入提供版本。此次宿主 `folderspan` 的远端查询因 socket EPERM 失败，两个 `origin` 查询因系统 SSH 配置权限失败；当前远端发布历史完整性标记未知，不以 10-04 结果替代重新核对。依据本任务已授权的开发版本边界，保持 `0.1.0` 和 API/包/存储版本，不添加推测的旧接口兼容或内存资源迁移；宿主正式发布时必须另行选择新的应用版本，此实现不执行发布或改默认号。只读命令与源码摘要在 `plugin/graphics/build/release-status-local-and-remote-v2/verification.json`。
 
-实现阶段按 `.codex/skills/folderspan-plugin-docs-sync/config.json` 解析教程位置，并使用 `folderspan-plugin-docs-sync` 同步当前公开能力。当前配置是 `/home/webb/WebstormProjects/file-manager-docs/docs/tutorial-plugin`；落地时重新读取配置，不硬编码该机器路径。新增 Canvas 全量参考/映射、图表使用和平台对照说明，更新 widgets、components/index、development、troubleshooting 等受影响页面、教程示例与导航。复用唯一 sdk-showcase，UI 页展示绘图与全部图表，SDK 页展示帧/输入/资源/重载与运行示例。实现验证包括文档站 typecheck/build 及实际存在的插件项目/预览脚本。
+实现阶段按 `.codex/skills/folderspan-plugin-docs-sync/config.json` 解析教程位置，并使用 `folderspan-plugin-docs-sync` 同步当前公开能力。当前配置是 `/home/webb/WebstormProjects/file-manager-docs/docs/tutorial-plugin`；落地时重新读取配置，不硬编码该机器路径。新增 Canvas 全量参考/映射、图表使用和平台对照说明，更新 widgets、components/index、development、troubleshooting 等受影响页面、教程示例与导航。完整声明目录由宿主开发者中心和文档资源按需提供；唯一 sdk-showcase 只保留绘图、全部图表、帧/输入/资源/重载等可运行示例和选择性代码片段，不携带完整 API 索引或 SDK 源码。实现验证包括文档站 typecheck/build 及实际存在的插件项目/预览脚本。
 
 ## Risks / Trade-offs
 

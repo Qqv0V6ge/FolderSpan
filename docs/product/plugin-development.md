@@ -201,6 +201,7 @@ folderspan build --encryption external-key --key ./author.fsplugin-key
   "description": "A persistent counter",
   "version": "1.0.0",
   "apiVersion": 1,
+  "runtimeModules": {"@folderspan/sdk": "1"},
   "main": "main.js",
   "encryption": {"mode": "embedded-key"},
   "icon": "code",
@@ -281,7 +282,7 @@ import { storage, fs, net, notify, alarms, ui, plugin, type Events } from '@fold
 
 | 资源 | 上限 |
 |---|---|
-| 引擎堆 / 栈 | 32 MiB / 256 KiB |
+| 引擎堆 / 栈 | 32 MiB；Android 栈 512 KiB，Desktop/iOS/Web Worker 栈 256 KiB |
 | 时间片 / 首次入口执行 | 250 ms / 1 s |
 | 在途宿主调用 / 事件队列 / 定时器 | 16 / 256 / 64 |
 | UI 树 | 2000 节点、32 层、512 KiB |
@@ -296,6 +297,8 @@ import { storage, fs, net, notify, alarms, ui, plugin, type Events } from '@fold
 Web 的所有插件在一个专用 Worker 内执行，有引擎中断与主线程看门狗。Worker 故障会使所有实例失效，随后重建，页面保持可交互。Web 请求受浏览器 CORS 限制；浏览器不能暴露的重定向返回 network_error，不绕过白名单。
 
 Android、Linux/macOS/Windows x64、iOS 使用 quickjs-kt 1.0.15 原生库。Windows ARM64 没有该版本原生库，显示运行环境不可用并隐藏插件贡献点，保留数据。Android 真机与 release R8、macOS Keychain、iOS 模拟器 Keychain 及 Windows DPAPI 存储的补验已完成，范围与证据见 验证记录；iOS 真机及 macOS/Windows 安装包分发尚未验收。WASM 与 Kotlin 适配层补丁的重建说明见 `plugin/wasm/README.md`。
+
+当前开发分支的 Windows 原生 UI 测试、参考页和 Desktop 编译已通过，但真实图库插件在启动阶段缺少 `QuickJs.nativeConfigureJobOwners` JNI 接口，Windows 插件运行验收未通过。宿主需补齐匹配的 QuickJS 原生库后重跑真实图库，详见同一验证记录。
 
 闹钟不是系统后台服务，只在应用进程运行期间触发；iOS/Web 后台挂起时不执行。应用关闭期间错过的闹钟在下次启动时只补一次，周期不逐次补发。插件升级、实例重建或应用重启不会清除 KV。
 
@@ -319,3 +322,15 @@ Android、Linux/macOS/Windows x64、iOS 使用 quickjs-kt 1.0.15 原生库。Win
 加密认证不提供跨重启的可信单调计数。恢复一个历史认证索引和它引用的全部对象，属于上述历史快照回滚；未变化的对象可复用，不需要再次复制。当前进程的注册表变更检测可以拒绝运行中回放，不能代替系统层面的防回滚。
 
 平台依据：[Android Keystore](https://developer.android.com/privacy-and-security/keystore)、[Apple Keychain](https://developer.apple.com/documentation/security/keychain-services)、[Windows DPAPI](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata)、[Secret Service](https://specifications.freedesktop.org/secret-service/latest/)、[Web Crypto CryptoKey](https://developer.mozilla.org/en-US/docs/Web/API/CryptoKey)。
+
+## 宿主 SDK 与运行时模块
+
+正式和开发构建把 `@folderspan/sdk` 及受管子路径保留为外部 import。插件包只包含业务代码、允许的普通 JavaScript 第三方依赖、插件专属资源和签名；共享 SDK、Compose 分片与类型描述由宿主提供。作者的导入方式不变，不直接导入私有 `folderspan` 桥接。
+
+工具从实际 ESM 模块图生成签名清单的 `runtimeModules`，例如 `{"@folderspan/sdk":"1","@folderspan/sdk/compose/androidx/compose/ui/graphics/drawscope":"1.12.1-r1"}`；不能在 `plugin.config.json` 手写它。安装、开发配对和启动在执行业务入口前检查所需模块与精确 ABI，未知模块或不匹配代次均拒绝，不下载或替换为相近代次。缺少该字段的旧开发包必须重新构建，不提供旧包兼容、数据迁移或自动版本提升。
+
+Native 与 Web 使用同一生成注册表；源码可在宿主/Worker 内缓存，模块状态仍按插件 QuickJS 实例隔离。基础 Widget 不初始化图形、图表和 Compose 声明。具体 Compose 子路径使用包级分片；`@folderspan/sdk/compose` 是显式完整入口。跨包资源代理所需类型描述由宿主按需提供，保留原声明 ID。
+
+Web 可见页面和后台代码统一在专用 Worker 执行。 JS/Wasm 主应用共用独立链接的 JS 图形后端，QuickJS 与 Skiko 在 Worker 内使用 Wasm。同步图形查询与作者回调在 Worker 内完成；Main 只承载宿主 UI、远程位图和有界输入消息。输入消费通过异步 ACK 确认，不能回溯改变已返回的 Main 原始事件。
+
+完整 Compose API 参考位于应用的「插件开发」→「Compose API 参考」，按名称、包、类型和声明 ID 检索，并分块查看代码；页面关闭会取消读取。showcase 只保留运行示例、选择性源码片段与专属资源，不携带完整目录或整个 `src` 的资源副本。默认无大资源模板预算为 64 KiB，正式 showcase 预算为 192 KiB。

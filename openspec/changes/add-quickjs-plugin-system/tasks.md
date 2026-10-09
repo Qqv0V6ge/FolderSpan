@@ -109,6 +109,12 @@
 - [x] 10.6 记录无法在 Linux 上验证的项目：iOS 编译与运行、Android 真机与 R8 release 运行、macOS/Windows 打包、Windows ARM64 不可用提示的真机表现。
 - [x] 10.7 插件与 Pro 共用 `includeProMain` 开关，移除独立插件版本；CI 沿用 `pro` / `no-pro` 矩阵与测试任务；验证两种版本的项目图、共享 UI 测试与 Web 资源清理。
 
+## 11. 宿主版本化 SDK 协调
+
+- [ ] 11.1 按 `host-versioned-plugin-sdk-runtime` 扩展签名清单 `runtimeModules`、安装/启用/启动兼容检查和应用降级后的不兼容状态，重建全部未发布包与夹具。
+- [ ] 11.2 将 Native 与 Web 模块加载改为 `plugin:/`、`host:/` 和 SDK 私有 `folderspan` 三来源，拒绝作者直接导入底层桥接并保持实例隔离。
+- [ ] 11.3 运行清单、真实 QuickJS、JS/Wasm Worker、正式安装和跨平台冒烟，确认旧自包含 SDK 工作树产物失败关闭且不保留双轨执行路径。
+
 ## 实施记录（2026-09-28）
 
 - JVM 风险验证：`QuickJsSpikeTest` 已验证同步 post/poll、预编译时间片、动态导入和跨片顶层 await、250 ms 中断、32 MiB 内存限制与实例重建。

@@ -25,7 +25,7 @@
 
 ### 1. 独立 SDK 与开发 CLI，复用现有引擎
 
-`plugin/sdk/` 提供 npm 包 `@folderspan/sdk`，运行时代码与类型声明一起发布；它的底层只导入已有 `folderspan` 虚拟模块。`plugin/tooling/` 提供 `@folderspan/plugin-tools` 和 `folderspan` 命令。第三方项目安装这些工具即可开发，无需克隆宿主仓库。
+`plugin/sdk/` 提供 npm 包 `@folderspan/sdk`，类型声明、编译元数据、测试支持和宿主运行时源码从同一版本化源发布；它的底层只导入 SDK 私有 `folderspan` 虚拟模块。`plugin/tooling/` 提供 `@folderspan/plugin-tools` 和 `folderspan` 命令，并在插件构建时把受管 SDK import 保留为宿主 external。第三方项目安装这些工具即可开发，无需克隆宿主仓库，也不会把共享 SDK 实现重复放进 `.fsplugin`。
 
 创建命令生成 `package.json`、`tsconfig.json`、`plugin.config.json`、`src/pages/main.ts`、可选的 `assets/` 和忽略规则。模板包含默认计数页面和脚本：
 
@@ -127,11 +127,11 @@ CLI 生成并保存 projectId 及配对材料，放在被 gitignore 的 `.folder
 
 工具依赖 TypeScript、esbuild 和 fflate：TypeScript 做严格检查与稳定组件身份注入；esbuild 打包；fflate 写标准 stored/deflate ZIP。Node 标准库没有 ZIP 写入 API，不为去掉这一依赖重新实现归档格式。应用不新增这三个运行依赖。
 
-TypeScript 配置采用 strict、ES2023 lib、isolatedModules 和 ESM。SDK 类型不包含 DOM 或 Node；esbuild 使用 ESM 输出与 QuickJS 支持的语法目标，仅 `folderspan` 作为外部虚拟模块，SDK 和其余依赖进包。组件身份注入保留原始源码范围，TypeScript 输出映射与打包映射连续衔接，不能将插入标记后的行号误报为原始行号。检查产物 import、Node 内建模块及动态加载，不能将 Node 平台的 polyfill 自动带入插件。
+TypeScript 配置采用 strict、ES2023 lib、isolatedModules 和 ESM。SDK 类型不包含 DOM 或 Node；esbuild 使用 ESM 输出与 QuickJS 支持的语法目标，将 `@folderspan/sdk` 及受管子路径标记为宿主 external，普通允许的第三方纯 JavaScript 依赖仍进包。工具从实际模块图和 SDK 元数据生成精确 `runtimeModules`，并拒绝 bundle 中残留 SDK 实现、Compose 生成绑定、Node 内建模块、未解析 bare import 及不支持的动态加载。组件身份注入保留原始源码范围，TypeScript 输出映射与打包映射连续衔接，不能将插入标记后的行号误报为原始行号或把宿主 SDK 源码复制进插件。
 
 文件监听忽略输出、node_modules 和 `.folderspan`，覆盖页面源码、配置、资源的新建/修改/删除及编辑器原子保存。监听不支持或事件丢失时对这些输入的有界扫描补偿，不监听整个硬盘。构建串行化且合并待处理保存，每次捕获一致输入；完成时若输入已改变，不发布过时结果。首次构建与保存触发构建走同一代码路径。
 
-只有类型检查、打包、配置与资源检查全部通过才发布 revision。`build` 从同一内存产物原子写最终包，版本保留配置中的 SemVer；开发 revision 是传输身份，不写成正式版本。正式包移除开发凭据、绝对路径、快照及开发映射，不注入开发端点。
+只有类型检查、打包、配置、资源、模块需求和目标宿主能力检查全部通过才发布 revision。开发配对及每次发布前比较宿主支持的 API 与运行时模块 ABI；不兼容结果保留上一成功构建并显示升级宿主或切换 SDK 的诊断。`build` 从同一内存产物原子写最终包，版本保留配置中的 SemVer；开发 revision 是传输身份，不写成正式版本。正式包移除开发凭据、绝对路径、快照及开发映射，不注入开发端点。
 
 ### 8. 状态恢复采用可回退的实例重建
 

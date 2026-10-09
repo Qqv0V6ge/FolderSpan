@@ -2,6 +2,7 @@ import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
 import org.jetbrains.kotlin.gradle.targets.js.ir.KotlinJsIrTarget
+import org.jetbrains.kotlin.gradle.targets.js.ir.KotlinJsIrLink
 import java.io.File
 
 plugins {
@@ -21,6 +22,11 @@ if (includePlugin) {
         dependsOn(":plugin:generateWidgetFixtures")
         inputs.file(rootProject.layout.projectDirectory.file("plugin/build/widget-fixtures/sdk-showcase.fsplugin"))
         systemProperty("folderspan.showcasePlugin", rootProject.layout.projectDirectory.file("plugin/build/widget-fixtures/sdk-showcase.fsplugin").asFile.absolutePath)
+    }
+    // Rebuilt graphics KLIBs require whole linking to retain scalar companions.
+    tasks.withType<KotlinJsIrLink>().configureEach {
+        incrementalJsIr = false
+        if (name.endsWith("KotlinJs")) compilerOptions.freeCompilerArgs.add("-Xir-per-module=false")
     }
 }
 val pluginSourceExcludes = listOf(
@@ -232,6 +238,7 @@ kotlin {
                 binaries.configureEach {
                     linkSyncTask.configure {
                         from.from(rootProject.layout.projectDirectory.dir("plugin/src/webMain/resources"))
+                        from.from(rootProject.layout.projectDirectory.file("plugin/graphics/src/webMain/resources/folderspan-graphics-callbacks.mjs"))
                     }
                 }
             }
