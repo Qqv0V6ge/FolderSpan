@@ -114,7 +114,13 @@ class PluginShowcaseRendererTest {
                         },
                     )
                 }
-                waitUntil(timeoutMillis = 10000) { current != null }
+                try {
+                    waitUntil(timeoutMillis = 10000) { current != null }
+                } catch (failure: Throwable) {
+                    error(
+                        "Gallery startup failed: ${runtime.diagnostics.value[id]}; ${runtime.logs.value[id]?.takeLast(3)}"
+                    )
+                }
                 val beforeContext = requireNotNull(current).renderSequence
                 runBlocking {
                     runtime.send(

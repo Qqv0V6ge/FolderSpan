@@ -370,9 +370,9 @@ internal fun PluginMaterialInputs(
                 (range?.get(0)?.jsonPrimitive?.float ?: 0f)..(range?.get(1)?.jsonPrimitive?.float
                         ?: 1f)
             val desired = node.properties.getValue("value")
-            var controlled by remember { mutableStateOf(desired) }
-            var current by remember { mutableStateOf(desired) }
-            var editedAt by remember { mutableLongStateOf(0) }
+            var controlled by remember(node.type) { mutableStateOf(desired) }
+            var current by remember(node.type) { mutableStateOf(desired) }
+            var editedAt by remember(node.type) { mutableLongStateOf(0) }
             SideEffect {
                 if (desired != controlled && context.frame.eventSequence >= editedAt) {
                     controlled = desired

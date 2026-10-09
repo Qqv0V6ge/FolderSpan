@@ -44,7 +44,7 @@
 - openspec/changes/add-plugin-development-mode-and-widget-sdk/specs/plugin-widget-sdk / API 版本 1、开发页直接配对与不可用状态、TypeScript Widget、内部导航与传参返回、完整快照拒绝缺项、自动状态与生命周期、组件身份、Material 3 与 Modifier 布局及上下文规范：openspec/changes/add-plugin-development-mode-and-widget-sdk/specs/plugin-widget-sdk/spec.md
 - openspec/changes/add-plugin-development-mode-and-widget-sdk/specs/plugin-development-mode / 项目配对、revision 更新、状态恢复与重启、失败恢复、权限及正式环境隔离和重连规范：openspec/changes/add-plugin-development-mode-and-widget-sdk/specs/plugin-development-mode/spec.md
 - openspec/changes/add-plugin-development-mode-and-widget-sdk/specs/plugin-developer-tooling / TypeScript 工具链、宿主 SDK external、runtimeModules 生成、开发能力握手、源码诊断、强制签名与跨设备三种模式发布规范：openspec/changes/add-plugin-development-mode-and-widget-sdk/specs/plugin-developer-tooling/spec.md
-- plugin/wasm / 独立仓库文档链接与宿主构建位置、定制 QuickJS WASM 与原生 Kotlin 适配层补丁的版本、重建方法、拒绝追踪语义和验证命令：plugin/wasm/README.md
+- plugin/wasm / 独立仓库文档链接与宿主构建位置、定制 QuickJS WASM、原生适配层与自有引擎、Windows JNI 重建入口、拒绝追踪语义和验证命令：plugin/wasm/README.md
 - openspec/changes/add-quickjs-plugin-system/specs/plugin-package / 唯一 v1 三种正式包模式、外部密钥选择与认证后清单解析、ECDSA 强制签名与同 ID 身份绑定、解包限制及跨设备安装升级卸载规范：openspec/changes/add-quickjs-plugin-system/specs/plugin-package/spec.md
 - openspec/changes/add-quickjs-plugin-system/specs/plugin-quickjs-runtime / Pro 专属构建、包内与宿主 SDK 模块解析、私有 folderspan 桥接、跨平台 QuickJS 隔离、资源上限与不可用降级规范：openspec/changes/add-quickjs-plugin-system/specs/plugin-quickjs-runtime/spec.md
 - openspec/changes/add-quickjs-plugin-system/specs/plugin-permissions / 插件权限声明、同意与撤销、运行时检查与单项申请、按路径文件边界及网络域名白名单规范：openspec/changes/add-quickjs-plugin-system/specs/plugin-permissions/spec.md
@@ -78,7 +78,7 @@
 - openspec/specs/webrtc-device-path-rpc / WebRTC 承载的 Device Session 远端路径浏览、权限与符号链接边界规范：openspec/specs/webrtc-device-path-rpc/spec.md
 - openspec/specs/webrtc-device-rpc / WebRTC 先审批再建连，并用 Device Session 信封承载设备 RPC 的规范：openspec/specs/webrtc-device-rpc/spec.md
 
-- docs/product / 独立私有插件仓库与可选子模块、v1 包加密与强制签名、API 1 Material 3 Widget、目录授权、Canvas 与十种图表、Compose 语言映射、源码诊断和保留原实例的首帧原子热重载指南；Android 真机/R8、Apple Keychain 与 Windows DPAPI 验收范围；宿主 SDK 外部化、签名模块 ABI、Worker 执行与宿主参考目录说明：docs/product/plugin-development.md
+- docs/product / 独立私有插件仓库与可选子模块、v1 包加密与强制签名、API 1 Material 3 Widget、目录授权、Canvas 与十种图表、Compose 语言映射、源码诊断和保留原实例的首帧原子热重载指南；Android 真机/R8、Apple Keychain 与 Windows DPAPI 验收范围；宿主 SDK 外部化、签名模块 ABI、Worker 执行与宿主参考目录说明；Windows 自有 QuickJS JNI 构建、真实图库通过与构建工具要求：docs/product/plugin-development.md
 - plugin/sdk / SDK 0.1.0 的 UI/SDK 演示、Endpoint 与目录授权、Canvas/图表入口、Compose 原声明映射、图形资源归属及同步与异步调用边界；宿主 SDK 外部化、签名模块 ABI、Worker 执行与宿主参考目录说明：plugin/sdk/README.md
 - plugin/graphics-api / Compose 图形 API 固定基线、原语言映射、默认参数与重载、生成及行为证据范围：plugin/graphics-api/README.md
 - plugin/graphics-api / Compose 图形共同闭包的完整声明、参数、返回值与原 Kotlin 签名参考：plugin/graphics-api/reference.md
@@ -90,10 +90,10 @@
 - plugin/examples/sdk-showcase / 文件目录授权、UI/SDK 独立页面、Canvas 与十种图表及 Compose 绘画课程、覆盖检查和三种模式签名演示包；宿主 SDK 外部化、签名模块 ABI、Worker 执行与宿主参考目录说明：plugin/examples/sdk-showcase/README.md
 
 - docs/product / 全量 Material Symbols 与单 Widget 代码、图标搜索、工具箱图标继承、页面内浮层边界、官网 36 类组件与全部样式、144 个原生工厂、命名插槽、Modifier、主题令牌、控制器与唯一 API 1 契约：docs/product/plugin-material3-ui.md
-- openspec/changes/redesign-plugin-ui-material3 / 无兼容层重设计插件 UI、对齐完整 Material 3 与 Expressive 的变更提案：openspec/changes/redesign-plugin-ui-material3/proposal.md
-- openspec/changes/redesign-plugin-ui-material3 / API 1、UI/SDK 独立工具箱页面、废弃示例清理与测试夹具迁移、页面内浮层、图库全部变体直接展示、原生组件与插槽、控制器协议、插件 Scaffold、删除旧 UI 兼容与迁移及跨平台对照设计：openspec/changes/redesign-plugin-ui-material3/design.md
-- openspec/changes/redesign-plugin-ui-material3 / Material 3 插件 UI 的实现、UI/SDK 独立页面验证与打包、全量 Material Symbols、单 Widget 代码与布局图库、工具箱图标修复、页面浮层边界、废弃示例与产物清理任务、自动化证据与未完成交互和 Apple 平台验收：openspec/changes/redesign-plugin-ui-material3/tasks.md
-- openspec/changes/redesign-plugin-ui-material3/specs/plugin-material3-ui / 插件 UI/SDK 演示页面分离、Material 3 组件、主题、Modifier、生命周期、控制器、浮层页面边界、全量 Material Symbols 字形、单 Widget 代码及布局同页展示、工具箱图标继承及唯一协议规范：openspec/changes/redesign-plugin-ui-material3/specs/plugin-material3-ui/spec.md
+- openspec/changes/archive/2026-10-09-redesign-plugin-ui-material3 / 无兼容层重设计插件 UI、对齐完整 Material 3 与 Expressive 的变更提案：openspec/changes/archive/2026-10-09-redesign-plugin-ui-material3/proposal.md
+- openspec/changes/archive/2026-10-09-redesign-plugin-ui-material3 / API 1、UI/SDK 独立工具箱页面、废弃示例清理与测试夹具迁移、页面内浮层、图库全部变体直接展示、原生组件与插槽、控制器协议、插件 Scaffold、删除旧 UI 兼容与迁移及跨平台对照设计：openspec/changes/archive/2026-10-09-redesign-plugin-ui-material3/design.md
+- openspec/changes/archive/2026-10-09-redesign-plugin-ui-material3 / Material 3 插件 UI 的实现、UI/SDK 独立页面验证与打包、全量 Material Symbols、单 Widget 代码与布局图库、工具箱图标修复、页面浮层边界、废弃示例与产物清理任务、Linux/Mac/iOS/Android/JS/Wasm 原生对照与输入焦点验收完成、真机操作及全量检查失败范围；Windows 共享 UI 32/32、QuickJS JNI 21/21、真实图库和 Desktop 编译通过，25/25 完成：openspec/changes/archive/2026-10-09-redesign-plugin-ui-material3/tasks.md
+- openspec/changes/archive/2026-10-09-redesign-plugin-ui-material3/specs/plugin-material3-ui / 插件 UI/SDK 演示页面分离、Material 3 组件、主题、Modifier、生命周期、控制器、浮层页面边界、全量 Material Symbols 字形、单 Widget 代码及布局同页展示、工具箱图标继承及唯一协议规范：openspec/changes/archive/2026-10-09-redesign-plugin-ui-material3/specs/plugin-material3-ui/spec.md
 
 - plugin/icons / Material Symbols 固定官方修订、Apache-2.0 许可、离线六字形生成与完整码点校验：plugin/icons/README.md
 
@@ -104,7 +104,7 @@
 - openspec/changes/archive/2026-10-09-encrypt-plugin-private-storage/specs/plugin-private-storage / 唯一 v1 三种模式正式包、独立 HMAC 认证根、明文开发、只导入和重开 AES 包密钥、完整安装包签名与持久签名者校验、失败关闭和保护边界规范：openspec/changes/archive/2026-10-09-encrypt-plugin-private-storage/specs/plugin-private-storage/spec.md
 
 - docs/product / 工具 0.1.0 的 ECDSA P-256/SHA-256 强制签名、规范二进制输入、公钥身份绑定、冲突拒绝、开发隔离与跨平台互通契约：docs/product/plugin-signing.md
-- plugin / 独立私有插件仓库结构、SDK 与工具构建、本地 npm 分发、可选子模块接入及缺失目录时的宿主行为；宿主 SDK 外部化、签名模块 ABI、Worker 执行与宿主参考目录说明：plugin/README.md
+- plugin / 独立私有插件仓库结构、SDK 与工具构建、本地 npm 分发、可选子模块接入及缺失目录时的宿主行为；宿主 SDK 外部化、签名模块 ABI、Worker 执行与宿主参考目录说明；Windows JNI 构建工具和重建入口：plugin/README.md
 
 - openspec/changes/archive/2026-10-07-add-plugin-endpoint-sdk / Endpoint 四类来源对象、标准目录、书签与共享入口的变更提案：openspec/changes/archive/2026-10-07-add-plugin-endpoint-sdk/proposal.md
 - openspec/changes/archive/2026-10-07-add-plugin-endpoint-sdk / 来源专用 API、标准目录 Session/WebRTC 查询、授权检查及文件引用设计：openspec/changes/archive/2026-10-07-add-plugin-endpoint-sdk/design.md
@@ -133,3 +133,5 @@
 - openspec/specs/plugin-runtime-module-contract / 签名模块需求、执行前 ABI 检查、当前开发基线与首次发布边界主规范：openspec/specs/plugin-runtime-module-contract/spec.md
 - openspec/specs/plugin-sdk-package-boundary / SDK 外部化、构建需求、开发握手、同源导出与包体积边界主规范：openspec/specs/plugin-sdk-package-boundary/spec.md
 - plugin/ios-host-sdk-test / Apple Silicon 专用 UIKit 测试应用的 Debug/Release 构建、真实 Native/图形运行、冷进程验收与证据清理说明：plugin/ios-host-sdk-test/README.md
+
+- openspec/specs/plugin-material3-ui / 原生 Material 3 插件组件、控制器、页面边界、图库、图标及唯一 API 1 的主规范：openspec/specs/plugin-material3-ui/spec.md

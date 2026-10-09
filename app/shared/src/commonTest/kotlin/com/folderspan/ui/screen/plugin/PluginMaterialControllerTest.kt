@@ -81,62 +81,63 @@ class PluginMaterialControllerTest {
     }
 
     @Test
-    fun dateAndTimeDialogsHonorTheirNativeBackPolicies() {
-        for (component in listOf("DatePickerDialog", "TimePickerDialog")) runComposeUiTest {
-            fun tree(allowBack: Boolean) =
-                validatePluginUiTree(
-                        buildJsonObject {
-                            put("type", component)
-                            put("key", "dialog")
-                            put("onDismissRequest", "dismiss")
-                            put("dismissOnBackPress", allowBack)
-                            putJsonObject("slots") {
-                                if (component == "TimePickerDialog")
-                                    putJsonObject("title") {
-                                        put("type", "Text")
-                                        put("text", "Select time")
-                                    }
-                                putJsonObject("content") {
-                                    put("type", "Text")
-                                    put("text", "Dialog body")
-                                }
-                                putJsonObject("confirmButton") {
-                                    put("type", "TextButton")
-                                    put("onClick", "confirm")
-                                    putJsonObject("slots") {
-                                        putJsonObject("content") {
+    fun dateAndTimeDialogsHonorTheirNativeBackPolicies() =
+        runMaterialCases(listOf("DatePickerDialog", "TimePickerDialog")) { component ->
+            runComposeUiTest {
+                fun tree(allowBack: Boolean) =
+                    validatePluginUiTree(
+                            buildJsonObject {
+                                put("type", component)
+                                put("key", "dialog")
+                                put("onDismissRequest", "dismiss")
+                                put("dismissOnBackPress", allowBack)
+                                putJsonObject("slots") {
+                                    if (component == "TimePickerDialog")
+                                        putJsonObject("title") {
                                             put("type", "Text")
-                                            put("text", "Confirm")
+                                            put("text", "Select time")
+                                        }
+                                    putJsonObject("content") {
+                                        put("type", "Text")
+                                        put("text", "Dialog body")
+                                    }
+                                    putJsonObject("confirmButton") {
+                                        put("type", "TextButton")
+                                        put("onClick", "confirm")
+                                        putJsonObject("slots") {
+                                            putJsonObject("content") {
+                                                put("type", "Text")
+                                                put("text", "Confirm")
+                                            }
                                         }
                                     }
                                 }
-                            }
-                        },
-                        emptySet(),
-                    )
-                    .copy(generation = 1)
-            var current by mutableStateOf(tree(false))
-            val overlays = PluginOverlayHost()
-            val events = mutableListOf<PluginNodeEvent>()
-            setContent {
-                MaterialTheme {
-                    PluginUiRenderer(current, emptyMap(), events::add, overlays = overlays)
+                            },
+                            emptySet(),
+                        )
+                        .copy(generation = 1)
+                var current by mutableStateOf(tree(false))
+                val overlays = PluginOverlayHost()
+                val events = mutableListOf<PluginNodeEvent>()
+                setContent {
+                    MaterialTheme {
+                        PluginUiRenderer(current, emptyMap(), events::add, overlays = overlays)
+                    }
                 }
+                onNodeWithText("Dialog body").assertIsDisplayed()
+                runOnIdle {
+                    assertTrue(overlays.dismissTop())
+                    assertTrue(events.isEmpty())
+                    current = tree(true)
+                }
+                runOnIdle {
+                    assertTrue(overlays.dismissTop())
+                    assertEquals("dismiss", events.single().handlerId)
+                }
+                onNodeWithText("Confirm").performClick()
+                runOnIdle { assertEquals("confirm", events.last().handlerId) }
             }
-            onNodeWithText("Dialog body").assertIsDisplayed()
-            runOnIdle {
-                assertTrue(overlays.dismissTop())
-                assertTrue(events.isEmpty())
-                current = tree(true)
-            }
-            runOnIdle {
-                assertTrue(overlays.dismissTop())
-                assertEquals("dismiss", events.single().handlerId)
-            }
-            onNodeWithText("Confirm").performClick()
-            runOnIdle { assertEquals("confirm", events.last().handlerId) }
         }
-    }
 
     @Test
     fun persistentTooltipCanBeDismissedWhileShowIsSuspended() = runComposeUiTest {
@@ -178,17 +179,12 @@ class PluginMaterialControllerTest {
     }
 
     @Test
-    fun bottomAndSideSheetsAcknowledgeShowAndHideAfterNativeTransitions() {
-        for (component in
-            listOf(
-                "ModalBottomSheet",
-                "BottomSheetScaffold",
-                "StandardSideSheet",
-                "ModalSideSheet",
-            )) {
+    fun bottomAndSideSheetsAcknowledgeShowAndHideAfterNativeTransitions() =
+        runMaterialCases(
+            listOf("ModalBottomSheet", "BottomSheetScaffold", "StandardSideSheet", "ModalSideSheet")
+        ) { component ->
             verifySheet(component)
         }
-    }
 
     private fun verifySheet(component: String) = runComposeUiTest {
         fun tree(commandId: Int, method: String) =

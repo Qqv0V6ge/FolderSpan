@@ -14,10 +14,11 @@ import kotlinx.serialization.json.*
 @OptIn(ExperimentalTestApi::class)
 class PluginMaterialStateTest {
     @Test
-    fun dateAndTimeControllersReportNativeSelectionMonthModeAndTime() {
-        val january = 1704067200000L
-        val february = 1706745600000L
-        for (component in listOf("DatePicker", "DateRangePicker", "TimePicker", "TimeInput")) {
+    fun dateAndTimeControllersReportNativeSelectionMonthModeAndTime() =
+        runMaterialCases(listOf("DatePicker", "DateRangePicker", "TimePicker", "TimeInput")) {
+            component ->
+            val january = 1704067200000L
+            val february = 1706745600000L
             val time = component.startsWith("Time")
             val range = component == "DateRangePicker"
             val initial =
@@ -68,11 +69,10 @@ class PluginMaterialStateTest {
                 }
             }
         }
-    }
 
     @Test
-    fun lazyLayoutsAndAllCarouselsAcknowledgeActualNativeScrollPositions() {
-        for (component in
+    fun lazyLayoutsAndAllCarouselsAcknowledgeActualNativeScrollPositions() =
+        runMaterialCases(
             listOf(
                 "LazyColumn",
                 "LazyRow",
@@ -81,7 +81,8 @@ class PluginMaterialStateTest {
                 "HorizontalMultiBrowseCarousel",
                 "HorizontalUncontainedCarousel",
                 "HorizontalCenteredHeroCarousel",
-            )) {
+            )
+        ) { component ->
             val carousel = component.endsWith("Carousel")
             val commands =
                 if (carousel)
@@ -103,11 +104,10 @@ class PluginMaterialStateTest {
                 )
             }
         }
-    }
 
     @Test
-    fun drawerAndSearchVariantsAcknowledgeNativeOpenAndCloseAnimations() {
-        for (component in
+    fun drawerAndSearchVariantsAcknowledgeNativeOpenAndCloseAnimations() =
+        runMaterialCases(
             listOf(
                 "ModalNavigationDrawer",
                 "DismissibleNavigationDrawer",
@@ -118,7 +118,8 @@ class PluginMaterialStateTest {
                 "ExpandedFullScreenContainedSearchBar",
                 "ExpandedDockedSearchBar",
                 "ExpandedDockedSearchBarWithGap",
-            )) {
+            )
+        ) { component ->
             val drawer = component.endsWith("Drawer")
             verify(
                 component,
@@ -141,7 +142,6 @@ class PluginMaterialStateTest {
                 )
             }
         }
-    }
 
     private fun command(id: Int, method: String, args: String = "null") =
         Json.parseToJsonElement("""{"id":$id,"method":"$method","args":$args}""")

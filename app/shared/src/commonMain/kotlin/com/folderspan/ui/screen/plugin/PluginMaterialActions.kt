@@ -972,7 +972,7 @@ private fun PluginMaterialIconButton(
                         ),
                     modifier = actual,
                     enabled = node.flag("enabled", true),
-                    colors = pluginColors(node, IconButtonDefaults.iconToggleButtonColors()),
+                    colors = pluginColors(node, IconButtonDefaults.iconToggleButtonVibrantColors()),
                     content = content,
                 )
             else
@@ -1048,7 +1048,7 @@ private fun PluginMaterialIconButton(
                     modifier = actual,
                     enabled = node.flag("enabled", true),
                     colors =
-                        pluginColors(node, IconButtonDefaults.outlinedIconToggleButtonColors()),
+                        pluginColors(node, IconButtonDefaults.outlinedIconToggleButtonVibrantColors()),
                     content = content,
                 )
             else

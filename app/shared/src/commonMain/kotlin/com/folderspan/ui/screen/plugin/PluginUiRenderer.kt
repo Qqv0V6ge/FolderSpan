@@ -182,6 +182,7 @@ internal class PluginOverlayHost {
     var coordinates: LayoutCoordinates? = null
     val pageFocus = FocusRequester()
     val focusStack = mutableListOf<FocusRequester>()
+    var focusRestoreTarget by mutableStateOf<FocusRequester?>(null)
 
     fun dismissTop(): Boolean {
         val entry = entries.lastOrNull() ?: return false

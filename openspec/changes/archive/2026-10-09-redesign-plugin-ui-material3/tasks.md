@@ -31,8 +31,14 @@
 ## 4. 验证
 
 - [x] 4.1 SDK、工具、协议及业务回归测试通过
-- [ ] 4.2 完整原生对照与交互测试通过
+- [x] 4.2 完整原生对照与交互测试通过
 - [x] 4.3 Android、Desktop、JS/Wasm 构建验证
-- [ ] 4.4 macOS/iOS 构建与输入、语义验证
+- [x] 4.4 macOS/iOS 构建与输入、语义验证
+- [x] 4.5 Windows Desktop 编译、29 项原生 UI 对照与交互测试、参考页窄窗与宽窗验证
+- [x] 4.6 Windows 真实图库插件验收：补齐 QuickJS JNI 任务归属接口后重跑两项图库测试
 
-验证证据与未完成验收见 [范围与限制](../../../docs/product/plugin-development.md)。4.2 的完整验收还包含所有展开态、键盘/焦点、RTL 手势及各平台输入/无障碍；Linux 自动化通过的范围单独登记，不把图库可渲染计为这些验收全部通过。4.4 需要 macOS/Xcode 环境。
+开发与平台限制见 [开发与平台要求](../../../../docs/product/plugin-development.md)。4.2/4.4 已完成：Linux/macOS 定向各 29 项，Android API 36.1 模拟器、iOS Simulator、JS 与 Wasm 各 26 项全部通过，含 1,176 组原生像素对照、输入与密码语义、RTL 键盘和触摸、嵌套焦点恢复；iOS arm64 主源码编译及 Android release R8 构建通过。Android 真机完成签名包、搜索、启用/禁用按钮及重启读取验证，完整设备套件因小米取消新测试包安装改在独立模拟器执行。全量共享检查的其他失败单独记录，未将整个 check 计为通过。
+
+Windows 复验完成：共享 UI 32/32（原生 UI 29 项、参考页 1 项、真实图库 2 项）、QuickJS JNI 21/21 与 Desktop 编译通过。Gradle 已从锁定源码重建并打包当前 Windows x64 JNI 库，缺失 `QuickJs.nativeConfigureJobOwners` 的启动阻塞已修复；DLL 与 JAR 资源摘要一致。证据见验证记录的 Windows QuickJS JNI 与真实图库复验。
+
+归档说明（2026-10-09）：25/25 项完成，主规范已同步；Windows JNI 修复与真实图库复验的证据已登记。

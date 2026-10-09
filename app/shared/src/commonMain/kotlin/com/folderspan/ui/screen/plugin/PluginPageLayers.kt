@@ -10,7 +10,6 @@ import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.rememberTransition
 import androidx.compose.foundation.background
-import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -29,6 +28,7 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -69,6 +69,18 @@ internal fun PluginPageLayer(host: PluginOverlayHost, content: @Composable () ->
 
 @Composable
 internal fun PluginPageLayers(host: PluginOverlayHost) {
+    val restoreTarget = host.focusRestoreTarget
+    LaunchedEffect(host, restoreTarget) {
+        if (restoreTarget != null) {
+            // Restore after the removed layer's focus nodes have detached.
+            withFrameNanos {}
+            if (
+                host.coordinates?.isAttached == true &&
+                    restoreTarget == (host.focusStack.lastOrNull() ?: host.pageFocus)
+            ) restoreTarget.restoreFocusedChild()
+            host.focusRestoreTarget = null
+        }
+    }
     host.layers.toList().forEach { layer -> key(layer) { layer.content.value() } }
 }
 
@@ -104,7 +116,6 @@ internal fun PluginPageModal(
                                 cancelFocusChange()
                         }
                     }
-                    .focusGroup()
                     .focusable()
                     .semantics { dialog() }
                     .pointerInput(Unit) { detectTapGestures {} },
@@ -120,6 +131,7 @@ private fun pluginLayerFocus(host: PluginOverlayHost): FocusRequester {
     DisposableEffect(host, focus) {
         val previous = host.focusStack.lastOrNull() ?: host.pageFocus
         previous.saveFocusedChild()
+        host.focusRestoreTarget = null
         host.focusStack.add(focus)
         onDispose {
             host.focusStack.remove(focus)
@@ -127,7 +139,7 @@ private fun pluginLayerFocus(host: PluginOverlayHost): FocusRequester {
                 host.coordinates?.isAttached == true &&
                     (previous == host.pageFocus || previous in host.focusStack)
             )
-                previous.restoreFocusedChild()
+                host.focusRestoreTarget = previous
         }
     }
     LaunchedEffect(focus) { focus.requestFocus() }
@@ -143,6 +155,7 @@ internal class PluginPageDialogOverride(private val host: PluginOverlayHost) :
                 modifier
                     .sizeIn(minWidth = 280.dp, maxWidth = 560.dp)
                     .clipToBounds()
+                    .focusRestorer()
                     .horizontalScroll(rememberScrollState()),
                 propagateMinConstraints = true,
             ) {
@@ -234,7 +247,7 @@ internal fun PluginPageAnchoredLayer(
                         Modifier.clipToBounds()
                             .then(
                                 if (focus != null)
-                                    Modifier.focusRequester(focus).focusGroup().focusable()
+                                    Modifier.focusRequester(focus).focusable()
                                 else Modifier
                             )
                             .pointerInput(Unit) { detectTapGestures {} }

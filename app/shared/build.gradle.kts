@@ -17,6 +17,7 @@ val kotlinVersion = libs.versions.kotlin.get()
 val sqlDelightVersion = libs.versions.sqldelight.get()
 val includeProMain = findProject(":proMain") != null
 val includePlugin = findProject(":plugin") != null
+val androidMaterialAcceptance = providers.gradleProperty("androidMaterialAcceptance").orNull == "true"
 if (includePlugin) {
     tasks.withType<Test>().configureEach {
         dependsOn(":plugin:generateWidgetFixtures")
@@ -68,6 +69,22 @@ if (!includePlugin) {
     tasks.withType<KotlinJvmCompile>().configureEach {
         exclude(pluginSourceExcludes)
     }
+}
+
+// Native Compose acceptance needs an Android Activity and instrumentation, not a host JVM.
+tasks.withType<KotlinJvmCompile>().matching { it.name == "compileAndroidHostTest" }.configureEach {
+    exclude(
+        "**/PluginMaterialAdditionalInteractionTest.kt",
+        "**/PluginMaterialControllerTest.kt",
+        "**/PluginMaterialExpressiveParityTest.kt",
+        "**/PluginMaterialFocusTest.kt",
+        "**/PluginMaterialInputDirectionTest.kt",
+        "**/PluginMaterialInputTest.kt",
+        "**/PluginMaterialInteractionTest.kt",
+        "**/PluginMaterialMenuListTest.kt",
+        "**/PluginMaterialParityTest.kt",
+        "**/PluginMaterialStateTest.kt",
+    )
 }
 
 fun iosNativeTargetSuffix(targetName: String): String =
@@ -183,6 +200,19 @@ kotlin {
         }
         withHostTest {
             isIncludeAndroidResources = true
+        }
+        if (androidMaterialAcceptance) {
+            withDeviceTestBuilder {
+                sourceSetTreeName = "test"
+            }.configure {
+                instrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+                execution = "HOST"
+            }
+            packaging.resources {
+                excludes += "/META-INF/{AL2.0,LGPL2.1,DEPENDENCIES}"
+                excludes += "/META-INF/INDEX.LIST"
+                pickFirsts += "/META-INF/LICENSE.md"
+            }
         }
     }
 
@@ -310,6 +340,16 @@ kotlin {
             implementation(libs.kotlin.test)
             @OptIn(org.jetbrains.compose.ExperimentalComposeLibrary::class)
             implementation(compose.uiTest)
+        }
+        if (androidMaterialAcceptance) {
+            getByName("androidDeviceTest").apply {
+                dependencies {
+                    implementation("androidx.test.ext:junit:1.3.0")
+                    implementation("androidx.test:runner:1.7.0")
+                    implementation("androidx.test.espresso:espresso-core:3.7.0")
+                    implementation("androidx.compose.ui:ui-test-manifest:1.12.1")
+                }
+            }
         }
         androidMain.dependencies {
             implementation(libs.androidx.core.ktx)
