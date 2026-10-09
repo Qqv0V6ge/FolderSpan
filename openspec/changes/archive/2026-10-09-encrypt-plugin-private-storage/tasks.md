@@ -15,5 +15,5 @@
 - [x] 3.3 修改/替换/删除代码、资源、注册表、KV，以及已知包密钥伪造认证回归。
 - [x] 3.4 SDK、JVM、定向 UI、Android、JS/Wasm 回归及 Linux/Android/Web 密钥实际验收。
 - [x] 3.5 同步示例、开发文档、OpenSpec 与索引，登记未验收平台。
-- [ ] 3.6 Apple Keychain、Windows DPAPI 及 Android 真机/R8 分发验收（当前环境不可执行，详见 docs/product/plugin-development-verification.md）。
+- [x] 3.6 Apple Keychain、Android 真机/R8 分发及 Windows 真实 DPAPI 存储验收；Windows 另以独立 JVM 验证三种模式安装、重开与卸载。
 - [x] 3.7 统一唯一 v1 包、存储、平台密钥和 IndexedDB 格式，删除未使用的本机 AES 生成入口及旧文档记录，并重新验证真实产物和各平台后端。

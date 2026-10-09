@@ -78,7 +78,7 @@
 - openspec/specs/webrtc-device-path-rpc / WebRTC 承载的 Device Session 远端路径浏览、权限与符号链接边界规范：openspec/specs/webrtc-device-path-rpc/spec.md
 - openspec/specs/webrtc-device-rpc / WebRTC 先审批再建连，并用 Device Session 信封承载设备 RPC 的规范：openspec/specs/webrtc-device-rpc/spec.md
 
-- docs/product / 独立私有插件仓库与可选子模块、v1 包加密与强制签名、API 1 Material 3 Widget、目录授权、Canvas 与十种图表、Compose 语言映射、源码诊断和保留原实例的首帧原子热重载指南：docs/product/plugin-development.md
+- docs/product / 独立私有插件仓库与可选子模块、v1 包加密与强制签名、API 1 Material 3 Widget、目录授权、Canvas 与十种图表、Compose 语言映射、源码诊断和保留原实例的首帧原子热重载指南；Android 真机/R8、Apple Keychain 与 Windows DPAPI 验收范围：docs/product/plugin-development.md
 - plugin/sdk / SDK 0.1.0 的 UI/SDK 演示、Endpoint 与目录授权、Canvas/图表入口、Compose 原声明映射、图形资源归属及同步与异步调用边界：plugin/sdk/README.md
 - plugin/graphics-api / Compose 图形 API 固定基线、原语言映射、默认参数与重载、生成及行为证据范围：plugin/graphics-api/README.md
 - plugin/graphics-api / Compose 图形共同闭包的完整声明、参数、返回值与原 Kotlin 签名参考：plugin/graphics-api/reference.md
@@ -97,10 +97,11 @@
 
 - plugin/icons / Material Symbols 固定官方修订、Apache-2.0 许可、离线六字形生成与完整码点校验：plugin/icons/README.md
 
-- openspec/changes/encrypt-plugin-private-storage / v1 三种正式包模式、独立认证分桶与全明文开发提案：openspec/changes/encrypt-plugin-private-storage/proposal.md
-- openspec/changes/encrypt-plugin-private-storage / AES-GCM 原包密钥与 HMAC 认证分桶索引、独立平台密钥、包摘要、Web 锁、Android/Desktop 文件锁与 iOS 进程互斥、授权变更检测与失败关闭设计：openspec/changes/encrypt-plugin-private-storage/design.md
-- openspec/changes/encrypt-plugin-private-storage / 唯一 v1 三种模式包、认证分桶、外部密钥选择、攻击回归和冗余清理；Linux/Android/Web 验收与 Apple/Windows 和真机分发待验收任务：openspec/changes/encrypt-plugin-private-storage/tasks.md
-- openspec/changes/encrypt-plugin-private-storage/specs/plugin-private-storage / 唯一 v1 三种模式正式包、独立 HMAC 认证根、明文开发、只导入和重开 AES 包密钥、完整安装包签名与持久签名者校验、失败关闭和保护边界规范：openspec/changes/encrypt-plugin-private-storage/specs/plugin-private-storage/spec.md
+- openspec/specs/plugin-private-storage / 正式包三种加密模式、独立认证分桶、平台包密钥、原子换桶、明文开发与失败关闭主规范：openspec/specs/plugin-private-storage/spec.md
+- openspec/changes/archive/2026-10-09-encrypt-plugin-private-storage / v1 三种正式包模式、独立认证分桶与全明文开发提案：openspec/changes/archive/2026-10-09-encrypt-plugin-private-storage/proposal.md
+- openspec/changes/archive/2026-10-09-encrypt-plugin-private-storage / AES-GCM 原包密钥与 HMAC 认证分桶索引、独立平台密钥、包摘要、Web 锁、Android/Desktop 文件锁与 iOS 进程互斥、授权变更检测与失败关闭设计：openspec/changes/archive/2026-10-09-encrypt-plugin-private-storage/design.md
+- openspec/changes/archive/2026-10-09-encrypt-plugin-private-storage / 唯一 v1 三种模式包、认证分桶、外部密钥选择、攻击回归和冗余清理；Linux/Android/Web 验收、Apple Keychain、Android 真机/R8 与 Windows 真实 DPAPI 和独立 JVM 生命周期补验完成的任务：openspec/changes/archive/2026-10-09-encrypt-plugin-private-storage/tasks.md
+- openspec/changes/archive/2026-10-09-encrypt-plugin-private-storage/specs/plugin-private-storage / 唯一 v1 三种模式正式包、独立 HMAC 认证根、明文开发、只导入和重开 AES 包密钥、完整安装包签名与持久签名者校验、失败关闭和保护边界规范：openspec/changes/archive/2026-10-09-encrypt-plugin-private-storage/specs/plugin-private-storage/spec.md
 
 - docs/product / 工具 0.1.0 的 ECDSA P-256/SHA-256 强制签名、规范二进制输入、公钥身份绑定、冲突拒绝、开发隔离与跨平台互通契约：docs/product/plugin-signing.md
 - plugin / 独立私有插件仓库结构、SDK 与工具构建、本地 npm 分发、可选子模块接入及缺失目录时的宿主行为：plugin/README.md

@@ -1,4 +1,8 @@
-## ADDED Requirements
+## Purpose
+
+Define portable plugin package encryption, authenticated private storage and durable platform key handling so installations retain their data and permissions while rejecting tampering or missing keys.
+
+## Requirements
 ### Requirement: Package encryption modes
 Formal packages SHALL support `none`, default `embedded-key`, and `external-key` using a single version 1 format. The manifest SHALL record the actual mode. Encrypted envelopes SHALL use `FSPKG001`, authenticate their mode, key id, nonce and optional embedded key, and SHALL encrypt the complete manifest/code/resources ZIP with AES-256-GCM.
 #### Scenario: Install portable packages

@@ -295,7 +295,7 @@ import { storage, fs, net, notify, alarms, ui, plugin, type Events } from '@fold
 
 Web 的所有插件在一个专用 Worker 内执行，有引擎中断与主线程看门狗。Worker 故障会使所有实例失效，随后重建，页面保持可交互。Web 请求受浏览器 CORS 限制；浏览器不能暴露的重定向返回 network_error，不绕过白名单。
 
-Android、Linux/macOS/Windows x64、iOS 使用 quickjs-kt 1.0.15 原生库。Windows ARM64 没有该版本原生库，显示运行环境不可用并隐藏插件贡献点，保留数据。iOS/Android 真机、release R8 与 macOS/Windows 分发仍需各平台验收。WASM 与 Kotlin 适配层补丁的重建说明见 `plugin/wasm/README.md`。
+Android、Linux/macOS/Windows x64、iOS 使用 quickjs-kt 1.0.15 原生库。Windows ARM64 没有该版本原生库，显示运行环境不可用并隐藏插件贡献点，保留数据。Android 真机与 release R8、macOS Keychain、iOS 模拟器 Keychain 及 Windows DPAPI 存储的补验已完成，范围与证据见 验证记录；iOS 真机及 macOS/Windows 安装包分发尚未验收。WASM 与 Kotlin 适配层补丁的重建说明见 `plugin/wasm/README.md`。
 
 闹钟不是系统后台服务，只在应用进程运行期间触发；iOS/Web 后台挂起时不执行。应用关闭期间错过的闹钟在下次启动时只补一次，周期不逐次补发。插件升级、实例重建或应用重启不会清除 KV。
 
