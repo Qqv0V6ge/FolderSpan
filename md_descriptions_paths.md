@@ -38,12 +38,12 @@
 - openspec/changes/archive/2026-10-10-add-quickjs-plugin-system/specs/plugin-package / 插件包与签名 runtimeModules 清单、名称和描述字符串、侧载安装、升级与数据生命周期规范：openspec/changes/archive/2026-10-10-add-quickjs-plugin-system/specs/plugin-package/spec.md
 - openspec/changes/archive/2026-10-10-add-quickjs-plugin-system/specs/plugin-toolbox-pages / 工具箱页面入口、标题仅用字符串、声明式组件树与导航规范：openspec/changes/archive/2026-10-10-add-quickjs-plugin-system/specs/plugin-toolbox-pages/spec.md
 - openspec/changes/archive/2026-10-10-add-quickjs-plugin-system/specs/plugin-file-actions / 文件动作字符串标题、匹配条件、菜单呈现与调用上下文规范：openspec/changes/archive/2026-10-10-add-quickjs-plugin-system/specs/plugin-file-actions/spec.md
-- openspec/changes/add-plugin-development-mode-and-widget-sdk / API 版本 1、宿主 SDK external、开发页直接配对、保存即刷新、唯一 TypeScript Widget 页面、内部导航与工具箱可见性变更提案：openspec/changes/add-plugin-development-mode-and-widget-sdk/proposal.md
-- openspec/changes/add-plugin-development-mode-and-widget-sdk / 当前 API 1 Material 3 Widget、宿主 SDK external 与能力握手、统一路由组件身份、完整快照、源码诊断和三种正式包模式设计：openspec/changes/add-plugin-development-mode-and-widget-sdk/design.md
-- openspec/changes/add-plugin-development-mode-and-widget-sdk / Widget SDK、宿主模块需求生成与开发握手、内存热更新、完整快照、三种模式打包和源码诊断验收任务：openspec/changes/add-plugin-development-mode-and-widget-sdk/tasks.md
-- openspec/changes/add-plugin-development-mode-and-widget-sdk/specs/plugin-widget-sdk / API 版本 1、开发页直接配对与不可用状态、TypeScript Widget、内部导航与传参返回、完整快照拒绝缺项、自动状态与生命周期、组件身份、Material 3 与 Modifier 布局及上下文规范：openspec/changes/add-plugin-development-mode-and-widget-sdk/specs/plugin-widget-sdk/spec.md
-- openspec/changes/add-plugin-development-mode-and-widget-sdk/specs/plugin-development-mode / 项目配对、revision 更新、状态恢复与重启、失败恢复、权限及正式环境隔离和重连规范：openspec/changes/add-plugin-development-mode-and-widget-sdk/specs/plugin-development-mode/spec.md
-- openspec/changes/add-plugin-development-mode-and-widget-sdk/specs/plugin-developer-tooling / TypeScript 工具链、宿主 SDK external、runtimeModules 生成、开发能力握手、源码诊断、强制签名与跨设备三种模式发布规范：openspec/changes/add-plugin-development-mode-and-widget-sdk/specs/plugin-developer-tooling/spec.md
+- openspec/changes/archive/2026-10-10-add-plugin-development-mode-and-widget-sdk / API 版本 1、宿主 SDK external、开发页直接配对、保存即刷新、唯一 TypeScript Widget 页面、内部导航与工具箱可见性变更提案：openspec/changes/archive/2026-10-10-add-plugin-development-mode-and-widget-sdk/proposal.md
+- openspec/changes/archive/2026-10-10-add-plugin-development-mode-and-widget-sdk / 当前 API 1 Material 3 Widget、宿主 SDK external 与能力握手、统一路由组件身份、完整快照、源码诊断和三种正式包模式设计：openspec/changes/archive/2026-10-10-add-plugin-development-mode-and-widget-sdk/design.md
+- openspec/changes/archive/2026-10-10-add-plugin-development-mode-and-widget-sdk / Widget SDK、内存热更新、完整快照、三种模式打包和源码诊断 56/56 完成任务；含 Desktop、Android 真机、iOS 模拟器及完整 JS/Wasm 实测：openspec/changes/archive/2026-10-10-add-plugin-development-mode-and-widget-sdk/tasks.md
+- openspec/changes/archive/2026-10-10-add-plugin-development-mode-and-widget-sdk/specs/plugin-widget-sdk / API 版本 1、开发页直接配对与不可用状态、TypeScript Widget、内部导航与传参返回、完整快照拒绝缺项、自动状态与生命周期、组件身份、Material 3 与 Modifier 布局及上下文规范：openspec/changes/archive/2026-10-10-add-plugin-development-mode-and-widget-sdk/specs/plugin-widget-sdk/spec.md
+- openspec/changes/archive/2026-10-10-add-plugin-development-mode-and-widget-sdk/specs/plugin-development-mode / 开发页直接配对、显式项目授权与离线撤销、revision 更新、状态恢复与重启、失败恢复、权限及正式环境隔离和重连规范：openspec/changes/archive/2026-10-10-add-plugin-development-mode-and-widget-sdk/specs/plugin-development-mode/spec.md
+- openspec/changes/archive/2026-10-10-add-plugin-development-mode-and-widget-sdk/specs/plugin-developer-tooling / TypeScript 工具链、宿主 SDK external、runtimeModules 生成、开发能力握手、源码诊断、强制签名、撤销开发配对后的正式运行与跨设备三种模式发布规范：openspec/changes/archive/2026-10-10-add-plugin-development-mode-and-widget-sdk/specs/plugin-developer-tooling/spec.md
 - plugin/wasm / 独立仓库文档链接与宿主构建位置、定制 QuickJS WASM、原生适配层与自有引擎、Windows/macOS JNI 重建入口、拒绝追踪语义和验证命令：plugin/wasm/README.md
 - openspec/changes/archive/2026-10-10-add-quickjs-plugin-system/specs/plugin-package / 唯一 v1 三种正式包模式、外部密钥选择与认证后清单解析、ECDSA 强制签名与同 ID 身份绑定、解包限制及跨设备安装升级卸载规范：openspec/changes/archive/2026-10-10-add-quickjs-plugin-system/specs/plugin-package/spec.md
 - openspec/changes/archive/2026-10-10-add-quickjs-plugin-system/specs/plugin-quickjs-runtime / Pro 专属构建、包内与宿主 SDK 模块解析、私有 folderspan 桥接、跨平台 QuickJS 隔离、资源上限与不可用降级规范：openspec/changes/archive/2026-10-10-add-quickjs-plugin-system/specs/plugin-quickjs-runtime/spec.md
@@ -142,3 +142,9 @@
 - openspec/specs/plugin-permissions / 定义插件权限的声明方式、安装和升级时征得用户同意的流程、事后撤销，以及文件路径访问边界、敏感路径排除和网络域名白名单。插件只能使用用户明确同意过的能力。主规范：openspec/specs/plugin-permissions/spec.md
 - openspec/specs/plugin-quickjs-runtime / 规定插件 JavaScript 在各平台的执行环境：Android、Desktop、iOS 与 Web JS/Wasm 上一致的语言与模块语义、插件之间的隔离、资源上限、按需启动与空闲回收、异常终止与自动停用，以及平台不支持时的降级表现。主规范：openspec/specs/plugin-quickjs-runtime/spec.md
 - openspec/specs/plugin-toolbox-pages / 定义插件在工具箱中贡献页面的方式，以及声明式 UI 协议 v1：插件提交组件树，宿主按应用 Material 3 主题渲染，用户交互以事件形式回传给插件。整个过程不使用 WebView，也不执行插件提供的原生界面代码。主规范：openspec/specs/plugin-toolbox-pages/spec.md
+
+- openspec/specs/plugin-developer-tooling / 独立 TypeScript 项目创建、单一配置、严格构建、宿主 SDK external 与 ABI 握手、源码诊断、热重载和三种模式签名正式包主规范：openspec/specs/plugin-developer-tooling/spec.md
+
+- openspec/specs/plugin-development-mode / 开发页直接配对、显式授权与撤销、revision 更新、状态恢复与重启、失败回退、正式环境隔离和跨平台连接主规范：openspec/specs/plugin-development-mode/spec.md
+
+- openspec/specs/plugin-widget-sdk / 唯一 TypeScript Widget 页面、内部导航与完整快照、生命周期、稳定组件身份、Material 3 布局、响应式上下文和输入连续性主规范：openspec/specs/plugin-widget-sdk/spec.md
