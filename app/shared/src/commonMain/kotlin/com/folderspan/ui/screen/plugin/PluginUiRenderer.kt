@@ -300,7 +300,8 @@ internal fun currentPluginGraphicsTheme(): PluginGraphicsTheme {
     return PluginGraphicsTheme(colors.surface, colors.onSurface, colors.outlineVariant,
         listOf(colors.primary, colors.secondary, colors.tertiary, colors.error),
         colors.primary, colors.error, colors.surfaceContainerHighest, colors.tertiary,
-        colors.primary, MaterialTheme.typography.bodySmall, animationScale == 0f)
+        colors.primary, MaterialTheme.typography.bodySmall, animationScale == 0f,
+        MaterialTheme.typography.labelLarge, MaterialTheme.typography.titleMedium)
 }
 
 @Composable

@@ -111,17 +111,17 @@ UI 组件覆盖官网 36 类 Material 3 分类，使用原生 PascalCase 工厂�
 
 ## Canvas 与图表
 
-当前开发变更提供 `@folderspan/sdk/graphics` 的 `CanvasWidget`、`@folderspan/sdk/charts` 的十种图表，以及 `@folderspan/sdk/compose/<原 Kotlin 包路径>` 的 Compose Multiplatform 1.12.1 绘图声明。原 foundation Canvas 返回 `void`，原 graphics Canvas 返回 Canvas 代理；路径、文字测量和像素查询保持同步，原 suspend 方法返回 Promise。包内二进制资源通过同步 `assets.readBytes(path, {offset, length})` 分块读取，每块最多 16384 字节，返回 `Uint8Array` 和精确范围信息；路径仅能访问已经验证的插件包文件。文件和网络数据继续通过既有授权接口取得。固定共同闭包包含 3124 项声明（包括完整 PathMeasure 工厂与接口），参数顺序、重载、原默认表达式与语言规则见 [完整 API 参考](../../plugin/graphics-api/reference.md) 和 [语言映射说明](../../plugin/graphics-api/README.md)。
+稳定绘图入口为 `@folderspan/sdk/canvas` 的 `Canvas`，直接返回 Widget，`onDraw` 使用有限 `DrawingContext`、普通值和受管理资源句柄；路径、文字布局和像素查询保持同步。`@folderspan/sdk/charts` 提供十四种内置图表，图片、离屏、滤镜和字体资产按实际导入加载独立模块。包内二进制资源通过同步 `assets.readBytes(path, {offset, length})` 分块读取，每块最多 16384 字节，返回 `Uint8Array` 和精确范围信息；路径仅能访问已经验证的插件包文件。文件和网络数据继续通过既有授权接口取得。原 `@folderspan/sdk/graphics` 承载层及 Compose 1.12.1 参考继续独立保留；3124 项原声明的静态目录不代表全部行为或平台已验收，详见 [完整 API 参考](../../plugin/graphics-api/reference.md) 和 [语言映射说明](../../plugin/graphics-api/README.md)。
 
-`CanvasWidget` 的 `layoutModifier` 控制插件 Widget 的尺寸，绘图内容使用原 Compose Modifier。`invalidate()` 只请求当前画布重绘；原 `Unit` 方法和回调返回 `void`，只有显式 `StaticType(types.Unit, kotlin.Unit)` 表示 Unit 值，普通 `undefined` 继续表示省略可选参数；`onFrame` 由宿主显示帧驱动，时间使用 bigint。输入带实际画布坐标、连续采样和显示帧身份，不能用页面宽高代替画布范围。原生资源放在 Widget 实例字段，开发快照只保存笔画点、视口和资源来源等 JSON 数据，恢复后重建资源。
+Canvas 使用已有 Widget 布局能力控制尺寸，绘图回调必须同步，上下文在退出后失效。`invalidate()` 只请求当前画布重绘；`onFrame` 由宿主显示帧驱动，时间使用 bigint。输入带实际画布坐标、连续采样和显示帧身份，不能用页面宽高代替画布范围。受管理资源放在 Widget 实例字段，开发快照只保存笔画点、视口和资源来源等 JSON 数据，恢复后重建资源。
 
 原 Kotlin 静态方法通过 `kotlin.Member(kotlin.StaticType(type, object), name)` 表达，静态属性使用 `kotlin.Property`。同页面资源域内，原枚举返回值与对应枚举常量保持代理身份；原泛型调用的类型检查、数值解箱与 null 规则需要对应的实际行为证据，不能仅依据 TypeScript 编译结果判断。
 
 配套 `graphics.encodeImage(bitmap, options)` 同步取得原位图的独立快照并编码 PNG/JPEG/WebP，保持原位图所有权。分块读取需先关闭上个块，关闭后字节清零；JPEG 要求实际不透明源，不支持格式明确拒绝。文件写入仍调用现有授权接口。接口和调用代码见 [Canvas 说明](../../plugin/sdk/src/graphics/README.md)。
 
-图表包含折线、面积、柱状、散点、饼图、环形、雷达、热力、K 线和关系图。控制器支持替换或增量更新、视口、图例、选择、调试快照、可访问数据与图像导出；`state.followLatest` 为各轴明确指定数值或精确时间窗口，手动平移或缩放会暂停该轴跟随，显式 `setState` 可恢复；同步 formatter 与自定义绘制回调使用实际绘图布局。接口、数据边界及调试方法见 [图表 SDK](../../plugin/sdk/src/charts/README.md)，示例见唯一 [sdk-showcase](../../plugin/examples/sdk-showcase/README.md) 的 Canvas、图表与绘画课程。
+图表包含折线、面积、柱状、散点、饼图、环形、雷达、热力、K 线、关系图、气泡、直方、箱线和瀑布，支持标注、背景/前景覆盖、自定义系列和插件内自定义图表。控制器支持替换或增量更新、视口、图例、选择、调试快照、可访问数据与图像导出；`state.followLatest` 为各轴明确指定数值或精确时间窗口，手动平移或缩放会暂停该轴跟随，显式 `setState` 可恢复；同步 formatter 与稳定 DrawingContext 绘制回调使用实际绘图布局。接口、数据边界及调试方法见 [图表 SDK](../../plugin/sdk/src/charts/README.md)，示例见唯一 [sdk-showcase](../../plugin/examples/sdk-showcase/README.md) 的 Canvas、图表与绘画课程。
 
-异步图形调用依赖宿主真实 VM 任务归属服务；未安装该服务的目标会明确拒绝 scoped suspend 回调。当前实现与实际验证范围见 [范围与限制](../../openspec/changes/add-plugin-canvas-and-charts/design.md)。完整签名、编译通过和部分 Desktop 测试不能代替全部平台行为验收。
+异步图形调用依赖宿主真实 VM 任务归属服务；未安装该服务的目标会明确拒绝 scoped suspend 回调。当前实现与实际验证范围见 [范围与限制](../../openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts/design.md)。完整签名、编译通过和部分 Desktop 测试不能代替全部平台行为验收。
 
 开发页的绘图/自定义图表诊断包含页面实例、组件路径、阶段、可验证的 API 声明 ID/操作/名称和源码栈；工具沿该构建的 source map 映射 TypeScript 位置。公开 `WidgetDiagnostic.invocations` 只有固定声明标签，不传调用参数、资源内容或任务令牌。同步输入/事件、await 后错误与原值重抛保持准确来源；已捕获或没有真实调用证据的错误不借用上一次 API。诊断附加元数据受预算约束，预算不足时仍保原错误路径。
 

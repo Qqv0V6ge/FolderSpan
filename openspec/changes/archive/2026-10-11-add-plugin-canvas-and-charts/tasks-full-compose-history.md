@@ -1,14 +1,31 @@
-以下为完整范围的实施任务。阶段顺序用于验证技术风险，不是删减功能的首版；未验证的能力不能宣称可用，不得修改已确认的一致性要求绕过失败。用户已确认没有 Mac，要求先跳过 iOS 实际运行并继续实施；iOS 相关检查仍保持未完成，其他检查继续推进。真实检查与环境限制记录在 [范围与限制](design.md)。
+# 原完整 Compose 映射范围的任务历史
 
-用户进一步明确：完成全部可实施任务，只有确认当前环境不能完成的单项才跳过。平台执行缺口不阻止 SDK、引擎、页面、输入、示例和文档继续实现；跳过检查不等于该平台通过，也不免除完整 API 的实现与修复。
+2026-10-11 用户明确选择方案 A：稳定的插件 Canvas/图表 API，并要求保留丰富的绘图能力及后续扩展空间。本文件冻结调整前的 85 项任务及其原状态（62 项勾选、23 项未完成），仅用于追溯，不再作为当前实施清单。原失败、未执行平台与未闭环实验没有因范围调整变成通过；新范围见 [tasks.md](tasks.md)，设计与未验边界见 [相关设计与约束](design.md)。下文的任务编号及“完整 API”表述属于当时范围。
+
+| 原任务范围 | 调整后的处置 |
+| --- | --- |
+| 1.2/1.4/4.15 等完整声明闭包与库存 | 保留当时来源和检查记录，转为后端参考；新验收使用明确公开合同，不再递归扩大全集 |
+| 1.3/4.11/4.12/4.14 等通用泛型、Any/Array/Function1 和原类型全集 | 未完成部分移出当前核心映射门槛；有限回调/DTO/数值语义重新定义并验收，原草稿须隔离，不能标为已通过 |
+| 3.3/3.5/6.6 等同步、拥有域、预算与失败清理 | 核心义务保留，已有修复只复用真实来源；新公开入口、借出字体和关闭失败仍需实际回归 |
+| 2.4/2.5/2.6、10.6/10.7/10.8、12.3 等平台或全量检查 | 按新有限合同重验；历史未执行、失败和部分通过原样保留，不能补写平台通过 |
+| 7/8 的十图内核与既有示例 | 按原明确范围复用；按图元自绘保留，新稳定入口/公开回调/示例迁移、冷启动和平台合同另验 |
+| 完整原生字体体系与高级 GPU 暴露 | 未完成部分移出核心；默认宿主字体、有限排版和资源安全保留；授权字体资产与高级效果另定可选模块 |
+
+---
+
+以下为完整范围的实施任务。阶段顺序用于验证技术风险，不是删减功能的首版；未验证的能力不能宣称可用，不得修改已确认的一致性要求绕过失败。2026-10-10 用户撤销跳过 iOS 的约定，确认 macOS 和 Windows 均可通过 SSH 控制；继续执行 iOS 与 macOS/Windows Desktop 检查，未通过完整验收的任务仍保持未完成。真实检查与环境限制记录在 [相关设计与约束](design.md)。
+
+用户进一步明确：完成全部可实施任务，只有确认当前环境不能完成的单项才跳过。平台执行缺口不阻止 SDK、引擎、页面、输入、示例和文档继续实现；跳过检查不等于该平台通过，也不免除完整 API 的实现与修复。2026-10-10 最新执行限制为“现在你只能测试本地”：后续只执行本地检查，不再连接远端；macOS、Windows、iOS 的完整目标继续保留为待验收。 随后用户明确指定 Android ADB 设备，本轮增加该真机检查：最新同步原生探针 2 项及真实 SDK 页面 1 项通过；完整 Android/iOS 与其他平台验收继续保留。
 
 ## 1. 固定完整 API 基线与语言映射
+
+2026-10-10 本轮继续实现：指定 Android 改为有线 `1a094bab`（Redmi K30 Pro、Android 12/API 31），仅使用本地与此设备。当前缺项仍包含可本地实施的泛型返回映射、一般资源拥有域与 Worker 文字拥有者接线，不能将余项全部归因于 macOS/Windows/iOS 环境。完整任务仍以实际范围验收；本轮原生对照、构建失败及修复记录汇入 verification.md。 2026-10-11 有线 Android 的四项原生与两项 SDK 已实际通过；最新 SDK 271 项通过，原始数组的共用终端/只读声明/64 位及 Float NaN 转换修复已实施，真实 JNI 复验进行中。Any 固定返回已冻结源码与原生对照，Array/Function1、一般资源源证明及 Worker 完整接线仍在实施，不据局部通过勾选完整范围。
 
 2026-10-06 原源码复核发现任务4.7明确要求的PathMeasure未被旧3117根闭包纳入；已补原factory/interface/五成员7项（旧声明删除0），42任务命名类型根/源码/元数据/继承差集0。正式3124成对publication、匹配全SDK28文件/176内层断言/3124类型与descriptor及852组件/1584终端全部0；Native3344源编译与原物理owner两项及真实SDK41/production97通过，1.2/4.15据此恢复完成。旧3117报告保冻结范围，4.7其余PathHitTester/完整API行为及平台验收继续。
 
 2026-10-05 原默认值对照与PSI/编译元数据闭包继续发现并补齐标准Companion、原默认常量及同源public scalar property。当前正式基线为3117项，相对已冻结3100增加17、删除0；正式3221源与candidate差异0、3319源Host K2通过，匹配的完整SDK26测试文件/build/consumer/3117types/descriptor/layout检查全部0且来源未变。1.2/4.15据此恢复完成；1.3及原生行为/完整平台继续验收。旧3100及更早证据保留其实际范围。
 
-- [ ] 1.1 核对 Compose 1.12.1 各平台实际解析坐标，保存源码/编译产物摘要、公开 API 提取工具与可重复命令。
+- [x] 1.1 核对 Compose 1.12.1 各平台实际解析坐标，保存源码/编译产物摘要、公开 API 提取工具与可重复命令。（2026-10-10 Mac 独立源码实跑 verifyCanvasPlatformArtifacts，Android/JVM/iOS arm64/iOS simulator arm64/JS/Wasm 六类实际编译依赖图及 38 份锁定来源摘要核对通过；原始发布产物按各平台属性重新选择，未套用 compiler/runtime carrier。可重复 init script 与既有共同 API 提取器保留，报告为 plugin/build/canvas-apply-20261010/mac-platform-artifacts.json。此项只完成坐标、来源和产物核对，不代替逐声明 actual 与行为验收。）
 - [x] 1.2 从 foundation Canvas、graphics Canvas、DrawScope/DrawContext/DrawTransform 和公开扩展生成全部声明及传递类型闭包，保留重载、公开继承成员和弃用别名。（当前3124项含原PathMeasure明确根，42任务类型根、公开实现子类/单例容器/同源公共工厂/常量/扩展/原默认表达式依赖与标准Float/Int Companion全纳；旧3117删除0、新增7、未解析source/type/inherited0、库存34正反0。正式成对publication4b3f35...与完整SDK同digest034bd...、852组件和1584终端一致，Native3344源编译0及原owner/SDK41实际0；逐项行为和平台仍第10节，不以共同闭包技术完整替代行为验收。）
 - [ ] 1.3 建立 Kotlin 到 TypeScript 的逐项签名、参数顺序、默认值、数值、nullability、对象语义和同步/suspend 映射，明确两个 Canvas 入口的返回值与独立 Widget 适配。
 - [x] 1.4 增加全集差集及重复映射检查，验证删除一个声明、重载或依赖成员会失败，生成未实现/未验证条目报告。
@@ -18,17 +35,17 @@
 - [x] 2.1 创建无应用页面/业务运行时依赖的 `:plugin:graphics` KMP 库、固定图形/文字后端与可选子模块构建接入，验证无 plugin 目录的宿主构建配置仍成立。
 - [x] 2.2 建立同平台原生 Compose 对照夹具，覆盖同步文字测量、修改路径后查询、像素先写后读、图层录制及原生 suspend 位图取得。
 - [x] 2.3 在 Desktop QuickJS 中验证同步 host function、合法资源拥有线程、最新返回值和同步异常，并检查无需 await。
-- [ ] 2.4 在 Android 和 iOS 分别验证相同同步夹具及平台字体/图层/离屏对象的线程与渲染约束，保存真实运行证据。
-- [ ] 2.5 生成 Worker 可加载的共享图形产物，在 Web JS 与 Web Wasm 分别验证 Worker 内同步查询、字体和同后端原生对照，不依赖主线程同步等待或 Canvas2D 近似替代。
+- [ ] 2.4 在 Android 和 iOS 分别验证相同同步夹具及平台字体/图层/离屏对象的线程与渲染约束，保存真实运行证据。（2026-10-10 指定 Redmi K30 Pro/Android12 最新原生同步探针 2/2、真实签名 SDK Canvas/LineChart 页面及关闭释放 1/1 通过；用户设置无限制后仍冻结的失败运行保留，测试 APK 增加前台入口后直接重测通过。完整相同 SDK 夹具、字体/图层/离屏及 iOS 仍待验收。）
+- [ ] 2.5 生成 Worker 可加载的共享图形产物，在 Web JS 与 Web Wasm 分别验证 Worker 内同步查询、字体和同后端原生对照，不依赖主线程同步等待或 Canvas2D 近似替代。（2026-10-10 最新 JS/Wasm 独立 native 产物实际 strict link/打包及真实 Chromium Worker 基础运行检查均通过；两后端各保留 15 项断言类别，创建 1000 ms/执行 250 ms/32 MiB，原生像素、字体环境、即时 Path、输入 ACK/图表数据行及关闭有证。完整同字体 native 自对照和原 API/字体/图层范围仍待验收，不凭此勾选。）
 - [ ] 2.6 核对五类目标的门槛报告及未通过项；全部通过后固定执行/表面适配器和图形预算，失败时修正设计并继续保留完整 API/平台要求。
 
 ## 3. 图形 session、资源与内部协议
 
 - [ ] 3.1 实现原生和 Web 引擎的同步图形绑定，保持实例内资源修改、绘制和查询的执行顺序及错误语义。
 - [x] 3.2 实现环境、插件/开发项目、页面栈项、画布、代次及不可复用资源序号的身份管理和类型检查。（完整域/session实例nonce与单调资源序号、原Native typed proof、pageInstance/route/graphics owner、输入显示票及代次守卫已实际接入；当前共享126项覆盖foreign session/env/project/page/canvas/generation、伪造类型/依赖/序号不复用与失效，正式Engine的双页/双Canvas/原C任务归属/输入和相干Main-Worker72项实际守卫另通过。3.2按身份管理和类型边界实现完成；新增PathMeasure具体类型映射、一般Native拥有域/缓存/预算和各平台全API行为分别仍1/3.3/3.5/4/10节，不把此勾选当全部类型全部行为验收。）
-- [ ] 3.3 实现资源代理的对象身份、修改、共享、复制、依赖缓存失效和释放，验证同步查询不返回旧缓存。
+- [ ] 3.3 实现资源代理的对象身份、修改、共享、复制、依赖缓存失效和释放，验证同步查询不返回旧缓存。（2026-10-10 单一实际类型的纯声明合并缓存已复用，四项 SDK 回归确认最新值/接收者、后到类型证明、延迟父类注册及不相关接口歧义保持；未缓存查询返回值。完整资源语义和各目标仍待验收。）（2026-10-10 本轮修复 SolidColor.applyTo 清空原 Paint.shader 后仍保留旧依赖；实际 native 别名/最后关闭、滤镜与 PathEffect 保持回归通过。退役版本仅在原资源退休时触发 Brush 父节点元数据退款；完整资源与平台语义仍未齐备。）
 - [x] 3.4 实现独立注册/更新/资源结果通道、单调序号及完整可见帧提交，拒绝旧代次、乱序和不完整内容。（原生 staged/atomic publication、保持已发布位图的失败/旧结果与 session 序号对照已实现；真实 Main + 独立 Worker 的 JS/Wasm 各 12 项覆盖旧代次/重放序号、乱序块/不完整内容、2 个未 ACK 快照、取消与晚到精确 ACK、不复活及旧 UI 位图租约/存储归零。其余平台完整一致性仍在第 10 节。）
-- [ ] 3.5 实现宿主图形字节/表面/路径复杂度/排队资源预算与失败释放，覆盖耗尽、取消和插件停止时的记账。
+- [ ] 3.5 实现宿主图形字节/表面/路径复杂度/排队资源预算与失败释放，覆盖耗尽、取消和插件停止时的记账。（2026-10-10 修复 TextLayoutInput 构造/复制保存引用时重复收费；仍保留原 4096 字节 header、资源计数与依赖租约，64 MiB 预算不变。JVM 文字样式缓存拒绝采用应用/其他所有者的原缓存值，改为原算法构造独立收费临时值；源所有者守卫和债务账未削弱。完整成本/生命周期范围继续未完成。）（2026-10-10 32 项元数据资源预算下原 Brush 已回收但父节点记录持续收费的真实反例已修；相同预算 64 轮创建/回收后全部退款通过，原 64 MiB/250 ms/32 MiB 限额未改。全范围成本与失败生命周期仍未完成。）（2026-10-10 本轮修复共享复合 Brush 分配预检的指数遍历及直接 createShader 漏检，按原 nestedCalls 限额提前拒绝，恰好 63 项分配计划保持；两项新 native 回归、四项 Brush 回归及三项 SDK/JNI 对照通过。原库仅既有 14 项精确 hook 有 Code 差异；Gradle carrier 改为声明产物 provider，清空本次生成目录后单次构建/运行通过。完整资源成本、成员和平台仍未齐备，证据见 verification.md 的复合 Brush 预检记录。）
 - [x] 3.6 接入包资源、授权字节解码、像素读取与 core 图片编码，验证读取顺序、实际格式、透明度和既有文件/网络访问权限。（当前正式3117/nested SDK与最新Native的73/74实际原包PNG/JPEG/WebP解码、透明度/立即readPixels、40001字节分块/边界/同步修改/原GC通过；76实际当前HostApi/FileApi/EndpointApi/NetworkApi与平台actual及包资源三项确认撤销的文件读写/网络授权不进入I/O、包路径/范围限制保持。原core十图三格式30组逐字节对照与已发布帧/调用者位图快照编码、清理及有界结果通道已有真实证据。imageBytes只导入已取得的Uint8Array，不打开路径/URL；不新增权限。各设备/Browser及完整API所有平台仍第10节验收。）
 
 ## 4. 完整 Compose API 与依赖类型
@@ -40,11 +57,11 @@
 - [x] 4.5 实现 Path 构造、绝对/相对线与曲线、圆弧、填充、子路径、变换、复制和仍公开的别名。（production132全部13原对照组通过，覆盖所有绝对/相对linear/quadratic两别名/cubic、arc/rad、oval/rect/roundRect方向、addPath/Matrix/translate/fill、copy/source独立修改、reverse默认/显式目标、SVG及divide默认/显式追加。原HIDDEN旧单参数三shape六case另精确原ABI+SDK通过。原namespace成本分派与SVG增长修复保留反例/未删输入；此方法实现勾选不覆盖一般Path精确heap/全部参数与各平台验收，继续3/10节。）
 - [x] 4.6 实现路径运算、边界与迭代 API，验证复杂曲线和组合结果的同步返回与修改连续性。（同production132原同步13组覆盖全部五PathOperation、minus/and/or/xor/plus、未改输入的bounds/SVG、复杂曲线/默认与AsConic迭代、next两重载/offset/size、PathSegment type/weight/points、reset/rewind与Bezier方向。SVG成本由admitted fragment上界误放大修为预付原查询scratch/实际verb count≤bound/原输出预算及两次revision核，宿主额度和原算法未改，完整3378源/94检查0。原Conic computeDirection非终止在原库独立超时复现，宿主保守预算预检拒绝进入无界原调用；不造方向结果，此边界及一般拥有域/完整类型值与各平台仍单列。）
 - [x] 4.7 实现 PathMeasure、PathHitTester 及闭包中的相关公开类型，验证长度、切线、分段与填充规则命中。（新PathMeasure完整原factory/interface/五成员、typed物理owner/canonical依赖/默认分段修改与成本已纳formal3124；原41完整SDK/JNI和原production97 Float rawbits/nullable/forceClosed/sync通过。原PathHitTester完整四ID由原K2与真实SDK/JNI84cases覆盖factory/defaulttolerance、40contains边界点、23update含显式路径修改后重设、empty/Winding/EvenOdd/Cubic/Conic及0.1/0.5/1容差、原empty特殊值，exactcallee/Absent/result都0；没有依赖未定义旧缓存行为。PathMeasure原super物理状态/close/退款另actual0；PathHitTester一般内部缓存字节预算与所有类型/设备/Browser全量行为仍3.3/3.5/10节，不以该方法实现勾选冒精确全heap或跨平台验收。）
-- [ ] 4.8 实现 Brush、Shader 及渐变、图片、组合、变换等全部公开成员，验证可变资源和不同尺寸下结果。
+- [ ] 4.8 实现 Brush、Shader 及渐变、图片、组合、变换等全部公开成员，验证可变资源和不同尺寸下结果。（2026-10-10 既有 Brush122 与 Paint/Shader55 生产对照已移入常规 JVM fixture/test，原像素与对象语义全部通过；此项全部成员、实际资源拥有域及各目标仍未完成，未凭两项测试勾选。）（2026-10-10 作者 ShaderBrush 原生产九阶段虚调用/缓存/尺寸/原错误/576 像素对照已移入常规 JVM 测试，原 Kotlin oracle 逐字不变；新增无显式 retry 的物理释放与借出字体可用检查通过。完整成员/拥有域及各平台仍未完成。）
 - [x] 4.9 实现 Paint、Fill/Stroke、线帽/连接、PathEffect、ColorFilter、BlendMode 与依赖枚举/矩阵的完整语义。（Paint14成员与原NativePaint/三backing属性身份、全部29 BlendMode/4 FilterQuality/3 ColorFilter/4 PathEffect工厂及三cap×三join，由production117的55原250ms事件/完整64像素逐组对照通过；矩阵17原值方法另459/边界矩阵已验。原五值类全部40entry、equals全关系含29Blend的841比较、hash/toString与Stroke三配置五getter/相等/常量1068真SDK/JNI全0；Fill原INSTANCE/继承Any/error-null/self/Stroke/hash/string关系及两原foldedFloat常量8真SDK/JNI全0，未伪造原getcallee。原Value/Style/Fresh工厂完整实现完成，一般native缓存/资源/精确heap与全部设备/Browser行为仍3/10节，不将scope勾选冒全平台。新Font/Glyph其它依赖继续4.11/4.12。）
 - [x] 4.10 实现 ImageBitmap 公开构造、属性、像素查询及相关扩展，验证色彩、透明度、共享与实际资源状态。（production131原250ms下五配置×三色域15组全部属性/透明度/prepareToDraw/readPixels/PixelMap共享buffer修改/offset-stride/原异常逐组一致；Gpu按原Skia实际N32→Argb回退预付成本，Android分支不套用。六ImageBitmap成员原exactSDK18组以及配置值类五entry全equals/hash/string和值、PixelMap直构造/五字段/合法点及负/越界原结果87组实际全0，原toPixelMap/readPixels默认896另保。原130冷中断负向仍记录，131同字节独立复测未改预算与断言；方法实现完成不冒所有冷路径性能、精确GPU/heap或其它平台，继续3/10节。）
 - [ ] 4.11 实现文字样式、字体、AnnotatedString 与布局依赖类型的基线闭包，保持修改/复制及可空性契约。
-- [ ] 4.12 实现 TextMeasurer 和文字布局结果的全部同步查询与绘制扩展，覆盖字体缩放、方向、换行、溢出和最新字体状态。
+- [ ] 4.12 实现 TextMeasurer 和文字布局结果的全部同步查询与绘制扩展，覆盖字体缩放、方向、换行、溢出和最新字体状态。（2026-10-10 TextMeasurer 五种缓存配置与 TextLayoutInput 构造/复制、Sans/Mono/Sans 最新字体状态的两套真实 SDK/JNI 对照已移入常规 JVM 测试，全部原观察与三组共 6144 像素及无显式 retry 的物理释放通过。随后 720 组布局查询及四种 drawText 共 8192 像素原对照已纳入普通 JVM 全量通过，新增无显式 retry 的物理释放检查。依赖失效省去图不变时的第二遍扫描，并新增重入/异常/挂起两项回归；首轮冷路径失败保留。全部语言语义、参数和平台仍未完成。）
 - [x] 4.13 实现 GraphicsLayer、record/drawLayer、图层属性与效果、离屏图像和原生 suspend/取消语义。（逐3124原清单为22属性/6函数，没有未实现公开Layer方法；128/133/137/142全部可写字段与readonly outline/size/isReleased原回读、三轮廓/cached identity/outsets与原setOutline扩展、全部三CompositingStrategy、活跃变换/双shadow/Tint/Blur及Offset父效果链均真实原64像素一致，134不匹配raw默认光照反例保，135仅对齐同原Scene输入后通过。120/122/101原record/drawLayer/默认与显式尺寸恢复、实际Promise-await独立快照/重录/read/PNG先后有证；原Native21/Web18取消、retained callback/重入、实际endRecording/suspend resume边界与pin/异常优先级已有独立证据。该公开可调用实现完成不冒全部参数/设备或内部cachedLayerPaint/lazyImageFilter及一般精确heap，仍3/10节继续。）
 - [ ] 4.14 实现共同公开声明中的原生载体代理、公开继承成员及完整闭包报告列出的其余成员；逐项验证，不能用字符串占位或删基线消除缺项。
 - [x] 4.15 生成各源包 SDK 子路径导出与严格类型测试，核对所有 API、重载、默认值和同步/suspend 标记一致，并避免与现有 Material 3 导出冲突。（匹配3124正式完整基线的冻结全SDK build/28文件/consumer/3124 types/descriptor/layout/1584有限终端元数据及同树direct176内层断言退出0且sources/tools未变，whole b426bd...与direct8e1c7...；26原包模块/27 Compose子路径由compiler symbols生成。原PathMeasure nullable/readonly/sync/default负约束、五SAM同名工厂/真实SAM_CONVERSION与原抽象函数签名、852组件载体全核。正式Native mapping849547...同digest/+7/-0/未映射0、original3117逐decl未改；语言全语义/逐项行为与每平台仍1.3及第10节，不以签名/技术入口齐全代替验收。）
@@ -66,7 +83,7 @@
 - [x] 6.3 完成离屏绘制、有效结果取得与额外导出接口，验证同步查询和原生 suspend 调用顺序。（真实production Engine93完整原Canvas/ImageBitmap/即时readPixels、withSave原throw后状态恢复、后修改源仍保PNG独立64像素快照通过；95完整SDKv9+coherent Native14原rememberGraphicsLayer/record/drawLayer、原Promise toImageBitmap/await、重录蓝色后旧快照绿/新快照蓝、同步readPixels与PNG、旧有效显示绿帧保持实际0，原250ms/32MiB/256KiB不变。原Layer91未知owner负向保留，同Engine jar换Native修复才95通过；12个原Compose/Skiaowner/pin/budget/释放负向另0。Density/IntSize最终原guard增量、一般文字/所有API资源及各设备/Browser继续4/3/10节验收，不据离屏实现称全平台通过。）
 - [x] 6.4 接入普通重建与页面栈覆盖/返回，保留有效 session 或可重建数据并暂停不可见页帧与输入。（matching3117新SDK与原Runtime/Repository/actor的课程64检查普通重建保同Canvas/Chart owner、作者完整JSON/笔画保持、覆盖时两Surface inactive但未关闭/帧与原输入不改状态、原旧位图保持、返回保身份/首帧delta0/随后16ms续帧、actor FIFO fence关闭后旧租约仍可读。61/62真实动画请求重置已由同Widget成功请求保留修复，63仅close入队缺fence失败，64完整通过；原十图导航/恢复12项亦已验。设备/Browser仍第10节。）
 - [x] 6.5 接入完整开发快照、资源描述重建与代次切换，验证成功重载恢复笔画/视口，失败保留旧实例和画面。（当前 Native 正式 SDK/Runtime/Repository 31 项与 Web JS/Wasm 实际 core/plugin/ZIP/actor/独立 Worker 各 5 项通过：JSON 笔画/画笔/视口重建原 Path/Stroke，失败恢复同 VM/tree/frame，成功首有效帧先存在再关旧 VM，旧已持位图租约保持；取消亦有真实 Native 对照。完整平台执行与未调用第三方 IR ABI 门槛仍在第 10 节，不以局部实际执行称 whole-platform 通过。）
-- [ ] 6.6 实现热重启、画布移除、关闭、停止、故障和 Worker 终止的资源/订阅释放，检查无晚到更新。
+- [ ] 6.6 实现热重启、画布移除、关闭、停止、故障和 Worker 终止的资源/订阅释放，检查无晚到更新。（2026-10-10 Worker 晚到 create、订阅释放、故障/非法响应/发送失败及旧线程错误隔离已修，六项 transport 回归通过、JS/Wasm 源实际编译通过；共享原 FontCache 在弱键回收后缺少自动退休通知的 JVM 缺口已修：原像素/对象断言与无显式 retry 的整页物理释放检查通过，最后消费者/退款失败两项实际 native 回归及关闭后借出字体无缓存测量通过。全部热重启/移除/停止/故障和各平台生命周期仍待验收；历史失败与本轮修复证据分别保留于 canvas-local-20261010/disposal-failure 和 canvas-cache-20261010。）（2026-10-10 新增常规作者 ShaderBrush 关闭后的整页物理释放，未显式调用 retry，宿主借出字体身份/无缓存文字测量保持通过；完整生命周期与各平台仍未完成。）
 - [x] 6.7 接入 API/绘制位置、页面/画布/代次的源码诊断，验证不泄露资源中的私有内容。（完整3117原descriptor/Native labels差集0及175原constructor规范、额外1576有限compiler/source终端，真实失败frame/ID/op与issued pageInstance/owner/原错误身份关联；私有receipt不作为公开字段，外送仅固定5标签/原stack/位置/页面和代次，拒伪字段/旧页/错误owner/replay、收费失败保原error。83/85的原input/sync/await/rethrow/build/openCtor/FloatArray和FontWeight、88原NativeFn1/cast/nestedCtor与成功getter不借source实际通过；89以最新SDKv8/完整Native13+resize原frame及broker/Cnext8项、App开发UI编译0。Main/isolatedWorker JS/Wasm真实Runtime诊断亦已通过，NodeSourceMap两项与教程真实例0。完整API所有方法行为、Paragraph等一般资源及Browser/设备/新WASM owners二进制仍第3/4/10节验收，不据诊断实现称全平台通过。）
 
 ## 7. 图表公共数据与布局契约
@@ -111,7 +128,7 @@
 - [ ] 10.4 验证连续输入、局部更新、慢帧、取消、权限/资源预算、旧代次、导航、重载失败与关闭释放。
 - [x] 10.5 验证十种图表的边界数据、布局、命中、动态更新、主题、无障碍及导出。（当前共享原测试62项覆盖十图边界/尺度/布局/命中/采样/动态窗口/动画；冻结SDKv8+相干Native13的实际27项覆盖十图原身份、批次/原观察者错误、滚轮/触摸/键盘、图例、精确Long时间、增量数据/移除通知、原Compose数据表/浮层/焦点及租约释放；正式Runtime94两项保持十图有效帧、Line追加身份/手动视口/主题PNG、覆盖返回与开发新首帧。既有三格式实际十图逐字节及非颜色/空态检查保留原范围。27项为独立5秒测试窗口，94为原250ms生产窗口，不混作所有图表冷路径性能或全平台验收；设备/Browser/iOS仍10.6未完成。）
 - [ ] 10.6 在 Android、Desktop、iOS、Web JS、Web Wasm 分别执行完整原生对照和 Canvas/图表交互，记录实际平台与未运行项。
-- [ ] 10.7 运行 SDK/工具/示例必要的 npm 检查及 `:plugin:jvmTest`、`:app:shared:jvmTest`、新增图形库和受影响目标检查；全部 Gradle 命令使用 `--no-daemon` 并确认本次进程树退出。
+- [ ] 10.7 运行 SDK/工具/示例必要的 npm 检查及 `:plugin:jvmTest`、`:app:shared:jvmTest`、新增图形库和受影响目标检查；全部 Gradle 命令使用 `--no-daemon` 并确认本次进程树退出。（2026-10-10 最新本轮 graphics424、plugin147项中143通过/4条件跳过；shared首轮450中1项十图冷加载250ms中断，原源码全量复验450/450，失败保留。受影响 JS/Wasm 编译、两后端实际链接/Chromium Worker基础运行、tooling16和指定Android3项通过。SDK256/showcase144及实际文档站 typecheck/build沿用前轮相同冻结源码证据，非本轮重跑。Gradle 命令均使用 --no-daemon、所有自身进程树为空；原冷路径波动、完整 API 和各平台必需检查仍待验收，不将本地通过冒作全范围完成。）（2026-10-10 本轮 graphics426 全通过、plugin148 中144通过/4条件跳过；shared 全量450中十图原250ms中断1项，失败保留。其后十图采样定向和去除采样后的原源码shared全量450/450通过，未复现失败，不能认定冷路径稳定。JS/Wasm 受影响源码编译、tooling16、新夹具严格类型、真实文档站 typecheck/build 通过；进程树均为空，完整 API/平台检查仍未完成。）（本轮复合 Brush 预检与声明产物接线：独立快照 graphics428/plugin148 中144通过4跳过/shared450 全通过；当前工作区 SDK256/tooling16/showcase144、JS/Wasm 源编译与原生链接、真实 Chromium 每后端15类、指定Android3项及文档站通过，命令进程树归零。完整API/平台与原冷路径稳定性仍待验收，详见 verification.md。）
 - [ ] 10.8 核对全部 API 证据和平台结果，缺项/失败/未执行保持任务未完成，不以部分截图或构建成功宣布完整。
 
 ## 11. 示例和文档同步
@@ -125,11 +142,11 @@
 ## 12. 最终交付检查
 
 - [x] 12.1 重新核对宿主/plugin 发布 tag 和实际版本，分别决定兼容/迁移/版本要求，保持未发布 SDK/工具当前开发版本，不自动提升协议或添加旧格式兼容。（10-06两仓库非浅克隆、宿主本地v1.0.0实际tree不含插件/集成、plugin本地无tag；当前远端socket/SSH配置权限使查询失败，发布完整性标记未知而不推断从未发布。SDK/工具保持任务已授权0.1.0、API/manifest1，既有包/存储契约不变且Canvas资源仅内存态；宿主正式发布另选新releaseVersion，不在实施中发布/自动改号。完整只读证据与独立决定见design及release-status-local-and-remote-v2。）
-- [ ] 12.2 执行严格 OpenSpec 校验及需求-任务-证据核对，检查不存在占位 API、删减范围或伪造平台通过。
+- [ ] 12.2 执行严格 OpenSpec 校验及需求-任务-证据核对，检查不存在占位 API、删减范围或伪造平台通过。（2026-10-10 strict 格式校验通过，23 Requirement/全部 Scenario 的任务关联、3124 ID 技术映射及证据范围已核对并保留 requirements-audit.json；物理释放和逐项全部平台证据缺口仍在，完整占位排除/验收条件未完成，不因此勾选。）
 - [ ] 12.3 汇总完整 API、所有平台、十种图表、文档和进程清理证据；所有必需项通过后才将本变更标记实现完成，提交/发布另按用户授权处理。
 
 ## 13. 宿主版本化 SDK 协调
 
-- [ ] 13.1 将 Compose 单体生成绑定拆为运行时核心和按包/能力模块分片，为 Graphics、Charts 与完整 Compose 入口生成精确 ABI 和依赖闭包。
-- [ ] 13.2 将完整 API 对照目录迁移到宿主开发者中心、文档和测试资源，精简 sdk-showcase 为可运行示例与选择性代码片段，正式包不超过 192 KiB。
+- [x] 13.1 将 Compose 单体生成绑定拆为运行时核心和按包/能力模块分片，为 Graphics、Charts 与完整 Compose 入口生成精确 ABI 和依赖闭包。（2026-10-10 iOS 实跑发现图片导入/导出仍引用全集，初次勾选已撤回并修复为 Kotlin 与 graphics 包引用。修后 SDK build 和 246 项 Node 测试通过，新增真实 ESM 闭包回归保留公开图片函数并拒绝全集/无关包加载；31 个公开入口、64 个源码模块，Graphics 闭包由 32 降为 11，Charts 为 9，完整 Compose 显式入口为 28。逐项原生行为及跨平台门槛仍由 13.3/第 10 组验收。）
+- [x] 13.2 将完整 API 对照目录迁移到宿主开发者中心、文档和测试资源，精简 sdk-showcase 为可运行示例与选择性代码片段，正式包不超过 192 KiB。（2026-10-10 独立源码复验 144 个示例严格类型检查及 Canvas/十图/课程检查通过；临时身份签名的正式包为 88688 字节，SHA-256 fe82b7f4ebdb923da1ec122a99f473e4f7d47ad4c18963202cd64fd5ce72ff12，参考目录未进入包；临时签名密钥已删除。宿主参考目录及文档迁移沿用已归档版本化 SDK 变更的既有实现与页面证据，后续完整 API 与跨平台验收仍由 13.3/第 10 组负责。）
 - [ ] 13.3 验证 npm 类型、宿主 Native/Web 模块、参考目录和固定 Compose 1.12.1 基线摘要一致，并重新执行完整 API、32 MiB QuickJS 与跨平台对照门槛。

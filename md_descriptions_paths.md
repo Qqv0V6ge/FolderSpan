@@ -78,16 +78,16 @@
 - openspec/specs/webrtc-device-path-rpc / WebRTC 承载的 Device Session 远端路径浏览、权限与符号链接边界规范：openspec/specs/webrtc-device-path-rpc/spec.md
 - openspec/specs/webrtc-device-rpc / WebRTC 先审批再建连，并用 Device Session 信封承载设备 RPC 的规范：openspec/specs/webrtc-device-rpc/spec.md
 
-- docs/product / 独立私有插件仓库与可选子模块、v1 包加密与强制签名、API 1 Material 3 Widget、目录授权、Canvas 与十种图表、Compose 语言映射、源码诊断和保留原实例的首帧原子热重载指南；Android 真机/R8、Apple Keychain 与 Windows DPAPI 验收范围；宿主 SDK 外部化、签名模块 ABI、Worker 执行与宿主参考目录说明；Windows 自有 QuickJS JNI 构建、真实图库通过与构建工具要求；macOS 自有 JNI、真实图库与便携构建、Darwin 目录 ABI 和构建工具要求：docs/product/plugin-development.md
-- plugin/sdk / SDK 0.1.0 的 UI/SDK 演示、Endpoint 与目录授权、Canvas/图表入口、Compose 原声明映射、图形资源归属及同步与异步调用边界；宿主 SDK 外部化、签名模块 ABI、Worker 执行与宿主参考目录说明：plugin/sdk/README.md
-- plugin/graphics-api / Compose 图形 API 固定基线、原语言映射、默认参数与重载、生成及行为证据范围：plugin/graphics-api/README.md
+- docs/product / 稳定 Canvas 与十四种图表、独立私有插件仓库与可选子模块、v1 包加密与强制签名、API 1 Material 3 Widget、目录授权、Canvas 与十种图表、Compose 语言映射、源码诊断和保留原实例的首帧原子热重载指南；宿主 SDK 外部化、签名模块 ABI、Worker 执行、参考目录、Native/Web 有界栈预算及 Android 真机/R8、Apple Keychain、Windows DPAPI 验收范围说明；Windows/macOS 自有 QuickJS JNI 构建、真实图库通过、Darwin 目录 ABI 与构建工具要求：docs/product/plugin-development.md
+- plugin/sdk / SDK 0.1.0 的 UI/SDK 演示、Endpoint、普通目录授权、稳定 Canvas 分平台真实验收；Windows v23 同已落盘 SDK 两源正常冷12/12与原失败/未采用候选，Mac最终SDK v24普通12/12、iOS Debug首1/1和10/12及官方非默认两缓存LimitedRelease最终v24完整12/12/原Native5/5模拟器范围、Android当前SDK13与Native22独立通过及最终SDK13设备后验、五ABI unsigned R8/资源收缩与静态DEX检查不冒安装、Web v13真实69帧/六Main Actor和本站最终15浏览器/未变来源144Node记录；十四图、自定义系列/图表、覆盖/标注、宿主时钟局部重绘、受管理字体及PNG/滤镜组合释放；宿主SDK外部化、独立ABI、原公开声明与源文件数量口径、159类型/186操作有限合同生成与类型漂移检查、原Compose参考目录说明：plugin/sdk/README.md
+- plugin/graphics-api / Compose 图形 API 固定基线、六类平台发布产物与锁定来源核对、可复现的原生标量夹具与同 VM 宿主模块导出检查、原语言映射、默认参数与重载、生成及行为证据范围：plugin/graphics-api/README.md
 - plugin/graphics-api / Compose 图形共同闭包的完整声明、参数、返回值与原 Kotlin 签名参考：plugin/graphics-api/reference.md
 - plugin/sdk/src/graphics / CanvasWidget 原生承载、页面资源域、输入与显示帧、生命周期和图像编码接口：plugin/sdk/src/graphics/README.md
-- plugin/sdk/src/charts / 十种原生图表的数据、控制器、视口与跟随、同步绘制、可访问数据及图像导出接口：plugin/sdk/src/charts/README.md
+- plugin/sdk/src/charts / 十四种原生图表的数据、气泡面积与显式分箱/统计/累计、有身份的四种标注、当前布局背景/前景覆盖与稳定绘图回调、控制器、视口与跟随、可访问数据及图像导出接口：plugin/sdk/src/charts/README.md
 
 - plugin/docs-sync / 插件文档同步验证脚本、补丁与报告仅本地保留、Git 忽略规则及临时副本清理约定：plugin/docs-sync/README.md
 - plugin/tooling / 独立仓库文档链接与宿主构建位置、工具 0.1.0 的 API 1 项目创建、目录规则校验、强制 ECDSA 签名、私钥隔离、严格编译、源码导入、明文开发构建与配对；宿主 SDK 外部化、签名模块 ABI、Worker 执行与参考目录说明：plugin/tooling/README.md
-- plugin/examples/sdk-showcase / 文件目录授权、UI/SDK 独立页面、Canvas 与十种图表及 Compose 绘画课程、覆盖检查和三种模式签名演示包；宿主 SDK 外部化、签名模块 ABI、Worker 执行与宿主参考目录说明：plugin/examples/sdk-showcase/README.md
+- plugin/examples/sdk-showcase / 普通文件目录授权、UI/SDK 独立页面、稳定 Canvas、十四图与滤镜/字体/标注/覆盖/自定义绘制及交互课程、覆盖检查和三种模式签名演示包；宿主 SDK 外部化、签名模块 ABI、Worker 执行与参考目录说明：plugin/examples/sdk-showcase/README.md
 
 - docs/product / 全量 Material Symbols 与单 Widget 代码、图标搜索、工具箱图标继承、页面内浮层边界、官网 36 类组件与全部样式、144 个原生工厂、命名插槽、Modifier、主题令牌、控制器与唯一 API 1 契约：docs/product/plugin-material3-ui.md
 - openspec/changes/archive/2026-10-09-redesign-plugin-ui-material3 / 无兼容层重设计插件 UI、对齐完整 Material 3 与 Expressive 的变更提案：openspec/changes/archive/2026-10-09-redesign-plugin-ui-material3/proposal.md
@@ -104,19 +104,13 @@
 - openspec/changes/archive/2026-10-09-encrypt-plugin-private-storage/specs/plugin-private-storage / 唯一 v1 三种模式正式包、独立 HMAC 认证根、明文开发、只导入和重开 AES 包密钥、完整安装包签名与持久签名者校验、失败关闭和保护边界规范：openspec/changes/archive/2026-10-09-encrypt-plugin-private-storage/specs/plugin-private-storage/spec.md
 
 - docs/product / 工具 0.1.0 的 ECDSA P-256/SHA-256 强制签名、规范二进制输入、公钥身份绑定、冲突拒绝、开发隔离与跨平台互通契约：docs/product/plugin-signing.md
-- plugin / 独立私有插件仓库结构、SDK 与工具构建、本地 npm 分发、可选子模块接入及缺失目录时的宿主行为；宿主 SDK 外部化、签名模块 ABI、Worker 执行与宿主参考目录说明；Windows JNI 构建工具和重建入口；macOS JNI 构建工具、重建入口与签名核对：plugin/README.md
+- plugin / 独立私有插件仓库结构、SDK 与工具构建、常规 JVM 画刷/着色器、作者 ShaderBrush 九阶段原生对照、Paint 空 Shader 依赖与 Brush 元数据退款及文字缓存/字体更新/720 组布局查询及四种 drawText 原生对照、本地 npm 分发、可选子模块接入；宿主 SDK 外部化、签名模块 ABI、Worker 执行与参考目录及文档同步资料本地保留说明；Windows/macOS JNI 构建工具、重建入口及 macOS 签名核对：plugin/README.md
 
 - openspec/changes/archive/2026-10-07-add-plugin-endpoint-sdk / Endpoint 四类来源对象、标准目录、书签与共享入口的变更提案：openspec/changes/archive/2026-10-07-add-plugin-endpoint-sdk/proposal.md
 - openspec/changes/archive/2026-10-07-add-plugin-endpoint-sdk / 来源专用 API、标准目录 Session/WebRTC 查询、授权检查及文件引用设计：openspec/changes/archive/2026-10-07-add-plugin-endpoint-sdk/design.md
 - openspec/changes/archive/2026-10-07-add-plugin-endpoint-sdk / 四类来源重整、标准目录、SDK、权限与引用测试及教程同步任务：openspec/changes/archive/2026-10-07-add-plugin-endpoint-sdk/tasks.md
 - openspec/changes/archive/2026-10-07-add-plugin-endpoint-sdk/specs/plugin-endpoint-sdk / Endpoint 来源专用对象、本地/设备标准目录和书签、当前授权及引用衔接规范：openspec/changes/archive/2026-10-07-add-plugin-endpoint-sdk/specs/plugin-endpoint-sdk/spec.md
 
-- openspec/changes/add-plugin-canvas-and-charts / 插件原生 Canvas、完整 Compose 绘图契约、宿主参考目录与十种交互图表变更提案：openspec/changes/add-plugin-canvas-and-charts/proposal.md
-- openspec/changes/add-plugin-canvas-and-charts / 图形 SDK 与原生桥接、Compose 宿主运行分片、参考目录分离、Worker 隔离、平台集成及发布兼容依据设计：openspec/changes/add-plugin-canvas-and-charts/design.md
-- openspec/changes/add-plugin-canvas-and-charts / 图形 API、Canvas 执行、Compose 分片、showcase 精简、图表、平台测试及文档同步任务与报告迁移路径：openspec/changes/add-plugin-canvas-and-charts/tasks.md
-- openspec/changes/add-plugin-canvas-and-charts/specs/plugin-canvas-compose-parity / Compose 绘图共同闭包、运行分片与参考目录分离、原语言语义、声明映射和行为一致性规范：openspec/changes/add-plugin-canvas-and-charts/specs/plugin-canvas-compose-parity/spec.md
-- openspec/changes/add-plugin-canvas-and-charts/specs/plugin-canvas-execution / Canvas 原生执行、同步输入、显示帧、资源域、销毁和开发重载规范：openspec/changes/add-plugin-canvas-and-charts/specs/plugin-canvas-execution/spec.md
-- openspec/changes/add-plugin-canvas-and-charts/specs/plugin-charts / 十种图表、数据与控制器、交互视口、同步自定义绘制和导出规范：openspec/changes/add-plugin-canvas-and-charts/specs/plugin-charts/spec.md
 - openspec/changes/archive/2026-10-07-restrict-plugin-directory-access / 插件目录白名单、可编辑授权与动态用途申请变更提案：openspec/changes/archive/2026-10-07-restrict-plugin-directory-access/proposal.md
 - openspec/changes/archive/2026-10-07-restrict-plugin-directory-access / 目录状态匹配、认证授权、多平台本地目录句柄执行与远端失败关闭设计：openspec/changes/archive/2026-10-07-restrict-plugin-directory-access/design.md
 - openspec/changes/archive/2026-10-07-restrict-plugin-directory-access / 目录授权、文件网关、UI/SDK、教程和安全验证实施任务：openspec/changes/archive/2026-10-07-restrict-plugin-directory-access/tasks.md
@@ -148,3 +142,18 @@
 - openspec/specs/plugin-development-mode / 开发页直接配对、显式授权与撤销、revision 更新、状态恢复与重启、失败回退、正式环境隔离和跨平台连接主规范：openspec/specs/plugin-development-mode/spec.md
 
 - openspec/specs/plugin-widget-sdk / 唯一 TypeScript Widget 页面、内部导航与完整快照、生命周期、稳定组件身份、Material 3 布局、响应式上下文和输入连续性主规范：openspec/specs/plugin-widget-sdk/spec.md
+
+- openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts / 方案 A 有限绘图、六项高级能力、十四图、API 31 有界宿主 Path 池、Canvas/Chart/离屏共享头及字体/布局缓存授权与持续计费、模块 ABI 与资源/帧/平台设计及公开类型耦合与冷路径修复后的实际验收上下文：openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts/design.md
+- openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts / 草稿 live reach 与 Any 冻结、真实字体 timer/持续计费、JNI/Scene 退休、Native113/UIText142 严格编译链接、历史冷失败与默认 Release OOM、Android PNG 前置计费、描述构造修正、限定 Release 1/1+1/1+12/12、标准 Debug 原十二 11/12、CString 指针复制与 Native pinned 候选 1/1+12/12 及字节/Syntax 五项 oracle、最终共享 FX Windows 十二 9/12、Mac JVM 十二 12/12、canonical Debug 1/1+10/12 与限定 Release 1/1+12/12、Windows 首挂载 JFR/CPU/构造与控制边界分段及十四服务候选 10/12、Scene 单字段与组合候选各 11/12、Custom 主要边界未复现及 finalizer/六 lambda 审计、当前共享源六函数对象与空 custom 候选十二各 11/12、a746 恢复、当前 canonical Mac JVM 十二与限定 Release UIKit 十二各 12/12、Windows SDK 编码候选十二 12/12 仅性能及可替换判断/Proxy 守卫回归、修正版353合同与十二12/12零跳过、最终两叶落盘对应5193相同与4非runtime差异、正常81模块与6ce全同、最终SDK Mac JVM十二12/12、最终SDK限定Release模拟器十二12/12及原Debug/默认Release限制、Web替换串行dispose与实际owner引用诊断、Worker对齐原生pendingWork门禁及Native17项真实回归、controlled八项范围、正常新WASM52锁定源与真实私有导出签名、最后 canonical Native 五项真实 oracle 证据：openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts/draft-audit.md
+- openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts / 方案 A 的稳定 Canvas、十四种图表及滤镜/字体/标注/覆盖/自定义系列与类型交付提案：openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts/proposal.md
+- openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts/specs/plugin-canvas-execution / 稳定 Canvas 的同步执行、输入/帧、资源域、导航/重载、权限及预算规范：openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts/specs/plugin-canvas-execution/spec.md
+- openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts/specs/plugin-canvas-sdk / 稳定 Canvas SDK 形状/路径/文字/图片/图层、Android 有界宿主 Path 借用、Canvas/Chart/离屏共享头与字体/布局缓存持续计费、高级滤镜、授权字体资产及同步/资源规范：openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts/specs/plugin-canvas-sdk/spec.md
+- openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts/specs/plugin-charts / 十四种交互图表、标注/覆盖、自定义系列/类型、统一数据/布局/命中、无障碍及输出规范：openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts/specs/plugin-charts/spec.md
+- openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts / 原完整 Compose 映射 85 项任务及 62/85 冻结状态、范围调整处置与未完成记录：openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts/tasks-full-compose-history.md
+- openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts / 稳定 Canvas、六项高级功能与十四图55/55完成任务、现有内核复用、草稿整理与有限八族动态合同、独立默认值及静态CFF OTF实际验收，未验证发布目标按矩阵保留：openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts/tasks.md
+- openspec/specs/plugin-canvas-execution / Canvas Widget 的同步执行、连续输入、独立帧、动画、资源隔离、权限预算及导航与开发重载主规范：openspec/specs/plugin-canvas-execution/spec.md
+- openspec/specs/plugin-canvas-sdk / 稳定插件 Canvas 的有限绘图合同、同步查询、样式、路径、文字、图片、滤镜、字体资产、按需模块与资源预算主规范：openspec/specs/plugin-canvas-sdk/spec.md
+- openspec/specs/plugin-charts / 十四种交互图表的数据和布局、标注、覆盖绘制、自定义系列和类型、主题无障碍、生命周期及输出主规范：openspec/specs/plugin-charts/spec.md
+- plugin/sdk/src/canvas / 稳定Canvas有限DTO、opaque路径（Android有费闭边查询副本）/渐变/纹理/虚线、明确纹理采样品质、未预乘颜色矩阵及偏置单位与29混合、异常安全作用域/图层、可选图片模块及Android Canvas/Chart/离屏共享宿主头持续计费合同：plugin/sdk/src/canvas/README.md
+- plugin/sdk/src/effects / 有界无环图片滤镜的参数、采样、扩张、顺序、峰值及同步完成和失败债务合同：plugin/sdk/src/effects/README.md
+- plugin/sdk/src/images / 稳定图片创建、授权字节解码、同步像素读写、离屏原子绘制和独立快照、混合、有界编码租约及真实平台验收说明：plugin/sdk/src/images/README.md
