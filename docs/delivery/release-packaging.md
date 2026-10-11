@@ -187,17 +187,21 @@ app/desktopApp/build/compose/binaries/main-release/zip/FolderSpan-<version>-wind
 
 ### macOS
 
+Desktop 的 DMG 使用原生 SwiftUI 安装器。打开 DMG 后双击 `FolderSpan Installer.app`，界面自动按系统首选语言显示中文或英文，默认安装到 `/Applications`，支持选择目录、确认替换已有应用和安装后打开。构建需要 Xcode 或 Swift/macOS SDK；Intel 和 Apple Silicon Runner 分别生成对应架构。安装器的最低 macOS 版本从编译产物读取并写入元数据，当前本地 Swift 6.4 构建要求 macOS 12。
+
+安装器将应用载荷放在自己的资源目录中，先复制到目标卷再替换；复制或发布失败保留旧版本，运行中的应用必须先手动退出。详细行为、独立预览和测试命令见[《macOS 原生安装器》](../../app/desktopApp/installer/README.md)。PKG 保留原有方式。
+
 在 macOS 上执行：
 
 ```bash
-./gradlew :app:desktopApp:packageReleaseDistributionForCurrentOS
+./gradlew --no-daemon :app:desktopApp:packageReleaseDistributionForCurrentOS
 ```
 
 也可以分别执行：
 
 ```bash
-./gradlew :app:desktopApp:packageReleaseDmg
-./gradlew :app:desktopApp:packageReleasePkg
+./gradlew --no-daemon :app:desktopApp:packageReleaseDmg
+./gradlew --no-daemon :app:desktopApp:packageReleasePkg
 ```
 
 产物目录：
@@ -220,6 +224,8 @@ compose.desktop.mac.notarization.teamID
 ```
 
 不要把 Apple ID 密码或公证专用密码写入仓库。
+
+启用签名时，DMG 安装器沿用上述 signing identity/keychain，验证嵌套应用后签名安装器与磁盘映像；公证继续使用 `:app:desktopApp:notarizeReleaseDmg`。未提供证书和公证凭据的本地/CI 构建只生成 ad hoc 安装器，不代表已完成 Developer ID 签名与公证。
 
 ## iOS
 

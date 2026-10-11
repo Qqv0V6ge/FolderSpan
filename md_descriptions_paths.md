@@ -3,8 +3,9 @@
 本文件用于汇总仓库中的专项 Markdown 文件及其路径；同步范围排除根目录其他通用文档和 `server/`，`openspec/` 仅登记主规范、活跃变更与已归档变更；描述按“目录名 + 文档内容”生成。
 
 - docs / 跨模块文档分类、主题索引与维护约定：docs/README.md
-- docs/delivery / FolderSpan Android、Desktop（含双架构 Linux 与 Windows ARM64 createReleaseDistributable 便携包及原生 WebRTC 限制）、Headless Runtime 专属管理监听、开发启动与 none/JS/Wasm 独立生产打包及便携归档、iOS 与 Web Release 打包命令、JS/Wasm 独立分发与可选兼容合包、体积优化与字体回退、Web 编译内存、签名准备及产物位置：docs/delivery/release-packaging.md
-- docs/delivery / FolderSpan 主分支 CI、私有 Pro 子模块与只读访问令牌配置、共享 Linux 虚拟显示与音频测试环境、X11 输入扩展运行库及分支缓存、正式网关与 Web 内存/超时配置、JS/Wasm 与 Pro/普通版独立构建矩阵、Headless Runtime 在现有预览/发布工作流内的六平台三种界面组合及产物、跨平台 Bash 打包、预览与 Release 草稿工作流、Android 临时签名 Secrets、私钥解密排查及源码/R8 配置、多平台产物和故障排查：docs/delivery/ci-cd-pipeline.md
+- docs/delivery / FolderSpan Android、Desktop（含 macOS 中英文原生安装器、签名公证、双架构 Linux 与 Windows ARM64 createReleaseDistributable 便携包及原生 WebRTC 限制）、Headless Runtime 专属管理监听、开发启动与 none/JS/Wasm 独立生产打包及便携归档、iOS 与 Web Release 打包命令、JS/Wasm 独立分发与可选兼容合包、体积优化与字体回退、Web 编译内存、签名准备及产物位置：docs/delivery/release-packaging.md
+- docs/delivery / FolderSpan 主分支 CI、私有 Pro 子模块与只读访问令牌配置、共享 Linux 虚拟显示与音频测试环境、macOS 原生安装器测试与打包、X11 输入扩展运行库及分支缓存、正式网关与 Web 内存/超时配置、JS/Wasm 与 Pro/普通版独立构建矩阵、Headless Runtime 在现有预览/发布工作流内的六平台三种界面组合及产物、跨平台 Bash 打包、预览与 Release 草稿工作流、Android 临时签名 Secrets、私钥解密排查及源码/R8 配置、多平台产物和故障排查：docs/delivery/ci-cd-pipeline.md
+- app/desktopApp/installer / macOS 原生中英文安装器、复制与替换保护、路径隔离、最低系统版本同步、预览测试、Gradle/CI 接入和签名公证：app/desktopApp/installer/README.md
 - docs/networking / 网络协议新增/维护需求清单（含 S3 Ktor 实现、iOS/Web 与断点续传）：docs/networking/network-protocol-requirements.md
 - docs/networking / iOS 原生网络依赖（FTP/SFTP/SMB）：docs/networking/ios-native-libs.md
 - docs/networking / Device HTTP 路由客户端 requestId、batchId 请求取消说明（Remote Share 使用 Session，不在此范围）：docs/networking/http-client-request-cancel.md

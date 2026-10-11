@@ -57,6 +57,10 @@ jobs:
         with:
           cache-read-only: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
 
+      - name: Test native macOS installer
+        if: runner.os == 'macOS'
+        run: swift test --package-path app/desktopApp/installer
+
       - name: Run JVM tests on Linux and macOS
         if: runner.os != 'Windows'
         shell: bash

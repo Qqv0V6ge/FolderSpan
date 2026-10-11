@@ -277,7 +277,8 @@ git push origin v1.0.0
 - Windows ARM64 使用公开预览的 `windows-11-arm` Runner 和 Microsoft OpenJDK 17，当前生成包含 ARM64 Runtime 的便携 ZIP，不生成依赖 WiX 的 MSI/EXE。
 - 项目当前的 WebRTC 依赖配置未提供 Windows ARM64 原生库，因此该便携包暂不支持本机 WebRTC；其他功能仍需在 Windows ARM64 设备上冒烟验证。
 - 当前 Windows x64 安装包未配置 Authenticode 签名。
-- 当前 macOS 安装包未启用 Developer ID 签名和 Apple 公证，用户安装时可能看到系统安全提示。
+- Desktop macOS DMG 包含按系统首选语言显示中英文的 SwiftUI 安装器，Intel/Apple Silicon Runner 分别构建本机架构；原有 DMG 任务和产物路径继续使用。共享质量工作流在 macOS 上运行安装器 XCTest。Headless Runtime DMG 和 Desktop PKG 保持原有方式。
+- 当前 macOS 安装包未启用 Developer ID 签名和 Apple 公证，Desktop 安装器使用 ad hoc 签名，用户安装时可能看到系统安全提示。正式签名可沿用既有 Gradle signing/notarization 属性。
 - 当前流水线不生成 iOS IPA。iOS 自动发布需要额外配置 Apple 证书、Provisioning Profile、Team ID 和导出策略。
 - Web 产物是可部署的静态站点 ZIP，当前流水线不会自动部署到 GitHub Pages 或其他服务器。
 
