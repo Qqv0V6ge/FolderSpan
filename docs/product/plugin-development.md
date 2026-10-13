@@ -4,7 +4,17 @@
 
 ## Widget 项目与工具安装
 
-运行工具需要 Node.js 22 或更新版本。SDK 是 `@folderspan/sdk`，CLI 是 `@folderspan/plugin-tools`；插件作者不需要 Kotlin 或宿主仓库。插件源码位于独立的私有 [plugin 仓库](https://github.com/Qqv0V6ge/plugin)（需仓库读取权限），提供本地 npm 包入口，尚未发布 npm registry。在 FolderSpan 仓库中先执行 `git submodule update --init plugin`，再按以下命令生成分发包；单独克隆插件仓库时使用其中的 `sdk/` 和 `tooling/` 目录。FolderSpan 没有插件目录时仍能构建运行，但不显示插件入口。
+运行工具需要 Node.js 22 或更新版本。SDK 是 `@folderspan/sdk`，CLI 是 `@folderspan/plugin-tools`；插件作者不需要 Kotlin 或宿主仓库。两个包的在线分发采用 `https://folderspan.com/npm/` 的静态只读 npm 仓库。维护者完成对应域名的部署并确认地址可访问后，仅配置 `@folderspan` 作用域，其余依赖继续使用原来的 registry：
+
+```bash
+npm config set @folderspan:registry https://folderspan.com/npm/
+npx --package @folderspan/plugin-tools@0.1.0 folderspan create my-plugin
+cd my-plugin
+npm install
+npm run dev
+```
+
+插件源码位于独立的私有 [plugin 仓库](https://github.com/Qqv0V6ge/plugin)（需仓库读取权限）。维护者在 FolderSpan 仓库中先执行 `git submodule update --init plugin`，再按以下命令生成分发包；单独克隆插件仓库时使用其中的 `sdk/` 和 `tooling/` 目录。FolderSpan 没有插件目录时仍能构建运行，但不显示插件入口。
 
 ```bash
 cd plugin/sdk
@@ -15,16 +25,7 @@ npm ci
 npm pack --pack-destination /tmp
 ```
 
-将两个 `.tgz` 交给插件作者，在任意工作目录执行：
-
-```bash
-npx --package /tmp/folderspan-plugin-tools-0.1.0.tgz folderspan create my-plugin
-cd my-plugin
-npm install /tmp/folderspan-sdk-0.1.0.tgz /tmp/folderspan-plugin-tools-0.1.0.tgz
-npm run dev
-```
-
-发布到 registry 后可直接 `npx --package @folderspan/plugin-tools folderspan create my-plugin`，再 `npm install`。创建命令拒绝覆盖非空目录。默认模板包含计数页面、严格 TS 配置、dev/build 脚本和忽略 `node_modules/`、`dist/`、`.folderspan/` 的规则。
+服务器仓库 `file-manager` 的 `scripts/build-npm-registry.mjs` 从两个 `.tgz` 生成带完整性校验的版本元数据，复用官网 Nginx 托管，不提供 `npm publish` 接口。SDK 和工具尚未正式发布，保持开发版本 `0.1.0`；部署时直接替换当前包，不保留历史版本，也不提供兼容或迁移。创建命令拒绝覆盖非空目录。生成的 `.npmrc` 固定 `@folderspan:registry=https://folderspan.com/npm/`。默认模板包含计数页面、严格 TS 配置、dev/build 脚本和忽略 `node_modules/`、`dist/`、`.folderspan/` 的规则。
 
 `plugin.config.json` 是唯一元数据入口，工具生成 `manifest.json` 与页面/文件动作注册代码。例如：
 
