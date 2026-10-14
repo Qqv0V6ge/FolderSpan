@@ -14,10 +14,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -213,6 +217,7 @@ internal class PluginRenderContext(
     val onEvent: (PluginNodeEvent) -> Unit,
     val viewState: PluginViewState,
     val overlays: PluginOverlayHost,
+    val highlightedNode: PluginUiNode? = null,
 ) {
     fun emit(node: PluginUiNode, property: String, value: JsonElement = JsonNull) {
         val id = (node.properties[property] as? JsonPrimitive)?.content ?: return
@@ -257,6 +262,7 @@ internal fun PluginUiRenderer(
     modifier: Modifier = Modifier,
     viewState: PluginViewState = remember { PluginViewState() },
     overlays: PluginOverlayHost = remember { PluginOverlayHost() },
+    highlight: JsonObject? = null,
 ) {
     viewState.prepare(tree)
     viewState.sequence = maxOf(viewState.sequence, tree.eventSequence)
@@ -264,7 +270,7 @@ internal fun PluginUiRenderer(
     val resetKey = rememberUpdatedState(tree.resetViewState)
     var stateEpoch by remember { mutableLongStateOf(0) }
     LaunchedEffect(tree.generation) { if (resetKey.value) stateEpoch++ }
-    val context = PluginRenderContext(tree, images, onEvent, viewState, overlays)
+    val context = PluginRenderContext(tree, images, onEvent, viewState, overlays, developmentHighlightNode(tree, highlight))
     MaterialExpressiveTheme(colorScheme = MaterialTheme.colorScheme) {
         CompositionLocalProvider(
             LocalBasicAlertDialogOverride provides
@@ -304,9 +310,32 @@ internal fun currentPluginGraphicsTheme(): PluginGraphicsTheme {
         MaterialTheme.typography.labelLarge, MaterialTheme.typography.titleMedium)
 }
 
+private fun developmentHighlightNode(tree: PluginUiNode, selection: JsonObject?): PluginUiNode? {
+    if (selection == null || (selection["generation"] as? JsonPrimitive)?.longOrNull != tree.generation ||
+        (selection["renderSequence"] as? JsonPrimitive)?.longOrNull != tree.renderSequence ||
+        (selection["pageInstance"] ?: JsonNull) != JsonPrimitive(tree.pageInstance)) return null
+    val key = (selection["nodeKey"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+    val targetPath = (selection["path"] as? JsonPrimitive)?.content
+    fun find(node: PluginUiNode, path: String): PluginUiNode? {
+        if (if (key != null) node.properties["key"] == JsonPrimitive(key) else path == targetPath) return node
+        node.children.forEachIndexed { index, child -> find(child, "$path/$index")?.let { return it } }
+        node.slots.forEach { (name, child) -> find(child, "$path/slot:$name")?.let { return it } }
+        return null
+    }
+    return find(tree, "0")
+}
+
 @Composable
 private fun PluginNode(node: PluginUiNode, context: PluginRenderContext, modifier: Modifier) {
-    val decorated = nativePluginModifier(node, context, modifier)
+    val base = nativePluginModifier(node, context, modifier)
+    val decorated = if (node === context.highlightedNode) {
+        val color = MaterialTheme.colorScheme.tertiary
+        base.drawWithContent {
+            drawContent()
+            val width = 2.dp.toPx().coerceAtMost(minOf(size.width, size.height))
+            if (width > 0) drawRect(color, Offset(width / 2, width / 2), Size(size.width - width, size.height - width), style = Stroke(width))
+        }
+    } else base
     if (node.type == "Canvas" || node.type == "Chart") {
         val handle = requireNotNull(node.graphicsSurface)
         val theme = currentPluginGraphicsTheme()

@@ -15,7 +15,8 @@ import com.folderspan.pro.data.repository.DefaultPluginRepository
 import com.folderspan.pro.data.repository.DefaultSettingRepository
 import com.folderspan.pro.data.repository.DefaultUserRepository
 import com.folderspan.pro.domain.repository.FeedbackRepository
-import com.folderspan.pro.domain.repository.PluginRepository
+import com.folderspan.pro.domain.repository.MarketplaceRepository
+import com.folderspan.pro.data.remote.api.MarketplaceApiService
 import com.folderspan.pro.domain.repository.SettingRepository
 import com.folderspan.pro.domain.repository.UserRepository
 import com.folderspan.pro.domain.usecase.DefaultConfigurationSnapshots
@@ -48,7 +49,7 @@ class AppServices(
     )
     val authRepository: DefaultAuthRepository = DefaultAuthRepository(userApiService)
     val userRepository: UserRepository = DefaultUserRepository(userApiService)
-    val pluginRepository: PluginRepository = DefaultPluginRepository(pluginApiService)
+    val pluginRepository: MarketplaceRepository = DefaultPluginRepository(pluginApiService, MarketplaceApiService(client), attachmentDownloadClient, settings) { get<com.folderspan.plugin.PluginRepository>() }
     val settingRepository: SettingRepository = DefaultSettingRepository(settingApiService)
     val feedbackRepository: FeedbackRepository = DefaultFeedbackRepository(feedbackApiService)
     val feedbackSessionService: FeedbackSessionService = FeedbackSessionService(feedbackRepository, userRepository)

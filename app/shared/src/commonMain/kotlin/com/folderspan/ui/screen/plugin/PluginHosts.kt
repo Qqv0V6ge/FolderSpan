@@ -29,6 +29,7 @@ internal fun pluginPermissionLabel(permission: String) = when (permission) {
 
 @Composable
 internal fun PluginConsentHost() {
+    val language = currentPluginLanguage()
     val controller = koinInject<PluginConsentController>()
     val pending by controller.request.collectAsState()
     val directories by controller.directoryRequest.collectAsState()
@@ -42,7 +43,7 @@ internal fun PluginConsentHost() {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
-                            text = manifest.name,
+                            text = request.details.i18n.name(manifest, language),
                             style = MaterialTheme.typography.titleMedium
                         )
                         Text(
@@ -64,7 +65,7 @@ internal fun PluginConsentHost() {
                             }
                         }
                     }
-                    manifest.description?.let {
+                    request.details.i18n.description(manifest, language)?.let {
                         Text(
                             text = it,
                             style = MaterialTheme.typography.bodyMedium
@@ -114,7 +115,8 @@ internal fun PluginConsentHost() {
         PluginDirectoryRuleDialog(request.details.manifest, request.details.rules,
             onConfirm = { controller.respond(request, it) }, onDismiss = { controller.respond(request, null) },
             reason = request.details.reason, developmentSource = request.details.developmentSource,
-            singleRule = request.details.rules.size == 1)
+            singleRule = request.details.rules.size == 1,
+            displayName = request.details.i18n.name(request.details.manifest, language))
     }
 }
 

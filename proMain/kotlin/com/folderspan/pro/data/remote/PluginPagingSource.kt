@@ -17,6 +17,7 @@ import com.folderspan.pro.core.common.apiDataOrSelf
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.*
 
 class PluginPagingSource(
     private val repository: PluginRepository,
@@ -27,7 +28,9 @@ class PluginPagingSource(
         val page = params.key ?: 1
         return when (val result = repository.list(query.forPage(page, params.loadSize))) {
             is ApiResult.Success -> {
-                val payload = result.data.toPluginPagePayload()
+                val payload = try { result.data.toPluginPagePayload() } catch (_: Exception) {
+                    return LoadResult.Error(IllegalStateException(AppStrings.ui_plugin_loading_failed))
+                }
                 val hasMore = page * params.loadSize < payload.total
                 LoadResult.Page(
                     data = payload.items,
@@ -36,7 +39,8 @@ class PluginPagingSource(
                 )
             }
 
-            is ApiResult.Failure -> LoadResult.Error(IllegalStateException(result.message, result.cause))
+            is ApiResult.Failure -> if (result.statusCode == 404) LoadResult.Page(emptyList(), if (page == 1) null else page - 1, null)
+            else LoadResult.Error(IllegalStateException(result.message))
         }
     }
 
@@ -54,32 +58,33 @@ private data class PluginPagePayload(
 )
 
 private fun JsonElement.toPluginPagePayload(): PluginPagePayload {
-    val data = apiDataOrSelf() as? JsonObject ?: return PluginPagePayload(emptyList(), 0)
-    val records = data.arrayValue("records")
-        ?: data.arrayValue("items")
-        ?: data.arrayValue("list")
-        ?: JsonArray(emptyList())
-    val items = records.mapNotNull { it.toPluginCardUi() }
-    val total = data.intValue("total") ?: items.size
+    val data = apiDataOrSelf().jsonObject
+    val records = requireNotNull(data["list"]).jsonArray
+    val items = records.map { it.toPluginCardUi() }
+    val total = requireNotNull(data["total"]).jsonPrimitive.int
+    require(total >= items.size)
     return PluginPagePayload(items = items, total = total)
 }
 
-private fun JsonElement.toPluginCardUi(): PluginCardUi? {
-    val obj = this as? JsonObject ?: return null
-    val id = obj.stringValue("pluginId")
-        ?: obj.stringValue("id")
-        ?: obj.stringValue("uuid")
-        ?: return null
+private fun JsonElement.toPluginCardUi(): PluginCardUi {
+    val obj = jsonObject
+    val id = requireNotNull(obj["pluginId"]).jsonPrimitive.content
+    require(id.isNotBlank())
+    val price = requireNotNull(obj["priceMinor"]).jsonPrimitive.long
+    val currency = requireNotNull(obj["currency"]).jsonPrimitive.content
+    require(price >= 0 && currency == "CNY")
     return PluginCardUi(
-        title = obj.stringValue("title") ?: obj.stringValue("name") ?: AppStrings.ui_unnamed_plugin,
-        category = obj.stringValue("category") ?: AppStrings.ui_uncategorized,
-        summary = obj.stringValue("summary") ?: obj.stringValue("description") ?: AppStrings.ui_no_profile_yet,
-        rating = obj.stringValue("rating") ?: obj.numberString("score") ?: "-",
-        ratingCount = obj.stringValue("ratingCount") ?: obj.numberString("rating_count") ?: "0",
-        downloads = obj.stringValue("downloads") ?: obj.numberString("downloadCount") ?: "0",
-        version = obj.stringValue("version") ?: obj.stringValue("latestVersion") ?: "-",
+        title = obj.stringValue("name") ?: AppStrings.ui_unnamed_plugin,
+        category = obj["categories"]?.jsonArray?.mapNotNull { it.jsonObject.stringValue("name") }?.joinToString(" · ").orEmpty(),
+        summary = obj.stringValue("shortDescription").orEmpty(),
+        rating = obj["latestStableRating"]?.jsonPrimitive?.content ?: "0",
+        ratingCount = obj["latestStableRatingCount"]?.jsonPrimitive?.content ?: "0",
+        downloads = obj["latestDownloadCount"]?.jsonPrimitive?.content ?: "0",
+        version = obj.stringValue("latestVersionNumber").orEmpty(),
         pluginId = id,
-        authorId = obj.stringValue("authorId") ?: obj.stringValue("author_id") ?: "-",
-        status = obj.stringValue("status") ?: "-",
+        authorId = obj.stringValue("authorId").orEmpty(),
+        status = obj.stringValue("reviewStatus").orEmpty(),
+        priceMinor = price, currency = currency,
+        isFree = requireNotNull(obj["isFree"]).jsonPrimitive.boolean,
     )
 }

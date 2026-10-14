@@ -22,6 +22,8 @@ import strings.AppStrings
 
 object ProRoutes {
 
+    fun marketplaceScreen(): AppScreenRoute = screen(ProMarketplaceRoute)
+
     fun userProfileScreen(): AppScreenRoute = screen(ProUserProfileRoute)
     fun manualDataSyncScreen(): AppScreenRoute = screen(ProManualDataSyncRoute)
     fun feedbackScreen(): AppScreenRoute = screen(ProFeedbackRoute)
@@ -130,6 +132,7 @@ private fun ProRoutesContent(initialRoute: ProRoute) {
         ProMarketplaceRoute -> MarketplaceScreenRoute(
             viewModelKey = proRouteViewModelKey(serviceScopeKey, ProMarketplaceRoute),
             repository = services.pluginRepository,
+            onNavigateToLogin = { push(ProPendingLoginRoute(ProMarketplaceRoute)) },
             onNavigateToUserProfile = { push(ProUserProfileRoute) },
         )
 

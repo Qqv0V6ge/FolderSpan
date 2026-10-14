@@ -196,7 +196,7 @@ private fun Throwable.allowsCacheFallback(): Boolean {
         is ResponseException -> response.status
         else -> null
     }
-    return status != HttpStatusCode.Unauthorized && status != HttpStatusCode.Forbidden
+    return status == null || status.value >= 500
 }
 
 private fun Throwable.responseStatusCode(): Int? =

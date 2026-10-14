@@ -20,6 +20,7 @@ internal fun pluginFileMenuActions(
     namespace: String = "",
     repository: PluginRepository? = null,
     isActive: () -> Boolean = { true },
+    language: String = "en",
 ): List<FileMenuAction> {
     val endpoint = when (desk) {
         is Local -> FileProtocol.Local to ""
@@ -32,7 +33,7 @@ internal fun pluginFileMenuActions(
     return PluginFileActionMatcher.match(plugins, selected, available).map { matched ->
         val installed = plugins.first { it.manifest.id == matched.manifest.id }
         FileMenuAction("$namespace${matched.manifest.id}/${matched.action.id}",
-            "${matched.action.title} · ${matched.manifest.name}",
+            "${installed.i18n.actionTitle(matched.action, language)} · ${installed.i18n.name(matched.manifest, language)}",
             pluginFallbackIcon(), iconContent = { modifier ->
                 PluginPackageIcon(installed, repository, matched.action.icon, modifier)
             }) {

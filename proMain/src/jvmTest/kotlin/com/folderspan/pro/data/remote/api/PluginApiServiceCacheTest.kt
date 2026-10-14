@@ -56,6 +56,7 @@ class PluginApiServiceCacheTest {
             method = "GET",
             url = "https://example.test/api/v1/plugins/simple",
             queryParameters = listOf("page" to "1", "pageSize" to "10", "keyword" to "zip"),
+            userScope = "locale:" + marketplaceLocale(),
         )
         cacheStore.writeJson(key, """{"code":0,"data":{"source":"cache"}}""")
 
@@ -80,6 +81,7 @@ class PluginApiServiceCacheTest {
             method = "GET",
             url = "https://example.test/api/v1/plugins/simple",
             queryParameters = listOf("page" to "1", "pageSize" to "10", "keyword" to "zip"),
+            userScope = "locale:" + marketplaceLocale(),
         )
         cacheStore.writeJson(key, """{"code":0,"data":{"source":"cache"}}""")
 
@@ -103,6 +105,7 @@ class PluginApiServiceCacheTest {
             method = "GET",
             url = "https://example.test/api/v1/plugins/simple",
             queryParameters = listOf("page" to "1", "pageSize" to "10", "keyword" to "zip"),
+            userScope = "locale:" + marketplaceLocale(),
         )
         cacheStore.writeJson(key, """{"code":0,"data":{"source":"cache"}}""")
 

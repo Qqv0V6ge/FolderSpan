@@ -54,6 +54,7 @@ internal object PluginDevelopmentScreen : AppScreenRoute {
             catch (failure: Exception) { snackbar.showSnackbar(failure.message ?: AppStrings.ui_operation_failed) }
         }
         PluginDevelopmentContent(enabled, projects.values.toList(), diagnostics, link, busy, snackbar,
+            language = currentPluginLanguage(),
             unavailable = unavailable,
             onBack = { navigator.pop() }, onLink = { link = it },
             onPair = { operation { if (manager.pair(link.trim())) link = "" } },
@@ -83,6 +84,7 @@ internal fun PluginDevelopmentContent(
     onReset: (String) -> Unit, onRevoke: (String) -> Unit,
     unavailable: String? = null,
     onReference: () -> Unit = {},
+    language: String = "en",
 ) {
     AppScaffold(topBar = {
         TopAppBar(title = { Text(AppStrings.plugin_dev_title, Modifier.semantics { heading() }) }, navigationIcon = {
@@ -138,7 +140,7 @@ internal fun PluginDevelopmentContent(
                 }
             }
 
-            projects.forEach { project ->
+            projects.sortedBy { project -> project.manifest?.let { project.i18n.name(it, language) } ?: project.projectId }.forEach { project ->
                 item("project-${project.projectId}") {
                     val phase = when (project.status.phase) {
                         "connected" -> AppStrings.plugin_dev_connected
@@ -154,7 +156,7 @@ internal fun PluginDevelopmentContent(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = project.manifest?.name ?: project.projectId,
+                            text = project.manifest?.let { project.i18n.name(it, language) } ?: project.projectId,
                             Modifier.semantics { heading() },
                             style = MaterialTheme.typography.titleMedium
                         )

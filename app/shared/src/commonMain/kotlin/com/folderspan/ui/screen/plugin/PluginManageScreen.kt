@@ -47,6 +47,7 @@ internal expect val pluginBrowserFilePicker: PluginFilePicker?
 internal object PluginManageScreen : AppScreenRoute {
     @Composable
     override fun Content() {
+        val language = currentPluginLanguage()
         val repository = koinInject<PluginRepository>()
         val runtime = koinInject<PluginRuntimeManager>()
         val resolver = koinInject<FileEndpointResolver>()
@@ -106,12 +107,14 @@ internal object PluginManageScreen : AppScreenRoute {
         }
         PluginManageContent(
             repository = repository,
-            plugins = plugins.values.sortedBy { it.manifest.name },
+            plugins = plugins.values.sortedBy { it.i18n.name(it.manifest, language) },
+            language = language,
             selectedId = selected, logs = logs[selected].orEmpty(), unavailable = unavailable,
             storageFailures = storageFailures,
             busy = busy, snackbar = snackbar,
             onSelect = { selected = it }, onBack = { navigator.pop() },
             onDevelopment = { navigator.push(PluginDevelopmentScreen) },
+            onMarketplace = if (com.folderspan.PRO_AVAILABLE) { { com.folderspan.proMarketplaceScreen()?.let(navigator::push) } } else null,
             onInstall = {
                 val browserPicker = pluginBrowserFilePicker
                 if (browserPicker == null) selectingFile = true
@@ -124,6 +127,7 @@ internal object PluginManageScreen : AppScreenRoute {
         )
         editingDirectories?.let { current ->
             PluginDirectoryRuleDialog(current.manifest, current.directoryGrants,
+                displayName = current.i18n.name(current.manifest, language),
                 onConfirm = { rules -> editingDirectories = null; operation {
                     repository.setDirectoryGrants(current.manifest.id, rules, current.accessRevision)
                 } }, onDismiss = { editingDirectories = null })
@@ -179,9 +183,11 @@ internal fun PluginManageContent(
     onUninstall: (String) -> Unit, onClearLogs: () -> Unit,
     modifier: Modifier = Modifier, separatingPaneGap: Dp = 0.dp,
     onDevelopment: () -> Unit = {},
+    onMarketplace: (() -> Unit)? = null,
     repository: PluginRepository? = null,
     storageFailures: Map<String, String> = emptyMap(),
     onDirectories: (String) -> Unit = {},
+    language: String = "en",
 ) {
     var moreActions by remember { mutableStateOf(false) }
     BoxWithConstraints(modifier.fillMaxSize()) {
@@ -198,6 +204,10 @@ internal fun PluginManageContent(
                 Box {
                     IconButton({ moreActions = true }) { Icon(Icons.Default.MoreVert, AppStrings.ui_more_actions) }
                     DropdownMenu(expanded = moreActions, onDismissRequest = { moreActions = false }) {
+                        onMarketplace?.let { open ->
+                            DropdownMenuItem(text = { Text(AppStrings.ui_plug_market) },
+                                onClick = { moreActions = false; open() })
+                        }
                         DropdownMenuItem(
                             text = { Text(AppStrings.plugin_dev_title) },
                             onClick = { moreActions = false; onDevelopment() },
@@ -226,7 +236,7 @@ internal fun PluginManageContent(
                                 items(plugins, key = { it.manifest.id }) { plugin ->
                                     val isSelected = selectedId == plugin.manifest.id
                                     ListItem(
-                                        headlineContent = { Text(plugin.manifest.name) },
+                                        headlineContent = { Text(plugin.i18n.name(plugin.manifest, language)) },
                                         supportingContent = {
                                             Text(storageFailures[plugin.manifest.id] ?: plugin.incompatibleReason ?: "${plugin.manifest.version} · ${if (plugin.enabled) AppStrings.plugin_enabled else if (plugin.crashes.size >= 3) AppStrings.plugin_auto_disabled else AppStrings.plugin_disabled}")
                                         },
@@ -259,7 +269,7 @@ internal fun PluginManageContent(
                     if (twoPanes || selected != null) {
                         PageStateLayout(if (selected == null) PageViewState.Empty(AppStrings.plugin_select) else PageViewState.Content, Modifier.weight(1f).fillMaxHeight()) {
                             selected?.let { PluginDetails(it, logs, busy, onEnabled, onPermission, onUninstall, onClearLogs,
-                                Modifier.fillMaxSize(), repository, onDirectories) }
+                                Modifier.fillMaxSize(), repository, onDirectories, language) }
                         }
                     }
                 }
@@ -275,6 +285,7 @@ private fun PluginDetails(
     onUninstall: (String) -> Unit, onClearLogs: () -> Unit, modifier: Modifier = Modifier,
     repository: PluginRepository? = null,
     onDirectories: (String) -> Unit = {},
+    language: String = "en",
 ) {
     val manifest = plugin.manifest
     var level by remember(manifest.id) { mutableStateOf<String?>(null) }
@@ -288,7 +299,7 @@ private fun PluginDetails(
         item("identity") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = manifest.name,
+                    text = plugin.i18n.name(manifest, language),
                     style = MaterialTheme.typography.headlineSmall
                 )
                 Text(
@@ -296,7 +307,7 @@ private fun PluginDetails(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                manifest.description?.let {
+                plugin.i18n.description(manifest, language)?.let {
                     Text(
                         text = it,
                         style = MaterialTheme.typography.bodyMedium,
@@ -364,7 +375,7 @@ private fun PluginDetails(
             manifest.contributes.toolboxPages.forEach { page ->
                 item("page-${page.id}") {
                     ListItem(
-                        headlineContent = { Text(page.title) },
+                        headlineContent = { Text(plugin.i18n.pageTitle(page, language)) },
                         supportingContent = { Text(AppStrings.plugin_pages) },
                         leadingContent = { PluginPackageIcon(plugin, repository, page.icon) },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent)
@@ -374,7 +385,7 @@ private fun PluginDetails(
             manifest.contributes.fileActions.forEach { action ->
                 item("action-${action.id}") {
                     ListItem(
-                        headlineContent = { Text(action.title) },
+                        headlineContent = { Text(plugin.i18n.actionTitle(action, language)) },
                         supportingContent = { Text(AppStrings.plugin_actions) },
                         leadingContent = { PluginPackageIcon(plugin, repository, action.icon) },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent)

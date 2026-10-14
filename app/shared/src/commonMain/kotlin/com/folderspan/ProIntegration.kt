@@ -42,6 +42,8 @@ import strings.AppStrings
 
 internal const val PRO_AVAILABLE = true
 
+internal fun proMarketplaceScreen(): AppScreenRoute? = ProRoutes.marketplaceScreen()
+
 internal data class ProRuntimeDependencies(
     val accountDeviceTrustRuntime: AccountDeviceTrustRuntime,
     val userNotificationRuntime: UserNotificationRuntime,

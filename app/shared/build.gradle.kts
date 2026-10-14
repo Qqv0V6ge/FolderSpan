@@ -24,6 +24,8 @@ if (includePlugin) {
         inputs.file(rootProject.layout.projectDirectory.file("plugin/build/widget-fixtures/sdk-showcase.fsplugin"))
         systemProperty("folderspan.showcasePlugin", rootProject.layout.projectDirectory.file("plugin/build/widget-fixtures/sdk-showcase.fsplugin").asFile.absolutePath)
         systemProperty("folderspan.liveProjectScript", rootProject.layout.projectDirectory.file("plugin/tooling/test/live-project.mjs").asFile.absolutePath)
+        systemProperty("folderspan.devtoolsBrowserAcceptance", providers.gradleProperty("pluginDevtoolsBrowserAcceptance").orNull == "true")
+        inputs.files(rootProject.file("plugin/tooling/test/devtools-live-project.mjs"), rootProject.file("plugin/tooling/test/devtools-live-browser.mjs"))
     }
     // Rebuilt graphics KLIBs require whole linking to retain scalar companions.
     tasks.withType<KotlinJsIrLink>().configureEach {
@@ -363,6 +365,7 @@ kotlin {
         }
         jvmTest.dependencies {
             implementation(compose.desktop.currentOs)
+            implementation(libs.ktor.client.mock)
         }
         jsMain.dependencies {
             implementation(libs.sqldelight.driver.js)

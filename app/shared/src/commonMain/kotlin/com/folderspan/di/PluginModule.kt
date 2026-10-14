@@ -9,6 +9,7 @@ import com.folderspan.service.mcp.file.FileTransferReport
 import com.folderspan.ui.state.main.DeviceState
 import com.folderspan.ui.state.main.NetworkState
 import com.folderspan.ui.state.main.TaskState
+import com.folderspan.ui.state.settings.SettingsState
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
@@ -60,11 +61,13 @@ val pluginModule = module {
         }
     }
     single {
-        PluginHostApi(get(), get(), get(pluginScope), get(), log = { id, message -> get<PluginRuntimeManager>().appendLog(id, "error", message) }, endpoints = get())
+        val language = get<SettingsState>().resolvedAppLanguage
+        PluginHostApi(get(), get(), get(pluginScope), get(), log = { id, message -> get<PluginRuntimeManager>().appendLog(id, "error", message) }, endpoints = get(),
+            language = { language.value.languageTag })
     }
     single {
         val host = get<PluginHostApi>()
-        PluginRuntimeManager(get(), get(pluginScope), host::call, host::stop)
+        PluginRuntimeManager(get(), get(pluginScope), host::call, host::stop, language = get<SettingsState>().resolvedAppLanguage)
     }
     single {
         val manager = get<PluginRuntimeManager>()
@@ -72,6 +75,7 @@ val pluginModule = module {
     }
     single {
         val consent = get<PluginConsentController>()
-        PluginDevelopmentManager(get(), get(), get(pluginScope), consent::confirm, endpoints = get(), directoryConsent = consent::confirmDirectories)
+        PluginDevelopmentManager(get(), get(), get(pluginScope), consent::confirm, endpoints = get(), directoryConsent = consent::confirmDirectories,
+            language = get<SettingsState>().resolvedAppLanguage)
     }
 }

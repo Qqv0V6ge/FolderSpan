@@ -149,6 +149,8 @@ kotlin {
 
         commonMain.dependencies {
             api(projects.core)
+            implementation(projects.plugin)
+            implementation(libs.qrcoder)
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
             implementation(libs.compose.material3)

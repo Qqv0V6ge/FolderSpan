@@ -78,16 +78,16 @@
 - openspec/specs/webrtc-device-path-rpc / WebRTC 承载的 Device Session 远端路径浏览、权限与符号链接边界规范：openspec/specs/webrtc-device-path-rpc/spec.md
 - openspec/specs/webrtc-device-rpc / WebRTC 先审批再建连，并用 Device Session 信封承载设备 RPC 的规范：openspec/specs/webrtc-device-rpc/spec.md
 
-- docs/product / 稳定 Canvas 与十四种图表、独立私有插件仓库与可选子模块、v1 包加密与强制签名、API 1 Material 3 Widget、目录授权、Canvas 与十种图表、Compose 语言映射、源码诊断和保留原实例的首帧原子热重载指南；宿主 SDK 外部化、签名模块 ABI、Worker 执行、参考目录、Native/Web 有界栈预算及 Android 真机/R8、Apple Keychain、Windows DPAPI 验收范围说明；Windows/macOS 自有 QuickJS JNI 构建、真实图库通过、Darwin 目录 ABI 与构建工具要求；SDK/工具保持开发版本 0.1.0，统一 HTTPS npm 仓库安装与模板 .npmrc、当前开发包直接覆盖：docs/product/plugin-development.md
-- plugin/sdk / SDK 0.1.0 的 UI/SDK 演示、Endpoint、普通目录授权、稳定 Canvas 分平台真实验收；Windows v23 同已落盘 SDK 两源正常冷12/12与原失败/未采用候选，Mac最终SDK v24普通12/12、iOS Debug首1/1和10/12及官方非默认两缓存LimitedRelease最终v24完整12/12/原Native5/5模拟器范围、Android当前SDK13与Native22独立通过及最终SDK13设备后验、五ABI unsigned R8/资源收缩与静态DEX检查不冒安装、Web v13真实69帧/六Main Actor和本站最终15浏览器/未变来源144Node记录；十四图、自定义系列/图表、覆盖/标注、宿主时钟局部重绘、受管理字体及PNG/滤镜组合释放；宿主SDK外部化、独立ABI、原公开声明与源文件数量口径、159类型/186操作有限合同生成与类型漂移检查、原Compose参考目录说明；SDK/工具保持开发版本 0.1.0，统一 HTTPS npm 仓库安装与模板 .npmrc：plugin/sdk/README.md
+- docs/product / 稳定 Canvas 与十四种图表、独立私有插件仓库与可选子模块、v1 包加密与强制签名、API 1 Material 3 Widget、目录授权、Canvas 与十种图表、Compose 语言映射、源码诊断和保留原实例的首帧原子热重载指南；宿主 SDK 外部化、签名模块 ABI、WebSocket DevTools、源码目录树/高亮/基础语法诊断与断连不重放、正式共享及开发独立 Worker、参考目录、Native/Web 有界栈预算及 Android 真机/R8、Apple Keychain、Windows DPAPI 验收范围说明；Windows/macOS 自有 QuickJS JNI 构建、真实图库通过、Darwin 目录 ABI 与构建工具要求、两个 npm 包的静态只读仓库、作用域在线安装与当前开发版本直接替换、统一 HTTPS 仓库、模板 .npmrc 与禁止文件依赖安装；私有文件管理、软件主题与打开自动连接；实际安装快照排查与 Application 右侧独立私有文件主标签；代码区独立滚动、可读选中行与默认软件色板；应用 Logo 与刷新、断线自动恢复；页面服务连接入口：docs/product/plugin-development.md
+- plugin/sdk / SDK 0.1.0 的 UI/SDK 演示、Endpoint、插件私有目录与大文件分块读写、普通目录授权、稳定 Canvas 分平台真实验收；Windows v23 同已落盘 SDK 两源正常冷12/12与原失败/未采用候选，Mac最终SDK v24普通12/12、iOS Debug首1/1和10/12及官方非默认两缓存LimitedRelease最终v24完整12/12/原Native5/5模拟器范围、Android当前SDK13与Native22独立通过及最终SDK13设备后验、五ABI unsigned R8/资源收缩与静态DEX检查不冒安装、Web v13真实69帧/六Main Actor和本站最终15浏览器/未变来源144Node记录；十四图、自定义系列/图表、覆盖/标注、宿主时钟局部重绘、受管理字体及PNG/滤镜组合释放；宿主SDK外部化、独立ABI、原公开声明与源文件数量口径、159类型/186操作有限合同生成与类型漂移检查、原Compose参考目录说明、多语言 API 与有界包内字典；SDK/工具 0.1.0 固定 HTTPS 仓库安装与模板 .npmrc：plugin/sdk/README.md
 - plugin/graphics-api / Compose 图形 API 固定基线、六类平台发布产物与锁定来源核对、可复现的原生标量夹具与同 VM 宿主模块导出检查、原语言映射、默认参数与重载、生成及行为证据范围：plugin/graphics-api/README.md
 - plugin/graphics-api / Compose 图形共同闭包的完整声明、参数、返回值与原 Kotlin 签名参考：plugin/graphics-api/reference.md
 - plugin/sdk/src/graphics / CanvasWidget 原生承载、页面资源域、输入与显示帧、生命周期和图像编码接口：plugin/sdk/src/graphics/README.md
 - plugin/sdk/src/charts / 十四种原生图表的数据、气泡面积与显式分箱/统计/累计、有身份的四种标注、当前布局背景/前景覆盖与稳定绘图回调、控制器、视口与跟随、可访问数据及图像导出接口：plugin/sdk/src/charts/README.md
 
 - plugin/docs-sync / 插件文档同步验证脚本、补丁与报告仅本地保留、Git 忽略规则及临时副本清理约定：plugin/docs-sync/README.md
-- plugin/tooling / 独立仓库文档链接与宿主构建位置、工具 0.1.0 的 API 1 项目创建、目录规则校验、强制 ECDSA 签名、私钥隔离、严格编译、源码导入、明文开发构建与配对；宿主 SDK 外部化、签名模块 ABI、Worker 执行与参考目录说明；SDK/工具保持开发版本 0.1.0，统一 HTTPS npm 仓库安装与模板 .npmrc：plugin/tooling/README.md
-- plugin/examples/sdk-showcase / 普通文件目录授权、UI/SDK 独立页面、稳定 Canvas、十四图与滤镜/字体/标注/覆盖/自定义绘制及交互课程、覆盖检查和三种模式签名演示包；宿主 SDK 外部化、签名模块 ABI、Worker 执行与参考目录说明；SDK/工具保持开发版本 0.1.0，统一 HTTPS npm 仓库安装与模板 .npmrc：plugin/examples/sdk-showcase/README.md
+- plugin/tooling / 独立仓库文档链接与宿主构建位置、工具 0.1.0 的 API 1 项目创建、目录规则校验、强制 ECDSA 签名、私钥隔离、严格编译、源码导入、明文开发构建与配对、WebSocket DevTools 推送、源码目录树/高亮/基础语法检查与 HTTPS 代理；宿主 SDK 外部化、签名模块 ABI、Worker 执行与参考目录说明；SDK/工具 0.1.0 固定 HTTPS 仓库安装与模板 .npmrc；私有文件管理、软件主题与打开自动连接；实际安装快照排查与 Application 右侧独立私有文件主标签；代码区独立滚动、可读选中行与默认软件色板；应用 Logo 与刷新、断线自动恢复；页面服务连接入口：plugin/tooling/README.md
+- plugin/examples/sdk-showcase / 中英多语言课程、逐键回退与语言事件、状态保持和后台消息、保持 1.0.0 的开发示例包；插件私有目录免授权读写与 32 MiB 分块文件示例、普通文件目录授权、UI/SDK 独立页面、稳定 Canvas、十四图与滤镜/字体/标注/覆盖/自定义绘制及交互课程、覆盖检查和三种模式签名演示包；宿主 SDK 外部化、签名模块 ABI、Worker 执行与参考目录说明；SDK/工具 0.1.0 固定 HTTPS 仓库安装与模板 .npmrc：plugin/examples/sdk-showcase/README.md
 
 - docs/product / 全量 Material Symbols 与单 Widget 代码、图标搜索、工具箱图标继承、页面内浮层边界、官网 36 类组件与全部样式、144 个原生工厂、命名插槽、Modifier、主题令牌、控制器与唯一 API 1 契约：docs/product/plugin-material3-ui.md
 - openspec/changes/archive/2026-10-09-redesign-plugin-ui-material3 / 无兼容层重设计插件 UI、对齐完整 Material 3 与 Expressive 的变更提案：openspec/changes/archive/2026-10-09-redesign-plugin-ui-material3/proposal.md
@@ -103,32 +103,67 @@
 - openspec/changes/archive/2026-10-09-encrypt-plugin-private-storage / 唯一 v1 三种模式包、认证分桶、外部密钥选择、攻击回归和冗余清理；Linux/Android/Web 验收、Apple Keychain、Android 真机/R8 与 Windows 真实 DPAPI 和独立 JVM 生命周期补验完成的任务：openspec/changes/archive/2026-10-09-encrypt-plugin-private-storage/tasks.md
 - openspec/changes/archive/2026-10-09-encrypt-plugin-private-storage/specs/plugin-private-storage / 唯一 v1 三种模式正式包、独立 HMAC 认证根、明文开发、只导入和重开 AES 包密钥、完整安装包签名与持久签名者校验、失败关闭和保护边界规范：openspec/changes/archive/2026-10-09-encrypt-plugin-private-storage/specs/plugin-private-storage/spec.md
 
+- openspec/changes/add-plugin-devtools / 仅 npm run dev 接入真实开发实例、六个浏览器检查面板、WebSocket 双向推送、源码目录树/高亮/基础语法检查、全平台断点调试与正式环境隔离的变更提案；私有文件管理、软件主题与打开自动连接；Application 右侧独立私有文件主标签：openspec/changes/add-plugin-devtools/proposal.md
+- openspec/changes/add-plugin-devtools / 开发服务中转、私有目标协议、开发专用线程与非阻塞 UI 桥接、正式执行隔离、锁定 QuickJS 暂停门槛、开发独立 Worker、WebSocket 推送及同步暂停控制边界、仅开发采集的网络记录归属、有界源码词法分析与诊断及只读目录树设计；私有文件管理、软件主题与打开自动连接；实际安装快照排查与 Application 右侧独立私有文件主标签；代码区独立滚动、可读选中行与默认软件色板；应用 Logo 与刷新、断线自动恢复；页面服务连接入口：openspec/changes/add-plugin-devtools/design.md
+- openspec/changes/add-plugin-devtools / Native/WASM 暂停、精确异常调试链路、五面板及生产回归完成记录、重连交付验收、分发、教程与严格校验通过、WebSocket 通信与 Sources 目录树/高亮/语法检查验收、53/55 完成及延期全平台任务；私有文件管理、软件主题与打开自动连接；实际安装快照排查与 Application 右侧独立私有文件主标签；代码区独立滚动、可读选中行与默认软件色板；应用 Logo 与刷新、断线自动恢复；页面服务连接入口：openspec/changes/add-plugin-devtools/tasks.md
+- openspec/changes/add-plugin-devtools / 锁定 QuickJS 基线与候选、生产 Native/WASM 暂停及精确 SDK 未捕获异常策略、最终源码摘要、专用线程与 Canvas 对照、完整五面板真实宿主验收、WebSocket 推送与并发连接生命周期、Sources 高亮/目录树/语法诊断的工具与双浏览器及真实宿主复验、浏览器验收启用方式、新会话重连、资源退出证据及延期平台范围；私有文件管理、软件主题与打开自动连接；实际安装快照排查与 Application 右侧独立私有文件主标签；代码区独立滚动、可读选中行与默认软件色板；应用 Logo 与刷新、断线自动恢复；页面服务连接入口：openspec/changes/add-plugin-devtools/runtime-spike.md
+- openspec/changes/add-plugin-devtools/specs/plugin-devtools / Console、Elements、Network、Sources、Application 核心检查、源码目录树/语法高亮/基础语法诊断、真实断点单步、目标隔离与有界引用增量规范；私有文件管理、软件主题与打开自动连接；实际安装快照排查与 Application 右侧独立私有文件主标签；代码区独立滚动、可读选中行与默认软件色板；应用 Logo 与刷新、断线自动恢复；页面服务连接入口：openspec/changes/add-plugin-devtools/specs/plugin-devtools/spec.md
+- openspec/changes/add-plugin-devtools/specs/plugin-development-mode / 仅持续开发会话调试、暂停更新协调、断连清理与离线撤销增量规范：openspec/changes/add-plugin-devtools/specs/plugin-development-mode/spec.md
+- openspec/changes/add-plugin-devtools/specs/plugin-developer-tooling / npm run dev 工具页面、WebSocket 双向推送及断连不重放、调试能力握手、实际运行构建源码、有界词法/语法分析和访问校验增量规范：openspec/changes/add-plugin-devtools/specs/plugin-developer-tooling/spec.md
+- openspec/changes/add-plugin-devtools/specs/plugin-quickjs-runtime / 开发调试暂停隔离、Web 调试执行隔离、暂停预算和受信引擎控制增量规范：openspec/changes/add-plugin-devtools/specs/plugin-quickjs-runtime/spec.md
+
+- openspec/changes/add-plugin-storage-server-sync / 正式插件 KV 默认双向同步、账号隔离、仅本地大值与卸载恢复的变更提案：openspec/changes/add-plugin-storage-server-sync/proposal.md
+- openspec/changes/add-plugin-storage-server-sync / 共享 KV 协调、一次账号认领、认证快照、逐键映射与删除标记、完整分页、版本确认及前台调度设计：openspec/changes/add-plugin-storage-server-sync/design.md
+- openspec/changes/add-plugin-storage-server-sync / KV 协调与账号迁移、设置客户端适配、合并与调度、跨平台验收及教程同步实施任务：openspec/changes/add-plugin-storage-server-sync/tasks.md
+- openspec/changes/add-plugin-storage-server-sync/specs/plugin-storage-server-sync / 账号隔离与默认自动同步、离线冲突和删除传播、容量与额度、会话及安装生命周期规范：openspec/changes/add-plugin-storage-server-sync/specs/plugin-storage-server-sync/spec.md
+- openspec/changes/add-plugin-storage-server-sync/specs/plugin-host-api / 保留现有存储方法与本地容量、补充账号隔离、自动同步、仅本地大值和 Promise 完成语义的增量规范：openspec/changes/add-plugin-storage-server-sync/specs/plugin-host-api/spec.md
+
+- openspec/changes/add-plugin-i18n / 插件包独立 i18n 目录、同步翻译与应用语言联动、宿主文案及工具链的变更提案：openspec/changes/add-plugin-i18n/proposal.md
+- openspec/changes/add-plugin-i18n / 语言字典校验、脚本安全回退、同步 Native/Worker 桥接、SettingsState 语言装配、状态保持与发布依据设计：openspec/changes/add-plugin-i18n/design.md
+- openspec/changes/add-plugin-i18n / 包与字典、运行时和 SDK、宿主展示、实际 Koin 装配回归、多语言示例课程、自动打包、跨平台验收与教程同步实施任务：openspec/changes/add-plugin-i18n/tasks.md
+- openspec/changes/add-plugin-i18n/specs/plugin-i18n / 语言目录与字典边界、应用语言来源、逐键回退、参数替换、宿主文案、运行时更新与实例隔离增量规范：openspec/changes/add-plugin-i18n/specs/plugin-i18n/spec.md
+- openspec/changes/add-plugin-i18n/specs/plugin-package / 可选默认语言配置、原始字符串兜底与安装前语言资源校验增量规范：openspec/changes/add-plugin-i18n/specs/plugin-package/spec.md
+- openspec/changes/add-plugin-i18n/specs/plugin-host-api / 同步语言及消息查找桥接、统一错误与后台语言变更事件增量规范：openspec/changes/add-plugin-i18n/specs/plugin-host-api/spec.md
+- openspec/changes/add-plugin-i18n/specs/plugin-toolbox-pages / 工具箱本地化标题与排序、页面标题更新及稳定路由增量规范：openspec/changes/add-plugin-i18n/specs/plugin-toolbox-pages/spec.md
+- openspec/changes/add-plugin-i18n/specs/plugin-file-actions / 本地化文件动作及插件来源名称、稳定动作匹配增量规范：openspec/changes/add-plugin-i18n/specs/plugin-file-actions/spec.md
+- openspec/changes/add-plugin-i18n/specs/plugin-developer-tooling / 双语项目模板、默认语言配置、目录自动打包、签名与失败保护增量规范：openspec/changes/add-plugin-i18n/specs/plugin-developer-tooling/spec.md
+- openspec/changes/add-plugin-i18n/specs/plugin-widget-sdk / 应用完整语言上下文、首次构建一致性与语言切换状态保持增量规范：openspec/changes/add-plugin-i18n/specs/plugin-widget-sdk/spec.md
+
 - docs/product / 工具 0.1.0 的 ECDSA P-256/SHA-256 强制签名、规范二进制输入、公钥身份绑定、冲突拒绝、开发隔离与跨平台互通契约：docs/product/plugin-signing.md
-- plugin / 独立私有插件仓库结构、SDK 与工具构建、常规 JVM 画刷/着色器、作者 ShaderBrush 九阶段原生对照、Paint 空 Shader 依赖与 Brush 元数据退款及文字缓存/字体更新/720 组布局查询及四种 drawText 原生对照、HTTPS npm 仓库分发、可选子模块接入；宿主 SDK 外部化、签名模块 ABI、Worker 执行与参考目录及文档同步资料本地保留说明；Windows/macOS JNI 构建工具、重建入口及 macOS 签名核对；SDK/工具保持开发版本 0.1.0，统一 HTTPS npm 仓库安装与模板 .npmrc：plugin/README.md
+- plugin / 独立私有插件仓库结构、SDK 与工具构建、常规 JVM 画刷/着色器、作者 ShaderBrush 九阶段原生对照、Paint 空 Shader 依赖与 Brush 元数据退款及文字缓存/字体更新/720 组布局查询及四种 drawText 原生对照、HTTPS npm 仓库分发、私有文件分块存储和物理路径及可选子模块接入；宿主 SDK 外部化、签名模块 ABI、Worker 执行与参考目录及文档同步资料本地保留说明；Windows/macOS JNI 构建工具、重建入口及 macOS 签名核对：plugin/README.md
 
 - openspec/changes/archive/2026-10-07-add-plugin-endpoint-sdk / Endpoint 四类来源对象、标准目录、书签与共享入口的变更提案：openspec/changes/archive/2026-10-07-add-plugin-endpoint-sdk/proposal.md
 - openspec/changes/archive/2026-10-07-add-plugin-endpoint-sdk / 来源专用 API、标准目录 Session/WebRTC 查询、授权检查及文件引用设计：openspec/changes/archive/2026-10-07-add-plugin-endpoint-sdk/design.md
 - openspec/changes/archive/2026-10-07-add-plugin-endpoint-sdk / 四类来源重整、标准目录、SDK、权限与引用测试及教程同步任务：openspec/changes/archive/2026-10-07-add-plugin-endpoint-sdk/tasks.md
 - openspec/changes/archive/2026-10-07-add-plugin-endpoint-sdk/specs/plugin-endpoint-sdk / Endpoint 来源专用对象、本地/设备标准目录和书签、当前授权及引用衔接规范：openspec/changes/archive/2026-10-07-add-plugin-endpoint-sdk/specs/plugin-endpoint-sdk/spec.md
 
+- openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts / 方案 A 的稳定 Canvas、十四种图表及滤镜/字体/标注/覆盖/自定义系列与类型交付提案：openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts/proposal.md
+- openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts / 方案 A 有限绘图、六项高级能力、十四图、API 31 有界宿主 Path 池、Canvas/Chart/离屏共享头及字体/布局缓存授权与持续计费、模块 ABI 与资源/帧/平台设计及公开类型耦合与冷路径修复后的实际验收上下文：openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts/design.md
+- openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts / 稳定 Canvas、六项高级功能与十四图55/55完成任务、现有内核复用、草稿整理与有限八族动态合同、独立默认值及静态CFF OTF实际验收，未验证发布目标按矩阵保留：openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts/tasks.md
+- openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts / 草稿 live reach 与 Any 冻结、真实字体 timer/持续计费、JNI/Scene 退休、Native113/UIText142 严格编译链接、历史冷失败与默认 Release OOM、Android PNG 前置计费、描述构造修正、限定 Release 1/1+1/1+12/12、标准 Debug 原十二 11/12、CString 指针复制与 Native pinned 候选 1/1+12/12 及字节/Syntax 五项 oracle、最终共享 FX Windows 十二 9/12、Mac JVM 十二 12/12、canonical Debug 1/1+10/12 与限定 Release 1/1+12/12、Windows 首挂载 JFR/CPU/构造与控制边界分段及十四服务候选 10/12、Scene 单字段与组合候选各 11/12、Custom 主要边界未复现及 finalizer/六 lambda 审计、当前共享源六函数对象与空 custom 候选十二各 11/12、a746 恢复、当前 canonical Mac JVM 十二与限定 Release UIKit 十二各 12/12、Windows SDK 编码候选十二 12/12 仅性能及可替换判断/Proxy 守卫回归、修正版353合同与十二12/12零跳过、最终两叶落盘对应5193相同与4非runtime差异、正常81模块与6ce全同、最终SDK Mac JVM十二12/12、最终SDK限定Release模拟器十二12/12及原Debug/默认Release限制、Web替换串行dispose与实际owner引用诊断、Worker对齐原生pendingWork门禁及Native17项真实回归、controlled八项范围、正常新WASM52锁定源与真实私有导出签名、最后 canonical Native 五项真实 oracle 证据：openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts/draft-audit.md
+- openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts / 原完整 Compose 映射 85 项任务及 62/85 冻结状态、范围调整处置与未完成记录：openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts/tasks-full-compose-history.md
+- openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts/specs/plugin-canvas-sdk / 稳定 Canvas SDK 形状/路径/文字/图片/图层、Android 有界宿主 Path 借用、Canvas/Chart/离屏共享头与字体/布局缓存持续计费、高级滤镜、授权字体资产及同步/资源规范：openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts/specs/plugin-canvas-sdk/spec.md
+- openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts/specs/plugin-canvas-execution / 稳定 Canvas 的同步执行、输入/帧、资源域、导航/重载、权限及预算规范：openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts/specs/plugin-canvas-execution/spec.md
+- openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts/specs/plugin-charts / 十四种交互图表、标注/覆盖、自定义系列/类型、统一数据/布局/命中、无障碍及输出规范：openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts/specs/plugin-charts/spec.md
+
+- openspec/changes/archive/2026-10-09-host-versioned-plugin-sdk-runtime / 插件共享 SDK 收归宿主、签名运行时模块 ABI、Compose 分片、参考目录迁移与插件包体积边界变更提案：openspec/changes/archive/2026-10-09-host-versioned-plugin-sdk-runtime/proposal.md
+- openspec/changes/archive/2026-10-09-host-versioned-plugin-sdk-runtime / 三层版本模型、HostSdkRegistry、Native/Web 三来源模块加载、Compose 分片、参考目录和当前开发基线直接切换设计：openspec/changes/archive/2026-10-09-host-versioned-plugin-sdk-runtime/design.md
+- openspec/changes/archive/2026-10-09-host-versioned-plugin-sdk-runtime / 活跃变更协调、宿主模块注册表、清单有效性检查、Native/Web 加载、工具 external、Compose 分片、showcase 精简、跨平台验收及已完成发布前复核与归档任务：openspec/changes/archive/2026-10-09-host-versioned-plugin-sdk-runtime/tasks.md
+- openspec/changes/archive/2026-10-09-host-versioned-plugin-sdk-runtime/specs/plugin-host-sdk-runtime / 可信宿主 SDK 注册表、模块来源边界、按需依赖闭包、跨平台同源与实例隔离规范：openspec/changes/archive/2026-10-09-host-versioned-plugin-sdk-runtime/specs/plugin-host-sdk-runtime/spec.md
+- openspec/changes/archive/2026-10-09-host-versioned-plugin-sdk-runtime/specs/plugin-runtime-module-contract / 签名运行时模块需求、执行前有效性检查、当前开发 ABI、独立版本演进与无需迁移的首次发布基线规范：openspec/changes/archive/2026-10-09-host-versioned-plugin-sdk-runtime/specs/plugin-runtime-module-contract/spec.md
+- openspec/changes/archive/2026-10-09-host-versioned-plugin-sdk-runtime/specs/plugin-sdk-package-boundary / 宿主 SDK external、构建需求证明、开发握手、同源导出、包内容体积和源码诊断规范：openspec/changes/archive/2026-10-09-host-versioned-plugin-sdk-runtime/specs/plugin-sdk-package-boundary/spec.md
+- openspec/changes/archive/2026-10-09-host-versioned-plugin-sdk-runtime/specs/plugin-developer-reference-catalog / 宿主开发参考目录、按需读取、showcase 精简、生成基线一致性和故障隔离规范：openspec/changes/archive/2026-10-09-host-versioned-plugin-sdk-runtime/specs/plugin-developer-reference-catalog/spec.md
 - openspec/changes/archive/2026-10-07-restrict-plugin-directory-access / 插件目录白名单、可编辑授权与动态用途申请变更提案：openspec/changes/archive/2026-10-07-restrict-plugin-directory-access/proposal.md
 - openspec/changes/archive/2026-10-07-restrict-plugin-directory-access / 目录状态匹配、认证授权、多平台本地目录句柄执行与远端失败关闭设计：openspec/changes/archive/2026-10-07-restrict-plugin-directory-access/design.md
 - openspec/changes/archive/2026-10-07-restrict-plugin-directory-access / 目录授权、文件网关、UI/SDK、教程和安全验证实施任务：openspec/changes/archive/2026-10-07-restrict-plugin-directory-access/tasks.md
 - openspec/changes/archive/2026-10-07-restrict-plugin-directory-access/specs/plugin-directory-access / 四类来源精确身份、通配目录、用户修改、动态用途与逐次执行边界规范：openspec/changes/archive/2026-10-07-restrict-plugin-directory-access/specs/plugin-directory-access/spec.md
-- openspec/changes/archive/2026-10-09-host-versioned-plugin-sdk-runtime / 三层版本模型、HostSdkRegistry、Native/Web 三来源模块加载、Compose 分片、参考目录和当前开发基线直接切换设计：openspec/changes/archive/2026-10-09-host-versioned-plugin-sdk-runtime/design.md
-- openspec/changes/archive/2026-10-09-host-versioned-plugin-sdk-runtime / 插件共享 SDK 收归宿主、签名运行时模块 ABI、Compose 分片、参考目录迁移与插件包体积边界变更提案：openspec/changes/archive/2026-10-09-host-versioned-plugin-sdk-runtime/proposal.md
-- openspec/changes/archive/2026-10-09-host-versioned-plugin-sdk-runtime/specs/plugin-developer-reference-catalog / 宿主开发参考目录、按需读取、showcase 精简、生成基线一致性和故障隔离规范：openspec/changes/archive/2026-10-09-host-versioned-plugin-sdk-runtime/specs/plugin-developer-reference-catalog/spec.md
-- openspec/changes/archive/2026-10-09-host-versioned-plugin-sdk-runtime/specs/plugin-host-sdk-runtime / 可信宿主 SDK 注册表、模块来源边界、按需依赖闭包、跨平台同源与实例隔离规范：openspec/changes/archive/2026-10-09-host-versioned-plugin-sdk-runtime/specs/plugin-host-sdk-runtime/spec.md
-- openspec/changes/archive/2026-10-09-host-versioned-plugin-sdk-runtime/specs/plugin-runtime-module-contract / 签名运行时模块需求、执行前有效性检查、当前开发 ABI、独立版本演进与无需迁移的首次发布基线规范：openspec/changes/archive/2026-10-09-host-versioned-plugin-sdk-runtime/specs/plugin-runtime-module-contract/spec.md
-- openspec/changes/archive/2026-10-09-host-versioned-plugin-sdk-runtime/specs/plugin-sdk-package-boundary / 宿主 SDK external、构建需求证明、开发握手、同源导出、包内容体积和源码诊断规范：openspec/changes/archive/2026-10-09-host-versioned-plugin-sdk-runtime/specs/plugin-sdk-package-boundary/spec.md
-- openspec/changes/archive/2026-10-09-host-versioned-plugin-sdk-runtime / 活跃变更协调、宿主模块注册表、清单有效性检查、Native/Web 加载、工具 external、Compose 分片、showcase 精简、跨平台验收及已完成发布前复核与归档任务：openspec/changes/archive/2026-10-09-host-versioned-plugin-sdk-runtime/tasks.md
-- openspec/specs/plugin-developer-reference-catalog / 宿主参考目录、有界读取、showcase 精简、生成基线与故障隔离主规范：openspec/specs/plugin-developer-reference-catalog/spec.md
+- plugin/ios-host-sdk-test / Apple Silicon 专用 UIKit 测试应用的 Debug/Release 构建、真实 Native/图形运行、冷进程验收与证据清理说明：plugin/ios-host-sdk-test/README.md
+- openspec/specs/plugin-material3-ui / 原生 Material 3 插件组件、控制器、页面边界、图库、图标及唯一 API 1 的主规范：openspec/specs/plugin-material3-ui/spec.md
+
 - openspec/specs/plugin-host-sdk-runtime / 可信宿主 SDK 注册表、三来源模块解析、按需闭包、跨平台同源与实例隔离主规范：openspec/specs/plugin-host-sdk-runtime/spec.md
 - openspec/specs/plugin-runtime-module-contract / 签名模块需求、执行前 ABI 检查、当前开发基线与首次发布边界主规范：openspec/specs/plugin-runtime-module-contract/spec.md
 - openspec/specs/plugin-sdk-package-boundary / SDK 外部化、构建需求、开发握手、同源导出与包体积边界主规范：openspec/specs/plugin-sdk-package-boundary/spec.md
-- plugin/ios-host-sdk-test / Apple Silicon 专用 UIKit 测试应用的 Debug/Release 构建、真实 Native/图形运行、冷进程验收与证据清理说明：plugin/ios-host-sdk-test/README.md
-
-- openspec/specs/plugin-material3-ui / 原生 Material 3 插件组件、控制器、页面边界、图库、图标及唯一 API 1 的主规范：openspec/specs/plugin-material3-ui/spec.md
+- openspec/specs/plugin-developer-reference-catalog / 宿主参考目录、有界读取、showcase 精简、生成基线与故障隔离主规范：openspec/specs/plugin-developer-reference-catalog/spec.md
 - openspec/specs/manage-plugins / 定义用户管理插件的界面：从工具箱进入插件管理，安装插件包，查看已安装插件及其详情，撤销或恢复权限，查看运行日志，启用、停用与卸载。插件的整个生命周期都能由用户掌控。主规范：openspec/specs/manage-plugins/spec.md
 - openspec/specs/plugin-file-actions / 定义插件在文件与目录菜单中贡献的动作：插件如何声明适用条件，系统如何在单项菜单和多选批量菜单中匹配这些条件，以及调用时传给插件的上下文。插件借此在文件管理的主流程中直接处理用户选中的条目。主规范：openspec/specs/plugin-file-actions/spec.md
 - openspec/specs/plugin-host-api / 定义可信宿主 SDK 模块通过私有 `folderspan` 桥接调用的底层宿主接口：键值存储、文件、网络、通知、闹钟、定时器与日志，以及它们的错误码和配额。插件作者通过 `@folderspan/sdk` 使用对应公开能力；所有平台上的底层接口形态与错误语义一致。主规范：openspec/specs/plugin-host-api/spec.md
@@ -143,17 +178,14 @@
 
 - openspec/specs/plugin-widget-sdk / 唯一 TypeScript Widget 页面、内部导航与完整快照、生命周期、稳定组件身份、Material 3 布局、响应式上下文和输入连续性主规范：openspec/specs/plugin-widget-sdk/spec.md
 
-- openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts / 方案 A 有限绘图、六项高级能力、十四图、API 31 有界宿主 Path 池、Canvas/Chart/离屏共享头及字体/布局缓存授权与持续计费、模块 ABI 与资源/帧/平台设计及公开类型耦合与冷路径修复后的实际验收上下文：openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts/design.md
-- openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts / 草稿 live reach 与 Any 冻结、真实字体 timer/持续计费、JNI/Scene 退休、Native113/UIText142 严格编译链接、历史冷失败与默认 Release OOM、Android PNG 前置计费、描述构造修正、限定 Release 1/1+1/1+12/12、标准 Debug 原十二 11/12、CString 指针复制与 Native pinned 候选 1/1+12/12 及字节/Syntax 五项 oracle、最终共享 FX Windows 十二 9/12、Mac JVM 十二 12/12、canonical Debug 1/1+10/12 与限定 Release 1/1+12/12、Windows 首挂载 JFR/CPU/构造与控制边界分段及十四服务候选 10/12、Scene 单字段与组合候选各 11/12、Custom 主要边界未复现及 finalizer/六 lambda 审计、当前共享源六函数对象与空 custom 候选十二各 11/12、a746 恢复、当前 canonical Mac JVM 十二与限定 Release UIKit 十二各 12/12、Windows SDK 编码候选十二 12/12 仅性能及可替换判断/Proxy 守卫回归、修正版353合同与十二12/12零跳过、最终两叶落盘对应5193相同与4非runtime差异、正常81模块与6ce全同、最终SDK Mac JVM十二12/12、最终SDK限定Release模拟器十二12/12及原Debug/默认Release限制、Web替换串行dispose与实际owner引用诊断、Worker对齐原生pendingWork门禁及Native17项真实回归、controlled八项范围、正常新WASM52锁定源与真实私有导出签名、最后 canonical Native 五项真实 oracle 证据：openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts/draft-audit.md
-- openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts / 方案 A 的稳定 Canvas、十四种图表及滤镜/字体/标注/覆盖/自定义系列与类型交付提案：openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts/proposal.md
-- openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts/specs/plugin-canvas-execution / 稳定 Canvas 的同步执行、输入/帧、资源域、导航/重载、权限及预算规范：openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts/specs/plugin-canvas-execution/spec.md
-- openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts/specs/plugin-canvas-sdk / 稳定 Canvas SDK 形状/路径/文字/图片/图层、Android 有界宿主 Path 借用、Canvas/Chart/离屏共享头与字体/布局缓存持续计费、高级滤镜、授权字体资产及同步/资源规范：openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts/specs/plugin-canvas-sdk/spec.md
-- openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts/specs/plugin-charts / 十四种交互图表、标注/覆盖、自定义系列/类型、统一数据/布局/命中、无障碍及输出规范：openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts/specs/plugin-charts/spec.md
-- openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts / 原完整 Compose 映射 85 项任务及 62/85 冻结状态、范围调整处置与未完成记录：openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts/tasks-full-compose-history.md
-- openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts / 稳定 Canvas、六项高级功能与十四图55/55完成任务、现有内核复用、草稿整理与有限八族动态合同、独立默认值及静态CFF OTF实际验收，未验证发布目标按矩阵保留：openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts/tasks.md
-- openspec/specs/plugin-canvas-execution / Canvas Widget 的同步执行、连续输入、独立帧、动画、资源隔离、权限预算及导航与开发重载主规范：openspec/specs/plugin-canvas-execution/spec.md
-- openspec/specs/plugin-canvas-sdk / 稳定插件 Canvas 的有限绘图合同、同步查询、样式、路径、文字、图片、滤镜、字体资产、按需模块与资源预算主规范：openspec/specs/plugin-canvas-sdk/spec.md
-- openspec/specs/plugin-charts / 十四种交互图表的数据和布局、标注、覆盖绘制、自定义系列和类型、主题无障碍、生命周期及输出主规范：openspec/specs/plugin-charts/spec.md
-- plugin/sdk/src/canvas / 稳定Canvas有限DTO、opaque路径（Android有费闭边查询副本）/渐变/纹理/虚线、明确纹理采样品质、未预乘颜色矩阵及偏置单位与29混合、异常安全作用域/图层、可选图片模块及Android Canvas/Chart/离屏共享宿主头持续计费合同：plugin/sdk/src/canvas/README.md
-- plugin/sdk/src/effects / 有界无环图片滤镜的参数、采样、扩张、顺序、峰值及同步完成和失败债务合同：plugin/sdk/src/effects/README.md
 - plugin/sdk/src/images / 稳定图片创建、授权字节解码、同步像素读写、离屏原子绘制和独立快照、混合、有界编码租约及真实平台验收说明：plugin/sdk/src/images/README.md
+
+- plugin/sdk/src/effects / 有界无环图片滤镜的参数、采样、扩张、顺序、峰值及同步完成和失败债务合同：plugin/sdk/src/effects/README.md
+- plugin/sdk/dist / 正常最终 SDK build 从真实公开 TypeScript 符号生成的159类型/186操作有限合同参考，实际40参与源码摘要核对；默认值/单位/精度/同步错误/身份/复制/失效与类型方法漂移检查，静态目录和平台行为分开记录：plugin/sdk/dist/stable-graphics-api.md
+- plugin/sdk/src/canvas / 稳定Canvas有限DTO、opaque路径（Android有费闭边查询副本）/渐变/纹理/虚线、明确纹理采样品质、未预乘颜色矩阵及偏置单位与29混合、异常安全作用域/图层、可选图片模块及Android Canvas/Chart/离屏共享宿主头持续计费合同：plugin/sdk/src/canvas/README.md
+
+- openspec/specs/plugin-canvas-sdk / 稳定插件 Canvas 的有限绘图合同、同步查询、样式、路径、文字、图片、滤镜、字体资产、按需模块与资源预算主规范：openspec/specs/plugin-canvas-sdk/spec.md
+- openspec/specs/plugin-canvas-execution / Canvas Widget 的同步执行、连续输入、独立帧、动画、资源隔离、权限预算及导航与开发重载主规范：openspec/specs/plugin-canvas-execution/spec.md
+- openspec/specs/plugin-charts / 十四种交互图表的数据和布局、标注、覆盖绘制、自定义系列和类型、主题无障碍、生命周期及输出主规范：openspec/specs/plugin-charts/spec.md
+
+- docs/product / 插件商城真实目录、整数价格、购买与权益恢复、短期下载、签名安装、版本更新及中英文验收边界：docs/product/plugin-marketplace.md

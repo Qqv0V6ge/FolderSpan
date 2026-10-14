@@ -46,7 +46,6 @@ fun proRouteViewModelKey(serviceScopeKey: String, route: ProRoute): String =
 
 private fun ProRoute?.isAuthenticatedRoute(): Boolean =
     when (this) {
-        ProMarketplaceRoute,
         ProUserProfileRoute,
         ProLoginDevicesRoute,
         ProEditProfileRoute,
@@ -56,6 +55,7 @@ private fun ProRoute?.isAuthenticatedRoute(): Boolean =
         is ProFeedbackTicketsRoute,
         -> true
 
+        ProMarketplaceRoute,
         ProLoginRoute,
         ProRegistrationRoute,
         ProRecoveryRoute,

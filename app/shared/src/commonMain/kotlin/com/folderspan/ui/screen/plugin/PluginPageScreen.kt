@@ -6,7 +6,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -40,10 +39,15 @@ internal class PluginPageScreen(private val id: String, private val page: String
 
     @Composable
     override fun Content() {
+        val language = currentPluginLanguage()
         val development = koinInject<PluginDevelopmentManager>()
         val developmentEnabled by development.enabled.collectAsState()
         val developmentProjects by development.projects.collectAsState()
         val environment = projectId?.let { if (developmentEnabled && it in developmentProjects) development.environment(it) else null }
+        val highlight = if (environment != null && projectId != null) {
+            val selection by environment.developmentHighlight.collectAsState()
+            selection?.takeIf { it == environment.developmentHighlight.value && it["pluginId"] == JsonPrimitive(id) && it["pageId"] == JsonPrimitive(page) }
+        } else null
         val repository = environment?.repository ?: koinInject<PluginRepository>()
         val manager = environment?.runtime ?: koinInject<PluginRuntimeManager>()
         val fontResolver = LocalFontFamilyResolver.current
@@ -147,13 +151,15 @@ internal class PluginPageScreen(private val id: String, private val page: String
         NavigationBackHandler(state = navigationState, isBackEnabled = true, onBackCompleted = back)
         val visiblePage = installed?.manifest?.contributes?.toolboxPages?.firstOrNull { it.id == (navigation?.pageId ?: page) }
         PluginPageContent(
-            title = visiblePage?.title ?: id,
+            title = visiblePage?.let { installed?.i18n?.pageTitle(it, language) } ?: id,
+            language = language,
             state = viewState, tree = tree, images = images, snackbar = snackbar,
             onBack = back, onReload = { scope.launch {
                 if (projectId != null) development.reload(projectId) else { manager.stop(id); reload++ }
             } },
             viewState = pluginViewState,
             overlays = pluginOverlays,
+            highlight = highlight,
             onContext = { context = it },
             onEvent = { event ->
                 eventSequence[0] = event.sequence
@@ -188,18 +194,19 @@ internal fun PluginPageContent(
     viewState: PluginViewState = remember { PluginViewState() },
     overlays: PluginOverlayHost = remember { PluginOverlayHost() },
     onContext: (JsonObject) -> Unit = {},
+    language: String = "en",
+    highlight: JsonObject? = null,
 ) {
     BoxWithConstraints(modifier.fillMaxSize().onPreviewKeyEvent { event ->
         if (event.key == Key.Escape && event.type == KeyEventType.KeyUp) { onBack(); true } else false
     }) {
-        val language = Locale.current.language
         val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
         LaunchedEffect(maxWidth, maxHeight, dark, language) {
             onContext(buildJsonObject { put("width", maxWidth.value); put("height", maxHeight.value); put("dark", dark); put("language", language) })
         }
         PageStateLayout(state, Modifier.fillMaxSize(), onRetry = onReload,
             error = { ErrorBase(text = it.message ?: AppStrings.ui_operation_failed, actionLabel = AppStrings.plugin_reload, onAction = onReload) }) {
-            tree?.let { PluginUiRenderer(it, images, onEvent, Modifier.fillMaxSize(), viewState, overlays) }
+            tree?.let { PluginUiRenderer(it, images, onEvent, Modifier.fillMaxSize(), viewState, overlays, highlight) }
         }
         SnackbarHost(snackbar, Modifier.align(androidx.compose.ui.Alignment.BottomCenter))
     }

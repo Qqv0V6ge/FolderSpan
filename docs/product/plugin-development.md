@@ -132,6 +132,20 @@ Canvas 使用已有 Widget 布局能力控制尺寸，绘图回调必须同步�
 
 Desktop 可把链接作为启动参数或粘贴到开发页。Android 已注册 `folderspan://plugin-development`，iOS 已接入 Scene URL；Web 可粘贴，或使用 `https://你的宿主/?pluginDevelopment=<经 URL 编码的 folderspan 链接>`。链接只打开并填入配对页，不自动配对或授予权限。
 
+`npm run dev` 还会打印 DevTools 地址。配对宿主后在浏览器打开，可检查组件树、日志、网络、源码断点和开发 KV。工具页与支持该能力的宿主调试连接使用 WebSocket 推送状态和命令结果；断线释放控制，未确认命令不会自动重发。配对、构建、日志及 Web Worker 同步暂停控制仍使用 HTTP。通过 HTTPS 代理时需允许对应的 `wss` 连接和 WebSocket Upgrade；正式安装的插件不接入此工具。
+
+顶部 `连接设置` 显示服务地址和连接状态。直接打开 `/devtools/` 或入口失效时，粘贴终端当前完整 DevTools 链接到 `DevTools 链接`，点击 `连接服务` 或按 Enter；同源链接在当前页连接，其他地址的链接打开对应服务页面。已验证入口仍有效时，留空可手动重连。`断开服务` 停止本页连接和自动重试；`连接实例`、`断开实例` 只控制选中的开发实例。错误链接不会中断健康连接，连接成功后输入会清空。
+
+Sources 左侧按构建路径展示可折叠目录树，源码支持 TS/JS 语法高亮。点击“语法检查”检查当前显示文件的基础语法，点击诊断跳转到对应行列；类型检查仍由构建完成。面板保持只读，历史日志使用原构建源码，断点和暂停行继续对应实际运行版本。
+
+在代码内容区域滚动长文件或较长代码行，目录树、调试侧栏和代码区分别滚动，顶部控制、标签与底栏保持可见。Elements 选中节点的类型、路径和图标使用对应选中文字色，悬停时仍保持可读。尚未收到宿主主题时，工具使用软件内置亮、暗色板，默认明暗跟随系统偏好；收到主题后使用所选软件当前实际色板。
+
+工具打开后自动连接可用实例，尚无目标时等待状态推送，其他窗口占用时不抢占；手动断开后保持断开，选择目标或新工具会话恢复连接。明暗模式和颜色跟随当前所选宿主软件实际主题。顶部“私有文件”独立标签位于 Application 右侧，Application 管理 KV，私有文件面板管理目录和文件，支持新建、预览、保存、上传下载、改名与删除；上传和编辑最多 16 KiB，较大文件只读预览并分块下载，变更时检查文件版本，冲突需先刷新。操作不影响同 id 正式插件或其他开发项目。
+
+工具界面仍旧时，核对 `npm run dev` 实际执行的 `node_modules/@folderspan/plugin-tools` 安装副本；修改本仓 `plugin/tooling/src` 不会自动替换它。已安装副本更新后需重启服务并打开新打印的工具链接。本仓示例也可从 `plugin/examples/sdk-showcase` 直接运行 `node ../../tooling/src/cli.mjs dev`；`npm ci` 会恢复锁文件对应的发布包。
+
+工具左上角显示软件应用 Logo。当前标签保留已验证入口，刷新自动恢复；同一服务短暂断线最多自动重试五次，保持手动断开意图且不重发旧求值或写入。服务重启后入口失效，需打开新打印的完整链接；禁止会话存储时刷新也需重新使用完整链接。
+
 `.folderspan/project.json` 保存项目身份与凭据摘要；宿主私有开发注册表保存该设备的连接凭据。不要提交 `.folderspan/`，不要删除 project.json 后期待沿用原配对。endpoint.json 保存端口、Origin、证书路径，后续 `npm run dev` 可复用。每个项目同时只允许一个开发服务，异常退出留下的锁在旧进程不存在后自动清理；活跃服务不能被新服务覆盖。
 
 服务启动使用新 epoch，成功构建 revision 递增，下载按 epoch/revision 不可变且验证 SHA-256、包和大小限制。源码/资源/配置监听处理编辑器原子保存、增加和删除，合并连续保存；输入变化期间不发布混合构建。类型错误保留现有实例，旧页面仍可操作。候选构建期间暂停并保留原实例及已发布画面；候选启动、恢复或首帧失败时恢复该实例。成功切换前，按稳定页面路径恢复已经测量的画布尺寸、密度、字体缩放和方向，并取得有效新帧，再原子接管页面和释放旧实例。新增画布等到首次实际测量后绘制。完成的文件写入、网络请求和通知不会随代码恢复而撤销。
@@ -166,7 +180,7 @@ TypeScript 编辑器通过安装 `@folderspan/sdk` 获取类型提示；作者�
 
 ## 插件包与清单
 
-工具 0.1.0 的全部正式包必须使用 ECDSA P-256/SHA-256 签名；SDK 仍为 0.1.0、API 仍为 1。首次执行 `folderspan sign-keygen author.fsplugin-signing-key`，项目配置 `"signing": {"keyFile": "author.fsplugin-signing-key"}`，CLI `--signing-key` 覆盖配置。升级必须继续使用同一私钥；缺少密钥时报错，不自动生成作者身份。签名私钥不分发、不入包。签名格式、身份绑定及跨平台编码见 [插件签名与升级身份](plugin-signing.md)。
+工具 0.1.0 的全部正式包必须使用 ECDSA P-256/SHA-256 签名；SDK 为 0.1.0、API 仍为 1。首次执行 `folderspan sign-keygen author.fsplugin-signing-key`，项目配置 `"signing": {"keyFile": "author.fsplugin-signing-key"}`，CLI `--signing-key` 覆盖配置。升级必须继续使用同一私钥；缺少密钥时报错，不自动生成作者身份。签名私钥不分发、不入包。签名格式、身份绑定及跨平台编码见 [插件签名与升级身份](plugin-signing.md)。
 
 正式打包支持三种模式，清单记录实际 `encryption.mode`，与加密封套核对：
 
@@ -295,7 +309,7 @@ import { storage, fs, net, notify, alarms, ui, plugin, type Events } from '@fold
 
 超时、OOM 或引擎故障终止实例；下次需要时重建。10 分钟内 3 次异常终止会自动停用，可在管理页看日志并重新启用。无可见页面、无调用、无定时器且空闲 10 分钟时释放实例。
 
-Web 的所有插件在一个专用 Worker 内执行，有引擎中断与主线程看门狗。Worker 故障会使所有实例失效，随后重建，页面保持可交互。Web 请求受浏览器 CORS 限制；浏览器不能暴露的重定向返回 network_error，不绕过白名单。
+Web 的正式插件共享一个专用 Worker，开发实例各自使用独立 Worker，均保留引擎中断与主线程看门狗。共享 Worker 故障会使其中的正式实例失效后重建；开发暂停、故障或撤销只影响该开发实例，页面保持可交互。Web 请求受浏览器 CORS 限制；浏览器不能暴露的重定向返回 network_error，不绕过白名单。
 
 Android、Linux/macOS/Windows x64、iOS 使用 quickjs-kt 1.0.15 原生库。Windows ARM64 没有该版本原生库，显示运行环境不可用并隐藏插件贡献点，保留数据。Android 真机与 release R8、macOS Keychain、iOS 模拟器 Keychain 及 Windows DPAPI 存储的补验已完成，范围与证据见 验证记录；iOS 真机及 macOS/Windows 安装包分发尚未验收。WASM 与 Kotlin 适配层补丁的重建说明见 `plugin/wasm/README.md`。
 

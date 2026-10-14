@@ -19,6 +19,27 @@ import kotlinx.serialization.json.JsonPrimitive
 @OptIn(ExperimentalTestApi::class)
 class PluginMaterialInputTest {
     @Test
+    fun translatedLabelsPreserveUnacknowledgedInputAndSelection() = runComposeUiTest {
+        fun tree(label: String) = validatePluginUiTree(Json.parseToJsonElement(
+            """{"type":"OutlinedTextField","key":"input","value":"","onValueChange":"edit","slots":{"label":{"type":"Text","text":"$label"}}}"""), emptySet()).copy(generation = 1)
+        val current = mutableStateOf(tree("Name"))
+        val view = PluginViewState()
+        setContent {
+            MaterialTheme {
+                Box(Modifier.size(480.dp, 500.dp)) {
+                    PluginUiRenderer(current.value, emptyMap(), {}, viewState = view)
+                }
+            }
+        }
+        onNodeWithText("Name").performTextInput("Ada")
+        val selection = view.inputs.getValue("input").value.selection
+        runOnIdle { current.value = tree("姓名") }
+        onNodeWithText("姓名").assertIsDisplayed()
+        onNodeWithText("Ada").assertIsDisplayed()
+        runOnIdle { assertEquals(selection, view.inputs.getValue("input").value.selection) }
+    }
+
+    @Test
     fun textEditsKeepSelectionUntilTheHostAcknowledgesTheEvent() = runComposeUiTest {
         fun tree(value: String, acknowledged: Long = 0) =
             validatePluginUiTree(

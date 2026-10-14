@@ -15,6 +15,8 @@ import org.koin.core.module.Module
 import strings.AppStrings
 
 internal const val PRO_AVAILABLE = false
+
+internal fun proMarketplaceScreen(): AppScreenRoute? = null
 internal object ProRuntimeDependencies
 internal fun loadProRuntimeDependencies(koin: Koin) = ProRuntimeDependencies
 

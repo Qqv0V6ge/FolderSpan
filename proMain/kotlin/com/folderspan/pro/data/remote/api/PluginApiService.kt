@@ -11,6 +11,8 @@ import io.ktor.client.HttpClient
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
+import io.ktor.client.request.header
+import io.ktor.http.HttpHeaders
 
 /**
  * plugin-api wrapper for requests defined under http/plugin-api.
@@ -44,10 +46,12 @@ class PluginApiService(
                     method = "GET",
                     url = url,
                     queryParameters = queryParameters,
+                    userScope = "locale:" + marketplaceLocale(),
                 )
             },
         ) {
             client.get(url) {
+                header(HttpHeaders.AcceptLanguage, marketplaceLocale())
                 applyListQuery(query)
             }
         }
@@ -56,25 +60,13 @@ class PluginApiService(
     suspend fun detail(
         pluginId: String,
         authToken: String? = null,
-        unlockToken: String? = null,
         cachePolicy: ApiCachePolicy? = null,
     ): JsonResult {
         val url = routes.plugin("/$pluginId")
-        val queryParameters = listOfNotNull(unlockToken?.let { "token" to it })
-        return jsonCall(
-            cachePolicy = cachePolicy,
-            cacheKey = cachePolicy?.let {
-                cacheKey(
-                    method = "GET",
-                    url = url,
-                    queryParameters = queryParameters,
-                    userScope = authToken,
-                )
-            },
-        ) {
+        return jsonCall {
             client.get(url) {
                 authToken?.let { auth(it) }
-                unlockToken?.let { parameter("token", it) }
+                header(HttpHeaders.AcceptLanguage, marketplaceLocale())
             }
         }
     }
@@ -93,16 +85,19 @@ class PluginApiService(
                     method = "GET",
                     url = url,
                     queryParameters = queryParameters,
+                    userScope = "locale:" + marketplaceLocale(),
                 )
             },
         ) {
             client.get(url) {
+                header(HttpHeaders.AcceptLanguage, marketplaceLocale())
                 applyVersionQuery(query)
             }
         }
     }
 
     private fun HttpRequestBuilder.applyListQuery(query: PluginListQuery) {
+        query.platform?.let { parameter("platform", it) }
         query.page?.let { parameter("page", it) }
         query.pageSize?.let { parameter("pageSize", it) }
         query.keyword?.let { parameter("keyword", it) }
@@ -111,8 +106,8 @@ class PluginApiService(
         query.authorId?.let { parameter("authorId", it) }
         query.category?.takeIf { it.isNotEmpty() }?.let { parameter("category", it.joinToString(",")) }
         query.tag?.takeIf { it.isNotEmpty() }?.let { parameter("tag", it.joinToString(",")) }
-        query.minPrice?.let { parameter("minPrice", it) }
-        query.maxPrice?.let { parameter("maxPrice", it) }
+        query.minPriceMinor?.let { parameter("minPriceMinor", it) }
+        query.maxPriceMinor?.let { parameter("maxPriceMinor", it) }
         query.status?.let { parameter("status", it) }
         query.license?.let { parameter("license", it) }
         query.orderBy?.let { parameter("orderBy", it) }
@@ -128,6 +123,7 @@ class PluginApiService(
     }
 
     private fun PluginListQuery.toCachePairs(): List<Pair<String, String>> = buildList {
+        platform?.let { add("platform" to it) }
         page?.let { add("page" to it.toString()) }
         pageSize?.let { add("pageSize" to it.toString()) }
         keyword?.let { add("keyword" to it) }
@@ -136,8 +132,8 @@ class PluginApiService(
         authorId?.let { add("authorId" to it) }
         category?.takeIf { it.isNotEmpty() }?.let { add("category" to it.joinToString(",")) }
         tag?.takeIf { it.isNotEmpty() }?.let { add("tag" to it.joinToString(",")) }
-        minPrice?.let { add("minPrice" to it.toString()) }
-        maxPrice?.let { add("maxPrice" to it.toString()) }
+        minPriceMinor?.let { add("minPriceMinor" to it.toString()) }
+        maxPriceMinor?.let { add("maxPriceMinor" to it.toString()) }
         status?.let { add("status" to it) }
         license?.let { add("license" to it) }
         orderBy?.let { add("orderBy" to it) }

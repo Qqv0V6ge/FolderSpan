@@ -37,6 +37,7 @@ internal fun PluginDirectoryRuleDialog(
     reason: String? = null,
     developmentSource: String? = null,
     singleRule: Boolean = false,
+    displayName: String = manifest.name,
 ) {
     var rules by remember(manifest.id, initialRules) { mutableStateOf(initialRules) }
     val selected = rules
@@ -45,7 +46,7 @@ internal fun PluginDirectoryRuleDialog(
         onDismissRequest = onDismiss,
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("目录访问授权 · ${manifest.name}")
+                Text("目录访问授权 · $displayName")
                 Text("${manifest.id} · ${manifest.version}", style = MaterialTheme.typography.bodySmall)
             }
         },
