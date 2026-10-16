@@ -106,7 +106,6 @@ internal object PluginManageScreen : AppScreenRoute {
             return bytes
         }
         PluginManageContent(
-            repository = repository,
             plugins = plugins.values.sortedBy { it.i18n.name(it.manifest, language) },
             language = language,
             selectedId = selected, logs = logs[selected].orEmpty(), unavailable = unavailable,
@@ -184,7 +183,6 @@ internal fun PluginManageContent(
     modifier: Modifier = Modifier, separatingPaneGap: Dp = 0.dp,
     onDevelopment: () -> Unit = {},
     onMarketplace: (() -> Unit)? = null,
-    repository: PluginRepository? = null,
     storageFailures: Map<String, String> = emptyMap(),
     onDirectories: (String) -> Unit = {},
     language: String = "en",
@@ -248,7 +246,7 @@ internal fun PluginManageContent(
                                             ) {
                                                 Box(contentAlignment = Alignment.Center) {
                                                     PluginPackageIcon(
-                                                        plugin, repository, plugin.manifest.icon,
+                                                        plugin, plugin.manifest.icon,
                                                         tint = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer
                                                     )
                                                 }
@@ -269,7 +267,7 @@ internal fun PluginManageContent(
                     if (twoPanes || selected != null) {
                         PageStateLayout(if (selected == null) PageViewState.Empty(AppStrings.plugin_select) else PageViewState.Content, Modifier.weight(1f).fillMaxHeight()) {
                             selected?.let { PluginDetails(it, logs, busy, onEnabled, onPermission, onUninstall, onClearLogs,
-                                Modifier.fillMaxSize(), repository, onDirectories, language) }
+                                Modifier.fillMaxSize(), onDirectories, language) }
                         }
                     }
                 }
@@ -283,7 +281,6 @@ private fun PluginDetails(
     plugin: InstalledPlugin, logs: List<PluginLogEntry>, busy: Boolean,
     onEnabled: (String, Boolean) -> Unit, onPermission: (String, String, Boolean) -> Unit,
     onUninstall: (String) -> Unit, onClearLogs: () -> Unit, modifier: Modifier = Modifier,
-    repository: PluginRepository? = null,
     onDirectories: (String) -> Unit = {},
     language: String = "en",
 ) {
@@ -377,7 +374,7 @@ private fun PluginDetails(
                     ListItem(
                         headlineContent = { Text(plugin.i18n.pageTitle(page, language)) },
                         supportingContent = { Text(AppStrings.plugin_pages) },
-                        leadingContent = { PluginPackageIcon(plugin, repository, page.icon) },
+                        leadingContent = { PluginPackageIcon(plugin, page.icon) },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent)
                     )
                 }
@@ -387,7 +384,7 @@ private fun PluginDetails(
                     ListItem(
                         headlineContent = { Text(plugin.i18n.actionTitle(action, language)) },
                         supportingContent = { Text(AppStrings.plugin_actions) },
-                        leadingContent = { PluginPackageIcon(plugin, repository, action.icon) },
+                        leadingContent = { PluginPackageIcon(plugin, action.icon) },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent)
                     )
                 }

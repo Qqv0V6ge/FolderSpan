@@ -108,10 +108,10 @@ internal fun pluginFileMenuActionsProvider(
     val environments = if (developmentEnabled) projects.keys.mapNotNull(development::environment) else emptyList()
     val developmentPlugins = environments.associateWith { it.repository.plugins.collectAsState().value }
     return { selected, desk, path ->
-        buildPluginFileMenuActions(plugins.values, unavailable == null, selected, desk, path, manager, scope, onFailure, repository = repository, language = language) +
+        buildPluginFileMenuActions(plugins.values, unavailable == null, selected, desk, path, manager, scope, onFailure, language = language) +
             environments.flatMap { environment ->
                 buildPluginFileMenuActions(developmentPlugins[environment].orEmpty().values, true, selected, desk, path,
-                    environment.runtime, scope, onFailure, "development/${environment.projectId}/", environment.repository,
+                    environment.runtime, scope, onFailure, "development/${environment.projectId}/",
                     { development.environment(environment.projectId) === environment }, language)
             }
     }
@@ -137,17 +137,17 @@ internal fun pluginToolboxEntries(): List<ToolboxEntry> {
             val icon = page.icon ?: plugin.manifest.icon
             ToolboxEntry("plugin:development/${project.projectId}/${plugin.manifest.id}/${page.id}",
                 "${plugin.i18n.pageTitle(page, language)} · ${AppStrings.plugin_dev_title}", pluginFallbackIcon(), iconContent = { modifier ->
-                    PluginPackageIcon(plugin, environment.repository, icon, modifier, MaterialTheme.colorScheme.onSurfaceVariant)
+                    PluginPackageIcon(plugin, icon, modifier, MaterialTheme.colorScheme.onSurfaceVariant)
                 }) {
                 navigator.openPluginPage(plugin.manifest.id, page.id, project.projectId)
             }
         } }
     }
-    return pluginToolboxEntries(installed.values.toList(), unavailable == null, repository, language) + entries
+    return pluginToolboxEntries(installed.values.toList(), unavailable == null, language) + entries
 }
 
 @Composable
-internal fun pluginToolboxEntries(installed: List<InstalledPlugin>, available: Boolean, repository: PluginRepository? = null, language: String = "en"): List<ToolboxEntry> {
+internal fun pluginToolboxEntries(installed: List<InstalledPlugin>, available: Boolean, language: String = "en"): List<ToolboxEntry> {
     val navigator = LocalAppNavigator.currentOrThrow
     return listOf(
         ToolboxEntry("plugins", AppStrings.plugin_title, pluginFallbackIcon()) { navigator.push(PluginManageScreen) },
@@ -156,7 +156,7 @@ internal fun pluginToolboxEntries(installed: List<InstalledPlugin>, available: B
             plugin.manifest.contributes.visibleToolboxPages.map { page ->
                 val icon = page.icon ?: plugin.manifest.icon
                 ToolboxEntry("plugin:${plugin.manifest.id}/${page.id}", plugin.i18n.pageTitle(page, language), pluginFallbackIcon(), iconContent = { modifier ->
-                    PluginPackageIcon(plugin, repository, icon, modifier, MaterialTheme.colorScheme.onSurfaceVariant)
+                    PluginPackageIcon(plugin, icon, modifier, MaterialTheme.colorScheme.onSurfaceVariant)
                 }) {
                     navigator.openPluginPage(plugin.manifest.id, page.id)
                 }

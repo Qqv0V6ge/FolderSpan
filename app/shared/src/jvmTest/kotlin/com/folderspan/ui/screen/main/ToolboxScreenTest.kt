@@ -39,6 +39,7 @@ import java.io.ByteArrayOutputStream
 import java.nio.file.Files
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -86,8 +87,15 @@ class ToolboxScreenTest {
                                     )
                             ),
                     )
-                val repository =
-                    PluginRepository(PluginTestBlobStore(), { true }, {})
+                val store = PluginTestBlobStore()
+                val reads = AtomicInteger()
+                val countedStore = object : PluginBlobStore by store {
+                    override suspend fun get(path: String): ByteArray? {
+                        reads.incrementAndGet()
+                        return store.get(path)
+                    }
+                }
+                val repository = PluginRepository(countedStore, { true }, {})
                 val output = ByteArrayOutputStream()
                 ZipOutputStream(output).use { zip ->
                     for ((name, bytes) in
@@ -105,6 +113,7 @@ class ToolboxScreenTest {
                 runBlocking {
                     assertTrue(repository.install(output.toByteArray()))
                 }
+                reads.set(0)
                 val navigator = MutableAppNavigator(AppRoute.Home)
                 setContent {
                     CompositionLocalProvider(LocalAppNavigator provides navigator) {
@@ -113,7 +122,6 @@ class ToolboxScreenTest {
                                 pluginToolboxEntries(
                                     repository.plugins.value.values.toList(),
                                     true,
-                                    repository,
                                 )
                             assertEquals(
                                 pluginFallbackIcon(),
@@ -148,6 +156,7 @@ class ToolboxScreenTest {
                         pixels[pixels.width / 2, pixels.height / 2] == color
                     }
                 }
+                assertEquals(0, reads.get(), "Displaying installed icons must use the verified image snapshot")
             }
         } finally {
             directory.toFile().deleteRecursively()

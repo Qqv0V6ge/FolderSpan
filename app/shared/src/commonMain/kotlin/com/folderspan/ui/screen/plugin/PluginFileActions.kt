@@ -18,7 +18,6 @@ internal fun pluginFileMenuActions(
     desk: DiskBase, path: String, manager: PluginRuntimeManager, scope: CoroutineScope,
     onFailure: suspend (String) -> Unit,
     namespace: String = "",
-    repository: PluginRepository? = null,
     isActive: () -> Boolean = { true },
     language: String = "en",
 ): List<FileMenuAction> {
@@ -35,7 +34,7 @@ internal fun pluginFileMenuActions(
         FileMenuAction("$namespace${matched.manifest.id}/${matched.action.id}",
             "${installed.i18n.actionTitle(matched.action, language)} · ${installed.i18n.name(matched.manifest, language)}",
             pluginFallbackIcon(), iconContent = { modifier ->
-                PluginPackageIcon(installed, repository, matched.action.icon, modifier)
+                PluginPackageIcon(installed, matched.action.icon, modifier)
             }) {
             scope.launch {
                 try {

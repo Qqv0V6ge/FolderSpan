@@ -80,26 +80,12 @@ internal fun PluginIcon(
 @Composable
 internal fun PluginPackageIcon(
     plugin: InstalledPlugin,
-    repository: PluginRepository?,
     name: String?,
     modifier: Modifier = Modifier.size(24.dp),
     tint: Color = LocalContentColor.current,
 ) {
     val path = runCatching { pluginIconAssetPath(name) }.getOrNull()
-    val bytes by
-        produceState<ByteArray?>(null, repository, plugin.manifest, plugin.developmentBuild, path) {
-            value = null
-            if (repository != null && path != null) {
-                try {
-                    value = repository.readIcon(plugin.manifest.id, path)
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    /* Removed or unreadable packages retain the fallback icon. */
-                }
-            }
-        }
-    PluginIcon(name, bytes, modifier, tint = tint)
+    PluginIcon(name, plugin.images[path], modifier, tint = tint)
 }
 
 internal fun PluginUiNode.text(key: String, default: String = "") =

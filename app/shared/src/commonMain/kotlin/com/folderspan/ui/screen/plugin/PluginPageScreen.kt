@@ -19,10 +19,12 @@ import com.folderspan.ui.components.pagestate.*
 import com.folderspan.ui.components.error.ErrorBase
 import com.folderspan.ui.navigation.*
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.*
 import org.koin.compose.koinInject
 import strings.AppStrings
@@ -68,13 +70,15 @@ internal class PluginPageScreen(private val id: String, private val page: String
         val trees by manager.trees.collectAsState()
         val unavailable by manager.unavailableReason.collectAsState()
         val installed = if (projectId == null || environment != null) plugins[id] else null
+        val images = installed?.images.orEmpty()
         val scope = rememberCoroutineScope()
         val snackbar = remember { SnackbarHostState() }
         val pluginViewStates = remember(id, page) { mutableMapOf<String, PluginViewState>() }
         val eventSequence = remember(id, page) { longArrayOf(0L) }
         var context by remember { mutableStateOf<JsonObject?>(null) }
         var reload by remember { mutableIntStateOf(0) }
-        var images by remember { mutableStateOf<Map<String, ByteArray>>(emptyMap()) }
+        var pageOpened by remember(manager, id, page) { mutableStateOf(false) }
+        var awaitingFirstFrame by remember(manager, id, page) { mutableStateOf(true) }
         var failure by remember { mutableStateOf<String?>(null) }
         val declaredPage = installed?.manifest?.contributes?.toolboxPages?.firstOrNull { it.id == page }
         suspend fun send(event: JsonObject) { if (environment != null) environment.send(id, event) else manager.send(id, event) }
@@ -86,48 +90,36 @@ internal class PluginPageScreen(private val id: String, private val page: String
         }
         LaunchedEffect(manager, id, page, installed?.enabled, if (projectId == null) installed?.manifest?.version else null, reload, unavailable) {
             failure = null
+            pageOpened = false
+            awaitingFirstFrame = true
             if (installed?.enabled != true || declaredPage == null || unavailable != null) return@LaunchedEffect
             try {
-                images = repository.readPackage(id).files.filterKeys { it.substringAfterLast('.').lowercase() in setOf("png", "jpg", "jpeg", "webp") }
                 send(buildJsonObject { put("type", "pageOpen"); put("pageId", page) })
-                context?.let { send(buildJsonObject {
-                    put("type", "pageContext"); put("pageId", page); put("context", it)
-                }) }
+                pageOpened = true
+                withTimeoutOrNull(10_000) { manager.trees.first { it[id]?.get(page) != null } }
+                awaitingFirstFrame = false
                 awaitCancellation()
             } catch (cancelled: CancellationException) { throw cancelled }
-            catch (error: Exception) { failure = error.message }
+            catch (error: Exception) { failure = error.message ?: AppStrings.ui_operation_failed }
             finally { withContext(NonCancellable) {
                 if (environment != null) runCatching { environment.send(id, buildJsonObject { put("type", "pageClose"); put("pageId", page) }) }
                 else manager.closePage(id, page)
             } }
         }
-        LaunchedEffect(repository, id, trees[id]?.get(page)?.generation) {
-            if (installed != null) {
-                try {
-                    images = repository.readPackage(id).files.filterKeys { it.substringAfterLast('.').lowercase() in setOf("png", "jpg", "jpeg", "webp") }
-                } catch (cancelled: CancellationException) { throw cancelled }
-                catch (error: Exception) { failure = error.message ?: AppStrings.ui_operation_failed }
-            }
-        }
         LaunchedEffect(manager) { manager.toasts.collect { if (it.pluginId == id && !it.global) snackbar.showSnackbar(it.message) } }
-        LaunchedEffect(context) {
-            if (installed?.enabled == true && states[id]?.phase == "running") context?.let {
-                send(buildJsonObject { put("type", "pageContext"); put("pageId", page); put("context", it) })
+        LaunchedEffect(manager, id, page, pageOpened, context, states[id]?.phase) {
+            if (pageOpened && installed?.enabled == true && states[id]?.phase == "running") context?.let {
+                try { send(buildJsonObject { put("type", "pageContext"); put("pageId", page); put("context", it) }) }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (error: Exception) { failure = error.message ?: AppStrings.ui_operation_failed }
             }
         }
         LaunchedEffect(manager, id, page) { manager.pageExits.collect { event ->
             if (event.pluginId == id && event.pageId == page && event.generation == trees[id]?.get(page)?.generation) navigator.pop()
         } }
         val tree = trees[id]?.get(page)
-        val phase = states[id]?.phase
-        val viewState = when {
-            installed?.enabled != true || declaredPage == null -> PageViewState.Empty(AppStrings.plugin_disabled)
-            unavailable != null -> PageViewState.Error(PageErrorState(PageErrorType.General, AppStrings.plugin_unavailable + ": " + unavailable))
-            failure != null || phase == "crashed" || phase == "stopped" && tree == null -> PageViewState.Error(PageErrorState(PageErrorType.General, failure ?: states[id]?.message))
-            (phase == null || phase == "starting") && tree == null -> PageViewState.Loading
-            tree == null -> PageViewState.Empty(AppStrings.plugin_no_content)
-            else -> PageViewState.Content
-        }
+        val viewState = pluginPageViewState(installed?.enabled == true && declaredPage != null,
+            unavailable, failure, states[id].takeIf { pageOpened }, awaitingFirstFrame, tree != null)
         val navigation = tree?.navigation
         val routeIds = navigation?.routes ?: listOf("0")
         val routeId = routeIds.last()
@@ -175,6 +167,21 @@ internal class PluginPageScreen(private val id: String, private val page: String
             },
         )
     }
+}
+
+internal fun pluginPageViewState(enabled: Boolean, unavailable: String?, failure: String?,
+    runtime: PluginRunState?, awaitingFirstFrame: Boolean, hasTree: Boolean): PageViewState {
+    if (!enabled) return PageViewState.Empty(AppStrings.plugin_disabled)
+    val error = when {
+        unavailable != null -> PageErrorState(PageErrorType.General, AppStrings.plugin_unavailable + ": " + unavailable)
+        failure != null || runtime?.phase == "crashed" || runtime?.phase == "stopped" && !hasTree ->
+            PageErrorState(PageErrorType.General, failure ?: runtime?.message)
+        else -> null
+    }
+    return resolvePageViewState(
+        isLoading = error == null && !hasTree && (awaitingFirstFrame || runtime?.phase == null || runtime.phase == "starting"),
+        errorState = error, isEmpty = !hasTree, emptyMessage = AppStrings.plugin_no_content,
+    )
 }
 
 private data class PluginNavigationEventInfo(val routeId: String) : NavigationEventInfo()
