@@ -370,7 +370,7 @@ class ProNetworkHeadersTest : ChineseLocalizationTest() {
 
         assertEquals("https://example.test/api/v1/user/ping", routes.user("/ping"))
         assertEquals("https://example.test/api/v1/plugins/abc", routes.plugin("/abc"))
-        assertEquals("https://example.test/api/v1/plugins/simple/", routes.pluginSimple())
+        assertEquals("https://example.test/api/v1/plugins/simple", routes.pluginSimple())
         assertEquals("https://example.test/api/v1/orders/ping", routes.order("/ping"))
         assertEquals("https://example.test/api/v1/settings/entries", routes.settings("/entries"))
     }

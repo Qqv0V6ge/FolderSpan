@@ -23,6 +23,7 @@ import com.folderspan.image.ImageFormat
 import com.folderspan.image.encodeImage
 import com.folderspan.plugin.validatePluginUiTree
 import com.folderspan.plugin.PluginDevelopmentProject
+import com.folderspan.plugin.PluginDevelopmentStatus
 import com.folderspan.plugin.InstalledPlugin
 import com.folderspan.plugin.PluginLogEntry
 import com.folderspan.plugin.PluginManifest
@@ -69,13 +70,25 @@ class PluginUiTest {
                 onOpen = {}, onReload = {}, onRestart = {}, onReset = {}, onRevoke = {},
                 unavailable = "Development storage unavailable")
         } } }
-        onNodeWithText("Development storage unavailable").assertIsDisplayed()
+        onNode(hasText("Development storage unavailable") and hasAnyAncestor(hasTestTag("plugin-development-snackbar"))).assertIsDisplayed()
         onNodeWithText(AppStrings.plugin_dev_link).assertIsDisplayed().assertIsNotEnabled()
         onNodeWithText(AppStrings.plugin_dev_pair).assertIsNotEnabled().performClick()
         assertEquals(0, pairCalls)
         val output = Path.of("build/reports/plugin-development")
         Files.createDirectories(output)
         Files.write(output.resolve("storage-unavailable.png"), encodeImage(onNodeWithTag("development-page").captureToImage(), ImageFormat.Png).getOrThrow().bytes)
+    }
+
+    @Test
+    fun developmentProjectFailuresUseSnackbar() = runComposeUiTest {
+        val project = PluginDevelopmentProject("paired-project", "http://127.0.0.1:39871",
+            status = PluginDevelopmentStatus(phase = "error", error = "Reload failed"))
+        setContent { MaterialTheme { Box(Modifier.size(360.dp, 640.dp)) {
+            PluginDevelopmentContent(true, listOf(project), emptyMap(), "", false, remember { SnackbarHostState() },
+                {}, {}, {}, {}, {}, {}, {}, {})
+        } } }
+        onNode(hasText("Reload failed") and hasAnyAncestor(hasTestTag("plugin-development-snackbar"))).assertIsDisplayed()
+        onAllNodesWithText("Reload failed").assertCountEquals(1)
     }
 
     @Test
@@ -238,6 +251,20 @@ class PluginUiTest {
             onNodeWithText(message).assertIsDisplayed()
         }
     }
+    @Test
+    fun managementStorageWarningsUseSnackbarWhileKeepingThePluginVisible() = runComposeUiTest {
+        val plugin = InstalledPlugin(PluginManifest(1, "org.test.storage", "Storage", "1.0.0", 1, "main.js"))
+        val reason = "Plugin storage unavailable"
+        setContent { MaterialTheme { Box(Modifier.size(360.dp, 640.dp)) {
+            PluginManageContent(listOf(plugin), plugin.manifest.id, emptyList(), null, false, remember { SnackbarHostState() },
+                {}, {}, {}, { _, _ -> }, { _, _, _ -> }, {}, {},
+                storageFailures = mapOf(plugin.manifest.id to reason))
+        } } }
+        onNode(hasText(reason, substring = true) and hasAnyAncestor(hasTestTag("plugin-manage-snackbar"))).assertIsDisplayed()
+        onNodeWithTag(PageStateTestTags.RefreshError).assertDoesNotExist()
+        onNodeWithText(AppStrings.plugin_install).assertIsEnabled()
+    }
+
     @Test
     fun managementShowsStorageFailureAndDisablesInstallation() = runComposeUiTest {
         val reason = "插件密钥不可用：会话密钥库已锁定"

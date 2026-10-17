@@ -132,8 +132,8 @@ private fun ProRoutesContent(initialRoute: ProRoute) {
         ProMarketplaceRoute -> MarketplaceScreenRoute(
             viewModelKey = proRouteViewModelKey(serviceScopeKey, ProMarketplaceRoute),
             repository = services.pluginRepository,
+            onNavigateBack = ::pop,
             onNavigateToLogin = { push(ProPendingLoginRoute(ProMarketplaceRoute)) },
-            onNavigateToUserProfile = { push(ProUserProfileRoute) },
         )
 
         ProUserProfileRoute -> UserProfileScreenRoute(

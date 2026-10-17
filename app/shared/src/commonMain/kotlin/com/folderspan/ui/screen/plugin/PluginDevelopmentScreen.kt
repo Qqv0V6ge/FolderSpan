@@ -7,6 +7,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -86,15 +87,17 @@ internal fun PluginDevelopmentContent(
     onReference: () -> Unit = {},
     language: String = "en",
 ) {
+    val projectErrors = projects.mapNotNull { project -> project.status.error?.let { project.projectId to it } }
+    LaunchedEffect(unavailable, projectErrors) {
+        unavailable?.let { snackbar.showSnackbar(it, withDismissAction = true) }
+        projectErrors.forEach { (_, message) -> snackbar.showSnackbar(message, withDismissAction = true) }
+    }
     AppScaffold(topBar = {
         TopAppBar(title = { Text(AppStrings.plugin_dev_title, Modifier.semantics { heading() }) }, navigationIcon = {
             IconButton(onBack) { Icon(Icons.AutoMirrored.Default.ArrowBack, AppStrings.plugin_back) }
         }, actions = { TextButton(onReference) { Text(AppStrings.plugin_reference_title) } })
-    }, snackbarHost = { SnackbarHost(snackbar) }) { padding ->
+    }, snackbarHost = { SnackbarHost(snackbar, Modifier.testTag("plugin-development-snackbar")) }) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (unavailable != null) item("storage-unavailable") {
-                Text(unavailable, Modifier.semantics { liveRegion = LiveRegionMode.Assertive }, color = MaterialTheme.colorScheme.error)
-            }
             item("pair-header") {
                 Text(
                     text = AppStrings.plugin_dev_pair_title,
@@ -175,19 +178,6 @@ internal fun PluginDevelopmentContent(
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer
                             )
-                        }
-                        project.status.error?.let {
-                            Surface(
-                                color = MaterialTheme.colorScheme.errorContainer,
-                                shape = MaterialTheme.shapes.small
-                            ) {
-                                Text(
-                                    text = it,
-                                    modifier = Modifier.padding(12.dp),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onErrorContainer
-                                )
-                            }
                         }
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilledTonalButton({ onOpen(project) }, enabled = enabled && project.manifest != null) {

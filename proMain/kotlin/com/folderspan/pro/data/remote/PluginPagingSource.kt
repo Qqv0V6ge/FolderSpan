@@ -1,23 +1,24 @@
 package com.folderspan.pro.data.remote
 
-import strings.AppStrings
-
-import com.folderspan.pro.data.mapper.arrayValue
-import com.folderspan.pro.data.mapper.intValue
-import com.folderspan.pro.data.mapper.numberString
+import androidx.paging.PagingSource
+import androidx.paging.PagingState
+import com.folderspan.pro.core.common.ApiResult
+import com.folderspan.pro.core.common.apiDataOrSelf
 import com.folderspan.pro.data.mapper.stringValue
 import com.folderspan.pro.domain.model.MarketplaceQuery
 import com.folderspan.pro.domain.model.PluginCardUi
 import com.folderspan.pro.domain.repository.PluginRepository
 
-import androidx.paging.PagingSource
-import androidx.paging.PagingState
-import com.folderspan.pro.core.common.ApiResult
-import com.folderspan.pro.core.common.apiDataOrSelf
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.*
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
+import strings.AppStrings
 
 class PluginPagingSource(
     private val repository: PluginRepository,
@@ -28,8 +29,8 @@ class PluginPagingSource(
         val page = params.key ?: 1
         return when (val result = repository.list(query.forPage(page, params.loadSize))) {
             is ApiResult.Success -> {
-                val payload = try { result.data.toPluginPagePayload() } catch (_: Exception) {
-                    return LoadResult.Error(IllegalStateException(AppStrings.ui_plugin_loading_failed))
+                val payload = try { result.data.toPluginPagePayload() } catch (failure: Exception) {
+                    return LoadResult.Error(IllegalStateException(AppStrings.ui_plugin_loading_failed, failure))
                 }
                 val hasMore = page * params.loadSize < payload.total
                 LoadResult.Page(
@@ -68,14 +69,18 @@ private fun JsonElement.toPluginPagePayload(): PluginPagePayload {
 
 private fun JsonElement.toPluginCardUi(): PluginCardUi {
     val obj = jsonObject
-    val id = requireNotNull(obj["pluginId"]).jsonPrimitive.content
+    val id = requireNotNull(obj["pluginId"]?.jsonPrimitive?.contentOrNull)
     require(id.isNotBlank())
     val price = requireNotNull(obj["priceMinor"]).jsonPrimitive.long
     val currency = requireNotNull(obj["currency"]).jsonPrimitive.content
     require(price >= 0 && currency == "CNY")
+    val categories = when (val value = obj["categories"]) {
+        null, JsonNull -> emptyList()
+        else -> value.jsonArray
+    }
     return PluginCardUi(
         title = obj.stringValue("name") ?: AppStrings.ui_unnamed_plugin,
-        category = obj["categories"]?.jsonArray?.mapNotNull { it.jsonObject.stringValue("name") }?.joinToString(" · ").orEmpty(),
+        category = categories.mapNotNull { it.jsonObject.stringValue("name") }.joinToString(" · "),
         summary = obj.stringValue("shortDescription").orEmpty(),
         rating = obj["latestStableRating"]?.jsonPrimitive?.content ?: "0",
         ratingCount = obj["latestStableRatingCount"]?.jsonPrimitive?.content ?: "0",
@@ -84,6 +89,7 @@ private fun JsonElement.toPluginCardUi(): PluginCardUi {
         pluginId = id,
         authorId = obj.stringValue("authorId").orEmpty(),
         status = obj.stringValue("reviewStatus").orEmpty(),
+        logo = obj.stringValue("logo").orEmpty(),
         priceMinor = price, currency = currency,
         isFree = requireNotNull(obj["isFree"]).jsonPrimitive.boolean,
     )

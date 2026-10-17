@@ -72,6 +72,7 @@ data class MarketplaceRatings(val list: List<MarketplaceRating>, val totalCount:
 data class MarketplaceOrder(
     val orderNo: String, val status: String, val amountMinor: Long,
     val currency: String, val quoteId: String = "", val expiresAt: Long = 0,
+    val userUuid: String = "", val bizType: String = "", val bizId: String = "",
 )
 @Serializable
 data class MarketplacePaymentAction(val type: String = "", val value: String = "")
@@ -79,6 +80,7 @@ data class MarketplacePaymentAction(val type: String = "", val value: String = "
 data class MarketplacePayment(
     val paymentNo: String, val orderNo: String, val status: String, val amountMinor: Long,
     val currency: String, val expiresAt: Long, val action: MarketplacePaymentAction,
+    val channel: String, val scene: String,
 )
 @Serializable
 data class MarketplaceEntitlement(val unlocked: Boolean)
@@ -95,6 +97,8 @@ data class MarketplacePurchaseAttempt(
     val account: String, val pluginId: String, val quoteId: String,
     val orderKey: String, val paymentKey: String,
     val orderNo: String = "", val paymentNo: String = "", val expiresAt: Long = 0,
+    val channel: String = "", val scene: String = "",
+    val amountMinor: Long? = null, val currency: String = "",
 )
 
 @Serializable

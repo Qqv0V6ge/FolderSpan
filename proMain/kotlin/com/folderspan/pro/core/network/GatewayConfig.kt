@@ -37,7 +37,7 @@ class RouteBuilder(private val config: GatewayConfig) {
     fun webrtc(path: String) = build(config.webrtcPrefix, path)
     fun user(path: String) = build(config.userPrefix, path)
     fun plugin(path: String) = build(config.pluginPrefix, path)
-    fun pluginSimple(path: String = "") = build(config.pluginSimplePrefix, path)
+    fun pluginSimple() = build(config.pluginSimplePrefix, "/").removeSuffix("/")
     fun order(path: String) = build(config.orderPrefix, path)
     fun settings(path: String) = build(config.settingsPrefix, path)
     fun feedback(path: String = ""): String =

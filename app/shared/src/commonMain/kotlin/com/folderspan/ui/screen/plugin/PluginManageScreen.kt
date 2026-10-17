@@ -15,6 +15,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -188,6 +189,14 @@ internal fun PluginManageContent(
     language: String = "en",
 ) {
     var moreActions by remember { mutableStateOf(false) }
+    val storageMessage = when {
+        unavailable != null && plugins.isNotEmpty() -> AppStrings.plugin_unavailable + ": " + unavailable
+        storageFailures[selectedId] != null -> storageFailures[selectedId] + "；请卸载后重新安装并确认权限。"
+        else -> storageFailures.entries.firstOrNull { (id, _) -> id != "*" && plugins.none { it.manifest.id == id } }?.value
+    }
+    LaunchedEffect(storageMessage) {
+        storageMessage?.let { snackbar.showSnackbar(it, withDismissAction = true) }
+    }
     BoxWithConstraints(modifier.fillMaxSize()) {
         val size = calculateWindowSizeClass(maxWidth, maxHeight)
         val twoPanes = pluginUsesTwoPanes(size)
@@ -213,18 +222,9 @@ internal fun PluginManageContent(
                     }
                 }
             })
-        }, snackbarHost = { SnackbarHost(snackbar) }) { padding ->
+        }, snackbarHost = { SnackbarHost(snackbar, Modifier.testTag("plugin-manage-snackbar")) }) { padding ->
             Column(Modifier.fillMaxSize().padding(padding)) {
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                if (unavailable != null) Text(AppStrings.plugin_unavailable + ": " + unavailable,
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.error)
-                storageFailures.filterKeys { id -> id != "*" && plugins.none { it.manifest.id == id } }.values.forEach { reason ->
-                    Text(reason, Modifier.fillMaxWidth().padding(horizontal = 16.dp).semantics { liveRegion = LiveRegionMode.Assertive },
-                        color = MaterialTheme.colorScheme.error)
-                }
-                storageFailures[selectedId]?.let { Text(it + "；请卸载后重新安装并确认权限。",
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp).semantics { liveRegion = LiveRegionMode.Assertive },
-                    color = MaterialTheme.colorScheme.error) }
                 Row(Modifier.weight(1f).fillMaxWidth()) {
                     if (twoPanes || selected == null) {
                         val listModifier = if (twoPanes) Modifier.width(if (size == WindowSizeClass.Medium) 240.dp else 320.dp).fillMaxHeight() else Modifier.fillMaxSize()

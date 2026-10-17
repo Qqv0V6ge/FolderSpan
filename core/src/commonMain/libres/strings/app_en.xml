@@ -4116,6 +4116,9 @@
     <string name="marketplace_installing">Verifying and installing. Review the requested permissions.</string>
     <string name="marketplace_downloading">Downloading</string>
     <string name="marketplace_screenshot">Plugin preview</string>
+    <string name="marketplace_previous_screenshot">Previous image</string>
+    <string name="marketplace_next_screenshot">Next image</string>
+    <string name="marketplace_about_plugin">About this plugin</string>
     <string name="marketplace_reviews">User reviews</string>
     <string name="marketplace_no_reviews">No published reviews yet.</string>
     <string name="marketplace_review_comment">Review (up to 512 characters)</string>
@@ -4135,4 +4138,18 @@
     <string name="marketplace_max_price">Maximum (CNY)</string>
     <string name="marketplace_apply_price">Apply</string>
     <string name="marketplace_download_failed">Download did not complete. Check your connection and retry. Your purchase and existing version are preserved.</string>
+    <string name="marketplace_filters">Filters</string>
+    <string name="marketplace_clear_filters">Clear filters</string>
+    <string name="marketplace_filter_count">Filters · ${arg0}</string>
+    <string name="marketplace_facets_unavailable">Categories and tags could not load. Other filters are still available.</string>
+    <string name="marketplace_price_invalid">Enter a valid amount with up to two decimal places.</string>
+    <string name="marketplace_price_range_invalid">Maximum price must be at least the minimum price.</string>
+    <string name="marketplace_price_ascending">Price: low to high</string>
+    <string name="marketplace_price_descending">Price: high to low</string>
+    <string name="marketplace_mock_payment">Development simulation</string>
+    <string name="marketplace_mock_payment_help">Development simulation. No money will be charged. Waiting for the result.</string>
+    <string name="marketplace_payment_unavailable">This payment method is unavailable. Please try again.</string>
+    <string name="marketplace_payment_retry">Payment was not completed. Retry or choose a payment method again.</string>
+    <string name="marketplace_stop_waiting">Stop waiting</string>
+    <string name="marketplace_waiting_stopped">Waiting stopped. You can check your purchase again.</string>
 </resources>

@@ -3,6 +3,7 @@ package com.folderspan.pro.presentation.screen.marketplace
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.paging.*
+import com.folderspan.AppBuildConfig
 import com.folderspan.pro.core.common.*
 import com.folderspan.pro.core.datastore.SessionManager
 import com.folderspan.pro.data.remote.PluginPagingSource
@@ -12,10 +13,15 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
 import strings.AppStrings
 
-class MarketplaceViewModel(private val repository: MarketplaceRepository) : ViewModel() {
-    private val mutableState = MutableStateFlow(MarketplaceUiState())
+class MarketplaceViewModel internal constructor(
+    private val repository: MarketplaceRepository,
+    buildType: String = AppBuildConfig.BUILD_TYPE,
+) : ViewModel() {
+    private val mutableState = MutableStateFlow(MarketplaceUiState(mockPaymentAvailable = buildType == "debug"))
     val state = mutableState.asStateFlow()
     private var operation: Job? = null
     private var polling: Job? = null
@@ -42,9 +48,9 @@ class MarketplaceViewModel(private val repository: MarketplaceRepository) : View
                 val id = state.value.selectedId
                 operation?.cancel(); polling?.cancel()
                 mutableState.update { it.copy(signedIn = session != null, accountId = session?.userUuid, unlocked = false, payment = null,
-                    detail = null, pack = null, ratings = emptyList(), images = emptyList(), error = null, notice = null,
+                    detail = null, pack = null, ratings = emptyList(), logo = null, images = emptyList(), error = null, notice = null,
                     loading = false, stage = AcquisitionStage.Idle) }
-                if (id != null) open(id)
+                if (id != null && visible) open(id)
             }
         }
     }
@@ -70,16 +76,18 @@ class MarketplaceViewModel(private val repository: MarketplaceRepository) : View
             is MarketplaceEvent.Rate -> rate(event.score, event.comment)
             MarketplaceEvent.MoreRatings -> runOperation { loadRatings(state.value.ratingPage + 1) }
             MarketplaceEvent.RefreshDetail -> state.value.selectedId?.let(::open)
-            MarketplaceEvent.Restore -> runOperation { restore(); startPolling() }
+            MarketplaceEvent.Restore -> runOperation { polling?.cancel(); restore(); startPolling() }
             MarketplaceEvent.Install -> install()
             MarketplaceEvent.Cancel -> {
                 operation?.cancel(); polling?.cancel()
-                mutableState.update { it.copy(stage = AcquisitionStage.Idle, loading = false, payment = null, notice = AppStrings.ui_canceled) }
+                mutableState.update { it.copy(stage = AcquisitionStage.Idle, loading = false, payment = null,
+                    notice = if (it.stage in listOf(AcquisitionStage.Ordering, AcquisitionStage.AwaitingPayment, AcquisitionStage.Fulfilling))
+                        AppStrings.marketplace_waiting_stopped else AppStrings.ui_canceled) }
             }
             MarketplaceEvent.Close -> {
                 operation?.cancel(); polling?.cancel()
                 mutableState.update { it.copy(selectedId = null, detail = null, pack = null, payment = null,
-                    images = emptyList(), error = null, notice = null, stage = AcquisitionStage.Idle, loading = false) }
+                    logo = null, images = emptyList(), error = null, notice = null, stage = AcquisitionStage.Idle, loading = false) }
             }
         }
     }
@@ -87,6 +95,7 @@ class MarketplaceViewModel(private val repository: MarketplaceRepository) : View
     private fun reloadFacets() {
         facetsJob?.cancel()
         facetsJob = viewModelScope.launch {
+            mutableState.update { it.copy(facetsError = null) }
             when (val result = repository.facets()) {
                 is ApiResult.Success -> mutableState.update { it.copy(facets = result.data, facetsError = null) }
                 is ApiResult.Failure -> mutableState.update { it.copy(
@@ -101,23 +110,23 @@ class MarketplaceViewModel(private val repository: MarketplaceRepository) : View
         is ApiResult.Failure -> throw Failure(this)
     }
     private fun runOperation(block: suspend () -> Unit) {
-        if (state.value.stage in listOf(AcquisitionStage.Downloading, AcquisitionStage.Installing, AcquisitionStage.Ordering)) return
+        if (operation?.isActive == true) return
         operation?.cancel()
         operation = viewModelScope.launch {
             mutableState.update { it.copy(loading = true, error = null, notice = null) }
             try { block() }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Failure) {
-                mutableState.update { it.copy(error = failure.failure.message, stage = AcquisitionStage.Idle) }
+                mutableState.update { it.copy(error = failure.failure.message, payment = null, stage = AcquisitionStage.Idle) }
                 if (failure.failure.isUnauthorized()) SessionManager.clear()
-            } catch (_: Exception) { mutableState.update { it.copy(error = AppStrings.ui_operation_failed_please_try_again_later, stage = AcquisitionStage.Idle) } }
+            } catch (_: Exception) { mutableState.update { it.copy(error = AppStrings.ui_operation_failed_please_try_again_later, payment = null, stage = AcquisitionStage.Idle) } }
             finally { mutableState.update { it.copy(loading = false) } }
         }
     }
     private fun open(id: String) {
-        polling?.cancel()
+        operation?.cancel(); polling?.cancel()
         mutableState.update { it.copy(selectedId = id, detail = null, pack = null, versions = emptyList(),
-            ratings = emptyList(), images = emptyList(), payment = null, unlocked = false, stage = AcquisitionStage.Idle) }
+            ratings = emptyList(), logo = null, images = emptyList(), payment = null, unlocked = false, stage = AcquisitionStage.Idle) }
         runOperation {
             val detail = repository.detail(id, SessionManager.currentToken()).value()
             val versionResult = repository.versions(id)
@@ -129,9 +138,10 @@ class MarketplaceViewModel(private val repository: MarketplaceRepository) : View
             (versions.firstOrNull { it.versionId == versionData.recommendedVersionId } ?: versions.firstOrNull())
                 ?.let { loadVersion(it.versionId) }
             if (versions.isEmpty()) mutableState.update { it.copy(notice = AppStrings.marketplace_no_version) }
-            val images = (listOf(detail.logo) + detail.introImages.orEmpty()).filter(String::isNotBlank).take(5)
+            val logo = detail.logo.takeIf(String::isNotBlank)?.let { (repository.media(it) as? ApiResult.Success)?.data }
+            val images = detail.introImages.orEmpty().filter(String::isNotBlank).take(if (detail.logo.isBlank()) 5 else 4)
                 .mapNotNull { (repository.media(it) as? ApiResult.Success)?.data }
-            mutableState.update { it.copy(images = images) }
+            mutableState.update { it.copy(logo = logo, images = images) }
         }
     }
     private suspend fun loadVersion(versionId: Long) {
@@ -142,6 +152,8 @@ class MarketplaceViewModel(private val repository: MarketplaceRepository) : View
         require(pack.pluginId == id && pack.versionId == versionId && pack.priceMinor >= 0 && pack.currency == "CNY")
         mutableState.update { it.copy(pack = pack) }
         loadRatings(1)
+        restore()
+        startPolling()
     }
     private suspend fun loadRatings(page: Int) {
         val pack = state.value.pack ?: return
@@ -155,66 +167,114 @@ class MarketplaceViewModel(private val repository: MarketplaceRepository) : View
             ratingsTotal = ratings.totalCount, ratingPage = page) }
     }
     private fun purchase(channel: String) = runOperation {
-        require(channel == "wechat" || channel == "alipay")
-        val pack = requireNotNull(state.value.pack)
-        val session = requireNotNull(SessionManager.currentSession())
-        val account = requireNotNull(session.userUuid)
-        if (repository.entitlement(pack.pluginId, session.accessToken).value().unlocked) {
-            mutableState.update { it.copy(unlocked = true, stage = AcquisitionStage.Ready) }; return@runOperation
-        }
-        mutableState.update { it.copy(stage = AcquisitionStage.Ordering) }
-        var attempt = repository.purchaseAttempt(account, pack.pluginId, pack.quoteId)
-        val order = repository.createOrder(pack, attempt.orderKey, session.accessToken).value()
-        if (order.status == "unlocked") {
-            mutableState.update { it.copy(unlocked = true, stage = AcquisitionStage.Ready) }; return@runOperation
-        }
-        attempt = attempt.copy(orderNo = order.orderNo, expiresAt = order.expiresAt)
-        repository.savePurchaseAttempt(attempt)
-        if (order.status == "paid") {
-            mutableState.update { it.copy(stage = AcquisitionStage.Fulfilling) }; startPolling(); return@runOperation
-        }
-        require(order.quoteId == pack.quoteId && order.amountMinor == pack.priceMinor && order.currency == pack.currency)
-        if (order.expiresAt <= Clock.System.now().epochSeconds || order.status !in listOf("pending", "paying")) {
-            repository.clearPurchaseAttempt(attempt)
-            mutableState.update { it.copy(stage = AcquisitionStage.Idle, notice = AppStrings.marketplace_payment_expired) }
-            return@runOperation
-        }
-        val payment = repository.createPayment(order.orderNo, channel, attempt.paymentKey, session.accessToken).value()
-        require(payment.orderNo == order.orderNo && payment.amountMinor == order.amountMinor && payment.currency == order.currency)
-        require(payment.action.type == "qr_code" || payment.status == "succeeded")
-        repository.savePurchaseAttempt(attempt.copy(paymentNo = payment.paymentNo))
-        mutableState.update { it.copy(payment = payment, stage = if (payment.status == "succeeded") AcquisitionStage.Fulfilling else AcquisitionStage.AwaitingPayment) }
+        require(channel in listOf("wechat", "alipay") || (channel == "mock" && state.value.mockPaymentAvailable))
+        polling?.cancel()
+        continuePurchase(channel)
         startPolling()
     }
-    private suspend fun restore() {
+    private suspend fun restore() = continuePurchase(null)
+
+    @OptIn(ExperimentalUuidApi::class)
+    private suspend fun continuePurchase(requestedChannel: String?) {
         val pack = state.value.pack ?: return
         val session = SessionManager.currentSession() ?: return
-        if (repository.entitlement(pack.pluginId, session.accessToken).value().unlocked) {
-            mutableState.update { it.copy(unlocked = true, payment = null, stage = AcquisitionStage.Ready) }; polling?.cancel(); return
-        }
         val account = session.userUuid ?: return
-        val attempt = repository.purchaseAttempt(account, pack.pluginId, pack.quoteId)
-        if (attempt.orderNo.isBlank()) {
-            mutableState.update { it.copy(notice = AppStrings.marketplace_no_purchase) }; return
+        if (repository.entitlement(pack.pluginId, session.accessToken).value().unlocked) {
+            mutableState.update { it.copy(unlocked = true, payment = null, stage = AcquisitionStage.Ready) }
+            return
         }
-        val order = repository.order(attempt.orderNo, session.accessToken).value()
+        var attempt = repository.purchaseAttempt(account, pack.pluginId, pack.quoteId)
+        require(attempt.account == account && attempt.pluginId == pack.pluginId)
+        val creatingOrder = attempt.orderNo.isBlank()
+        if (creatingOrder && requestedChannel == null && attempt.channel.isBlank()) return
+        if (creatingOrder || requestedChannel != null) mutableState.update { it.copy(stage = AcquisitionStage.Ordering, payment = null) }
+        if (creatingOrder) {
+            require(attempt.quoteId == pack.quoteId || attempt.amountMinor != null)
+            val channel = attempt.channel.ifBlank { requireNotNull(requestedChannel) }
+            attempt = attempt.copy(
+                amountMinor = attempt.amountMinor ?: pack.priceMinor,
+                currency = attempt.currency.ifBlank { pack.currency },
+                channel = channel,
+                scene = attempt.scene.ifBlank { if (channel == "mock") "app" else "qr" },
+            )
+            require(attempt.channel != "mock" || state.value.mockPaymentAvailable)
+            repository.savePurchaseAttempt(attempt)
+        }
+        val order = if (creatingOrder) repository.createOrder(pack.copy(quoteId = attempt.quoteId), attempt.orderKey, session.accessToken).value()
+            else repository.order(attempt.orderNo, session.accessToken).value()
+        if (creatingOrder && order.status == "unlocked") {
+            require(repository.entitlement(pack.pluginId, session.accessToken).value().unlocked)
+            mutableState.update { it.copy(unlocked = true, stage = AcquisitionStage.Ready) }
+            return
+        }
+        require(order.orderNo.isNotBlank() && (creatingOrder || order.orderNo == attempt.orderNo))
+        require(order.amountMinor > 0 && order.currency == "CNY")
+        require(attempt.amountMinor == null || order.amountMinor == attempt.amountMinor)
+        require(attempt.currency.isBlank() || order.currency == attempt.currency)
+        if (creatingOrder) require(order.quoteId == attempt.quoteId && order.expiresAt > 0)
+        else require(order.userUuid == account && order.bizType == "plugin" && order.bizId == pack.pluginId)
+        attempt = attempt.copy(orderNo = order.orderNo, expiresAt = if (creatingOrder) order.expiresAt else attempt.expiresAt,
+            amountMinor = order.amountMinor, currency = order.currency)
+        repository.savePurchaseAttempt(attempt)
+        val previousPayment = attempt.paymentNo.takeIf(String::isNotBlank)?.let {
+            repository.payment(it, session.accessToken).value().also { payment -> validatePayment(payment, attempt) }
+        }
         if (order.status == "paid") {
-            mutableState.update { it.copy(stage = AcquisitionStage.Fulfilling, payment = null) }; return
+            mutableState.update { it.copy(stage = AcquisitionStage.Fulfilling, payment = previousPayment) }
+            return
         }
-        if (order.status !in listOf("pending", "paying") || attempt.expiresAt <= Clock.System.now().epochSeconds) {
-            repository.clearPurchaseAttempt(attempt);polling?.cancel()
-            mutableState.update { it.copy(stage = AcquisitionStage.Idle, payment = null, notice = AppStrings.marketplace_payment_expired) };return
-        }
-        if (attempt.paymentNo.isNotBlank()) {
-            val payment = repository.payment(attempt.paymentNo, session.accessToken).value()
-            if (payment.status in listOf("closed", "failed") || (payment.status != "succeeded" && payment.expiresAt <= Clock.System.now().epochSeconds)) {
-                repository.clearPurchaseAttempt(attempt)
-                polling?.cancel()
-                mutableState.update { it.copy(payment = null, stage = AcquisitionStage.Idle, notice = AppStrings.marketplace_payment_expired) }
+        if (previousPayment != null) {
+            val payment = previousPayment
+            if (payment.status == "succeeded") { showPayment(payment); return }
+            if (order.status in listOf("pending", "paying") && attempt.expiresAt > Clock.System.now().epochSeconds &&
+                payment.status in listOf("pending", "processing") && payment.expiresAt > Clock.System.now().epochSeconds) {
+                repository.savePurchaseAttempt(attempt.copy(channel = payment.channel, scene = payment.scene))
+                showPayment(payment)
                 return
             }
-            mutableState.update { it.copy(payment = payment, stage = if (payment.status == "succeeded") AcquisitionStage.Fulfilling else AcquisitionStage.AwaitingPayment) }
+            attempt = attempt.copy(paymentKey = Uuid.random().toString(), paymentNo = "", channel = "", scene = "")
+            repository.savePurchaseAttempt(attempt)
         }
+        if (order.status !in listOf("pending", "paying") || attempt.expiresAt <= Clock.System.now().epochSeconds) {
+            repository.clearPurchaseAttempt(attempt)
+            mutableState.update { it.copy(stage = AcquisitionStage.Idle, payment = null, notice = AppStrings.marketplace_payment_expired) }
+            return
+        }
+        if (attempt.channel.isBlank()) {
+            if (requestedChannel == null) {
+                mutableState.update { it.copy(stage = AcquisitionStage.Idle, payment = null, notice = AppStrings.marketplace_payment_retry) }
+                return
+            }
+            attempt = attempt.copy(channel = requestedChannel, scene = if (requestedChannel == "mock") "app" else "qr")
+        }
+        require(attempt.channel != "mock" || state.value.mockPaymentAvailable)
+        repository.savePurchaseAttempt(attempt)
+        val payment = repository.createPayment(order.orderNo, attempt.channel, attempt.paymentKey, session.accessToken).value()
+        validatePayment(payment, attempt)
+        repository.savePurchaseAttempt(attempt.copy(paymentNo = payment.paymentNo))
+        if (payment.status in listOf("closed", "failed") || (payment.status != "succeeded" && payment.expiresAt <= Clock.System.now().epochSeconds)) {
+            repository.savePurchaseAttempt(attempt.copy(paymentKey = Uuid.random().toString(), paymentNo = "", channel = "", scene = ""))
+            mutableState.update { it.copy(stage = AcquisitionStage.Idle, payment = null, notice = AppStrings.marketplace_payment_retry) }
+            return
+        }
+        showPayment(payment)
+    }
+    private fun validatePayment(payment: MarketplacePayment, attempt: MarketplacePurchaseAttempt) {
+        require(payment.paymentNo.isNotBlank() && (attempt.paymentNo.isBlank() || payment.paymentNo == attempt.paymentNo))
+        require(payment.orderNo == attempt.orderNo && payment.amountMinor == attempt.amountMinor && payment.currency == attempt.currency)
+        require(payment.status in listOf("pending", "processing", "succeeded", "closed", "failed"))
+        require(attempt.channel.isBlank() || payment.channel == attempt.channel)
+        require(attempt.scene.isBlank() || payment.scene == attempt.scene)
+        if (payment.channel == "mock") {
+            require(state.value.mockPaymentAvailable && payment.scene == "app" && payment.action.type == "simulation" && payment.action.value.isEmpty())
+        } else {
+            require(payment.channel in listOf("wechat", "alipay") && payment.scene == "qr")
+            require(payment.action.type != "simulation")
+            if (payment.status in listOf("pending", "processing")) require(payment.action.type == "qr_code" && payment.action.value.isNotBlank())
+        }
+    }
+    private fun showPayment(payment: MarketplacePayment) {
+        mutableState.update { it.copy(payment = payment, stage = if (payment.status == "succeeded") AcquisitionStage.Fulfilling else AcquisitionStage.AwaitingPayment) }
     }
     private fun startPolling() {
         polling?.cancel()
@@ -223,20 +283,21 @@ class MarketplaceViewModel(private val repository: MarketplaceRepository) : View
             try {
                 while (isActive && state.value.stage in listOf(AcquisitionStage.AwaitingPayment, AcquisitionStage.Fulfilling)) {
                     delay(3000)
+                    if (state.value.stage !in listOf(AcquisitionStage.AwaitingPayment, AcquisitionStage.Fulfilling)) break
                     restore()
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Failure) {
-                mutableState.update { it.copy(error = failure.failure.message) }
+                mutableState.update { it.copy(error = failure.failure.message, payment = null, stage = AcquisitionStage.Idle) }
                 if (failure.failure.isUnauthorized()) SessionManager.clear()
-            } catch (_: Exception) { mutableState.update { it.copy(error = AppStrings.ui_operation_failed_please_try_again_later) } }
+            } catch (_: Exception) { mutableState.update { it.copy(error = AppStrings.ui_operation_failed_please_try_again_later, payment = null, stage = AcquisitionStage.Idle) } }
         }
     }
     fun foreground(value: Boolean) {
         visible = value
         if (value) {
-            if (state.value.selectedId != null && state.value.detail == null) open(state.value.selectedId!!)
-            else startPolling()
+            if (state.value.selectedId != null && (state.value.detail == null || (state.value.pack == null && state.value.versions.isNotEmpty()))) open(state.value.selectedId!!)
+            else if (state.value.pack != null) runOperation { polling?.cancel(); restore(); startPolling() }
         } else {
             polling?.cancel(); operation?.cancel()
             mutableState.update { it.copy(loading = false, stage = if (it.stage in listOf(AcquisitionStage.Ordering, AcquisitionStage.Downloading, AcquisitionStage.Installing)) AcquisitionStage.Idle else it.stage) }
@@ -244,6 +305,8 @@ class MarketplaceViewModel(private val repository: MarketplaceRepository) : View
     }
     private fun install() = runOperation {
         val pack = requireNotNull(state.value.pack)
+        require(pack.priceMinor == 0L || state.value.unlocked)
+        polling?.cancel()
         mutableState.update { it.copy(stage = AcquisitionStage.Downloading, progress = 0f) }
         val installed = repository.install(pack, SessionManager.currentToken()) { received, total ->
             mutableState.update { it.copy(progress = received.toFloat() / total,

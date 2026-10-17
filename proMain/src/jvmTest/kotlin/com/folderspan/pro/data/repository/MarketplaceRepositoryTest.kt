@@ -8,6 +8,9 @@ import com.folderspan.pro.data.remote.api.*
 import com.folderspan.pro.domain.model.*
 import com.folderspan.pro.domain.repository.PluginRepository
 import com.russhwolf.settings.MapSettings
+import com.russhwolf.settings.PreferencesSettings
+import java.util.prefs.Preferences
+import java.util.UUID
 import androidx.paging.PagingSource
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
@@ -96,6 +99,112 @@ class MarketplaceRepositoryTest {
             assertNotEquals(first.orderKey, repo.purchaseAttempt("account-b", pack.pluginId, pack.quoteId).orderKey)
             assertNotEquals(first.orderKey, repo.purchaseAttempt("account-a", pack.pluginId, "new-quote").orderKey)
         } finally { gateway.close(); objects.close() }
+    }
+    @Test fun orderAndPaymentRequestsFollowSwaggerForAllChannels() = runTest {
+        val pack = fixture()
+        var channel = "wechat"
+        val requests = mutableListOf<String>()
+        val client = HttpClient(MockEngine { request ->
+            assertEquals("Bearer private-token", request.headers[HttpHeaders.Authorization])
+            assertNull(request.headers["X-User-UUID"])
+            val path = request.url.encodedPath
+            requests += "${request.method.value} $path"
+            val payload = when (path) {
+                "/api/v1/orders/plugins/${pack.pluginId}/orders" -> {
+                    val body = defaultJson.parseToJsonElement((request.body as io.ktor.http.content.TextContent).text).jsonObject
+                    assertEquals(setOf("quoteId", "idempotencyKey"), body.keys)
+                    assertEquals(pack.quoteId, body.getValue("quoteId").jsonPrimitive.content)
+                    assertEquals("order-key", body.getValue("idempotencyKey").jsonPrimitive.content)
+                    """{"orderNo":"order-1","status":"pending","amountMinor":1001,"currency":"CNY","quoteId":"${pack.quoteId}","expiresAt":9999999999}"""
+                }
+                "/api/v1/orders/orders/order-1" -> """{"orderNo":"order-1","status":"pending","amountMinor":1001,"currency":"CNY","userUuid":"account","bizType":"plugin","bizId":"${pack.pluginId}"}"""
+                else -> {
+                    assertTrue(path in listOf("/api/v1/payments/", "/api/v1/payments/payment-1"))
+                    val scene = if (channel == "mock") "app" else "qr"
+                    if (request.method == HttpMethod.Post) {
+                        val body = defaultJson.parseToJsonElement((request.body as io.ktor.http.content.TextContent).text).jsonObject
+                        assertEquals(setOf("orderNo", "channel", "scene", "idempotencyKey"), body.keys)
+                        assertEquals("order-1", body.getValue("orderNo").jsonPrimitive.content)
+                        assertEquals(channel, body.getValue("channel").jsonPrimitive.content)
+                        assertEquals(scene, body.getValue("scene").jsonPrimitive.content)
+                        assertEquals("payment-key", body.getValue("idempotencyKey").jsonPrimitive.content)
+                    }
+                    val action = if (channel == "mock") "simulation" else "qr_code"
+                    val value = if (channel == "mock") "" else "pay://test"
+                    """{"paymentNo":"payment-1","orderNo":"order-1","status":"processing","amountMinor":1001,"currency":"CNY","expiresAt":9999999999,"channel":"$channel","scene":"$scene","action":{"type":"$action","value":"$value"}}"""
+                }
+            }
+            respond("""{"code":0,"data":$payload}""", headers = headersOf(HttpHeaders.ContentType, "application/json"))
+        }) { install(ContentNegotiation) { json(defaultJson) } }
+        try {
+            val config = GatewayConfig("https://gateway.test")
+            val repo = DefaultPluginRepository(PluginApiService(client, config), MarketplaceApiService(client, config), client, MapSettings()) { error("无安装") }
+            assertEquals("order-1", assertIs<ApiResult.Success<MarketplaceOrder>>(repo.createOrder(pack, "order-key", "private-token")).data.orderNo)
+            val order = assertIs<ApiResult.Success<MarketplaceOrder>>(repo.order("order-1", "private-token")).data
+            assertEquals("account", order.userUuid)
+            assertEquals("plugin", order.bizType)
+            assertEquals(pack.pluginId, order.bizId)
+            for (method in listOf("wechat", "alipay", "mock")) {
+                channel = method
+                val payment = assertIs<ApiResult.Success<MarketplacePayment>>(repo.createPayment("order-1", channel, "payment-key", "private-token")).data
+                assertEquals(channel, payment.channel)
+                assertEquals(if (channel == "mock") "app" else "qr", payment.scene)
+                assertEquals(payment, assertIs<ApiResult.Success<MarketplacePayment>>(repo.payment("payment-1", "private-token")).data)
+            }
+            assertEquals(listOf("POST /api/v1/orders/plugins/${pack.pluginId}/orders", "GET /api/v1/orders/orders/order-1") +
+                List(3) { listOf("POST /api/v1/payments/", "GET /api/v1/payments/payment-1") }.flatten(), requests)
+        } finally { client.close() }
+    }
+    @Test fun purchaseRecordsFitRealDesktopPreferencesAndSurviveRepositoryRecreation() {
+        val pack = fixture()
+        val preferences = Preferences.userRoot().node("folderspan-marketplace-test-${UUID.randomUUID()}")
+        val settings = PreferencesSettings(preferences)
+        val client = HttpClient(MockEngine { error("无需网络") })
+        try {
+            val config = GatewayConfig("https://gateway.test")
+            fun repository() = DefaultPluginRepository(PluginApiService(client, config), MarketplaceApiService(client, config), client, settings) { error("无安装") }
+            val repo = repository()
+            val attempt = repo.purchaseAttempt("account", pack.pluginId, pack.quoteId)
+            assertTrue(settings.keys.all { it.length <= Preferences.MAX_KEY_LENGTH })
+            val saved = attempt.copy(orderNo = "order-1", paymentNo = "payment-1", channel = "mock", scene = "app", amountMinor = pack.priceMinor, currency = "CNY")
+            repo.savePurchaseAttempt(saved)
+            assertEquals(saved, repository().purchaseAttempt("account", pack.pluginId, pack.quoteId))
+            assertEquals(saved, repository().purchaseAttempt("account", pack.pluginId, "new-quote"))
+            repo.clearPurchaseAttempt(saved)
+            assertNotEquals(saved.orderKey, repository().purchaseAttempt("account", pack.pluginId, pack.quoteId).orderKey)
+        } finally {
+            client.close()
+            preferences.removeNode()
+            Preferences.userRoot().flush()
+        }
+    }
+    @Test fun oldPurchaseRecordsKeepDefaultsAndRecoverAcrossQuoteChanges() {
+        val pack = fixture()
+        val settings = MapSettings()
+        val client = HttpClient(MockEngine { error("无需网络") })
+        try {
+            val config = GatewayConfig("https://gateway.test")
+            val repo = DefaultPluginRepository(PluginApiService(client, config), MarketplaceApiService(client, config), client, settings) { error("无安装") }
+            val oldJson = """{"account":"account","pluginId":"${pack.pluginId}","quoteId":"${pack.quoteId}","orderKey":"old-key","paymentKey":"old-payment-key","orderNo":"order-1","paymentNo":"payment-1","expiresAt":9999999999}"""
+            val key = "marketplace.purchase." + com.folderspan.pro.core.network.RequestSigner.sha256Hex("account/${pack.pluginId}/${pack.quoteId}".encodeToByteArray())
+            settings.putString(key, oldJson)
+            val old = repo.purchaseAttempt("account", pack.pluginId, "new-quote")
+            assertEquals("old-key", old.orderKey)
+            assertEquals("", old.channel)
+            assertNull(old.amountMinor)
+            repo.savePurchaseAttempt(old.copy(channel = "alipay", scene = "qr", amountMinor = 1001, currency = "CNY"))
+            assertEquals("alipay", repo.purchaseAttempt("account", pack.pluginId, "new-quote").channel)
+            assertFalse(key in settings.keys)
+            assertTrue(settings.keys.all { it.length <= Preferences.MAX_KEY_LENGTH })
+            repo.clearPurchaseAttempt(old)
+            assertNotEquals(old.orderKey, repo.purchaseAttempt("account", pack.pluginId, pack.quoteId).orderKey)
+            settings.clear()
+            val withoutOrder = defaultJson.decodeFromString<MarketplacePurchaseAttempt>(oldJson).copy(orderNo = "", paymentNo = "", expiresAt = 0)
+            settings.putString(key, defaultJson.encodeToString(withoutOrder))
+            assertEquals(withoutOrder, repo.purchaseAttempt("account", pack.pluginId, pack.quoteId))
+            assertFalse(key in settings.keys)
+            assertNotEquals(old.orderKey, repo.purchaseAttempt("another-account", pack.pluginId, "new-quote").orderKey)
+        } finally { client.close() }
     }
     @Test fun unavailableAndMalformedCatalogAreNotSilentlyEmpty() = runTest {
         var result: JsonResult = ApiResult.Failure("empty", statusCode = 404)

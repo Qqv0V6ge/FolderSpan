@@ -14,4 +14,5 @@ data class PluginCardUi(
     val pluginId: String,
     val authorId: String,
     val status: String,
+    val logo: String = "",
 )

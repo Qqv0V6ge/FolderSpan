@@ -8,6 +8,7 @@ data class PluginListQuery(
     val pageSize: Int? = 10,
     val platform: String? = null,
     val keyword: String? = null,
+    val pluginId: String? = null,
     val isFree: Boolean? = null,
     val securityChecked: Boolean? = null,
     val authorId: String? = null,
@@ -15,7 +16,6 @@ data class PluginListQuery(
     val tag: List<String>? = null,
     val minPriceMinor: Long? = null,
     val maxPriceMinor: Long? = null,
-    val status: String? = null,
     val license: String? = null,
     val orderBy: String? = null,
     val sort: String? = null,
@@ -25,7 +25,6 @@ data class PluginListQuery(
 data class PluginVersionQuery(
     val page: Int? = 1,
     val pageSize: Int? = 10,
-    val status: String? = null,
     val platform: String? = null,
     val keyword: String? = null,
 )
@@ -46,4 +45,10 @@ data class PluginVersionRatingQuery(
 data class CreateRatingRequest(
     val score: Int,
     val comment: String? = null,
+)
+
+@Serializable
+data class PluginPackageQuery(
+    val platform: String? = null,
+    val hostVersion: String? = null,
 )

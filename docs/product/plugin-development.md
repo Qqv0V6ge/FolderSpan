@@ -2,6 +2,8 @@
 
 插件必须通过 `@folderspan/sdk` 的 TypeScript Widget 和 `@folderspan/plugin-tools` 开发、构建。运行时由 QuickJS 执行源码 ES 模块，共享界面由 Material 3 渲染，不需要 WebView。当前唯一插件 API 版本为 1，正式包与开发包均由工具自动生成该版本。支持 ES2023、相对模块导入和顶层 `await`，不提供 `require`、`process`、`fetch`、DOM、QuickJS `std/os` 或 npm 解析。第三方依赖须预先打包成源码模块。
 
+插件管理、开发和运行页面的操作结果使用 Snackbar 提示；存储警告、开发项目失败也在底部显示，可手动关闭。首次加载、空内容和无法打开页面仍使用共享页面状态，项目状态和诊断日志作为内容保留。
+
 ## Widget 项目与工具安装
 
 运行工具需要 Node.js 22 或更新版本。SDK 是 `@folderspan/sdk`，CLI 是 `@folderspan/plugin-tools`；插件作者不需要 Kotlin 或宿主仓库。两个包的在线分发采用 `https://folderspan.com/npm/` 的静态只读 npm 仓库。维护者完成对应域名的部署并确认地址可访问后，仅配置 `@folderspan` 作用域，其余依赖继续使用原来的 registry：

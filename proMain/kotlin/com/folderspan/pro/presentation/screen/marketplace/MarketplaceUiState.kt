@@ -22,6 +22,7 @@ data class MarketplaceUiState(
     val ratings: List<MarketplaceRating> = emptyList(),
     val ratingsTotal: Long = 0,
     val ratingPage: Int = 1,
+    val logo: ByteArray? = null,
     val images: List<ByteArray> = emptyList(),
     val installed: Map<String, String> = emptyMap(),
     val signedIn: Boolean = false,
@@ -33,6 +34,7 @@ data class MarketplaceUiState(
     val error: String? = null,
     val notice: String? = null,
     val payment: MarketplacePayment? = null,
+    val mockPaymentAvailable: Boolean = false,
 )
 enum class AcquisitionStage { Idle, Ordering, AwaitingPayment, Fulfilling, Ready, Downloading, Installing, Installed }
 sealed interface MarketplaceEvent {

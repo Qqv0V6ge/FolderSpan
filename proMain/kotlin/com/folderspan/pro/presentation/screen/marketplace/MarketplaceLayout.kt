@@ -6,6 +6,8 @@ import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import com.folderspan.utils.WindowSizeClass as AppWindowSizeClass
+import com.folderspan.utils.calculateWindowSizeClass
 
 enum class MarketplaceLayoutMode {
     Compact,
@@ -42,3 +44,15 @@ fun resolveBannerWidth(
     MarketplaceLayoutMode.Medium -> (availableWidth * 0.62f).coerceIn(360.dp, 520.dp)
     MarketplaceLayoutMode.Expanded -> (availableWidth * 0.42f).coerceIn(380.dp, 520.dp)
 }
+
+internal fun resolveMarketplaceCatalogColumns(availableWidth: Dp): Int =
+    when (calculateWindowSizeClass(availableWidth, 0.dp)) {
+        AppWindowSizeClass.Compact -> 1
+        AppWindowSizeClass.Medium -> if (availableWidth < 720.dp) 1 else 2
+        AppWindowSizeClass.Expanded -> 2
+        AppWindowSizeClass.Large -> 3
+        AppWindowSizeClass.ExtraLarge -> 4
+    }
+
+internal fun marketplaceDetailHasSideActions(availableWidth: Dp): Boolean =
+    calculateWindowSizeClass(availableWidth, 0.dp) != AppWindowSizeClass.Compact
