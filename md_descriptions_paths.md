@@ -2,6 +2,12 @@
 
 本文件用于汇总仓库中的专项 Markdown 文件及其路径；同步范围排除根目录其他通用文档和 `server/`，`openspec/` 仅登记主规范、活跃变更与已归档变更；描述按“目录名 + 文档内容”生成。
 
+- openspec/changes/archive/2026-10-18-add-cli-plugin-publishing / 本机终端账号登录、固定私有源码及签名包商城送审、审核状态和中断恢复的 CLI 提案，19 项完成及验证边界：openspec/changes/archive/2026-10-18-add-cli-plugin-publishing/proposal.md
+- openspec/changes/archive/2026-10-18-add-cli-plugin-publishing / 原有账号与 HMAC 协议、受保护凭据、完整源码清单、独占工程房间与版本围栏、不可变包和资料、幂等恢复及分发边界设计：openspec/changes/archive/2026-10-18-add-cli-plugin-publishing/design.md
+- openspec/changes/archive/2026-10-18-add-cli-plugin-publishing / CLI 请求和账号、源码与工程同步、资料签名送审、恢复查询、安装副本及真实环境联合验收任务清单，19 项完成及保留的证据边界：openspec/changes/archive/2026-10-18-add-cli-plugin-publishing/tasks.md
+- openspec/changes/archive/2026-10-18-add-cli-plugin-publishing / CLI 实施范围、Node 22 工作区及隔离提交副本回归、Linux/macOS/Windows 实机验证、分发包摘要、Studio 与文档互操作、真实双账号/网关恢复、宿主安装运行升级及归档校验边界：openspec/changes/archive/2026-10-18-add-cli-plugin-publishing/implementation.md
+- openspec/changes/archive/2026-10-18-add-cli-plugin-publishing/specs/plugin-developer-tooling / 终端登录、会话隔离、认证请求、固定安全源码、明确工程绑定、房间同步、商城送审、媒体资料、幂等恢复和真实审核状态增量规范：openspec/changes/archive/2026-10-18-add-cli-plugin-publishing/specs/plugin-developer-tooling/spec.md
+
 - openspec/changes/add-plugin-device-task-recovery / 运行端作者公开插件浏览、四类运行端登录设备安装目标、逐插件记录及复用 Pro 同设备插件清单与数据恢复的变更提案：openspec/changes/add-plugin-device-task-recovery/proposal.md
 - openspec/changes/add-plugin-device-task-recovery / 作者查询与商城状态复用、Web精确运行端设备类型白名单、逐键意愿和离线待写、同一候选密文重试、来源账号门控与混合数据保护、正式安装、加密插件快照、容量限制与恢复失败保护设计：openspec/changes/add-plugin-device-task-recovery/design.md
 - openspec/changes/add-plugin-device-task-recovery / 作者入口与筛选返回、运行端设备类型来源限制、逐插件安装记录、离线重试、插件快照接入、同设备恢复及跨平台联合验收实施任务：openspec/changes/add-plugin-device-task-recovery/tasks.md
@@ -109,7 +115,7 @@
 - plugin/sdk/src/charts / 十四种原生图表的数据、气泡面积与显式分箱/统计/累计、有身份的四种标注、当前布局背景/前景覆盖与稳定绘图回调、控制器、视口与跟随、可访问数据及图像导出接口：plugin/sdk/src/charts/README.md
 
 - plugin/docs-sync / 插件文档同步验证脚本、补丁与报告仅本地保留、Git 忽略规则及临时副本清理约定：plugin/docs-sync/README.md
-- plugin/tooling / 独立仓库文档链接与宿主构建位置、工具 0.1.0 的 API 1 项目创建、目录规则校验、强制 ECDSA 签名、私钥隔离、严格编译、源码导入、明文开发构建与配对、WebSocket DevTools 推送、源码目录树/高亮/基础语法检查与 HTTPS 代理；宿主 SDK 外部化、签名模块 ABI、Worker 执行与参考目录说明；SDK/工具 0.1.0 固定 HTTPS 仓库安装与模板 .npmrc；私有文件管理、软件主题与打开自动连接；实际安装快照排查与 Application 右侧独立私有文件主标签；代码区独立滚动、可读选中行与默认软件色板；应用 Logo 与刷新、断线自动恢复；页面服务连接入口：plugin/tooling/README.md
+- plugin/tooling / 独立仓库文档链接与宿主构建位置、工具 0.1.0 的 API 1 项目创建、目录规则校验、强制 ECDSA 签名、私钥隔离、严格编译、源码导入、明文开发构建与配对、WebSocket DevTools 推送、源码目录树/高亮/基础语法检查与 HTTPS 代理；宿主 SDK 外部化、签名模块 ABI、Worker 执行与参考目录说明；SDK/工具 0.1.0 固定 HTTPS 仓库安装与模板 .npmrc；私有文件管理、软件主题与打开自动连接；实际安装快照排查与 Application 右侧独立私有文件主标签；代码区独立滚动、可读选中行与默认软件色板；应用 Logo 与刷新、断线自动恢复；页面服务连接入口；CLI 本机登录、私有源码快照与商城送审、状态查询及幂等恢复说明：plugin/tooling/README.md
 - plugin/examples/sdk-showcase / 中英多语言课程、逐键回退与语言事件、状态保持和后台消息、保持 1.0.0 的开发示例包；插件私有目录免授权读写与 32 MiB 分块文件示例、普通文件目录授权、UI/SDK 独立页面、稳定 Canvas、十四图与滤镜/字体/标注/覆盖/自定义绘制及交互课程、覆盖检查和三种模式签名演示包；宿主 SDK 外部化、签名模块 ABI、Worker 执行与参考目录说明；SDK/工具 0.1.0 固定 HTTPS 仓库安装与模板 .npmrc：plugin/examples/sdk-showcase/README.md
 
 - docs/product / 全量 Material Symbols 与单 Widget 代码、图标搜索、工具箱图标继承、页面内浮层边界、官网 36 类组件与全部样式、144 个原生工厂、命名插槽、Modifier、主题令牌、控制器与唯一 API 1 契约：docs/product/plugin-material3-ui.md
@@ -195,7 +201,7 @@
 - openspec/specs/plugin-quickjs-runtime / 规定插件 JavaScript 在各平台的执行环境：Android、Desktop、iOS 与 Web JS/Wasm 上一致的语言与模块语义、插件之间的隔离、资源上限、按需启动与空闲回收、异常终止与自动停用，以及平台不支持时的降级表现。主规范：openspec/specs/plugin-quickjs-runtime/spec.md
 - openspec/specs/plugin-toolbox-pages / 定义插件在工具箱中贡献页面的方式，以及声明式 UI 协议 v1：插件提交组件树，宿主按应用 Material 3 主题渲染，用户交互以事件形式回传给插件。整个过程不使用 WebView，也不执行插件提供的原生界面代码。主规范：openspec/specs/plugin-toolbox-pages/spec.md
 
-- openspec/specs/plugin-developer-tooling / 独立 TypeScript 项目创建、单一配置、严格构建、宿主 SDK external 与 ABI 握手、源码诊断、热重载和三种模式签名正式包主规范：openspec/specs/plugin-developer-tooling/spec.md
+- openspec/specs/plugin-developer-tooling / 独立 TypeScript 项目创建、单一配置、严格构建、宿主 SDK external 与 ABI 握手、源码诊断、热重载、三种模式签名正式包，以及 CLI 账号、固定源码商城送审、状态查询和幂等恢复主规范：openspec/specs/plugin-developer-tooling/spec.md
 
 - openspec/specs/plugin-development-mode / 开发页直接配对、显式授权与撤销、revision 更新、状态恢复与重启、失败回退、正式环境隔离和跨平台连接主规范：openspec/specs/plugin-development-mode/spec.md
 

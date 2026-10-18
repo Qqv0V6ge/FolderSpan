@@ -1,0 +1,211 @@
+{
+  "date": "2026-10-18",
+  "change": "add-cli-plugin-publishing",
+  "linux": {
+    "node": "v22.23.3",
+    "total": 66,
+    "passed": 66,
+    "skipped": 0
+  },
+  "macOS": {
+    "node": "v26.11.1",
+    "platformTests": 23,
+    "passed": 23,
+    "skipped": 0,
+    "realHTTPSPublishing": true,
+    "paidPriceMinor": 1001,
+    "categoryId": 18,
+    "tagIds": [
+      10
+    ],
+    "jpeg": true,
+    "logoutClearedTokens": true
+  },
+  "windows": {
+    "platform": "Windows 10 Pro",
+    "node": "v24.14.0",
+    "platformTests": 23,
+    "passed": 20,
+    "skipped": 3,
+    "skipReasons": [
+      "POSIX-only simulated missing ACL command",
+      "Python PTY fixture",
+      "OpenSSL HTTPS multiprocess fixture"
+    ],
+    "realConPTYHiddenPasswordAndCtrlC": true,
+    "currentUserOnlyACL": true,
+    "realHTTPSPublishing": true,
+    "killedAfterSuccessfulPackageUploadResponse": true,
+    "resumedSameArtifactAndRequestAndEncryptedBytes": true,
+    "package": {
+      "requestId": "922857d4-cddc-4557-8c73-e857780529e0",
+      "sha256": "b2075f338dd5e077df84b2961ade8f6f6afc536c727e64f5c7f2c544b7249855",
+      "artifactId": "28e3a4d4-da80-400f-bc19-49d01382e48f"
+    },
+    "logoutClearedTokens": true
+  },
+  "dualAccount": {
+    "secondaryAccountId": "f8a5c859-4cf1-4d09-8ee3-8fdec3295a42",
+    "project": {
+      "status": 404,
+      "messageKey": "common.not_found"
+    },
+    "candidate": {
+      "status": 404,
+      "messageKey": "common.not_found"
+    },
+    "roomTicket": {
+      "status": 404,
+      "messageKey": "common.not_found"
+    },
+    "foreignResumeRejected": true,
+    "realSessionRevocation": true
+  },
+  "realCandidates": [
+    {
+      "version": "1.0.3",
+      "id": "1d2a35aa-e409-4b0c-bd00-bd47f7523da9",
+      "sourceSha256": "55ecf86047b7295fe3a689f4d3c49d059483057d8071364c9a229813a5eae34a",
+      "status": "pending"
+    },
+    {
+      "version": "1.0.4",
+      "id": "663a2e2f-0ef1-4a1b-a527-55f5fe7faab4",
+      "sourceSha256": "d8b1b2a39fee7ad6bf7a89ed77daeeb216e11b9101080054df2dc8d7df25072b",
+      "status": "pending"
+    }
+  ],
+  "host": {
+    "platform": "Linux desktop",
+    "isolatedHome": true,
+    "bundledOldJREIssue": "java.net.http missing",
+    "bundledOldRuntimeIssue": "Pages must use @folderspan/sdk Widget registration",
+    "successfulRuntime": "Existing full WebStorm JBR with six built workspace module JARs in isolated package copy",
+    "copiedModules": [
+      {
+        "file": "core-jvm-19c09f352c24f1800c9df2b7d3fc60.jar",
+        "bytes": 12969713,
+        "sha256": "8f94ee05bbec9ed9b5977ef1f012935ca57aba94b5c466d9d9bef8c1fdf14813"
+      },
+      {
+        "file": "shared-jvm-acfed99ae1b0b93577acf9dd7af7c961.jar",
+        "bytes": 10980131,
+        "sha256": "bd4c081d9b87affe88fc5d0f0a3d6ee32e6399436cd61092cfd0ef9d0cd55c4c"
+      },
+      {
+        "file": "plugin-jvm-8182f546c453202451aefe64085fe97.jar",
+        "bytes": 3015937,
+        "sha256": "736a5467621737a118569001be2e386aec04ac7311085fd2ddc2625f456e8b49"
+      },
+      {
+        "file": "graphics-jvm-aa573cceb3c9a8ae8a215bc3bd1cf6e.jar",
+        "bytes": 12394742,
+        "sha256": "267583da48c7cb1b494b98801c22c7a9848d140f4f44afdcf53854c1f257c813"
+      },
+      {
+        "file": "proMain-jvm-de5b3235ac487b62587e26fad6c53112.jar",
+        "bytes": 3263757,
+        "sha256": "0eac09ee2215e153a80fa5621d2c09b4a6cc18b177d95d366035472dfe6c1638"
+      },
+      {
+        "file": "quickjs-patched-jvm-24a51fbff139af381dfc333749bfc2d.jar",
+        "bytes": 2628257,
+        "sha256": "f6c819ce4ccc604ca436e3fb91327dbc1c94f3b4c084f1a562b8e42c92ad0a50"
+      }
+    ],
+    "initialInstalledVersion": "1.0.2",
+    "initialCounterTransition": [
+      0,
+      1
+    ],
+    "upgradedInstalledVersion": "1.0.4",
+    "upgradedCounterTransition": [
+      0,
+      1
+    ],
+    "screenshots": [
+      "../cli-publishing-host/counter-1.0.2.png",
+      "../cli-publishing-host/upgraded-1.0.4.png",
+      "../cli-publishing-host/counter-1.0.4.png"
+    ],
+    "stopped": true
+  },
+  "cleanup": {
+    "linuxTokensCleared": true,
+    "secondaryDeviceRevoked": true,
+    "secondaryTokensCleared": true,
+    "macOSTokensCleared": true,
+    "windowsTokensCleared": true,
+    "noOperationLocks": true,
+    "macOSTestTunnelClosed": true,
+    "windowsControlMasterExited": true,
+    "hostExitedWithCode": 130,
+    "hostPortsClosed": [
+      1204,
+      12040,
+      12041,
+      12042
+    ]
+  },
+  "notTested": [
+    "Real manual moderation and public listing/unlisting",
+    "Fresh rebuilt native desktop installer",
+    "Native macOS and Windows plugin host execution"
+  ],
+  "cloudDataRetained": {
+    "testAccount": "cli-test-e19paj@example.com",
+    "projectId": "ef12a557-3d7f-4ab3-92ea-9ff631ef3059",
+    "pendingCandidateVersions": [
+      "1.0.0",
+      "1.0.1",
+      "1.0.2",
+      "1.0.3",
+      "1.0.4"
+    ]
+  },
+  "isolatedCommitVerification": {
+    "node": "v22.23.3",
+    "total": 65,
+    "passed": 65,
+    "failed": 0,
+    "skipped": 0,
+    "basePluginCommit": "e5967fc89a4496d046ec0e033c13ea7142fe01fd",
+    "selectedFiles": [
+      "tooling/README.md",
+      "tooling/src/cli.mjs",
+      "tooling/src/platform-api.mjs",
+      "tooling/src/platform-cli.mjs",
+      "tooling/src/platform-publish.mjs",
+      "tooling/src/platform-room.mjs",
+      "tooling/src/platform-source.mjs",
+      "tooling/src/platform-state.mjs",
+      "tooling/test/platform-api.test.mjs",
+      "tooling/test/platform-fixture.mjs",
+      "tooling/test/platform-process.test.mjs",
+      "tooling/test/platform-publish.test.mjs",
+      "tooling/test/platform-room.test.mjs",
+      "tooling/test/platform-source.test.mjs"
+    ],
+    "committedHostIcon": true,
+    "otherUncommittedChangesExcluded": true,
+    "log": "selected-commit-node22.log"
+  },
+  "commits": {
+    "plugin": "615aa28d5021ef7a0272c906c43dac9f60052a45",
+    "docs": "23c9f49e62f85f0443de8584b37c29194b737ee4"
+  },
+  "archive": {
+    "path": "openspec/changes/archive/2026-10-18-add-cli-plugin-publishing",
+    "tasksComplete": 19,
+    "tasksTotal": 19,
+    "addedRequirementsSynced": 11,
+    "originalRequirementsPreserved": 10,
+    "thisArchiveValid": true,
+    "allArchivesCheck": {
+      "total": 112,
+      "passed": 107,
+      "failed": 5,
+      "failuresPreexisting": true
+    }
+  }
+}
