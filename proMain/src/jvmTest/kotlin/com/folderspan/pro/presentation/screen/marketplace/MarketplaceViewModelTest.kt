@@ -14,6 +14,71 @@ import kotlin.test.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class MarketplaceViewModelTest {
+    @Test fun reportRequiresLoginAndKeepsDraftTargetWhileRetrying() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        SessionManager.clear()
+        val repo = FakeRepository()
+        val vm = MarketplaceViewModel(repo)
+        val submit = MarketplaceEvent.SubmitReport("  可疑行为  ", "illegal", "详细说明", "mail@example.test")
+        try {
+            runCurrent()
+            vm.onEvent(MarketplaceEvent.Open(repo.pack.pluginId)); runCurrent()
+            vm.onEvent(MarketplaceEvent.OpenReport); runCurrent()
+            assertNull(vm.state.value.report)
+            SessionManager.update(AuthSession("token", userUuid = "account")); runCurrent()
+            vm.onEvent(MarketplaceEvent.OpenReport); runCurrent()
+            assertTrue(vm.state.value.report!!.categoriesLoaded)
+            vm.onEvent(submit.copy(reason = " ")); runCurrent()
+            assertTrue(repo.reports.isEmpty())
+            assertNotNull(vm.state.value.report!!.error)
+            repo.reportFailure = ApiResult.Failure("请稍后重试")
+            vm.onEvent(submit); vm.onEvent(submit); runCurrent()
+            assertEquals(1, repo.reports.size)
+            assertFalse(vm.state.value.report!!.submitting)
+            assertEquals("请稍后重试", vm.state.value.report!!.error)
+            repo.reportFailure = null
+            repo.reportDelay = 1000
+            vm.onEvent(submit); vm.onEvent(submit); runCurrent()
+            assertEquals(2, repo.reports.size)
+            assertTrue(vm.state.value.report!!.submitting)
+            vm.onEvent(MarketplaceEvent.CloseReport)
+            assertNotNull(vm.state.value.report)
+            advanceTimeBy(1000); runCurrent()
+            assertNull(vm.state.value.report)
+            assertNotNull(vm.state.value.notice)
+            assertEquals(repo.pack.pluginId, repo.reports.last().pluginId)
+            assertEquals(repo.pack.versionId, repo.reports.last().versionId)
+            assertEquals("illegal", repo.reports.last().category)
+            assertNull(repo.reports.last().fileId)
+        } finally { vm.viewModelScopeForTestCancel(); SessionManager.clear(); Dispatchers.resetMain() }
+    }
+
+    @Test fun reportCategoryRetryAndAccountSwitchDiscardPendingWork() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        SessionManager.update(AuthSession("token-a", userUuid = "a"))
+        val repo = FakeRepository().apply { categoryFailure = true }
+        val vm = MarketplaceViewModel(repo)
+        try {
+            runCurrent(); vm.onEvent(MarketplaceEvent.Open(repo.pack.pluginId)); runCurrent()
+            vm.onEvent(MarketplaceEvent.OpenReport); runCurrent()
+            assertFalse(vm.state.value.report!!.categoriesLoaded)
+            repo.categoryFailure = false
+            vm.onEvent(MarketplaceEvent.ReloadReportCategories); runCurrent()
+            assertTrue(vm.state.value.report!!.categoriesLoaded)
+            repo.reportDelay = 1000
+            vm.onEvent(MarketplaceEvent.SubmitReport("原因", null, "", "")); runCurrent()
+            SessionManager.update(AuthSession("token-b", userUuid = "b")); runCurrent()
+            advanceTimeBy(1000); runCurrent()
+            assertNull(vm.state.value.report)
+            assertNull(vm.state.value.notice)
+            assertEquals("b", vm.state.value.accountId)
+            vm.onEvent(MarketplaceEvent.OpenReport); runCurrent()
+            assertNotNull(vm.state.value.report)
+            vm.onEvent(MarketplaceEvent.Close)
+            assertNull(vm.state.value.report)
+        } finally { vm.viewModelScopeForTestCancel(); SessionManager.clear(); Dispatchers.resetMain() }
+    }
+
     @Test fun logoAndPreviewImagesKeepTheirRolesAndClearOnClose() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         SessionManager.clear()
@@ -308,6 +373,17 @@ class MarketplaceViewModelTest {
     private class FakeRepository : MarketplaceRepository {
         var pack = defaultJson.decodeFromJsonElement<MarketplacePackage>(Json.parseToJsonElement(
             requireNotNull(javaClass.getResource("/marketplace_contract.json")).readText()).jsonArray[1].jsonObject.getValue("descriptor"))
+        val reports = mutableListOf<PluginReport>()
+        var reportDelay = 0L
+        var reportFailure: ApiResult.Failure? = null
+        var categoryFailure = false
+        override suspend fun reportCategories(token: String): ApiResult<List<ReportCategory>> =
+            if (categoryFailure) ApiResult.Failure("分类加载失败") else ApiResult.Success(listOf(ReportCategory("illegal", "违法内容")))
+        override suspend fun reportPlugin(report: PluginReport, token: String): ApiResult<String> {
+            reports += report
+            delay(reportDelay)
+            return reportFailure ?: ApiResult.Success("report-uuid")
+        }
         var unlocked = false
         var ordersCreated = 0
         var paymentsCreated = 0

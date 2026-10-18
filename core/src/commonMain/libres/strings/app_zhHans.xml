@@ -4152,4 +4152,16 @@
     <string name="marketplace_payment_retry">本次支付未完成，可以重试或重新选择支付方式。</string>
     <string name="marketplace_stop_waiting">停止等待</string>
     <string name="marketplace_waiting_stopped">已停止等待，仍可恢复查询购买结果。</string>
+    <string name="marketplace_report">举报插件</string>
+    <string name="marketplace_report_hint">请描述该版本存在的问题，帮助我们核实处理。</string>
+    <string name="marketplace_report_category">举报分类（可选）</string>
+    <string name="marketplace_report_category_optional">请选择分类</string>
+    <string name="marketplace_report_reason">举报原因（最多 200 字）</string>
+    <string name="marketplace_report_description">详细说明（可选，最多 4000 字）</string>
+    <string name="marketplace_report_contact">联系方式（可选）</string>
+    <string name="marketplace_report_submit">提交举报</string>
+    <string name="marketplace_report_submitting">正在提交…</string>
+    <string name="marketplace_report_success">举报已提交，我们会尽快核实处理。</string>
+    <string name="marketplace_report_invalid">请填写举报原因并检查内容长度。</string>
+    <string name="marketplace_report_retry">重试</string>
 </resources>

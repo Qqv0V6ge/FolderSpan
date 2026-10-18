@@ -4152,4 +4152,16 @@
     <string name="marketplace_payment_retry">Payment was not completed. Retry or choose a payment method again.</string>
     <string name="marketplace_stop_waiting">Stop waiting</string>
     <string name="marketplace_waiting_stopped">Waiting stopped. You can check your purchase again.</string>
+    <string name="marketplace_report">Report plugin</string>
+    <string name="marketplace_report_hint">Describe the problem with this version so we can investigate.</string>
+    <string name="marketplace_report_category">Category (optional)</string>
+    <string name="marketplace_report_category_optional">Choose a category</string>
+    <string name="marketplace_report_reason">Reason (up to 200 characters)</string>
+    <string name="marketplace_report_description">Details (optional, up to 4000 characters)</string>
+    <string name="marketplace_report_contact">Contact (optional)</string>
+    <string name="marketplace_report_submit">Submit report</string>
+    <string name="marketplace_report_submitting">Submitting…</string>
+    <string name="marketplace_report_success">Your report was submitted. We will investigate it.</string>
+    <string name="marketplace_report_invalid">Enter a reason and check the length of your text.</string>
+    <string name="marketplace_report_retry">Retry</string>
 </resources>

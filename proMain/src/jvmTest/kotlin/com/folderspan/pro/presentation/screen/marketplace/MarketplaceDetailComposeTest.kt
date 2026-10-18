@@ -32,6 +32,23 @@ import strings.AppStrings
 
 @OptIn(ExperimentalTestApi::class)
 class MarketplaceDetailComposeTest : ChineseLocalizationTest() {
+    @Test fun reportFormRequiresReasonAndEmitsSelectedTargetDetails() {
+        for (width in listOf(360, 1366)) runSkikoComposeUiTest(size = Size(width.toFloat(), 900f), testTimeout = 60.seconds) {
+            val events = mutableListOf<MarketplaceEvent>()
+            setContent {
+                FolderSpanTheme {
+                    MarketplaceReportDialog(MarketplaceReportState("org.example.plugin", 7, listOf(ReportCategory("illegal", "违法内容")), loading = false, categoriesLoaded = true), "插件", "1.0.0", events::add)
+                }
+            }
+            onNodeWithTag("marketplace-report-submit").assertIsNotEnabled()
+            onNodeWithTag("marketplace-report-reason").performTextInput("可疑行为")
+            onNodeWithTag("marketplace-report-category").performClick()
+            onNodeWithText("违法内容").performClick()
+            onNodeWithTag("marketplace-report-submit").assertIsEnabled().performClick()
+            runOnIdle { assertEquals(MarketplaceEvent.SubmitReport("可疑行为", "illegal", "", ""), events.single()) }
+        }
+    }
+
     @Test
     fun detailAdaptsAcrossWidthClassesAndShortWindows() {
         for ((width, height) in listOf(360 to 800, 640 to 360, 720 to 900, 1024 to 768, 1366 to 900, 1600 to 900, 693 to 598)) {

@@ -113,3 +113,8 @@ fun marketplacePriceMinor(value: String): Long? {
     val result = parts[0].toLong() * 100 + parts.getOrElse(1) { "" }.padEnd(2, '0').toLong()
     return result.takeIf { it <= 9007199254740991L }
 }
+
+/** 与正式插件清单共用 ID 约束，避免商城拒绝合法下划线身份。 */
+internal fun requireMarketplacePluginId(value: String): String = value.also {
+    require(it.length <= 128 && Regex("^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_-]*)+$").matches(it))
+}

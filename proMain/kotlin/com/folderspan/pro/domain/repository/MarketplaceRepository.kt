@@ -15,6 +15,8 @@ interface MarketplaceRepository : PluginRepository {
     suspend fun descriptor(id: String, versionId: Long): ApiResult<MarketplacePackage>
     suspend fun ratings(id: String, versionId: Long, page: Int): ApiResult<MarketplaceRatings>
     suspend fun rate(id: String, versionId: Long, score: Int, comment: String, token: String): ApiResult<Unit>
+    suspend fun reportCategories(token: String): ApiResult<List<ReportCategory>>
+    suspend fun reportPlugin(report: PluginReport, token: String): ApiResult<String>
     suspend fun entitlement(id: String, token: String): ApiResult<MarketplaceEntitlement>
     suspend fun createOrder(pack: MarketplacePackage, key: String, token: String): ApiResult<MarketplaceOrder>
     suspend fun order(number: String, token: String): ApiResult<MarketplaceOrder>

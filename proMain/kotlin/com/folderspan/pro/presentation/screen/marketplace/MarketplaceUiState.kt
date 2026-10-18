@@ -35,6 +35,16 @@ data class MarketplaceUiState(
     val notice: String? = null,
     val payment: MarketplacePayment? = null,
     val mockPaymentAvailable: Boolean = false,
+    val report: MarketplaceReportState? = null,
+)
+data class MarketplaceReportState(
+    val pluginId: String,
+    val versionId: Long,
+    val categories: List<ReportCategory> = emptyList(),
+    val loading: Boolean = true,
+    val categoriesLoaded: Boolean = false,
+    val submitting: Boolean = false,
+    val error: String? = null,
 )
 enum class AcquisitionStage { Idle, Ordering, AwaitingPayment, Fulfilling, Ready, Downloading, Installing, Installed }
 sealed interface MarketplaceEvent {
@@ -51,6 +61,10 @@ sealed interface MarketplaceEvent {
     data class SelectVersion(val versionId: Long) : MarketplaceEvent
     data class Purchase(val channel: String) : MarketplaceEvent
     data class Rate(val score: Int, val comment: String) : MarketplaceEvent
+    data object OpenReport : MarketplaceEvent
+    data object CloseReport : MarketplaceEvent
+    data object ReloadReportCategories : MarketplaceEvent
+    data class SubmitReport(val reason: String, val category: String?, val description: String, val contact: String) : MarketplaceEvent
     data object MoreRatings : MarketplaceEvent
     data object RefreshDetail : MarketplaceEvent
     data object Restore : MarketplaceEvent

@@ -101,6 +101,32 @@ class DefaultPluginRepository(
         }
     override suspend fun entitlement(id: String, token: String) =
         decode<MarketplaceEntitlement>(pluginApiService.entitlement(id, token))
+    override suspend fun reportCategories(token: String): ApiResult<List<ReportCategory>> =
+        when (val result = decode<ReportCategoriesPayload>(marketplace.read("/api/v1/reports/categories", token))) {
+            is ApiResult.Failure -> result
+            is ApiResult.Success -> if (result.data.list.any { it.key.isBlank() || it.label.isBlank() })
+                ApiResult.Failure(AppStrings.ui_operation_failed_please_try_again_later)
+            else ApiResult.Success(result.data.list)
+        }
+    override suspend fun reportPlugin(report: PluginReport, token: String): ApiResult<String> {
+        if (!report.isValid()) return ApiResult.Failure(AppStrings.marketplace_report_invalid)
+        return when (val result = marketplace.write("/api/v1/reports/plugin", token, buildJsonObject {
+            put("pluginId", report.pluginId)
+            put("versionId", report.versionId)
+            put("reason", report.reason.trim())
+            report.category?.takeIf(String::isNotBlank)?.let { put("category", it) }
+            put("description", report.description.trim())
+            put("contact", report.contact.trim())
+            report.fileId?.let { put("fileId", it) }
+        })) {
+            is ApiResult.Failure -> result
+            is ApiResult.Success -> {
+                val uuid = result.data.apiDataOrSelf() as? JsonPrimitive
+                if (uuid?.isString == true && uuid.content.isNotBlank()) ApiResult.Success(uuid.content)
+                else ApiResult.Failure(AppStrings.ui_operation_failed_please_try_again_later)
+            }
+        }
+    }
     override suspend fun createOrder(pack: MarketplacePackage, key: String, token: String) =
         decode<MarketplaceOrder>(marketplace.write("/api/v1/orders/plugins/${pack.pluginId.also { path(it) }}/orders", token, buildJsonObject {
             put("quoteId", pack.quoteId); put("idempotencyKey", key)
@@ -161,6 +187,9 @@ class DefaultPluginRepository(
         } catch (_: Exception) { ApiResult.Failure(AppStrings.ui_operation_failed_please_try_again_later) }
     }
 }
+
+@Serializable
+private data class ReportCategoriesPayload(val list: List<ReportCategory>)
 
 @Serializable
 private data class MarketplaceFacetsPayload(

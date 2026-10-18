@@ -101,6 +101,11 @@ internal fun MarketplaceDetailContent(
                             }
                         }
                         MarketplaceAcquisitionStatus(state, busy, onEvent)
+                        TextButton(
+                            onClick = { if (state.signedIn) onEvent(MarketplaceEvent.OpenReport) else onLogin() },
+                            enabled = state.pack != null && !state.loading,
+                            modifier = Modifier.testTag("marketplace-report"),
+                        ) { Text(AppStrings.marketplace_report) }
                     }
                 }
                 if (state.images.isNotEmpty()) item(key = "screenshots") {
@@ -172,6 +177,11 @@ internal fun MarketplaceDetailContent(
                 onRetry = { onEvent(MarketplaceEvent.RefreshDetail) },
                 modifier = Modifier.align(Alignment.BottomCenter).testTag("marketplace-detail-snackbar"),
             )
+        }
+    }
+    state.report?.let { report ->
+        key(state.accountId, report.pluginId, report.versionId) {
+            MarketplaceReportDialog(report, state.detail?.name.orEmpty(), state.pack?.version.orEmpty(), onEvent)
         }
     }
     if (confirmPurchase) AlertDialog(

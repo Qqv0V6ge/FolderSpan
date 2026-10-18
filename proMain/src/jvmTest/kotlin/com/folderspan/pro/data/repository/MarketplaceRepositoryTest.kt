@@ -24,6 +24,40 @@ import kotlin.test.*
 import kotlin.time.Clock
 
 class MarketplaceRepositoryTest {
+    @Test fun pluginReportUsesAuthenticatedReportRoutesAndSelectedVersion() = runTest {
+        val calls = mutableListOf<String>()
+        var malformed = false
+        val client = HttpClient(MockEngine { request ->
+            assertEquals("Bearer report-token", request.headers[HttpHeaders.Authorization])
+            calls += "${request.method.value} ${request.url.encodedPath}"
+            val data = if (request.url.encodedPath.endsWith("/categories")) {
+                """{"list":[{"key":"illegal","label":"违法内容"}]}"""
+            } else {
+                val body = defaultJson.parseToJsonElement((request.body as io.ktor.http.content.TextContent).text).jsonObject
+                assertEquals("org.example.plugin", body.getValue("pluginId").jsonPrimitive.content)
+                assertEquals(7L, body.getValue("versionId").jsonPrimitive.long)
+                assertEquals("恶意行为", body.getValue("reason").jsonPrimitive.content)
+                assertEquals("illegal", body.getValue("category").jsonPrimitive.content)
+                assertFalse("fileId" in body)
+                if (malformed) "true" else "\"report-uuid\""
+            }
+            respond("""{"code":0,"data":$data}""", headers = headersOf(HttpHeaders.ContentType, "application/json"))
+        }) { install(ContentNegotiation) { json(defaultJson) } }
+        try {
+            val config = GatewayConfig("https://gateway.test")
+            val repo = DefaultPluginRepository(PluginApiService(client, config), MarketplaceApiService(client, config), client, MapSettings()) { error("无安装") }
+            assertEquals("illegal", assertIs<ApiResult.Success<List<ReportCategory>>>(repo.reportCategories("report-token")).data.single().key)
+            val report = PluginReport("org.example.plugin", 7, "  恶意行为  ", "illegal", "说明", "mail")
+            assertEquals("report-uuid", assertIs<ApiResult.Success<String>>(repo.reportPlugin(report, "report-token")).data)
+            assertEquals(listOf("GET /api/v1/reports/categories", "POST /api/v1/reports/plugin"), calls)
+            assertIs<ApiResult.Failure>(repo.reportPlugin(report.copy(versionId = 0), "report-token"))
+            assertIs<ApiResult.Failure>(repo.reportPlugin(report.copy(reason = " "), "report-token"))
+            assertEquals(2, calls.size)
+            malformed = true
+            assertIs<ApiResult.Failure>(repo.reportPlugin(report, "report-token"))
+        } finally { client.close() }
+    }
+
     private fun fixture(): MarketplacePackage {
         val raw = requireNotNull(javaClass.getResource("/marketplace_contract.json")).readText()
         val cases = defaultJson.parseToJsonElement(raw).jsonArray

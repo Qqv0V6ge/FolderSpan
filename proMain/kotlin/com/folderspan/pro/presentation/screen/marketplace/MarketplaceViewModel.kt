@@ -25,6 +25,7 @@ class MarketplaceViewModel internal constructor(
     val state = mutableState.asStateFlow()
     private var operation: Job? = null
     private var polling: Job? = null
+    private var reportJob: Job? = null
     private var visible = true
 
     @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
@@ -46,7 +47,7 @@ class MarketplaceViewModel internal constructor(
         viewModelScope.launch {
             SessionManager.session.collect { session ->
                 val id = state.value.selectedId
-                operation?.cancel(); polling?.cancel()
+                closeReport(); operation?.cancel(); polling?.cancel()
                 mutableState.update { it.copy(signedIn = session != null, accountId = session?.userUuid, unlocked = false, payment = null,
                     detail = null, pack = null, ratings = emptyList(), logo = null, images = emptyList(), error = null, notice = null,
                     loading = false, stage = AcquisitionStage.Idle) }
@@ -74,18 +75,22 @@ class MarketplaceViewModel internal constructor(
             is MarketplaceEvent.SelectVersion -> runOperation { loadVersion(event.versionId) }
             is MarketplaceEvent.Purchase -> purchase(event.channel)
             is MarketplaceEvent.Rate -> rate(event.score, event.comment)
+            MarketplaceEvent.OpenReport -> openReport()
+            MarketplaceEvent.CloseReport -> if (state.value.report?.submitting != true) closeReport()
+            MarketplaceEvent.ReloadReportCategories -> loadReportCategories()
+            is MarketplaceEvent.SubmitReport -> submitReport(event)
             MarketplaceEvent.MoreRatings -> runOperation { loadRatings(state.value.ratingPage + 1) }
             MarketplaceEvent.RefreshDetail -> state.value.selectedId?.let(::open)
             MarketplaceEvent.Restore -> runOperation { polling?.cancel(); restore(); startPolling() }
             MarketplaceEvent.Install -> install()
             MarketplaceEvent.Cancel -> {
-                operation?.cancel(); polling?.cancel()
+                closeReport(); operation?.cancel(); polling?.cancel()
                 mutableState.update { it.copy(stage = AcquisitionStage.Idle, loading = false, payment = null,
                     notice = if (it.stage in listOf(AcquisitionStage.Ordering, AcquisitionStage.AwaitingPayment, AcquisitionStage.Fulfilling))
                         AppStrings.marketplace_waiting_stopped else AppStrings.ui_canceled) }
             }
             MarketplaceEvent.Close -> {
-                operation?.cancel(); polling?.cancel()
+                closeReport(); operation?.cancel(); polling?.cancel()
                 mutableState.update { it.copy(selectedId = null, detail = null, pack = null, payment = null,
                     logo = null, images = emptyList(), error = null, notice = null, stage = AcquisitionStage.Idle, loading = false) }
             }
@@ -124,7 +129,7 @@ class MarketplaceViewModel internal constructor(
         }
     }
     private fun open(id: String) {
-        operation?.cancel(); polling?.cancel()
+        closeReport(); operation?.cancel(); polling?.cancel()
         mutableState.update { it.copy(selectedId = id, detail = null, pack = null, versions = emptyList(),
             ratings = emptyList(), logo = null, images = emptyList(), payment = null, unlocked = false, stage = AcquisitionStage.Idle) }
         runOperation {
@@ -145,6 +150,7 @@ class MarketplaceViewModel internal constructor(
         }
     }
     private suspend fun loadVersion(versionId: Long) {
+        closeReport()
         polling?.cancel()
         val id = requireNotNull(state.value.selectedId)
         mutableState.update { it.copy(pack = null, payment = null, ratings = emptyList(), stage = AcquisitionStage.Idle) }
@@ -299,7 +305,7 @@ class MarketplaceViewModel internal constructor(
             if (state.value.selectedId != null && (state.value.detail == null || (state.value.pack == null && state.value.versions.isNotEmpty()))) open(state.value.selectedId!!)
             else if (state.value.pack != null) runOperation { polling?.cancel(); restore(); startPolling() }
         } else {
-            polling?.cancel(); operation?.cancel()
+            closeReport(); polling?.cancel(); operation?.cancel()
             mutableState.update { it.copy(loading = false, stage = if (it.stage in listOf(AcquisitionStage.Ordering, AcquisitionStage.Downloading, AcquisitionStage.Installing)) AcquisitionStage.Idle else it.stage) }
         }
     }
@@ -321,5 +327,70 @@ class MarketplaceViewModel internal constructor(
         require(score in 1..5 && comment.count { !it.isLowSurrogate() } <= 512)
         repository.rate(pack.pluginId, pack.versionId, score, comment, token).value()
         mutableState.update { it.copy(notice = AppStrings.marketplace_review_pending) }
+    }
+
+    private fun closeReport() {
+        reportJob?.cancel()
+        reportJob = null
+        mutableState.update { it.copy(report = null) }
+    }
+
+    private fun openReport() {
+        if (SessionManager.currentToken() == null || state.value.report != null) return
+        val pack = state.value.pack ?: return
+        mutableState.update { it.copy(report = MarketplaceReportState(pack.pluginId, pack.versionId)) }
+        loadReportCategories()
+    }
+
+    private fun loadReportCategories() {
+        val report = state.value.report ?: return
+        if (report.submitting) return
+        val token = SessionManager.currentToken() ?: return
+        reportJob?.cancel()
+        mutableState.update { it.copy(report = report.copy(loading = true, error = null, categoriesLoaded = false)) }
+        reportJob = viewModelScope.launch {
+            try {
+                val categories = repository.reportCategories(token).value()
+                ensureActive()
+                if (SessionManager.currentToken() != token) return@launch
+                mutableState.update { it.copy(report = it.report?.copy(categories = categories, loading = false, categoriesLoaded = true)) }
+            } catch (cancelled: CancellationException) { throw cancelled
+            } catch (failure: Failure) {
+                ensureActive()
+                mutableState.update { it.copy(report = it.report?.copy(loading = false, error = failure.failure.message)) }
+                if (failure.failure.isUnauthorized()) SessionManager.clear()
+            } catch (_: Exception) {
+                ensureActive()
+                mutableState.update { it.copy(report = it.report?.copy(loading = false, error = AppStrings.ui_operation_failed_please_try_again_later)) }
+            }
+        }
+    }
+
+    private fun submitReport(event: MarketplaceEvent.SubmitReport) {
+        val report = state.value.report ?: return
+        if (report.loading || report.submitting || !report.categoriesLoaded) return
+        val token = SessionManager.currentToken() ?: return
+        val draft = PluginReport(report.pluginId, report.versionId, event.reason, event.category, event.description, event.contact)
+        if (!draft.isValid() || event.category != null && report.categories.none { it.key == event.category }) {
+            mutableState.update { it.copy(report = report.copy(error = AppStrings.marketplace_report_invalid)) }
+            return
+        }
+        mutableState.update { it.copy(report = report.copy(submitting = true, error = null)) }
+        reportJob = viewModelScope.launch {
+            try {
+                repository.reportPlugin(draft, token).value()
+                ensureActive()
+                if (SessionManager.currentToken() != token) return@launch
+                mutableState.update { it.copy(report = null, notice = AppStrings.marketplace_report_success) }
+            } catch (cancelled: CancellationException) { throw cancelled
+            } catch (failure: Failure) {
+                ensureActive()
+                mutableState.update { it.copy(report = it.report?.copy(submitting = false, error = failure.failure.message)) }
+                if (failure.failure.isUnauthorized()) SessionManager.clear()
+            } catch (_: Exception) {
+                ensureActive()
+                mutableState.update { it.copy(report = it.report?.copy(submitting = false, error = AppStrings.ui_operation_failed_please_try_again_later)) }
+            }
+        }
     }
 }
