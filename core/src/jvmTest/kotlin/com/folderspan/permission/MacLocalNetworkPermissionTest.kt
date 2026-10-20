@@ -18,9 +18,14 @@ class MacLocalNetworkPermissionTest {
     }
 
     @Test
-    fun otherDesktopPlatformsDoNotListAMacOsPrivacyPermission() {
-        listOf("Mac OS X" to "14.7", "Windows 11" to "10.0", "Linux" to "6.12").forEach { (os, version) ->
-            assertFalse(desktopPlatformPermissions(os, version).any { it.id == PermissionIds.LocalNetwork })
+    fun onlySupportedMacOsVersionsUseTheNativePrivacyRequest() {
+        assertFalse(desktopPlatformPermissions("Mac OS X", "14.7").any { it.id == PermissionIds.LocalNetwork })
+        listOf("Windows 11" to "10.0", "Linux" to "6.12").forEach { (os, version) ->
+            assertFalse(MacLocalNetworkPermission.isSupported(os, version))
+            assertEquals(
+                PermissionAction.OpenSettings,
+                desktopPlatformPermissions(os, version).single { it.id == PermissionIds.LocalNetwork }.action,
+            )
         }
         assertTrue(MacLocalNetworkPermission.isSupported("Mac OS X", "26.0.1"))
     }

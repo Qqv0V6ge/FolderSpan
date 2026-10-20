@@ -28,9 +28,15 @@ class MacPermissionCatalogTest {
     }
 
     @Test
-    fun otherDesktopPlatformsKeepTheirOwnPermissions() {
+    fun otherDesktopPlatformsListTheirNotificationNetworkAndFileAccessEntries() {
         listOf("Windows 11" to "10.0", "Linux" to "6.12").forEach { (os, version) ->
-            assertEquals(listOf(PermissionIds.LoginStartup), desktopPlatformPermissions(os, version).map { it.id })
+            val permissions = desktopPlatformPermissions(os, version)
+            assertEquals(
+                setOf(PermissionIds.Notifications, PermissionIds.LocalNetwork, PermissionIds.FilesAndFolders, PermissionIds.LoginStartup),
+                permissions.map { it.id }.toSet(),
+            )
+            assertEquals(PermissionAction.OpenSettings, permissions.single { it.id == PermissionIds.Notifications }.action)
+            assertEquals(PermissionAction.OpenSettings, permissions.single { it.id == PermissionIds.LocalNetwork }.action)
         }
     }
 
