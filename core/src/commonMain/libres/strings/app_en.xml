@@ -1751,7 +1751,17 @@
     <string name="permission_all_files_description">Access all file paths to perform file-management operations</string>
     <string name="permission_notifications_title">Notification permission</string>
     <string name="permission_local_network_title">Local network access</string>
+    <string name="permission_files_and_folders_title">Files and folders access</string>
+    <string name="permission_files_and_folders_description">Used to access Desktop, Documents, Downloads, removable drives, and network volumes. macOS requests access per location when needed. Manage access in System Settings → Privacy &amp; Security → Files &amp; Folders.</string>
+    <string name="permission_full_disk_access_title">Full Disk Access (optional)</string>
+    <string name="permission_full_disk_access_description">Enable only when you need to manage protected files or other apps’ data. Ordinary file operations do not require it. Add and enable FolderSpan in System Settings → Privacy &amp; Security → Full Disk Access.</string>
+    <string name="permission_app_management_title">App Management (optional)</string>
+    <string name="permission_app_management_description">Enable only when you need FolderSpan to modify, replace, or delete other apps. Allow FolderSpan in System Settings → Privacy &amp; Security → App Management.</string>
+    <string name="permission_request_check_in_settings">Unable to confirm the authorization result. Check this permission in System Settings.</string>
     <string name="permission_local_network_description">Required on Android 17 and later to discover devices and accept token-protected MCP connections on your LAN</string>
+    <string name="permission_local_network_macos_description">Used to discover and connect to devices and receive shared files. macOS cannot report this permission directly. Choose Request to trigger the initial system alert. If previously denied, enable FolderSpan in System Settings → Privacy &amp; Security → Local Network.</string>
+    <string name="permission_status_confirm_in_settings">Confirm in System Settings</string>
+    <string name="permission_request_confirm_in_settings">Attempted to trigger the system permission alert. If no alert appears or access was previously denied, choose Go to settings to confirm access.</string>
     <string name="ui_mcp_local_network_permission_denied">Local network permission is required before LAN connections can be allowed.</string>
     <string name="permission_notifications_description">Show device connection, sharing, and background status notifications</string>
     <string name="permission_battery_title">Battery optimization settings</string>

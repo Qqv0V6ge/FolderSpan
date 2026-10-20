@@ -9,6 +9,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.folderspan.permission.PermissionAction
 import com.folderspan.permission.PermissionIds
@@ -81,9 +82,9 @@ class PermissionSettingsScreen : AppScreenRoute {
                         status = status,
                         onRequest = {
                             PlatformPermissionProvider.request(permission) { result ->
-                                statusMap[permission.id] = result
-                                permissionRequestMessage(permission, result)?.let { message ->
-                                    scope.launch {
+                                scope.launch {
+                                    statusMap[permission.id] = result
+                                    permissionRequestMessage(permission, result)?.let { message ->
                                         snackbarHostState.showLatestSnackbar(message)
                                     }
                                 }
@@ -100,13 +101,14 @@ class PermissionSettingsScreen : AppScreenRoute {
 }
 
 @Composable
-private fun PermissionListItem(
+internal fun PermissionListItem(
     permission: PlatformPermission,
     status: PermissionStatus,
     onRequest: () -> Unit,
     onOpenSettings: () -> Unit,
     rootStartupRequestEnabled: Boolean,
-    onRootStartupRequestChange: (Boolean) -> Unit
+    onRootStartupRequestChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val title = permission.title.ifBlank { permission.id }
     val description = permission.description.ifBlank { AppStrings.ui_unknown_permissions }
@@ -146,6 +148,13 @@ private fun PermissionListItem(
                         Text(config.label)
                     }
                 }
+                if (status == PermissionStatus.Unknown &&
+                    permission.action in setOf(PermissionAction.Request, PermissionAction.RequestOnce)
+                ) {
+                    TextButton(onClick = onOpenSettings) {
+                        Text(AppStrings.ui_go_settings)
+                    }
+                }
                 if (permission.id == PermissionIds.Root) {
                     Switch(
                         checked = rootStartupRequestEnabled,
@@ -154,7 +163,7 @@ private fun PermissionListItem(
                 }
             }
         },
-        modifier = Modifier.fillMaxWidth()
+        modifier = modifier.fillMaxWidth()
     )
 }
 
@@ -184,7 +193,8 @@ private fun permissionActionConfig(
             enabled = true,
             onClick = onOpenSettings
         )
-        action == PermissionAction.OpenSettings -> PermissionActionConfig(
+        action == PermissionAction.OpenSettings ||
+            action == PermissionAction.RequestOnce && status == PermissionStatus.Denied -> PermissionActionConfig(
             label = AppStrings.ui_go_settings,
             enabled = true,
             onClick = onOpenSettings
@@ -204,6 +214,11 @@ private fun permissionRequestMessage(permission: PlatformPermission, status: Per
         PermissionStatus.Denied -> AppStrings.ui_arg0_authorization_denied.format(arg0 = title)
         PermissionStatus.Unsupported -> AppStrings.ui_arg0_not_available_current_platform_runtime.format(arg0 = title)
         PermissionStatus.NotDetermined -> AppStrings.ui_arg0_still_not_authorized.format(arg0 = title)
+        PermissionStatus.Unknown -> if (permission.action == PermissionAction.RequestOnce) {
+            AppStrings.permission_request_check_in_settings
+        } else {
+            AppStrings.permission_request_confirm_in_settings
+        }
     }
 }
 
@@ -211,5 +226,26 @@ private fun permissionStatusLabel(status: PermissionStatus): String = when (stat
     PermissionStatus.Granted -> AppStrings.ui_authorized
     PermissionStatus.Denied -> AppStrings.ui_rejected
     PermissionStatus.NotDetermined -> AppStrings.ui_not_requested
+    PermissionStatus.Unknown -> AppStrings.permission_status_confirm_in_settings
     PermissionStatus.Unsupported -> AppStrings.ui_not_supported
+}
+
+@Preview(widthDp = 360, heightDp = 400)
+@Composable
+private fun LocalNetworkPermissionPreview() {
+    MaterialTheme {
+        PermissionListItem(
+            permission = PlatformPermission(
+                PermissionIds.LocalNetwork,
+                PermissionAction.Request,
+                AppStrings.permission_local_network_title,
+                AppStrings.permission_local_network_macos_description,
+            ),
+            status = PermissionStatus.Unknown,
+            onRequest = {},
+            onOpenSettings = {},
+            rootStartupRequestEnabled = false,
+            onRootStartupRequestChange = {},
+        )
+    }
 }

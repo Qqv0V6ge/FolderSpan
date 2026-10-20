@@ -1751,7 +1751,17 @@
     <string name="permission_all_files_description">允许访问所有路径的文件以完成管理操作</string>
     <string name="permission_notifications_title">通知权限</string>
     <string name="permission_local_network_title">局域网访问</string>
+    <string name="permission_files_and_folders_title">文件与文件夹访问</string>
+    <string name="permission_files_and_folders_description">用于访问桌面、文稿、下载、移动磁盘和网络磁盘中的文件。macOS 会在实际访问时按位置请求授权；可前往系统设置 → 隐私与安全 → 文件与文件夹调整。</string>
+    <string name="permission_full_disk_access_title">完全磁盘访问（可选）</string>
+    <string name="permission_full_disk_access_description">仅在需要管理系统保护的文件或其他应用的数据时开启，普通文件操作不需要。请在系统设置 → 隐私与安全 → 完全磁盘访问中添加并开启 FolderSpan。</string>
+    <string name="permission_app_management_title">应用管理（可选）</string>
+    <string name="permission_app_management_description">仅在需要通过 FolderSpan 修改、替换或删除其他应用时开启。请前往系统设置 → 隐私与安全 → App 管理，允许 FolderSpan 管理应用。</string>
+    <string name="permission_request_check_in_settings">暂时无法确认授权结果，请前往系统设置检查权限。</string>
     <string name="permission_local_network_description">Android 17 及更高版本需要此权限，才能发现设备并接受局域网内受 Token 保护的 MCP 连接</string>
+    <string name="permission_local_network_macos_description">用于发现设备、连接其他设备并接收分享文件。macOS 无法直接读取此权限状态；首次可点击“申请”触发系统提示，已拒绝时请前往系统设置 → 隐私与安全 → 本地网络，开启 FolderSpan。</string>
+    <string name="permission_status_confirm_in_settings">需在系统设置确认</string>
+    <string name="permission_request_confirm_in_settings">已尝试触发系统授权提示。如未弹出或此前已拒绝，请点击“前往设置”确认权限。</string>
     <string name="ui_mcp_local_network_permission_denied">允许局域网连接前必须授予局域网权限。</string>
     <string name="permission_notifications_description">用于显示设备连接、分享与后台状态提示</string>
     <string name="permission_battery_title">电池优化设置</string>

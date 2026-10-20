@@ -69,6 +69,7 @@ Android、iOS 和 Desktop 在进程启动时请求一次，并在同一进程内
 - 请求权限使用 `PlatformPermissionProvider.request(...)`，状态刷新使用 `PlatformPermissionProvider.status(...)`。
 - Android 13+ 使用 `POST_NOTIFICATIONS`；低版本视为已授权。`openSettings()` 会跳转到通知设置或应用详情页。
 - iOS 使用 `UNUserNotificationCenter.requestAuthorizationWithOptions` 请求权限。
+- macOS 通过权限页显式申请提醒、声音和角标权限，读取系统实际通知授权状态；拒绝后引导到系统通知设置，返回页面重新检查。通知后端初始化不主动申请，也不缓存一次拒绝为永久不可用。
 - Web/JS/Wasm 仅在 `Notification` 可用时展示入口，使用 `Notification.requestPermission()`。
 
 ## 元数据约定
@@ -83,7 +84,7 @@ Android、iOS 和 Desktop 在进程启动时请求一次，并在同一进程内
 
 - 公共代码只调用 `LocalNotifier`。该门面保留 `notify`、`remove` 和点击监听接口，并统一把通知点击、动作按钮事件转换为带 `notification_action_id` 的字符串元数据。
 - Android 和 iOS 使用 KMPNotifier 2.0.0 的本地通知实现。Android 在 `Application` 初始化，并由 `MainActivity` 将创建/新 Intent 交给 KMPNotifier；iOS 在 Swift `didFinishLaunchingWithOptions` 初始化，以覆盖冷启动点击。
-- Desktop 使用 Nucleus 2.4.6 调用原生系统通知：macOS UserNotifications、Windows Toast、Linux freedesktop D-Bus。请求动作按钮复用 Android/iOS 的映射与本地化标题，点击正文或按钮都会回到应用并通过 `notification_action_id` 分发；按 id 替换/移除通过原生通知句柄完成。原生服务不可用时返回失败，不创建通知托盘图标或模态对话框作为替代。
+- Desktop 使用 Nucleus 2.5.18 调用原生系统通知：macOS UserNotifications、Windows Toast、Linux freedesktop D-Bus。请求动作按钮复用 Android/iOS 的映射与本地化标题，点击正文或按钮都会回到应用并通过 `notification_action_id` 分发；按 id 替换/移除通过原生通知句柄完成。原生服务不可用时返回失败，不创建通知托盘图标或模态对话框作为替代。
 - Web JS/Wasm 使用浏览器 `Notification` API。启动时不主动申请权限；浏览器不支持或权限未授予时返回失败。
 - `initializeNotifications()` 在 `App()` 中只负责确保公共事件监听器已注册，各平台依赖与后端均在应用入口、首帧组合前完成初始化。
 
@@ -92,4 +93,4 @@ Android、iOS 和 Desktop 在进程启动时请求一次，并在同一进程内
 - 请求超时处理位于 `DeviceState` 中，与 Banner 逻辑一致。
 - 链接分享待处理列表清理时请使用 `FileShareState.clearPendingLinkShareDevices()` 以同步清理通知。
 - Android、iOS 和 Desktop 支持系统通知点击及请求动作按钮；Linux 桌面是否渲染按钮取决于通知服务能力。Web 系统通知仅负责提示和点击导航，具体动作在应用内通知详情页完成。
-- macOS 原生通知依赖 `.app` 的 bundle identity，并在桌面通知初始化时申请提醒权限；请使用 `runDistributable`、DMG/PKG 或已安装应用验证。普通 Gradle `run` 不在 `.app` 内，会按不可用处理且不会回退到托盘气泡。
+- macOS 原生通知依赖 `.app` 的 bundle identity，权限仅从权限页的“申请”操作触发；请使用 `runDistributable`、DMG/PKG 或已安装应用验证。普通 Gradle `run` 不在 `.app` 内，会按不可用处理且不会回退到托盘气泡。
