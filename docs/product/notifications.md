@@ -67,9 +67,10 @@ Android、iOS 和 Desktop 在进程启动时请求一次，并在同一进程内
 
 - 权限入口由 `PlatformPermissionProvider.permissions()` 提供，设置页展示并可请求/跳转系统设置。
 - 请求权限使用 `PlatformPermissionProvider.request(...)`，状态刷新使用 `PlatformPermissionProvider.status(...)`。
-- Android 13+ 使用 `POST_NOTIFICATIONS`；低版本视为已授权。`openSettings()` 会跳转到通知设置或应用详情页。
+- Android 13+ 使用 `POST_NOTIFICATIONS`，所有支持版本同时检查系统通知总开关；低版本通过系统设置调整授权。`openSettings()` 会跳转到通知设置或应用详情页。
 - iOS 使用 `UNUserNotificationCenter.requestAuthorizationWithOptions` 请求权限。
 - macOS 通过权限页显式申请提醒、声音和角标权限，读取系统实际通知授权状态；拒绝后引导到系统通知设置，返回页面重新检查。通知后端初始化不主动申请，也不缓存一次拒绝为永久不可用。
+- Android 所有支持版本均展示通知入口，同时检查系统总开关与运行时权限；iOS 和 Web 拒绝后进入应用设置或本站权限说明。Windows 权限页读取实际 ToastNotifier.Setting，Linux 无统一授权查询时提示手动确认，二者均提供原生通知设置入口。Web 仅安全上下文和 Notification API 可用时允许申请；错误不报告为用户拒绝。
 - Web/JS/Wasm 仅在 `Notification` 可用时展示入口，使用 `Notification.requestPermission()`。
 
 ## 元数据约定
