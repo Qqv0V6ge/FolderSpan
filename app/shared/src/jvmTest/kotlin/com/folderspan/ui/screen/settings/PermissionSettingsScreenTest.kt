@@ -31,6 +31,31 @@ import strings.AppStrings
 @OptIn(ExperimentalTestApi::class)
 class PermissionSettingsScreenTest : ChineseLocalizationTest() {
     @Test
+    fun unavailableExternalServiceStillOffersItsManagerInstructions() = runComposeUiTest {
+        var guidesOpened = 0
+        setContent {
+            MaterialTheme {
+                PermissionListItem(
+                    permission = PlatformPermission(
+                        PermissionIds.Shizuku,
+                        PermissionAction.Request,
+                        AppStrings.permission_shizuku_title,
+                        AppStrings.permission_shizuku_description,
+                        settingsInstructions = AppStrings.permission_shizuku_settings_instructions,
+                    ),
+                    status = PermissionStatus.Unsupported,
+                    onRequest = { error("Unavailable service cannot accept a request") },
+                    onOpenSettings = { guidesOpened++ },
+                    rootStartupRequestEnabled = false,
+                    onRootStartupRequestChange = {},
+                )
+            }
+        }
+        onNodeWithText(AppStrings.permission_settings_instructions_action).assertIsDisplayed().performClick()
+        assertEquals(1, guidesOpened)
+    }
+
+    @Test
     fun unsupportedPermissionQueryStillAllowsReadingItsInstructions() = runComposeUiTest {
         var guidesOpened = 0
         setContent {

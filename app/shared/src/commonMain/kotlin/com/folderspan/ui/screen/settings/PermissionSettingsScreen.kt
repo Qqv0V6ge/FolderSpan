@@ -186,7 +186,8 @@ internal fun PermissionListItem(
                     }
                 }
                 if ((status == PermissionStatus.Unknown && action in setOf(PermissionAction.Request, PermissionAction.RequestOnce)) ||
-                    (status == PermissionStatus.Denied && action == PermissionAction.Request)
+                    (status == PermissionStatus.Denied && action == PermissionAction.Request) ||
+                    (status == PermissionStatus.Unsupported && action != PermissionAction.ShowInstructions && !permission.settingsInstructions.isNullOrBlank())
                 ) {
                     TextButton(onClick = onOpenSettings) {
                         Text(settingsLabel)

@@ -1763,6 +1763,8 @@
     <string name="permission_status_confirm_in_settings">需手动确认</string>
     <string name="permission_settings_instructions_action">设置说明</string>
     <string name="permission_refresh_action">刷新</string>
+    <string name="permission_shizuku_settings_instructions">打开 Shizuku，确认服务正在运行，在“已授权应用”中找到 FolderSpan 并调整授权，然后返回本页刷新。服务未运行时，请先按 Shizuku 的提示启动服务，再点击“申请”。</string>
+    <string name="permission_root_settings_instructions">打开正在使用的 Root 管理器，在超级用户或应用授权列表中找到 FolderSpan 并调整授权，然后返回本页刷新。若不再弹出授权提示，请在管理器中恢复本应用的授权询问，再点击“申请”。</string>
     <string name="permission_files_ios_description">在实际打开、导入或保存文件时，通过系统文件选择器选取文件或目录，授予所选位置的访问权限。应用只能访问自己的文件及已选择的位置；需要重新授权时，请重新选择文件或目录。</string>
     <string name="permission_local_network_ios_description">用于发现设备、连接局域网设备并接收分享文件。iOS 无法直接读取权限开关；点击“申请”尝试触发首次系统提示。若未弹出或此前拒绝，请在“设置 → App → FolderSpan”中开启“本地网络”，再返回检查。</string>
     <string name="permission_notifications_windows_description">在“设置 → 系统 → 通知”中允许 FolderSpan 显示通知。此页读取系统通知开关；应用未注册、查询失败或系统策略限制无法确定时显示需手动确认。请同时检查勿扰模式。</string>
