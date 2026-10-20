@@ -147,16 +147,16 @@
 - openspec/changes/add-plugin-storage-server-sync/specs/plugin-storage-server-sync / 账号隔离与默认自动同步、离线冲突和删除传播、容量与额度、会话及安装生命周期规范：openspec/changes/add-plugin-storage-server-sync/specs/plugin-storage-server-sync/spec.md
 - openspec/changes/add-plugin-storage-server-sync/specs/plugin-host-api / 保留现有存储方法与本地容量、补充账号隔离、自动同步、仅本地大值和 Promise 完成语义的增量规范：openspec/changes/add-plugin-storage-server-sync/specs/plugin-host-api/spec.md
 
-- openspec/changes/add-plugin-i18n / 插件包独立 i18n 目录、同步翻译与应用语言联动、宿主文案及工具链的变更提案：openspec/changes/add-plugin-i18n/proposal.md
-- openspec/changes/add-plugin-i18n / 语言字典校验、脚本安全回退、同步 Native/Worker 桥接、SettingsState 语言装配、状态保持与发布依据设计：openspec/changes/add-plugin-i18n/design.md
-- openspec/changes/add-plugin-i18n / 包与字典、运行时和 SDK、宿主展示、实际 Koin 装配回归、多语言示例课程、自动打包、跨平台验收与教程同步实施任务：openspec/changes/add-plugin-i18n/tasks.md
-- openspec/changes/add-plugin-i18n/specs/plugin-i18n / 语言目录与字典边界、应用语言来源、逐键回退、参数替换、宿主文案、运行时更新与实例隔离增量规范：openspec/changes/add-plugin-i18n/specs/plugin-i18n/spec.md
-- openspec/changes/add-plugin-i18n/specs/plugin-package / 可选默认语言配置、原始字符串兜底与安装前语言资源校验增量规范：openspec/changes/add-plugin-i18n/specs/plugin-package/spec.md
-- openspec/changes/add-plugin-i18n/specs/plugin-host-api / 同步语言及消息查找桥接、统一错误与后台语言变更事件增量规范：openspec/changes/add-plugin-i18n/specs/plugin-host-api/spec.md
-- openspec/changes/add-plugin-i18n/specs/plugin-toolbox-pages / 工具箱本地化标题与排序、页面标题更新及稳定路由增量规范：openspec/changes/add-plugin-i18n/specs/plugin-toolbox-pages/spec.md
-- openspec/changes/add-plugin-i18n/specs/plugin-file-actions / 本地化文件动作及插件来源名称、稳定动作匹配增量规范：openspec/changes/add-plugin-i18n/specs/plugin-file-actions/spec.md
-- openspec/changes/add-plugin-i18n/specs/plugin-developer-tooling / 双语项目模板、默认语言配置、目录自动打包、签名与失败保护增量规范：openspec/changes/add-plugin-i18n/specs/plugin-developer-tooling/spec.md
-- openspec/changes/add-plugin-i18n/specs/plugin-widget-sdk / 应用完整语言上下文、首次构建一致性与语言切换状态保持增量规范：openspec/changes/add-plugin-i18n/specs/plugin-widget-sdk/spec.md
+- openspec/changes/archive/2026-10-20-add-plugin-i18n / 插件包独立 i18n 目录、同步翻译与应用语言联动、宿主文案及工具链的变更提案：openspec/changes/archive/2026-10-20-add-plugin-i18n/proposal.md
+- openspec/changes/archive/2026-10-20-add-plugin-i18n / 语言字典校验、脚本安全回退、同步 Native/Worker 桥接、SettingsState 语言装配、状态保持与发布依据设计：openspec/changes/archive/2026-10-20-add-plugin-i18n/design.md
+- openspec/changes/archive/2026-10-20-add-plugin-i18n / 包与字典、运行时和 SDK、宿主展示、实际 Koin 装配回归、多语言示例课程、自动打包、跨平台验收与教程同步实施任务：openspec/changes/archive/2026-10-20-add-plugin-i18n/tasks.md
+- openspec/changes/archive/2026-10-20-add-plugin-i18n/specs/plugin-i18n / 语言目录与字典边界、应用语言来源、逐键回退、参数替换、宿主文案、运行时更新与实例隔离增量规范：openspec/changes/archive/2026-10-20-add-plugin-i18n/specs/plugin-i18n/spec.md
+- openspec/changes/archive/2026-10-20-add-plugin-i18n/specs/plugin-package / 可选默认语言配置、原始字符串兜底与安装前语言资源校验增量规范：openspec/changes/archive/2026-10-20-add-plugin-i18n/specs/plugin-package/spec.md
+- openspec/changes/archive/2026-10-20-add-plugin-i18n/specs/plugin-host-api / 同步语言及消息查找桥接、统一错误与后台语言变更事件增量规范：openspec/changes/archive/2026-10-20-add-plugin-i18n/specs/plugin-host-api/spec.md
+- openspec/changes/archive/2026-10-20-add-plugin-i18n/specs/plugin-toolbox-pages / 工具箱本地化标题与排序、页面标题更新及稳定路由增量规范：openspec/changes/archive/2026-10-20-add-plugin-i18n/specs/plugin-toolbox-pages/spec.md
+- openspec/changes/archive/2026-10-20-add-plugin-i18n/specs/plugin-file-actions / 本地化文件动作及插件来源名称、稳定动作匹配增量规范：openspec/changes/archive/2026-10-20-add-plugin-i18n/specs/plugin-file-actions/spec.md
+- openspec/changes/archive/2026-10-20-add-plugin-i18n/specs/plugin-developer-tooling / 双语项目模板、默认语言配置、目录自动打包、签名与失败保护增量规范：openspec/changes/archive/2026-10-20-add-plugin-i18n/specs/plugin-developer-tooling/spec.md
+- openspec/changes/archive/2026-10-20-add-plugin-i18n/specs/plugin-widget-sdk / 应用完整语言上下文、首次构建一致性与语言切换状态保持增量规范：openspec/changes/archive/2026-10-20-add-plugin-i18n/specs/plugin-widget-sdk/spec.md
 
 - docs/product / 工具 0.1.0 的 ECDSA P-256/SHA-256 强制签名、规范二进制输入、公钥身份绑定、冲突拒绝、开发隔离与跨平台互通契约：docs/product/plugin-signing.md
 - plugin / 独立私有插件仓库结构、SDK 与工具构建、常规 JVM 画刷/着色器、作者 ShaderBrush 九阶段原生对照、Paint 空 Shader 依赖与 Brush 元数据退款及文字缓存/字体更新/720 组布局查询及四种 drawText 原生对照、HTTPS npm 仓库分发、私有文件分块存储和物理路径及可选子模块接入；宿主 SDK 外部化、签名模块 ABI、Worker 执行与参考目录及文档同步资料本地保留说明；Windows/macOS JNI 构建工具、重建入口及 macOS 签名核对：plugin/README.md
@@ -194,18 +194,19 @@
 - openspec/specs/plugin-sdk-package-boundary / SDK 外部化、构建需求、开发握手、同源导出与包体积边界主规范：openspec/specs/plugin-sdk-package-boundary/spec.md
 - openspec/specs/plugin-developer-reference-catalog / 宿主参考目录、有界读取、showcase 精简、生成基线与故障隔离主规范：openspec/specs/plugin-developer-reference-catalog/spec.md
 - openspec/specs/manage-plugins / 定义用户管理插件的界面：从工具箱进入插件管理，安装插件包，查看已安装插件及其详情，撤销或恢复权限，查看运行日志，启用、停用与卸载。插件的整个生命周期都能由用户掌控。主规范：openspec/specs/manage-plugins/spec.md
-- openspec/specs/plugin-file-actions / 定义插件在文件与目录菜单中贡献的动作：插件如何声明适用条件，系统如何在单项菜单和多选批量菜单中匹配这些条件，以及调用时传给插件的上下文。插件借此在文件管理的主流程中直接处理用户选中的条目。主规范：openspec/specs/plugin-file-actions/spec.md
-- openspec/specs/plugin-host-api / 定义可信宿主 SDK 模块通过私有 `folderspan` 桥接调用的底层宿主接口：键值存储、文件、网络、通知、闹钟、定时器与日志，以及它们的错误码和配额。插件作者通过 `@folderspan/sdk` 使用对应公开能力；所有平台上的底层接口形态与错误语义一致。主规范：openspec/specs/plugin-host-api/spec.md
-- openspec/specs/plugin-package / 规定 FolderSpan 第三方插件包 `.fsplugin` 的格式、清单字段和解包时的安全限制，以及插件从侧载安装、升级、启停到卸载的生命周期。各平台行为一致。主规范：openspec/specs/plugin-package/spec.md
+- openspec/specs/plugin-file-actions / 定义插件在文件与目录菜单中贡献的动作：插件如何声明适用条件，系统如何在单项菜单和多选批量菜单中匹配这些条件，以及调用时传给插件的上下文。插件借此在文件管理的主流程中直接处理用户选中的条目。主规范；包含动作及来源名称本地化、标题变化保持匹配与稳定身份：openspec/specs/plugin-file-actions/spec.md
+- openspec/specs/plugin-host-api / 定义可信宿主 SDK 模块通过私有 `folderspan` 桥接调用的底层宿主接口：键值存储、文件、网络、通知、闹钟、定时器与日志，以及它们的错误码和配额。插件作者通过 `@folderspan/sdk` 使用对应公开能力；所有平台上的底层接口形态与错误语义一致。主规范；包含同步语言与消息桥接、统一错误及后台语言事件：openspec/specs/plugin-host-api/spec.md
+- openspec/specs/plugin-i18n / 插件包内语言字典与预算、应用完整语言来源、逐键回退、同步翻译与命名参数、宿主文案和稳定身份、运行时更新及实例隔离主规范：openspec/specs/plugin-i18n/spec.md
+- openspec/specs/plugin-package / 规定 FolderSpan 第三方插件包 `.fsplugin` 的格式、清单字段和解包时的安全限制，以及插件从侧载安装、升级、启停到卸载的生命周期。各平台行为一致。主规范；包含可选默认语言、签名覆盖及安装和存储重开前的语言资源校验：openspec/specs/plugin-package/spec.md
 - openspec/specs/plugin-permissions / 定义插件权限的声明方式、安装和升级时征得用户同意的流程、事后撤销，以及文件路径访问边界、敏感路径排除和网络域名白名单。插件只能使用用户明确同意过的能力。主规范：openspec/specs/plugin-permissions/spec.md
 - openspec/specs/plugin-quickjs-runtime / 规定插件 JavaScript 在各平台的执行环境：Android、Desktop、iOS 与 Web JS/Wasm 上一致的语言与模块语义、插件之间的隔离、资源上限、按需启动与空闲回收、异常终止与自动停用，以及平台不支持时的降级表现。主规范：openspec/specs/plugin-quickjs-runtime/spec.md
-- openspec/specs/plugin-toolbox-pages / 定义插件在工具箱中贡献页面的方式，以及声明式 UI 协议 v1：插件提交组件树，宿主按应用 Material 3 主题渲染，用户交互以事件形式回传给插件。整个过程不使用 WebView，也不执行插件提供的原生界面代码。主规范：openspec/specs/plugin-toolbox-pages/spec.md
+- openspec/specs/plugin-toolbox-pages / 定义插件在工具箱中贡献页面的方式，以及声明式 UI 协议 v1：插件提交组件树，宿主按应用 Material 3 主题渲染，用户交互以事件形式回传给插件。整个过程不使用 WebView，也不执行插件提供的原生界面代码。主规范；包含本地化入口与页面标题、按展示名称排序及稳定路由：openspec/specs/plugin-toolbox-pages/spec.md
 
-- openspec/specs/plugin-developer-tooling / 独立 TypeScript 项目创建、单一配置、严格构建、宿主 SDK external 与 ABI 握手、源码诊断、热重载、三种模式签名正式包，以及 CLI 账号、固定源码商城送审、状态查询和幂等恢复主规范：openspec/specs/plugin-developer-tooling/spec.md
+- openspec/specs/plugin-developer-tooling / 独立 TypeScript 项目创建、单一配置、严格构建、宿主 SDK external 与 ABI 握手、源码诊断、热重载、三种模式签名正式包，以及 CLI 账号、固定源码商城送审、状态查询和幂等恢复主规范；包含双语模板、默认语言配置、语言资源自动打包去重与失败保护：openspec/specs/plugin-developer-tooling/spec.md
 
 - openspec/specs/plugin-development-mode / 开发页直接配对、显式授权与撤销、revision 更新、状态恢复与重启、失败回退、正式环境隔离和跨平台连接主规范：openspec/specs/plugin-development-mode/spec.md
 
-- openspec/specs/plugin-widget-sdk / 唯一 TypeScript Widget 页面、内部导航与完整快照、生命周期、稳定组件身份、Material 3 布局、响应式上下文和输入连续性主规范：openspec/specs/plugin-widget-sdk/spec.md
+- openspec/specs/plugin-widget-sdk / 唯一 TypeScript Widget 页面、内部导航与完整快照、生命周期、稳定组件身份、Material 3 布局、响应式上下文和输入连续性主规范；包含完整应用语言上下文、首次构建一致性与切换语言时的状态保持：openspec/specs/plugin-widget-sdk/spec.md
 
 - plugin/sdk/src/images / 稳定图片创建、授权字节解码、同步像素读写、离屏原子绘制和独立快照、混合、有界编码租约及真实平台验收说明：plugin/sdk/src/images/README.md
 

@@ -10,17 +10,18 @@
 
 清单字段：
 - 必填：`manifestVersion`（当前为 1）、`id`、`name`、`version`、`apiVersion`、`runtimeModules`、`main`、`encryption`。
-- 可选：`description`、`icon`、`permissions`、`files`、`network`、`contributes`。
+- 可选：`description`、`icon`、`permissions`、`files`、`network`、`contributes`、`i18n`。
 
 字段规则：
 - `id` MUST 为小写反向域名格式，匹配 `^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_-]*)+$`，长度不超过 128。
 - `version` MUST 为 semver 2.0。
 - `main` MUST 指向包内的 `.js` 或 `.mjs` 模块。
 - `runtimeModules` MUST 记录构建实际使用的宿主管理模块及精确 ABI；模块名和 ABI MUST 来自宿主有限集合，且该字段 MUST 被正式签名覆盖。
-- `name` 与 `description` MUST 为字符串，不接受本地化对象；`name` MUST 非空白，`description` 可以省略或留空。
+- `name` 与 `description` MUST 为字符串，不接受本地化对象；`name` MUST 非空白，`description` 可以省略或留空。它们 SHALL 保留为宿主本地化展示的最终兜底原文。
+- `i18n` MUST 为仅含可选 `defaultLocale` 的对象；默认值为 `en`，标签 MUST 符合插件语言目录规则。存在 `i18n` 或语言文件时默认字典 MUST 存在；全部语言文件 MUST 通过 `plugin-i18n` 字典与预算校验，并受正式包签名覆盖。
 - `icon` MUST 是宿主内置图标集中的名称；名称未知时显示默认图标。
 
-出现以下任一情况，系统 SHALL 拒绝该插件包并向用户显示具体原因：清单缺失、不是合法 JSON、缺少必填字段、字段格式非法、`apiVersion` 高于宿主支持的版本，或 `runtimeModules` 含未知模块、非法 ABI 或当前宿主缺失的精确 ABI。
+出现以下任一情况，系统 SHALL 拒绝该插件包并向用户显示具体原因：清单缺失、不是合法 JSON、缺少必填字段、字段格式非法、`apiVersion` 高于宿主支持的版本，或 `runtimeModules` 含未知模块、非法 ABI 或当前宿主缺失的精确 ABI，或 i18n 配置/语言资源非法。语言资源校验 MUST 在安装确认、写入和作者代码执行前完成；从存储重新打开时 MUST 保持同等有效性检查。
 
 #### Scenario: 合法插件包通过校验
 - **WHEN** 用户选择一个模式核对和整包校验成功且包含合法 `manifest.json` 和入口模块的 `.fsplugin` 文件
@@ -45,6 +46,18 @@
 #### Scenario: 不支持的运行时模块
 - **WHEN** 清单要求当前宿主未提供的受管模块 ABI
 - **THEN** 系统在权限确认和作者代码执行前拒绝安装，并提示升级应用或使用兼容 SDK 重建
+
+#### Scenario: 自定义默认语言
+- **WHEN** 清单声明 `i18n: { defaultLocale: "zh-Hans" }`，包含对应有效字典
+- **THEN** 包校验接受该配置，并以中文作为翻译缺失时的默认字典，不修改清单名称或描述
+
+#### Scenario: 没有语言资源的插件
+- **WHEN** 插件未声明 i18n 且包内没有语言文件
+- **THEN** 清单按原有规则通过校验，宿主使用原始字符串
+
+#### Scenario: 非法语言资源拒绝安装
+- **WHEN** 签名有效但语言文件包含非法 JSON 或缺少默认字典
+- **THEN** 安装在确认、持久化和作者代码执行前失败，已安装插件和用户数据保持原状
 
 ### Requirement: 解包安全限制
 
