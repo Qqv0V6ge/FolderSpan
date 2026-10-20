@@ -5,6 +5,7 @@ enum class PermissionAction {
     OpenSettings,
     None,
     RequestOnce,
+    ShowInstructions,
 }
 
 enum class PermissionStatus {
@@ -20,7 +21,8 @@ data class PlatformPermission(
     val id: String,
     val action: PermissionAction,
     val title: String,
-    val description: String
+    val description: String,
+    val settingsInstructions: String? = null,
 )
 
 object PermissionIds {
