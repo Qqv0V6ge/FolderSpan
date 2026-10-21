@@ -22,8 +22,10 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.dp
-import com.folderspan.image.decodeImage
+import androidx.compose.ui.zIndex
+import com.folderspan.plugin.PLUGIN_UI_MAX_NODES
 import com.folderspan.plugin.PluginUiNode
+import kotlinx.coroutines.flow.collect
 import kotlinx.serialization.json.*
 
 @Composable
@@ -175,8 +177,14 @@ internal fun verticalAlignment(value: String?) =
 
 internal fun boxAlignment(value: String?) =
     when (value) {
+        "topCenter" -> Alignment.TopCenter
+        "topEnd" -> Alignment.TopEnd
+        "centerStart" -> Alignment.CenterStart
         "center" -> Alignment.Center
-        "end" -> Alignment.BottomEnd
+        "centerEnd" -> Alignment.CenterEnd
+        "bottomStart" -> Alignment.BottomStart
+        "bottomCenter" -> Alignment.BottomCenter
+        "bottomEnd", "end" -> Alignment.BottomEnd
         else -> Alignment.TopStart
     }
 
@@ -228,6 +236,45 @@ internal fun nativePluginModifier(
                         operation.getValue("min").jsonPrimitive.float.dp,
                         operation.getValue("max").jsonPrimitive.float.dp,
                     )
+                "sizeIn" -> modifier.sizeIn(
+                    operation.getValue("minWidth").jsonPrimitive.float.dp,
+                    operation.getValue("minHeight").jsonPrimitive.float.dp,
+                    operation.getValue("maxWidth").jsonPrimitive.float.dp,
+                    operation.getValue("maxHeight").jsonPrimitive.float.dp,
+                )
+                "requiredWidth" -> modifier.requiredWidth(value.dp)
+                "requiredHeight" -> modifier.requiredHeight(value.dp)
+                "requiredSize" -> modifier.requiredSize(
+                    operation.getValue("width").jsonPrimitive.float.dp,
+                    operation.getValue("height").jsonPrimitive.float.dp,
+                )
+                "requiredWidthIn" -> modifier.requiredWidthIn(
+                    operation.getValue("min").jsonPrimitive.float.dp,
+                    operation.getValue("max").jsonPrimitive.float.dp,
+                )
+                "requiredHeightIn" -> modifier.requiredHeightIn(
+                    operation.getValue("min").jsonPrimitive.float.dp,
+                    operation.getValue("max").jsonPrimitive.float.dp,
+                )
+                "requiredSizeIn" -> modifier.requiredSizeIn(
+                    operation.getValue("minWidth").jsonPrimitive.float.dp,
+                    operation.getValue("minHeight").jsonPrimitive.float.dp,
+                    operation.getValue("maxWidth").jsonPrimitive.float.dp,
+                    operation.getValue("maxHeight").jsonPrimitive.float.dp,
+                )
+                "wrapContentWidth" -> modifier.wrapContentWidth(
+                    horizontalAlignment(operation.string("align")), operation.flag("unbounded"),
+                )
+                "wrapContentHeight" -> modifier.wrapContentHeight(
+                    verticalAlignment(operation.string("align")), operation.flag("unbounded"),
+                )
+                "wrapContentSize" -> modifier.wrapContentSize(
+                    boxAlignment(operation.string("align")), operation.flag("unbounded"),
+                )
+                "defaultMinSize" -> modifier.defaultMinSize(
+                    operation.getValue("minWidth").jsonPrimitive.float.dp,
+                    operation.getValue("minHeight").jsonPrimitive.float.dp,
+                )
                 "fillMaxWidth" ->
                     modifier.fillMaxWidth(operation.getValue("fraction").jsonPrimitive.float)
                 "fillMaxHeight" ->
@@ -242,6 +289,34 @@ internal fun nativePluginModifier(
                     )
                 "aspectRatio" -> modifier.aspectRatio(value)
                 "alpha" -> modifier.alpha(value)
+                "shadow" -> modifier.shadow(
+                    operation.getValue("elevation").jsonPrimitive.float.dp,
+                    pluginShape(operation.string("shape")), operation.flag("clip"),
+                )
+                "zIndex" -> modifier.zIndex(value)
+                "rotate" -> modifier.rotate(operation.getValue("degrees").jsonPrimitive.float)
+                "scale" -> modifier.scale(
+                    operation.getValue("scaleX").jsonPrimitive.float,
+                    operation.getValue("scaleY").jsonPrimitive.float,
+                )
+                "graphicsLayer" -> {
+                    val options = operation.getValue("value") as JsonObject
+                    val layerShape = pluginShape(options.string("shape"))
+                    fun number(name: String, default: Float = 0f) =
+                        (options[name] as? JsonPrimitive)?.floatOrNull ?: default
+                    modifier.graphicsLayer {
+                        scaleX = number("scaleX", 1f)
+                        scaleY = number("scaleY", 1f)
+                        alpha = number("alpha", 1f)
+                        translationX = number("translationX").dp.toPx()
+                        translationY = number("translationY").dp.toPx()
+                        rotationZ = number("rotationZ")
+                        shadowElevation = number("shadowElevation").dp.toPx()
+                        shape = layerShape
+                        clip = options.flag("clip")
+                        transformOrigin = TransformOrigin(number("transformOriginX", .5f), number("transformOriginY", .5f))
+                    }
+                }
                 "background" ->
                     modifier.background(
                         pluginColor(operation.string("color")),
@@ -301,6 +376,22 @@ internal fun pluginAppBarScrollBehavior(node: PluginUiNode?): TopAppBarScrollBeh
         "exitUntilCollapsed" -> TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
         else -> null
     }
+
+internal fun pluginLazyWindowRange(itemCount: Int, firstVisible: Int, lastVisible: Int): Pair<Int, Int> {
+    if (itemCount == 0) return 0 to 0
+    val first = firstVisible.coerceIn(0, itemCount - 1)
+    val last = lastVisible.coerceIn(first, itemCount - 1)
+    val visibleEnd = last + 1
+    // The window container itself also consumes one node. Overscan must not displace visible items.
+    val capacity = PLUGIN_UI_MAX_NODES - 1
+    if (visibleEnd - first > capacity) {
+        // Preserve the real request so the SDK/tree budget reports an error instead of a partial window.
+        return first to visibleEnd
+    }
+    val start = maxOf(((first - 16).coerceAtLeast(0) / 16) * 16, visibleEnd - capacity)
+    val end = minOf(itemCount, start + capacity, maxOf(visibleEnd, start + 64, ((last + 32) / 16) * 16))
+    return start to end
+}
 
 @Composable
 internal fun PluginMaterialLayout(
@@ -364,6 +455,25 @@ internal fun PluginMaterialLayout(
                 context.viewState.lists.getOrPut(node.text("key")) {
                     LazyListState(initial.integer("index"), initial.integer("offset"))
                 }
+            val itemCount = (node.properties["itemCount"] as? JsonPrimitive)?.intOrNull
+            val firstItemIndex = node.integer("firstItemIndex")
+            val estimatedItemSize = node.number("estimatedItemSize", 56f).dp
+            val currentNode by rememberUpdatedState(node)
+            val currentContext by rememberUpdatedState(context)
+            LaunchedEffect(state, itemCount) {
+                if (itemCount == null || itemCount == 0) return@LaunchedEffect
+                snapshotFlow {
+                    val visible = state.layoutInfo.visibleItemsInfo
+                    (visible.minOfOrNull { it.index } ?: 0) to (visible.maxOfOrNull { it.index } ?: 0)
+                }.collect { (first, last) ->
+                    val (start, end) = pluginLazyWindowRange(itemCount, first, last)
+                    val loadedStart = currentNode.integer("firstItemIndex")
+                    if (start < loadedStart || end > loadedStart + currentNode.children.size)
+                        currentContext.emit(currentNode, "onRangeChange", buildJsonObject {
+                            put("start", start); put("end", end)
+                        })
+                }
+            }
             PluginControllerEffect(
                 node,
                 context,
@@ -382,7 +492,16 @@ internal fun PluginMaterialLayout(
                 JsonNull
             }
             val content: LazyListScope.() -> Unit = {
-                itemsIndexed(
+                if (itemCount != null) items(
+                    count = itemCount,
+                    key = { index -> "${node.text("key")}/item:$index" },
+                    contentType = { index -> node.children.getOrNull(index - firstItemIndex)?.type ?: "placeholder" },
+                ) { index ->
+                    val child = node.children.getOrNull(index - firstItemIndex)
+                    if (child != null) context.render(child)
+                    else Spacer(if (node.type == "LazyColumn") Modifier.fillMaxWidth().height(estimatedItemSize)
+                        else Modifier.fillMaxHeight().width(estimatedItemSize))
+                } else itemsIndexed(
                     node.children,
                     key = { i, child -> child.text("key", "$i") },
                     contentType = { _, child -> child.type },
@@ -420,6 +539,25 @@ internal fun PluginMaterialLayout(
                 context.viewState.grids.getOrPut(node.text("key")) {
                     LazyGridState(initial.integer("index"), initial.integer("offset"))
                 }
+            val itemCount = (node.properties["itemCount"] as? JsonPrimitive)?.intOrNull
+            val firstItemIndex = node.integer("firstItemIndex")
+            val estimatedItemSize = node.number("estimatedItemSize", 56f).dp
+            val currentNode by rememberUpdatedState(node)
+            val currentContext by rememberUpdatedState(context)
+            LaunchedEffect(state, itemCount) {
+                if (itemCount == null || itemCount == 0) return@LaunchedEffect
+                snapshotFlow {
+                    val visible = state.layoutInfo.visibleItemsInfo
+                    (visible.minOfOrNull { it.index } ?: 0) to (visible.maxOfOrNull { it.index } ?: 0)
+                }.collect { (first, last) ->
+                    val (start, end) = pluginLazyWindowRange(itemCount, first, last)
+                    val loadedStart = currentNode.integer("firstItemIndex")
+                    if (start < loadedStart || end > loadedStart + currentNode.children.size)
+                        currentContext.emit(currentNode, "onRangeChange", buildJsonObject {
+                            put("start", start); put("end", end)
+                        })
+                }
+            }
             PluginControllerEffect(
                 node,
                 context,
@@ -440,7 +578,18 @@ internal fun PluginMaterialLayout(
             val iconNames =
                 (node.properties["iconNames"] as? JsonArray)?.map { it.jsonPrimitive.content }
             val content: LazyGridScope.() -> Unit = {
-                if (iconNames != null) {
+                if (itemCount != null) {
+                    items(
+                        count = itemCount,
+                        key = { index -> "${node.text("key")}/item:$index" },
+                        contentType = { index -> node.children.getOrNull(index - firstItemIndex)?.type ?: "placeholder" },
+                    ) { index ->
+                        val child = node.children.getOrNull(index - firstItemIndex)
+                        if (child != null) context.render(child)
+                        else Spacer(if (node.type == "LazyVerticalGrid") Modifier.fillMaxWidth().height(estimatedItemSize)
+                            else Modifier.fillMaxHeight().width(estimatedItemSize))
+                    }
+                } else if (iconNames != null) {
                     items(iconNames, key = { it }, contentType = { "icon" }) { name ->
                         Column(
                             Modifier.fillMaxWidth(),
@@ -661,7 +810,7 @@ internal fun PluginMaterialLayout(
             )
         "Image" -> {
             val bytes = context.images[node.text("src")]
-            val bitmap = remember(bytes) { bytes?.let { decodeImage(it).getOrNull() } }
+            val bitmap = remember(bytes) { decodePluginImage(bytes) }
             bitmap?.let {
                 Image(
                     it,

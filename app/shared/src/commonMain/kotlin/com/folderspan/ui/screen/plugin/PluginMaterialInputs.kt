@@ -26,6 +26,11 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.folderspan.plugin.PluginUiNode
+import kotlin.time.Instant
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atStartOfDayIn
+import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.json.*
 
 @Composable
@@ -163,9 +168,10 @@ internal fun PluginMaterialInputs(
                 context.viewState.inputs.getOrPut(node.text("key")) {
                     PluginInputState(node.text("value"))
                 }
+            val acknowledged = context.eventSequence
             SideEffect {
                 if ("value" in node.properties)
-                    input.accept(node.text("value"), context.frame.eventSequence)
+                    input.accept(node.text("value"), acknowledged)
             }
             val change: (TextFieldValue) -> Unit = {
                 input.value = it
@@ -273,14 +279,13 @@ internal fun PluginMaterialInputs(
                 }
             val latestContext by rememberUpdatedState(context)
             val latestNode by rememberUpdatedState(node)
+            val acknowledged = context.eventSequence
             SideEffect {
                 if (
-                    node.text("value") != accepted.controlled &&
-                        context.frame.eventSequence >= accepted.editedAt
+                    accepted.accept(node.text("value"), acknowledged) &&
+                        input.text.toString() != accepted.controlled
                 ) {
-                    accepted.controlled = node.text("value")
-                    if (input.text.toString() != accepted.controlled)
-                        input.setTextAndPlaceCursorAtEnd(accepted.controlled)
+                    input.setTextAndPlaceCursorAtEnd(accepted.controlled)
                 }
             }
             LaunchedEffect(input) {
@@ -370,12 +375,11 @@ internal fun PluginMaterialInputs(
                 (range?.get(0)?.jsonPrimitive?.float ?: 0f)..(range?.get(1)?.jsonPrimitive?.float
                         ?: 1f)
             val desired = node.properties.getValue("value")
-            var controlled by remember(node.type) { mutableStateOf(desired) }
             var current by remember(node.type) { mutableStateOf(desired) }
             var editedAt by remember(node.type) { mutableLongStateOf(0) }
+            val acknowledged = context.eventSequence
             SideEffect {
-                if (desired != controlled && context.frame.eventSequence >= editedAt) {
-                    controlled = desired
+                if (acknowledged >= editedAt) {
                     current = desired
                 }
             }
@@ -476,13 +480,12 @@ internal fun PluginMaterialInputs(
                 (node.properties["valueRange"] as? JsonArray)?.let {
                     it[0].jsonPrimitive.float..it[1].jsonPrimitive.float
                 } ?: 0f..1f
+            val steps = node.integer("steps")
+            val finished by rememberUpdatedState({ context.emit(node, "onValueChangeFinished") })
             val state =
-                rememberSliderState(
-                    node.number("value"),
-                    node.integer("steps"),
-                    { context.emit(node, "onValueChangeFinished") },
-                    limits,
-                )
+                key(limits, steps) {
+                    rememberSliderState(node.number("value"), steps, { finished() }, limits)
+                }
             SideEffect {
                 state.value = node.number("value")
                 state.onValueChange = {
@@ -642,24 +645,32 @@ private fun PluginMaterialDate(
     val dates = node.properties["selectableDates"] as? JsonObject
     val selectable =
         remember(dates) {
+            val min = dates?.millis("min")
+            val max = dates?.millis("max")
+            val excluded = (dates?.get("excluded") as? JsonArray).orEmpty()
+                .mapTo(mutableSetOf()) { it.jsonPrimitive.long }
             object : SelectableDates {
                 override fun isSelectableDate(utcTimeMillis: Long): Boolean =
-                    (dates?.millis("min")?.let { utcTimeMillis >= it } ?: true) &&
-                        (dates?.millis("max")?.let { utcTimeMillis <= it } ?: true) &&
-                        (dates?.get("excluded") as? JsonArray).orEmpty().none {
-                            it.jsonPrimitive.long == utcTimeMillis
-                        }
+                    (min?.let { utcTimeMillis >= it } ?: true) &&
+                        (max?.let { utcTimeMillis <= it } ?: true) &&
+                        utcTimeMillis !in excluded
             }
         }
     if (node.type == "DatePicker") {
-        val state =
+        val previous = remember { arrayOfNulls<DatePickerState>(1) }
+        val state = key(years) {
+            val retained = remember { previous[0] }
             rememberDatePickerState(
-                initial.millis("selectedDateMillis"),
-                initial.millis("displayedMonthMillis"),
+                if (retained == null) initial.millis("selectedDateMillis")
+                else retained.selectedDateMillis.inPluginYears(years),
+                if (retained == null) initial.millis("displayedMonthMillis")
+                else pluginDateMonth(retained.displayedMonthMillis, years),
                 years,
-                mode,
+                retained?.displayMode ?: mode,
                 selectable,
             )
+        }
+        SideEffect { previous[0] = state }
         PluginControllerEffect(
             node,
             context,
@@ -722,15 +733,24 @@ private fun PluginMaterialDate(
                 )
         }
     } else {
-        val state =
+        val previous = remember { arrayOfNulls<DateRangePickerState>(1) }
+        val state = key(years) {
+            val retained = remember { previous[0] }
+            val start = if (retained == null) initial.millis("selectedStartDateMillis")
+                else retained.selectedStartDateMillis.inPluginYears(years)
+            val end = if (retained == null) initial.millis("selectedEndDateMillis")
+                else retained.selectedEndDateMillis.inPluginYears(years).takeIf { start != null }
             rememberDateRangePickerState(
-                initial.millis("selectedStartDateMillis"),
-                initial.millis("selectedEndDateMillis"),
-                initialDisplayedMonthMillis = initial.millis("displayedMonthMillis"),
+                start,
+                end,
+                initialDisplayedMonthMillis = if (retained == null) initial.millis("displayedMonthMillis")
+                    else pluginDateMonth(retained.displayedMonthMillis, years),
                 yearRange = years,
-                initialDisplayMode = mode,
+                initialDisplayMode = retained?.displayMode ?: mode,
                 selectableDates = selectable,
             )
+        }
+        SideEffect { previous[0] = state }
         PluginControllerEffect(
             node,
             context,
@@ -795,4 +815,12 @@ private fun PluginMaterialDate(
                 )
         }
     }
+}
+
+private fun Long?.inPluginYears(years: IntRange): Long? =
+    this?.takeIf { Instant.fromEpochMilliseconds(it).toLocalDateTime(TimeZone.UTC).year in years }
+
+private fun pluginDateMonth(millis: Long, years: IntRange): Long {
+    val date = Instant.fromEpochMilliseconds(millis).toLocalDateTime(TimeZone.UTC)
+    return LocalDate(date.year.coerceIn(years), date.month, 1).atStartOfDayIn(TimeZone.UTC).toEpochMilliseconds()
 }

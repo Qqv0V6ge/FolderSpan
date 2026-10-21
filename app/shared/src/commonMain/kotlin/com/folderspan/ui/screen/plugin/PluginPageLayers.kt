@@ -77,7 +77,9 @@ internal fun PluginPageLayers(host: PluginOverlayHost) {
             if (
                 host.coordinates?.isAttached == true &&
                     restoreTarget == (host.focusStack.lastOrNull() ?: host.pageFocus)
-            ) restoreTarget.restoreFocusedChild()
+            ) {
+                if (!restoreTarget.restoreFocusedChild()) restoreTarget.requestFocus()
+            }
             host.focusRestoreTarget = null
         }
     }
@@ -106,17 +108,7 @@ internal fun PluginPageModal(
             )
             Box(
                 Modifier.align(alignment)
-                    .focusRequester(focus)
-                    .focusProperties {
-                        onExit = {
-                            if (
-                                requestedFocusDirection == FocusDirection.Next ||
-                                    requestedFocusDirection == FocusDirection.Previous
-                            )
-                                cancelFocusChange()
-                        }
-                    }
-                    .focusable()
+                    .pluginModalFocus(focus)
                     .semantics { dialog() }
                     .pointerInput(Unit) { detectTapGestures {} },
                 content = content,
@@ -124,6 +116,14 @@ internal fun PluginPageModal(
         }
     }
 }
+
+private fun Modifier.pluginModalFocus(focus: FocusRequester): Modifier =
+    focusRequester(focus).focusProperties {
+        onExit = {
+            if (requestedFocusDirection == FocusDirection.Next || requestedFocusDirection == FocusDirection.Previous)
+                cancelFocusChange()
+        }
+    }.focusable()
 
 @Composable
 private fun pluginLayerFocus(host: PluginOverlayHost): FocusRequester {
@@ -134,12 +134,10 @@ private fun pluginLayerFocus(host: PluginOverlayHost): FocusRequester {
         host.focusRestoreTarget = null
         host.focusStack.add(focus)
         onDispose {
+            val wasTop = host.focusStack.lastOrNull() == focus
             host.focusStack.remove(focus)
-            if (
-                host.coordinates?.isAttached == true &&
-                    (previous == host.pageFocus || previous in host.focusStack)
-            )
-                host.focusRestoreTarget = previous
+            if (wasTop && host.coordinates?.isAttached == true)
+                host.focusRestoreTarget = host.focusStack.lastOrNull() ?: host.pageFocus
         }
     }
     LaunchedEffect(focus) { focus.requestFocus() }
@@ -247,7 +245,7 @@ internal fun PluginPageAnchoredLayer(
                         Modifier.clipToBounds()
                             .then(
                                 if (focus != null)
-                                    Modifier.focusRequester(focus).focusable()
+                                    Modifier.pluginModalFocus(focus)
                                 else Modifier
                             )
                             .pointerInput(Unit) { detectTapGestures {} }

@@ -395,8 +395,28 @@ class PluginShowcaseRendererTest {
                             it.slots["content"]?.properties?.get("contentDescription") ==
                                 JsonPrimitive("返回目录")
                         }
+                    val beforeBack = requireNotNull(current)
                     event(back)
-                    waitUntil(timeoutMillis = 8000) { current?.navigation?.pageId == "main" }
+                    try {
+                        waitUntil(timeoutMillis = 8000) { current?.navigation?.pageId == "main" }
+                    } catch (failure: Throwable) {
+                        val observed = current
+                        val currentBack = observed?.let(::nodes)?.firstOrNull {
+                            it.properties["key"] == back.properties["key"]
+                        }
+                        throw AssertionError(
+                            "Gallery back $width/$height $family failed: " +
+                                "navigation=${observed?.navigation}; " +
+                                "render=${beforeBack.renderSequence}->${observed?.renderSequence}; " +
+                                "event=$sequence view=${view.sequence} ack=${observed?.eventSequence}; " +
+                                "generation=${beforeBack.generation}->${observed?.generation}; " +
+                                "backKey=${back.properties["key"]} handler=${back.properties["onClick"]} " +
+                                "currentHandler=${currentBack?.properties?.get("onClick")}; " +
+                                "diagnostics=${runtime.diagnostics.value[id]}; " +
+                                "logs=${runtime.logs.value[id]?.takeLast(6)}",
+                            failure,
+                        )
+                    }
                 }
                 val image = onNodeWithTag("gallery").captureToImage()
                 val output = Path.of("build/reports/material3-gallery")

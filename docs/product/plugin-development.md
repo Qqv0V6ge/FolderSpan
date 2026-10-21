@@ -1,5 +1,6 @@
 # FolderSpan 插件开发
 
+发布准入、权限与数据披露、逐次人工审核及违规处置见[插件开发者发布规范（草案）](plugin-developer-policy.md)。该草案区分拟采用的规则与现有技术能力，不表示新的审核或停用机制已经上线。
 
 插件必须通过 `@folderspan/sdk` 的 TypeScript Widget 和 `@folderspan/plugin-tools` 开发、构建。运行时由 QuickJS 执行源码 ES 模块，共享界面由 Material 3 渲染，不需要 WebView。当前唯一插件 API 版本为 1，正式包与开发包均由工具自动生成该版本。支持 ES2023、相对模块导入和顶层 `await`，不提供 `require`、`process`、`fetch`、DOM、QuickJS `std/os` 或 npm 解析。第三方依赖须预先打包成源码模块。
 

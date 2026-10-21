@@ -35,11 +35,13 @@
 - [设置与数据同步白名单](product/settings-sync-whitelist.md)
 - [任务传输提示文本](product/transfer-task-status-texts.md)
 - [插件开发指南](product/plugin-development.md)
+- [插件开发者发布规范（草案）](product/plugin-developer-policy.md)
+- [插件用户使用规范（草案）](product/plugin-user-policy.md)
 - [插件 Material 3 UI 系统](product/plugin-material3-ui.md)
-- [范围与限制](product/plugin-development.md)
 
 ### 安全
 
+- [插件商城审核处置规范及能力缺口（草案）](security/plugin-marketplace-review-policy.md)
 - [2026-08-21 全仓安全审计报告](security/2026-08-21-security-audit-report.md)
 - [2026-08-21 全仓安全审计报告（第二轮）](security/2026-08-21-security-audit-round-2.md)
 - [2026-08-21 全仓安全审计报告（第三轮）](security/2026-08-21-security-audit-round-3.md)

@@ -34,7 +34,7 @@
 - openspec/changes/archive/2026-10-21-add-cloud-plugin-development/specs/plugin-development-mode / 保留本地 CLI 重连并增加云端租约、epoch 失效停止与重新配对的增量规范：openspec/changes/archive/2026-10-21-add-cloud-plugin-development/specs/plugin-development-mode/spec.md
 
 - .codex/skills/folderspan-plugin-docs-sync / 仅同步影响插件开发者的公开契约、开发流程与限制，含教程全量检查、操作步骤与示例、Mermaid 图表、编译配置变更后的服务重启与实际预览验收及可配置教程目录：.codex/skills/folderspan-plugin-docs-sync/SKILL.md
-- docs / 跨模块文档分类、产品与 Material 3 插件开发主题索引及维护约定：docs/README.md
+- docs / 跨模块文档分类、产品与 Material 3 插件开发主题索引及维护约定；新增插件开发者、用户及商城审核处置规范草案入口：docs/README.md
 - docs/delivery / Pro 子模块缺失时自动构建普通版与可选插件初始化、FolderSpan Android、Desktop（含双架构 Linux 与 Windows ARM64 createReleaseDistributable 便携包及原生 WebRTC 限制）、iOS 与 Web Release 打包命令、私有插件的公开 Git 历史隔离、可选插件子模块与缺失目录自动关闭、Pro 与插件共用构建开关、JS/Wasm 独立分发与可选兼容合包、体积优化与字体回退、Web 编译内存、签名准备及产物位置：docs/delivery/release-packaging.md
 - docs/delivery / Pro 与可选插件固定提交的独立令牌检出、FolderSpan 主分支 CI、共享 Linux 虚拟显示与音频测试环境、可选插件子模块凭据与无插件 CI、插件随 Pro 构建、X11 输入扩展运行库及分支缓存、正式网关与 Web 内存/超时配置、JS/Wasm 与 Pro/普通版独立构建矩阵及产物、跨平台 Bash 打包、预览与 Release 草稿工作流、Android 临时签名 Secrets、私钥解密排查及源码/R8 配置、多平台产物和故障排查：docs/delivery/ci-cd-pipeline.md
 - app/desktopApp/installer / macOS 原生中英文安装器、复制与替换保护、路径隔离、最低系统版本同步、预览测试、Gradle/CI 接入和签名公证：app/desktopApp/installer/README.md
@@ -113,7 +113,7 @@
 - openspec/specs/webrtc-device-path-rpc / WebRTC 承载的 Device Session 远端路径浏览、权限与符号链接边界规范：openspec/specs/webrtc-device-path-rpc/spec.md
 - openspec/specs/webrtc-device-rpc / WebRTC 先审批再建连，并用 Device Session 信封承载设备 RPC 的规范：openspec/specs/webrtc-device-rpc/spec.md
 
-- docs/product / 工具箱图片快照、首次页面提交等待与尺寸通知补发、稳定 Canvas 与十四种图表、独立私有插件仓库与可选子模块、v1 包加密与强制签名、API 1 Material 3 Widget、目录授权、Canvas 与十种图表、Compose 语言映射、源码诊断和保留原实例的首帧原子热重载指南；宿主 SDK 外部化、签名模块 ABI、WebSocket DevTools、源码目录树/高亮/基础语法诊断与断连不重放、正式共享及开发独立 Worker、参考目录、Native/Web 有界栈预算及 Android 真机/R8、Apple Keychain、Windows DPAPI 验收范围说明；Windows/macOS 自有 QuickJS JNI 构建、真实图库通过、Darwin 目录 ABI 与构建工具要求、两个 npm 包的静态只读仓库、作用域在线安装与当前开发版本直接替换、统一 HTTPS 仓库、模板 .npmrc 与禁止文件依赖安装；私有文件管理、软件主题与打开自动连接；实际安装快照排查与 Application 右侧独立私有文件主标签；代码区独立滚动、可读选中行与默认软件色板；应用 Logo 与刷新、断线自动恢复；页面服务连接入口、Studio 可信云链接、Ed25519 临时设备身份、双时钟租约失效锁存、离线撤销防迟到响应复活、有界 WSS 与各平台未验收边界；当前开发者服务的工程租约、活跃与回收站分块上传、产物、会话票据、发布及账务接口约定、插件管理与开发页 Snackbar 操作提示；正式插件 KV 账号隔离、云端使用资格、前台同步及容量限制：docs/product/plugin-development.md
+- docs/product / 工具箱图片快照、首次页面提交等待与尺寸通知补发、稳定 Canvas 与十四种图表、独立私有插件仓库与可选子模块、v1 包加密与强制签名、API 1 Material 3 Widget、目录授权、Canvas 与十种图表、Compose 语言映射、源码诊断和保留原实例的首帧原子热重载指南；宿主 SDK 外部化、签名模块 ABI、WebSocket DevTools、源码目录树/高亮/基础语法诊断与断连不重放、正式共享及开发独立 Worker、参考目录、Native/Web 有界栈预算及 Android 真机/R8、Apple Keychain、Windows DPAPI 验收范围说明；Windows/macOS 自有 QuickJS JNI 构建、真实图库通过、Darwin 目录 ABI 与构建工具要求、两个 npm 包的静态只读仓库、作用域在线安装与当前开发版本直接替换、统一 HTTPS 仓库、模板 .npmrc 与禁止文件依赖安装；私有文件管理、软件主题与打开自动连接；实际安装快照排查与 Application 右侧独立私有文件主标签；代码区独立滚动、可读选中行与默认软件色板；应用 Logo 与刷新、断线自动恢复；页面服务连接入口、Studio 可信云链接、Ed25519 临时设备身份、双时钟租约失效锁存、离线撤销防迟到响应复活、有界 WSS 与各平台未验收边界；当前开发者服务的工程租约、活跃与回收站分块上传、产物、会话票据、发布及账务接口约定、插件管理与开发页 Snackbar 操作提示；新增开发者发布规范草案入口，含正式插件 KV 账号隔离、云端使用资格、前台同步及容量限制：docs/product/plugin-development.md
 - plugin/sdk / SDK 0.1.0 的 UI/SDK 演示、Endpoint、插件私有目录与大文件分块读写、普通目录授权、稳定 Canvas 分平台真实验收；Windows v23 同已落盘 SDK 两源正常冷12/12与原失败/未采用候选，Mac最终SDK v24普通12/12、iOS Debug首1/1和10/12及官方非默认两缓存LimitedRelease最终v24完整12/12/原Native5/5模拟器范围、Android当前SDK13与Native22独立通过及最终SDK13设备后验、五ABI unsigned R8/资源收缩与静态DEX检查不冒安装、Web v13真实69帧/六Main Actor和本站最终15浏览器/未变来源144Node记录；十四图、自定义系列/图表、覆盖/标注、宿主时钟局部重绘、受管理字体及PNG/滤镜组合释放；宿主SDK外部化、独立ABI、原公开声明与源文件数量口径、159类型/186操作有限合同生成与类型漂移检查、原Compose参考目录说明、多语言 API 与有界包内字典；SDK/工具 0.1.0 固定 HTTPS 仓库安装与模板 .npmrc：plugin/sdk/README.md
 - plugin/graphics-api / Compose 图形 API 固定基线、六类平台发布产物与锁定来源核对、可复现的原生标量夹具与同 VM 宿主模块导出检查、原语言映射、默认参数与重载、生成及行为证据范围：plugin/graphics-api/README.md
 - plugin/graphics-api / Compose 图形共同闭包的完整声明、参数、返回值与原 Kotlin 签名参考：plugin/graphics-api/reference.md
@@ -225,7 +225,7 @@
 - openspec/specs/plugin-canvas-execution / Canvas Widget 的同步执行、连续输入、独立帧、动画、资源隔离、权限预算及导航与开发重载主规范：openspec/specs/plugin-canvas-execution/spec.md
 - openspec/specs/plugin-charts / 十四种交互图表的数据和布局、标注、覆盖绘制、自定义系列和类型、主题无障碍、生命周期及输出主规范：openspec/specs/plugin-charts/spec.md
 
-- docs/product / 插件商城（含开发模拟支付与退款运营说明）作者公开插件入口与筛选返回、仅运行端登录设备可选及JS/Wasm保留、指定设备安装记录和同设备数据恢复，以及 AppBar 返回与页面标题（无登录/账号操作）、App Store 风格目录、BottomSheet 筛选、Material 3 详情分区与独立 Logo 与 Hero Carousel 主图聚焦、鼠标拖动与滚轮切换、位置展示及操作结果 Snackbar、整数价格、微信/支付宝扫码与 debug 模拟支付、购买绑定、桌面 Preferences 键长修复、幂等重试及权益恢复、短期下载、签名安装、版本更新及中英文验收边界；发布 Logo 懒加载与失败回退、当前 Swagger 路径、pluginId 精确筛选、查询字段、统一 API 封装、公共缓存范围及空分类与空标签的目录和筛选解析修复：docs/product/plugin-marketplace.md
+- docs/product / 插件商城（含开发模拟支付与退款运营说明）作者公开插件入口与筛选返回、仅运行端登录设备可选及JS/Wasm保留、指定设备安装记录和同设备数据恢复，以及 AppBar 返回与页面标题（无登录/账号操作）、App Store 风格目录、BottomSheet 筛选、Material 3 详情分区与独立 Logo 与 Hero Carousel 主图聚焦、鼠标拖动与滚轮切换、位置展示及操作结果 Snackbar、整数价格、微信/支付宝扫码与 debug 模拟支付、购买绑定、桌面 Preferences 键长修复、幂等重试及权益恢复、短期下载、签名安装、版本更新及中英文验收边界；发布 Logo 懒加载与失败回退、当前 Swagger 路径、pluginId 精确筛选、查询字段、统一 API 封装、公共缓存范围及空分类与空标签的目录和筛选解析修复；补充逐次人工审核、规则草案入口及下架与恶意版本停用边界：docs/product/plugin-marketplace.md
 
 
 
@@ -303,3 +303,6 @@
 - openspec/changes/archive/2026-09-15-split-web-ui-from-headless-runtime / Web UI 与无界面运行时拆分的实现及验证任务：openspec/changes/archive/2026-09-15-split-web-ui-from-headless-runtime/tasks.md
 - openspec/specs/access-network-drives / FTP、SFTP、SMB 原生与宿主运行时执行及 Web 平台能力规范：openspec/specs/access-network-drives/spec.md
 - openspec/specs/store-web-inmemory-files / 浏览器文件拖入、上传暂存与宿主运行时文件管理规范：openspec/specs/store-web-inmemory-files/spec.md
+- docs/product / 插件开发者发布规则0.1草案，身份、内容与版权、最小权限、数据披露、远程代码、固定私有源码、逐次人工审核、收费维护、处置申诉与规则版本；含发布流程图：docs/product/plugin-developer-policy.md
+- docs/product / 插件用户使用规则0.1草案，合理使用、授权与隐私、真实反馈入口、风险停用卸载、购买救济及当前保护边界：docs/product/plugin-user-policy.md
+- docs/security / 插件商城审核处置0.1草案，固定证据、人工清单、举报与独立复核、恶意包强制停用要求、13项能力缺口及14项规则验收场景：docs/security/plugin-marketplace-review-policy.md

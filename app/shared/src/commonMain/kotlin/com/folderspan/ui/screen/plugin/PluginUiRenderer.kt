@@ -29,7 +29,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
-import com.folderspan.image.decodeImage
 import com.folderspan.plugin.*
 import com.folderspan.plugin.graphics.host.PluginGraphicsSurface
 import com.folderspan.plugin.graphics.host.PluginGraphicsTheme
@@ -44,14 +43,7 @@ import kotlinx.serialization.json.*
 
 internal fun pluginFallbackIcon(): ImageVector = Icons.Default.Extension
 
-internal fun decodePluginIcon(bytes: ByteArray?): ImageBitmap? =
-    bytes?.let {
-        runCatching {
-                validatePluginIconBytes(it)
-                decodeImage(it).getOrThrow()
-            }
-            .getOrNull()
-    }
+internal fun decodePluginIcon(bytes: ByteArray?): ImageBitmap? = decodeCachedPluginIcon(bytes)
 
 @Composable
 internal fun PluginIcon(
@@ -113,10 +105,12 @@ internal class PluginInputState(initial: String) {
     var value by mutableStateOf(TextFieldValue(initial))
     var controlled = initial
     var editedAt = 0L
+    private var acknowledgedAt = -1L
 
-    fun accept(text: String, acknowledged: Long) {
-        if (text == controlled || acknowledged < editedAt) return
+    fun accept(text: String, acknowledged: Long): Boolean {
+        if (acknowledged < editedAt || acknowledged < acknowledgedAt || (text == controlled && acknowledged == acknowledgedAt)) return false
         controlled = text
+        acknowledgedAt = acknowledged
         if (value.text != text)
             value =
                 TextFieldValue(
@@ -126,6 +120,7 @@ internal class PluginInputState(initial: String) {
                         minOf(value.selection.end, text.length),
                     ),
                 )
+        return true
     }
 }
 
@@ -150,13 +145,14 @@ internal class PluginViewState {
     }
 
     fun retain(tree: PluginUiNode) {
-        val keys = mutableSetOf<String>()
-        fun visit(node: PluginUiNode) {
-            keys.add(node.text("key"))
-            node.children.forEach(::visit)
-            node.slots.values.forEach(::visit)
+        val keys = tree.stateKeys ?: mutableSetOf<String>().also { keys ->
+            fun visit(node: PluginUiNode) {
+                keys.add(node.text("key"))
+                node.children.forEach(::visit)
+                node.slots.values.forEach(::visit)
+            }
+            visit(tree)
         }
-        visit(tree)
         inputs.keys.retainAll(keys)
         secureInputs.keys.retainAll(keys)
         scrolls.keys.retainAll(keys)
@@ -198,13 +194,19 @@ internal fun PluginOverlayRegistration(
 }
 
 internal class PluginRenderContext(
-    val frame: PluginUiNode,
-    val images: Map<String, ByteArray>,
-    val onEvent: (PluginNodeEvent) -> Unit,
+    private val currentFrame: State<PluginUiNode>,
+    private val currentImages: State<Map<String, ByteArray>>,
+    private val currentOnEvent: State<(PluginNodeEvent) -> Unit>,
     val viewState: PluginViewState,
     val overlays: PluginOverlayHost,
-    val highlightedNode: PluginUiNode? = null,
+    private val currentHighlight: State<PluginUiNode?>,
 ) {
+    val frame: PluginUiNode get() = currentFrame.value
+    val generation: Long by derivedStateOf { currentFrame.value.generation }
+    val eventSequence: Long by derivedStateOf { currentFrame.value.eventSequence }
+    val images: Map<String, ByteArray> get() = currentImages.value
+    val highlightedNode: PluginUiNode? get() = currentHighlight.value
+
     fun emit(node: PluginUiNode, property: String, value: JsonElement = JsonNull) {
         val id = (node.properties[property] as? JsonPrimitive)?.content ?: return
         val event =
@@ -213,11 +215,11 @@ internal class PluginRenderContext(
                 node.text("key"),
                 property,
                 value,
-                frame.generation,
+                generation,
                 ++viewState.sequence,
             )
         viewState.inputs[node.text("key")]?.editedAt = event.sequence
-        onEvent(event)
+        currentOnEvent.value(event)
     }
 
     @Composable
@@ -256,9 +258,16 @@ internal fun PluginUiRenderer(
     val resetKey = rememberUpdatedState(tree.resetViewState)
     var stateEpoch by remember { mutableLongStateOf(0) }
     LaunchedEffect(tree.generation) { if (resetKey.value) stateEpoch++ }
-    val context = PluginRenderContext(tree, images, onEvent, viewState, overlays, developmentHighlightNode(tree, highlight))
+    val currentFrame = remember { mutableStateOf(tree, referentialEqualityPolicy()) }.apply { value = tree }
+    val currentImages = rememberUpdatedState(images)
+    val currentOnEvent = rememberUpdatedState(onEvent)
+    val currentHighlight = rememberUpdatedState(developmentHighlightNode(tree, highlight))
+    val context = remember(viewState, overlays) {
+        PluginRenderContext(currentFrame, currentImages, currentOnEvent, viewState, overlays, currentHighlight)
+    }
     MaterialExpressiveTheme(colorScheme = MaterialTheme.colorScheme) {
         CompositionLocalProvider(
+            LocalContentColor provides MaterialTheme.colorScheme.onSurface,
             LocalBasicAlertDialogOverride provides
                 remember(overlays) { PluginPageDialogOverride(overlays) },
             LocalModalWideNavigationRailOverride provides
@@ -405,7 +414,7 @@ internal fun PluginControllerEffect(
     val latestState by rememberUpdatedState(state)
     val latestSettled by rememberUpdatedState(settled)
     val latestExecute by rememberUpdatedState(execute)
-    val queue = remember(context.frame.generation, node.text("key")) { Channel<JsonObject>(16) }
+    val queue = remember(context.generation, node.text("key")) { Channel<JsonObject>(16) }
     var enqueued by remember(queue) { mutableLongStateOf(0) }
     SideEffect {
         val commands =

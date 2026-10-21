@@ -1,5 +1,6 @@
 package com.folderspan.ui.screen.plugin
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
@@ -15,9 +16,14 @@ import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.folderspan.image.ImageFormat
 import com.folderspan.image.encodeImage
@@ -116,6 +122,45 @@ class PluginUiTest {
     }
 
     @Test
+    fun pageTextTracksThemeWhileButtonAndExplicitColorsKeepTheirRoles() = runComposeUiTest {
+        val tree = validatePluginUiTree(Json.parseToJsonElement("""{
+            "type":"Column","spacing":16,"modifier":[{"op":"fillMaxSize","fraction":1},{"op":"padding","value":24}],
+            "children":[
+                {"type":"Text","text":"新页面","typography":"headlineSmall"},
+                {"type":"Text","text":"等待确认"},
+                {"type":"Text","text":"指定颜色","color":"#ff0000"},
+                {"type":"Button","onClick":"open","slots":{"content":{"type":"Text","text":"打开对话框"}}}
+            ]
+        }"""), emptySet())
+        var dark by mutableStateOf(false)
+        setContent {
+            val colors = if (dark) darkColorScheme() else lightColorScheme()
+            MaterialTheme(colorScheme = colors) {
+                Box(Modifier.size(390.dp, 844.dp).background(colors.surface).testTag("plugin-page")) {
+                    PluginUiRenderer(tree, emptyMap(), {})
+                }
+            }
+        }
+        fun assertTextColor(text: String, expected: Color) {
+            val layouts = mutableListOf<TextLayoutResult>()
+            onNodeWithText(text, useUnmergedTree = true).assertIsDisplayed()
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layouts)) }
+            assertEquals(expected, layouts.single().layoutInput.style.color, text)
+        }
+        for (isDark in listOf(false, true, false)) {
+            runOnIdle { dark = isDark }
+            val colors = if (isDark) darkColorScheme() else lightColorScheme()
+            assertTextColor("新页面", colors.onSurface)
+            assertTextColor("等待确认", colors.onSurface)
+            assertTextColor("指定颜色", Color.Red)
+            assertTextColor("打开对话框", colors.onPrimary)
+            val output = Path.of("build/reports/plugin-page-theme").also(Files::createDirectories)
+            Files.write(output.resolve("${if (isDark) "dark" else "light"}.png"),
+                encodeImage(onNodeWithTag("plugin-page").captureToImage(), ImageFormat.Png).getOrThrow().bytes)
+        }
+    }
+
+    @Test
     fun boundedNestedLazyListsAndOrderedScrollModifiersRender() = runComposeUiTest {
         val tree = validatePluginUiTree(Json.parseToJsonElement("""{
             "type":"Column","modifier":[{"op":"verticalScroll"},{"op":"height","value":300}],
@@ -154,6 +199,29 @@ class PluginUiTest {
     }
 
     @Test
+    fun reusedRenderContextReadsCurrentFrameCallbacksAndValidatedStateKeys() {
+        val first = validatePluginUiTree(Json.parseToJsonElement("""{"type":"TextField","key":"input","value":"before","onValueChange":"change"}"""), emptySet()).copy(generation = 1)
+        val frame = mutableStateOf(first, referentialEqualityPolicy())
+        val images = mutableStateOf<Map<String, ByteArray>>(emptyMap())
+        val oldEvents = mutableListOf<PluginNodeEvent>()
+        val newEvents = mutableListOf<PluginNodeEvent>()
+        val event = mutableStateOf<(PluginNodeEvent) -> Unit>(value = { emitted -> oldEvents.add(emitted) })
+        val viewState = PluginViewState()
+        val context = PluginRenderContext(frame, images, event, viewState, PluginOverlayHost(), mutableStateOf(null))
+        context.emit(first, "onValueChange", JsonPrimitive("before"))
+        frame.value = first.copy(generation = 2)
+        event.value = { emitted -> newEvents.add(emitted) }
+        context.emit(first, "onValueChange", JsonPrimitive("after"))
+        assertEquals(1L, oldEvents.single().generation)
+        assertEquals(2L, newEvents.single().generation)
+        assertEquals(2L, newEvents.single().sequence)
+        viewState.inputs["input"] = PluginInputState("kept")
+        viewState.inputs["removed"] = PluginInputState("removed")
+        viewState.retain(frame.value)
+        assertEquals(setOf("input"), viewState.inputs.keys)
+    }
+
+    @Test
     fun controlledInputPreservesSelectionUntilAnAcknowledgedValueArrives() = runComposeUiTest {
         fun tree(value: String, acknowledged: Long = 0) = validatePluginUiTree(buildJsonObject {
             put("type", "Column"); put("key", "root")
@@ -175,6 +243,72 @@ class PluginUiTest {
         runOnIdle { assertEquals(selection, view.inputs.getValue("input").value.selection); current = tree("Server", events.last().sequence) }
         onNodeWithText("Server").assertIsDisplayed()
         assertEquals(JsonPrimitive("Ada"), events.last().value)
+    }
+
+    @Test
+    fun acknowledgedInputRejectionRestoresOriginalTextWithoutTouchingMatchingImeState() {
+        val input = PluginInputState("old")
+        input.accept("old", 0)
+        val composing = TextFieldValue("draft", TextRange(2, 5), TextRange(1, 4))
+        input.value = composing
+        input.editedAt = 2
+        assertFalse(input.accept("old", 1))
+        assertSame(composing, input.value)
+        assertTrue(input.accept("draft", 2))
+        assertSame(composing, input.value)
+        val edited = TextFieldValue("draft more", TextRange(2, 9), TextRange(6, 10))
+        input.value = edited
+        input.editedAt = 3
+        assertFalse(input.accept("draft", 2))
+        assertSame(edited, input.value)
+        assertTrue(input.accept("draft", 3))
+        assertEquals(TextFieldValue("draft", TextRange(2, 5)), input.value)
+        assertFalse(input.accept("older server value", 2))
+        assertEquals("draft", input.value.text)
+    }
+
+    @Test
+    fun originalValueAcknowledgementRollsBackTextSecureAndSliderEditsWithReusedNodes() = runComposeUiTest {
+        val canonical = validatePluginUiTree(Json.parseToJsonElement("""{
+            "type":"Column","key":"root","children":[
+              {"type":"TextField","key":"text","value":"base","onValueChange":"change","modifier":[{"op":"semantics","value":{"testTag":"text"}}]},
+              {"type":"SecureTextField","key":"secure","value":"base","onValueChange":"change","modifier":[{"op":"semantics","value":{"testTag":"secure"}}]},
+              {"type":"Slider","key":"slider","value":0.25,"onValueChange":"change","modifier":[{"op":"semantics","value":{"testTag":"slider"}}]},
+              {"type":"RangeSlider","key":"range","value":[0.2,0.8],"onValueChange":"change"}
+            ]
+        }"""), emptySet()).copy(generation = 1, resetViewState = false)
+        var frame by mutableStateOf(canonical)
+        val view = PluginViewState()
+        val events = mutableListOf<PluginNodeEvent>()
+        setContent { MaterialTheme { Box(Modifier.size(480.dp, 600.dp)) {
+            PluginUiRenderer(frame, emptyMap(), { events += it }, viewState = view)
+        } } }
+        onNodeWithTag("text").performTextReplacement("draft")
+        onNodeWithTag("secure").performTextReplacement("secret")
+        onNodeWithTag("slider").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(.75f) }
+        val startThumb = SemanticsMatcher("range start") {
+            it.config.getOrNull(SemanticsProperties.ProgressBarRangeInfo)?.current == .2f
+        }
+        onNode(startThumb).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(.4f) }
+        runOnIdle {
+            assertEquals(setOf("text", "secure", "slider", "range"), events.map { it.nodeKey }.toSet())
+            assertEquals("draft", view.inputs.getValue("text").value.text)
+            assertEquals("secret", view.secureInputs.getValue("secure").text.toString())
+            frame = canonical.copy(eventSequence = 0)
+        }
+        runOnIdle {
+            assertEquals("draft", view.inputs.getValue("text").value.text)
+            assertEquals("secret", view.secureInputs.getValue("secure").text.toString())
+        }
+        val eventCount = events.size
+        runOnIdle { frame = canonical.copy(eventSequence = events.last().sequence) }
+        runOnIdle {
+            assertEquals("base", view.inputs.getValue("text").value.text)
+            assertEquals("base", view.secureInputs.getValue("secure").text.toString())
+            assertEquals(eventCount, events.size)
+        }
+        assertEquals(.25f, onNodeWithTag("slider").fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current)
+        onNode(startThumb).assertExists()
     }
 
     @Test

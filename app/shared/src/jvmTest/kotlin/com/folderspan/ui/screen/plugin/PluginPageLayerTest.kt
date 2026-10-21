@@ -1,13 +1,19 @@
 package com.folderspan.ui.screen.plugin
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.focusGroup
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
@@ -233,6 +239,62 @@ class PluginPageLayerTest {
         runOnIdle {
             assertTrue(host.layers.isEmpty())
             assertFalse(host.dismissTop())
+        }
+    }
+
+    @Test
+    fun modalMenuKeepsForwardAndBackwardTabInsideItsLayer() = runDesktopComposeUiTest {
+        val host = PluginOverlayHost()
+        setContent { MaterialTheme {
+            Box(Modifier.size(400.dp).focusRequester(host.pageFocus).focusGroup().onGloballyPositioned { host.coordinates = it }) {
+                Button({}, Modifier.testTag("background")) { Text("background") }
+                PluginPageAnchoredLayer(host, remember { mutableStateOf(Rect(40f, 40f, 60f, 60f)) }, {}) {
+                    Column {
+                        Button({}, Modifier.testTag("first")) { Text("first") }
+                        Button({}, Modifier.testTag("last")) { Text("last") }
+                    }
+                }
+                PluginPageLayers(host)
+            }
+        } }
+        onNodeWithTag("last").performSemanticsAction(SemanticsActions.RequestFocus)
+        onNodeWithTag("last").performKeyInput { pressKey(Key.Tab) }
+        onNodeWithTag("last").assertIsFocused()
+        onNodeWithTag("first").performSemanticsAction(SemanticsActions.RequestFocus)
+        onNodeWithTag("first").performKeyInput {
+            keyDown(Key.ShiftLeft); pressKey(Key.Tab); keyUp(Key.ShiftLeft)
+        }
+        onNodeWithTag("background").assertIsNotFocused()
+        runOnIdle { assertEquals(1, host.layers.size) }
+    }
+
+    @Test
+    fun closingALowerModalBeforeTheTopStillRestoresPageFocus() = runDesktopComposeUiTest {
+        val host = PluginOverlayHost()
+        var lower by mutableStateOf(false)
+        var upper by mutableStateOf(false)
+        setContent { MaterialTheme {
+            Box(Modifier.size(400.dp).focusRequester(host.pageFocus).focusGroup().onGloballyPositioned { host.coordinates = it }) {
+                Button({}, Modifier.testTag("background")) { Text("background") }
+                if (lower) PluginPageModal(host, {}) { Button({}, Modifier.testTag("lower")) { Text("lower") } }
+                if (upper) PluginPageModal(host, {}) { Button({}, Modifier.testTag("upper")) { Text("upper") } }
+                PluginPageLayers(host)
+            }
+        } }
+        onNodeWithTag("background").performSemanticsAction(SemanticsActions.RequestFocus)
+        runOnIdle { lower = true }; waitForIdle()
+        onNodeWithTag("lower").performSemanticsAction(SemanticsActions.RequestFocus)
+        runOnIdle { upper = true }; waitForIdle()
+        runOnIdle { upper = false }; waitForIdle()
+        onNodeWithTag("lower").assertIsFocused()
+        runOnIdle { upper = true }; waitForIdle()
+        runOnIdle { assertEquals(2, host.focusStack.size); lower = false }; waitForIdle()
+        runOnIdle { assertEquals(1, host.focusStack.size); upper = false }; waitForIdle()
+        onNodeWithTag("background").assertIsFocused()
+        runOnIdle {
+            assertTrue(host.focusStack.isEmpty())
+            assertTrue(host.layers.isEmpty())
+            assertNull(host.focusRestoreTarget)
         }
     }
 }

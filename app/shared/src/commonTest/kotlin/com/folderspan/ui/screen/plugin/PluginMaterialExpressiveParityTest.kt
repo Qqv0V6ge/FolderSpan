@@ -91,9 +91,12 @@ class PluginMaterialExpressiveParityTest {
                 MaterialExpressiveTheme(
                     colorScheme = if (dark) darkColorScheme() else lightColorScheme()
                 ) {
-                    Box(Modifier.width(600.dp).height(220.dp).clipToBounds()) {
-                        if (plugin) PluginUiRenderer(tree(), emptyMap(), {})
-                        else NativeButton(variant, size, width, enabled, checked)
+                    // Match the renderer page ambient before comparing Native component defaults.
+                    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+                        Box(Modifier.width(600.dp).height(220.dp).clipToBounds()) {
+                            if (plugin) PluginUiRenderer(tree(), emptyMap(), {})
+                            else NativeButton(variant, size, width, enabled, checked)
+                        }
                     }
                 }
             }

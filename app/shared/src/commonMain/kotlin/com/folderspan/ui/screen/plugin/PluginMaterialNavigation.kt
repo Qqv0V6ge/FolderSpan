@@ -831,12 +831,13 @@ internal fun PluginMaterialNavigation(
                         MenuDefaults.DropdownMenuGroupContentPadding,
                     ),
             ) {
-                val items = node.children.filter { it.type == "DropdownMenuItem" }
+                val itemCount = node.children.count { it.type == "DropdownMenuItem" }
+                var itemIndex = 0
                 node.children.forEach { child ->
                     CompositionLocalProvider(
                         LocalPluginMenuItemShapes provides
                             if (child.type == "DropdownMenuItem")
-                                MenuDefaults.itemShape(items.indexOf(child), items.size)
+                                MenuDefaults.itemShape(itemIndex++, itemCount)
                             else null
                     ) {
                         context.render(child)
@@ -978,12 +979,13 @@ internal fun PluginMaterialNavigation(
 
 @Composable
 private fun pluginMenuChildren(node: PluginUiNode, context: PluginRenderContext) {
-    val groups = node.children.filter { it.type == "DropdownMenuGroup" }
+    val groupCount = node.children.count { it.type == "DropdownMenuGroup" }
+    var groupIndex = 0
     node.children.forEach { child ->
         CompositionLocalProvider(
             LocalPluginMenuGroupShapes provides
                 if (child.type == "DropdownMenuGroup")
-                    MenuDefaults.groupShape(groups.indexOf(child), groups.size)
+                    MenuDefaults.groupShape(groupIndex++, groupCount)
                 else null
         ) {
             context.render(child)

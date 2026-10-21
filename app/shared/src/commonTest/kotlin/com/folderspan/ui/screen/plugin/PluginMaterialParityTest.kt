@@ -167,268 +167,271 @@ class PluginMaterialParityTest {
                 MaterialExpressiveTheme(
                     colorScheme = if (dark) darkColorScheme() else lightColorScheme()
                 ) {
-                    Box(Modifier.width(400.dp).height(180.dp).clipToBounds()) {
-                        if (isPlugin) PluginUiRenderer(tree(), emptyMap(), events::add)
-                        else {
-                            val modifier = Modifier.testTag("native")
-                            when (variant) {
-                                "Badge" -> Badge(modifier) { Text("Label") }
-                                "TriStateCheckbox" ->
-                                    TriStateCheckbox(
-                                        ToggleableState.Indeterminate,
-                                        {},
-                                        modifier,
-                                        enabled = !disabled,
-                                    )
-                                "Slider" -> Slider(0.4f, {}, modifier, enabled = !disabled)
-                                "RangeSlider" ->
-                                    RangeSlider(0.2f..0.8f, {}, modifier, enabled = !disabled)
-                                "ElevatedAssistChip" ->
-                                    ElevatedAssistChip(
-                                        {},
-                                        { Text("Label") },
-                                        modifier,
-                                        enabled = !disabled,
-                                    )
-                                "ElevatedSuggestionChip" ->
-                                    ElevatedSuggestionChip(
-                                        {},
-                                        { Text("Label") },
-                                        modifier,
-                                        enabled = !disabled,
-                                    )
-                                "ElevatedFilterChip" ->
-                                    ElevatedFilterChip(
-                                        false,
-                                        {},
-                                        { Text("Label") },
-                                        modifier,
-                                        enabled = !disabled,
-                                    )
-                                "Card" -> Card({}, modifier, enabled = !disabled) { Text("Label") }
-                                "ElevatedCard" ->
-                                    ElevatedCard({}, modifier, enabled = !disabled) {
-                                        Text("Label")
-                                    }
-                                "OutlinedCard" ->
-                                    OutlinedCard({}, modifier, enabled = !disabled) {
-                                        Text("Label")
-                                    }
-                                "IconButton" ->
-                                    IconButton({}, modifier, enabled = !disabled) { Text("Label") }
-                                "FilledIconButton" ->
-                                    FilledIconButton({}, modifier, enabled = !disabled) {
-                                        Text("Label")
-                                    }
-                                "FilledTonalIconButton" ->
-                                    FilledTonalIconButton({}, modifier, enabled = !disabled) {
-                                        Text("Label")
-                                    }
-                                "OutlinedIconButton" ->
-                                    OutlinedIconButton({}, modifier, enabled = !disabled) {
-                                        Text("Label")
-                                    }
-                                "IconToggleButton" ->
-                                    IconToggleButton(true, {}, modifier, enabled = !disabled) {
-                                        Text("Label")
-                                    }
-                                "FilledIconToggleButton" ->
-                                    FilledIconToggleButton(
-                                        true,
-                                        {},
-                                        modifier,
-                                        enabled = !disabled,
-                                    ) {
-                                        Text("Label")
-                                    }
-                                "FilledTonalIconToggleButton" ->
-                                    FilledTonalIconToggleButton(
-                                        true,
-                                        {},
-                                        modifier,
-                                        enabled = !disabled,
-                                    ) {
-                                        Text("Label")
-                                    }
-                                "OutlinedIconToggleButton" ->
-                                    OutlinedIconToggleButton(
-                                        true,
-                                        {},
-                                        modifier,
-                                        enabled = !disabled,
-                                    ) {
-                                        Text("Label")
-                                    }
-                                "ToggleButton",
-                                "ElevatedToggleButton",
-                                "TonalToggleButton",
-                                "OutlinedToggleButton" ->
-                                    ProvideTextStyle(
-                                        ButtonDefaults.textStyleFor(ButtonDefaults.MinHeight)
-                                    ) {
-                                        when (variant) {
-                                            "ToggleButton" ->
-                                                ToggleButton(
-                                                    true,
-                                                    {},
-                                                    modifier,
-                                                    enabled = !disabled,
-                                                ) {
-                                                    Text("Label")
-                                                }
-                                            "ElevatedToggleButton" ->
-                                                ElevatedToggleButton(
-                                                    true,
-                                                    {},
-                                                    modifier,
-                                                    enabled = !disabled,
-                                                ) {
-                                                    Text("Label")
-                                                }
-                                            "TonalToggleButton" ->
-                                                TonalToggleButton(
-                                                    true,
-                                                    {},
-                                                    modifier,
-                                                    enabled = !disabled,
-                                                ) {
-                                                    Text("Label")
-                                                }
-                                            else ->
-                                                OutlinedToggleButton(
-                                                    true,
-                                                    {},
-                                                    modifier,
-                                                    enabled = !disabled,
-                                                ) {
-                                                    Text("Label")
-                                                }
+                    // Match the renderer page ambient before comparing Native component defaults.
+                    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+                        Box(Modifier.width(400.dp).height(180.dp).clipToBounds()) {
+                            if (isPlugin) PluginUiRenderer(tree(), emptyMap(), events::add)
+                            else {
+                                val modifier = Modifier.testTag("native")
+                                when (variant) {
+                                    "Badge" -> Badge(modifier) { Text("Label") }
+                                    "TriStateCheckbox" ->
+                                        TriStateCheckbox(
+                                            ToggleableState.Indeterminate,
+                                            {},
+                                            modifier,
+                                            enabled = !disabled,
+                                        )
+                                    "Slider" -> Slider(0.4f, {}, modifier, enabled = !disabled)
+                                    "RangeSlider" ->
+                                        RangeSlider(0.2f..0.8f, {}, modifier, enabled = !disabled)
+                                    "ElevatedAssistChip" ->
+                                        ElevatedAssistChip(
+                                            {},
+                                            { Text("Label") },
+                                            modifier,
+                                            enabled = !disabled,
+                                        )
+                                    "ElevatedSuggestionChip" ->
+                                        ElevatedSuggestionChip(
+                                            {},
+                                            { Text("Label") },
+                                            modifier,
+                                            enabled = !disabled,
+                                        )
+                                    "ElevatedFilterChip" ->
+                                        ElevatedFilterChip(
+                                            false,
+                                            {},
+                                            { Text("Label") },
+                                            modifier,
+                                            enabled = !disabled,
+                                        )
+                                    "Card" -> Card({}, modifier, enabled = !disabled) { Text("Label") }
+                                    "ElevatedCard" ->
+                                        ElevatedCard({}, modifier, enabled = !disabled) {
+                                            Text("Label")
                                         }
-                                    }
-                                "CircularProgressIndicator" ->
-                                    CircularProgressIndicator(
-                                        progress = { 0.4f },
-                                        modifier = modifier,
-                                    )
-                                "LinearProgressIndicator" ->
-                                    LinearProgressIndicator(
-                                        progress = { 0.4f },
-                                        modifier = modifier,
-                                    )
-                                "CircularWavyProgressIndicator" ->
-                                    CircularWavyProgressIndicator(
-                                        progress = { 0.4f },
-                                        modifier = modifier,
-                                        waveSpeed = 0.dp,
-                                    )
-                                "LinearWavyProgressIndicator" ->
-                                    LinearWavyProgressIndicator(
-                                        progress = { 0.4f },
-                                        modifier = modifier,
-                                        waveSpeed = 0.dp,
-                                    )
-                                "FloatingActionButton" ->
-                                    FloatingActionButton({}, modifier) { Text("Label") }
-                                "SmallFloatingActionButton" ->
-                                    SmallFloatingActionButton({}, modifier) { Text("Label") }
-                                "MediumFloatingActionButton" ->
-                                    MediumFloatingActionButton({}, modifier) { Text("Label") }
-                                "LargeFloatingActionButton" ->
-                                    LargeFloatingActionButton({}, modifier) { Text("Label") }
-                                "ListItem" ->
-                                    ListItem(
-                                        headlineContent = { Text("Label") },
-                                        modifier = modifier,
-                                    )
-                                "ClickableListItem" ->
-                                    ListItem(
-                                        onClick = {},
-                                        modifier = modifier,
-                                        enabled = !disabled,
-                                    ) {
-                                        Text("Label")
-                                    }
-                                "SelectedListItem" ->
-                                    ListItem(
-                                        selected = true,
-                                        onClick = {},
-                                        modifier = modifier,
-                                        enabled = !disabled,
-                                    ) {
-                                        Text("Label")
-                                    }
-                                "CheckedListItem" ->
-                                    ListItem(
-                                        checked = true,
-                                        onCheckedChange = {},
-                                        modifier = modifier,
-                                        enabled = !disabled,
-                                    ) {
-                                        Text("Label")
-                                    }
-                                "Button" ->
-                                    Button({}, modifier, enabled = !disabled) { Text("Label") }
-                                "ElevatedButton" ->
-                                    ElevatedButton({}, modifier, enabled = !disabled) {
-                                        Text("Label")
-                                    }
-                                "FilledTonalButton" ->
-                                    FilledTonalButton({}, modifier, enabled = !disabled) {
-                                        Text("Label")
-                                    }
-                                "OutlinedButton" ->
-                                    OutlinedButton({}, modifier, enabled = !disabled) {
-                                        Text("Label")
-                                    }
-                                "TextButton" ->
-                                    TextButton({}, modifier, enabled = !disabled) { Text("Label") }
-                                "AssistChip" ->
-                                    AssistChip({}, { Text("Label") }, modifier, enabled = !disabled)
-                                "SuggestionChip" ->
-                                    SuggestionChip(
-                                        {},
-                                        { Text("Label") },
-                                        modifier,
-                                        enabled = !disabled,
-                                    )
-                                "FilterChip" ->
-                                    FilterChip(
-                                        false,
-                                        {},
-                                        { Text("Label") },
-                                        modifier,
-                                        enabled = !disabled,
-                                    )
-                                "InputChip" ->
-                                    InputChip(
-                                        false,
-                                        {},
-                                        { Text("Label") },
-                                        modifier,
-                                        enabled = !disabled,
-                                    )
-                                "Checkbox" -> Checkbox(false, {}, modifier, enabled = !disabled)
-                                "Switch" -> Switch(false, {}, modifier, enabled = !disabled)
-                                "RadioButton" ->
-                                    RadioButton(false, {}, modifier, enabled = !disabled)
-                                "TextField" ->
-                                    TextField(
-                                        "Text",
-                                        {},
-                                        modifier,
-                                        enabled = !disabled,
-                                        label = { Text("Label") },
-                                        textStyle = LocalTextStyle.current,
-                                    )
-                                "OutlinedTextField" ->
-                                    OutlinedTextField(
-                                        "Text",
-                                        {},
-                                        modifier,
-                                        enabled = !disabled,
-                                        label = { Text("Label") },
-                                        textStyle = LocalTextStyle.current,
-                                    )
+                                    "OutlinedCard" ->
+                                        OutlinedCard({}, modifier, enabled = !disabled) {
+                                            Text("Label")
+                                        }
+                                    "IconButton" ->
+                                        IconButton({}, modifier, enabled = !disabled) { Text("Label") }
+                                    "FilledIconButton" ->
+                                        FilledIconButton({}, modifier, enabled = !disabled) {
+                                            Text("Label")
+                                        }
+                                    "FilledTonalIconButton" ->
+                                        FilledTonalIconButton({}, modifier, enabled = !disabled) {
+                                            Text("Label")
+                                        }
+                                    "OutlinedIconButton" ->
+                                        OutlinedIconButton({}, modifier, enabled = !disabled) {
+                                            Text("Label")
+                                        }
+                                    "IconToggleButton" ->
+                                        IconToggleButton(true, {}, modifier, enabled = !disabled) {
+                                            Text("Label")
+                                        }
+                                    "FilledIconToggleButton" ->
+                                        FilledIconToggleButton(
+                                            true,
+                                            {},
+                                            modifier,
+                                            enabled = !disabled,
+                                        ) {
+                                            Text("Label")
+                                        }
+                                    "FilledTonalIconToggleButton" ->
+                                        FilledTonalIconToggleButton(
+                                            true,
+                                            {},
+                                            modifier,
+                                            enabled = !disabled,
+                                        ) {
+                                            Text("Label")
+                                        }
+                                    "OutlinedIconToggleButton" ->
+                                        OutlinedIconToggleButton(
+                                            true,
+                                            {},
+                                            modifier,
+                                            enabled = !disabled,
+                                        ) {
+                                            Text("Label")
+                                        }
+                                    "ToggleButton",
+                                    "ElevatedToggleButton",
+                                    "TonalToggleButton",
+                                    "OutlinedToggleButton" ->
+                                        ProvideTextStyle(
+                                            ButtonDefaults.textStyleFor(ButtonDefaults.MinHeight)
+                                        ) {
+                                            when (variant) {
+                                                "ToggleButton" ->
+                                                    ToggleButton(
+                                                        true,
+                                                        {},
+                                                        modifier,
+                                                        enabled = !disabled,
+                                                    ) {
+                                                        Text("Label")
+                                                    }
+                                                "ElevatedToggleButton" ->
+                                                    ElevatedToggleButton(
+                                                        true,
+                                                        {},
+                                                        modifier,
+                                                        enabled = !disabled,
+                                                    ) {
+                                                        Text("Label")
+                                                    }
+                                                "TonalToggleButton" ->
+                                                    TonalToggleButton(
+                                                        true,
+                                                        {},
+                                                        modifier,
+                                                        enabled = !disabled,
+                                                    ) {
+                                                        Text("Label")
+                                                    }
+                                                else ->
+                                                    OutlinedToggleButton(
+                                                        true,
+                                                        {},
+                                                        modifier,
+                                                        enabled = !disabled,
+                                                    ) {
+                                                        Text("Label")
+                                                    }
+                                            }
+                                        }
+                                    "CircularProgressIndicator" ->
+                                        CircularProgressIndicator(
+                                            progress = { 0.4f },
+                                            modifier = modifier,
+                                        )
+                                    "LinearProgressIndicator" ->
+                                        LinearProgressIndicator(
+                                            progress = { 0.4f },
+                                            modifier = modifier,
+                                        )
+                                    "CircularWavyProgressIndicator" ->
+                                        CircularWavyProgressIndicator(
+                                            progress = { 0.4f },
+                                            modifier = modifier,
+                                            waveSpeed = 0.dp,
+                                        )
+                                    "LinearWavyProgressIndicator" ->
+                                        LinearWavyProgressIndicator(
+                                            progress = { 0.4f },
+                                            modifier = modifier,
+                                            waveSpeed = 0.dp,
+                                        )
+                                    "FloatingActionButton" ->
+                                        FloatingActionButton({}, modifier) { Text("Label") }
+                                    "SmallFloatingActionButton" ->
+                                        SmallFloatingActionButton({}, modifier) { Text("Label") }
+                                    "MediumFloatingActionButton" ->
+                                        MediumFloatingActionButton({}, modifier) { Text("Label") }
+                                    "LargeFloatingActionButton" ->
+                                        LargeFloatingActionButton({}, modifier) { Text("Label") }
+                                    "ListItem" ->
+                                        ListItem(
+                                            headlineContent = { Text("Label") },
+                                            modifier = modifier,
+                                        )
+                                    "ClickableListItem" ->
+                                        ListItem(
+                                            onClick = {},
+                                            modifier = modifier,
+                                            enabled = !disabled,
+                                        ) {
+                                            Text("Label")
+                                        }
+                                    "SelectedListItem" ->
+                                        ListItem(
+                                            selected = true,
+                                            onClick = {},
+                                            modifier = modifier,
+                                            enabled = !disabled,
+                                        ) {
+                                            Text("Label")
+                                        }
+                                    "CheckedListItem" ->
+                                        ListItem(
+                                            checked = true,
+                                            onCheckedChange = {},
+                                            modifier = modifier,
+                                            enabled = !disabled,
+                                        ) {
+                                            Text("Label")
+                                        }
+                                    "Button" ->
+                                        Button({}, modifier, enabled = !disabled) { Text("Label") }
+                                    "ElevatedButton" ->
+                                        ElevatedButton({}, modifier, enabled = !disabled) {
+                                            Text("Label")
+                                        }
+                                    "FilledTonalButton" ->
+                                        FilledTonalButton({}, modifier, enabled = !disabled) {
+                                            Text("Label")
+                                        }
+                                    "OutlinedButton" ->
+                                        OutlinedButton({}, modifier, enabled = !disabled) {
+                                            Text("Label")
+                                        }
+                                    "TextButton" ->
+                                        TextButton({}, modifier, enabled = !disabled) { Text("Label") }
+                                    "AssistChip" ->
+                                        AssistChip({}, { Text("Label") }, modifier, enabled = !disabled)
+                                    "SuggestionChip" ->
+                                        SuggestionChip(
+                                            {},
+                                            { Text("Label") },
+                                            modifier,
+                                            enabled = !disabled,
+                                        )
+                                    "FilterChip" ->
+                                        FilterChip(
+                                            false,
+                                            {},
+                                            { Text("Label") },
+                                            modifier,
+                                            enabled = !disabled,
+                                        )
+                                    "InputChip" ->
+                                        InputChip(
+                                            false,
+                                            {},
+                                            { Text("Label") },
+                                            modifier,
+                                            enabled = !disabled,
+                                        )
+                                    "Checkbox" -> Checkbox(false, {}, modifier, enabled = !disabled)
+                                    "Switch" -> Switch(false, {}, modifier, enabled = !disabled)
+                                    "RadioButton" ->
+                                        RadioButton(false, {}, modifier, enabled = !disabled)
+                                    "TextField" ->
+                                        TextField(
+                                            "Text",
+                                            {},
+                                            modifier,
+                                            enabled = !disabled,
+                                            label = { Text("Label") },
+                                            textStyle = LocalTextStyle.current,
+                                        )
+                                    "OutlinedTextField" ->
+                                        OutlinedTextField(
+                                            "Text",
+                                            {},
+                                            modifier,
+                                            enabled = !disabled,
+                                            label = { Text("Label") },
+                                            textStyle = LocalTextStyle.current,
+                                        )
+                                }
                             }
                         }
                     }
@@ -602,50 +605,53 @@ class PluginMaterialParityTest {
             MaterialExpressiveTheme(
                 colorScheme = if (dark) darkColorScheme() else lightColorScheme()
             ) {
-                Box(Modifier.width(400.dp).height(600.dp)) {
-                    if (isPlugin) PluginUiRenderer(tree(), emptyMap(), {})
-                    else {
-                        val modifier = Modifier.testTag("native")
-                        when (variant) {
-                            "TopAppBar" -> TopAppBar({ Text("Label") }, modifier)
-                            "CenterAlignedTopAppBar" ->
-                                CenterAlignedTopAppBar({ Text("Label") }, modifier)
-                            "MediumTopAppBar" -> MediumTopAppBar({ Text("Label") }, modifier)
-                            "LargeTopAppBar" -> LargeTopAppBar({ Text("Label") }, modifier)
-                            "MediumFlexibleTopAppBar" ->
-                                MediumFlexibleTopAppBar({ Text("Label") }, modifier)
-                            "LargeFlexibleTopAppBar" ->
-                                LargeFlexibleTopAppBar({ Text("Label") }, modifier)
-                            "BottomAppBar" -> BottomAppBar(modifier) { Text("Label") }
-                            "NavigationBar" ->
-                                NavigationBar(modifier) {
-                                    NavigationBarItem(
-                                        true,
-                                        {},
-                                        { Text("Label") },
-                                        label = { Text("Label") },
-                                    )
-                                }
-                            "ShortNavigationBar" ->
-                                ShortNavigationBar(modifier) {
-                                    ShortNavigationBarItem(
-                                        true,
-                                        {},
-                                        { Text("Label") },
-                                        label = { Text("Label") },
-                                    )
-                                }
-                            "NavigationRail" ->
-                                NavigationRail(modifier) {
-                                    NavigationRailItem(
-                                        true,
-                                        {},
-                                        { Text("Label") },
-                                        label = { Text("Label") },
-                                    )
-                                }
-                            "HorizontalDivider" -> HorizontalDivider(modifier)
-                            "VerticalDivider" -> VerticalDivider(modifier)
+                // Match the renderer page ambient before comparing Native component defaults.
+                CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+                    Box(Modifier.width(400.dp).height(600.dp)) {
+                        if (isPlugin) PluginUiRenderer(tree(), emptyMap(), {})
+                        else {
+                            val modifier = Modifier.testTag("native")
+                            when (variant) {
+                                "TopAppBar" -> TopAppBar({ Text("Label") }, modifier)
+                                "CenterAlignedTopAppBar" ->
+                                    CenterAlignedTopAppBar({ Text("Label") }, modifier)
+                                "MediumTopAppBar" -> MediumTopAppBar({ Text("Label") }, modifier)
+                                "LargeTopAppBar" -> LargeTopAppBar({ Text("Label") }, modifier)
+                                "MediumFlexibleTopAppBar" ->
+                                    MediumFlexibleTopAppBar({ Text("Label") }, modifier)
+                                "LargeFlexibleTopAppBar" ->
+                                    LargeFlexibleTopAppBar({ Text("Label") }, modifier)
+                                "BottomAppBar" -> BottomAppBar(modifier) { Text("Label") }
+                                "NavigationBar" ->
+                                    NavigationBar(modifier) {
+                                        NavigationBarItem(
+                                            true,
+                                            {},
+                                            { Text("Label") },
+                                            label = { Text("Label") },
+                                        )
+                                    }
+                                "ShortNavigationBar" ->
+                                    ShortNavigationBar(modifier) {
+                                        ShortNavigationBarItem(
+                                            true,
+                                            {},
+                                            { Text("Label") },
+                                            label = { Text("Label") },
+                                        )
+                                    }
+                                "NavigationRail" ->
+                                    NavigationRail(modifier) {
+                                        NavigationRailItem(
+                                            true,
+                                            {},
+                                            { Text("Label") },
+                                            label = { Text("Label") },
+                                        )
+                                    }
+                                "HorizontalDivider" -> HorizontalDivider(modifier)
+                                "VerticalDivider" -> VerticalDivider(modifier)
+                            }
                         }
                     }
                 }

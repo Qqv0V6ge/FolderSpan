@@ -105,7 +105,7 @@ class PluginGraphicsShowcaseTest {
             assertNotNull(current, "${runtime.diagnostics.value[id]} ${runtime.logs.value[id]?.takeLast(3)}")
             waitForIdle()
             val charts = nodes(requireNotNull(current)).filter { it.type == "Chart" }
-            assertEquals(10, charts.size)
+            assertEquals(16, charts.size)
             runOnIdle {
                 val handle = requireNotNull(charts.first().graphicsSurface)
                 val frame = handle.acquireFrame()
@@ -118,10 +118,10 @@ class PluginGraphicsShowcaseTest {
                     } }, "The real line chart has no colored geometry")
                 }
             }
-            onAllNodesWithText("查看数据").onFirst().assertIsDisplayed()
+            onAllNodesWithText("读取开发调试状态").onFirst().assertIsDisplayed()
             Files.write(output.resolve("charts-visible.png"), encodeImage(onNodeWithTag("chart-gallery").captureToImage(), ImageFormat.Png).getOrThrow().bytes)
             val chartRows = nodes(requireNotNull(current)).filter { node -> node.type == "Column" && node.children.any { it.type == "Chart" } }
-            assertEquals(10, chartRows.size)
+            assertEquals(16, chartRows.size)
             chartRows.forEach { row ->
                 val title = row.children.first().properties.getValue("text").jsonPrimitive.content
                 onNode(hasScrollAction()).performScrollToNode(hasText(title))
@@ -204,7 +204,7 @@ class PluginGraphicsShowcaseTest {
             Files.writeString(output.resolve("verification.json"), buildJsonObject {
                 put("verifiedAt", java.time.Instant.now().toString())
                 put("packageSha256", java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it.toInt() and 255) })
-                put("animationFrames", exerciseCanvas.state.value.revision - startedRevision); put("chartsDisplayed", 10); put("canvasRedraws", times.size); put("distinctCanvasFrames", frames.size)
+                put("animationFrames", exerciseCanvas.state.value.revision - startedRevision); put("chartsDisplayed", 16); put("canvasRedraws", times.size); put("distinctCanvasFrames", frames.size)
                 put("medianUpdateMilliseconds", times.sorted()[times.size / 2] / 1_000_000.0)
                 put("maximumUpdateMilliseconds", times.max() / 1_000_000.0)
                 put("diagnostics", runtime.diagnostics.value[id].orEmpty().size); put("heap", JsonArray(heap))

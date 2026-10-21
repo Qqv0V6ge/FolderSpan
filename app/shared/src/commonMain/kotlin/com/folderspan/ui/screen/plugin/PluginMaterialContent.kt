@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.folderspan.plugin.PluginUiNode
+import kotlinx.coroutines.flow.collect
 import kotlinx.serialization.json.*
 
 @Composable
@@ -338,8 +339,23 @@ internal fun PluginMaterialContent(
         "HorizontalMultiBrowseCarousel",
         "HorizontalUncontainedCarousel",
         "HorizontalCenteredHeroCarousel" -> {
-            val count by rememberUpdatedState(node.children.size)
+            val itemCount = (node.properties["itemCount"] as? JsonPrimitive)?.intOrNull
+            val count by rememberUpdatedState(itemCount ?: node.children.size)
             val state = rememberCarouselState(node.initial().integer("currentItem")) { count }
+            val currentNode by rememberUpdatedState(node)
+            val currentContext by rememberUpdatedState(context)
+            LaunchedEffect(state, itemCount) {
+                if (itemCount == null || itemCount == 0) return@LaunchedEffect
+                snapshotFlow { state.currentItem }.collect { index ->
+                    val start = ((index - 16).coerceAtLeast(0) / 16) * 16
+                    val end = minOf(itemCount, start + 64)
+                    val loadedStart = currentNode.integer("firstItemIndex")
+                    if (start < loadedStart || end > loadedStart + currentNode.children.size)
+                        currentContext.emit(currentNode, "onRangeChange", buildJsonObject {
+                            put("start", start); put("end", end)
+                        })
+                }
+            }
             PluginControllerEffect(
                 node,
                 context,
@@ -352,13 +368,18 @@ internal fun PluginMaterialContent(
                 JsonNull
             }
             val items: @Composable CarouselItemScope.(Int) -> Unit = { index ->
-                val child = node.children[index]
-                val mask = child.operations().firstOrNull { it.string("op") == "carouselMask" }
-                context.render(
-                    child,
-                    if (mask == null) Modifier
-                    else Modifier.maskClip(pluginShape(mask.string("shape"))),
-                )
+                val child = node.children.getOrNull(index - node.integer("firstItemIndex"))
+                key(if (itemCount == null) child?.text("key", "$index") else "${node.text("key")}/item:$index") {
+                    if (child == null) Spacer(Modifier.width(node.number("itemWidth", 180f).dp).defaultMinSize(minHeight = node.number("estimatedItemSize", 56f).dp).fillMaxHeight())
+                    else {
+                        val mask = child.operations().firstOrNull { it.string("op") == "carouselMask" }
+                        context.render(
+                            child,
+                            if (mask == null) Modifier
+                            else Modifier.maskClip(pluginShape(mask.string("shape"))),
+                        )
+                    }
+                }
             }
             val spacing = node.number("itemSpacing").dp
             val padding = pluginPadding(node.properties["contentPadding"])
@@ -628,6 +649,7 @@ private fun PluginMaterialWavyProgress(node: PluginUiNode, modifier: Modifier) {
                     .value,
             )
             .dp
+    require(wavelength.value in 1f..16384f) { "Wavy wavelength must be in 1..16384 dp" }
     val speed = node.number("waveSpeed", wavelength.value).dp
     val amplitude: (Float) -> Float =
         if ("amplitude" in node.properties) {
