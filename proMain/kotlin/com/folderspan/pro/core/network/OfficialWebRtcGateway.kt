@@ -5,6 +5,8 @@ import com.folderspan.data.main.webrtc.WebRtcOfficialGateway
 import com.folderspan.data.main.webrtc.WebRtcOfficialGatewayProvider
 import com.folderspan.pro.core.common.normalizeAccessToken
 import com.folderspan.pro.core.datastore.SessionManager
+import com.folderspan.pro.domain.usecase.SharedAccountLifecycle
+import com.folderspan.pro.domain.usecase.currentAccountIdentity
 import io.ktor.http.*
 import strings.AppStrings
 
@@ -69,9 +71,14 @@ internal fun officialWebRtcWebSocketHeaders(
 private object ProWebRtcOfficialGatewayProvider : WebRtcOfficialGatewayProvider {
     override fun websocketUrl(): String = officialWebRtcWebSocketUrl()
 
-    override fun websocketHeaders(): Result<Map<String, String>> =
-        officialWebRtcWebSocketHeaders(
+    override fun websocketHeaders(): Result<Map<String, String>> {
+        val identity = currentAccountIdentity(GatewayConfig().baseUrl.trimEnd('/'))
+        if (identity == null || !SharedAccountLifecycle.canWrite(identity)) {
+            return Result.failure(IllegalStateException(AppStrings.ui_account_deletion_restricted))
+        }
+        return officialWebRtcWebSocketHeaders(
             token = SessionManager.currentToken(),
             deviceKey = runtimeDeviceIdentity().key,
         )
+    }
 }

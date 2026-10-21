@@ -7,6 +7,11 @@ import com.folderspan.notification.NotificationPayload
 import com.folderspan.notification.RequestNotificationDispatcher
 import com.folderspan.notification.openAccountNotification
 import com.folderspan.notification.primaryAccountNotificationActionFromPayload
+import com.folderspan.pro.domain.model.AccountPhase
+import com.folderspan.pro.domain.usecase.SharedAccountLifecycle
+import com.folderspan.pro.domain.usecase.currentAccountIdentity
+import com.folderspan.data.main.webrtc.WebRtcOfficialGateway
+import com.folderspan.ui.state.main.DeviceState
 import com.folderspan.pro.core.datastore.AuthSession
 import com.folderspan.pro.core.datastore.AuthSessionStore
 import com.folderspan.pro.core.datastore.SessionManager
@@ -75,6 +80,7 @@ internal suspend fun pullProDeviceSettingsIfLoggedIn(
     val token = SessionManager.currentToken()?.takeIf { it.isNotBlank() } ?: return
     val services = withContext(Dispatchers.Default) { servicesProvider() }
     runCatching {
+        services.accountDeletionController.refresh()
         services.deviceSettingsSyncService.sync(settings, token)
     }
     withContext(NonCancellable + Dispatchers.Default) { services.close() }
@@ -148,12 +154,45 @@ internal fun ProRuntimeEffects(dependencies: ProRuntimeDependencies, settings: S
             }
         }
     }
+    var previousAccount by remember { mutableStateOf(recoverySession) }
     LaunchedEffect(recoverySession?.userUuid) {
+        val previous = previousAccount
+        previousAccount = recoverySession
+        if (previous != null && previous.userUuid != recoverySession?.userUuid) {
+            pluginSyncServices.userApiService.clearCachedAccount(previous.accessToken)
+        }
+    }
+    val lifecycle by SharedAccountLifecycle.state.collectAsState()
+    val deviceState = koinInject<DeviceState>()
+    LaunchedEffect(lifecycle.identity, lifecycle.canWrite) {
+        if (lifecycle.canWrite && currentAccountIdentity(pluginSyncServices.accountDeletionController.origin) == lifecycle.identity) {
+            settingsSyncJob?.cancel()
+            settingsSyncJob = scope.launch { pullProDeviceSettingsIfLoggedIn(settings) }
+        }
+    }
+    val accountWebRtcStatus by deviceState.webRtcConnectionStatus.collectAsState()
+    LaunchedEffect(lifecycle, recoverySession?.userUuid, SessionManager.generation, accountWebRtcStatus) {
+        if (!lifecycle.canWrite || lifecycle.identity != currentAccountIdentity(pluginSyncServices.accountDeletionController.origin)) {
+            deviceState.disconnectAccountWebRtcRoom(WebRtcOfficialGateway.websocketUrl())
+        }
+        if (lifecycle.expired && currentAccountIdentity(pluginSyncServices.accountDeletionController.origin) == lifecycle.identity) {
+            SessionManager.clear()
+        }
+    }
+    LaunchedEffect(lifecycle.identity, lifecycle.current?.coolingOffEndsAt, recoverySession?.userUuid) {
+        while (lifecycle.current?.deadline != null && lifecycle.current?.phase != AccountPhase.Active && currentAccountIdentity(pluginSyncServices.accountDeletionController.origin) == lifecycle.identity && !SharedAccountLifecycle.checkDeadline()) {
+            delay(1_000)
+        }
+    }
+    LaunchedEffect(recoverySession?.userUuid) {
+        pluginSyncServices.accountDeletionController.refresh()
         settingsSyncJob?.cancel()
         settingsSyncJob = scope.launch { pullProDeviceSettingsIfLoggedIn(settings) }
         com.folderspan.utils.PluginRecoveryStatus.replace(emptyMap())
     }
     OnAppResumeEffect {
+        SharedAccountLifecycle.checkDeadline()
+        scope.launch { pluginSyncServices.accountDeletionController.refresh() }
         scope.launch(Dispatchers.Default) {
             accountDeviceTrustRuntime.refreshIfNeeded(force = false)
         }

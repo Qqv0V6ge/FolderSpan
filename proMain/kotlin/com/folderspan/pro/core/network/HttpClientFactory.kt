@@ -49,6 +49,7 @@ internal fun <T : HttpClientEngineConfig> HttpClientConfig<T>.installCommonConfi
     install(ContentNegotiation) {
         json(defaultJson)
     }
+    install(HttpTimeout)
     install(WebSockets)
     install(SSE)
     install(RequestSigningPlugin) {

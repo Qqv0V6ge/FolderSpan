@@ -6,6 +6,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.test.assertFalse
 
 class AuthSessionEmailTest {
@@ -145,7 +146,7 @@ class AuthSessionEmailTest {
     }
 
     @Test
-    fun settingsAuthSessionStoreClearRemovesCryptoAndAccessKey() {
+    fun settingsAuthSessionStoreClearKeepsIndependentLocalEncryptionAndAccessKeys() {
         val settings = MapSettings().apply {
             putString("auth.accessToken", "token-value")
             putString(SettingsUtils.KEY_CRYPTO_KEY, "dek-secret")
@@ -157,8 +158,8 @@ class AuthSessionEmailTest {
         store.clear()
 
         assertEquals(null, store.load())
-        assertFalse(settings.hasKey(SettingsUtils.KEY_CRYPTO_KEY))
-        assertFalse(settings.hasKey(SettingsUtils.KEY_FILE_SHARE_ACCESS_KEY))
-        assertFalse(settings.hasKey(SettingsUtils.KEY_DATA_ENCRYPTION_KEY_SYNC))
+        assertTrue(settings.hasKey(SettingsUtils.KEY_CRYPTO_KEY))
+        assertTrue(settings.hasKey(SettingsUtils.KEY_FILE_SHARE_ACCESS_KEY))
+        assertTrue(settings.hasKey(SettingsUtils.KEY_DATA_ENCRYPTION_KEY_SYNC))
     }
 }

@@ -18,6 +18,8 @@ fun UserProfileRoute(
     onNavigateToEditProfile: () -> Unit,
     onNavigateToChangePassword: () -> Unit,
     onNavigateToPersonalSettings: () -> Unit,
+    onNavigateToAccountDeletion: () -> Unit,
+    onNavigateToAccountManagement: () -> Unit,
     onLogout: () -> Unit,
 ) {
     val viewModel = viewModel(key = viewModelKey) { UserProfileViewModel(repository) }
@@ -47,6 +49,8 @@ fun UserProfileRoute(
         onNavigateToEditProfile = onNavigateToEditProfile,
         onNavigateToChangePassword = onNavigateToChangePassword,
         onNavigateToPersonalSettings = onNavigateToPersonalSettings,
+        onNavigateToAccountDeletion = onNavigateToAccountDeletion,
+                    onNavigateToAccountManagement = onNavigateToAccountManagement,
         onRefreshAll = { viewModel.refreshProfile() },
         onWithdrawProfileReview = viewModel::withdrawProfileReview,
         onLogout = logout,

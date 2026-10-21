@@ -70,6 +70,8 @@ fun UserProfilePage(
     onNavigateToEditProfile: () -> Unit = {},
     onNavigateToChangePassword: () -> Unit = {},
     onNavigateToPersonalSettings: () -> Unit = {},
+    onNavigateToAccountDeletion: () -> Unit = {},
+    onNavigateToAccountManagement: () -> Unit = {},
     onRefreshAll: () -> Unit = {},
     onWithdrawProfileReview: () -> Unit = {},
     onLogout: () -> Unit = {},
@@ -162,6 +164,8 @@ fun UserProfilePage(
                     onNavigateToEditProfile = onNavigateToEditProfile,
                     onNavigateToChangePassword = onNavigateToChangePassword,
                     onNavigateToPersonalSettings = onNavigateToPersonalSettings,
+                    onNavigateToAccountDeletion = onNavigateToAccountDeletion,
+                    onNavigateToAccountManagement = onNavigateToAccountManagement,
                     onLogout = requestLogout
                 )
             }
@@ -486,6 +490,8 @@ private fun UserProfileContent(
     onNavigateToEditProfile: () -> Unit,
     onNavigateToChangePassword: () -> Unit,
     onNavigateToPersonalSettings: () -> Unit,
+    onNavigateToAccountDeletion: () -> Unit,
+    onNavigateToAccountManagement: () -> Unit,
     onLogout: () -> Unit,
 ) {
     val contentMode = resolveUserProfileContentMode(
@@ -539,6 +545,8 @@ private fun UserProfileContent(
                         onNavigateToLoginDevices = onNavigateToLoginDevices,
                         onNavigateToChangePassword = onNavigateToChangePassword,
                         onNavigateToPersonalSettings = onNavigateToPersonalSettings,
+                    onNavigateToAccountDeletion = onNavigateToAccountDeletion,
+                    onNavigateToAccountManagement = onNavigateToAccountManagement,
                         onLogout = onLogout,
                     )
                 }
@@ -1028,6 +1036,8 @@ private fun UserProfileActionCard(
     onNavigateToLoginDevices: () -> Unit,
     onNavigateToChangePassword: () -> Unit,
     onNavigateToPersonalSettings: () -> Unit,
+    onNavigateToAccountDeletion: () -> Unit,
+    onNavigateToAccountManagement: () -> Unit,
     onLogout: () -> Unit,
 ) {
     SettingsSectionCard {
@@ -1051,6 +1061,20 @@ private fun UserProfileActionCard(
             subtitle = AppStrings.ui_copy_preferences_other_devices_this_device,
             contentDescription = AppStrings.ui_enter_personalization_page,
             onClick = onNavigateToPersonalSettings
+        )
+        QuickActionListItem(
+            icon = Icons.Filled.ReceiptLong,
+            title = AppStrings.ui_account_management_title,
+            subtitle = AppStrings.ui_account_management_earnings,
+            contentDescription = AppStrings.ui_account_management_title,
+            onClick = onNavigateToAccountManagement,
+        )
+        QuickActionListItem(
+            icon = Icons.Filled.PersonRemove,
+            title = AppStrings.ui_account_deletion_title,
+            subtitle = AppStrings.ui_account_deletion_refresh,
+            contentDescription = AppStrings.ui_account_deletion_title,
+            onClick = onNavigateToAccountDeletion,
         )
         QuickActionListItem(
             icon = Icons.AutoMirrored.Filled.Logout,

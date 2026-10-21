@@ -1,6 +1,12 @@
 package com.folderspan.pro.presentation.navigation
 
 import androidx.compose.runtime.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.folderspan.pro.domain.usecase.SharedAccountLifecycle
+import com.folderspan.pro.domain.usecase.currentAccountIdentity
 import com.folderspan.createSettings
 import com.folderspan.pro.core.datastore.SessionManager
 import com.folderspan.pro.di.AppServices
@@ -18,6 +24,8 @@ import com.folderspan.pro.presentation.screen.profile.LoginDevicesRoute as Login
 import com.folderspan.pro.presentation.screen.profile.PersonalSettingsRoute as PersonalSettingsScreenRoute
 import com.folderspan.pro.presentation.screen.profile.UserProfileRoute as UserProfileScreenRoute
 import com.folderspan.pro.presentation.screen.sync.ManualDataSyncRoute as ManualDataSyncScreenRoute
+import com.folderspan.pro.presentation.screen.account.AccountManagementRoute
+import com.folderspan.pro.presentation.screen.profile.AccountDeletionRoute
 import strings.AppStrings
 
 object ProRoutes {
@@ -81,135 +89,161 @@ private fun ProRoutesContent(initialRoute: ProRoute) {
         backStack.replaceWith(ProLoginRoute)
     }
 
-    when (backStack.lastOrNull()) {
-        ProLoginRoute -> LoginScreenRoute(
-            viewModelKey = proRouteViewModelKey(serviceScopeKey, ProLoginRoute),
-            repository = services.authRepository,
-            onAuthorized = { backStack.replaceWith(ProUserProfileRoute) },
-            onNavigateBack = ::pop,
-            onNavigateToRegistration = { push(ProRegistrationRoute) },
-            onNavigateToRecovery = { push(ProRecoveryRoute) },
-            onSessionAuthorized = { token ->
-                services.deviceSettingsSyncService.sync(settings, token)
-            },
-        )
-
-        ProRegistrationRoute -> RegistrationScreenRoute(
-            viewModelKey = proRouteViewModelKey(serviceScopeKey, ProRegistrationRoute),
-            repository = services.authRepository,
-            onAuthorized = { backStack.replaceWith(ProMarketplaceRoute) },
-            onNavigateBack = ::pop,
-            onNavigateToLogin = { backStack.replaceWith(ProLoginRoute) },
-            onSessionAuthorized = { token ->
-                services.deviceSettingsSyncService.sync(settings, token)
-            },
-        )
-
-        ProRecoveryRoute -> RecoveryScreenRoute(
-            viewModelKey = proRouteViewModelKey(serviceScopeKey, ProRecoveryRoute),
-            repository = services.authRepository,
-            onNavigateBack = ::pop,
-            onNavigateToLogin = { backStack.replaceWith(ProLoginRoute) },
-        )
-
-        is ProPendingLoginRoute -> {
-            val route = backStack.last() as ProPendingLoginRoute
-            LoginScreenRoute(
-                viewModelKey = proRouteViewModelKey(serviceScopeKey, route),
-                repository = services.authRepository,
-                prompt = AppStrings.ui_notification_sign_in_prompt,
-                onAuthorized = { replaceLast(route.destination) },
-                onNavigateBack = {
-                    discardPendingSignIn(backStack)
-                    if (backStack.isEmpty()) hostNavigator?.pop()
-                },
-                onNavigateToRegistration = { push(ProRegistrationRoute) },
-                onNavigateToRecovery = { push(ProRecoveryRoute) },
-                onSessionAuthorized = { token -> services.deviceSettingsSyncService.sync(settings, token) },
-            )
+    val lifecycle by SharedAccountLifecycle.state.collectAsState()
+    Column(Modifier.fillMaxSize()) {
+        if (backStack.lastOrNull() != ProAccountDeletionRoute && lifecycle.identity == currentAccountIdentity(services.accountDeletionController.origin) && !lifecycle.canWrite && lifecycle.current != null) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Text(AppStrings.ui_account_deletion_restricted, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                TextButton(onClick = { push(ProAccountDeletionRoute) }) { Text(AppStrings.ui_account_deletion_title) }
+            }
         }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when (backStack.lastOrNull()) {
+                ProLoginRoute -> LoginScreenRoute(
+                    viewModelKey = proRouteViewModelKey(serviceScopeKey, ProLoginRoute),
+                    repository = services.authRepository,
+                    onAuthorized = { backStack.replaceWith(ProUserProfileRoute) },
+                    onNavigateBack = ::pop,
+                    onNavigateToRegistration = { push(ProRegistrationRoute) },
+                    onNavigateToRecovery = { push(ProRecoveryRoute) },
+                    onSessionAuthorized = { token ->
+                        services.deviceSettingsSyncService.sync(settings, token)
+                    },
+                )
 
-        ProMarketplaceRoute -> MarketplaceScreenRoute(
-            viewModelKey = proRouteViewModelKey(serviceScopeKey, ProMarketplaceRoute),
-            repository = services.pluginRepository,
-            onNavigateBack = ::pop,
-            onNavigateToLogin = { push(ProPendingLoginRoute(ProMarketplaceRoute)) },
-        )
+                ProRegistrationRoute -> RegistrationScreenRoute(
+                    viewModelKey = proRouteViewModelKey(serviceScopeKey, ProRegistrationRoute),
+                    repository = services.authRepository,
+                    onAuthorized = { backStack.replaceWith(ProMarketplaceRoute) },
+                    onNavigateBack = ::pop,
+                    onNavigateToLogin = { backStack.replaceWith(ProLoginRoute) },
+                    onSessionAuthorized = { token ->
+                        services.deviceSettingsSyncService.sync(settings, token)
+                    },
+                )
 
-        ProUserProfileRoute -> UserProfileScreenRoute(
-            viewModelKey = proRouteViewModelKey(serviceScopeKey, ProUserProfileRoute),
-            repository = services.userRepository,
-            onNavigateBack = ::pop,
-            onNavigateToLoginDevices = { push(ProLoginDevicesRoute) },
-            onNavigateToEditProfile = { push(ProEditProfileRoute) },
-            onNavigateToChangePassword = { push(ProChangePasswordRoute) },
-            onNavigateToPersonalSettings = { push(ProPersonalSettingsRoute) },
-            onLogout = ::logout,
-        )
+                ProRecoveryRoute -> RecoveryScreenRoute(
+                    viewModelKey = proRouteViewModelKey(serviceScopeKey, ProRecoveryRoute),
+                    repository = services.authRepository,
+                    onNavigateBack = ::pop,
+                    onNavigateToLogin = { backStack.replaceWith(ProLoginRoute) },
+                )
 
-        ProLoginDevicesRoute -> LoginDevicesScreenRoute(
-            viewModelKey = proRouteViewModelKey(serviceScopeKey, ProUserProfileRoute),
-            repository = services.userRepository,
-            onNavigateBack = ::pop,
-            onLogout = ::logout,
-        )
+                is ProPendingLoginRoute -> {
+                    val route = backStack.last() as ProPendingLoginRoute
+                    LoginScreenRoute(
+                        viewModelKey = proRouteViewModelKey(serviceScopeKey, route),
+                        repository = services.authRepository,
+                        prompt = AppStrings.ui_notification_sign_in_prompt,
+                        onAuthorized = { replaceLast(route.destination) },
+                        onNavigateBack = {
+                            discardPendingSignIn(backStack)
+                            if (backStack.isEmpty()) hostNavigator?.pop()
+                        },
+                        onNavigateToRegistration = { push(ProRegistrationRoute) },
+                        onNavigateToRecovery = { push(ProRecoveryRoute) },
+                        onSessionAuthorized = { token -> services.deviceSettingsSyncService.sync(settings, token) },
+                    )
+                }
 
-        ProEditProfileRoute -> EditProfileScreenRoute(
-            viewModelKey = proRouteViewModelKey(serviceScopeKey, ProEditProfileRoute),
-            repository = services.userRepository,
-            onNavigateBack = ::pop,
-            onLogout = ::logout,
-        )
+                ProMarketplaceRoute -> MarketplaceScreenRoute(
+                    viewModelKey = proRouteViewModelKey(serviceScopeKey, ProMarketplaceRoute),
+                    repository = services.pluginRepository,
+                    onNavigateBack = ::pop,
+                    onNavigateToLogin = { push(ProPendingLoginRoute(ProMarketplaceRoute)) },
+                )
 
-        ProChangePasswordRoute -> ChangePasswordScreenRoute(
-            viewModelKey = proRouteViewModelKey(serviceScopeKey, ProChangePasswordRoute),
-            repository = services.userRepository,
-            onNavigateBack = ::pop,
-            onLogout = ::logout,
-        )
+                ProUserProfileRoute -> UserProfileScreenRoute(
+                    viewModelKey = proRouteViewModelKey(serviceScopeKey, ProUserProfileRoute),
+                    repository = services.userRepository,
+                    onNavigateBack = ::pop,
+                    onNavigateToLoginDevices = { push(ProLoginDevicesRoute) },
+                    onNavigateToEditProfile = { push(ProEditProfileRoute) },
+                    onNavigateToChangePassword = { push(ProChangePasswordRoute) },
+                    onNavigateToPersonalSettings = { push(ProPersonalSettingsRoute) },
+                    onNavigateToAccountDeletion = { push(ProAccountDeletionRoute) },
+                    onNavigateToAccountManagement = { push(ProAccountManagementRoute()) },
+                    onLogout = ::logout,
+                )
 
-        ProPersonalSettingsRoute -> PersonalSettingsScreenRoute(
-            viewModelKey = proRouteViewModelKey(serviceScopeKey, ProPersonalSettingsRoute),
-            repository = services.settingRepository,
-            userRepository = services.userRepository,
-            settings = settings,
-            deviceSettingsSyncService = services.deviceSettingsSyncService,
-            onNavigateBack = ::pop,
-            onLogout = ::logout,
-        )
+                ProAccountDeletionRoute -> AccountDeletionRoute(
+                    controller = services.accountDeletionController,
+                    onBack = ::pop,
+                    onViewTickets = { push(ProFeedbackTicketsRoute()) },
+                    onManage = { section -> push(ProAccountManagementRoute(section)) },
+                )
 
-        ProManualDataSyncRoute -> ManualDataSyncScreenRoute(
-            viewModelKey = proRouteViewModelKey(serviceScopeKey, ProManualDataSyncRoute),
-            settings = settings,
-            deviceSettingsSyncService = services.deviceSettingsSyncService,
-            onNavigateBack = ::pop,
-        )
+                is ProAccountManagementRoute -> {
+                    val route = backStack.last() as ProAccountManagementRoute
+                    AccountManagementRoute(services.accountManagementRepository, services.userRepository,
+                        services.accountDeletionController, route.section, onBack = ::pop, onSupport = { push(ProFeedbackRoute) })
+                }
 
-        ProFeedbackRoute -> FeedbackHomeScreenRoute(
-            viewModelKey = proRouteViewModelKey(serviceScopeKey, ProFeedbackRoute),
-            repository = services.feedbackRepository,
-            sessionService = services.feedbackSessionService,
-            onNavigateBack = ::pop,
-            onOpenTickets = {
-                val destination = ProFeedbackTicketsRoute()
-                push(if (session == null) ProPendingLoginRoute(destination) else destination)
-            },
-            onUnauthorized = { SessionManager.clear() },
-        )
+                ProLoginDevicesRoute -> LoginDevicesScreenRoute(
+                    viewModelKey = proRouteViewModelKey(serviceScopeKey, ProUserProfileRoute),
+                    repository = services.userRepository,
+                    onNavigateBack = ::pop,
+                    onLogout = ::logout,
+                )
 
-        is ProFeedbackTicketsRoute -> {
-            val route = backStack.last() as ProFeedbackTicketsRoute
-            FeedbackTicketListScreenRoute(
-                initialTicketUuid = route.initialTicketUuid,
-                viewModelKey = proRouteViewModelKey(serviceScopeKey, route),
-                sessionService = services.feedbackSessionService,
-                onNavigateBack = ::pop,
-                onSignIn = { replaceLast(ProPendingLoginRoute(route)) },
-                onUnauthorized = { SessionManager.clear() },
-            )
+                ProEditProfileRoute -> EditProfileScreenRoute(
+                    viewModelKey = proRouteViewModelKey(serviceScopeKey, ProEditProfileRoute),
+                    repository = services.userRepository,
+                    onNavigateBack = ::pop,
+                    onLogout = ::logout,
+                )
+
+                ProChangePasswordRoute -> ChangePasswordScreenRoute(
+                    viewModelKey = proRouteViewModelKey(serviceScopeKey, ProChangePasswordRoute),
+                    repository = services.userRepository,
+                    onNavigateBack = ::pop,
+                    onLogout = ::logout,
+                )
+
+                ProPersonalSettingsRoute -> PersonalSettingsScreenRoute(
+                    viewModelKey = proRouteViewModelKey(serviceScopeKey, ProPersonalSettingsRoute),
+                    repository = services.settingRepository,
+                    userRepository = services.userRepository,
+                    settings = settings,
+                    deviceSettingsSyncService = services.deviceSettingsSyncService,
+                    onNavigateBack = ::pop,
+                    onLogout = ::logout,
+                )
+
+                ProManualDataSyncRoute -> ManualDataSyncScreenRoute(
+                    viewModelKey = proRouteViewModelKey(serviceScopeKey, ProManualDataSyncRoute),
+                    settings = settings,
+                    deviceSettingsSyncService = services.deviceSettingsSyncService,
+                    onNavigateBack = ::pop,
+                )
+
+                ProFeedbackRoute -> FeedbackHomeScreenRoute(
+                    viewModelKey = proRouteViewModelKey(serviceScopeKey, ProFeedbackRoute),
+                    repository = services.feedbackRepository,
+                    sessionService = services.feedbackSessionService,
+                    onNavigateBack = ::pop,
+                    onOpenTickets = {
+                        val destination = ProFeedbackTicketsRoute()
+                        push(if (session == null) ProPendingLoginRoute(destination) else destination)
+                    },
+                    onUnauthorized = { SessionManager.clear() },
+                )
+
+                is ProFeedbackTicketsRoute -> {
+                    val route = backStack.last() as ProFeedbackTicketsRoute
+                    FeedbackTicketListScreenRoute(
+                        initialTicketUuid = route.initialTicketUuid,
+                        viewModelKey = proRouteViewModelKey(serviceScopeKey, route),
+                        sessionService = services.feedbackSessionService,
+                        onNavigateBack = ::pop,
+                        onSignIn = { replaceLast(ProPendingLoginRoute(route)) },
+                        onUnauthorized = { SessionManager.clear() },
+                    )
+                }
+
+                null -> Unit
+            }
         }
-
-        null -> Unit
     }
 }
 

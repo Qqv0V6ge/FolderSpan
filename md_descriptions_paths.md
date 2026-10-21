@@ -238,4 +238,16 @@
 
 - openspec/specs/plugin-cloud-development / 可信云链接、设备证明、有界租约、中继、构建及平台能力主规范：openspec/specs/plugin-cloud-development/spec.md
 
-- openspec/specs/sync-pro-configuration-settings / 设备、角色、网络、任务和本设备插件快照复用设置服务、敏感凭据加密及失败保护主规范：openspec/specs/sync-pro-configuration-settings/spec.md
+- openspec/specs/sync-pro-configuration-settings / 设备、角色、网络、任务和本设备插件快照复用设置服务、敏感凭据加密及失败保护主规范；含账号生命周期暂停、原账号隔离与权威恢复后续传：openspec/specs/sync-pro-configuration-settings/spec.md
+
+- openspec/changes/archive/2026-10-21-add-account-deletion-client / 运行端账号注销客户端接入提案：四路本人接口、固定截止、显式撤回及默认关闭边界：openspec/changes/archive/2026-10-21-add-account-deletion-client/proposal.md
+- openspec/changes/archive/2026-10-21-add-account-deletion-client / 账号状态与幂等恢复、共享 Compose、本人插件/收益/交易管理、云同步/连接限制、本地保护及语言和安全评估设计：openspec/changes/archive/2026-10-21-add-account-deletion-client/design.md
+- openspec/changes/archive/2026-10-21-add-account-deletion-client / 接口/状态/UI、本人插件/收益/交易管理、同步与在线能力的实施测试任务及跨平台、跨仓交付门禁：openspec/changes/archive/2026-10-21-add-account-deletion-client/tasks.md
+- openspec/changes/archive/2026-10-21-add-account-deletion-client / 本人条件、密码确认、申请/撤回、本人插件/收益/交易管理与双语可访问交互增量规范：openspec/changes/archive/2026-10-21-add-account-deletion-client/specs/account-deletion-client/spec.md
+- openspec/changes/archive/2026-10-21-add-account-deletion-client / 账号云写入、身份代次、到期连接收敛和独立本地成果保护增量规范：openspec/changes/archive/2026-10-21-add-account-deletion-client/specs/account-lifecycle-client-access/spec.md
+- openspec/changes/archive/2026-10-21-add-account-deletion-client / Pro 配置冷静期暂停、原账号保留与确认恢复后续传增量规范：openspec/changes/archive/2026-10-21-add-account-deletion-client/specs/sync-pro-configuration-settings/spec.md
+- docs/product / 账号注销入口、密码确认、固定截止、显式撤回、云端暂停与本地成果保护：docs/product/account-deletion.md
+- openspec/changes/archive/2026-10-21-add-account-deletion-client / 注销与本人管理契约、幂等恢复、阶段访问及本地清理范围、自动化证据与平台验收矩阵：openspec/changes/archive/2026-10-21-add-account-deletion-client/implementation.md
+- docs/product / 本人插件下架确认、销售收益与人工结算记录、交易历史、分页/身份隔离及权威注销条件边界：docs/product/account-management.md
+- openspec/specs/account-deletion-client / 本人注销条件、密码确认、固定截止、显式撤回、幂等恢复及本人插件/收益/交易管理主规范：openspec/specs/account-deletion-client/spec.md
+- openspec/specs/account-lifecycle-client-access / 主动云写入限制、原身份和固定截止、在线能力收敛、独立本地成果保护及权威恢复主规范：openspec/specs/account-lifecycle-client-access/spec.md

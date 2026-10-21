@@ -1,6 +1,8 @@
 package com.folderspan.pro.data.remote.api
 
 import strings.AppStrings
+import com.folderspan.pro.core.network.AccountLifecycleDenied
+import com.folderspan.pro.domain.usecase.AccountIdentity
 
 import com.folderspan.pro.core.common.*
 import com.folderspan.pro.core.network.GatewayConfig
@@ -20,6 +22,8 @@ import kotlinx.io.IOException
 import kotlinx.serialization.SerializationStrategy
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonElement.Companion.serializer
 
 abstract class BaseApiService(
@@ -29,9 +33,12 @@ abstract class BaseApiService(
 ) {
 
     protected val routes = RouteBuilder(config)
+    var lifecycleIdentity: (() -> AccountIdentity?)? = null
+    var onLifecycleFailure: ((AccountIdentity, String) -> Unit)? = null
 
-    protected suspend fun <T> safeCall(block: suspend () -> T): ApiResult<T> =
-        try {
+    protected suspend fun <T> safeCall(block: suspend () -> T): ApiResult<T> {
+        val identity = lifecycleIdentity?.invoke()
+        return try {
             ApiResult.Success(block())
         } catch (c: CancellationException) {
             throw c
@@ -40,34 +47,20 @@ abstract class BaseApiService(
                 message = resolveFailureMessage(t),
                 cause = t,
                 statusCode = t.responseStatusCode(),
-                apiCode = (t as? ApiBusinessException)?.apiCode,
-            )
+                apiCode = (t as? ApiBusinessException)?.apiCode ?: (t as? ApiHttpStatusException)?.apiCode,
+                messageKey = t.apiMessageKey(),
+            ).also { failure -> identity?.let { handleLifecycleFailure(it, failure) } }
         }
+    }
 
     protected suspend fun <T> responseCall(
         request: suspend () -> HttpResponse,
         transform: suspend (HttpResponse) -> T,
-    ): ApiResult<T> =
-        try {
-            val response = request()
-            if (response.status.value !in 200..299) {
-                throw ApiHttpStatusException(
-                    statusCode = response.status.value,
-                    message = parseApiMessage(response.bodyAsText())
-                        ?: AppStrings.ui_operation_failed_please_try_again_later,
-                )
-            }
-            ApiResult.Success(transform(response))
-        } catch (c: CancellationException) {
-            throw c
-        } catch (t: Throwable) {
-            ApiResult.Failure(
-                message = resolveFailureMessage(t),
-                cause = t,
-                statusCode = t.responseStatusCode(),
-                apiCode = (t as? ApiBusinessException)?.apiCode,
-            )
-        }
+    ): ApiResult<T> = safeCall {
+        val response = request()
+        response.requireHttpSuccess()
+        transform(response)
+    }
 
     protected suspend fun jsonCall(
         cachePolicy: ApiCachePolicy? = null,
@@ -78,8 +71,10 @@ abstract class BaseApiService(
             return safeCall { parseJsonResponse(block()) }
         }
 
+        val identity = lifecycleIdentity?.invoke()
         return try {
             val payload = parseJsonResponse(block())
+            if (identity != null && lifecycleIdentity?.invoke() != identity) return ApiResult.Failure(AppStrings.ui_please_log_before_continuing)
             runCatching { cacheStore.write(cacheKey, payload, cachePolicy) }
             ApiResult.Success(payload)
         } catch (c: CancellationException) {
@@ -99,10 +94,16 @@ abstract class BaseApiService(
                     message = resolveFailureMessage(t),
                     cause = t,
                     statusCode = t.responseStatusCode(),
-                    apiCode = (t as? ApiBusinessException)?.apiCode,
-                )
+                    apiCode = (t as? ApiBusinessException)?.apiCode ?: (t as? ApiHttpStatusException)?.apiCode,
+                    messageKey = t.apiMessageKey(),
+                ).also { failure -> identity?.let { handleLifecycleFailure(it, failure) } }
             }
         }
+    }
+
+    private fun handleLifecycleFailure(identity: AccountIdentity, failure: ApiResult.Failure) {
+        failure.messageKey?.takeIf { it == "user.account_deletion.restricted" || it == "user.account_deletion.expired" }
+            ?.let { onLifecycleFailure?.invoke(identity, it) }
     }
 
     protected suspend fun cachedJsonPayload(
@@ -147,18 +148,15 @@ abstract class BaseApiService(
 }
 
 private suspend fun parseJsonResponse(response: HttpResponse): JsonElement {
-    if (response.status.value !in 200..299) {
-        throw ApiHttpStatusException(
-            statusCode = response.status.value,
-            message = parseApiMessage(response.bodyAsText())
-                ?: AppStrings.ui_operation_failed_please_try_again_later,
-        )
-    }
+    response.requireHttpSuccess()
     val payload = response.body<JsonElement>()
+    val messageKey = (payload as? JsonObject)
+        ?.get("messageKey")?.let { it as? JsonPrimitive }?.content
     val code = payload.apiCode()
     if (code != null && code != 0) {
         throw ApiBusinessException(
             apiCode = code,
+            messageKey = messageKey,
             message = payload.apiMessage() ?: AppStrings.ui_operation_failed_please_try_again_later,
         )
     }
@@ -167,6 +165,11 @@ private suspend fun parseJsonResponse(response: HttpResponse): JsonElement {
 
 private suspend fun resolveFailureMessage(throwable: Throwable): String =
     when (throwable) {
+        is AccountLifecycleDenied -> when (throwable.key) {
+            "user.account_deletion.restricted" -> AppStrings.ui_account_deletion_restricted
+            "user.account_deletion.expired" -> AppStrings.ui_account_deletion_expired
+            else -> AppStrings.ui_account_deletion_unavailable
+        }
         is ApiBusinessException -> throwable.message ?: AppStrings.ui_operation_failed_please_try_again_later
         is ApiHttpStatusException -> throwable.message ?: AppStrings.ui_operation_failed_please_try_again_later
         is ResponseException -> {
@@ -181,16 +184,27 @@ private suspend fun resolveFailureMessage(throwable: Throwable): String =
 
 internal class ApiBusinessException(
     val apiCode: Int,
+    val messageKey: String? = null,
     message: String,
 ) : IllegalStateException(message)
 
 internal class ApiHttpStatusException(
     val statusCode: Int,
     message: String,
+    val messageKey: String? = null,
+    val apiCode: Int? = null,
 ) : IllegalStateException(message)
 
+private suspend fun HttpResponse.requireHttpSuccess() {
+    if (status.value in 200..299) return
+    val raw = bodyAsText()
+    val payload = runCatching { Json.parseToJsonElement(raw) }.getOrNull()
+    val key = ((payload as? JsonObject)?.get("messageKey") as? JsonPrimitive)?.content
+    throw ApiHttpStatusException(status.value, payload?.apiMessage() ?: AppStrings.ui_operation_failed_please_try_again_later, key, payload?.apiCode())
+}
+
 private fun Throwable.allowsCacheFallback(): Boolean {
-    if (this is ApiBusinessException) return false
+    if (this is ApiBusinessException || this is AccountLifecycleDenied) return false
     val status = when (this) {
         is ApiHttpStatusException -> HttpStatusCode.fromValue(statusCode)
         is ResponseException -> response.status
@@ -209,4 +223,15 @@ private fun Throwable.responseStatusCode(): Int? =
 private fun JsonElement.isSuccessfulApiPayload(): Boolean {
     val code = apiCode()
     return code == null || code == 0
+}
+
+private suspend fun Throwable.apiMessageKey(): String? = when (this) {
+    is AccountLifecycleDenied -> key
+    is ApiBusinessException -> messageKey
+    is ApiHttpStatusException -> messageKey
+    is ResponseException -> runCatching {
+        val payload = kotlinx.serialization.json.Json.parseToJsonElement(response.bodyAsText())
+        ((payload as? JsonObject)?.get("messageKey") as? JsonPrimitive)?.content
+    }.getOrNull()
+    else -> null
 }

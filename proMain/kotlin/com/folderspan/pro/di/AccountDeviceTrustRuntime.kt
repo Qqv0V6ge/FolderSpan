@@ -22,6 +22,7 @@ class AccountDeviceTrustRuntime(
         registry = registry,
         source = AccountDeviceTrustRepository(UserApiService(client)),
         automation = automation,
+        accountLifecycle = com.folderspan.pro.domain.usecase.SharedAccountLifecycle.state,
     )
 
     fun start(scope: CoroutineScope) = coordinator.start(scope)

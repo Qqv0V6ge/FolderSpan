@@ -9,8 +9,14 @@ import com.folderspan.pro.core.network.cache.ApiResponseCacheStore
 import com.folderspan.pro.core.network.cache.FileApiResponseCacheStore
 import com.folderspan.pro.data.remote.dto.*
 import com.folderspan.pro.domain.model.ProfileAvatarUpload
+import com.folderspan.pro.domain.model.AccountDeletionApplyRequest
+import com.folderspan.pro.domain.model.AccountDeletionWithdrawRequest
+import com.folderspan.pro.domain.model.validAccountOperationId
+import io.ktor.client.plugins.timeout
 import io.ktor.client.*
 import io.ktor.client.request.*
+import io.ktor.http.HttpHeaders
+import strings.AppStrings
 import io.ktor.http.ContentType
 import io.ktor.http.content.OutgoingContent
 import io.ktor.util.generateNonceBlocking
@@ -296,6 +302,47 @@ class UserApiService(
             client.put(url) {
                 auth(token)
                 setBody(request)
+            }
+        }
+    }
+
+    private val accountCacheStore = cacheStore
+
+    suspend fun clearCachedAccount(token: String) {
+        accountCacheStore.remove(cacheKey("GET", routes.user("/profile"), userScope = token))
+        accountCacheStore.remove(cacheKey("GET", routes.user("/devices"), userScope = token))
+    }
+
+    suspend fun accountDeletionCurrent(token: String): JsonResult = jsonCall {
+        client.get(routes.user("/account-deletion")) { auth(token); header(HttpHeaders.AcceptLanguage, marketplaceLocale()); timeout { requestTimeoutMillis = 30_000 } }
+    }
+
+    suspend fun accountDeletionEligibility(token: String): JsonResult = jsonCall {
+        client.get(routes.user("/account-deletion/eligibility")) { auth(token); header(HttpHeaders.AcceptLanguage, marketplaceLocale()); timeout { requestTimeoutMillis = 45_000 } }
+    }
+
+    suspend fun applyAccountDeletion(request: AccountDeletionApplyRequest, token: String): JsonResult {
+        if (!request.isValid()) return ApiResult.Failure(AppStrings.ui_operation_failed_please_try_again_later)
+        return jsonCall {
+            client.post(routes.user("/account-deletion")) {
+                auth(token)
+                header(HttpHeaders.AcceptLanguage, marketplaceLocale())
+                setBody(request)
+                timeout { requestTimeoutMillis = 630_000; socketTimeoutMillis = 630_000 }
+            }
+        }
+    }
+
+    suspend fun withdrawAccountDeletion(requestId: String, operationId: String, token: String): JsonResult {
+        if (!validAccountOperationId(requestId) || !validAccountOperationId(operationId)) {
+            return ApiResult.Failure(AppStrings.ui_operation_failed_please_try_again_later)
+        }
+        return jsonCall {
+            client.post(routes.user("/account-deletion/$requestId/withdraw")) {
+                auth(token)
+                header(HttpHeaders.AcceptLanguage, marketplaceLocale())
+                setBody(AccountDeletionWithdrawRequest(operationId))
+                timeout { requestTimeoutMillis = 630_000; socketTimeoutMillis = 630_000 }
             }
         }
     }

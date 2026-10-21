@@ -17,6 +17,8 @@ class AuthorizedUserRequestExecutor(
     private val refreshToken: suspend (String) -> JsonResult,
     private val currentEpochSeconds: () -> Long = { Clock.System.now().epochSeconds },
 ) {
+    private data class RefreshedSession(val session: AuthSession, val generation: Long)
+
     suspend fun <T> execute(
         session: AuthSession?,
         actionLabel: String,
@@ -26,9 +28,13 @@ class AuthorizedUserRequestExecutor(
         val currentSession = session ?: SessionManager.currentSession()
             ?: return ApiResult.Failure(AppStrings.ui_please_log_before_continuing)
 
+        var generation = SessionManager.generation
+        fun stillCurrent() = SessionManager.generation == generation &&
+            (SessionManager.currentSession() == null || SessionManager.currentSession()?.userUuid == currentSession.userUuid)
+        if (!stillCurrent()) return ApiResult.Failure(AppStrings.ui_please_log_before_continuing)
         val readySession = if (currentSession.shouldRefreshAccessToken(currentEpochSeconds())) {
-            when (val refreshResult = refreshSession(currentSession, onUnauthorized)) {
-                is ApiResult.Success -> refreshResult.data
+            when (val refreshResult = refreshSession(currentSession, generation, onUnauthorized)) {
+                is ApiResult.Success -> refreshResult.data.let { generation = it.generation; it.session }
                 is ApiResult.Failure -> return refreshResult
             }
         } else {
@@ -38,13 +44,16 @@ class AuthorizedUserRequestExecutor(
         val accessToken = readySession.accessToken.normalizedAccessTokenOrNull()
             ?: return ApiResult.Failure(AppStrings.ui_please_log_before_continuing)
 
+        if (!stillCurrent()) return ApiResult.Failure(AppStrings.ui_please_log_before_continuing)
         val firstResult = request(accessToken)
+        if (!stillCurrent()) return ApiResult.Failure(AppStrings.ui_please_log_before_continuing)
         if (firstResult !is ApiResult.Failure || !firstResult.isUnauthorized()) {
             return firstResult
         }
 
         return retryWithRefreshedSession(
             currentSession = readySession,
+            generation = generation,
             onUnauthorized = onUnauthorized,
             request = request,
         )
@@ -52,8 +61,10 @@ class AuthorizedUserRequestExecutor(
 
     private suspend fun refreshSession(
         currentSession: AuthSession,
+        generation: Long,
         onUnauthorized: () -> Unit,
-    ): ApiResult<AuthSession> {
+    ): ApiResult<RefreshedSession> {
+        if (SessionManager.generation != generation) return ApiResult.Failure(AppStrings.ui_please_log_before_continuing)
         val refreshCredential = currentSession.refreshToken.normalizedAccessTokenOrNull()
         if (refreshCredential == null) {
             SessionManager.clear()
@@ -61,20 +72,22 @@ class AuthorizedUserRequestExecutor(
             return ApiResult.Failure(AppStrings.ui_current_login_has_expired_please_log_again)
         }
 
-        return when (val refreshResult = refreshToken(refreshCredential)) {
+        val refreshResult = refreshToken(refreshCredential)
+        if (SessionManager.generation != generation) return ApiResult.Failure(AppStrings.ui_please_log_before_continuing)
+        return when (refreshResult) {
             is ApiResult.Success -> {
                 val refreshedSession = refreshedSessionFrom(
                     currentSession = currentSession,
                     refreshPayload = refreshResult.data,
                 )
 
-                if (refreshedSession == null) {
+                if (refreshedSession == null || currentSession.userUuid != null && refreshedSession.userUuid != currentSession.userUuid) {
                     SessionManager.clear()
                     onUnauthorized()
                     ApiResult.Failure(AppStrings.ui_login_information_has_expired_please_log_again)
                 } else {
                     SessionManager.update(refreshedSession)
-                    ApiResult.Success(refreshedSession)
+                    ApiResult.Success(RefreshedSession(refreshedSession, SessionManager.generation))
                 }
             }
 
@@ -88,15 +101,18 @@ class AuthorizedUserRequestExecutor(
 
     private suspend fun <T> retryWithRefreshedSession(
         currentSession: AuthSession,
+        generation: Long,
         onUnauthorized: () -> Unit,
         request: suspend (String) -> ApiResult<T>,
     ): ApiResult<T> {
-        val refreshedSession = when (val refreshResult = refreshSession(currentSession, onUnauthorized)) {
+        val refreshedSession = when (val refreshResult = refreshSession(currentSession, generation, onUnauthorized)) {
             is ApiResult.Success -> refreshResult.data
             is ApiResult.Failure -> return refreshResult
         }
 
-        val retryResult = request(refreshedSession.accessToken)
+        if (SessionManager.generation != refreshedSession.generation) return ApiResult.Failure(AppStrings.ui_please_log_before_continuing)
+        val retryResult = request(refreshedSession.session.accessToken)
+        if (SessionManager.generation != refreshedSession.generation) return ApiResult.Failure(AppStrings.ui_please_log_before_continuing)
         if (retryResult is ApiResult.Failure && retryResult.isUnauthorized()) {
             SessionManager.clear()
             onUnauthorized()

@@ -3,6 +3,7 @@ package com.folderspan.pro.presentation.navigation
 import androidx.navigation3.runtime.NavKey
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import com.folderspan.pro.domain.model.AccountManagementSection
 
 @Serializable
 sealed interface ProRoute : NavKey
@@ -58,3 +59,11 @@ data class ProFeedbackTicketsRoute(val initialTicketUuid: String? = null) : ProR
 @Serializable
 @SerialName("pending_login")
 data class ProPendingLoginRoute(val destination: ProRoute) : ProRoute
+
+@Serializable
+@SerialName("account_deletion")
+data object ProAccountDeletionRoute : ProRoute
+
+@Serializable
+@SerialName("account_management")
+data class ProAccountManagementRoute(val section: AccountManagementSection = AccountManagementSection.Publications) : ProRoute

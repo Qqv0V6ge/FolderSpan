@@ -12,12 +12,19 @@ import com.folderspan.pro.domain.model.MAX_PROFILE_AVATAR_BYTES
 import com.folderspan.pro.domain.model.ProfileAvatarUpload
 import com.folderspan.pro.domain.model.SupportedProfileAvatarContentTypes
 import com.folderspan.pro.domain.repository.UserRepository
+import com.folderspan.pro.domain.model.*
+import kotlinx.serialization.json.JsonElement
 import strings.AppStrings
 import kotlin.time.Duration.Companion.days
 
 class DefaultUserRepository(
     private val userApiService: UserApiService,
 ) : UserRepository {
+    override suspend fun accountDeletionCurrent(token: String) = userApiService.accountDeletionCurrent(token).parseDeletion(::parseAccountDeletionState)
+    override suspend fun accountDeletionEligibility(token: String) = userApiService.accountDeletionEligibility(token).parseDeletion(::parseAccountDeletionEligibility)
+    override suspend fun applyAccountDeletion(request: AccountDeletionApplyRequest, token: String) = userApiService.applyAccountDeletion(request, token).parseDeletion(::parseAccountDeletionState)
+    override suspend fun withdrawAccountDeletion(requestId: String, operationId: String, token: String) = userApiService.withdrawAccountDeletion(requestId, operationId, token).parseDeletion(::parseAccountDeletionState)
+
     override suspend fun cachedMe(token: String): JsonResult? =
         userApiService.cachedMe(
             token = token,
@@ -87,12 +94,20 @@ private fun ProfileAvatarUpload?.validationFailureOrNull(): ApiResult.Failure? =
 
 private fun JsonResult.withSafeAvatarFailure(message: String): JsonResult = when (this) {
     is ApiResult.Success -> this
-    is ApiResult.Failure -> ApiResult.Failure(
+    is ApiResult.Failure -> if (messageKey?.startsWith("user.account_deletion.") == true) this else ApiResult.Failure(
         message = message,
         statusCode = statusCode,
         apiCode = apiCode,
+        messageKey = messageKey,
     )
 }
 
 private val UserProfileCachePolicy = ApiCachePolicy(ttl = 30.days)
 private val UserDevicesCachePolicy = ApiCachePolicy(ttl = 30.days)
+
+private fun <T> JsonResult.parseDeletion(parse: (JsonElement) -> T): ApiResult<T> = when (this) {
+    is ApiResult.Failure -> this
+    is ApiResult.Success -> try { ApiResult.Success(parse(data)) } catch (_: IllegalArgumentException) {
+        ApiResult.Failure(AppStrings.ui_operation_failed_please_try_again_later, messageKey = "user.account_deletion.invalid_contract")
+    }
+}

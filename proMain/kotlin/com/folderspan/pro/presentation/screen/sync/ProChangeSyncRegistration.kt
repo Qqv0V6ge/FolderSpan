@@ -2,6 +2,7 @@ package com.folderspan.pro.presentation.screen.sync
 
 import com.folderspan.pro.core.datastore.SessionManager
 import com.folderspan.pro.di.AppServices
+import com.folderspan.pro.domain.usecase.AccountSyncOwnership
 import com.folderspan.pro.domain.usecase.ManualSyncCategory
 import com.folderspan.pro.domain.usecase.SyncSnapshotKey
 import com.folderspan.utils.SettingsChangeSync
@@ -35,6 +36,7 @@ internal fun registerProDeviceSettingChangeSync(
     manualSync: ProManualSyncAction,
 ) {
     SettingsChangeSync.setHandler { key ->
+        AccountSyncOwnership(settings).localChanged()
         val syncableKey = SettingsUtils.syncableSettingOrNull(key)?.key ?: return@setHandler
         if (SessionManager.currentToken().isNullOrBlank()) return@setHandler
         settings.addPendingSettingSyncKey(syncableKey)
@@ -63,6 +65,7 @@ internal fun registerProSnapshotChangeSync(
 ) {
     var pluginUploadJob: Job? = null
     SyncSnapshotChangeNotifier.setPluginHandler {
+        AccountSyncOwnership(settings).localChanged()
         val generation = SessionManager.generation
         pluginUploadJob?.cancel()
         pluginUploadJob = scope.launch {
@@ -132,12 +135,16 @@ private fun launchProSnapshotManualSync(
     snapshotKey: SyncSnapshotKey,
     manualSync: ProManualSyncAction,
 ): Job =
-    scope.launch {
-        delay(SNAPSHOT_UPLOAD_DEBOUNCE_MS.milliseconds)
-        if (SessionManager.currentToken().isNullOrBlank()) return@launch
+    run {
+        AccountSyncOwnership(settings).localChanged()
+        val generation = SessionManager.generation
+        scope.launch {
         settings.addPendingSnapshotSyncKey(snapshotKey)
+        delay(SNAPSHOT_UPLOAD_DEBOUNCE_MS.milliseconds)
+        if (SessionManager.generation != generation || SessionManager.currentToken().isNullOrBlank()) return@launch
         runCatching {
             manualSync(settings, settings.readManualDataSyncSelectedCategories())
+        }
         }
     }
 

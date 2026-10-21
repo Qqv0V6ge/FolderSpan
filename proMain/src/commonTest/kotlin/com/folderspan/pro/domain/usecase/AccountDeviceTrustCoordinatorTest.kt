@@ -21,6 +21,46 @@ import kotlinx.coroutines.test.runTest
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AccountDeviceTrustCoordinatorTest {
+    @Test fun accountRestrictionCancelsAnInFlightRefreshAndRevokesOnlyTemporaryTrust() = runTest {
+        val settingsState = SettingsState(MapSettings()).apply { setFileShareAccountDeviceAutoConnectEnabled(true) }
+        val lifecycle = MutableStateFlow(AccountLifecycleView(AccountIdentity("origin", "A", 1),
+            com.folderspan.pro.domain.model.parseAccountDeletionState(com.folderspan.pro.domain.model.AccountDeletionTest.fixture("active", 0)), confirmed = true))
+        val registry = InMemoryAccountDeviceTrustRegistry()
+        val automation = RecordingAutomation()
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val coordinator = AccountDeviceTrustCoordinator(settingsState, registry, AccountDeviceTrustSource {
+            started.complete(Unit); release.await()
+            AccountDeviceTrustRefreshResult.Success(listOf(identity("peer")))
+        }, automation, MutableStateFlow(AuthSession("token", userUuid = "A")),
+            localDeviceKeyProvider = { "local" }, nowEpochMillis = { 1_000L }, accountLifecycle = lifecycle,
+            sessionGenerationProvider = { 1L }, delayMillis = { awaitCancellation() })
+        coordinator.start(backgroundScope)
+        runCurrent(); started.await()
+        lifecycle.value = lifecycle.value.copy(confirmed = false, expired = true)
+        runCurrent(); release.complete(Unit); runCurrent()
+        assertTrue(registry.state.value.devices.isEmpty())
+        assertTrue(automation.clearCalls > 0)
+        coordinator.stop()
+    }
+
+    @Test fun signingInAgainWithTheSameUuidNeedsANewLifecycleConfirmation() = runTest {
+        val settings = SettingsState(MapSettings()).apply { setFileShareAccountDeviceAutoConnectEnabled(true) }
+        val lifecycle = MutableStateFlow(AccountLifecycleView(AccountIdentity("origin", "A", 1),
+            com.folderspan.pro.domain.model.parseAccountDeletionState(com.folderspan.pro.domain.model.AccountDeletionTest.fixture("active", 0)), confirmed = true))
+        var requests = 0
+        val coordinator = AccountDeviceTrustCoordinator(settings, InMemoryAccountDeviceTrustRegistry(), AccountDeviceTrustSource {
+            requests++; AccountDeviceTrustRefreshResult.Success(emptyList())
+        }, sessionFlow = MutableStateFlow(AuthSession("new-token", userUuid = "A")), localDeviceKeyProvider = { "local" },
+            accountLifecycle = lifecycle, sessionGenerationProvider = { 2L }, delayMillis = { awaitCancellation() })
+        coordinator.start(backgroundScope); runCurrent()
+        assertEquals(0, requests)
+        lifecycle.value = lifecycle.value.copy(identity = lifecycle.value.identity!!.copy(generation = 2))
+        runCurrent()
+        assertEquals(1, requests)
+        coordinator.stop()
+    }
+
     @Test
     fun enabledLoggedInSessionRefreshesImmediatelyAndExcludesLocalDevice() = runTest {
         val settingsState = SettingsState(MapSettings()).apply {

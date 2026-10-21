@@ -9,6 +9,8 @@ import com.folderspan.pro.core.common.ApiResult
 import com.folderspan.pro.core.common.JsonResult
 import com.folderspan.pro.core.common.normalizeAccessToken
 import com.folderspan.pro.core.datastore.SessionManager
+import com.folderspan.pro.domain.usecase.SharedAccountLifecycle
+import com.folderspan.pro.domain.usecase.currentAccountIdentity
 import com.folderspan.pro.data.mapper.toOfficialWebRtcRoomPage
 import com.folderspan.pro.data.mapper.toOfficialWebRtcRoomProfile
 import com.folderspan.pro.data.mapper.toWriteRequest
@@ -19,12 +21,17 @@ fun installProWebRtcOfficialRoomsClient() {
     WebRtcOfficialRooms.client = ProWebRtcOfficialRoomsClient(
         api = WebRtcRoomsApiService(httpClient()),
         tokenProvider = { SessionManager.currentToken() },
+        lifecycleAllows = {
+            currentAccountIdentity(GatewayConfig().baseUrl.trimEnd('/'))
+                ?.let { SharedAccountLifecycle.canWrite(it) } == true
+        },
     )
 }
 
 internal class ProWebRtcOfficialRoomsClient(
     private val api: WebRtcRoomsApiService,
     private val tokenProvider: () -> String?,
+    private val lifecycleAllows: () -> Boolean = { true },
 ) : WebRtcOfficialRoomsClient {
     override suspend fun listRooms(page: Int, pageSize: Int): Result<OfficialWebRtcRoomPage> {
         val token = requireToken().getOrElse { return Result.failure(it) }
@@ -51,24 +58,25 @@ internal class ProWebRtcOfficialRoomsClient(
     }
 
     override suspend fun createRoom(input: WebRtcRoomInput): Result<WebRtcRoomProfile> {
-        val token = requireToken().getOrElse { return Result.failure(it) }
+        val token = requireToken(writing = true).getOrElse { return Result.failure(it) }
         return api.createRoom(input.toWriteRequest(), token).mapProfile()
     }
 
     override suspend fun updateRoom(roomId: String, input: WebRtcRoomInput): Result<WebRtcRoomProfile> {
-        val token = requireToken().getOrElse { return Result.failure(it) }
+        val token = requireToken(writing = true).getOrElse { return Result.failure(it) }
         return api.updateRoom(roomId, input.toWriteRequest(), token).mapProfile()
     }
 
     override suspend fun deleteRoom(roomId: String): Result<Unit> {
-        val token = requireToken().getOrElse { return Result.failure(it) }
+        val token = requireToken(writing = true).getOrElse { return Result.failure(it) }
         return when (val result = api.deleteRoom(roomId, token)) {
             is ApiResult.Success -> Result.success(Unit)
             is ApiResult.Failure -> result.toFailure()
         }
     }
 
-    private fun requireToken(): Result<String> {
+    private fun requireToken(writing: Boolean = false): Result<String> {
+        if (writing && !lifecycleAllows()) return Result.failure(IllegalStateException(AppStrings.ui_account_deletion_restricted))
         val token = normalizeAccessToken(tokenProvider()) ?: tokenProvider()?.trim().orEmpty()
         return if (token.isBlank()) {
             Result.failure(IllegalStateException(AppStrings.ui_log_in_before_connecting_official_webrtc_room))

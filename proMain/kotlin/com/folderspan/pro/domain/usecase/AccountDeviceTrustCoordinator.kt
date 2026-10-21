@@ -22,6 +22,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -47,6 +48,8 @@ class AccountDeviceTrustCoordinator(
     private val sessionFlow: StateFlow<AuthSession?> = SessionManager.session,
     private val localDeviceKeyProvider: () -> String = { getSocketDevice().id },
     private val nowEpochMillis: () -> Long = { Clock.System.now().toEpochMilliseconds() },
+    private val accountLifecycle: StateFlow<AccountLifecycleView>? = null,
+    private val sessionGenerationProvider: () -> Long = { SessionManager.generation },
     private val delayMillis: suspend (Long) -> Unit = { value -> delay(value) },
 ) : AccountDeviceTrustRefreshTrigger {
     private val refreshMutex = Mutex()
@@ -61,7 +64,8 @@ class AccountDeviceTrustCoordinator(
             combine(
                 settingsState.fileShareAccountDeviceAutoConnectEnabled,
                 sessionFlow,
-            ) { enabled, session -> Eligibility(enabled, session) }
+                accountLifecycle ?: MutableStateFlow(AccountLifecycleView()),
+            ) { enabled, session, lifecycle -> Eligibility(enabled && (accountLifecycle == null || allowsLifecycle(lifecycle, session)), session) }
                 .distinctUntilChanged()
                 .collectLatest { eligibility ->
                     val session = eligibility.session
@@ -100,6 +104,7 @@ class AccountDeviceTrustCoordinator(
 
     private suspend fun performRefresh(force: Boolean): Boolean {
         val context = activeContext ?: return false
+        if (accountLifecycle != null && !allowsLifecycle(accountLifecycle.value, sessionFlow.value)) return false
         val current = registry.state.value
         if (!force && !current.isNearExpiry(nowEpochMillis())) return true
 
@@ -110,7 +115,7 @@ class AccountDeviceTrustCoordinator(
         } catch (_: Throwable) {
             AccountDeviceTrustRefreshResult.Failure
         }
-        return activeContext == context && when (result) {
+        return activeContext == context && (accountLifecycle == null || allowsLifecycle(accountLifecycle.value, sessionFlow.value)) && when (result) {
             is AccountDeviceTrustRefreshResult.Success -> {
                 val fetchedAt = nowEpochMillis()
                 val update = registry.replaceSnapshot(
@@ -186,6 +191,9 @@ class AccountDeviceTrustCoordinator(
 
     private data class ActiveContext(val generation: String, val token: String)
     private data class Eligibility(val enabled: Boolean, val session: AuthSession?)
+
+    private fun allowsLifecycle(lifecycle: AccountLifecycleView, session: AuthSession?) = lifecycle.canWrite &&
+        lifecycle.identity?.userUuid == session?.userUuid && lifecycle.identity?.generation == sessionGenerationProvider()
 }
 
 private fun AuthSession?.activeTokenOrNull(nowEpochSeconds: Long): String? {
