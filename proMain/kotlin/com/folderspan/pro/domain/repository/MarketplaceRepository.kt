@@ -22,6 +22,6 @@ interface MarketplaceRepository : PluginRepository {
     suspend fun order(number: String, token: String): ApiResult<MarketplaceOrder>
     suspend fun createPayment(order: String, channel: String, key: String, token: String): ApiResult<MarketplacePayment>
     suspend fun payment(number: String, token: String): ApiResult<MarketplacePayment>
-    suspend fun install(pack: MarketplacePackage, token: String?, onProgress: (Long, Long) -> Unit): ApiResult<Boolean>
+    suspend fun install(pack: MarketplacePackage, token: String?, deferExecution: Boolean = false, onProgress: (Long, Long) -> Unit): ApiResult<Boolean>
     suspend fun media(path: String): ApiResult<ByteArray>
 }

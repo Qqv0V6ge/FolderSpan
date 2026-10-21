@@ -1,10 +1,13 @@
 # FolderSpan 插件开发
 
+
 插件必须通过 `@folderspan/sdk` 的 TypeScript Widget 和 `@folderspan/plugin-tools` 开发、构建。运行时由 QuickJS 执行源码 ES 模块，共享界面由 Material 3 渲染，不需要 WebView。当前唯一插件 API 版本为 1，正式包与开发包均由工具自动生成该版本。支持 ES2023、相对模块导入和顶层 `await`，不提供 `require`、`process`、`fetch`、DOM、QuickJS `std/os` 或 npm 解析。第三方依赖须预先打包成源码模块。
 
 插件管理、开发和运行页面的操作结果使用 Snackbar 提示；存储警告、开发项目失败也在底部显示，可手动关闭。首次加载、空内容和无法打开页面仍使用共享页面状态，项目状态和诊断日志作为内容保留。
 
 ## Studio 云端开发连接
+
+配对输入支持键盘完成和 Tab/Enter。开发存储不可用、正在配对或链接为空时不会提交；环境恢复后可继续使用原输入。权限预览显示插件原始名称、版本、来源及所需权限，取消不会消费配对票据。2026-10-20 已在 Mac 的生产 Compose 表单和弹窗验证中英文及键盘流程，详见[范围与限制](../../openspec/changes/archive/2026-10-21-add-cloud-plugin-development/tasks.md)。
 
 构建宿主时通过 `-PpluginDevelopmentOrigin=https://实际可信开发域名` 配置来源。此值必须是与 Studio、网关一致的 HTTPS origin，不含路径、账号信息、查询或 fragment；未配置时只保留原有本地 CLI 工作流。不能把粘贴链接的域名自动加入信任。
 
@@ -18,7 +21,7 @@
 
 中继使用 WSS 与五秒内首帧票据认证，不把票据放在 URL。帧限制 64 KiB，收发队列有界；断线后重新取得单次票据，不重放命令。日志按产生时实际 buildRevision 上报，状态包含当前成功构建和能力；命令结果原样关联 requestId，超时返回失败。首版连接已有 reload、restart、components、network、storage、source 检查能力，检查仅作用于当前云端开发实例；源码文本单次最多 32 KiB，超出时返回限额错误。云端不声明断点、单步或正式插件调试能力。
 
-平台范围：Desktop/JVM 使用 JCA Ed25519，Android 依赖系统提供该算法，缺少算法时明确不可用；Web JS/Wasm 使用安全上下文中的 Web Crypto Ed25519，浏览器真实 Origin 必须符合后端配置，不能删除或伪造 Origin。当前 iOS 构建缺少 Ed25519 provider，云端入口返回不可用并保留本地 CLI。以上为实现能力声明，Android/iOS/macOS/Windows/Web 的真实设备与跨网络 HTTPS/WSS 尚未验收，不能视作通过记录。
+平台范围：Desktop/JVM 与 Android 的当前构建使用已有 BouncyCastle JCA provider 提供 Ed25519 设备身份，不修改系统提供者列表；Web JS/Wasm 使用安全上下文中的 Web Crypto Ed25519，浏览器真实 Origin 必须符合后端配置，不能删除或伪造 Origin。当前 iOS 构建缺少 Ed25519 provider，云端入口返回不可用并保留本地 CLI。2026-10-20 已在 Linux、macOS arm64、Windows 10 x64 及 Android 12/API 31 真机完成真实源站 HTTPS/WSS 配对、下载运行、状态与日志回传；iOS 模拟器验证不可用提示。2026-10-21 Web JS/Wasm 在实际安全 Origin 下的真实 SDK Counter 页面、WSS 回传及零错误检查也已通过；源站转发结果不代表公网 CDN、跨网络直连或所有系统版本通过。详见[范围与限制](../../openspec/changes/archive/2026-10-21-add-cloud-plugin-development/tasks.md)。
 
 连接失败时先检查宿主配置、Studio 来源、设备时间、证书、网关和浏览器 Origin，再在 Studio 生成新链接；不要关闭 HTTPS 或浏览器安全校验。英文与中文提示跟随应用语言，原始项目名、源码和日志不翻译。
 

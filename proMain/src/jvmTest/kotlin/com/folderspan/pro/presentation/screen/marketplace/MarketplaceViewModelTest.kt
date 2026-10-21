@@ -79,6 +79,30 @@ class MarketplaceViewModelTest {
         } finally { vm.viewModelScopeForTestCancel(); SessionManager.clear(); Dispatchers.resetMain() }
     }
 
+    @Test fun authorScopeSurvivesDetailAndFiltersUntilExplicitlyCleared() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        SessionManager.clear()
+        val repo = FakeRepository()
+        val vm = MarketplaceViewModel(repo)
+        try {
+            runCurrent()
+            vm.onEvent(MarketplaceEvent.AuthorChanged("author-a", "同名作者"))
+            vm.onEvent(MarketplaceEvent.QueryChanged("tools"))
+            vm.onEvent(MarketplaceEvent.CategoryChanged("files"))
+            vm.onEvent(MarketplaceEvent.Open(repo.pack.pluginId)); runCurrent()
+            vm.onEvent(MarketplaceEvent.Close)
+            assertEquals("author-a", vm.state.value.authorId)
+            assertEquals("tools", vm.state.value.query)
+            assertEquals("files", vm.state.value.category)
+            vm.onEvent(MarketplaceEvent.AuthorChanged("author-b", "同名作者"))
+            assertEquals("author-b", vm.state.value.authorId)
+            assertNull(vm.state.value.selectedId)
+            vm.onEvent(MarketplaceEvent.AuthorChanged(null))
+            assertNull(vm.state.value.authorId)
+            assertEquals("tools", vm.state.value.query)
+        } finally { vm.viewModelScopeForTestCancel(); SessionManager.clear(); Dispatchers.resetMain() }
+    }
+
     @Test fun logoAndPreviewImagesKeepTheirRolesAndClearOnClose() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         SessionManager.clear()
@@ -445,7 +469,7 @@ class MarketplaceViewModelTest {
             if (failQuery) return ApiResult.Failure("offline")
             return ApiResult.Success(paymentTransform(requireNotNull(frozenPayment).copy(status = paymentStatus, expiresAt = paymentExpiry)))
         }
-        override suspend fun install(pack: MarketplacePackage, token: String?, onProgress: (Long, Long) -> Unit): ApiResult<Boolean> { installs++; return ApiResult.Success(false) }
+        override suspend fun install(pack: MarketplacePackage, token: String?, deferExecution: Boolean, onProgress: (Long, Long) -> Unit): ApiResult<Boolean> { installs++; return ApiResult.Success(false) }
         override suspend fun media(path: String): ApiResult<ByteArray> = mediaBytes[path]?.let { ApiResult.Success(it) } ?: ApiResult.Failure("无媒体", statusCode = 404)
     }
 }

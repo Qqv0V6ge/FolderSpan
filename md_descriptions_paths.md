@@ -2,34 +2,36 @@
 
 本文件用于汇总仓库中的专项 Markdown 文件及其路径；同步范围排除根目录其他通用文档和 `server/`，`openspec/` 仅登记主规范、活跃变更与已归档变更；描述按“目录名 + 文档内容”生成。
 
+
+
 - openspec/changes/archive/2026-10-18-add-cli-plugin-publishing / 本机终端账号登录、固定私有源码及签名包商城送审、审核状态和中断恢复的 CLI 提案，19 项完成及验证边界：openspec/changes/archive/2026-10-18-add-cli-plugin-publishing/proposal.md
 - openspec/changes/archive/2026-10-18-add-cli-plugin-publishing / 原有账号与 HMAC 协议、受保护凭据、完整源码清单、独占工程房间与版本围栏、不可变包和资料、幂等恢复及分发边界设计：openspec/changes/archive/2026-10-18-add-cli-plugin-publishing/design.md
 - openspec/changes/archive/2026-10-18-add-cli-plugin-publishing / CLI 请求和账号、源码与工程同步、资料签名送审、恢复查询、安装副本及真实环境联合验收任务清单，19 项完成及保留的证据边界：openspec/changes/archive/2026-10-18-add-cli-plugin-publishing/tasks.md
 - openspec/changes/archive/2026-10-18-add-cli-plugin-publishing / CLI 实施范围、Node 22 工作区及隔离提交副本回归、Linux/macOS/Windows 实机验证、分发包摘要、Studio 与文档互操作、真实双账号/网关恢复、宿主安装运行升级及归档校验边界：openspec/changes/archive/2026-10-18-add-cli-plugin-publishing/implementation.md
 - openspec/changes/archive/2026-10-18-add-cli-plugin-publishing/specs/plugin-developer-tooling / 终端登录、会话隔离、认证请求、固定安全源码、明确工程绑定、房间同步、商城送审、媒体资料、幂等恢复和真实审核状态增量规范：openspec/changes/archive/2026-10-18-add-cli-plugin-publishing/specs/plugin-developer-tooling/spec.md
 
-- openspec/changes/add-plugin-device-task-recovery / 运行端作者公开插件浏览、四类运行端登录设备安装目标、逐插件记录及复用 Pro 同设备插件清单与数据恢复的变更提案：openspec/changes/add-plugin-device-task-recovery/proposal.md
-- openspec/changes/add-plugin-device-task-recovery / 作者查询与商城状态复用、Web精确运行端设备类型白名单、逐键意愿和离线待写、同一候选密文重试、来源账号门控与混合数据保护、正式安装、加密插件快照、容量限制与恢复失败保护设计：openspec/changes/add-plugin-device-task-recovery/design.md
-- openspec/changes/add-plugin-device-task-recovery / 作者入口与筛选返回、运行端设备类型来源限制、逐插件安装记录、离线重试、插件快照接入、同设备恢复及跨平台联合验收实施任务：openspec/changes/add-plugin-device-task-recovery/tasks.md
-- openspec/changes/add-plugin-device-task-recovery/specs/plugin-marketplace-author-catalog / 运行端作者公开插件入口、组合筛选分页、详情返回、迟到响应隔离及复用购买安装规范：openspec/changes/add-plugin-device-task-recovery/specs/plugin-marketplace-author-catalog/spec.md
-- openspec/changes/add-plugin-device-task-recovery/specs/plugin-device-task-execution / 共用设备设置安装记录、Web仅选择Android/IOS/JVM/JS运行端设备、安全补装、主动卸载、离线待写与账号隔离规范：openspec/changes/add-plugin-device-task-recovery/specs/plugin-device-task-execution/spec.md
-- openspec/changes/add-plugin-device-task-recovery/specs/plugin-device-recovery / 同设备插件清单和数据备份、软件重装恢复、主动卸载与完整性失败保护规范：openspec/changes/add-plugin-device-task-recovery/specs/plugin-device-recovery/spec.md
-- openspec/changes/add-plugin-device-task-recovery/specs/sync-pro-configuration-settings / 将插件快照接入既有设置 API 与历史配置恢复流程的增量规范：openspec/changes/add-plugin-device-task-recovery/specs/sync-pro-configuration-settings/spec.md
+- openspec/changes/archive/2026-10-21-add-plugin-device-task-recovery / 运行端作者公开插件浏览、四类运行端登录设备安装目标、逐插件记录及复用 Pro 同设备插件清单与数据恢复的变更提案：openspec/changes/archive/2026-10-21-add-plugin-device-task-recovery/proposal.md
+- openspec/changes/archive/2026-10-21-add-plugin-device-task-recovery / 作者查询与商城状态复用、Web精确运行端设备类型白名单、逐键意愿和离线待写、同一候选密文重试、来源账号门控与混合数据保护、正式安装、加密插件快照、容量限制与恢复失败保护设计：openspec/changes/archive/2026-10-21-add-plugin-device-task-recovery/design.md
+- openspec/changes/archive/2026-10-21-add-plugin-device-task-recovery / 作者入口与筛选返回、运行端设备类型来源限制、逐插件安装记录、离线重试、插件快照接入、同设备恢复及跨平台联合验收实施任务：openspec/changes/archive/2026-10-21-add-plugin-device-task-recovery/tasks.md
+- openspec/changes/archive/2026-10-21-add-plugin-device-task-recovery/specs/plugin-marketplace-author-catalog / 运行端作者公开插件入口、组合筛选分页、详情返回、迟到响应隔离及复用购买安装规范：openspec/changes/archive/2026-10-21-add-plugin-device-task-recovery/specs/plugin-marketplace-author-catalog/spec.md
+- openspec/changes/archive/2026-10-21-add-plugin-device-task-recovery/specs/plugin-device-task-execution / 共用设备设置安装记录、Web仅选择Android/IOS/JVM/JS运行端设备、安全补装、主动卸载、离线待写与账号隔离规范：openspec/changes/archive/2026-10-21-add-plugin-device-task-recovery/specs/plugin-device-task-execution/spec.md
+- openspec/changes/archive/2026-10-21-add-plugin-device-task-recovery/specs/plugin-device-recovery / 同设备插件清单和数据备份、软件重装恢复、主动卸载与完整性失败保护规范：openspec/changes/archive/2026-10-21-add-plugin-device-task-recovery/specs/plugin-device-recovery/spec.md
+- openspec/changes/archive/2026-10-21-add-plugin-device-task-recovery/specs/sync-pro-configuration-settings / 将插件快照接入既有设置 API 与历史配置恢复流程的增量规范：openspec/changes/archive/2026-10-21-add-plugin-device-task-recovery/specs/sync-pro-configuration-settings/spec.md
 
 - 根目录 / 插件市场已选 App Store 目录及 BottomSheet 筛选的视觉对照、修正记录、真实 Compose 截图与验证边界：design-qa.md
-- openspec/changes/add-plugin-marketplace / FileManager 商城独立页面范围、历史初稿、已选 App Store 风格目录与 BottomSheet 筛选、窗口和安装状态以及 Studio 跨产品边界：openspec/changes/add-plugin-marketplace/visual-directions.md
+- openspec/changes/archive/2026-10-21-add-plugin-marketplace / FileManager 商城独立页面范围、历史初稿、已选 App Store 风格目录与 BottomSheet 筛选、窗口和安装状态以及 Studio 跨产品边界：openspec/changes/archive/2026-10-21-add-plugin-marketplace/visual-directions.md
 
-- openspec/changes/add-plugin-marketplace / 领域契约、10% 平台抽成与订单冻结、客户端真实扫码/debug 模拟支付、桌面 Preferences 键长约束及原单恢复、权限及跨仓实现设计：openspec/changes/add-plugin-marketplace/design.md（管理员功能依赖 FileManagerAdmin 的 add-plugin-marketplace-management 提案，用户侧不提供管理入口）
-- openspec/changes/add-plugin-marketplace / FileManager 商城职责、跨仓接口依赖与独立页面设计提案：openspec/changes/add-plugin-marketplace/proposal.md（管理员功能依赖 FileManagerAdmin 的 add-plugin-marketplace-management 提案，用户侧不提供管理入口）
-- openspec/changes/add-plugin-marketplace/specs/plugin-marketplace-acquisition / plugin-marketplace-acquisition 增量需求、支付渠道/动作、平台存储键限制、幂等重试绑定、权益及生命周期恢复场景规范：openspec/changes/add-plugin-marketplace/specs/plugin-marketplace-acquisition/spec.md
-- openspec/changes/add-plugin-marketplace/specs/plugin-marketplace-catalog / plugin-marketplace-catalog 增量需求与场景规范：openspec/changes/add-plugin-marketplace/specs/plugin-marketplace-catalog/spec.md（管理员职责已移交 FileManagerAdmin，用户侧不提供管理入口）
-- openspec/changes/add-plugin-marketplace / 服务端实施记录、10% 抽成配置、FileManagerAdmin 接口联合验收及客户端支付实施、桌面存储阻塞修复、自动化验证/真实付款待办：openspec/changes/add-plugin-marketplace/tasks.md（后台审核与账务联调通过，用户侧不提供管理入口；实机及真实商业验收仍待完成）
+- openspec/changes/archive/2026-10-21-add-plugin-marketplace / 领域契约、10% 平台抽成与订单冻结、客户端真实扫码/debug 模拟支付及 2026-10-20 假数据验收范围、桌面 Preferences 键长约束及原单恢复、权限及跨仓实现设计：openspec/changes/archive/2026-10-21-add-plugin-marketplace/design.md（管理员功能依赖 FileManagerAdmin 的 add-plugin-marketplace-management 提案，用户侧不提供管理入口）
+- openspec/changes/archive/2026-10-21-add-plugin-marketplace / FileManager 商城职责、跨仓接口依赖与独立页面设计提案：openspec/changes/archive/2026-10-21-add-plugin-marketplace/proposal.md（管理员功能依赖 FileManagerAdmin 的 add-plugin-marketplace-management 提案，用户侧不提供管理入口）
+- openspec/changes/archive/2026-10-21-add-plugin-marketplace/specs/plugin-marketplace-acquisition / plugin-marketplace-acquisition 增量需求、支付渠道/动作、平台存储键限制、幂等重试绑定、权益及生命周期恢复场景规范：openspec/changes/archive/2026-10-21-add-plugin-marketplace/specs/plugin-marketplace-acquisition/spec.md
+- openspec/changes/archive/2026-10-21-add-plugin-marketplace/specs/plugin-marketplace-catalog / plugin-marketplace-catalog 增量需求与场景规范：openspec/changes/archive/2026-10-21-add-plugin-marketplace/specs/plugin-marketplace-catalog/spec.md（管理员职责已移交 FileManagerAdmin，用户侧不提供管理入口）
+- openspec/changes/archive/2026-10-21-add-plugin-marketplace / 36/36 完成与归档、真实审核和正式安装、模拟支付与冻结订单、桌面存储修复及原始验收记录：openspec/changes/archive/2026-10-21-add-plugin-marketplace/tasks.md（后台审核与账务联调通过，用户侧不提供管理入口；实机与用户指定 mock 支付范围已完成，真实资金交易未执行）
 
-- openspec/changes/add-cloud-plugin-development / 平台开发 URL、设备证明、有限租约、跨网络构建与现有 DevTools 适配的宿主提案，承接 Studio 平台总提案中的宿主待办：openspec/changes/add-cloud-plugin-development/proposal.md
-- openspec/changes/add-cloud-plugin-development / 可信 origin、Ed25519 内存身份、租约停止、WSS 与构建归属、语言和敏感内容边界及跨仓任务映射设计：openspec/changes/add-cloud-plugin-development/design.md
-- openspec/changes/add-cloud-plugin-development / 宿主云端开发入口、证明、租约、热重载、调试反馈和真实跨网络验收实施与验证清单，可信链接/证明/构建复用及可控时钟、传输、迟到响应验证，含编译测试证据及真实WSS/平台待验收边界：openspec/changes/add-cloud-plugin-development/tasks.md
-- openspec/changes/add-cloud-plugin-development/specs/plugin-cloud-development / 平台链接显式确认、设备身份、撤销、有界中继、构建验证和真实能力规范：openspec/changes/add-cloud-plugin-development/specs/plugin-cloud-development/spec.md
-- openspec/changes/add-cloud-plugin-development/specs/plugin-development-mode / 保留本地 CLI 重连并增加云端租约、epoch 失效停止与重新配对的增量规范：openspec/changes/add-cloud-plugin-development/specs/plugin-development-mode/spec.md
+- openspec/changes/archive/2026-10-21-add-cloud-plugin-development / 平台开发 URL、设备证明、有限租约、跨网络构建与现有 DevTools 适配的宿主提案，承接 Studio 平台总提案中的宿主待办：openspec/changes/archive/2026-10-21-add-cloud-plugin-development/proposal.md
+- openspec/changes/archive/2026-10-21-add-cloud-plugin-development / 可信 origin、Ed25519 内存身份、租约停止、WSS 与构建归属、语言和敏感内容边界及跨仓任务映射设计：openspec/changes/archive/2026-10-21-add-cloud-plugin-development/design.md
+- openspec/changes/archive/2026-10-21-add-cloud-plugin-development / 宿主云端开发入口、证明、租约、热重载、调试反馈和真实跨网络验收实施与验证清单，可信链接/证明/构建复用及可控时钟、传输、迟到响应验证，含编译测试、同 ID 真云隔离与 Studio 商业链路证据、20/21 按用户要求归档及公网跨网络 5.2 未验边界：openspec/changes/archive/2026-10-21-add-cloud-plugin-development/tasks.md
+- openspec/changes/archive/2026-10-21-add-cloud-plugin-development/specs/plugin-cloud-development / 平台链接显式确认、设备身份、撤销、有界中继、构建验证和真实能力规范：openspec/changes/archive/2026-10-21-add-cloud-plugin-development/specs/plugin-cloud-development/spec.md
+- openspec/changes/archive/2026-10-21-add-cloud-plugin-development/specs/plugin-development-mode / 保留本地 CLI 重连并增加云端租约、epoch 失效停止与重新配对的增量规范：openspec/changes/archive/2026-10-21-add-cloud-plugin-development/specs/plugin-development-mode/spec.md
 
 - .codex/skills/folderspan-plugin-docs-sync / 仅同步影响插件开发者的公开契约、开发流程与限制，含教程全量检查、操作步骤与示例、Mermaid 图表、编译配置变更后的服务重启与实际预览验收及可配置教程目录：.codex/skills/folderspan-plugin-docs-sync/SKILL.md
 - docs / 跨模块文档分类、产品与 Material 3 插件开发主题索引及维护约定：docs/README.md
@@ -132,14 +134,14 @@
 - openspec/changes/archive/2026-10-09-encrypt-plugin-private-storage / 唯一 v1 三种模式包、认证分桶、外部密钥选择、攻击回归和冗余清理；Linux/Android/Web 验收、Apple Keychain、Android 真机/R8 与 Windows 真实 DPAPI 和独立 JVM 生命周期补验完成的任务：openspec/changes/archive/2026-10-09-encrypt-plugin-private-storage/tasks.md
 - openspec/changes/archive/2026-10-09-encrypt-plugin-private-storage/specs/plugin-private-storage / 唯一 v1 三种模式正式包、独立 HMAC 认证根、明文开发、只导入和重开 AES 包密钥、完整安装包签名与持久签名者校验、失败关闭和保护边界规范：openspec/changes/archive/2026-10-09-encrypt-plugin-private-storage/specs/plugin-private-storage/spec.md
 
-- openspec/changes/add-plugin-devtools / 仅 npm run dev 接入真实开发实例、六个浏览器检查面板、WebSocket 双向推送、源码目录树/高亮/基础语法检查、全平台断点调试与正式环境隔离的变更提案；私有文件管理、软件主题与打开自动连接；Application 右侧独立私有文件主标签：openspec/changes/add-plugin-devtools/proposal.md
-- openspec/changes/add-plugin-devtools / 开发服务中转、私有目标协议、开发专用线程与非阻塞 UI 桥接、正式执行隔离、锁定 QuickJS 暂停门槛、开发独立 Worker、WebSocket 推送及同步暂停控制边界、仅开发采集的网络记录归属、有界源码词法分析与诊断及只读目录树设计；私有文件管理、软件主题与打开自动连接；实际安装快照排查与 Application 右侧独立私有文件主标签；代码区独立滚动、可读选中行与默认软件色板；应用 Logo 与刷新、断线自动恢复；页面服务连接入口：openspec/changes/add-plugin-devtools/design.md
-- openspec/changes/add-plugin-devtools / Native/WASM 暂停、精确异常调试链路、五面板及生产回归完成记录、重连交付验收、分发、教程与严格校验通过、WebSocket 通信与 Sources 目录树/高亮/语法检查验收、53/55 完成及延期全平台任务；私有文件管理、软件主题与打开自动连接；实际安装快照排查与 Application 右侧独立私有文件主标签；代码区独立滚动、可读选中行与默认软件色板；应用 Logo 与刷新、断线自动恢复；页面服务连接入口：openspec/changes/add-plugin-devtools/tasks.md
-- openspec/changes/add-plugin-devtools / 锁定 QuickJS 基线与候选、生产 Native/WASM 暂停及精确 SDK 未捕获异常策略、最终源码摘要、专用线程与 Canvas 对照、完整五面板真实宿主验收、WebSocket 推送与并发连接生命周期、Sources 高亮/目录树/语法诊断的工具与双浏览器及真实宿主复验、浏览器验收启用方式、新会话重连、资源退出证据及延期平台范围；私有文件管理、软件主题与打开自动连接；实际安装快照排查与 Application 右侧独立私有文件主标签；代码区独立滚动、可读选中行与默认软件色板；应用 Logo 与刷新、断线自动恢复；页面服务连接入口：openspec/changes/add-plugin-devtools/runtime-spike.md
-- openspec/changes/add-plugin-devtools/specs/plugin-devtools / Console、Elements、Network、Sources、Application 核心检查、源码目录树/语法高亮/基础语法诊断、真实断点单步、目标隔离与有界引用增量规范；私有文件管理、软件主题与打开自动连接；实际安装快照排查与 Application 右侧独立私有文件主标签；代码区独立滚动、可读选中行与默认软件色板；应用 Logo 与刷新、断线自动恢复；页面服务连接入口：openspec/changes/add-plugin-devtools/specs/plugin-devtools/spec.md
-- openspec/changes/add-plugin-devtools/specs/plugin-development-mode / 仅持续开发会话调试、暂停更新协调、断连清理与离线撤销增量规范：openspec/changes/add-plugin-devtools/specs/plugin-development-mode/spec.md
-- openspec/changes/add-plugin-devtools/specs/plugin-developer-tooling / npm run dev 工具页面、WebSocket 双向推送及断连不重放、调试能力握手、实际运行构建源码、有界词法/语法分析和访问校验增量规范：openspec/changes/add-plugin-devtools/specs/plugin-developer-tooling/spec.md
-- openspec/changes/add-plugin-devtools/specs/plugin-quickjs-runtime / 开发调试暂停隔离、Web 调试执行隔离、暂停预算和受信引擎控制增量规范：openspec/changes/add-plugin-devtools/specs/plugin-quickjs-runtime/spec.md
+- openspec/changes/archive/2026-10-21-add-plugin-devtools / 仅 npm run dev 接入真实开发实例、六个浏览器检查面板、WebSocket 双向推送、源码目录树/高亮/基础语法检查、全平台断点调试与正式环境隔离的变更提案；私有文件管理、软件主题与打开自动连接；Application 右侧独立私有文件主标签：openspec/changes/archive/2026-10-21-add-plugin-devtools/proposal.md
+- openspec/changes/archive/2026-10-21-add-plugin-devtools / 开发服务中转、私有目标协议、开发专用线程与非阻塞 UI 桥接、正式执行隔离、锁定 QuickJS 暂停门槛、开发独立 Worker、WebSocket 推送及同步暂停控制边界、仅开发采集的网络记录归属、有界源码词法分析与诊断及只读目录树设计；私有文件管理、软件主题与打开自动连接；实际安装快照排查与 Application 右侧独立私有文件主标签；代码区独立滚动、可读选中行与默认软件色板；应用 Logo 与刷新、断线自动恢复；页面服务连接入口：openspec/changes/archive/2026-10-21-add-plugin-devtools/design.md
+- openspec/changes/archive/2026-10-21-add-plugin-devtools / Native/WASM 暂停、精确异常调试链路、五面板及生产回归完成记录、重连交付验收、分发、教程与严格校验通过、WebSocket 通信与 Sources 目录树/高亮/语法检查验收、55/55 完成、全平台最低调试与实际 SDK Widget/Canvas 验收；私有文件管理、软件主题与打开自动连接；实际安装快照排查与 Application 右侧独立私有文件主标签；代码区独立滚动、可读选中行与默认软件色板；应用 Logo 与刷新、断线自动恢复；页面服务连接入口：openspec/changes/archive/2026-10-21-add-plugin-devtools/tasks.md
+- openspec/changes/archive/2026-10-21-add-plugin-devtools / 锁定 QuickJS 基线与候选、生产 Native/WASM 暂停及精确 SDK 未捕获异常策略、最终源码摘要、专用线程与 Canvas 对照、完整五面板真实宿主验收、WebSocket 推送与并发连接生命周期、Sources 高亮/目录树/语法诊断的工具与双浏览器及真实宿主复验、浏览器验收启用方式、新会话重连、资源退出证据及延期平台范围；私有文件管理、软件主题与打开自动连接；实际安装快照排查与 Application 右侧独立私有文件主标签；代码区独立滚动、可读选中行与默认软件色板；应用 Logo 与刷新、断线自动恢复；页面服务连接入口：openspec/changes/archive/2026-10-21-add-plugin-devtools/runtime-spike.md
+- openspec/changes/archive/2026-10-21-add-plugin-devtools/specs/plugin-devtools / Console、Elements、Network、Sources、Application 核心检查、源码目录树/语法高亮/基础语法诊断、真实断点单步、目标隔离与有界引用增量规范；私有文件管理、软件主题与打开自动连接；实际安装快照排查与 Application 右侧独立私有文件主标签；代码区独立滚动、可读选中行与默认软件色板；应用 Logo 与刷新、断线自动恢复；页面服务连接入口：openspec/changes/archive/2026-10-21-add-plugin-devtools/specs/plugin-devtools/spec.md
+- openspec/changes/archive/2026-10-21-add-plugin-devtools/specs/plugin-development-mode / 仅持续开发会话调试、暂停更新协调、断连清理与离线撤销增量规范：openspec/changes/archive/2026-10-21-add-plugin-devtools/specs/plugin-development-mode/spec.md
+- openspec/changes/archive/2026-10-21-add-plugin-devtools/specs/plugin-developer-tooling / npm run dev 工具页面、WebSocket 双向推送及断连不重放、调试能力握手、实际运行构建源码、有界词法/语法分析和访问校验增量规范：openspec/changes/archive/2026-10-21-add-plugin-devtools/specs/plugin-developer-tooling/spec.md
+- openspec/changes/archive/2026-10-21-add-plugin-devtools/specs/plugin-quickjs-runtime / 开发调试暂停隔离、Web 调试执行隔离、暂停预算和受信引擎控制增量规范：openspec/changes/archive/2026-10-21-add-plugin-devtools/specs/plugin-quickjs-runtime/spec.md
 
 - openspec/changes/add-plugin-storage-server-sync / 正式插件 KV 默认双向同步、账号隔离、仅本地大值与卸载恢复的变更提案：openspec/changes/add-plugin-storage-server-sync/proposal.md
 - openspec/changes/add-plugin-storage-server-sync / 共享 KV 协调、一次账号认领、认证快照、逐键映射与删除标记、完整分页、版本确认及前台调度设计：openspec/changes/add-plugin-storage-server-sync/design.md
@@ -218,4 +220,22 @@
 - openspec/specs/plugin-canvas-execution / Canvas Widget 的同步执行、连续输入、独立帧、动画、资源隔离、权限预算及导航与开发重载主规范：openspec/specs/plugin-canvas-execution/spec.md
 - openspec/specs/plugin-charts / 十四种交互图表的数据和布局、标注、覆盖绘制、自定义系列和类型、主题无障碍、生命周期及输出主规范：openspec/specs/plugin-charts/spec.md
 
-- docs/product / 插件商城作者公开插件入口与筛选返回、仅运行端登录设备可选及JS/Wasm保留、指定设备安装记录和同设备数据恢复，以及 AppBar 返回与页面标题（无登录/账号操作）、App Store 风格目录、BottomSheet 筛选、Material 3 详情分区与独立 Logo 与 Hero Carousel 主图聚焦、鼠标拖动与滚轮切换、位置展示及操作结果 Snackbar、整数价格、微信/支付宝扫码与 debug 模拟支付、购买绑定、桌面 Preferences 键长修复、幂等重试及权益恢复、短期下载、签名安装、版本更新及中英文验收边界；发布 Logo 懒加载与失败回退、当前 Swagger 路径、pluginId 精确筛选、查询字段、统一 API 封装、公共缓存范围及空分类与空标签的目录和筛选解析修复：docs/product/plugin-marketplace.md
+- docs/product / 插件商城（含开发模拟支付与退款运营说明）作者公开插件入口与筛选返回、仅运行端登录设备可选及JS/Wasm保留、指定设备安装记录和同设备数据恢复，以及 AppBar 返回与页面标题（无登录/账号操作）、App Store 风格目录、BottomSheet 筛选、Material 3 详情分区与独立 Logo 与 Hero Carousel 主图聚焦、鼠标拖动与滚轮切换、位置展示及操作结果 Snackbar、整数价格、微信/支付宝扫码与 debug 模拟支付、购买绑定、桌面 Preferences 键长修复、幂等重试及权益恢复、短期下载、签名安装、版本更新及中英文验收边界；发布 Logo 懒加载与失败回退、当前 Swagger 路径、pluginId 精确筛选、查询字段、统一 API 封装、公共缓存范围及空分类与空标签的目录和筛选解析修复：docs/product/plugin-marketplace.md
+
+
+
+- openspec/specs/plugin-marketplace-acquisition / 免费与付费购买、冻结订单、权益、签名安装和模拟支付的主规范：openspec/specs/plugin-marketplace-acquisition/spec.md
+
+- openspec/specs/plugin-marketplace-catalog / 公开发布快照、组合筛选、详情和评论反馈的商城主规范：openspec/specs/plugin-marketplace-catalog/spec.md
+
+- openspec/specs/plugin-device-recovery / 同设备插件清单、加密业务备份及安全恢复主规范：openspec/specs/plugin-device-recovery/spec.md
+
+- openspec/specs/plugin-device-task-execution / 逐插件安装意愿、运行端设备目标、离线待写与生命周期隔离主规范：openspec/specs/plugin-device-task-execution/spec.md
+
+- openspec/specs/plugin-marketplace-author-catalog / 稳定作者身份、组合分页、详情返回和购买安装复用主规范：openspec/specs/plugin-marketplace-author-catalog/spec.md
+
+- openspec/specs/plugin-devtools / 真实目标、六个面板、源码断点、有界引用及跨平台调试主规范：openspec/specs/plugin-devtools/spec.md
+
+- openspec/specs/plugin-cloud-development / 可信云链接、设备证明、有界租约、中继、构建及平台能力主规范：openspec/specs/plugin-cloud-development/spec.md
+
+- openspec/specs/sync-pro-configuration-settings / 设备、角色、网络、任务和本设备插件快照复用设置服务、敏感凭据加密及失败保护主规范：openspec/specs/sync-pro-configuration-settings/spec.md

@@ -118,6 +118,7 @@ data class ManualDataSyncCategoryItem(
 ) {
     companion object {
         fun defaultItems(): List<ManualDataSyncCategoryItem> = listOf(
+            ManualDataSyncCategoryItem(ManualSyncCategory.Plugins, AppStrings.plugin_title, AppStrings.plugin_recovery_description),
             ManualDataSyncCategoryItem(ManualSyncCategory.Bookmarks, AppStrings.ui_bookmark_label, AppStrings.ui_sync_sidebar_bookmarks),
             ManualDataSyncCategoryItem(ManualSyncCategory.Favorites, AppStrings.ui_collection, AppStrings.ui_synchronize_file_collection_list),
             ManualDataSyncCategoryItem(
@@ -137,6 +138,7 @@ data class ManualDataSyncCategoryItem(
 
 val ManualSyncCategory.label: String
     get() = when (this) {
+        ManualSyncCategory.Plugins -> AppStrings.plugin_title
         ManualSyncCategory.Settings -> AppStrings.settings_title
         ManualSyncCategory.Bookmarks -> AppStrings.ui_bookmark_label
         ManualSyncCategory.Favorites -> AppStrings.ui_collection

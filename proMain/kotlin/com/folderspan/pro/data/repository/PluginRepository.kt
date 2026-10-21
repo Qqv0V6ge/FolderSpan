@@ -2,6 +2,7 @@ package com.folderspan.pro.data.repository
 
 import com.folderspan.AppBuildConfig
 import com.folderspan.pro.core.common.*
+import com.folderspan.pro.core.datastore.SessionManager
 import com.folderspan.pro.core.network.GatewayConfig
 import com.folderspan.pro.core.network.defaultJson
 import com.folderspan.pro.data.remote.api.PluginApiService
@@ -29,6 +30,7 @@ class DefaultPluginRepository(
     private val marketplace: MarketplaceApiService,
     private val downloadClient: HttpClient,
     private val settings: com.russhwolf.settings.Settings,
+    private val onInstalled: suspend (MarketplacePackage, String?) -> Unit = { _, _ -> },
     private val host: () -> HostPluginRepository,
 ) : MarketplaceRepository {
     // Java Preferences 的键最多 80 字符；16 字符前缀加完整 SHA-256 正好 80。
@@ -72,9 +74,7 @@ class DefaultPluginRepository(
             minPriceMinor = query.minPriceMinor, maxPriceMinor = query.maxPriceMinor,
             license = query.license, orderBy = query.orderBy, sort = query.sort),
     )
-    private fun path(id: String) = "/api/v1/plugins/" + id.also {
-        require(Regex("[a-z0-9]+(?:[.-][a-z0-9-]+)+").matches(it) && it.length <= 128)
-    }
+    private fun path(id: String) = "/api/v1/plugins/" + requireMarketplacePluginId(id)
     private fun identifier(value: String): String = value.also {
         require(it.isNotBlank() && it.length <= 128 && it.all { c -> c.isLetterOrDigit() || c == '-' })
     }
@@ -141,8 +141,9 @@ class DefaultPluginRepository(
     override suspend fun payment(number: String, token: String) =
         decode<MarketplacePayment>(marketplace.read("/api/v1/payments/${identifier(number)}", token))
 
-    override suspend fun install(pack: MarketplacePackage, token: String?, onProgress: (Long, Long) -> Unit): ApiResult<Boolean> {
+    override suspend fun install(pack: MarketplacePackage, token: String?, deferExecution: Boolean, onProgress: (Long, Long) -> Unit): ApiResult<Boolean> {
         var installing = false
+        val installSession = SessionManager.currentSession()
         try {
             require(pack.canInstall && pack.size in 1..20L * 1024 * 1024)
             var bytes: ByteArray? = null
@@ -169,11 +170,15 @@ class DefaultPluginRepository(
             }
             val downloaded = requireNotNull(bytes)
             currentCoroutineContext().ensureActive()
+            check(SessionManager.currentSession() == installSession)
             installing = true
+            val installContext = currentCoroutineContext()
             val installed = withContext(Dispatchers.Default) {
                 host().installFromMarketplace(downloaded, pack.pluginId, pack.version, pack.publicKey, pack.sha256,
-                    pack.size, pack.permissions.toSet(), pack.runtimeModules.orEmpty(), pack.apiVersion)
+                    pack.size, pack.permissions.toSet(), pack.runtimeModules.orEmpty(), pack.apiVersion, deferExecution,
+                    canCommit = { installContext.isActive && SessionManager.currentSession() == installSession })
             }
+            if (installed) onInstalled(pack, token)
             return ApiResult.Success(installed)
         } catch (cancelled: CancellationException) { throw cancelled
         } catch (_: Exception) { return ApiResult.Failure(if (installing) AppStrings.marketplace_install_failed else AppStrings.marketplace_download_failed) }

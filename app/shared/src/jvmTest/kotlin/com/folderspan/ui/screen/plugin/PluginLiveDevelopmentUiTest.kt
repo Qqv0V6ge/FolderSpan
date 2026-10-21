@@ -40,11 +40,31 @@ class PluginLiveDevelopmentUiTest {
             process = ProcessBuilder("node", script.toString(), project.toString(), port.toString())
                 .redirectErrorStream(true).redirectOutput(log.toFile()).start()
             var link: String? = null
-            waitUntil(timeoutMillis = 30_000) {
-                val output = if (Files.exists(log)) Files.readString(log) else ""
-                check(process!!.isAlive) { output }
-                link = Regex("folderspan://plugin-development\\?[^\\s]+").find(output)?.value
-                link != null
+            try {
+                waitUntil(timeoutMillis = 30_000) {
+                    val output = if (Files.exists(log)) Files.readString(log) else ""
+                    check(process!!.isAlive) { output }
+                    link = Regex("folderspan://plugin-development\\?[^\\s]+").find(output)?.value
+                    link != null
+                }
+            } catch (failure: ComposeTimeoutException) {
+                val child = requireNotNull(process)
+                val descendants = child.descendants().use { values -> values.limit(8).map {
+                    "${it.pid()}:${it.info().commandLine().orElse("unknown").take(512)}"
+                }.toList() }
+                val output = if (Files.exists(log)) Files.readString(log).takeLast(8192) else "<missing>"
+                throw AssertionError(
+                    "Development pairing link missing before manager enable/open: project=$project; " +
+                        "node=${child.pid()} alive=${child.isAlive}; children=$descendants; " +
+                        "projects=${manager.projects.value.keys}; log=$log; output=$output",
+                    failure,
+                )
+            }
+            val pluginRoot = script.parent.parent.parent
+            for ((packageName, directory) in listOf("sdk" to "sdk", "plugin-tools" to "tooling")) {
+                assertEquals(pluginRoot.resolve(directory).toRealPath(),
+                    project.resolve("node_modules/@folderspan/$packageName").toRealPath(),
+                    "Native live development must use the current local $packageName")
             }
             return requireNotNull(link)
         }

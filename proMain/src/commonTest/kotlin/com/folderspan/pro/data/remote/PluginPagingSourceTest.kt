@@ -25,6 +25,30 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 class PluginPagingSourceTest {
+    @Test fun authorAndFiltersArePreservedOnEveryPageAndRetry() = runTest {
+        val requests = mutableListOf<Pair<String?, String?>>()
+        var fail = true
+        val client = HttpClient(MockEngine { request ->
+            requests += request.url.parameters["authorId"] to request.url.parameters["page"]
+            assertEquals("files", request.url.parameters["category"])
+            assertEquals("updatedAt", request.url.parameters["orderBy"])
+            if (fail) { fail = false; respond("{}", io.ktor.http.HttpStatusCode.ServiceUnavailable) }
+            else respond("""{"code":0,"data":{"list":[],"total":0}}""",
+                headers = headersOf(HttpHeaders.ContentType, "application/json"))
+        }) { install(ContentNegotiation) { json(defaultJson) } }
+        try {
+            val config = GatewayConfig("https://gateway.test")
+            val repo = DefaultPluginRepository(PluginApiService(client, config), MarketplaceApiService(client, config), client, MapSettings()) { error("不安装") }
+            val source = PluginPagingSource(repo, MarketplaceQuery(authorId = "author-a", category = listOf("files"), orderBy = "updatedAt"))
+            assertIs<PagingSource.LoadResult.Error<Int, PluginCardUi>>(source.load(PagingSource.LoadParams.Refresh(null, 20, false)))
+            assertIs<PagingSource.LoadResult.Page<Int, PluginCardUi>>(source.load(PagingSource.LoadParams.Refresh(null, 20, false)))
+            source.load(PagingSource.LoadParams.Append(2, 20, false))
+            PluginPagingSource(repo, MarketplaceQuery(authorId = "author-b", category = listOf("files"), orderBy = "updatedAt"))
+                .load(PagingSource.LoadParams.Refresh(null, 20, false))
+            assertEquals<List<Pair<String?, String?>>>(listOf("author-a" to "1", "author-a" to "1", "author-a" to "2", "author-b" to "1"), requests)
+        } finally { client.close() }
+    }
+
     @Test
     fun publicationLogoIsPreservedAndNullLogoUsesThePlaceholder() = runTest {
         val logo = "/api/v1/plugins/publications/ba551281-f014-4806-a2c3-ada18c952069/media/37a59af4-bd89-46b0-85ed-c14333fb9b03"

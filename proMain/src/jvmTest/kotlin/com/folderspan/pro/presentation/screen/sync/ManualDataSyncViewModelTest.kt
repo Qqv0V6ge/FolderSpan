@@ -40,6 +40,7 @@ class ManualDataSyncViewModelTest {
 
         assertEquals(
             listOf(
+                ManualSyncCategory.Plugins,
                 ManualSyncCategory.Bookmarks,
                 ManualSyncCategory.Favorites,
                 ManualSyncCategory.EditorSearchHistory,

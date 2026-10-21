@@ -31,6 +31,7 @@ import com.folderspan.ui.screen.plugin.currentPluginLanguage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
+import io.ktor.http.URLProtocol
 import io.ktor.http.Url
 import kotlinx.serialization.json.*
 import org.koin.compose.koinInject
@@ -189,7 +190,9 @@ internal object PluginDevelopmentLinks {
 internal fun acceptPluginDevelopmentLink(value: String?): Boolean {
     if (value == null || value.length > 8192) return false
     val url = runCatching { Url(value) }.getOrNull() ?: return false
-    if (url.protocol.name != "folderspan" || url.host != "plugin-development") return false
+    val local = url.protocol.name == "folderspan" && url.host == "plugin-development"
+    val cloud = url.protocol == URLProtocol.HTTPS && url.encodedPath == "/connect"
+    if (!local && !cloud) return false
     PluginDevelopmentLinks.pending.value = value
     return true
 }

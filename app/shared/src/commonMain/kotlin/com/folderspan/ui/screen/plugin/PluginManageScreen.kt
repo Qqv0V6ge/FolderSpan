@@ -57,9 +57,11 @@ internal object PluginManageScreen : AppScreenRoute {
         val logs by runtime.logs.collectAsState()
         val runtimeUnavailable by runtime.unavailableReason.collectAsState()
         val storageFailures by repository.storageFailures.collectAsState()
+        val recoveryErrors by com.folderspan.utils.PluginRecoveryStatus.errors.collectAsState()
         val unavailable = storageFailures["*"] ?: runtimeUnavailable
         val scope = rememberCoroutineScope()
         val snackbar = remember { SnackbarHostState() }
+        LaunchedEffect(recoveryErrors) { recoveryErrors.values.firstOrNull()?.let { snackbar.showSnackbar(it, withDismissAction = true) } }
         var selected by remember { mutableStateOf<String?>(null) }
         var editingDirectories by remember { mutableStateOf<InstalledPlugin?>(null) }
         var busy by remember { mutableStateOf(false) }
@@ -111,6 +113,7 @@ internal object PluginManageScreen : AppScreenRoute {
             language = language,
             selectedId = selected, logs = logs[selected].orEmpty(), unavailable = unavailable,
             storageFailures = storageFailures,
+            recoveryErrors = recoveryErrors,
             busy = busy, snackbar = snackbar,
             onSelect = { selected = it }, onBack = { navigator.pop() },
             onDevelopment = { navigator.push(PluginDevelopmentScreen) },
@@ -185,6 +188,7 @@ internal fun PluginManageContent(
     onDevelopment: () -> Unit = {},
     onMarketplace: (() -> Unit)? = null,
     storageFailures: Map<String, String> = emptyMap(),
+    recoveryErrors: Map<String, String> = emptyMap(),
     onDirectories: (String) -> Unit = {},
     language: String = "en",
 ) {
@@ -236,7 +240,7 @@ internal fun PluginManageContent(
                                     ListItem(
                                         headlineContent = { Text(plugin.i18n.name(plugin.manifest, language)) },
                                         supportingContent = {
-                                            Text(storageFailures[plugin.manifest.id] ?: plugin.incompatibleReason ?: "${plugin.manifest.version} · ${if (plugin.enabled) AppStrings.plugin_enabled else if (plugin.crashes.size >= 3) AppStrings.plugin_auto_disabled else AppStrings.plugin_disabled}")
+                                            Text(storageFailures[plugin.manifest.id] ?: recoveryErrors[plugin.manifest.id] ?: plugin.incompatibleReason ?: "${plugin.manifest.version} · ${if (plugin.enabled) AppStrings.plugin_enabled else if (plugin.crashes.size >= 3) AppStrings.plugin_auto_disabled else AppStrings.plugin_disabled}")
                                         },
                                         leadingContent = {
                                             Surface(

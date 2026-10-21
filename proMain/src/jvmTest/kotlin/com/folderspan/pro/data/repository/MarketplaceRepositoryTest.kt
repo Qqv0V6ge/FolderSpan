@@ -135,7 +135,7 @@ class MarketplaceRepositoryTest {
         } finally { gateway.close(); objects.close() }
     }
     @Test fun orderAndPaymentRequestsFollowSwaggerForAllChannels() = runTest {
-        val pack = fixture()
+        val pack = fixture().copy(pluginId = "my_org.plugin_name")
         var channel = "wechat"
         val requests = mutableListOf<String>()
         val client = HttpClient(MockEngine { request ->

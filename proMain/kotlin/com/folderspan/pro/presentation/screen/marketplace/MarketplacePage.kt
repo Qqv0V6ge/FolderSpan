@@ -2,6 +2,7 @@ package com.folderspan.pro.presentation.screen.marketplace
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
@@ -34,6 +35,9 @@ fun MarketplacePage(
     onNavigateBack: () -> Unit = {},
     loadLogo: suspend (String) -> ByteArray? = { null },
 ) {
+    val gridState = rememberLazyGridState()
+    LaunchedEffect(state.authorId, state.query, state.category, state.tag, state.platform, state.onlyFree,
+        state.onlyPaid, state.minPriceMinor, state.maxPriceMinor, state.orderBy, state.sort) { gridState.scrollToItem(0) }
     Scaffold(
         modifier = modifier,
         topBar = {
@@ -54,10 +58,11 @@ fun MarketplacePage(
             }
             MarketplaceCatalogContent(
                 state = state,
+                gridState = gridState,
                 itemCount = pagingItems?.itemCount ?: 0,
                 itemAt = { pagingItems?.get(it) },
                 itemKey = { pagingItems?.peek(it)?.pluginId ?: "placeholder-$it" },
-                pageState = marketplaceSectionPageViewState(refresh, pagingItems?.itemCount ?: 0),
+                pageState = marketplaceSectionPageViewState(refresh, pagingItems?.itemCount ?: 0, state.authorId != null),
                 refreshState = marketplaceSectionRefreshState(refresh, pagingItems?.itemCount ?: 0),
                 appendState = appendState,
                 onEvent = onEvent,
@@ -139,12 +144,12 @@ internal fun isNewerPluginVersion(available: String, installed: String): Boolean
     com.folderspan.plugin.isPluginVersionNewer(available, installed)
 }.getOrDefault(false)
 
-internal fun marketplaceSectionPageViewState(refresh: LoadState, itemCount: Int): PageViewState = resolvePageViewState(
+internal fun marketplaceSectionPageViewState(refresh: LoadState, itemCount: Int, authorScoped: Boolean = false): PageViewState = resolvePageViewState(
     isLoading = refresh is LoadState.Loading && itemCount == 0,
     errorState = (refresh as? LoadState.Error)?.takeIf { itemCount == 0 }?.let {
         PageErrorState(PageErrorType.General, it.error.message ?: AppStrings.ui_plugin_loading_failed)
     },
-    isEmpty = itemCount == 0, emptyMessage = AppStrings.ui_there_no_plugins_yet,
+    isEmpty = itemCount == 0, emptyMessage = if (authorScoped) AppStrings.marketplace_author_empty else AppStrings.ui_there_no_plugins_yet,
 )
 internal fun marketplaceSectionRefreshState(refresh: LoadState, itemCount: Int): PageRefreshState = when {
     refresh is LoadState.Loading && itemCount > 0 -> PageRefreshState.Refreshing

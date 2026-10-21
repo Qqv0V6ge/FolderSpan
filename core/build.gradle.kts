@@ -55,6 +55,7 @@ buildConfig {
     buildConfigField("GATEWAY_BASE_URL", gatewayBaseUrl)
     buildConfigField("HTTP_PROXY_URL", httpProxyUrl)
     buildConfigField("API_HOST_HEADER", apiHostHeader)
+    buildConfigField("PLUGIN_DEVELOPMENT_ORIGIN", providers.gradleProperty("pluginDevelopmentOrigin").orElse(""))
 }
 
 val kotlinVersion = libs.versions.kotlin.get()

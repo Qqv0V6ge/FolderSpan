@@ -4,6 +4,8 @@ import com.folderspan.pro.domain.model.*
 
 data class MarketplaceUiState(
     val query: String = "",
+    val authorId: String? = null,
+    val authorName: String = "",
     val platform: String = "",
     val category: String = "",
     val tag: String = "",
@@ -49,6 +51,7 @@ data class MarketplaceReportState(
 enum class AcquisitionStage { Idle, Ordering, AwaitingPayment, Fulfilling, Ready, Downloading, Installing, Installed }
 sealed interface MarketplaceEvent {
     data class QueryChanged(val value: String) : MarketplaceEvent
+    data class AuthorChanged(val id: String?, val name: String = "") : MarketplaceEvent
     data class PlatformChanged(val value: String) : MarketplaceEvent
     data class CategoryChanged(val value: String) : MarketplaceEvent
     data class TagChanged(val value: String) : MarketplaceEvent

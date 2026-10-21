@@ -2,6 +2,9 @@ package com.folderspan.ui.screen.plugin
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
@@ -36,17 +39,28 @@ internal object PluginDevelopmentScreen : AppScreenRoute {
         var link by remember { mutableStateOf("") }
         var busy by remember { mutableStateOf(false) }
         var resetting by remember { mutableStateOf<String?>(null) }
-        LaunchedEffect(pendingLink) {
-            pendingLink?.let { link = it; PluginDevelopmentLinks.pending.value = null }
-        }
         fun operation(action: suspend () -> Unit) {
             if (busy) return
             scope.launch {
                 busy = true
                 try { action() }
                 catch (cancelled: CancellationException) { throw cancelled }
-                catch (failure: Exception) { snackbar.showSnackbar(failure.message ?: AppStrings.ui_operation_failed) }
+                catch (failure: Exception) {
+                    val cloud = link.startsWith("https://") || "?url=" in link
+                    snackbar.showSnackbar(if (cloud) {
+                        if ((failure as? PluginApiException)?.code == "unsupported") AppStrings.plugin_dev_cloud_unsupported
+                        else if (!manager.cloudConfigured) AppStrings.plugin_dev_cloud_unconfigured
+                        else AppStrings.plugin_dev_cloud_failed
+                    } else failure.message ?: AppStrings.ui_operation_failed)
+                }
                 finally { busy = false }
+            }
+        }
+        LaunchedEffect(pendingLink, enabled, busy) {
+            if (enabled && !busy) pendingLink?.let { incoming ->
+                link = incoming
+                PluginDevelopmentLinks.pending.value = null
+                operation { if (manager.pair(incoming.trim())) link = "" }
             }
         }
         LaunchedEffect(manager) {
@@ -57,6 +71,7 @@ internal object PluginDevelopmentScreen : AppScreenRoute {
         PluginDevelopmentContent(enabled, projects.values.toList(), diagnostics, link, busy, snackbar,
             language = currentPluginLanguage(),
             unavailable = unavailable,
+            cloudConfigured = manager.cloudConfigured,
             onBack = { navigator.pop() }, onLink = { link = it },
             onPair = { operation { if (manager.pair(link.trim())) link = "" } },
             onOpen = { project -> project.manifest?.let { manifest ->
@@ -86,6 +101,7 @@ internal fun PluginDevelopmentContent(
     unavailable: String? = null,
     onReference: () -> Unit = {},
     language: String = "en",
+    cloudConfigured: Boolean = false,
 ) {
     val projectErrors = projects.mapNotNull { project -> project.status.error?.let { project.projectId to it } }
     LaunchedEffect(unavailable, projectErrors) {
@@ -112,7 +128,10 @@ internal fun PluginDevelopmentContent(
                     onValueChange = onLink,
                     label = { Text(AppStrings.plugin_dev_link) },
                     modifier = Modifier.fillMaxWidth(),
-                    enabled = !busy && unavailable == null
+                    enabled = !busy && unavailable == null,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { if (enabled && !busy && unavailable == null && link.isNotBlank()) onPair() })
                 )
             }
             item("pair-button") {
@@ -126,7 +145,7 @@ internal fun PluginDevelopmentContent(
             }
             item("pair-hint") {
                 Text(
-                    text = AppStrings.plugin_dev_empty,
+                    text = if (cloudConfigured) AppStrings.plugin_dev_cloud_hint else AppStrings.plugin_dev_cloud_unconfigured,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -180,16 +199,16 @@ internal fun PluginDevelopmentContent(
                             )
                         }
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilledTonalButton({ onOpen(project) }, enabled = enabled && project.manifest != null) {
+                            FilledTonalButton({ onOpen(project) }, enabled = enabled && project.manifest != null && project.status.phase != "revoked") {
                                 Text(AppStrings.plugin_dev_open)
                             }
-                            OutlinedButton({ onReload(project.projectId) }, enabled = enabled && !busy) {
+                            OutlinedButton({ onReload(project.projectId) }, enabled = enabled && !busy && project.status.phase != "revoked") {
                                 Text(AppStrings.plugin_reload)
                             }
-                            OutlinedButton({ onRestart(project.projectId) }, enabled = enabled && !busy) {
+                            OutlinedButton({ onRestart(project.projectId) }, enabled = enabled && !busy && project.status.phase != "revoked") {
                                 Text(AppStrings.plugin_dev_restart)
                             }
-                            OutlinedButton({ onReset(project.projectId) }, enabled = enabled && !busy) {
+                            OutlinedButton({ onReset(project.projectId) }, enabled = enabled && !busy && project.status.phase != "revoked") {
                                 Text(AppStrings.plugin_dev_reset)
                             }
                             TextButton({ onRevoke(project.projectId) }, enabled = !busy) {

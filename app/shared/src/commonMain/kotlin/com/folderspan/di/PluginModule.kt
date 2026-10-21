@@ -1,5 +1,6 @@
 package com.folderspan.di
 
+import com.folderspan.AppBuildConfig
 import com.folderspan.data.StatusEnum
 import com.folderspan.plugin.*
 import com.folderspan.ui.screen.plugin.PluginReferenceController
@@ -76,6 +77,6 @@ val pluginModule = module {
     single {
         val consent = get<PluginConsentController>()
         PluginDevelopmentManager(get(), get(), get(pluginScope), consent::confirm, endpoints = get(), directoryConsent = consent::confirmDirectories,
-            language = get<SettingsState>().resolvedAppLanguage)
+            language = get<SettingsState>().resolvedAppLanguage, cloudOrigin = AppBuildConfig.PLUGIN_DEVELOPMENT_ORIGIN)
     }
 }

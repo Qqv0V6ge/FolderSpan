@@ -30,6 +30,8 @@ import com.folderspan.ui.effects.UserNotificationLifecycleEffect
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.state.main.MainState
 import com.folderspan.utils.SettingsUtils
+import com.folderspan.plugin.PluginRepository
+import kotlinx.coroutines.flow.collect
 import com.russhwolf.settings.Settings
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.JsonObject
@@ -85,10 +87,14 @@ internal fun ProRuntimeEffects(dependencies: ProRuntimeDependencies, settings: S
     val announcementRuntime = dependencies.announcementRuntime
     val appUpdateRuntime = dependencies.appUpdateRuntime
     val scope = rememberCoroutineScope()
+    var settingsSyncJob by remember { mutableStateOf<Job?>(null) }
     var ignoreFirstResume by remember { mutableStateOf(true) }
     UserNotificationLifecycleEffect(remember(userNotificationRuntime) {
         { foreground ->
-            if (foreground) userNotificationRuntime.enterForeground() else userNotificationRuntime.enterBackground()
+            if (foreground) userNotificationRuntime.enterForeground() else {
+                userNotificationRuntime.enterBackground()
+                settingsSyncJob?.cancel()
+            }
         }
     })
 
@@ -118,7 +124,34 @@ internal fun ProRuntimeEffects(dependencies: ProRuntimeDependencies, settings: S
         initializeProAuthSession(settings)
         registerProDeviceSettingChangeSync(settings, scope)
         registerProSnapshotChangeSync(settings, scope)
-        pullProDeviceSettingsIfLoggedIn(settings)
+        settingsSyncJob = scope.launch { pullProDeviceSettingsIfLoggedIn(settings) }
+    }
+    val pluginRepository = koinInject<PluginRepository>()
+    val recoverySession by SessionManager.session.collectAsState()
+    val pluginSyncServices = remember(pluginRepository, settings) { AppServices(settings) }
+    DisposableEffect(pluginRepository, pluginSyncServices) {
+        val observer: (String, com.folderspan.plugin.PluginBusinessChangeKind) -> Unit =
+            pluginSyncServices.pluginDeviceSettingsSync::quarantineForeignChange
+        pluginRepository.businessChangeObserver = observer
+        onDispose {
+            if (pluginRepository.businessChangeObserver === observer) pluginRepository.businessChangeObserver = null
+            pluginSyncServices.close()
+        }
+    }
+    LaunchedEffect(pluginRepository, settings, recoverySession?.userUuid) {
+        val seen = pluginRepository.businessChanges.value.mapValues { it.value.revision }.toMutableMap()
+        pluginRepository.businessChanges.collect { changes ->
+            changes.forEach { (id, change) ->
+                if ((seen[id] ?: 0L) >= change.revision) return@forEach
+                seen[id] = change.revision
+                pluginSyncServices.pluginDeviceSettingsSync.changed(id, change.kind)
+            }
+        }
+    }
+    LaunchedEffect(recoverySession?.userUuid) {
+        settingsSyncJob?.cancel()
+        settingsSyncJob = scope.launch { pullProDeviceSettingsIfLoggedIn(settings) }
+        com.folderspan.utils.PluginRecoveryStatus.replace(emptyMap())
     }
     OnAppResumeEffect {
         scope.launch(Dispatchers.Default) {
@@ -126,6 +159,8 @@ internal fun ProRuntimeEffects(dependencies: ProRuntimeDependencies, settings: S
         }
         if (!ignoreFirstResume) {
             scope.launch { announcementRuntime.refresh(reset = true) }
+            settingsSyncJob?.cancel()
+            settingsSyncJob = scope.launch { pullProDeviceSettingsIfLoggedIn(settings) }
         }
         ignoreFirstResume = false
     }

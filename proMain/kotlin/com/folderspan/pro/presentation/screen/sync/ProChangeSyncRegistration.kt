@@ -61,6 +61,16 @@ internal fun registerProSnapshotChangeSync(
     scope: CoroutineScope,
     manualSync: ProManualSyncAction,
 ) {
+    var pluginUploadJob: Job? = null
+    SyncSnapshotChangeNotifier.setPluginHandler {
+        val generation = SessionManager.generation
+        pluginUploadJob?.cancel()
+        pluginUploadJob = scope.launch {
+            delay(SNAPSHOT_UPLOAD_DEBOUNCE_MS.milliseconds)
+            if (SessionManager.generation != generation || SessionManager.currentToken().isNullOrBlank()) return@launch
+            runCatching { manualSync(settings, settings.readManualDataSyncSelectedCategories()) }
+        }
+    }
     var bookmarkUploadJob: Job? = null
     var favoriteUploadJob: Job? = null
     var editorSearchHistoryUploadJob: Job? = null

@@ -46,21 +46,26 @@ fun AuthSession.withUserProfileSnapshot(
 }
 
 object SessionManager {
+    var generation: Long = 0
+        private set
     private val state = MutableStateFlow<AuthSession?>(null)
     private var sessionStore: AuthSessionStore = InMemoryAuthSessionStore()
     val session: StateFlow<AuthSession?> = state
 
     fun initialize(store: AuthSessionStore) {
         sessionStore = store
+        generation++
         state.value = store.load()
     }
 
     fun update(session: AuthSession) {
+        if (state.value?.userUuid != session.userUuid || state.value == null) generation++
         sessionStore.save(session)
         state.value = session
     }
 
     fun clear() {
+        generation++
         sessionStore.clear()
         state.value = null
     }

@@ -2,12 +2,14 @@
 
 本清单只跟踪宿主实施，承接关系见 [design.md](design.md)。本次已开始宿主实现；复选框只记录实现及相应验证均完成的项，真实设备与环境验收仍独立保留。后端部署、商业配置和 Studio 页面由各自项目负责；既有 DevTools 全平台延期项不在此重复勾选。
 
+2026-10-21 当前完成 20/21，仅 5.2 保留。源站、各平台条件及商业链路已实测；相同配对预览请求源站返回 400、公网仍返回 404，未将源站转发等同公网跨网络通过。
+
 ## 1. 契约与连接入口
 
 - [x] 1.1 记录工作树及 plugin 子模块基线，核对用户指定后端目录 developer.api、Swagger 和设备 HTTP 样例，形成协议字段/默认值/已有模块映射记录；验证不把设备 Ed25519 与包 P-256 身份混用。
 - [x] 1.2 接入可配置可信 HTTPS origin、精确路径和 fragment 解析；用表驱动测试覆盖相似域名、用户信息、查询串、编码路径、重定向和非法票据，缺配置时不影响 CLI。
 - [x] 1.3 在开发页及可用平台 URL 入口加入预览和显式确认，保留粘贴；交互测试证明打开链接不消费票据、不执行代码，兑换清单变化会重新检查权限。
-- [ ] 1.4 补齐入口中英文、键盘焦点与错误恢复，更新 docs/product/plugin-development.md 和 Markdown 索引；验证两种语言下的预览、取消和失败流程。
+- [x] 1.4 补齐入口中英文、键盘焦点与错误恢复，更新 docs/product/plugin-development.md 和 Markdown 索引；验证两种语言下的预览、取消和失败流程。2026-10-20 Mac 生产 Compose 表单及权限弹窗两项测试通过（每项含中英文），覆盖 IME、Tab/Enter、迟到 IME、不可用恢复、原始身份预览及取消/允许；真实网关同链接拒绝后重试通过。
 
 ## 2. 设备证明与租约
 
@@ -18,7 +20,7 @@
 
 ## 3. WSS 与构建运行
 
-- [ ] 3.1 接入单次短票据和限时首帧 WSS 认证，测试凭据不在 URL 查询、日志和持久缓存中，真实 Origin 不匹配时明确失败。
+- [x] 3.1 接入单次短票据和限时首帧 WSS 认证，测试凭据不在 URL 查询、日志和持久缓存中，真实 Origin 不匹配时明确失败。 2026-10-20 真实源站网关与 Linux 生产宿主通过，票据重放、Origin 403、查询参数 400、日志及持久存储检查通过；公网 CDN 与跨网络 Studio 仍由 5.2 保留。
 - [x] 3.2 实现消息作用域检查、请求关联、有界帧和队列、断线重连且不重放命令；用跨设备、旧 epoch、旧版本及慢消费者测试证明隔离和资源上限。
 - [x] 3.3 接收当前完整构建 ZIP，验证 SHA256、清单 ID、路径和限额后交给既有装载流程；覆盖篡改、乱序、切换会话和资源异常，旧成功实例保持。
 - [x] 3.4 复用状态恢复、热重载、热重启及权限差异确认；测试新增权限拒绝、启动失败回退、删除页面及同 id 正式插件数据隔离。
@@ -28,19 +30,19 @@
 
 - [x] 4.1 上报实际运行 buildRevision 的日志、错误和状态，按 requestId 返回命令结果；测试迟到旧日志不被改写为新版本、超时不假报成功。
 - [x] 4.2 复用既有 DevTools 可用能力并与中继允许集合取交集，覆盖 reload/restart 和各检查能力；测试 unsupported、正式实例拒绝及云端断点禁用，不重复实现检查器。
-- [ ] 4.3 完成连接/运行/权限/错误状态的中英文和键盘回归，记录各平台声明能力；文档注明本地 DevTools 与首版云端能力差异。
+- [x] 4.3 完成连接/运行/权限/错误状态的中英文和键盘回归，记录各平台声明能力；文档注明本地 DevTools 与首版云端能力差异。2026-10-21 Mac 三项生产 Compose 测试均通过（每项含中英文），补齐重连、更新、暂停、禁用、撤销、键盘重载/撤销与原始错误；四个真实原生云宿主声明六项能力，iOS 明确 unsupported。双语平台条件教程构建通过，原始 XML 与边界见验收记录。
 
 ## 5. 联合验证与交付证据
 
 - [x] 5.1 运行改动所需的插件、共享 UI 和平台编译/测试，Gradle 一律带 --no-daemon；记录命令和结果并确认本次启动的应用、构建及子进程全部退出。
 - [ ] 5.2 在真实已配置网关、OSS 和 HTTPS/WSS 环境下，与 Studio 从不同网络验证 URL 配对、保存热重载、旧日志定位、权限拒绝、断网及离线撤销；保存可复查证据。
-- [ ] 5.3 分别记录 Android、Desktop Linux/macOS/Windows x64、iOS、Web JS/Wasm 的实际设备、URL 入口、origin 条件和能力；无设备或环境受限的平台保持未验收，不沿用本地 CLI 的通过结果。
-- [ ] 5.4 与商城和后端验证开发实例隔离、审核前不可安装及批准后正式安装的衔接，参与完整工程到结算流程并记录宿主负责环节；普通作者不能获得运营权限。
+- [x] 5.3 分别记录 Android、Desktop Linux/macOS/Windows x64、iOS、Web JS/Wasm 的实际设备、URL 入口、origin 条件和能力；无设备或环境受限的平台保持未验收，不沿用本地 CLI 的通过结果。2026-10-21 已逐平台登记：四个原生真实云宿主、Web JS/Wasm 实际 HTTPS Origin 下的 SDK Counter 页面与无错误 WSS 回传均通过；iOS arm64 模拟器明确 unsupported 并保留 CLI，不记为 iOS 云连接通过。入口使用范围和源站转发条件见验收矩阵，公网 CDN 和跨网络 Studio 仍保留在 5.2。
+- [x] 5.4 与商城和后端验证开发实例隔离、审核前不可安装及批准后正式安装的衔接，参与完整工程到结算流程并记录宿主负责环节；普通作者不能获得运营权限。2026-10-21 Mac 同 ID 批准包与真实云实例隔离测试通过；复核并复用同工作区 Studio 完整同身份工程—审核—免费/付费安装—模拟订单—隔离账务登记证据，mock 不计真实收益、无真实打款。后台无管理员身份的审核/结算均拒绝，未将作者账号伪造成管理员。见验收记录及原始报告。
 - [x] 5.5 核对本提案、Studio 和后端原任务映射及文档索引，执行 openspec validate add-cloud-plugin-development --strict；全部验收记录写明真实通过和未完成项，不以提案文件存在替代实现证据。
 
 ## Workflow follow-up
 
-- 实现及对应真实验收完成后，再按项目流程同步主规格并归档；当前仍有平台和联合验收待办，不归档。
+- 用户在获知 20/21 和 5.2 未验边界后要求归档；按该指令同步主规范并归档，保留 5.2 未勾选及原始路由证据，不宣称公网跨网络验收通过。
 
 ## 2026-10-14 本地实施与验证记录
 
@@ -64,3 +66,7 @@
 - 最终命令：`./gradlew --no-daemon --no-configuration-cache :plugin:jvmTest --tests '*PluginCloud*' --tests '*PluginDevelopmentConnectionTest*' --tests '*PluginDevelopmentIsolationTest*' --tests '*PluginWidgetDevelopmentTest*' --tests '*PluginDevelopmentInspectorTest*' :plugin:compileAndroidMain :app:shared:compileAndroidMain`，退出 0、33 测试失败 0；Android plugin 与 shared 编译通过，日志 `/tmp/folderspan-cloud-extra-android-final.log`。
 - 最终生产源码的 `:plugin:compileKotlinJs :plugin:compileKotlinWasmJs :app:shared:compileKotlinJvm` 均完成编译；该轮测试记录器和 JUnit 返回类型问题已在上述最终 33 测试中修正并通过。测试报告位于 `plugin/build/test-results/jvmTest`。Web Crypto Node 测试再次通过。
 - 本轮各次 Gradle 结束后均确认对应 wrapper/daemon 退出，最后按本轮 PID 范围和工作树检查无残留 Java 进程；未停止其他构建。当前本清单 15/21 完成，实际平台与部署验收不据模拟测试勾选。
+
+## 2026-10-21 归档记录
+
+按用户要求归档；20/21，5.2 公网跨网络 Studio 联合条件仍未通过，复选框保持未勾选。相同配对预览请求源站 400、公网 404，归档仅结束本变更的实施流程，不消除该验收边界。

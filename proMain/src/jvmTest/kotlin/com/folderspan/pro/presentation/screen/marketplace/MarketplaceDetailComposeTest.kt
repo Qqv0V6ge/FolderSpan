@@ -10,6 +10,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
@@ -46,6 +47,21 @@ class MarketplaceDetailComposeTest : ChineseLocalizationTest() {
             onNodeWithText("违法内容").performClick()
             onNodeWithTag("marketplace-report-submit").assertIsEnabled().performClick()
             runOnIdle { assertEquals(MarketplaceEvent.SubmitReport("可疑行为", "illegal", "", ""), events.single()) }
+        }
+    }
+
+    @Test fun authorEntryHasTouchAndKeyboardActionsOnPhoneAndDesktop() {
+        for (language in listOf("zhHans", "en")) for (width in listOf(360, 1366)) {
+            LibresSettings.languageCode = language
+            runSkikoComposeUiTest(size = Size(width.toFloat(), 900f), testTimeout = 60.seconds) {
+                val harness = DetailHarness()
+                renderDetail(harness)
+                onNodeWithTag("marketplace-author").assertHasClickAction().assertIsDisplayed().performClick()
+                runOnIdle { assertEquals(MarketplaceEvent.AuthorChanged("author", "FolderSpan Labs"), harness.events.single()) }
+                onNodeWithTag("marketplace-author").performSemanticsAction(SemanticsActions.RequestFocus)
+                onNodeWithTag("marketplace-author").performKeyInput { keyDown(androidx.compose.ui.input.key.Key.Enter); keyUp(androidx.compose.ui.input.key.Key.Enter) }
+                runOnIdle { assertEquals(2, harness.events.size) }
+            }
         }
     }
 

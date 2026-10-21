@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
@@ -96,6 +98,7 @@ internal fun MarketplaceCatalogContent(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
     loadLogo: suspend (String) -> ByteArray? = { null },
+    gridState: LazyGridState = rememberLazyGridState(),
 ) {
     var filtersOpen by rememberSaveable { mutableStateOf(false) }
     BoxWithConstraints(modifier.fillMaxSize()) {
@@ -112,6 +115,7 @@ internal fun MarketplaceCatalogContent(
             onRetryRefresh = onRefresh,
         ) {
             LazyVerticalGrid(
+                state = gridState,
                 columns = GridCells.Fixed(columns),
                 modifier = Modifier.fillMaxSize().testTag("catalog-list"),
                 contentPadding = PaddingValues(bottom = 24.dp),
@@ -183,6 +187,15 @@ private fun MarketplaceCatalogHeader(
     val filterCount = listOf(state.category.isNotEmpty(), state.tag.isNotEmpty(), state.onlyFree || state.onlyPaid,
         state.minPriceMinor != null || state.maxPriceMinor != null).count { it }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (state.authorId != null) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(AppStrings.marketplace_author_plugins.format(arg0 = state.authorName.ifBlank { AppStrings.ui_plugin_author }),
+                    modifier = Modifier.weight(1f).testTag("catalog-author"), style = MaterialTheme.typography.titleMedium)
+                TextButton({ onEvent(MarketplaceEvent.AuthorChanged(null)) }, Modifier.testTag("catalog-clear-author")) {
+                    Text(AppStrings.marketplace_all_authors)
+                }
+            }
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
             TextField(
                 value = state.query,

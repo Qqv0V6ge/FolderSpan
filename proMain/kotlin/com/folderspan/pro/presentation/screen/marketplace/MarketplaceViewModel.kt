@@ -12,7 +12,6 @@ import com.folderspan.pro.domain.model.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlin.time.Clock
-import kotlin.time.Duration.Companion.milliseconds
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 import strings.AppStrings
@@ -28,12 +27,12 @@ class MarketplaceViewModel internal constructor(
     private var reportJob: Job? = null
     private var visible = true
 
-    @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
+    @OptIn(ExperimentalCoroutinesApi::class)
     val plugins = state.map {
-        MarketplaceQuery(platform = it.platform.takeIf(String::isNotBlank), keyword = it.query.takeIf(String::isNotBlank), category = it.category.takeIf(String::isNotBlank)?.split(","),
+        MarketplaceQuery(authorId = it.authorId, platform = it.platform.takeIf(String::isNotBlank), keyword = it.query.takeIf(String::isNotBlank), category = it.category.takeIf(String::isNotBlank)?.split(","),
             tag = it.tag.takeIf(String::isNotBlank)?.split(","), isFree = when { it.onlyFree -> true; it.onlyPaid -> false; else -> null },
             minPriceMinor = it.minPriceMinor, maxPriceMinor = it.maxPriceMinor, orderBy = it.orderBy, sort = it.sort)
-    }.distinctUntilChanged().debounce(250.milliseconds).flatMapLatest { query ->
+    }.distinctUntilChanged().flatMapLatest { query ->
         Pager(PagingConfig(pageSize = 20, initialLoadSize = 20, prefetchDistance = 5, enablePlaceholders = false)) {
             PluginPagingSource(repository, query)
         }.flow
@@ -57,6 +56,12 @@ class MarketplaceViewModel internal constructor(
     }
     fun onEvent(event: MarketplaceEvent) {
         when (event) {
+            is MarketplaceEvent.AuthorChanged -> {
+                closeReport(); operation?.cancel(); polling?.cancel()
+                mutableState.update { it.copy(authorId = event.id?.takeIf(String::isNotBlank), authorName = event.name,
+                    selectedId = null, detail = null, pack = null, payment = null, logo = null, images = emptyList(),
+                    error = null, notice = null, stage = AcquisitionStage.Idle, loading = false) }
+            }
             is MarketplaceEvent.QueryChanged -> mutableState.update { it.copy(query = event.value) }
             is MarketplaceEvent.PlatformChanged -> mutableState.update { it.copy(platform = event.value) }
             is MarketplaceEvent.CategoryChanged -> mutableState.update { it.copy(category = event.value) }

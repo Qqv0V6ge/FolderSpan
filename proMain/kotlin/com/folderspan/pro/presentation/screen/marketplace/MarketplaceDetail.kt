@@ -92,11 +92,11 @@ internal fun MarketplaceDetailContent(
                             }
                         }
                         if (compact) {
-                            state.detail?.let { MarketplacePluginHeader(it, state.logo) }
+                            state.detail?.let { MarketplacePluginHeader(it, state.logo, onEvent) }
                             MarketplaceAcquireActions(state, busy, getPlugin, onEvent, Modifier.fillMaxWidth())
                         } else {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.Top) {
-                                state.detail?.let { MarketplacePluginHeader(it, state.logo, Modifier.weight(1f)) }
+                                state.detail?.let { MarketplacePluginHeader(it, state.logo, onEvent, Modifier.weight(1f)) }
                                 MarketplaceAcquireActions(state, busy, getPlugin, onEvent, Modifier.width(200.dp))
                             }
                         }
@@ -291,15 +291,20 @@ private fun MarketplaceScreenshots(
 }
 
 @Composable
-private fun MarketplacePluginHeader(detail: MarketplaceDetail, logo: ByteArray?, modifier: Modifier = Modifier) {
+private fun MarketplacePluginHeader(detail: MarketplaceDetail, logo: ByteArray?, onEvent: (MarketplaceEvent) -> Unit, modifier: Modifier = Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
             if (logo != null) MarketplaceImage(logo, detail.name, Modifier.size(80.dp).clip(MaterialTheme.shapes.large))
             else MarketplaceCategorySymbol("", 80.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(detail.name, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
-                Text(detail.authorName.ifBlank { AppStrings.ui_plugin_author }, style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.primary)
+                TextButton(
+                    onClick = { onEvent(MarketplaceEvent.AuthorChanged(detail.authorId, detail.authorName)) },
+                    enabled = detail.authorId.isNotBlank(),
+                    modifier = Modifier.testTag("marketplace-author"),
+                ) {
+                    Text(detail.authorName.ifBlank { AppStrings.ui_plugin_author }, style = MaterialTheme.typography.bodyMedium)
+                }
             }
         }
         if (detail.shortDescription.isNotBlank()) Text(detail.shortDescription, style = MaterialTheme.typography.bodyLarge,

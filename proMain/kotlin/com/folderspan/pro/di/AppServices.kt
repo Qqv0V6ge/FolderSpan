@@ -22,6 +22,9 @@ import com.folderspan.pro.domain.repository.UserRepository
 import com.folderspan.pro.domain.usecase.DefaultConfigurationSnapshots
 import com.folderspan.pro.domain.usecase.DefaultSyncSnapshots
 import com.folderspan.pro.domain.usecase.DeviceSettingsSyncService
+import com.folderspan.pro.domain.usecase.PluginDeviceSettingsSync
+import com.folderspan.pro.core.network.runtimeDeviceIdentity
+import com.folderspan.pro.core.datastore.SessionManager
 import com.folderspan.pro.domain.usecase.FeedbackSessionService
 import com.folderspan.ui.state.main.DrawerState
 import com.folderspan.ui.state.settings.SettingsState
@@ -49,16 +52,29 @@ class AppServices(
     )
     val authRepository: DefaultAuthRepository = DefaultAuthRepository(userApiService)
     val userRepository: UserRepository = DefaultUserRepository(userApiService)
-    val pluginRepository: MarketplaceRepository = DefaultPluginRepository(pluginApiService, MarketplaceApiService(client), attachmentDownloadClient, settings) { get<com.folderspan.plugin.PluginRepository>() }
+    private val marketplaceApiService = MarketplaceApiService(client)
+    val pluginRepository: MarketplaceRepository = DefaultPluginRepository(pluginApiService, marketplaceApiService,
+        attachmentDownloadClient, settings, onInstalled = { pack, token -> pluginDeviceSettingsSync.installed(pack, token) }) {
+        get<com.folderspan.plugin.PluginRepository>()
+    }
     val settingRepository: SettingRepository = DefaultSettingRepository(settingApiService)
     val feedbackRepository: FeedbackRepository = DefaultFeedbackRepository(feedbackApiService)
     val feedbackSessionService: FeedbackSessionService = FeedbackSessionService(feedbackRepository, userRepository)
     val syncSnapshots: DefaultSyncSnapshots = DefaultSyncSnapshots(settings)
     val configurationSnapshots: DefaultConfigurationSnapshots = DefaultConfigurationSnapshots()
+    val pluginDeviceSettingsSync = PluginDeviceSettingsSync(settings, settingRepository,
+        DefaultPluginRepository(pluginApiService, marketplaceApiService, attachmentDownloadClient, settings) {
+            get<com.folderspan.plugin.PluginRepository>()
+        }, { get<com.folderspan.plugin.PluginRepository>() },
+        { settings.proApiHeaderOverride()?.deviceKey ?: runtimeDeviceIdentity().key },
+        generationProvider = { SessionManager.generation })
     val deviceSettingsSyncService: DeviceSettingsSyncService = DeviceSettingsSyncService(
         repository = settingRepository,
         requestHeaderDeviceKeyProvider = { settings.proApiHeaderOverride()?.deviceKey },
         syncSnapshots = syncSnapshots,
+        pluginSync = pluginDeviceSettingsSync,
+        generationProvider = { SessionManager.generation },
+        sessionMatches = { token -> SessionManager.currentToken() == token },
         configurationSnapshots = configurationSnapshots.providers,
         onSettingsApplied = { reloadAppSettingStates() },
     )

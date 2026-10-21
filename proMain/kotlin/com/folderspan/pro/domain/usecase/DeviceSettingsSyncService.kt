@@ -23,8 +23,12 @@ class DeviceSettingsSyncService(
     private val requestHeaderDeviceKeyProvider: () -> String? = { null },
     private val syncSnapshots: SyncSnapshots? = null,
     private val configurationSnapshots: List<ConfigurationSnapshotProvider> = emptyList(),
+    private val pluginSync: PluginDeviceSettingsSync? = null,
     private val timestampProvider: () -> Long = ::currentTimestampMillis,
     private val onSettingsApplied: () -> Unit = {},
+    private val canSync: suspend (String) -> Boolean = { true },
+    private val sessionMatches: (String) -> Boolean = { true },
+    private val generationProvider: () -> Long? = { null },
     private val json: Json = Json {
         ignoreUnknownKeys = true
         isLenient = true
@@ -32,8 +36,16 @@ class DeviceSettingsSyncService(
     },
 ) {
     suspend fun sync(settings: Settings, token: String) {
+        val generation = generationProvider()
+        if (!canSync(token)) return
+        currentTargetId()?.let { target ->
+            pluginSync?.synchronize(target, token)
+            if (pluginSync != null && com.folderspan.utils.PluginRecoveryStatus.errors.value.containsKey("*")) return
+        }
+        if (generationProvider() != generation) return
         val pullTimestamp = currentSyncTimestamp(settings)
         val pendingResult = flushPendingUploads(settings, token)
+        if (generationProvider() != generation) return
         if (pendingResult.failed.isNotEmpty()) return
         if (pendingResult.hasUploadedChanges) return
         pullMissingRemoteSettings(settings, token, timestampOverride = pullTimestamp)
@@ -45,6 +57,8 @@ class DeviceSettingsSyncService(
         token: String,
         categories: Set<ManualSyncCategory>,
     ): ManualSyncResult {
+        val generation = generationProvider()
+        if (!canSync(token)) return ManualSyncResult(failed = categories.associateWith { AppStrings.ui_account_deletion_restricted })
         if (categories.isEmpty()) {
             return ManualSyncResult()
         }
@@ -52,10 +66,20 @@ class DeviceSettingsSyncService(
         val pullTimestampFallback = currentSyncTimestamp(settings)
         val succeeded = mutableSetOf<ManualSyncCategory>()
         val failed = mutableMapOf<ManualSyncCategory, String>()
+        if (ManualSyncCategory.Plugins in categories) {
+            currentTargetId()?.let { target ->
+                when (val result = pluginSync?.synchronize(target, token)) {
+                    is ApiResult.Success -> succeeded += ManualSyncCategory.Plugins
+                    is ApiResult.Failure -> failed[ManualSyncCategory.Plugins] = result.message
+                    null -> Unit
+                }
+            }
+        }
         val pending = pendingUploadKeys(settings)
         var hasUploadedChanges = false
         if (ManualSyncCategory.Settings in categories) {
             pending.settingKeys.forEach { key ->
+                if (generationProvider() != generation) return ManualSyncResult(failed = ManualSyncCategory.entries.associateWith { AppStrings.ui_account_deletion_restricted })
                 val result = uploadSettingInternal(settings, key, token)
                 if (result is ApiResult.Success) {
                     succeeded += ManualSyncCategory.Settings
@@ -68,6 +92,7 @@ class DeviceSettingsSyncService(
         pending.snapshotKeys
             .filter { key -> key.category in categories }
             .forEach { key ->
+                if (generationProvider() != generation) return ManualSyncResult(failed = ManualSyncCategory.entries.associateWith { AppStrings.ui_account_deletion_restricted })
                 val result = uploadSnapshot(settings, token, key)
                 if (result is ApiResult.Success) {
                     succeeded += key.category
@@ -88,13 +113,17 @@ class DeviceSettingsSyncService(
     }
 
     suspend fun flushPendingUploads(settings: Settings, token: String): ManualSyncResult {
+        val generation = generationProvider()
+        if (!canSync(token)) return ManualSyncResult(failed = ManualSyncCategory.entries.associateWith { AppStrings.ui_account_deletion_restricted })
         val pending = pendingUploadKeys(settings)
         val succeeded = mutableSetOf<ManualSyncCategory>()
         val failed = mutableMapOf<ManualSyncCategory, String>()
 
         pending.settingKeys.forEach { key ->
+                if (generationProvider() != generation) return ManualSyncResult(failed = ManualSyncCategory.entries.associateWith { AppStrings.ui_account_deletion_restricted })
             val result = uploadSettingInternal(settings, key, token, markPendingOnFailure = false)
             if (result is ApiResult.Success) {
+                if (!sessionMatches(token) || generationProvider() != generation) return ManualSyncResult(failed = mapOf(ManualSyncCategory.Settings to AppStrings.ui_account_deletion_restricted))
                 removePendingSettingKey(settings, key)
                 succeeded += ManualSyncCategory.Settings
             } else if (result is ApiResult.Failure) {
@@ -102,8 +131,10 @@ class DeviceSettingsSyncService(
             }
         }
         pending.snapshotKeys.forEach { key ->
+                if (generationProvider() != generation) return ManualSyncResult(failed = ManualSyncCategory.entries.associateWith { AppStrings.ui_account_deletion_restricted })
             val result = uploadSnapshot(settings, token, key, markPendingOnFailure = false)
             if (result is ApiResult.Success) {
+                if (!sessionMatches(token) || generationProvider() != generation) return ManualSyncResult(failed = mapOf(key.category to AppStrings.ui_account_deletion_restricted))
                 removePendingSnapshotKey(settings, key)
                 succeeded += key.category
             } else if (result is ApiResult.Failure) {
@@ -162,6 +193,8 @@ class DeviceSettingsSyncService(
         snapshotKey: SyncSnapshotKey,
         markPendingOnFailure: Boolean = true,
     ): JsonResult {
+        val generation = generationProvider()
+        if (!canSync(token)) return ApiResult.Failure(AppStrings.ui_account_deletion_restricted)
         val targetId = currentTargetId() ?: return ApiResult.Failure(AppStrings.ui_device_missing_available_sync_target)
         if (snapshotKey == SyncSnapshotKey.Networks || snapshotKey == SyncSnapshotKey.WebRtc) {
             when (val dekResult = uploadDataEncryptionKey(settings, token)) {
@@ -175,6 +208,7 @@ class DeviceSettingsSyncService(
         val entry = snapshotEntry(snapshotKey) ?: return ApiResult.Failure(AppStrings.ui_this_sync_category_currently_unavailable)
         return when (val result = repository.saveDeviceSetting(targetId = targetId, entry = entry, token = token)) {
             is ApiResult.Success -> {
+                if (!sessionMatches(token) || generationProvider() != generation) return ApiResult.Failure(AppStrings.ui_account_deletion_restricted)
                 updateLocalSyncTimestamp(settings, result.data, snapshotKey.remoteKey)
                 removePendingSnapshotKey(settings, snapshotKey)
                 result
@@ -197,6 +231,8 @@ class DeviceSettingsSyncService(
         token: String,
         markPendingOnFailure: Boolean = true,
     ): JsonResult {
+        val generation = generationProvider()
+        if (!canSync(token)) return ApiResult.Failure(AppStrings.ui_account_deletion_restricted)
         val targetId = currentTargetId() ?: return ApiResult.Failure(AppStrings.ui_device_missing_available_sync_target)
         val syncable = SettingsUtils.syncableSettingOrNull(key) ?: return ApiResult.Failure(AppStrings.ui_this_setting_does_not_support_synchronization)
         if (!settings.hasKey(syncable.key)) return ApiResult.Failure(AppStrings.ui_this_setting_has_not_yet_been_written_locally)
@@ -212,6 +248,7 @@ class DeviceSettingsSyncService(
             )
         ) {
             is ApiResult.Success -> {
+                if (!sessionMatches(token) || generationProvider() != generation) return ApiResult.Failure(AppStrings.ui_account_deletion_restricted)
                 updateLocalSyncTimestamp(settings, result.data, syncable.key)
                 removePendingSettingKey(settings, syncable.key)
                 result
@@ -242,10 +279,11 @@ class DeviceSettingsSyncService(
         timestampOverride: Long? = null,
         categories: Set<ManualSyncCategory>? = null,
     ) {
+        val generation = generationProvider()
         val targetId = currentTargetId() ?: return
         val timestamp = timestampOverride ?: currentSyncTimestamp(settings)
         when (val result = repository.listDeviceSettings(targetId = targetId, timestamp = timestamp, token = token)) {
-            is ApiResult.Success -> applyRemoteEntries(
+            is ApiResult.Success -> if (sessionMatches(token) && generationProvider() == generation) applyRemoteEntries(
                 settings = settings,
                 entries = result.data,
                 categories = categories,
@@ -260,6 +298,7 @@ class DeviceSettingsSyncService(
         targetId: String,
         token: String,
     ): JsonResult {
+        val generation = generationProvider()
         val normalizedTargetId = targetId.trim().takeIf { it.isNotEmpty() }
             ?: return ApiResult.Failure(AppStrings.ui_this_settings_snapshot_cannot_be_used_try_another_one)
         return when (
@@ -270,13 +309,17 @@ class DeviceSettingsSyncService(
             )
         ) {
             is ApiResult.Success -> {
+                if (!sessionMatches(token) || generationProvider() != generation) return ApiResult.Failure(AppStrings.ui_account_deletion_restricted)
                 applyRemoteEntries(
                     settings = settings,
                     entries = result.data,
                     fallbackTimestamp = InitialSettingsSyncTimestamp,
                     ignoreStoredTimestamps = true,
                 )
-                ApiResult.Success(JsonNull)
+                when (val pluginResult = pluginSync?.synchronize(normalizedTargetId, token, result.data)) {
+                    is ApiResult.Failure -> pluginResult
+                    else -> ApiResult.Success(JsonNull)
+                }
             }
 
             is ApiResult.Failure -> result
@@ -372,6 +415,8 @@ class DeviceSettingsSyncService(
     }
 
     private suspend fun uploadDataEncryptionKey(settings: Settings, token: String): JsonResult {
+        val generation = generationProvider()
+        if (!canSync(token)) return ApiResult.Failure(AppStrings.ui_account_deletion_restricted)
         val targetId = currentTargetId() ?: return ApiResult.Failure(AppStrings.ui_device_missing_available_sync_target)
         val encoded = DataEncryptionKey.encodedForSync() ?: return ApiResult.Success(JsonNull)
         return when (
@@ -385,6 +430,7 @@ class DeviceSettingsSyncService(
             )
         ) {
             is ApiResult.Success -> {
+                if (!sessionMatches(token) || generationProvider() != generation) return ApiResult.Failure(AppStrings.ui_account_deletion_restricted)
                 updateLocalSyncTimestamp(settings, result.data, ProConfigurationSnapshotKeys.DATA_ENCRYPTION_KEY)
                 result
             }
@@ -506,6 +552,7 @@ class DeviceSettingsSyncService(
 }
 
 enum class ManualSyncCategory {
+    Plugins,
     Settings,
     Bookmarks,
     Favorites,

@@ -24,6 +24,28 @@ import kotlin.io.encoding.Base64
 import kotlin.test.*
 
 class DeviceSettingsSyncServiceTest {
+    @Test fun lifecyclePausePreservesPendingKeysUntilTheSameAccountCanWriteAgain() = runTest {
+        val settings = MapSettings().apply {
+            putInt(SettingsUtils.KEY_FILE_SHARE_PORT, 13000)
+            putString(SettingsUtils.KEY_SETTINGS_SYNC_PENDING_SETTING_KEYS, Json.encodeToString(listOf(SettingsUtils.KEY_FILE_SHARE_PORT)))
+        }
+        val repository = RecordingSettingRepository()
+        var allowed = false
+        var sameSession = true
+        val service = DeviceSettingsSyncService(repository, deviceIdentityProvider = { DeviceIdentity("JVM", "device-1", "test") },
+            canSync = { allowed }, sessionMatches = { sameSession })
+        assertTrue(service.flushPendingUploads(settings, "token").failed.isNotEmpty())
+        assertNull(repository.savedEntry)
+        assertEquals(setOf(SettingsUtils.KEY_FILE_SHARE_PORT), service.pendingUploadKeys(settings).settingKeys)
+        allowed = true; sameSession = false
+        assertTrue(service.flushPendingUploads(settings, "token").failed.isNotEmpty())
+        assertEquals(setOf(SettingsUtils.KEY_FILE_SHARE_PORT), service.pendingUploadKeys(settings).settingKeys)
+        sameSession = true
+        assertTrue(service.flushPendingUploads(settings, "token").failed.isEmpty())
+        assertTrue(service.pendingUploadKeys(settings).settingKeys.isEmpty())
+        assertEquals(JsonPrimitive(13000), repository.savedEntry?.value)
+    }
+
     @AfterTest
     fun tearDown() {
         DataEncryptionKey.init(MapSettings())

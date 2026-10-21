@@ -103,6 +103,16 @@ kotlin {
         namespace = "com.folderspan.pro"
         compileSdk = libs.versions.android.compileSdk.get().toInt()
         minSdk = libs.versions.android.minSdk.get().toInt()
+        androidResources { enable = true }
+        withDeviceTest {
+            instrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+            execution = "HOST"
+        }
+        packaging.resources {
+            excludes += "/META-INF/{AL2.0,LGPL2.1,DEPENDENCIES}"
+            excludes += "/META-INF/INDEX.LIST"
+            pickFirsts += "/META-INF/LICENSE.md"
+        }
 
         compilerOptions {
             jvmTarget = JvmTarget.JVM_11
@@ -144,6 +154,8 @@ kotlin {
         val commonTest = getByName("commonTest")
         val androidMain = getByName("androidMain")
         val jvmTest = getByName("jvmTest")
+        jvmTest.kotlin.srcDir("src/jcaTest/kotlin")
+        getByName("androidDeviceTest").kotlin.srcDir("src/jcaTest/kotlin")
 
         commonMain.kotlin.srcDir("kotlin")
 
@@ -186,6 +198,14 @@ kotlin {
         }
         androidMain.dependencies {
             implementation(libs.androidx.activity.compose)
+        }
+        getByName("androidDeviceTest").dependencies {
+            implementation(libs.multiplatform.settings.test)
+            implementation(libs.kotlin.test.junit)
+            implementation(libs.androidx.test.ext.junit)
+            implementation(libs.androidx.test.runner)
+            @OptIn(org.jetbrains.compose.ExperimentalComposeLibrary::class)
+            implementation(compose.uiTest)
         }
         jvmTest.dependencies {
             implementation(compose.desktop.currentOs)
