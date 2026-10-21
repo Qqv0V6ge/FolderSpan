@@ -109,7 +109,7 @@
 - openspec/specs/webrtc-device-path-rpc / WebRTC 承载的 Device Session 远端路径浏览、权限与符号链接边界规范：openspec/specs/webrtc-device-path-rpc/spec.md
 - openspec/specs/webrtc-device-rpc / WebRTC 先审批再建连，并用 Device Session 信封承载设备 RPC 的规范：openspec/specs/webrtc-device-rpc/spec.md
 
-- docs/product / 工具箱图片快照、首次页面提交等待与尺寸通知补发、稳定 Canvas 与十四种图表、独立私有插件仓库与可选子模块、v1 包加密与强制签名、API 1 Material 3 Widget、目录授权、Canvas 与十种图表、Compose 语言映射、源码诊断和保留原实例的首帧原子热重载指南；宿主 SDK 外部化、签名模块 ABI、WebSocket DevTools、源码目录树/高亮/基础语法诊断与断连不重放、正式共享及开发独立 Worker、参考目录、Native/Web 有界栈预算及 Android 真机/R8、Apple Keychain、Windows DPAPI 验收范围说明；Windows/macOS 自有 QuickJS JNI 构建、真实图库通过、Darwin 目录 ABI 与构建工具要求、两个 npm 包的静态只读仓库、作用域在线安装与当前开发版本直接替换、统一 HTTPS 仓库、模板 .npmrc 与禁止文件依赖安装；私有文件管理、软件主题与打开自动连接；实际安装快照排查与 Application 右侧独立私有文件主标签；代码区独立滚动、可读选中行与默认软件色板；应用 Logo 与刷新、断线自动恢复；页面服务连接入口、Studio 可信云链接、Ed25519 临时设备身份、双时钟租约失效锁存、离线撤销防迟到响应复活、有界 WSS 与各平台未验收边界；当前开发者服务的工程租约、活跃与回收站分块上传、产物、会话票据、发布及账务接口约定、插件管理与开发页 Snackbar 操作提示：docs/product/plugin-development.md
+- docs/product / 工具箱图片快照、首次页面提交等待与尺寸通知补发、稳定 Canvas 与十四种图表、独立私有插件仓库与可选子模块、v1 包加密与强制签名、API 1 Material 3 Widget、目录授权、Canvas 与十种图表、Compose 语言映射、源码诊断和保留原实例的首帧原子热重载指南；宿主 SDK 外部化、签名模块 ABI、WebSocket DevTools、源码目录树/高亮/基础语法诊断与断连不重放、正式共享及开发独立 Worker、参考目录、Native/Web 有界栈预算及 Android 真机/R8、Apple Keychain、Windows DPAPI 验收范围说明；Windows/macOS 自有 QuickJS JNI 构建、真实图库通过、Darwin 目录 ABI 与构建工具要求、两个 npm 包的静态只读仓库、作用域在线安装与当前开发版本直接替换、统一 HTTPS 仓库、模板 .npmrc 与禁止文件依赖安装；私有文件管理、软件主题与打开自动连接；实际安装快照排查与 Application 右侧独立私有文件主标签；代码区独立滚动、可读选中行与默认软件色板；应用 Logo 与刷新、断线自动恢复；页面服务连接入口、Studio 可信云链接、Ed25519 临时设备身份、双时钟租约失效锁存、离线撤销防迟到响应复活、有界 WSS 与各平台未验收边界；当前开发者服务的工程租约、活跃与回收站分块上传、产物、会话票据、发布及账务接口约定、插件管理与开发页 Snackbar 操作提示；正式插件 KV 账号隔离、云端使用资格、前台同步及容量限制：docs/product/plugin-development.md
 - plugin/sdk / SDK 0.1.0 的 UI/SDK 演示、Endpoint、插件私有目录与大文件分块读写、普通目录授权、稳定 Canvas 分平台真实验收；Windows v23 同已落盘 SDK 两源正常冷12/12与原失败/未采用候选，Mac最终SDK v24普通12/12、iOS Debug首1/1和10/12及官方非默认两缓存LimitedRelease最终v24完整12/12/原Native5/5模拟器范围、Android当前SDK13与Native22独立通过及最终SDK13设备后验、五ABI unsigned R8/资源收缩与静态DEX检查不冒安装、Web v13真实69帧/六Main Actor和本站最终15浏览器/未变来源144Node记录；十四图、自定义系列/图表、覆盖/标注、宿主时钟局部重绘、受管理字体及PNG/滤镜组合释放；宿主SDK外部化、独立ABI、原公开声明与源文件数量口径、159类型/186操作有限合同生成与类型漂移检查、原Compose参考目录说明、多语言 API 与有界包内字典；SDK/工具 0.1.0 固定 HTTPS 仓库安装与模板 .npmrc：plugin/sdk/README.md
 - plugin/graphics-api / Compose 图形 API 固定基线、六类平台发布产物与锁定来源核对、可复现的原生标量夹具与同 VM 宿主模块导出检查、原语言映射、默认参数与重载、生成及行为证据范围：plugin/graphics-api/README.md
 - plugin/graphics-api / Compose 图形共同闭包的完整声明、参数、返回值与原 Kotlin 签名参考：plugin/graphics-api/reference.md
@@ -143,11 +143,11 @@
 - openspec/changes/archive/2026-10-21-add-plugin-devtools/specs/plugin-developer-tooling / npm run dev 工具页面、WebSocket 双向推送及断连不重放、调试能力握手、实际运行构建源码、有界词法/语法分析和访问校验增量规范：openspec/changes/archive/2026-10-21-add-plugin-devtools/specs/plugin-developer-tooling/spec.md
 - openspec/changes/archive/2026-10-21-add-plugin-devtools/specs/plugin-quickjs-runtime / 开发调试暂停隔离、Web 调试执行隔离、暂停预算和受信引擎控制增量规范：openspec/changes/archive/2026-10-21-add-plugin-devtools/specs/plugin-quickjs-runtime/spec.md
 
-- openspec/changes/add-plugin-storage-server-sync / 正式插件 KV 默认双向同步、账号隔离、仅本地大值与卸载恢复的变更提案：openspec/changes/add-plugin-storage-server-sync/proposal.md
-- openspec/changes/add-plugin-storage-server-sync / 共享 KV 协调、一次账号认领、认证快照、逐键映射与删除标记、完整分页、版本确认及前台调度设计：openspec/changes/add-plugin-storage-server-sync/design.md
-- openspec/changes/add-plugin-storage-server-sync / KV 协调与账号迁移、设置客户端适配、合并与调度、跨平台验收及教程同步实施任务：openspec/changes/add-plugin-storage-server-sync/tasks.md
-- openspec/changes/add-plugin-storage-server-sync/specs/plugin-storage-server-sync / 账号隔离与默认自动同步、离线冲突和删除传播、容量与额度、会话及安装生命周期规范：openspec/changes/add-plugin-storage-server-sync/specs/plugin-storage-server-sync/spec.md
-- openspec/changes/add-plugin-storage-server-sync/specs/plugin-host-api / 保留现有存储方法与本地容量、补充账号隔离、自动同步、仅本地大值和 Promise 完成语义的增量规范：openspec/changes/add-plugin-storage-server-sync/specs/plugin-host-api/spec.md
+- openspec/changes/archive/2026-10-21-add-plugin-storage-server-sync / 正式插件 KV 默认双向同步、账号隔离、仅本地大值与卸载恢复的变更提案：openspec/changes/archive/2026-10-21-add-plugin-storage-server-sync/proposal.md
+- openspec/changes/archive/2026-10-21-add-plugin-storage-server-sync / 共享 KV 协调、独立账号空间、服务端资格校验、认证快照、逐键映射与删除标记、完整分页、版本确认及前台调度设计：openspec/changes/archive/2026-10-21-add-plugin-storage-server-sync/design.md
+- openspec/changes/archive/2026-10-21-add-plugin-storage-server-sync / KV 协调与账号隔离、设置客户端适配、合并与调度、跨平台验收、教程同步实施任务与实测证据：openspec/changes/archive/2026-10-21-add-plugin-storage-server-sync/tasks.md
+- openspec/changes/archive/2026-10-21-add-plugin-storage-server-sync/specs/plugin-storage-server-sync / 独立匿名及账号空间与默认自动同步、云端使用资格、离线冲突和删除传播、容量与额度、会话及安装生命周期规范：openspec/changes/archive/2026-10-21-add-plugin-storage-server-sync/specs/plugin-storage-server-sync/spec.md
+- openspec/changes/archive/2026-10-21-add-plugin-storage-server-sync/specs/plugin-host-api / 保留现有存储方法与本地容量、补充账号隔离、自动同步、仅本地大值和 Promise 完成语义的增量规范：openspec/changes/archive/2026-10-21-add-plugin-storage-server-sync/specs/plugin-host-api/spec.md
 
 - openspec/changes/archive/2026-10-20-add-plugin-i18n / 插件包独立 i18n 目录、同步翻译与应用语言联动、宿主文案及工具链的变更提案：openspec/changes/archive/2026-10-20-add-plugin-i18n/proposal.md
 - openspec/changes/archive/2026-10-20-add-plugin-i18n / 语言字典校验、脚本安全回退、同步 Native/Worker 桥接、SettingsState 语言装配、状态保持与发布依据设计：openspec/changes/archive/2026-10-20-add-plugin-i18n/design.md
@@ -197,7 +197,8 @@
 - openspec/specs/plugin-developer-reference-catalog / 宿主参考目录、有界读取、showcase 精简、生成基线与故障隔离主规范：openspec/specs/plugin-developer-reference-catalog/spec.md
 - openspec/specs/manage-plugins / 定义用户管理插件的界面：从工具箱进入插件管理，安装插件包，查看已安装插件及其详情，撤销或恢复权限，查看运行日志，启用、停用与卸载。插件的整个生命周期都能由用户掌控。主规范：openspec/specs/manage-plugins/spec.md
 - openspec/specs/plugin-file-actions / 定义插件在文件与目录菜单中贡献的动作：插件如何声明适用条件，系统如何在单项菜单和多选批量菜单中匹配这些条件，以及调用时传给插件的上下文。插件借此在文件管理的主流程中直接处理用户选中的条目。主规范；包含动作及来源名称本地化、标题变化保持匹配与稳定身份：openspec/specs/plugin-file-actions/spec.md
-- openspec/specs/plugin-host-api / 定义可信宿主 SDK 模块通过私有 `folderspan` 桥接调用的底层宿主接口：键值存储、文件、网络、通知、闹钟、定时器与日志，以及它们的错误码和配额。插件作者通过 `@folderspan/sdk` 使用对应公开能力；所有平台上的底层接口形态与错误语义一致。主规范；包含同步语言与消息桥接、统一错误及后台语言事件：openspec/specs/plugin-host-api/spec.md
+- openspec/specs/plugin-host-api / 定义可信宿主 SDK 模块通过私有 `folderspan` 桥接调用的底层宿主接口：键值存储、文件、网络、通知、闹钟、定时器与日志，以及它们的错误码和配额。插件作者通过 `@folderspan/sdk` 使用对应公开能力；所有平台上的底层接口形态与错误语义一致。主规范；包含同步语言与消息桥接、统一错误及后台语言事件；包含正式插件 KV 账号隔离、自动同步、仅本地大值及本地调用完成语义：openspec/specs/plugin-host-api/spec.md
+- openspec/specs/plugin-storage-server-sync / 正式插件 KV 默认同账号双向同步、匿名及账号独立空间、云端使用资格、离线合并与删除传播、容量限制、会话隔离、调度及卸载恢复主规范：openspec/specs/plugin-storage-server-sync/spec.md
 - openspec/specs/plugin-i18n / 插件包内语言字典与预算、应用完整语言来源、逐键回退、同步翻译与命名参数、宿主文案和稳定身份、运行时更新及实例隔离主规范：openspec/specs/plugin-i18n/spec.md
 - openspec/specs/plugin-package / 规定 FolderSpan 第三方插件包 `.fsplugin` 的格式、清单字段和解包时的安全限制，以及插件从侧载安装、升级、启停到卸载的生命周期。各平台行为一致。主规范；包含可选默认语言、签名覆盖及安装和存储重开前的语言资源校验：openspec/specs/plugin-package/spec.md
 - openspec/specs/plugin-permissions / 定义插件权限的声明方式、安装和升级时征得用户同意的流程、事后撤销，以及文件路径访问边界、敏感路径排除和网络域名白名单。插件只能使用用户明确同意过的能力。主规范：openspec/specs/plugin-permissions/spec.md

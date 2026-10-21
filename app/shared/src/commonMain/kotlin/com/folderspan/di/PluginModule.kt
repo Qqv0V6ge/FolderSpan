@@ -1,6 +1,7 @@
 package com.folderspan.di
 
 import com.folderspan.AppBuildConfig
+import com.folderspan.pluginStorageAccount
 import com.folderspan.data.StatusEnum
 import com.folderspan.plugin.*
 import com.folderspan.ui.screen.plugin.PluginReferenceController
@@ -30,6 +31,12 @@ val pluginModule = module {
         PluginEndpointApi { pluginEndpointSources(devices, networks) }
     }
     single<PluginBlobStore> { createPluginBlobStore() }
+    single {
+        PluginStorageCoordinator(get(), get(pluginScope), { id, error ->
+            get<PluginRepository>().storageFailed(id, error)
+            get<PluginRuntimeManager>().appendLog(id, "error", "Plugin storage write failed")
+        }, ::pluginStorageAccount, initiallyReady = false)
+    }
     single {
         val consent = get<PluginConsentController>()
         PluginRepository(get(), consent::confirm, { id -> get<PluginRuntimeManager>().stop(id) }, consent::confirmDirectories)
@@ -64,7 +71,7 @@ val pluginModule = module {
     single {
         val language = get<SettingsState>().resolvedAppLanguage
         PluginHostApi(get(), get(), get(pluginScope), get(), log = { id, message -> get<PluginRuntimeManager>().appendLog(id, "error", message) }, endpoints = get(),
-            language = { language.value.languageTag })
+            language = { language.value.languageTag }, storageCoordinator = get())
     }
     single {
         val host = get<PluginHostApi>()

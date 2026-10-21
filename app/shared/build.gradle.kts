@@ -34,6 +34,7 @@ if (includePlugin) {
     }
 }
 val pluginSourceExcludes = listOf(
+    "**/PluginStorage*.kt",
     "**/PluginIntegration.kt",
     "**/PluginModule.kt",
     "**/PluginEndpointSources.kt",
@@ -41,6 +42,7 @@ val pluginSourceExcludes = listOf(
     "**/ui/screen/main/ToolboxScreenTest.kt",
 )
 val proSourceExcludes = listOf(
+    "**/PluginStorage*.kt",
     "**/ProIntegration.kt",
     "**/ui/components/avatar/**",
     "**/notification/AccountNotification*.kt",
@@ -366,6 +368,8 @@ kotlin {
         jvmTest.dependencies {
             implementation(compose.desktop.currentOs)
             implementation(libs.ktor.client.mock)
+            implementation(libs.ktor.client.content.negotiation)
+            implementation(libs.ktor.serialization.kotlinx.json)
         }
         jsMain.dependencies {
             implementation(libs.sqldelight.driver.js)

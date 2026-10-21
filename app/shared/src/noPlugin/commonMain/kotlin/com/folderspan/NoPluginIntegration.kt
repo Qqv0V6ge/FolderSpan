@@ -10,6 +10,7 @@ import com.folderspan.data.main.DiskBase
 import com.folderspan.notification.NotificationPayload
 import com.folderspan.ui.components.file.FileMenuAction
 import com.folderspan.ui.screen.main.ToolboxEntry
+import com.russhwolf.settings.Settings
 import kotlinx.coroutines.CoroutineScope
 import org.koin.core.Koin
 import org.koin.core.module.Module
@@ -21,6 +22,9 @@ internal fun PluginContentHosts() = Unit
 
 @Composable
 internal fun PluginRuntimeEffect() = Unit
+
+@Composable
+internal fun PluginStorageRuntimeEffect(settings: Settings) = Unit
 
 @Composable
 internal fun PluginFileFeedbackEffect(snackbar: SnackbarHostState) = Unit

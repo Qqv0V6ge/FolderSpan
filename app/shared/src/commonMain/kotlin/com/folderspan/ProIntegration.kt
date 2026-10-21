@@ -88,6 +88,7 @@ internal suspend fun pullProDeviceSettingsIfLoggedIn(
 
 @Composable
 internal fun ProRuntimeEffects(dependencies: ProRuntimeDependencies, settings: Settings) {
+    PluginStorageRuntimeEffect(settings)
     val accountDeviceTrustRuntime = dependencies.accountDeviceTrustRuntime
     val userNotificationRuntime = dependencies.userNotificationRuntime
     val announcementRuntime = dependencies.announcementRuntime
@@ -127,7 +128,6 @@ internal fun ProRuntimeEffects(dependencies: ProRuntimeDependencies, settings: S
     LaunchedEffect(Unit) {
         installProWebRtcOfficialGatewayProvider()
         installProWebRtcOfficialRoomsClient()
-        initializeProAuthSession(settings)
         registerProDeviceSettingChangeSync(settings, scope)
         registerProSnapshotChangeSync(settings, scope)
         settingsSyncJob = scope.launch { pullProDeviceSettingsIfLoggedIn(settings) }

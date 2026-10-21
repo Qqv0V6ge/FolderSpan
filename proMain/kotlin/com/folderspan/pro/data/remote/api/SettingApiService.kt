@@ -64,6 +64,8 @@ class SettingApiService(
                 parameter("type", query.type)
                 parameter("targetId", query.targetId)
                 parameter("timestamp", query.timestamp)
+                query.page?.let { parameter("page", it) }
+                query.pageSize?.let { parameter("pageSize", it) }
             }
         }
     }
@@ -252,11 +254,13 @@ class SettingApiService(
     }
 
     private fun SettingListQuery.toCachePairs(): List<Pair<String, String>> =
-        listOf(
-            "type" to type,
-            "targetId" to targetId,
-            "timestamp" to timestamp.toString(),
-        )
+        buildList {
+            add("type" to type)
+            add("targetId" to targetId)
+            add("timestamp" to timestamp.toString())
+            page?.let { add("page" to it.toString()) }
+            pageSize?.let { add("pageSize" to it.toString()) }
+        }
 
     private fun SettingTargetQuery.toCachePairs(): List<Pair<String, String>> = buildList {
         add("type" to type)

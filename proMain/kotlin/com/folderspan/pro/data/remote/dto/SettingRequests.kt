@@ -48,6 +48,8 @@ data class SettingListQuery(
     val type: String,
     val targetId: String,
     val timestamp: Long,
+    val page: Int? = null,
+    val pageSize: Int? = null,
 )
 
 data class SettingTargetQuery(
