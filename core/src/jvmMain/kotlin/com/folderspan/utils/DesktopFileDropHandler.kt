@@ -11,6 +11,7 @@ import com.folderspan.data.main.device.Device
 import com.folderspan.data.main.Local
 import com.folderspan.data.main.network.NetworkAccess
 import com.folderspan.ui.state.file.FileState
+import com.folderspan.ui.state.file.FileDropSessionRegistry
 import com.folderspan.ui.state.file.ShareListDropRegistry
 import com.folderspan.ui.state.file.normalizeShareListDropFiles
 import com.folderspan.ui.state.main.HomeState
@@ -23,6 +24,8 @@ import java.awt.dnd.DropTarget
 import java.awt.dnd.DropTargetAdapter
 import java.awt.dnd.DropTargetDragEvent
 import java.awt.dnd.DropTargetDropEvent
+import java.awt.dnd.DropTargetEvent
+import java.awt.Point
 import java.io.File
 import javax.swing.SwingUtilities
 import kotlinx.coroutines.CancellationException
@@ -52,8 +55,19 @@ object DesktopFileDropHandler {
         homeState: HomeState,
         onTextDrop: (String) -> Boolean,
     ): () -> Unit {
+        fun moveFileDrag(component: java.awt.Component, location: Point) {
+            val point = SwingUtilities.convertPoint(component, location, window.contentPane)
+            val transform = window.graphicsConfiguration.defaultTransform
+            FileDropSessionRegistry.moveExternal(
+                (point.x * transform.scaleX).toFloat(),
+                (point.y * transform.scaleY).toFloat(),
+            )
+        }
         val dropListener = object : DropTargetAdapter() {
             override fun dragEnter(dtde: DropTargetDragEvent) {
+                if (dtde.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) {
+                    moveFileDrag(dtde.dropTargetContext.component, dtde.location)
+                }
                 if (supportsDesktopDrop(dtde.currentDataFlavors)) {
                     dtde.acceptDrag(DnDConstants.ACTION_COPY)
                     LogKit.d(AppStrings.ui_file_drag_dragenter_accepted)
@@ -64,11 +78,18 @@ object DesktopFileDropHandler {
             }
 
             override fun dragOver(dtde: DropTargetDragEvent) {
+                if (dtde.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) {
+                    moveFileDrag(dtde.dropTargetContext.component, dtde.location)
+                }
                 if (supportsDesktopDrop(dtde.currentDataFlavors)) {
                     dtde.acceptDrag(DnDConstants.ACTION_COPY)
                 } else {
                     dtde.rejectDrag()
                 }
+            }
+
+            override fun dragExit(dtde: DropTargetEvent) {
+                FileDropSessionRegistry.end()
             }
 
             override fun drop(dtde: DropTargetDropEvent) {
@@ -79,6 +100,11 @@ object DesktopFileDropHandler {
                 }
 
                 dtde.acceptDrop(DnDConstants.ACTION_COPY)
+                if (dtde.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) {
+                    moveFileDrag(dtde.dropTargetContext.component, dtde.location)
+                }
+                val destination = FileDropSessionRegistry.captureEndpoint()?.let(fileState::captureFileDropDestination)
+                FileDropSessionRegistry.end()
                 val success = runCatching {
                     val transferable = dtde.transferable
                     if (!transferable.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) {
@@ -88,6 +114,14 @@ object DesktopFileDropHandler {
                     val files = transferable.getTransferData(DataFlavor.javaFileListFlavor) as? List<*>
                         ?: return@runCatching false
                     val droppedFiles = files.filterIsInstance<File>()
+                    if (destination != null) {
+                        fileState.mainScope.launch(Dispatchers.Main) {
+                            fileState.dropCopyCoordinator.submit(destination) {
+                                withContext(Dispatchers.Default) { prepareDesktopExternalFiles(droppedFiles) }
+                            }
+                        }
+                        return@runCatching true
+                    }
                     val preparedBatch = prepareDesktopExternalFiles(droppedFiles)
                     val preparedFiles = preparedBatch.files
                     val target = preparedFiles.firstOrNull() ?: return@runCatching false
@@ -170,6 +204,7 @@ object DesktopFileDropHandler {
         SwingUtilities.invokeLater { registerChildTargets() }
 
         return {
+            FileDropSessionRegistry.end()
             rootDropTarget.removeDropTargetListener(dropListener)
             window.contentPane.dropTarget = null
             childDropTargets.forEach { target ->

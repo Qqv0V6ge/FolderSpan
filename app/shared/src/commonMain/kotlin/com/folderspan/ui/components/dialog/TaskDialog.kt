@@ -86,7 +86,7 @@ fun TaskInfoDialogContainer(
         onToResult = onToResult,
         onContinue = { fileState.continueTask(latestTask) },
         onDelete = {
-            taskState.delete(latestTask)
+            taskState.requestDeleteTasks(listOf(latestTask.key))
             onDismiss()
         },
         onCancelTask = {

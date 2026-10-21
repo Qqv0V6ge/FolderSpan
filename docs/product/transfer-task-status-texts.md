@@ -280,3 +280,11 @@
 - `core/src/commonMain/kotlin/com/folderspan/data/main/share/Share.kt`
 - `core/src/commonMain/kotlin/com/folderspan/data/main/device/Device.kt`
 - `core/src/commonMain/kotlin/com/folderspan/service/http/client/ShareNetworkRouteClient.kt`
+
+## 删除终态任务与清理失败
+
+取消任务只停止执行并清除继续执行所需的恢复数据，保留已完成文件和残留清理记录。列表、详情、结果页和批量操作统一区分“取消任务”与“删除任务”。终态删除只清理任务能够验证归属的未完成临时产物，不删除源数据、最终交付成果或原有目标。
+
+处理期间显示“正在清理…”。失败弹窗标题为“任务文件清理失败”，展示失败任务、路径和原因；数量无法确定时显示“无法确定残留文件”。两个操作为“重试清理”和“直接删除任务”，说明“直接删除任务后，未能清理的文件仍会保留。”关闭弹窗保留任务及清单。已成功清理的条目不会在重试时再次删除。
+
+远端目标缺少可验证归属时保守保留；端点重连不会触发后台清理。浏览器已经接管的保存文件始终保留。

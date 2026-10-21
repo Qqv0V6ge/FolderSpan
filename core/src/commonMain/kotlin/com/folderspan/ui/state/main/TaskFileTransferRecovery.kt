@@ -7,6 +7,8 @@ import com.folderspan.service.operation.OperationParallelismConfig
 import com.folderspan.service.operation.processItemsAdaptive
 import com.folderspan.utils.LogKit
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -257,7 +259,7 @@ private suspend fun copyRemainingWithTransferCheckpoint(
     copyRemainingDirectly: RemainingFileDirectCopy,
     checkpointNowMs: () -> Long,
 ) {
-    // 独立 scope 是有意的：取消传输时不能等待正在阻塞的同步 checkpoint I/O。
+    // 收尾必须等待检查点写入结束，避免删除/取消后恢复文件重新出现。
     val checkpointScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val pendingCheckpoint = Channel<TaskRuntimeTransferCheckpoint>(Channel.CONFLATED)
     val checkpointStats = ContinuousCheckpointWriteStats()
@@ -384,10 +386,12 @@ private suspend fun copyRemainingWithTransferCheckpoint(
     } catch (cancel: CancellationException) {
         pendingCheckpoint.cancel()
         checkpointScope.cancel()
+        withContext(NonCancellable) { checkpointWriter.join() }
         throw cancel
     } catch (error: Throwable) {
         pendingCheckpoint.cancel()
         checkpointScope.cancel()
+        withContext(NonCancellable) { checkpointWriter.join() }
         throw error
     }
 }

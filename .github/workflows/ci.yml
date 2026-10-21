@@ -19,3 +19,4 @@ jobs:
     uses: ./.github/workflows/shared-quality.yml
     secrets:
       PLUGIN_REPOSITORY_TOKEN: ${{ secrets.PLUGIN_REPOSITORY_TOKEN }}
+      PROMAIN_REPOSITORY_TOKEN: ${{ secrets.PROMAIN_REPOSITORY_TOKEN }}

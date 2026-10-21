@@ -11,26 +11,40 @@
 
 各平台的本地 Release 打包命令参见[《各平台 Release 打包指南》](release-packaging.md)。
 
+## Pro 子模块访问
+
+`proMain` 通过 Git 子模块接入私有仓库 `git@github.com:Qqv0V6ge/proMain.git`。主仓库保存固定的提交指针；Pro 测试与打包在 checkout 时拉取该提交，普通版跳过子模块。
+
+在主仓库的 Actions Repository Secrets 中配置 `PROMAIN_REPOSITORY_TOKEN`。建议使用仅授予主仓库和 `proMain` 仓库 `Contents: Read` 权限的 fine-grained personal access token；主仓库默认的 `github.token` 无法读取另一个私有仓库。调用共享测试的工作流会显式传递该 Secret。缺少令牌时，Pro Job 无法拉取源码。
+
+本地使用有权访问 `proMain` 的 SSH 账号，在主仓库根目录执行：
+
+```bash
+git submodule update --init --recursive proMain
+```
+
+修改 Pro 源码后，先在 `proMain` 内提交并推送，再在主仓库提交更新后的子模块指针。Pro 模块依赖主仓库的 `:core` 和构建配置，仍从主仓库根目录运行 Gradle。普通版可不初始化子模块，并通过 `-PincludeProMain=false` 构建。
+
 ## 流水线概览
 
 流水线使用 Gradle Wrapper 和 JDK 17，在不同 GitHub 托管 Runner 上完成测试、打包和发布。
 
-| 触发方式 | 共享测试 | Android | Web | Desktop | GitHub Release |
-| --- | --- | --- | --- | --- | --- |
-| 推送 `main` / Pull Request 到 `main` | 执行 | 不执行 | 不执行 | 不执行 | 不创建 |
-| 推送 `develop` | 执行 | Debug APK | JS / Wasm 独立 Development ZIP | 全平台 Debug 预览包 | 不创建 |
-| Pull Request 到 `develop` | 执行 | Debug APK | JS / Wasm 独立 Development ZIP | 不执行 | 不创建 |
-| 手动运行 `Build Preview` | 执行 | Debug APK | JS / Wasm 独立 Development ZIP | 全平台 Debug 预览包 | 不创建 |
-| 手动运行 `Build and Release` | 执行 | 签名 APK/AAB | JS / Wasm 独立生产 ZIP | 全平台 Release 包 | 默认创建草稿，可取消 |
-| 推送 `v*` 标签 | 执行 | 签名 APK/AAB | JS / Wasm 独立生产 ZIP | 全平台 | 创建或更新草稿 |
+| 触发方式 | 共享测试 | Android | Web | Desktop | Headless Runtime | GitHub Release |
+| --- | --- | --- | --- | --- | --- | --- |
+| 推送 `main` / Pull Request 到 `main` | 执行 | 不执行 | 不执行 | 不执行 | 不执行 | 不创建 |
+| 推送 `develop` | 执行 | Debug APK | JS / Wasm 独立 Development ZIP | 全平台 Debug 预览包 | 全平台预览包 | 不创建 |
+| Pull Request 到 `develop` | 执行 | Debug APK | JS / Wasm 独立 Development ZIP | 不执行 | 不执行 | 不创建 |
+| 手动运行 `Build Preview` | 执行 | Debug APK | JS / Wasm 独立 Development ZIP | 全平台 Debug 预览包 | 全平台预览包 | 不创建 |
+| 手动运行 `Build and Release` | 执行 | 签名 APK/AAB | JS / Wasm 独立生产 ZIP | 全平台 Release 包 | 全平台 Release 包 | 默认创建草稿，可取消 |
+| 推送 `v*` 标签 | 执行 | 签名 APK/AAB | JS / Wasm 独立生产 ZIP | 全平台 | 全平台 Release 包 | 创建或更新草稿 |
 
 共享测试包含：
 
 ```bash
-./gradlew --no-daemon :core:jvmTest :app:shared:jvmTest :core:verifyNotificationRoutes
+./gradlew --no-daemon :core:jvmTest :app:shared:jvmTest :app:desktopApp:test :app:headlessRuntime:compileKotlin :core:verifyNotificationRoutes
 ```
 
-测试逻辑统一位于 `shared-quality.yml`，同时验证 Pro 与普通版；Pro 版本另外执行 `:proMain:jvmTest`。插件与 Pro 共用 `includeProMain` 开关：`pro` 在插件子模块已初始化时包含插件与 QuickJS，`no-pro` 一并移除，CI/CD 保持现有两种版本与测试任务。插件仓库使用独立权限：可选 Secret `PLUGIN_REPOSITORY_TOKEN` 需具有宿主仓库和 `Qqv0V6ge/plugin` 的源码读取权限；配置后 Pro Job 检出主仓库固定的插件提交。未配置时不初始化插件子模块，Pro 及普通版均能正常构建，其中 Pro 保留账号等功能。Fork PR 没有该 Secret 时也使用无插件构建。Linux Runner 安装 Xvfb 和 WebRTC 原生运行库，在虚拟显示环境中执行真实桌面剪贴板及 WebRTC 测试。运行库列表依据 [webrtc-java 官方说明](https://jrtc.dev/guide/get-started)，保留 PulseAudio、udev、D-Bus 和 X11 输入扩展库 `libxi6` 等依赖。
+测试逻辑统一位于 `shared-quality.yml`，同时验证 Pro 与普通版；Pro 版本另外执行 `:proMain:jvmTest`。插件与 Pro 共用 `includeProMain` 开关：`pro` 在插件子模块已初始化时包含插件与 QuickJS，`no-pro` 一并移除，CI/CD 保持现有两种版本与测试任务。插件仓库使用独立权限：可选 Secret `PLUGIN_REPOSITORY_TOKEN` 需具有宿主仓库和 `Qqv0V6ge/plugin` 的源码读取权限；配置后 Pro Job 使用独立检出步骤和各自令牌，检出主仓库固定的 Pro 与插件提交。未配置时不初始化插件子模块，Pro 及普通版均能正常构建，其中 Pro 保留账号等功能。Fork PR 没有插件 Secret 时也使用无插件构建；Pro Job 仍需读取 Pro 源码的令牌。Linux Runner 安装 Xvfb 和 WebRTC 原生运行库，在虚拟显示环境中执行真实桌面剪贴板及 WebRTC 测试。运行库列表依据 [webrtc-java 官方说明](https://jrtc.dev/guide/get-started)，保留 PulseAudio、udev、D-Bus 和 X11 输入扩展库 `libxi6` 等依赖。
 
 无声卡的 Runner 还会启动 PulseAudio，并通过 [`module-null-sink`](https://wiki.freedesktop.org/www/Software/PulseAudio/Documentation/User/Modules/) 提供虚拟输出和监听输入；仅安装 `libpulse0` 不足以初始化 WebRTC 音频模块。测试结束后停止本次启动的音频服务。
 
@@ -50,6 +64,22 @@ Web 冷构建在托管 Linux Runner 上可能超过 40 分钟，因此正式 Web
 
 `Build Preview` 不读取发布签名，只生成使用调试证书签名的 Debug APK。全平台 Desktop 预览包只在直接推送 `develop` 或手动运行预览工作流时构建，Pull Request 不执行耗时较长的 Desktop 矩阵。
 
+## Headless Runtime 打包
+
+Headless Runtime 与 Android、Web、Desktop 一样，在 `build-preview.yml` 和 `build-release.yml` 中分别定义打包 Job；平台构建沿用 Desktop 的 `tasks` / `paths` 矩阵配置构建任务和产物上传。每条流程覆盖 Linux、Windows、macOS 的 x64/ARM64、Pro/普通版和三种互相独立的界面组合，共 36 个矩阵 Job：
+
+| `runtimeWebUi` | 内容 |
+| --- | --- |
+| `none` | 不包含前端资源，跳过 JS/Wasm 构建；可连接单独部署的 Web 客户端 |
+| `js` | 仅内嵌 JS production Web UI |
+| `wasm` | 仅内嵌 Wasm production Web UI |
+
+内嵌界面在预览和正式包中均使用 production 资源，并显式配置正式网关。JS 与 Wasm 不合并、不自动回退。每个 Job 只编译选中的前端；`none` 不运行前端任务。共享质量检查在三种桌面 Runner 上编译 Runtime，核心 JVM 测试验证从发行 JAR 加载界面及 Wasm MIME 类型。
+
+预览产物名为 `preview-headless-runtime-<platform>-<none|js|wasm>-<pro|no-pro>`；正式产物名为 `release-headless-runtime-<platform>-<none|js|wasm>-<pro|no-pro>`。Linux 提供 DEB、RPM、TAR.GZ，Windows x64 提供 MSI/EXE，Windows ARM64 使用 Microsoft JDK 17 构建便携 ZIP，macOS 提供 DMG/PKG。包内包含 Java Runtime。
+
+Runtime 的前端生产构建配置 8 GiB Node.js 堆、单个 Gradle worker 和 120 分钟超时。Runtime 预览与 Desktop 相同，只在推送 `develop` 或手动运行时打包。正式 Release 必须等待全部 Runtime 组合成功，随后将产物和其他平台包一起写入草稿及 `SHA256SUMS.txt`。
+
 ## 自动发布产物
 
 推送符合 `vMAJOR.MINOR.PATCH` 格式的标签后，流水线会生成以下产物：
@@ -65,6 +95,10 @@ Web 冷构建在托管 Linux Runner 上可能超过 40 分钟，因此正式 Web
 | Windows | ARM64 | 便携 ZIP |
 | macOS | Intel x64 | DMG、PKG |
 | macOS | Apple Silicon arm64 | DMG、PKG |
+| Headless Runtime Linux | x64、ARM64；各含 `none` / `js` / `wasm`、Pro / 普通版 | DEB、RPM、TAR.GZ |
+| Headless Runtime Windows | x64；各含三种界面组合、Pro / 普通版 | MSI、EXE |
+| Headless Runtime Windows | ARM64；各含三种界面组合、Pro / 普通版 | 便携 ZIP |
+| Headless Runtime macOS | Intel x64、Apple Silicon arm64；各含三种界面组合、Pro / 普通版 | DMG、PKG |
 
 自动发布提供 JS 和 Wasm 独立分发，不包含自动选择后端的兼容合包。需要兼容合包时，可按[本地 Web 打包指南](release-packaging.md#js--wasm-兼容合包可选)执行 `composeCompatibilityBrowserDistribution`。
 
@@ -243,7 +277,8 @@ git push origin v1.0.0
 - Windows ARM64 使用公开预览的 `windows-11-arm` Runner 和 Microsoft OpenJDK 17，当前生成包含 ARM64 Runtime 的便携 ZIP，不生成依赖 WiX 的 MSI/EXE。
 - 项目当前的 WebRTC 依赖配置未提供 Windows ARM64 原生库，因此该便携包暂不支持本机 WebRTC；其他功能仍需在 Windows ARM64 设备上冒烟验证。
 - 当前 Windows x64 安装包未配置 Authenticode 签名。
-- 当前 macOS 安装包未启用 Developer ID 签名和 Apple 公证，用户安装时可能看到系统安全提示。
+- Desktop macOS DMG 包含按系统首选语言显示中英文的 SwiftUI 安装器，Intel/Apple Silicon Runner 分别构建本机架构；原有 DMG 任务和产物路径继续使用。共享质量工作流在 macOS 上运行安装器 XCTest。Headless Runtime DMG 和 Desktop PKG 保持原有方式。
+- 当前 macOS 安装包未启用 Developer ID 签名和 Apple 公证，Desktop 安装器使用 ad hoc 签名，用户安装时可能看到系统安全提示。正式签名可沿用既有 Gradle signing/notarization 属性。
 - 当前流水线不生成 iOS IPA。iOS 自动发布需要额外配置 Apple 证书、Provisioning Profile、Team ID 和导出策略。
 - Web 产物是可部署的静态站点 ZIP，当前流水线不会自动部署到 GitHub Pages 或其他服务器。
 

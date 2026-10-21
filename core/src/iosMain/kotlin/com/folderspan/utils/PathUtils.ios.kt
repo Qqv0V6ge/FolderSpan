@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import platform.Foundation.*
 
-actual object PathUtils {
+internal actual object NativePathUtils {
     private val fileManager = NSFileManager.defaultManager
     private const val OPEN_IN_PLACE_ROOT = "open://"
 
@@ -37,7 +37,7 @@ actual object PathUtils {
             val issues = mutableListOf<FileListingIssue>()
             var issueCount = 0
             registeredPaths.forEach { registeredPath ->
-                FileUtils.getFile(permission, registeredPath)
+                NativeFileUtils.getFile(permission, registeredPath)
                     .onSuccess { entry -> entries += entry }
                     .onFailure { error ->
                         issueCount++
@@ -84,7 +84,7 @@ actual object PathUtils {
                         if (fileName.isEmpty()) return@forEach
                         val fullPath =
                             if (normalizedPath.endsWith("/")) "$normalizedPath$fileName" else "$normalizedPath/$fileName"
-                        FileUtils.getFile(permission, fullPath)
+                        NativeFileUtils.getFile(permission, fullPath)
                             .onSuccess { entry -> entries += entry }
                             .onFailure { itemError ->
                                 issueCount++

@@ -694,12 +694,12 @@ object ShareHandler : KoinComponent {
         }
 
         val preparedFiles = rootDirectory.listFiles().orEmpty().mapNotNull { file ->
-            FileUtils.getFile(FileAccessPermission.Allowed, file.absolutePath)
+            NativeFileUtils.getFile(FileAccessPermission.Allowed, file.absolutePath)
                 .getOrNull()
                 ?.withCopy(protocol = FileProtocol.Local, protocolId = "")
         }
         if (preparedFiles.isEmpty()) {
-            runCatching { PathUtils.deleteDirectory(FileAccessPermission.Allowed, rootPath) }
+            runCatching { NativePathUtils.deleteDirectory(FileAccessPermission.Allowed, rootPath) }
             return PreparedExternalFileBatch(
                 skipped = skipped.ifEmpty {
                     uniqueSources.map { ExternalFileSkip(ExternalFileSkipReason.Unreadable) }
@@ -726,8 +726,8 @@ object ShareHandler : KoinComponent {
                 if (!hasClipboardUriGrant(context, uri)) return@runCatching false
                 context.contentResolver.openInputStream(uri)
             } else {
-                if (SensitiveFileAccessPolicy.deniedException(sourcePath) != null) return@runCatching false
-                if (PathUtils.isSymbolicLink(FileAccessPermission.Allowed, sourcePath)) return@runCatching false
+                if (nativeSensitivePathDeniedException(sourcePath) != null) return@runCatching false
+                if (NativePathUtils.isSymbolicLink(FileAccessPermission.Allowed, sourcePath)) return@runCatching false
                 File(sourcePath).takeIf { file -> file.isFile }?.inputStream()
             } ?: return@runCatching false
             sourceStream.use { input ->
@@ -745,8 +745,8 @@ object ShareHandler : KoinComponent {
             ContentResolver.SCHEME_CONTENT -> hasClipboardUriGrant(context, uri)
             ContentResolver.SCHEME_FILE, null -> {
                 val path = uri.path ?: return false
-                SensitiveFileAccessPolicy.deniedException(path) == null &&
-                    !PathUtils.isSymbolicLink(FileAccessPermission.Allowed, path)
+                nativeSensitivePathDeniedException(path) == null &&
+                    !NativePathUtils.isSymbolicLink(FileAccessPermission.Allowed, path)
             }
             else -> false
         }
@@ -1149,7 +1149,7 @@ object ShareHandler : KoinComponent {
         rootRelativeName: String
     ): List<AndroidExternalFileEntry> {
         val root = File(rootAbsolutePath)
-        if (!root.exists() || !root.isDirectory || PathUtils.isSymbolicLink(FileAccessPermission.Allowed, root.absolutePath)) return emptyList()
+        if (!root.exists() || !root.isDirectory || NativePathUtils.isSymbolicLink(FileAccessPermission.Allowed, root.absolutePath)) return emptyList()
 
         val entries = mutableListOf<AndroidExternalFileEntry>()
         val pendingDirectories = ArrayDeque<Pair<File, String>>()
@@ -1159,7 +1159,7 @@ object ShareHandler : KoinComponent {
         while (pendingDirectories.isNotEmpty()) {
             val (directory, relativePath) = pendingDirectories.removeFirst()
             val directoryKey = directory.absolutePath
-            if (!visitedDirectories.add(directoryKey) || PathUtils.isSymbolicLink(FileAccessPermission.Allowed, directoryKey)) continue
+            if (!visitedDirectories.add(directoryKey) || NativePathUtils.isSymbolicLink(FileAccessPermission.Allowed, directoryKey)) continue
             val children = directory.listFiles() ?: continue
 
             if (children.isEmpty()) {
@@ -1174,7 +1174,7 @@ object ShareHandler : KoinComponent {
             }
 
             children.forEach { child ->
-                if (PathUtils.isSymbolicLink(FileAccessPermission.Allowed, child.absolutePath)) return@forEach
+                if (NativePathUtils.isSymbolicLink(FileAccessPermission.Allowed, child.absolutePath)) return@forEach
                 val childRelativePath = "$relativePath/${child.name}"
                 if (child.isDirectory) {
                     pendingDirectories.add(child to childRelativePath)

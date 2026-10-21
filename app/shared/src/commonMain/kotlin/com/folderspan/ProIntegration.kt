@@ -1,6 +1,8 @@
 package com.folderspan
 
 import androidx.compose.runtime.*
+import com.folderspan.PlatformType
+import com.folderspan.data.main.device.DeviceType
 import com.folderspan.notification.AppNotificationRouteScreenFactory
 import com.folderspan.notification.ErrorLogReporter
 import com.folderspan.notification.NotificationPayload
@@ -25,6 +27,7 @@ import com.folderspan.pro.presentation.navigation.ProRoutes
 import com.folderspan.pro.presentation.screen.feedback.ErrorLogFeedbackLaunch
 import com.folderspan.pro.presentation.screen.sync.registerProDeviceSettingChangeSync
 import com.folderspan.pro.presentation.screen.sync.registerProSnapshotChangeSync
+import com.folderspan.pro.presentation.screen.sync.unregisterProChangeSync
 import com.folderspan.service.account.AccountDeviceTrustRefreshTrigger
 import com.folderspan.ui.components.avatar.AvatarPicturePickerProvider
 import com.folderspan.ui.components.dialog.FeedbackAttachmentPickerProvider
@@ -86,52 +89,59 @@ internal suspend fun pullProDeviceSettingsIfLoggedIn(
     withContext(NonCancellable + Dispatchers.Default) { services.close() }
 }
 
+internal suspend fun runProRuntime(dependencies: ProRuntimeDependencies, settings: Settings): Unit = coroutineScope {
+    val runtimeJob = coroutineContext[Job]!!
+    try {
+        installProWebRtcOfficialGatewayProvider()
+        installProWebRtcOfficialRoomsClient()
+        dependencies.accountDeviceTrustRuntime.start(this)
+        dependencies.userNotificationRuntime.start(this)
+        dependencies.userNotificationRuntime.enterForeground()
+        dependencies.announcementRuntime.start(this)
+        dependencies.appUpdateRuntime.start(this)
+        registerProDeviceSettingChangeSync(settings, this)
+        registerProSnapshotChangeSync(settings, this)
+        launch { pullProDeviceSettingsIfLoggedIn(settings) }
+        awaitCancellation()
+    } finally {
+        withContext(NonCancellable) {
+            unregisterProChangeSync()
+            val jobs = runtimeJob.children.toList()
+            jobs.forEach { it.cancel() }
+            jobs.joinAll()
+            dependencies.appUpdateRuntime.cancel()
+            dependencies.announcementRuntime.cancel()
+            try {
+                dependencies.userNotificationRuntime.stop()
+            } finally {
+                dependencies.accountDeviceTrustRuntime.stop()
+            }
+        }
+    }
+}
+
 @Composable
 internal fun ProRuntimeEffects(dependencies: ProRuntimeDependencies, settings: Settings) {
     PluginStorageRuntimeEffect(settings)
     val accountDeviceTrustRuntime = dependencies.accountDeviceTrustRuntime
     val userNotificationRuntime = dependencies.userNotificationRuntime
     val announcementRuntime = dependencies.announcementRuntime
-    val appUpdateRuntime = dependencies.appUpdateRuntime
     val scope = rememberCoroutineScope()
     var settingsSyncJob by remember { mutableStateOf<Job?>(null) }
     var ignoreFirstResume by remember { mutableStateOf(true) }
     UserNotificationLifecycleEffect(remember(userNotificationRuntime) {
         { foreground ->
-            if (foreground) userNotificationRuntime.enterForeground() else {
+            if (PlatformType == DeviceType.JVM) {
+                RequestNotificationDispatcher.setAppInForeground(foreground)
+            } else if (foreground) {
+                userNotificationRuntime.enterForeground()
+            } else {
                 userNotificationRuntime.enterBackground()
                 settingsSyncJob?.cancel()
             }
         }
     })
 
-    DisposableEffect(accountDeviceTrustRuntime, scope) {
-        accountDeviceTrustRuntime.start(scope)
-        onDispose(accountDeviceTrustRuntime::cancel)
-    }
-
-    DisposableEffect(userNotificationRuntime, scope) {
-        userNotificationRuntime.start(scope)
-        onDispose(userNotificationRuntime::cancel)
-    }
-
-    DisposableEffect(announcementRuntime, scope) {
-        announcementRuntime.start(scope)
-        onDispose(announcementRuntime::cancel)
-    }
-
-    DisposableEffect(appUpdateRuntime, scope) {
-        appUpdateRuntime.start(scope)
-        onDispose(appUpdateRuntime::cancel)
-    }
-
-    LaunchedEffect(Unit) {
-        installProWebRtcOfficialGatewayProvider()
-        installProWebRtcOfficialRoomsClient()
-        registerProDeviceSettingChangeSync(settings, scope)
-        registerProSnapshotChangeSync(settings, scope)
-        settingsSyncJob = scope.launch { pullProDeviceSettingsIfLoggedIn(settings) }
-    }
     val pluginRepository = koinInject<PluginRepository>()
     val recoverySession by SessionManager.session.collectAsState()
     val pluginSyncServices = remember(pluginRepository, settings) { AppServices(settings) }

@@ -1,9 +1,14 @@
 package com.folderspan.service.mcp.file
 
+import com.folderspan.data.file.FileInfo
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
+import com.folderspan.data.file.PathInfo
 import com.folderspan.data.main.DiskMenuPermission
 import com.folderspan.utils.FileSensitivity
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -79,6 +84,21 @@ data class FileEndpointEntry(
     val sensitivityCategory: String = "",
 )
 
+@Serializable
+data class FileEndpointScanIssue(
+    val path: String,
+    val message: String,
+)
+
+@Serializable
+data class FileEndpointTreeSummary(
+    val totalSize: Long = 0L,
+    val fileCount: Int = 0,
+    val folderCount: Int = 0,
+    val skippedItemCount: Int = 0,
+    val scanIssues: List<FileEndpointScanIssue> = emptyList(),
+)
+
 fun FileSimpleInfo.toEndpointEntry(
     endpoint: FileEndpointRef,
     permissions: FileEndpointPermissions,
@@ -129,8 +149,19 @@ interface FileEndpointGateway {
     val pathSeparator: String
     val permissions: FileEndpointPermissions
 
+    suspend fun roots(): Result<List<PathInfo>> = Result.success(listOf(PathInfo(pathSeparator, 0L, 0L)))
     suspend fun list(path: String): Result<List<FileEndpointEntry>>
+    // ponytail: legacy remote APIs return a whole directory; override when the protocol offers a cursor.
+    suspend fun openDirectory(path: String): FileEndpointDirectory =
+        list(path).getOrThrow().asEndpointDirectory()
     suspend fun info(path: String): Result<FileEndpointEntry>
+    suspend fun details(path: String): Result<FileInfo> = info(path).map { entry ->
+        FileInfo.pathFileInfo(entry.path).copy(
+            name = entry.name, isDirectory = entry.isDirectory, isHidden = entry.isHidden,
+            mineType = entry.mimeType, size = entry.size, createdDate = entry.createdAt,
+            updatedDate = entry.updatedAt, protocol = entry.endpoint.protocol, protocolId = entry.endpoint.sourceId,
+        )
+    }
     suspend fun readRange(path: String, offset: Long, length: Int): Result<FileRangeResult>
     suspend fun rename(path: String, newName: String): Result<FileEndpointEntry>
     suspend fun createDirectory(path: String): Result<FileEndpointEntry>
@@ -138,8 +169,38 @@ interface FileEndpointGateway {
     suspend fun delete(path: String): Result<Boolean>
     suspend fun writeRange(path: String, fileSize: Long, offset: Long, bytes: ByteArray): Result<Boolean>
     suspend fun abortWrite(path: String): Result<Boolean> = delete(path)
-    fun availableBytes(path: String): Long? = null
+    suspend fun availableBytes(path: String): Long? = null
 }
+
+/** A request-owned directory cursor. null means EOF; an entry failure can be skipped. */
+interface FileEndpointDirectory : AutoCloseable {
+    suspend fun next(): Result<FileEndpointEntry>?
+}
+
+internal suspend fun FileEndpointDirectory.nextEntry(): FileEndpointEntry? {
+    while (true) {
+        currentCoroutineContext().ensureActive()
+        val result = next() ?: return null
+        result.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+        result.getOrNull()?.let { return it }
+    }
+}
+
+internal fun List<FileEndpointEntry>.asEndpointDirectory(): FileEndpointDirectory {
+    val entries = iterator()
+    return object : FileEndpointDirectory {
+        override suspend fun next() = if (entries.hasNext()) Result.success(entries.next()) else null
+        override fun close() = Unit
+    }
+}
+
+fun FileEndpointEntry.toFileSimpleInfo(): FileSimpleInfo = FileSimpleInfo(
+    name = name, path = path, isDirectory = isDirectory, isHidden = isHidden,
+    mineType = mimeType, size = size, createdDate = createdAt, updatedDate = updatedAt,
+    protocol = endpoint.protocol, protocolId = endpoint.sourceId,
+    isSymbolicLink = isSymbolicLink, isSymbolicLinkKnown = isSymbolicLinkKnown,
+    sensitivity = sensitivity, sensitivityCategory = sensitivityCategory,
+)
 
 class FileEndpointResolver(
     providers: Map<FileProtocol, (String) -> FileEndpointGateway?> = emptyMap(),
@@ -170,7 +231,8 @@ class FileEndpointResolver(
 }
 
 fun normalizeEndpointPath(path: String, separator: String): String {
-    val value = path.trim()
+    // Whitespace can be part of a filename. Never retarget an operation by trimming it.
+    val value = path
     if (value.isEmpty() || value.contains('\u0000')) {
         throw FileEndpointException(FileEndpointErrorCode.InvalidArgument, "path is invalid")
     }

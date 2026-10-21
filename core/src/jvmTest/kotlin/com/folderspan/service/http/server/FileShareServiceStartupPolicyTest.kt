@@ -13,8 +13,7 @@ class FileShareServiceStartupPolicyTest {
             "core/src/jvmMain/kotlin/com/folderspan/service/http/server/FileShareService.jvm.kt",
             "core/src/androidMain/kotlin/com/folderspan/service/http/server/FileShareService.android.kt",
             "core/src/iosMain/kotlin/com/folderspan/service/http/server/FileShareService.ios.kt",
-            "core/src/jsMain/kotlin/com/folderspan/service/http/server/FileShareService.js.kt",
-            "core/src/wasmJsMain/kotlin/com/folderspan/service/http/server/FileShareService.wasmJs.kt",
+            "core/src/browserMain/kotlin/com/folderspan/service/http/server/FileShareService.browser.kt",
         ).forEach { relativePath ->
             val source = Files.readString(repoRoot().resolve(relativePath))
 

@@ -403,6 +403,7 @@ class SettingsState(
         notifySettingChanged(KEY_EASY_FILE_SHARE_AUTO_UPDATE_DEVICE_SHARE_FILES)
     }
 
+
     // 保存主题模式
     fun setThemeMode(mode: ThemeMode) {
         settings.putString(KEY_APPEARANCE_THEME_MODE, mode.name)

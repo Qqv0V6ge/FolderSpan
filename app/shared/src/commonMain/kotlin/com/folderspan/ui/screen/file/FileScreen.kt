@@ -40,6 +40,7 @@ import com.folderspan.ui.components.buttons.SortButton
 import com.folderspan.ui.components.buttons.buildFileFilterButtonGroupUiState
 import com.folderspan.ui.components.dialog.*
 import com.folderspan.ui.components.file.FileCard
+import com.folderspan.ui.components.file.fileDragSource
 import com.folderspan.ui.components.file.FileGridCard
 import com.folderspan.ui.components.file.FileItemOperationStatus
 import com.folderspan.ui.components.file.FileMenu
@@ -57,6 +58,9 @@ import com.folderspan.ui.state.file.FileFilterState
 import com.folderspan.ui.state.file.FileRecentState
 import com.folderspan.ui.state.file.FileShareState
 import com.folderspan.ui.state.file.FileState
+import com.folderspan.ui.state.file.FileDropSessionRegistry
+import com.folderspan.ui.state.file.retainFileDropResources
+import com.folderspan.ui.state.file.buildPreparedExternalFileBatch
 import com.folderspan.ui.state.file.FilePropertySummary
 import com.folderspan.ui.state.main.*
 import com.folderspan.ui.state.main.DrawerState
@@ -355,7 +359,7 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
 
     val pageException = exception.takeIf { isCurrentLocationContent }
     GridList(
-        isLoading = isLoading && cachedEntries.isEmpty(),
+        isLoading = isLoading && displayEntries.isEmpty(),
         errorState = pageException?.toGridListErrorState(),
         isEmpty = pageException is EmptyDataException,
         emptyMessage = (pageException as? EmptyDataException)?.message,
@@ -533,6 +537,23 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
                 null
             }
 
+            val dragEnabled = baseMenuPermission.read
+            val dragModifier = if (dragEnabled) {
+                Modifier.fileDragSource(
+                    file = item,
+                    selectedFiles = { homeState.checkedFileSimpleInfo.toList() },
+                    onDrop = { endpoint, files ->
+                        val destination = fileState.captureFileDropDestination(endpoint)
+                        val lease = retainFileDropResources(files)
+                        val batch = buildPreparedExternalFileBatch(files)
+                        FileDropSessionRegistry.end()
+                        fileState.dropCopyCoordinator.submit(destination, heldLease = lease) {
+                            batch
+                        }
+                    },
+                    onStationaryLongPress = onMenuRequest,
+                )
+            } else Modifier
             if (isFileGridView) {
                 FileGridCard(
                     file = item,
@@ -541,12 +562,13 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
                     operationStatus = operationStatus,
                     thumbnailLoader = thumbnailLoader,
                     loadThumbnail = shouldLoadThumbnail && !isSelectionMode,
-                    modifier = Modifier
+                    modifier = dragModifier
                         .fillMaxWidth()
                         .aspectRatio(0.95f),
                     onToggleSelect = toggleSelection,
                     onClick = onClick,
                     onLongClick = onMenuRequest,
+                    deferTouchLongClick = dragEnabled,
                     menuContent = anchoredMenuContent,
                 )
             } else {
@@ -558,10 +580,11 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
                     operationStatus = operationStatus,
                     thumbnailLoader = thumbnailLoader,
                     loadThumbnail = shouldLoadThumbnail && !isSelectionMode,
-                    modifier = Modifier,
+                    modifier = dragModifier,
                     onToggleSelect = toggleSelection,
                     onClick = onClick,
                     onLongClick = onMenuRequest,
+                    deferTouchLongClick = dragEnabled,
                     trailingContent = cardTrailingContent,
                 )
             }

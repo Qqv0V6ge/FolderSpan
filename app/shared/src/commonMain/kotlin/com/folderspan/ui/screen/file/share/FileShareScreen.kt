@@ -3,7 +3,6 @@ package com.folderspan.ui.screen.file.share
 import strings.AppStrings
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.*
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -24,9 +23,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
-import com.folderspan.PlatformType
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.file.toIcon
 import com.folderspan.data.main.device.Device
@@ -36,20 +33,18 @@ import com.folderspan.extensions.timestampToSyncDate
 import com.folderspan.service.data.ConnectType
 import com.folderspan.service.data.ConnectType.*
 import com.folderspan.service.data.SocketDevice
-import com.folderspan.service.http.server.HttpShareFileServer
 import com.folderspan.service.http.server.SocketClientIPEnum
 import com.folderspan.service.http.server.getAllIPAddresses
-import com.folderspan.service.session.usesTriggeredDeviceDiscovery
 import com.folderspan.share.SystemShareItem
 import com.folderspan.share.shareSystemItems
 import com.folderspan.ui.components.showLatestSnackbar
-import com.folderspan.ui.components.buttons.IpsButton
 import com.folderspan.ui.components.dialog.FileShareDeviceLogDialog
 import com.folderspan.ui.components.dialog.FileShareMergeDialog
 import com.folderspan.ui.components.dialog.FileShareQrCodeDialog
 import com.folderspan.ui.components.dialog.FileShareSelectFilesDialog
 import com.folderspan.ui.components.drawer.AppDrawerHeader
 import com.folderspan.ui.components.file.FileIcon
+import com.folderspan.ui.components.file.fileDragSource
 import com.folderspan.ui.components.fileshare.FileShareLinkCardContainer
 import com.folderspan.ui.components.grid.GridListFabPadding
 import com.folderspan.ui.components.model.FileSelectionUiState
@@ -63,6 +58,9 @@ import com.folderspan.ui.state.file.ShareListDropResourceRegistry
 import com.folderspan.ui.state.file.FileShareState
 import com.folderspan.ui.state.file.FileShareStatus
 import com.folderspan.ui.state.file.FileShareType
+import com.folderspan.ui.state.file.FileState
+import com.folderspan.ui.state.file.buildPreparedExternalFileBatch
+import com.folderspan.ui.state.file.retainFileDropResources
 import com.folderspan.ui.state.main.DeviceState
 import com.folderspan.ui.state.main.MainState
 import com.folderspan.ui.state.settings.SettingsState
@@ -88,7 +86,7 @@ object FileShareScreen : AppScreenRoute {
         val scope = rememberCoroutineScope()
 
         val deviceState = koinInject<DeviceState>()
-        val triggeredDeviceDiscovery = PlatformType.usesTriggeredDeviceDiscovery()
+        val fileState = koinInject<FileState>()
 
         val fileShareState = koinInject<FileShareState>()
         val settingsState = koinInject<SettingsState>()
@@ -104,7 +102,11 @@ object FileShareScreen : AppScreenRoute {
                 )
             }
         }
-        var localIpAddresses by remember { mutableStateOf<List<String>>(emptyList()) }
+        val localIpAddresses by produceState<List<String>>(emptyList()) {
+            value = withContext(Dispatchers.Default) {
+                getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP)
+            }
+        }
         var pendingIncomingFiles by remember { mutableStateOf<List<FileSimpleInfo>?>(null) }
         var showFileMergeDialog by remember { mutableStateOf(false) }
 
@@ -184,7 +186,7 @@ object FileShareScreen : AppScreenRoute {
 
         // 服务卡片
         var openQrCodeDialog by remember { mutableStateOf<Pair<String, ImageRequest>?>(null) }
-        val httpShareFileServer = HttpShareFileServer.getInstance(fileShareState)
+        val httpShareFileServer = fileShareState.httpServer
         var curLinkDevice by remember { mutableStateOf<Device?>(null) }
         var showDeviceLogDialog by remember { mutableStateOf(false) }
         var selectedDeviceForLog by remember { mutableStateOf<Device?>(null) }
@@ -216,31 +218,6 @@ object FileShareScreen : AppScreenRoute {
 
 
         /* 分享到其他设备 */
-        val loadingDevices by deviceState.loadingDevices.collectAsState()
-
-        val infiniteTransition = rememberInfiniteTransition()
-        val rotation by infiniteTransition.animateFloat(
-            initialValue = 360f,
-            targetValue = if (loadingDevices) 0f else 360f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(
-                    durationMillis = 1500,
-                    easing = LinearEasing
-                ),
-                repeatMode = RepeatMode.Restart
-            )
-        )
-        val scannerScale by infiniteTransition.animateFloat(
-            initialValue = 1f,
-            targetValue = if (loadingDevices) 1.35f else 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(
-                    durationMillis = 650,
-                    easing = FastOutSlowInEasing
-                ),
-                repeatMode = RepeatMode.Reverse
-            )
-        )
         var curDevice by remember { mutableStateOf<SocketDevice?>(null) }
 
 
@@ -292,21 +269,6 @@ object FileShareScreen : AppScreenRoute {
             // 清除所有设备的请求日志
             DeviceRequestLogUtils.clearAllLogs()
             fileShareState.deviceRequestLog.clear()
-        }
-
-        LaunchedEffect(Unit) {
-            val addresses = withContext(Dispatchers.Default) {
-                getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP)
-            }
-            localIpAddresses = addresses
-            if (triggeredDeviceDiscovery) {
-                withContext(Dispatchers.Default) {
-                    deviceState.scanner(
-                        addresses,
-                        SettingsUtils.fileShare.getPort(),
-                    )
-                }
-            }
         }
 
         fun launchFileSelector() {
@@ -566,53 +528,6 @@ object FileShareScreen : AppScreenRoute {
                                             deviceState.updateDeviceAdd(true)
                                         }
                                     )
-                                    if (triggeredDeviceDiscovery) {
-                                        Spacer(Modifier.width(8.dp))
-                                        Icon(
-                                            if (loadingDevices) Icons.Default.Pause else Icons.Default.Sync,
-                                            if (loadingDevices) AppStrings.ui_pause_scanning else AppStrings.ui_scanning_device,
-                                            Modifier
-                                                .clip(RoundedCornerShape(25.dp))
-                                                .graphicsLayer {
-                                                    rotationZ = if (loadingDevices) 0f else rotation
-                                                    scaleX = scannerScale
-                                                    scaleY = scannerScale
-                                                }
-                                                .clickable {
-                                                    if (loadingDevices) {
-                                                        deviceState.pauseScanner()
-                                                        return@clickable
-                                                    }
-                                                    scope.launch {
-                                                        val addresses = withContext(Dispatchers.Default) {
-                                                            getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP)
-                                                        }
-                                                        localIpAddresses = addresses
-                                                        withContext(Dispatchers.Default) {
-                                                            deviceState.scanner(
-                                                                addresses,
-                                                                SettingsUtils.fileShare.getPort(),
-                                                                resumeIfPaused = true
-                                                            )
-                                                        }
-                                                    }
-                                                }
-                                        )
-                                        Spacer(Modifier.width(8.dp))
-                                        IpsButton(
-                                            ipAddresses = localIpAddresses,
-                                            isScanning = loadingDevices,
-                                            onIpClick = { ipAddress ->
-                                                scope.launch(Dispatchers.Default) {
-                                                    deviceState.scanner(
-                                                        listOf(ipAddress),
-                                                        SettingsUtils.fileShare.getPort(),
-                                                        resumeIfPaused = true,
-                                                    )
-                                                }
-                                            },
-                                        )
-                                    }
                                     Spacer(Modifier.width(8.dp))
                                     Icon(
                                         Icons.Default.Settings,
@@ -1034,7 +949,19 @@ object FileShareScreen : AppScreenRoute {
                                         Icon(Icons.Default.Delete, contentDescription = AppStrings.ui_remove_shared_files)
                                     }
                                 },
-                                modifier = Modifier.clickable { toggleFileSelection(file) }
+                                modifier = Modifier
+                                    .fileDragSource(
+                                        file = file,
+                                        selectedFiles = { fileShareState.checkedFiles.toList() },
+                                        onDrop = { endpoint, files ->
+                                            val destination = fileState.captureFileDropDestination(endpoint)
+                                            val lease = retainFileDropResources(files)
+                                            val batch = buildPreparedExternalFileBatch(files)
+                                            fileState.dropCopyCoordinator.submit(destination, heldLease = lease) { batch }
+                                        },
+                                        onStationaryLongPress = null,
+                                    )
+                                    .clickable { toggleFileSelection(file) }
                             )
                         }
                     }

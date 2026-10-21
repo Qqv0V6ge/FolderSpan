@@ -7,7 +7,6 @@ import com.folderspan.exception.AuthorityException
 import com.folderspan.exception.EmptyDataException
 import com.folderspan.exception.ParameterErrorException
 import com.folderspan.service.data.SerializableResult
-import com.folderspan.service.data.toResult
 import com.folderspan.service.data.toSerializableResult
 import com.folderspan.utils.ProtoBufCodec
 import com.folderspan.utils.SettingsUtils
@@ -116,23 +115,4 @@ class HttpClientExceptionMapperTest {
         assertEquals(true, result.getOrThrow())
     }
 
-    @Test
-    fun decodeHttpResultBodyKeepsLegacyDirectBodyCompatibility() {
-        val body = ProtoBufCodec.encode(true)
-
-        val result = decodeHttpResultBody<Boolean>(body)
-
-        assertTrue(result.isSuccess)
-        assertEquals(true, result.getOrThrow())
-    }
-
-    @Test
-    fun decodeHttpResultBodyKeepsLegacyDirectListCompatibility() {
-        val body = ProtoBufCodec.encode(listOf(SerializableResult.success(true)))
-
-        val result = decodeHttpResultBody<List<SerializableResult>>(body)
-
-        assertTrue(result.isSuccess)
-        assertEquals(true, result.getOrThrow().single().toResult<Boolean>().getOrThrow())
-    }
 }

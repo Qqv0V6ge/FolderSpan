@@ -16,6 +16,7 @@ import com.folderspan.extensions.formatPercent
 import com.folderspan.extensions.formatSpeed
 import com.folderspan.service.network.ChunkReadableNetworkClient
 import com.folderspan.service.network.NetworkClient
+import com.folderspan.service.network.NetworkConnectionConfig
 import com.folderspan.service.network.NetworkClientFactory
 import com.folderspan.service.network.NetworkFileEntry
 import com.folderspan.service.network.containsUnsafeNetworkPathSegment
@@ -85,7 +86,11 @@ open class Network(
             else -> DiskMenuPermission()
         }
 
-    protected open val client: NetworkClient by lazy { NetworkClientFactory.create(this) }
+    open suspend fun close() = client.close()
+
+    fun connectionConfig() = NetworkConnectionConfig(protocol, host, username, password, pathSeparator, extras)
+
+    protected open val client: NetworkClient by lazy { NetworkClientFactory.create(connectionConfig()) }
     protected open val taskState: TaskState by inject()
     override val protocolId: String
         get() = buildProtocolId()
@@ -858,7 +863,7 @@ open class Network(
                             }
                         }
 
-                        fun buildLocalPath(remotePath: String): String {
+                        suspend fun buildLocalPath(remotePath: String): String {
                             val relative = remotePath.removePrefix(srcRoot)
                                 .replace('\\', '/')
                                 .replace(pathSeparator, "/")
@@ -1123,7 +1128,7 @@ open class Network(
         )
     }
 
-    private fun rejectUnsafeLocalUploadSource(entry: FileSimpleInfo): Throwable? {
+    private suspend fun rejectUnsafeLocalUploadSource(entry: FileSimpleInfo): Throwable? {
         SensitiveFileAccessPolicy.deniedException(entry.path)?.let { error -> return error }
         if (entry.isSymbolicLink || PathUtils.isSymbolicLink(FileAccessPermission.Allowed, entry.path)) {
             return IllegalStateException(

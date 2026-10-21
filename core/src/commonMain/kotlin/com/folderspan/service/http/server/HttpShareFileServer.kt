@@ -1,19 +1,30 @@
+@file:kotlin.jvm.JvmName("SharedHttpShareFileServer")
+
 package com.folderspan.service.http.server
 
+import com.folderspan.service.http.server.linkshare.LinkSharePlatformFileResponder
+import com.folderspan.service.http.server.linkshare.LinkShareRouteDispatcher
 import com.folderspan.ui.state.file.FileShareState
 
 interface HttpShareFileServerInterface {
-    fun start(port: Int)
+    suspend fun start(port: Int)
     suspend fun stop()
-    fun isRunning(): Boolean  // 添加状态检查方法
+    fun isRunning(): Boolean
 }
 
-expect class HttpShareFileServer private constructor(fileShareState: FileShareState) : HttpShareFileServerInterface {
-    override fun start(port: Int)
+expect class HttpShareFileServer(callbacks: PlatformHttpCallbacks) : HttpShareFileServerInterface, LinkSharePlatformFileResponder {
+    override suspend fun start(port: Int)
     override suspend fun stop()
     override fun isRunning(): Boolean
+}
 
-    companion object {
-        fun getInstance(fileShareState: FileShareState): HttpShareFileServer
-    }
+internal fun createHttpShareFileServer(state: FileShareState): HttpShareFileServer {
+    lateinit var dispatcher: LinkShareRouteDispatcher
+    val server = HttpShareFileServer(PlatformHttpCallbacks(
+        handle = { dispatcher.dispatch(it) },
+        configurePorts = { http, https -> dispatcher.configurePorts(http, https) },
+        running = state::updateHttpServerRunning,
+    ))
+    dispatcher = LinkShareRouteDispatcher(state, server)
+    return server
 }

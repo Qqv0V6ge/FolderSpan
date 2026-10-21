@@ -91,6 +91,7 @@ class SensitiveSettingKeysTest {
         assertTrue(SensitiveSettingKeys.isSensitive(SettingsUtils.KEY_CRYPTO_KEY))
         assertTrue(SensitiveSettingKeys.isSensitive(SettingsUtils.KEY_DATA_ENCRYPTION_KEY_SYNC))
         assertTrue(SensitiveSettingKeys.isSensitive(SettingsUtils.KEY_DEVICE_TLS_PKCS12_PASSWORD))
+        assertTrue(SensitiveSettingKeys.isSensitive(SettingsUtils.KEY_WEB_UI_PASSWORD_HASH))
         assertFalse(SensitiveSettingKeys.isSensitive(SettingsUtils.KEY_FILE_SHARE_PORT))
         assertFalse(SensitiveSettingKeys.isSensitive("settings.web.secretVault.master"))
         assertFalse(SensitiveSettingKeys.isSensitive("settings.web.secretVault.values"))

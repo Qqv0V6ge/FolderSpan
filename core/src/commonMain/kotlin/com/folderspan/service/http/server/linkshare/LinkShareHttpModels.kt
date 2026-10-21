@@ -1,5 +1,7 @@
 package com.folderspan.service.http.server.linkshare
 
+import kotlinx.serialization.Serializable
+
 data class LinkShareHttpRequest(
     val method: String,
     val rawUri: String,
@@ -126,6 +128,9 @@ data class LinkShareHttpCookie(
     }
 }
 
+@Serializable
+data class LinkShareHostFileRange(val path: String, val offset: Long, val length: Long)
+
 sealed class LinkShareHttpResponseBody {
     data object Empty : LinkShareHttpResponseBody()
 
@@ -142,6 +147,7 @@ sealed class LinkShareHttpResponseBody {
     data class Stream(
         val contentLength: Long?,
         val writer: suspend LinkShareHttpResponseBodyWriter.() -> Unit,
+        val hostFileRange: LinkShareHostFileRange? = null,
     ) : LinkShareHttpResponseBody()
 }
 

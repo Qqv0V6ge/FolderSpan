@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -34,6 +35,17 @@ internal class TaskSerialScheduler(
     private val resumedTasks = ArrayDeque<Long>()
     private val scheduledTasks = mutableMapOf<Long, ScheduledTask>()
     private var runningTaskKey: Long? = null
+    private var stopping = false
+
+    suspend fun stop() {
+        queueMutex.withLock {
+            stopping = true
+            runnableTasks.clear()
+            resumedTasks.clear()
+        }
+        // Stopping the process is not a user cancellation: keep persisted queues/checkpoints.
+        taskScope.coroutineContext[Job]?.cancelAndJoin()
+    }
 
     fun requestPause(task: Task) {
         if (task.status == StatusEnum.LOADING) {
@@ -106,6 +118,12 @@ internal class TaskSerialScheduler(
                 }
             }
         }
+    }
+
+    suspend fun awaitTaskFinished(taskKey: Long) {
+        val job = queueMutex.withLock { scheduledTasks[taskKey]?.executionJob }
+        // Never wait while holding the dispatch queue lock.
+        job?.join()
     }
 
     fun isTaskCancelled(taskKey: Long): Boolean = cancelKeys.value.contains(taskKey)
@@ -208,7 +226,7 @@ internal class TaskSerialScheduler(
     }
 
     private fun dispatchNextLocked() {
-        if (runningTaskKey != null) return
+        if (stopping || runningTaskKey != null) return
 
         while (true) {
             val nextTaskKey = resumedTasks.removeFirstOrNull() ?: runnableTasks.removeFirstOrNull() ?: return

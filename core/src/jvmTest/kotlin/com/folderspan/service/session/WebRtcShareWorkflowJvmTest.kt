@@ -82,7 +82,9 @@ class WebRtcShareWorkflowJvmTest {
                     })
                     processes += ProcessBuilder(
                         Path.of(System.getProperty("java.home"), "bin", "java").toString(), "@$argumentsFile",
-                    ).redirectErrorStream(true).redirectOutput(directory.resolve("$role.log").toFile()).start()
+                    ).apply {
+                        environment()["APPDATA"] = home.toString()
+                    }.redirectErrorStream(true).redirectOutput(directory.resolve("$role.log").toFile()).start()
                 }
                 val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(100)
                 while (processes.any(Process::isAlive) && processes.none { !it.isAlive && it.exitValue() != 0 }) {
@@ -196,7 +198,6 @@ object WebRtcShareWorkflowEndpoint {
             val state = koin.get<DeviceState>().also { devices = it }
             // Discovery is supplied by the peer descriptor; no multicast discovery in this fixture.
             val beacon = field(state, "lanBeaconListener")
-            beacon.javaClass.getDeclaredMethod("stop").apply { isAccessible = true }.invoke(beacon)
             files = koin.get<FileState>()
             (field(files, "mainScope") as CoroutineScope).coroutineContext.cancelChildren()
             val controller = field(state, "webRtcController") as MultiPeerWebRtcController
@@ -207,16 +208,18 @@ object WebRtcShareWorkflowEndpoint {
             ))
             setField(controller, "currentLocalDeviceId", getSocketDevice().id)
             Dispatchers.setMain(mainDispatcher)
+            state.start()
+            beacon.javaClass.getDeclaredMethod("stop").apply { isAccessible = true }.invoke(beacon)
             bootstrap.scheduler.runCurrent()
             val self = getSocketDevice().withCopy(host = "127.0.0.1")
             if (role == "receiver") server = RawTlsHttpServer().also {
                 it.start(port)
-                (field(it, "beaconAdvertiser") as DeviceLanBeaconAdvertiser).stop()
             }
             publish(directory.resolve("$role.device"), Json.encodeToString(self))
             publish(directory.resolve("$role.signal"), relay.port.toString())
             waitUntil { Files.exists(directory.resolve("$other.signal")) }
             val remote = Json.decodeFromString<SocketDevice>(Files.readString(directory.resolve("$other.device")))
+            assertNotEquals(self.id, remote.id, "Workflow children must have isolated device identities")
             relay.remotePort = Files.readString(directory.resolve("$other.signal")).toInt()
             withContext(Dispatchers.Main) {
                 deliver(controller, SignalingMessage(type = "joined", peers = listOf(remote.toSignalingDevice())))
@@ -266,7 +269,9 @@ object WebRtcShareWorkflowEndpoint {
                 assertEquals(StatusEnum.PAUSE, tasks.getTask(task.key)?.status)
                 assertEquals(listOf("/payload.bin"), client.listPath(ListRequest("/")).getOrThrow().map { it.path })
                 publish(directory.resolve("receiver.connected"), "ok")
-                val output = saveDirectory.resolve("payload.bin")
+                val output = Path.of(assertNotNull(tasks.loadTaskArtifacts(task.key))
+                    .first { !it.completed && it.identity.isNotBlank() }.endpoint.path)
+                assertFalse(Files.exists(saveDirectory.resolve("payload.bin")), "partial files stay private until delivery")
                 withTimeout(2_000) {
                     var previous = -1L
                     var stableSamples = 0
@@ -296,7 +301,7 @@ object WebRtcShareWorkflowEndpoint {
                     tasks.requestResume(assertNotNull(tasks.getTask(task.key)))
                     waitUntil { tasks.getTask(task.key) == null || tasks.getTask(task.key)?.status == StatusEnum.FAILURE }
                     assertNull(tasks.getTask(task.key), "Successful public save tasks must be removed")
-                    assertContentEquals(sha256(payload), sha256(output))
+                    assertContentEquals(sha256(payload), sha256(saveDirectory.resolve("payload.bin")))
                 }
                 waitUntil { !state.hasActiveShareConnection(remote.id) }
                 assertTrue(notifications.notifications.none { it.type == NotificationType.Error }, "Cancellation must not post a share failure")

@@ -1,6 +1,9 @@
 package com.folderspan.ui.state.file
 
 import strings.AppStrings
+import com.folderspan.ui.state.main.TaskArtifact
+import com.folderspan.ui.state.main.TaskArtifactPurpose
+import com.folderspan.ui.state.main.withTaskArtifact
 
 import com.folderspan.data.StatusEnum
 import com.folderspan.data.file.FileProtocol
@@ -21,11 +24,18 @@ import com.folderspan.service.http.archive.SmallFileArchiveTransferCoordinator
 import com.folderspan.service.http.archive.SmallFileArchiveTransportPreference
 import com.folderspan.service.http.archive.completedArchiveTransferResult
 import com.folderspan.service.operation.*
+import com.folderspan.service.session.DEVICE_SESSION_STREAM_WRITE
+import com.folderspan.service.session.DeviceSessionHostTransfer
+import com.folderspan.service.session.DeviceSessionHostTransferKind
+import com.folderspan.service.session.DeviceSessionStreamOpen
+import com.folderspan.service.session.HostDeviceFileClient
 import com.folderspan.ui.state.main.*
 import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.PathUtils
+import com.folderspan.utils.PrivateFileStorage
+import com.folderspan.utils.isPathInsideRootLexically
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -91,6 +101,7 @@ internal suspend fun copyLocalRangeToContinuousDevice(
     endOffset: Long,
     segmentSize: Int = DEVICE_DIRECT_MAX_LENGTH,
     ensureRunning: suspend () -> Unit = {},
+    isPaused: suspend () -> Boolean = { false },
     onBytesCommitted: suspend (offset: Long, bytesWritten: Int) -> Unit,
 ): Result<Boolean> {
     if (fileSize < 0L || startOffset < 0L || endOffset < startOffset || endOffset > fileSize) {
@@ -100,18 +111,34 @@ internal suspend fun copyLocalRangeToContinuousDevice(
         return Result.failure(IllegalArgumentException(AppStrings.ui_invalid_segment_size_for_local_upload))
     }
     return try {
+        val hostClient = targetClient as? HostDeviceFileClient
+        val privateLocalPath = isPathInsideRootLexically(
+            PrivateFileStorage.getAppPath(), localPath, PrivateFileStorage.getPathSeparator(),
+        )
+        val hostDirect = hostClient?.hostTransfersAvailable == true && !privateLocalPath
         var segmentStart = startOffset
         while (segmentStart < endOffset) {
             ensureRunning()
-            val segmentEnd = minOf(segmentStart + segmentSize.toLong(), endOffset)
-            val uploaded = targetClient.uploadRangeFromFile(
+            val segmentEnd = segmentStart + minOf(segmentSize.toLong(), endOffset - segmentStart)
+            val uploadResult = if (hostDirect) {
+                checkNotNull(hostClient).hostFileTransfer(
+                    open = DeviceSessionStreamOpen(DEVICE_SESSION_STREAM_WRITE, remotePath, fileSize, segmentStart, segmentEnd),
+                    transfer = DeviceSessionHostTransfer(0, DeviceSessionHostTransferKind.SendFile, localPath, fileSize, segmentStart, segmentEnd),
+                    onProgress = { ensureRunning() },
+                    isPaused = isPaused,
+                ).map { result ->
+                    check(result.committedFileBytes == segmentEnd - segmentStart) { AppStrings.ui_write_failed }
+                    true
+                }
+            } else targetClient.uploadRangeFromFile(
                 localPath = localPath,
                 localStartOffset = segmentStart,
                 localEndOffset = segmentEnd,
                 remotePath = remotePath,
                 remoteFileSize = fileSize,
                 remoteStartOffset = segmentStart,
-            ).getOrElse { error -> throw error }
+            )
+            val uploaded = uploadResult.getOrElse { error -> throw error }
             if (!uploaded) throw IllegalStateException(AppStrings.ui_write_failed)
             onBytesCommitted(segmentStart, (segmentEnd - segmentStart).toInt())
             segmentStart = segmentEnd
@@ -1298,6 +1325,12 @@ internal class FileRuntimeTaskExecutor(
             sourceClient = sourceClient,
             targetClient = targetClient,
             transportPreference = SmallFileArchiveTransportPreference.LAN,
+            managedLocalFileWriter = { path, _, write ->
+                val entry = queueEntries.first { it.destPath == path }
+                taskState.withTaskArtifact(task, entry.entryId, entry.dest) { actual ->
+                    Result.success(write(actual))
+                }.getOrThrow()
+            },
         )
         coordinator.negotiate()
         val destinationRootPath = taskState.loadRuntimeMeta(task.key)
@@ -1327,6 +1360,12 @@ internal class FileRuntimeTaskExecutor(
         ) { batch ->
             ensureRunning()
             val batchProgress = mutableMapOf<String, Long>()
+            batch.queuedEntries.forEach { item ->
+                if (destinationProtocol != FileProtocol.Local) {
+                    taskState.saveTaskArtifact(task.key, TaskArtifact(item.entry.entryId, item.entry.dest,
+                        limitation = "archive_ownership_unverified"))
+                }
+            }
             val result = coordinator.transferBatch(
                 entries = batch.requestEntries,
                 destinationRootPath = destinationRootPath,
@@ -1354,6 +1393,7 @@ internal class FileRuntimeTaskExecutor(
                 val requestEntry = batch.requestEntries.getOrNull(index) ?: return@forEachIndexed
                 if (requestEntry.relativePath !in completed) return@forEachIndexed
                 val entry = queuedEntry.entry
+                taskState.saveTaskArtifact(task.key, TaskArtifact(entry.entryId, entry.dest, completed = true))
                 val entryPath = entry.displayPath()
                 taskState.startRuntimeByteItem(task, entry.destPath, entry.size)
                 taskState.finishRuntimeByteItem(task, entry.destPath, entry.size)
@@ -1792,7 +1832,35 @@ internal class FileRuntimeTaskExecutor(
         task: Task,
         entry: TaskRuntimeQueueEntry,
     ): Result<Boolean> {
-        val trackedEntry = entry.toCopyRetryEntry(task.taskType)
+        if (taskState.findTaskArtifact(task.key, entry.entryId) == null &&
+            taskState.loadRuntimeTransferCheckpoint(task.key, entry.entryId)?.destPath == entry.destPath) {
+            // A released legacy checkpoint refers to the original target; do not reinterpret it as owned.
+            return executeTrackedCopyQueueEntry(task, entry)
+        }
+        val purpose = when (entry.kind) {
+            TaskRuntimeEntryKind.DIRECTORY_CREATE -> {
+                val children = if (entry.srcProtocol == FileProtocol.Local)
+                    PathUtils.getFileAndFolder(FileAccessPermission.Allowed, entry.srcPath).getOrNull() else null
+                when {
+                    children == null -> TaskArtifactPurpose.PROTECTED_DIRECTORY
+                    children.isEmpty() -> TaskArtifactPurpose.EMPTY_DIRECTORY
+                    else -> TaskArtifactPurpose.STRUCTURE_DIRECTORY
+                }
+            }
+            TaskRuntimeEntryKind.EMPTY_FILE_CREATE -> TaskArtifactPurpose.EMPTY_FILE
+            else -> TaskArtifactPurpose.FILE
+        }
+        return taskState.withTaskArtifact(task, entry.entryId, entry.dest, purpose) { path ->
+            executeTrackedCopyQueueEntry(task, entry.copy(dest = entry.dest.copy(path = path)))
+        }
+    }
+
+    private suspend fun executeTrackedCopyQueueEntry(
+        task: Task,
+        entry: TaskRuntimeQueueEntry,
+    ): Result<Boolean> {
+        val trackedEntry = entry.copy(dest = entry.dest.copy(path =
+            taskState.taskArtifactDisplayPath(task.key, entry.destPath))).toCopyRetryEntry(task.taskType)
         if (entry.kind == TaskRuntimeEntryKind.DIRECTORY_CREATE) {
             taskState.putCreatingFolderProgress(task, entry.destPath)
             val result = createDirectoryForQueueEntry(entry)
@@ -2038,6 +2106,12 @@ internal class FileRuntimeTaskExecutor(
                         startOffset = startOffset,
                         endOffset = endOffset,
                         ensureRunning = { ensureQueuedTaskRunning(task) },
+                        isPaused = {
+                            if (taskState.isTaskCancelled(task.key)) {
+                                throw CancellationException(AppStrings.message_task_cancelled)
+                            }
+                            taskState.isTaskPaused(task.key)
+                        },
                         onBytesCommitted = onBytesCommitted,
                     )
                 }

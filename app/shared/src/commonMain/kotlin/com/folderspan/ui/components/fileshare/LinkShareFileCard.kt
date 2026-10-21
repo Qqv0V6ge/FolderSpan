@@ -87,7 +87,7 @@ fun FileShareLinkCardContainer(
     // 添加一个状态来跟踪是否正在关闭中
     var isClosing by remember { mutableStateOf(false) }
 
-    fun startServerWithFeedback() {
+    suspend fun startServerWithFeedback() {
         val port = SettingsUtils.easyFileShare.getPort()
         runCatching {
             httpShareFileServer.start(port)

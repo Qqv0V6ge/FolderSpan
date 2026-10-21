@@ -20,7 +20,6 @@ The system SHALL require an explicit connect approval step before establishing a
 - **WHEN** the target device rejects a pending WebRTC connect request
 - **THEN** the initiator receives a rejection response
 - **AND** the WebRTC device stays disconnected without creating a Device Session
-
 ### Requirement: WebRTC connect requests reuse device approval notifications
 The system SHALL reuse the existing device-connect notification flow for WebRTC connect requests on the target side.
 
@@ -38,7 +37,6 @@ The system SHALL reuse the existing device-connect notification flow for WebRTC 
 - **WHEN** a pending WebRTC connect request is not approved before timeout
 - **THEN** the request is rejected
 - **AND** both sides clear the pending approval state
-
 ### Requirement: WebRTC device RPC SHALL use Device Session envelopes
 WebRTC device RPC SHALL use the same Device Session request, response, stream, error and lifecycle contracts as a TLS Session. The system SHALL NOT maintain a parallel WebRTC-specific business RPC dispatcher after Session establishment.
 

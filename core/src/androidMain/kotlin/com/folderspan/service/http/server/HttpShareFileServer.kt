@@ -12,36 +12,23 @@ import com.folderspan.service.http.server.linkshare.LinkShareHttpHeader
 import com.folderspan.service.http.server.linkshare.LinkShareHttpRequest
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponse
 import com.folderspan.service.http.server.linkshare.resolveLinkShareFilePresentation
-import com.folderspan.ui.state.file.FileShareState
 import com.folderspan.utils.LogKit
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.InputStream
 import java.net.ServerSocket
 
-actual class HttpShareFileServer private actual constructor(fileShareState: FileShareState) :
-    HttpShareFileServerCommon(fileShareState) {
+actual class HttpShareFileServer actual constructor(callbacks: PlatformHttpCallbacks) :
+    HttpShareFileServerCommon(callbacks) {
     private val schemeSwitchingHttpProxy = HttpPortSchemeSwitchingProxy()
     private var httpServer: LinkShareRawHttpServer? = null
     private var httpsServer: LinkShareRawHttpServer? = null
 
-    actual companion object {
-        @Volatile
-        private var instance: HttpShareFileServer? = null
-
-        actual fun getInstance(fileShareState: FileShareState): HttpShareFileServer {
-            return instance ?: synchronized(this) {
-                instance ?: HttpShareFileServer(fileShareState).also { item -> instance = item }
-            }
-        }
-    }
-
-    actual override fun start(port: Int) {
+    actual override suspend fun start(port: Int) {
         if (isRunning()) {
             LogKit.d(AppStrings.ui_httpsharefileserver_already_running_skip_repeated_startup)
-            fileShareState.updateHttpServerRunning(true)
+            callbacks.running(true)
             return
         }
 
@@ -78,13 +65,13 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
                 httpsServer = https
             }
 
-            fileShareState.updateHttpServerRunning(true)
+            callbacks.running(true)
             LogKit.i(AppStrings.ui_httpsharefileserver_raw_startup_completed_port_arg0.format(arg0 = (port).toString()))
         } catch (e: Throwable) {
             val message = e.toServerStartFailureMessage(port)
             LogKit.e(AppStrings.ui_failed_start_httpsharefileserver_raw_arg0.format(arg0 = message), e)
-            runBlocking { stopAfterStartFailure() }
-            fileShareState.updateHttpServerRunning(false)
+            stopAfterStartFailure()
+            callbacks.running(false)
             if (e.isPortInUseFailure()) {
                 notifyServerPortInUse(ServerStartNotificationService.SimpleSharing, port)
             } else {
@@ -100,7 +87,7 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
             runCatching { httpServer?.stop() }
             httpsServer = null
             httpServer = null
-            fileShareState.updateHttpServerRunning(false)
+            callbacks.running(false)
         }
     }
 

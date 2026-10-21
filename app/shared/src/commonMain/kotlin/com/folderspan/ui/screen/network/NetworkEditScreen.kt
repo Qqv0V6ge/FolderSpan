@@ -33,6 +33,7 @@ import com.folderspan.utils.parseSmbAddress
 import com.folderspan.utils.parseWebDavBaseUrl
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 
@@ -45,8 +46,13 @@ class NetworkEditScreen(
         val navigator = LocalAppNavigator.currentOrThrow
         val networkState = koinInject<NetworkState>()
         val fileState = koinInject<FileState>()
-        val scope = rememberCoroutineScope()
+        val notificationScope = rememberCoroutineScope()
         val snackbarHostState = remember { SnackbarHostState() }
+        val scope = rememberCoroutineScope {
+            CoroutineExceptionHandler { _, error ->
+                notificationScope.launch { snackbarHostState.showLatestSnackbar(error.message ?: AppStrings.ui_connection_failed) }
+            }
+        }
         val network = entry.network
         val currentExtras = remember(network) { network.extras }
         val formKey = entry.id

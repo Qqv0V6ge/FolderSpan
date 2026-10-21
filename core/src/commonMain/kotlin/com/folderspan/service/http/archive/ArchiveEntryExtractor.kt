@@ -5,6 +5,8 @@ import com.folderspan.utils.FileUtils
 import com.folderspan.utils.PathUtils
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
@@ -13,7 +15,8 @@ import strings.AppStrings
 
 /**
  * Incrementally extracts archive entries. A file is considered committed only after the platform
- * writer has flushed and closed successfully. The current partial file is removed on failure.
+ * writer has flushed and closed successfully. A managed writer owns partial-file retention;
+ * otherwise the current partial file is removed on failure.
  */
 internal class ArchiveEntryExtractor(
     private val scope: CoroutineScope,
@@ -21,6 +24,7 @@ internal class ArchiveEntryExtractor(
     private val prepareDirectory: suspend (path: String) -> Unit = {},
     private val prepareFile: suspend (path: String, size: Long) -> Unit = { _, _ -> },
     private val onEntryCommitted: suspend (relativePath: String) -> Unit = {},
+    private val managedFileWriter: (suspend (String, Long, suspend (String) -> Boolean) -> Boolean)? = null,
 ) : FolderSpanArchiveEntrySink {
     private var active: ActiveFile? = null
 
@@ -43,9 +47,9 @@ internal class ArchiveEntryExtractor(
                     writer = scope.async {
                         var pending = ByteArray(0)
                         var pendingOffset = 0
-                        FileUtils.writeByteStream(
+                        val write: suspend (String) -> Boolean = { actualPath -> FileUtils.writeByteStream(
                             permission = FileAccessPermission.Allowed,
-                            path = targetPath,
+                            path = actualPath,
                             fileSize = header.size,
                             startOffset = 0L,
                             expectedBytes = header.size,
@@ -66,7 +70,8 @@ internal class ArchiveEntryExtractor(
                                 copied
                             },
                             onBytesWritten = { _, _ -> },
-                        ).getOrThrow().also { written ->
+                        ).getOrThrow() }
+                        (managedFileWriter?.invoke(targetPath, header.size, write) ?: write(targetPath)).also { written ->
                             check(written) { AppStrings.ui_inserting_archive_file_failed_arg0.format(arg0 = header.relativePath) }
                         }
                     },
@@ -108,8 +113,10 @@ internal class ArchiveEntryExtractor(
         val current = active ?: return
         active = null
         current.input.close(cause)
-        current.writer.cancelAndJoin()
-        FileUtils.deleteFile(FileAccessPermission.Allowed, current.targetPath)
+        withContext(NonCancellable) {
+            current.writer.cancelAndJoin()
+            if (managedFileWriter == null) FileUtils.deleteFile(FileAccessPermission.Allowed, current.targetPath)
+        }
     }
 
     private data class ActiveFile(
@@ -120,7 +127,7 @@ internal class ArchiveEntryExtractor(
     )
 }
 
-private fun createArchiveParentDirectoryIfNeeded(path: String) {
+private suspend fun createArchiveParentDirectoryIfNeeded(path: String) {
     val separator = PathUtils.getPathSeparator().ifBlank { "/" }
     val parent = path.substringBeforeLast(separator, missingDelimiterValue = "")
     if (parent.isNotBlank()) {

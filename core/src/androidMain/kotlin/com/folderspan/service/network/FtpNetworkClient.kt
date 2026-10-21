@@ -3,7 +3,6 @@ package com.folderspan.service.network
 import strings.AppStrings
 
 import com.folderspan.data.main.network.FtpPathEncoding
-import com.folderspan.data.main.network.Network
 import com.folderspan.exception.NetworkUnsupportedException
 import com.folderspan.utils.LogKit
 import kotlinx.coroutines.CancellationException
@@ -12,7 +11,7 @@ import kotlinx.coroutines.withContext
 import org.apache.commons.net.ftp.*
 import java.io.*
 
-internal class FtpNetworkClient(private val network: Network) : NetworkClient, ChunkReadableNetworkClient {
+internal class FtpNetworkClient(private val network: NetworkConnectionConfig) : NetworkClient, ChunkReadableNetworkClient {
     private suspend fun <T> withClient(block: suspend (FTPClient) -> T): Result<T> = withContext(Dispatchers.IO) {
         try {
             val key = networkSessionKey(network, 21)
@@ -161,13 +160,21 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient, C
         readChunk: suspend () -> ByteArray?,
     ): Result<Boolean> {
         return withClient { client ->
-            PullChunkInputStream(readChunk).use { input ->
-                val progressInput = ProgressInputStream(input, size, onProgress)
-                val success = client.storeFile(normalizePath(remotePath), progressInput)
-                if (!success) {
-                    throw IllegalStateException(AppStrings.ui_ftp_upload_failed_arg0.format(arg0 = (client.replyString).toString()))
+            val output = client.storeFileStream(normalizePath(remotePath))
+                ?: error(AppStrings.ui_ftp_upload_failed_arg0.format(arg0 = client.replyString))
+            output.use {
+                withNetworkStreamCancellation(output) {
+                    var written = 0L
+                    while (true) {
+                        val bytes = readChunk() ?: break
+                        output.write(bytes)
+                        written += bytes.size
+                        onProgress(written, size)
+                    }
+                    output.flush()
                 }
             }
+            check(client.completePendingCommand()) { AppStrings.ui_ftp_upload_failed_arg0.format(arg0 = client.replyString) }
             true
         }
     }

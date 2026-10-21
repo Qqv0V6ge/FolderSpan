@@ -38,7 +38,7 @@ class KtorS3NetworkClientTest {
             )
         }
         HttpClient(engine).use { httpClient ->
-            val client = KtorS3NetworkClient(buildNetwork(), httpClient)
+            val client = KtorS3NetworkClient(buildNetwork().connectionConfig(), httpClient)
             val entries = client.list("/").getOrThrow()
 
             assertEquals(setOf("/nested", "/file.txt"), entries.map { it.path }.toSet())
@@ -58,7 +58,7 @@ class KtorS3NetworkClientTest {
                 headers = headersOf(HttpHeaders.ContentType, "application/xml"),
             )
         }
-        val client = KtorS3NetworkClient(buildNetwork(), HttpClient(engine))
+        val client = KtorS3NetworkClient(buildNetwork().connectionConfig(), HttpClient(engine))
 
         val result = client.copyFile("/source/file.txt", "/target/file.txt")
 
@@ -87,7 +87,7 @@ class KtorS3NetworkClientTest {
                 headers = headersOf(HttpHeaders.ContentType, "application/xml"),
             )
         }
-        val client = KtorS3NetworkClient(buildNetwork(), HttpClient(engine))
+        val client = KtorS3NetworkClient(buildNetwork().connectionConfig(), HttpClient(engine))
 
         val result = client.copyFile("/source/file.txt", "/target/file.txt")
 
@@ -110,7 +110,7 @@ class KtorS3NetworkClientTest {
                 headers = headersOf(HttpHeaders.ContentType, "application/xml"),
             )
         }
-        val client = KtorS3NetworkClient(buildNetwork(), HttpClient(engine))
+        val client = KtorS3NetworkClient(buildNetwork().connectionConfig(), HttpClient(engine))
 
         val result = client.copyFile("/source/file.txt", "/target/file.txt")
 
@@ -127,7 +127,7 @@ class KtorS3NetworkClientTest {
                 headers = headersOf(),
             )
         }
-        val client = KtorS3NetworkClient(buildNetwork(), HttpClient(engine))
+        val client = KtorS3NetworkClient(buildNetwork().connectionConfig(), HttpClient(engine))
 
         val result = client.copyFile("/source/file.txt", "/target/file.txt")
 
@@ -144,7 +144,7 @@ class KtorS3NetworkClientTest {
                 headers = headersOf(),
             )
         }
-        val client = KtorS3NetworkClient(buildNetwork(), HttpClient(engine))
+        val client = KtorS3NetworkClient(buildNetwork().connectionConfig(), HttpClient(engine))
 
         val result = client.copyFile("/source/file.txt", "/target/file.txt")
 
@@ -173,7 +173,7 @@ class KtorS3NetworkClientTest {
                 else -> error("Unexpected request: ${request.method.value} ${request.url}")
             }
         }
-        val client = KtorS3NetworkClient(buildNetwork(), HttpClient(engine))
+        val client = KtorS3NetworkClient(buildNetwork().connectionConfig(), HttpClient(engine))
 
         val result = client.createFolder("/parent/new-folder")
 
@@ -210,7 +210,7 @@ class KtorS3NetworkClientTest {
                 else -> error("Unexpected request: ${request.method.value} ${request.url}")
             }
         }
-        val client = KtorS3NetworkClient(buildNetwork(), HttpClient(engine))
+        val client = KtorS3NetworkClient(buildNetwork().connectionConfig(), HttpClient(engine))
         val localFile = createTempFile(prefix = "s3-parent-", suffix = ".txt").toFile()
         localFile.writeText("hello")
 
@@ -267,7 +267,7 @@ class KtorS3NetworkClientTest {
                 else -> error("Unexpected request: ${request.method.value} ${request.url}")
             }
         }
-        val client = KtorS3NetworkClient(buildNetwork(), HttpClient(engine))
+        val client = KtorS3NetworkClient(buildNetwork().connectionConfig(), HttpClient(engine))
 
         val result = client.createFolder("/parent/new-folder")
 
@@ -295,7 +295,7 @@ class KtorS3NetworkClientTest {
                 headers = headersOf()
             )
         }
-        val client = KtorS3NetworkClient(buildNetwork(), HttpClient(engine))
+        val client = KtorS3NetworkClient(buildNetwork().connectionConfig(), HttpClient(engine))
 
         val result = client.createFolder("/parent/new-folder")
 
@@ -353,7 +353,7 @@ class KtorS3NetworkClientTest {
                 else -> error("Unexpected request: ${request.method.value} ${request.url}")
             }
         }
-        val client = KtorS3NetworkClient(buildNetwork(), HttpClient(engine))
+        val client = KtorS3NetworkClient(buildNetwork().connectionConfig(), HttpClient(engine))
 
         val result = client.rename("/source", "/target")
 
@@ -384,7 +384,7 @@ class KtorS3NetworkClientTest {
                 else -> error("Unexpected request: ${request.method.value} ${request.url}")
             }
         }
-        val client = KtorS3NetworkClient(buildNetwork(), HttpClient(engine))
+        val client = KtorS3NetworkClient(buildNetwork().connectionConfig(), HttpClient(engine))
         val localFile = createTempFile(prefix = "s3-upload-", suffix = ".txt").toFile()
         localFile.writeText("hello")
 

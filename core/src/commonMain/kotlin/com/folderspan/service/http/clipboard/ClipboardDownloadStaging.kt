@@ -1,6 +1,5 @@
 package com.folderspan.service.http.clipboard
 
-import com.folderspan.utils.WebInMemoryFileStore
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.random.Random
@@ -39,43 +38,6 @@ expect fun createPlatformClipboardDownloadStagingFactory(): ClipboardDownloadSta
 
 internal class MemoryClipboardDownloadStagingFactory : ClipboardDownloadStagingFactory {
     override suspend fun create(): ClipboardDownloadStagingBatch = MemoryClipboardDownloadStagingBatch()
-}
-
-internal class WebClipboardDownloadStagingFactory : ClipboardDownloadStagingFactory {
-    override suspend fun create(): ClipboardDownloadStagingBatch =
-        WebClipboardDownloadStagingBatch(
-            delegate = MemoryClipboardDownloadStagingFactory().create(),
-        )
-}
-
-private class WebClipboardDownloadStagingBatch(
-    private val delegate: ClipboardDownloadStagingBatch,
-) : ClipboardDownloadStagingBatch by delegate {
-    override suspend fun publish(
-        partIndices: List<Int>,
-        displayName: String,
-        contentType: String?,
-        expectedBytes: Long,
-    ): ClipboardStagedDownload {
-        val memory = delegate.publish(partIndices, displayName, contentType, expectedBytes)
-        val bytes = requireNotNull(memory.bytes)
-        val root = "/clipboard-url-download/${memory.id}"
-        val filePath = "$root/${memory.displayName}"
-        return try {
-            WebInMemoryFileStore.createDirectory("/clipboard-url-download").getOrThrow()
-            WebInMemoryFileStore.createDirectory(root).getOrThrow()
-            WebInMemoryFileStore.writeBytes(filePath, memory.size, bytes, 0L).getOrThrow()
-            memory.copy(
-                localPath = filePath,
-                bytes = null,
-                release = { WebInMemoryFileStore.deleteDirectory(root) },
-            )
-        } catch (error: Throwable) {
-            WebInMemoryFileStore.deleteDirectory(root)
-            memory.release()
-            throw error
-        }
-    }
 }
 
 private class MemoryClipboardDownloadStagingBatch : ClipboardDownloadStagingBatch {

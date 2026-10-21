@@ -1,8 +1,12 @@
 package com.folderspan.service.http.archive
 
 import com.folderspan.service.file.DeviceFileClient
+import com.folderspan.service.session.*
+import com.folderspan.utils.ProtoBufCodec
+import com.folderspan.utils.PrivateFileStorage
 import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
+import com.folderspan.utils.isPathInsideRootLexically
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
@@ -23,6 +27,8 @@ internal class SmallFileArchiveTransferCoordinator(
     private val sourceClient: DeviceFileClient?,
     private val targetClient: DeviceFileClient?,
     private val transportPreference: SmallFileArchiveTransportPreference,
+    private val managedLocalFileWriter: (suspend (String, Long, suspend (String) -> Boolean) -> Boolean)? = null,
+    private val isPaused: suspend () -> Boolean = { false },
 ) {
     suspend fun negotiate(): FolderSpanArchiveStreamOptions {
         val sourceCapabilities = (
@@ -82,6 +88,57 @@ internal class SmallFileArchiveTransferCoordinator(
         } catch (error: Throwable) {
             return Result.failure(error)
         }
+        if (sourceClient is HostDeviceFileClient && targetClient is HostDeviceFileClient &&
+            sourceClient.hostTransfersAvailable && targetClient.hostTransfersAvailable) {
+            val read = FolderSpanArchiveReadRequest(entries, options)
+            val write = FolderSpanArchiveWriteRequest(destinationRootPath, entries.size, entries.filterNot { it.directory }.sumOf { it.size })
+            val result = sourceClient.hostRelay(targetClient,
+                DeviceSessionStreamOpen(DEVICE_SESSION_STREAM_ARCHIVE_READ, payload = ProtoBufCodec.encode(read)),
+                DeviceSessionStreamOpen(DEVICE_SESSION_STREAM_ARCHIVE_WRITE, payload = ProtoBufCodec.encode(write)),
+                DeviceSessionHostTransfer(0, DeviceSessionHostTransferKind.Relay, archiveRead = read),
+                onProgress = { onFileBytes(entries.first().relativePath, 0) }, isPaused = isPaused)
+            val committed = result.getOrNull() ?: result.exceptionOrNull()?.completedArchiveTransferResult() ?: FolderSpanArchiveTransferResult()
+            val sizes = entries.associate { it.relativePath to it.size }
+            for (path in committed.completedRelativePaths) {
+                var remaining = sizes[path] ?: 0L
+                while (remaining > 0) {
+                    val count = minOf(remaining, Int.MAX_VALUE.toLong()).toInt()
+                    onFileBytes(path, count)
+                    remaining -= count
+                }
+            }
+            return result
+        }
+        val hostClient = (if (sourceClient != null && targetClient == null) sourceClient else if (sourceClient == null) targetClient else null) as? HostDeviceFileClient
+        val localPaths = if (sourceClient == null) entries.map { it.sourcePath } else listOf(destinationRootPath)
+        if (hostClient?.hostTransfersAvailable == true && localPaths.none {
+            isPathInsideRootLexically(PrivateFileStorage.getAppPath(), it, PrivateFileStorage.getPathSeparator())
+        }) {
+            val read = FolderSpanArchiveReadRequest(entries, options)
+            val write = FolderSpanArchiveWriteRequest(destinationRootPath, entries.size, entries.filterNot { it.directory }.sumOf { it.size })
+            val receiving = sourceClient != null
+            val open = DeviceSessionStreamOpen(
+                kind = if (receiving) DEVICE_SESSION_STREAM_ARCHIVE_READ else DEVICE_SESSION_STREAM_ARCHIVE_WRITE,
+                payload = if (receiving) ProtoBufCodec.encode(read) else ProtoBufCodec.encode(write),
+            )
+            val completed = mutableMapOf<String, Long>()
+            return hostClient.hostFileTransfer(open, DeviceSessionHostTransfer(0,
+                if (receiving) DeviceSessionHostTransferKind.ReceiveArchive else DeviceSessionHostTransferKind.SendArchive,
+                archiveRead = if (receiving) null else read, archiveWrite = if (receiving) write else null), onProgress = { progress ->
+                if (progress.isEmpty()) onFileBytes(entries.first().relativePath, 0)
+                progress.forEach { (path, bytes) ->
+                    var remaining = (bytes - completed.getOrElse(path) { 0L }).coerceAtLeast(0)
+                    // Check task pause/cancel even when the latest file has made no progress.
+                    onFileBytes(path, 0)
+                    while (remaining > 0) {
+                        val count = minOf(remaining, Int.MAX_VALUE.toLong()).toInt()
+                        onFileBytes(path, count)
+                        remaining -= count
+                    }
+                    completed[path] = bytes
+                }
+            }, isPaused = isPaused)
+        }
         return when {
             sourceClient != null && targetClient == null ->
                 transferDeviceToLocal(entries, destinationRootPath, options, onFileBytes)
@@ -116,7 +173,7 @@ internal class SmallFileArchiveTransferCoordinator(
         try {
             val result = ArchiveStreamDecoder.decode(
                 chunks = chunks.receiveAsFlow(),
-                sink = ArchiveEntryExtractor(this, destinationRootPath),
+                sink = ArchiveEntryExtractor(this, destinationRootPath, managedFileWriter = managedLocalFileWriter),
                 onFileBytes = onFileBytes,
             )
             producer.await()
@@ -232,7 +289,7 @@ private fun localFileChunks(
     }
 }
 
-private fun validateArchiveRelayPrelude(
+internal fun validateArchiveRelayPrelude(
     chunks: Flow<ByteArray>,
     expectedOptions: FolderSpanArchiveStreamOptions,
 ): Flow<ByteArray> = flow {

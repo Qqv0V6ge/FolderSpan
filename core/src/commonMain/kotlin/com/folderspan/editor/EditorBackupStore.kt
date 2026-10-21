@@ -29,7 +29,7 @@ data class EditorBackupHandle(
 )
 
 interface EditorBackupStore {
-    fun availableBytes(): Long?
+    suspend fun availableBytes(): Long?
 
     suspend fun createCompleteBackup(
         key: String,
@@ -48,7 +48,7 @@ interface EditorBackupStore {
 }
 
 class ApplicationPrivateEditorBackupStore : EditorBackupStore {
-    override fun availableBytes(): Long? = runCatching {
+    override suspend fun availableBytes(): Long? = runCatching {
         FileUtils.freeSpace(FileAccessPermission.Allowed, backupDirectory()).takeIf { it >= 0L }
     }.getOrNull()
 
@@ -124,7 +124,7 @@ class ApplicationPrivateEditorBackupStore : EditorBackupStore {
         entries.drop(maxEntries).forEach { FileUtils.deleteFile(FileAccessPermission.Allowed, it.path) }
     }
 
-    private fun recreateFile(path: String) {
+    private suspend fun recreateFile(path: String) {
         if (PathUtils.exists(FileAccessPermission.Allowed, path)) FileUtils.deleteFile(FileAccessPermission.Allowed, path).getOrThrow()
         check(FileUtils.createFile(FileAccessPermission.Allowed, path).getOrThrow()) { AppStrings.ui_unable_to_create_an_editor_backup }
     }
@@ -133,7 +133,7 @@ class ApplicationPrivateEditorBackupStore : EditorBackupStore {
         sanitizeKey(key) + "_" + sanitizeKey(snapshot.revision ?: snapshot.updatedAt?.toString() ?: "unknown") +
             "_${snapshot.size}"
 
-    private fun backupDirectory(): String {
+    private suspend fun backupDirectory(): String {
         val directory = joinPath(PathUtils.getCachePath(), EDITOR_BACKUP_DIRECTORY)
         PathUtils.createDirectoryIfNotExists(FileAccessPermission.Allowed, directory)
         return directory

@@ -14,6 +14,22 @@ import com.folderspan.db.FileFavorite
 
 @Preview
 @Composable
+private fun FileDragPreviewSingleFilePreview() {
+    MaterialTheme {
+        FileDragPreviewContent(file = previewFile(name = "report.pdf", path = "/Documents/report.pdf"), count = 1)
+    }
+}
+
+@Preview
+@Composable
+private fun FileDragPreviewMultipleFilesPreview() {
+    MaterialTheme {
+        FileDragPreviewContent(file = previewFile(name = "Documents", path = "/Documents", isDirectory = true), count = 5)
+    }
+}
+
+@Preview
+@Composable
 private fun FileCardPreview() {
     FileCard(
         file = previewFile(

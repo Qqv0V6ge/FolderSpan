@@ -4,13 +4,13 @@ internal actual object LogCaptureStore {
     actual fun persist(bytes: ByteArray) {
         runCatching {
             val path = logCaptureFilePath()
-            PathUtils.createDirectoryIfNotExists(
+            PrivateFileStorage.createDirectoryIfNotExists(
                 FileAccessPermission.Allowed,
-                PathUtils.getCachePath(),
+                PrivateFileStorage.getCachePath(),
             )
-            FileUtils.deleteFile(FileAccessPermission.Allowed, path)
-            FileUtils.createFile(FileAccessPermission.Allowed, path)
-            FileUtils.appendToFile(
+            PrivateFileStorage.deleteFile(FileAccessPermission.Allowed, path)
+            PrivateFileStorage.createFile(FileAccessPermission.Allowed, path)
+            PrivateFileStorage.appendToFile(
                 FileAccessPermission.Allowed,
                 path,
                 bytes.decodeToString(),
@@ -20,11 +20,11 @@ internal actual object LogCaptureStore {
 
     actual fun load(): ByteArray? {
         return runCatching {
-            FileUtils.readFile(FileAccessPermission.Allowed, logCaptureFilePath()).getOrNull()
+            PrivateFileStorage.readFile(FileAccessPermission.Allowed, logCaptureFilePath()).getOrNull()
         }.getOrNull()
     }
 
     actual fun clear() {
-        runCatching { FileUtils.deleteFile(FileAccessPermission.Allowed, logCaptureFilePath()) }
+        runCatching { PrivateFileStorage.deleteFile(FileAccessPermission.Allowed, logCaptureFilePath()) }
     }
 }

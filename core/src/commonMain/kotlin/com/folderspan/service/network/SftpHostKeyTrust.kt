@@ -16,6 +16,7 @@ import kotlinx.coroutines.sync.withLock
 import strings.AppStrings
 import kotlin.io.encoding.Base64
 
+@kotlinx.serialization.Serializable
 data class SftpHostKey(val host: String, val port: Int, val fingerprint: String) {
     val endpoint: String get() = "[$host]:$port"
 }
@@ -73,7 +74,7 @@ class SftpHostKeyTrust(private val settings: Settings) {
         }
     }
 
-    private suspend fun confirm(hostKey: SftpHostKey): Boolean = confirmationMutex.withLock {
+    internal suspend fun confirm(hostKey: SftpHostKey): Boolean = confirmationMutex.withLock {
         try {
             return@withLock verify(hostKey)
         } catch (_: SftpUnknownHostKeyException) {

@@ -43,7 +43,6 @@ class ApplicationDataCleanupState {
 
 private const val CLEANUP_REQUEST_VERSION = "version=1"
 private const val CLEANUP_REQUEST_CATEGORIES_PREFIX = "categories="
-private const val LEGACY_CLEANUP_REQUEST = "FolderSpan local data cleanup requested"
 
 internal fun encodeApplicationDataCleanupRequest(
     categories: Set<ApplicationDataCleanupCategory>,
@@ -58,10 +57,6 @@ internal fun encodeApplicationDataCleanupRequest(
 internal fun decodeApplicationDataCleanupRequest(
     content: String,
 ): Set<ApplicationDataCleanupCategory> {
-    if (content.trim() == LEGACY_CLEANUP_REQUEST) {
-        return ApplicationDataCleanupCategory.all
-    }
-
     val lines = content.lineSequence().filter(String::isNotBlank).toList()
     require(lines.firstOrNull() == CLEANUP_REQUEST_VERSION) { "Unsupported cleanup request version" }
     val encodedCategories = lines

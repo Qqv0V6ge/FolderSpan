@@ -190,6 +190,58 @@ fun registerTarGzTask(
 registerTarGzTask("packageTarGz", "packageAppImage", "main")
 registerTarGzTask("packageReleaseTarGz", "packageReleaseAppImage", "main-release")
 
+fun registerGuidedDmgTask(taskName: String, distributableTaskName: String, binaryDirectoryName: String) {
+    val installerDirectory = layout.projectDirectory.dir("installer")
+    val appImageDirectory = layout.buildDirectory.dir("compose/binaries/$binaryDirectoryName/app/$desktopAppName.app")
+    val dmgFile = layout.buildDirectory.file("compose/binaries/$binaryDirectoryName/dmg/$desktopAppName-$desktopPackageVersion.dmg")
+    val signingEnabled = providers.gradleProperty("compose.desktop.mac.sign").orElse("false").get()
+    val signingIdentity = providers.gradleProperty("compose.desktop.mac.signing.identity").orElse("").get()
+    val signingKeychain = providers.gradleProperty("compose.desktop.mac.signing.keychain").orElse("").get()
+    tasks.register<Exec>(taskName) {
+        dependsOn(distributableTaskName)
+        inputs.dir(appImageDirectory)
+        inputs.files(fileTree(installerDirectory) { exclude(".build/**", ".swiftpm/**", "build/**") })
+        inputs.files(packagingResourcesDir.file("icon.icns"), packagingResourcesDir.file("icon-1024.png"))
+        inputs.property("version", desktopPackageVersion)
+        inputs.property("sign", signingEnabled)
+        inputs.property("identity", signingIdentity)
+        inputs.property("keychain", signingKeychain)
+        outputs.file(dmgFile)
+        group = "compose desktop"
+        description = "Package the native, bilingual FolderSpan installer as a DMG."
+        onlyIf { System.getProperty("os.name").lowercase().contains("mac") }
+        commandLine(
+            "bash", installerDirectory.file("package-dmg.sh").asFile.absolutePath,
+            appImageDirectory.get().asFile.absolutePath, dmgFile.get().asFile.absolutePath, desktopPackageVersion
+        )
+        environment("FOLDERSPAN_INSTALLER_SIGN", signingEnabled)
+        environment("FOLDERSPAN_INSTALLER_SIGN_IDENTITY", signingIdentity)
+        environment("FOLDERSPAN_INSTALLER_SIGN_KEYCHAIN", signingKeychain)
+    }
+}
+
+if (System.getProperty("os.name").lowercase().contains("mac")) {
+    registerGuidedDmgTask("packageGuidedDmg", "createDistributable", "main")
+    registerGuidedDmgTask("packageReleaseGuidedDmg", "createReleaseDistributable", "main-release")
+    // Keep existing local/CI commands and Compose's notarization input directory.
+    afterEvaluate {
+        tasks.named("packageDmg") {
+            dependsOn("packageGuidedDmg")
+            enabled = false
+        }
+        tasks.named("packageReleaseDmg") {
+            dependsOn("packageReleaseGuidedDmg")
+            enabled = false
+        }
+    }
+    tasks.register<Exec>("testMacInstaller") {
+        group = "verification"
+        description = "Test installer localization and filesystem transactions."
+        commandLine("swift", "test", "--package-path", layout.projectDirectory.dir("installer").asFile.absolutePath)
+    }
+    tasks.named("check") { dependsOn("testMacInstaller") }
+}
+
 tasks.withType<AbstractJLinkTask>().configureEach {
     // Share constant strings; ZIP compression makes the outer installer/archive larger.
     freeArgs.add("--compress=1")

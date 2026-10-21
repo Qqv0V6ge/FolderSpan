@@ -43,7 +43,7 @@ import platform.posix.socket
 import strings.AppStrings
 
 @OptIn(ExperimentalForeignApi::class)
-internal actual fun connectPinnedDeviceSessionChannel(
+internal actual suspend fun connectPinnedDeviceSessionChannel(
     host: String,
     port: Int,
     expectedFingerprintSha256: String,
@@ -52,7 +52,7 @@ internal actual fun connectPinnedDeviceSessionChannel(
 }
 
 @OptIn(ExperimentalForeignApi::class)
-internal actual fun connectUnpinnedDeviceSessionChannel(
+internal actual suspend fun connectUnpinnedDeviceSessionChannel(
     host: String,
     port: Int,
 ): DeviceSessionBootstrapConnection {

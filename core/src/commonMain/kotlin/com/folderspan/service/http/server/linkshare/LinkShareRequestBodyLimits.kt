@@ -7,7 +7,8 @@ internal object LinkShareRequestBodyLimits {
     const val READ_EXACT_CHUNK_BYTES = 64 * 1024
 
     fun isStreamingUploadPath(target: String): Boolean {
-        return target.substringBefore("?") == STREAMING_UPLOAD_PATH
+        val path = target.substringBefore("?")
+        return path == STREAMING_UPLOAD_PATH || path == "/api/web-ui/files"
     }
 
     fun allowsNonEmptyBody(method: String): Boolean {

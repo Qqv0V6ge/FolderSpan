@@ -576,6 +576,15 @@ kotlin {
         val wasmJsMain = getByName("wasmJsMain")
         val iosMain = getByName("iosMain")
 
+        val browserMain = maybeCreate("browserMain").apply { dependsOn(commonMain) }
+        jsMain.dependsOn(browserMain)
+        wasmJsMain.dependsOn(browserMain)
+
+        val hostFileMain = maybeCreate("hostFileMain").apply { dependsOn(commonMain) }
+        androidMain.dependsOn(hostFileMain)
+        jvmMain.dependsOn(hostFileMain)
+        iosMain.dependsOn(hostFileMain)
+
         val serverRouteMain = maybeCreate("serverRouteMain").apply {
             dependsOn(commonMain)
         }
@@ -599,6 +608,7 @@ kotlin {
         }
 
         androidMain.dependsOn(nonJvmMain)
+        browserMain.dependsOn(serverRouteMain)
         androidMain.dependsOn(serverRouteMain)
         androidMain.dependsOn(fileStagingMain)
         androidMain.dependsOn(zstdMain)

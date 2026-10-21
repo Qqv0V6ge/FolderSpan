@@ -11,6 +11,8 @@ object DatabaseReady {
         }
     }
 
+    fun markFailed(error: Throwable) { ready.completeExceptionally(error) }
+
     suspend fun await() {
         ready.await()
     }

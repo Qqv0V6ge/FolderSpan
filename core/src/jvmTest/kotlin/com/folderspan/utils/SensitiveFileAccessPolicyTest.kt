@@ -49,7 +49,7 @@ class SensitiveFileAccessPolicyTest {
     }
 
     @Test
-    fun androidContentUriIsNotTreatedAsInvalidFilesystemPath() {
+    fun androidContentUriIsNotTreatedAsInvalidFilesystemPath() = kotlinx.coroutines.runBlocking {
         val uri = "content://com.android.providers.downloads.documents/document/msf%3A24"
 
         val classification = SensitiveFileAccessPolicy.classify(uri)
@@ -197,7 +197,7 @@ class SensitiveFileAccessPolicyTest {
     }
 
     @Test
-    fun deniedExceptionRechecksCanonicalPathAfterLexicalMiss() {
+    fun deniedExceptionRechecksCanonicalPathAfterLexicalMiss() = kotlinx.coroutines.runBlocking<Unit> {
         val cacheRoot = java.io.File(PathUtils.getCachePath(), "file-editor-backups")
         val protectedFile = cacheRoot.resolve("secret.txt")
         val aliasDir = java.nio.file.Files.createTempDirectory("sensitive-canonical-alias").toFile()

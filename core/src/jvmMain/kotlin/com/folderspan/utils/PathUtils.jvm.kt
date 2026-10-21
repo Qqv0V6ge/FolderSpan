@@ -24,7 +24,7 @@ import java.nio.file.SimpleFileVisitor
 import java.nio.file.attribute.BasicFileAttributes
 import strings.AppStrings
 
-actual object PathUtils {
+internal actual object NativePathUtils {
     // 获取目录下所有文件和文件夹
     actual fun getFileAndFolder(permission: FileAccessPermission, path: String): Result<List<FileSimpleInfo>> {
         if (!hasFileAccess(permission)) return deniedFileAccessResult()

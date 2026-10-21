@@ -26,5 +26,6 @@ internal object SensitiveSettingKeys {
         SettingsUtils.KEY_CRYPTO_KEY,
         SettingsUtils.KEY_DATA_ENCRYPTION_KEY_SYNC,
         SettingsUtils.KEY_DEVICE_TLS_PKCS12_PASSWORD,
+        SettingsUtils.KEY_WEB_UI_PASSWORD_HASH,
     )
 }

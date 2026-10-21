@@ -1,0 +1,34 @@
+## MODIFIED Requirements
+
+### Requirement: Headless process starts only platform infrastructure
+Headless Runtime SHALL 仅启动日志、鉴权、静态资源与平台 HTTP 监听，不依赖共享 UI 模块，不创建业务数据库、TaskState、SyncState、DeviceState、FileShareState 或账号业务调度器。JVM 文件、网络、TLS 和监听实现 SHALL 复用原生平台代码。Desktop SHALL 保留本地业务生命周期。
+
+#### Scenario: Start without a browser
+- **WHEN** Headless Runtime 完成启动且没有浏览器登录
+- **THEN** Web HTTP 服务可接受登录
+- **AND** 不运行任务、同步或分享业务调度器，不出现窗口或托盘
+
+### Requirement: Runtime serves the matching Web distribution
+Runtime SHALL 在默认端口 `12043` 提供 HTTP/HTTPS、静态 Web 资源和平台 API，打印 HTTPS 优先的可访问地址。生产发行 SHALL 嵌入对应协议版本的 Web 分发；未知资源 SHALL 返回 404，不解释为宿主文件路径。
+
+#### Scenario: Open the distribution
+- **WHEN** 浏览器访问 Runtime 根路径
+- **THEN** 返回配套 Compose Web 登录界面，缺失资源返回 404
+
+### Requirement: Single-instance lock prevents conflicting native listeners
+Runtime 与 Desktop SHALL 保留排他实例锁；启动失败或关闭后 SHALL 释放本次取得的锁。后启动实例 SHALL 明确失败，不替换正在运行的实例。
+
+#### Scenario: Another instance owns the lock
+- **WHEN** 已有 Desktop 或 Runtime 持有锁
+- **THEN** 新进程在绑定端口前失败，现有实例继续运行
+
+### Requirement: Native resources belong to authenticated sessions
+每个连接、目录游标、临时目录及监听器 SHALL 归属创建它的会话。登出、租约超时、会话过期、队列溢出和 Runtime 关闭 SHALL 取消关联工作并关闭资源。Runtime SHALL NOT 承诺浏览器关闭后继续业务任务或调度。
+
+#### Scenario: Browser stops polling
+- **WHEN** 页面关闭或失联超过平台资源租约
+- **THEN** Runtime 释放该会话连接、监听器和临时资源，不继续其业务执行
+
+#### Scenario: Graceful shutdown
+- **WHEN** Runtime 收到 SIGINT 或 SIGTERM
+- **THEN** 停止接入、撤销会话、释放资源及锁后退出

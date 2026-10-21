@@ -57,6 +57,7 @@ fun FileCard(
     onToggleSelect: () -> Unit,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
+    deferTouchLongClick: Boolean = false,
     trailingContent: @Composable (() -> Unit)? = null,
 ) {
     val selectedContainerColor = when (operationStatus) {
@@ -225,6 +226,7 @@ fun FileCard(
             .combinedClickableWithContextClick(
                 onClick = onClick,
                 onLongClick = onLongClick,
+                deferTouchLongClick = deferTouchLongClick,
             )
             .semantics(mergeDescendants = true) {
                 contentDescription = accessibilityDescription
@@ -244,6 +246,7 @@ fun FileGridCard(
     onToggleSelect: () -> Unit,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
+    deferTouchLongClick: Boolean = false,
     menuContent: @Composable (() -> Unit)? = null,
 ) {
     val selectedContainerColor = when (operationStatus) {
@@ -283,6 +286,7 @@ fun FileGridCard(
             .combinedClickableWithContextClick(
                 onClick = onClick,
                 onLongClick = onLongClick,
+                deferTouchLongClick = deferTouchLongClick,
             )
             .semantics(mergeDescendants = true) {
                 contentDescription = accessibilityDescription

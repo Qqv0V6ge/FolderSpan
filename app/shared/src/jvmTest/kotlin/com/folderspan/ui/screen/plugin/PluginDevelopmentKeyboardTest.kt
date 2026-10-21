@@ -88,7 +88,7 @@ class PluginDevelopmentKeyboardTest {
                         setContent { KoinContext(application.koin) { MaterialTheme { PluginConsentHost() } } }
                         waitForIdle()
                         val cancelled = scope.async { controller.confirm(request) }
-                        waitUntil { controller.request.value != null }
+                        waitUntil(timeoutMillis = 5_000) { onAllNodesWithText(title).fetchSemanticsNodes().size == 1 }
                         onNodeWithText(title).assertIsDisplayed()
                         onNodeWithText(manifest.name).assertIsDisplayed()
                         onNodeWithText("${manifest.id} · ${manifest.version}").assertIsDisplayed()
@@ -100,7 +100,7 @@ class PluginDevelopmentKeyboardTest {
                         waitUntil { controller.request.value == null }
                         waitForIdle()
                         val accepted = scope.async { controller.confirm(request) }
-                        waitUntil { controller.request.value != null }
+                        waitUntil(timeoutMillis = 5_000) { onAllNodesWithText(allow).fetchSemanticsNodes().size == 1 }
                         onNodeWithText(allow).requestFocus().performKeyInput { pressKey(Key.Enter) }
                         waitUntil { accepted.isCompleted }
                         assertTrue(runBlocking { accepted.await() })

@@ -43,6 +43,7 @@ import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.currentOrThrow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CoroutineExceptionHandler
 import org.koin.compose.koinInject
 
 private val NetworkEntryIdSetSaver = listSaver<Set<Long>, Long>(
@@ -57,9 +58,14 @@ class NetworkManageScreen : AppScreenRoute {
         val navigator = LocalAppNavigator.currentOrThrow
         val networkState = koinInject<NetworkState>()
         val fileState = koinInject<FileState>()
-        val scope = rememberCoroutineScope()
+        val notificationScope = rememberCoroutineScope()
         val colorScheme = MaterialTheme.colorScheme
         val snackbarHostState = remember { SnackbarHostState() }
+        val scope = rememberCoroutineScope {
+            CoroutineExceptionHandler { _, error ->
+                notificationScope.launch { snackbarHostState.showLatestSnackbar(error.message ?: AppStrings.ui_connection_failed) }
+            }
+        }
         val settings = remember { createSettings() }
         val filterSheetState = rememberBottomSheetState(
             initialValue = SheetValue.Hidden,

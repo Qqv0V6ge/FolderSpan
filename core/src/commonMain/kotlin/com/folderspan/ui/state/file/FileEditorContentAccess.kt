@@ -720,7 +720,7 @@ internal fun selectStaleEditorCachePaths(
         .toList()
 }
 
-private fun buildEditorCachePath(name: String, suffix: String = "source"): String {
+private suspend fun buildEditorCachePath(name: String, suffix: String = "source"): String {
     val separator = PathUtils.getPathSeparator()
     val cacheRoot = PathUtils.getCachePath().trimEnd('/', '\\')
     val directory = joinEditorPath(cacheRoot, FILE_EDITOR_CACHE_DIRECTORY, separator)

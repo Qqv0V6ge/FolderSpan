@@ -25,7 +25,7 @@ import java.nio.file.Paths
 import java.nio.file.attribute.PosixFileAttributes
 import java.nio.file.attribute.PosixFilePermission.*
 
-actual object FileUtils {
+internal actual object NativeFileUtils {
     private const val MAX_IN_MEMORY_READ_BYTES = 64L * 1024 * 1024
 
     actual fun getFileInfo(permission: FileAccessPermission, path: String): Result<FileInfo> {
@@ -33,7 +33,7 @@ actual object FileUtils {
         val file = File(path)
         if (!file.exists() && !file.isSymbolicLinkNoFollow()) return Result.failure(Exception(AppStrings.ui_not_found_file))
 
-        val simple = file.toFileSimpleInfo().getOrElse { item -> return Result.failure(item) }
+        val simple = file.toFileSimpleInfo(includeDirectoryEntryCount = false).getOrElse { item -> return Result.failure(item) }
 
         var permissions = 0
         var user = ""
@@ -68,7 +68,7 @@ actual object FileUtils {
                 isHidden = simple.isHidden,
                 path = simple.path,
                 mineType = simple.mineType,
-                size = simple.size,
+                size = if (simple.isDirectory) -1L else simple.size,
                 permissions = permissions,
                 user = user,
                 userGroup = userGroup,
@@ -82,11 +82,16 @@ actual object FileUtils {
 
     actual fun getFile(permission: FileAccessPermission, path: String): Result<FileSimpleInfo> {
         if (!hasFileAccess(permission)) return deniedFileAccessResult()
-        val file = File(path)
-        if (file.exists() || file.isSymbolicLinkNoFollow()) {
-            return File(path).toFileSimpleInfo()
+        return try {
+            val file = File(path)
+            if (file.exists() || file.isSymbolicLinkNoFollow()) {
+                file.toFileSimpleInfo()
+            } else {
+                Result.failure(Exception(AppStrings.ui_not_found_file))
+            }
+        } catch (error: Exception) {
+            Result.failure(error)
         }
-        return Result.failure(Exception(AppStrings.ui_not_found_file))
     }
 
     actual fun getFile(

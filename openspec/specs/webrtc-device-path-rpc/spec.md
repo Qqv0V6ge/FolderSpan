@@ -22,7 +22,6 @@ The system SHALL expose list, root-path discovery, existence probing, directory 
 #### Scenario: Reject protected directory access
 - **WHEN** an approved device requests a protected path
 - **THEN** the request returns an authority failure before protected-path probing or mutation
-
 ### Requirement: WebRTC path RPC SHALL reuse the existing permission model
 The system SHALL validate WebRTC-backed Device Session path requests through the same session-bound identity, role-based device permission model and sensitive-path policy used by other device transports and HTTP device routes. Authentication or role permission success MUST NOT override a protected-path denial. Individual path calls SHALL NOT require a second WebRTC-specific token field.
 
@@ -39,7 +38,6 @@ The system SHALL validate WebRTC-backed Device Session path requests through the
 #### Scenario: Valid role authorizes an ordinary path
 - **WHEN** the Session identity is valid, its role grants access, and the target path is not protected
 - **THEN** the path RPC may execute the requested operation
-
 ### Requirement: 设备路径 RPC 必须在解析链接后执行角色权限
 
 HTTP 与 WebRTC 设备路径操作 MUST 在实际 IO 前使用相同的规范路径和符号链接边界规则执行角色权限校验。权限判断不得仅比较未经解析的路径字符串，也不得允许授权根内的链接把读写范围扩展到根外。

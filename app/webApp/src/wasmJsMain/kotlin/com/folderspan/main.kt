@@ -2,7 +2,10 @@
 
 package com.folderspan
 
+import com.folderspan.service.webui.WebUiAttachment
+import com.folderspan.service.webui.WebUiBrowserHttp
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -14,6 +17,8 @@ import com.folderspan.notification.initializeWebNotificationBackend
 import com.folderspan.service.webrtc.download.WebRtcBrowserDownloadRegistry
 import com.folderspan.service.webrtc.download.WebRtcBrowserDownloadSupport
 import com.folderspan.ui.effects.ExternalFileDropEffect
+import com.folderspan.ui.screen.webui.WebUiAttachedOverlay
+import com.folderspan.ui.screen.webui.detectWebUiAttachment
 import com.folderspan.ui.state.file.FileState
 import com.mmk.kmpnotifier.KMPNotifier
 import com.mmk.kmpnotifier.local.LocalNotifications
@@ -63,8 +68,6 @@ private fun developmentLink(): String? = js("new URL(window.location.href).searc
 fun main() {
     initLoggingOnce()
     installWebGlDebugRendererInfoGuard()
-    initKoin()
-    handlePluginDevelopmentLink(developmentLink())
     val body = document.body
     if (body != null) {
         body.innerHTML = ""
@@ -80,8 +83,25 @@ fun main() {
 
 @Composable
 private fun WebApp() {
+    var bootstrapReady by remember { mutableStateOf(false) }
     var platformRuntimeReady by remember { mutableStateOf(false) }
-    App(
+    LaunchedEffect(Unit) {
+        detectWebUiAttachment()
+        initKoin()
+        handlePluginDevelopmentLink(developmentLink())
+        bootstrapReady = true
+    }
+    var authenticatedOnce by remember { mutableStateOf(false) }
+    LaunchedEffect(WebUiAttachment.hasSession) {
+        if (WebUiAttachment.hasSession) authenticatedOnce = true
+        else if (authenticatedOnce) {
+            WebUiAttachment.target?.let {
+                WebUiBrowserHttp.selectTargetAndReload(it.origin)
+            }
+        }
+    }
+    if (!bootstrapReady) return
+    if (WebUiAttachment.hasSession) App(
         overlayContent = {
             if (platformRuntimeReady) {
                 ExternalFileDropEffect(koinInject<FileState>())
@@ -92,6 +112,7 @@ private fun WebApp() {
             platformRuntimeReady = true
         },
     )
+    WebUiAttachedOverlay()
 }
 
 private fun initializeWebRuntime() {

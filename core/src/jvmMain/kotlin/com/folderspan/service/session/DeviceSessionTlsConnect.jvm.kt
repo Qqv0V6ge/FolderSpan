@@ -1,6 +1,6 @@
 package com.folderspan.service.session
 
-internal actual fun connectPinnedDeviceSessionChannel(
+internal actual suspend fun connectPinnedDeviceSessionChannel(
     host: String,
     port: Int,
     expectedFingerprintSha256: String,
@@ -10,7 +10,7 @@ internal actual fun connectPinnedDeviceSessionChannel(
     )
 }
 
-internal actual fun connectUnpinnedDeviceSessionChannel(
+internal actual suspend fun connectUnpinnedDeviceSessionChannel(
     host: String,
     port: Int,
 ): DeviceSessionBootstrapConnection {

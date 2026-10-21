@@ -5,6 +5,7 @@ import com.folderspan.service.http.server.LinkShareRawHttpServer
 import com.folderspan.service.http.server.SocketClientIPEnum
 import com.folderspan.service.http.server.getAllIPAddresses
 import com.folderspan.service.http.tls.currentDeviceTlsFingerprint
+import com.folderspan.service.http.server.PlatformHttpCallbacks
 import com.folderspan.service.mcp.McpServerSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -13,7 +14,7 @@ import java.net.InetAddress
 import java.net.ServerSocket
 
 actual class McpHttpService actual constructor(
-    private val handler: McpHttpRequestHandler,
+    private val handler: PlatformHttpCallbacks,
 ) : McpHttpServiceInterface {
     private val proxy = HttpPortSchemeSwitchingProxy()
     private var httpServer: LinkShareRawHttpServer? = null
@@ -35,15 +36,15 @@ actual class McpHttpService actual constructor(
             val httpsPort = allocateLoopbackPort(settings.port, httpPort)
             httpServer = LinkShareRawHttpServer(
                 "http",
-                McpHttpRequestHandler.MAX_REQUEST_BODY_BYTES.toLong(),
-                handler::handle,
+                (1024L * 1024),
+                handler = handler.handle,
             ).also { server ->
                 server.start(httpPort, "127.0.0.1", tls = false)
             }
             httpsServer = LinkShareRawHttpServer(
                 "https",
-                McpHttpRequestHandler.MAX_REQUEST_BODY_BYTES.toLong(),
-                handler::handle,
+                (1024L * 1024),
+                handler = handler.handle,
             ).also { server ->
                 server.start(httpsPort, "127.0.0.1", tls = true)
             }

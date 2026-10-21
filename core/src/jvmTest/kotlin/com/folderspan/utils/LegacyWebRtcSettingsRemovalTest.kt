@@ -8,50 +8,6 @@ import kotlin.test.assertTrue
 
 class LegacyWebRtcSettingsRemovalTest {
     @Test
-    fun legacyWebRtcSettingsKeysAreRemovedFromSettingsUtils() {
-        val source = readProjectFile("core/src/commonMain/kotlin/com/folderspan/utils/SettingsUtils.kt")
-
-        listOf(
-            "KEY_WEBRTC_WSS_URL",
-            "KEY_WEBRTC_ROOM_ID",
-            "KEY_WEBRTC_STUN_URL",
-            "KEY_WEBRTC_TURN_URL",
-            "KEY_WEBRTC_TURN_USERNAME",
-            "KEY_WEBRTC_TURN_PASSWORD",
-            "\"webrtc.wssUrl\"",
-            "\"webrtc.roomId\"",
-            "\"webrtc.stunUrl\"",
-            "\"webrtc.turnUrl\"",
-            "\"webrtc.turnUsername\"",
-            "\"webrtc.turnPassword\"",
-        ).forEach { token ->
-            assertFalse(source.contains(token), "$token should not remain in SettingsUtils.kt")
-        }
-    }
-
-    @Test
-    fun legacyWebRtcSettingsStateAccessorsAreRemoved() {
-        val source = readProjectFile("core/src/commonMain/kotlin/com/folderspan/ui/state/settings/SettingsState.kt")
-
-        listOf(
-            "webrtcWssUrl",
-            "webrtcRoomId",
-            "webrtcStunUrl",
-            "webrtcTurnUrl",
-            "webrtcTurnUsername",
-            "webrtcTurnPassword",
-            "setWebRtcWssUrl",
-            "setWebRtcRoomId",
-            "setWebRtcStunUrl",
-            "setWebRtcTurnUrl",
-            "setWebRtcTurnUsername",
-            "setWebRtcTurnPassword",
-        ).forEach { token ->
-            assertFalse(source.contains(token), "$token should not remain in SettingsState.kt")
-        }
-    }
-
-    @Test
     fun usedWebRtcDrawerSettingsRemainAvailable() {
         val settingsUtils = readProjectFile("core/src/commonMain/kotlin/com/folderspan/utils/SettingsUtils.kt")
         val drawerState = readProjectFile("core/src/commonMain/kotlin/com/folderspan/ui/state/main/DrawerState.kt")

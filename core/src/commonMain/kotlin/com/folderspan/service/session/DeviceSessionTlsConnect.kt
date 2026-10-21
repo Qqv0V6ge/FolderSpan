@@ -5,13 +5,13 @@ internal data class DeviceSessionBootstrapConnection(
     val peerFingerprintSha256: String,
 )
 
-internal expect fun connectPinnedDeviceSessionChannel(
+internal expect suspend fun connectPinnedDeviceSessionChannel(
     host: String,
     port: Int,
     expectedFingerprintSha256: String,
 ): DeviceSessionByteChannel
 
-internal expect fun connectUnpinnedDeviceSessionChannel(
+internal expect suspend fun connectUnpinnedDeviceSessionChannel(
     host: String,
     port: Int,
 ): DeviceSessionBootstrapConnection

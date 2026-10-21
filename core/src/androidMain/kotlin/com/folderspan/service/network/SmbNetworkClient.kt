@@ -2,7 +2,6 @@ package com.folderspan.service.network
 
 import strings.AppStrings
 
-import com.folderspan.data.main.network.Network
 import com.folderspan.exception.NetworkUnsupportedException
 import com.folderspan.utils.LogKit
 import com.hierynomus.msdtyp.AccessMask
@@ -23,8 +22,8 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.util.*
 
-internal class SmbNetworkClient(private val network: Network) : NetworkClient, ChunkReadableNetworkClient {
-    private suspend fun <T> withShare(block: suspend (DiskShare) -> T): Result<T> = withContext(Dispatchers.IO) {
+internal class SmbNetworkClient(private val network: NetworkConnectionConfig) : NetworkClient, ChunkReadableNetworkClient {
+    private suspend fun <T> withShare(block: suspend (NoFollowSmbDiskShare) -> T): Result<T> = withContext(Dispatchers.IO) {
         try {
             val key = networkSessionKey(network, 445)
             Result.success(sessions.use(key, { connectShare(key) }) { block(it.share) })
@@ -49,7 +48,7 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient, C
             val connection = client.connect(key.host, key.port)
             val auth = AuthenticationContext(network.username, network.password.toCharArray(), extras.domain.ifBlank { null })
             val session = connection.authenticate(auth)
-            val share = session.connectShare(shareName) as DiskShare
+            val share = NoFollowSmbDiskShare(session.connectShare(shareName) as DiskShare)
             LogKit.i(AppStrings.ui_smb_connected_arg0_arg1_share_arg2.format(
                 arg0 = key.host, arg1 = key.port.toString(), arg2 = shareName,
             ))
@@ -59,7 +58,7 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient, C
         }
     }
 
-    private class AuthenticatedSmbSession(val client: SMBClient, val connection: Connection, val share: DiskShare) {
+    private class AuthenticatedSmbSession(val client: SMBClient, val connection: Connection, val share: NoFollowSmbDiskShare) {
         val isOpen: Boolean get() = connection.isConnected && share.isConnected
     }
 
@@ -265,8 +264,8 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient, C
 
     override suspend fun rename(path: String, newPath: String): Result<Boolean> {
         return withShare { share ->
-            val normalized = normalizePath(path)
-            val target = normalizePath(newPath)
+            val normalized = share.checkedPath(normalizePath(path))
+            val target = share.checkedPath(normalizePath(newPath), allowMissingLeaf = true)
             if (share.folderExists(normalized)) {
                 share.openDirectory(
                     normalized,

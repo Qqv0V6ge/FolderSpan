@@ -22,7 +22,6 @@ The system SHALL expose file lookup, metadata, content, create, append, write, r
 - **WHEN** a device sends a batch file or folder mutation request
 - **THEN** the response list keeps the same order as the requested paths
 - **AND** each unauthorized or protected item reports its own authority failure
-
 ### Requirement: WebRTC file RPC SHALL reuse HTTP file permissions
 The system SHALL validate WebRTC-backed Device Session file requests through the same session-bound identity, role-based permission model and sensitive-path policy used by other device transports and HTTP file routes. Authentication or role permission success MUST NOT override a protected-path denial. Individual RPC calls SHALL use the authenticated Session identity and SHALL NOT require a second WebRTC-specific token field.
 
@@ -34,7 +33,6 @@ The system SHALL validate WebRTC-backed Device Session file requests through the
 #### Scenario: Valid session and role authorize an ordinary path
 - **WHEN** the Session identity is valid, its role grants the operation, and the path is not protected
 - **THEN** the file RPC may execute the requested operation
-
 ### Requirement: WebRTC copy progress SHALL preserve HTTP terminal semantics
 The system SHALL expose the same terminal copy and task-control semantics over a WebRTC-backed Device Session that are available through the common device copy implementation and HTTP `/api/files/copy` progress stream.
 

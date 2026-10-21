@@ -54,6 +54,7 @@ kotlin {
             implementation(projects.app.shared)
             implementation(projects.core)
             implementation(libs.compose.ui)
+            implementation(libs.compose.material3)
             implementation(libs.koin.compose)
             implementation(libs.napier)
         }

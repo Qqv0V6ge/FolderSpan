@@ -19,6 +19,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okio.FileSystem
+import okio.Path.Companion.toPath
 import org.koin.mp.KoinPlatformTools
 import platform.Foundation.NSArray
 import platform.Foundation.NSURL
@@ -103,7 +105,7 @@ private fun handleIosDocumentOpenSources(
                 IosSecurityScopeStore.unregister(retainedPaths)
                 if (sourceType == IosOpenSource.ShareExtension) {
                     retainedPaths.forEach { path ->
-                        FileUtils.deleteFile(FileAccessPermission.Allowed, path)
+                        runCatching { FileSystem.SYSTEM.deleteRecursively(path.toPath()) }
                     }
                 }
             },

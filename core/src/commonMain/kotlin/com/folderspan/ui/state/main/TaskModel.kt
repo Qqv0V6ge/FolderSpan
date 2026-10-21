@@ -35,6 +35,7 @@ import kotlin.time.Clock
 internal const val MAX_TASK_VALUE_ENTRIES = 100
 internal const val MAX_TASK_RESULT_ENTRIES = 100
 internal const val TASK_PATH_VALUE_KEY = "path"
+internal const val TASK_SESSION_TITLE_VALUE_KEY = "__session_title"
 internal const val TASK_PROGRESS_CUR_VALUE_KEY = "progressCur"
 internal const val TASK_PROGRESS_MAX_VALUE_KEY = "progressMax"
 internal const val TASK_OVERALL_PROGRESS_CUR_VALUE_KEY = "__overall_progress_cur"
@@ -165,6 +166,10 @@ data class Task(
 
     @Composable
     fun ToTitle(style: TextStyle = TextStyle.Default) {
+        values[TASK_SESSION_TITLE_VALUE_KEY]?.let { title ->
+            Text(title, style = style)
+            return
+        }
         if (status == StatusEnum.SUCCESS) {
             if (failureCount() > 0) {
                 return when (taskType) {

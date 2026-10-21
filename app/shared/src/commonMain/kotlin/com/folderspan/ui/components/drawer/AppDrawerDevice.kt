@@ -2,7 +2,6 @@ package com.folderspan.ui.components.drawer
 
 import strings.AppStrings
 
-import androidx.compose.animation.core.*
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
@@ -14,37 +13,28 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
-import com.folderspan.PlatformType
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.main.DiskBase
 import com.folderspan.data.main.device.Device
-import com.folderspan.data.main.device.DeviceCategory
-import com.folderspan.data.main.device.DeviceConnectType
-import com.folderspan.data.main.device.DeviceType
-import com.folderspan.db.FolderSpanDatabase
 import com.folderspan.extensions.DeviceIcon
 import com.folderspan.service.data.ConnectType
 import com.folderspan.service.data.ConnectType.*
 import com.folderspan.service.data.DeviceDiscoveryStatus
 import com.folderspan.service.data.DeviceTransportType
 import com.folderspan.service.data.SocketDevice
-import com.folderspan.service.http.server.SocketClientIPEnum
-import com.folderspan.service.http.server.getAllIPAddresses
-import com.folderspan.service.session.usesTriggeredDeviceDiscovery
-import com.folderspan.ui.components.buttons.IpsButton
 import com.folderspan.ui.screen.device.DeviceScreen
 import com.folderspan.ui.state.file.FileState
+import com.folderspan.ui.state.file.FileDropEndpoint
+import com.folderspan.ui.state.file.FileDropTargetKind
+import com.folderspan.ui.components.file.fileDropTarget
+import com.folderspan.ui.components.file.fileDropNavigationColors
+import com.folderspan.ui.components.file.expandOnFileDragHover
 import com.folderspan.ui.state.main.DeviceState
 import com.folderspan.ui.state.main.DrawerState
 import com.folderspan.ui.state.main.MainState
 import com.folderspan.ui.state.main.NetworkState
-import com.folderspan.utils.SettingsUtils
-import com.folderspan.utils.awaitDatabaseReady
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 
 internal fun appDrawerSocketDevicesInDisplayOrder(devices: List<SocketDevice>): List<SocketDevice> {
@@ -56,13 +46,6 @@ internal fun appDrawerSocketDevicesInDisplayOrder(devices: List<SocketDevice>): 
 
     return sortedDevices.filter { item -> item.transportType == DeviceTransportType.Session } +
         sortedDevices.filter { item -> item.transportType == DeviceTransportType.WebRtc }
-}
-
-internal fun appDrawerDeviceNetworkActionsVisible(
-    platformType: DeviceType,
-    ipAddresses: List<String>,
-): Boolean {
-    return platformType.usesTriggeredDeviceDiscovery() && ipAddresses.any { item -> item.isNotBlank() }
 }
 
 internal fun appDrawerDeviceAddressInputPrefixes(addresses: List<String>): List<String> =
@@ -89,15 +72,11 @@ private fun updateDeviceStateAndConnect(
 internal data class AppDrawerDeviceUiState(
     val currentDesk: DiskBase,
     val isExpanded: Boolean,
-    val loadingDevices: Boolean,
-    val scanIpAddresses: List<String>,
     val socketDeviceCount: Int,
     val httpDevices: List<SocketDevice>,
     val webRtcDevices: List<SocketDevice>,
     val pendingSocketDevice: SocketDevice?,
     val onAddDevice: () -> Unit,
-    val onToggleScan: () -> Unit,
-    val onScanIp: (String) -> Unit,
     val onManageDevices: () -> Unit,
     val onToggleExpanded: () -> Unit,
     val onDeviceClick: (SocketDevice) -> Unit,
@@ -117,19 +96,7 @@ internal fun rememberAppDrawerDeviceUiState(): AppDrawerDeviceUiState {
 
     val deviceState = koinInject<DeviceState>()
     val networkState = koinInject<NetworkState>()
-    val database = koinInject<FolderSpanDatabase>()
     val scope = rememberCoroutineScope()
-    val loadingDevices by deviceState.loadingDevices.collectAsState()
-    val scanIpAddresses by produceState<List<String>>(
-        initialValue = emptyList(),
-        key1 = isExpandDevice,
-    ) {
-        if (!PlatformType.usesTriggeredDeviceDiscovery()) return@produceState
-        value = withContext(Dispatchers.Default) {
-            getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP)
-        }
-    }
-
     LaunchedEffect(networkState) {
         networkState.loadPersisted()
     }
@@ -147,38 +114,11 @@ internal fun rememberAppDrawerDeviceUiState(): AppDrawerDeviceUiState {
     return AppDrawerDeviceUiState(
         currentDesk = currentDesk,
         isExpanded = isExpandDevice,
-        loadingDevices = loadingDevices,
-        scanIpAddresses = scanIpAddresses,
         socketDeviceCount = socketDevices.size,
         httpDevices = groupedDevices.first,
         webRtcDevices = groupedDevices.second,
         pendingSocketDevice = pendingSocketDevice,
         onAddDevice = { deviceState.updateDeviceAdd(true) },
-        onToggleScan = {
-            if (loadingDevices) {
-                deviceState.pauseScanner()
-            } else {
-                scope.launch(Dispatchers.Default) {
-                    val latestIpAddresses = getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP)
-                    deviceState.scanner(
-                        latestIpAddresses,
-                        SettingsUtils.fileShare.getPort(),
-                        resumeIfPaused = true,
-                    )
-                }
-            }
-        },
-        onScanIp = { ipAddress ->
-            if (!loadingDevices) {
-                scope.launch(Dispatchers.Default) {
-                    deviceState.scanner(
-                        listOf(ipAddress),
-                        SettingsUtils.fileShare.getPort(),
-                        resumeIfPaused = true,
-                    )
-                }
-            }
-        },
         onManageDevices = { mainState.pushScreen(DeviceScreen()) },
         onToggleExpanded = { drawerState.updateExpandDevice(!isExpandDevice) },
         onDeviceClick = { device ->
@@ -208,20 +148,35 @@ internal fun rememberAppDrawerDeviceUiState(): AppDrawerDeviceUiState {
         onDismissNewDeviceDialog = { pendingSocketDevice = null },
         onConnectNewDevice = { socketDevice, isAuto ->
             scope.launch {
-                database.deviceConnectQueries.upsert(
-                    id = socketDevice.id,
-                    connectionType = if (isAuto) DeviceConnectType.AUTO_CONNECT else DeviceConnectType.WAITING,
-                    category = DeviceCategory.CLIENT,
-                    roleId = -1L,
-                ).awaitDatabaseReady()
-                updateDeviceStateAndConnect(deviceState, socketDevice, Loading, shouldConnect = true)
+                deviceState.confirmNewDeviceConnection(socketDevice, isAuto)
                 pendingSocketDevice = null
             }
         },
     )
 }
 
-internal fun LazyListScope.appDrawerDevice(uiState: AppDrawerDeviceUiState) {
+internal fun LazyListScope.appDrawerLocalDropTarget(path: String, hovered: Boolean) {
+    item(key = "drawer_local_drop_target", contentType = "drawer_local_drop_target") {
+        LocalFileDropRow(path = path, hovered = hovered)
+    }
+}
+
+@Composable
+internal fun LocalFileDropRow(path: String, hovered: Boolean, modifier: Modifier = Modifier) {
+    ListItem(
+        headlineContent = { Text(AppStrings.ui_local) },
+        supportingContent = {
+            Text(if (hovered) AppStrings.ui_drop_copy_received.format(arg0 = path) else AppStrings.ui_drop_copy_local_hint)
+        },
+        leadingContent = { Icon(Icons.Default.Computer, contentDescription = null) },
+        colors = ListItemDefaults.colors(
+            containerColor = if (hovered) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
+        ),
+        modifier = modifier.fileDropTarget(FileDropEndpoint(FileDropTargetKind.Local)),
+    )
+}
+
+internal fun LazyListScope.appDrawerDevice(uiState: AppDrawerDeviceUiState, onHoverExpand: () -> Unit = {}) {
     item(
         key = "drawer_device_header",
         contentType = "drawer_group_header",
@@ -229,6 +184,8 @@ internal fun LazyListScope.appDrawerDevice(uiState: AppDrawerDeviceUiState) {
         AppDrawerHeader(
             title = AppStrings.ui_device_arg0.format(arg0 = (uiState.socketDeviceCount).toString()),
             actions = { AppDrawerDeviceActions(uiState) },
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 12.dp)
+                .expandOnFileDragHover(!uiState.isExpanded, onHoverExpand),
         )
     }
 
@@ -284,57 +241,12 @@ internal fun LazyListScope.appDrawerDevice(uiState: AppDrawerDeviceUiState) {
 
 @Composable
 private fun AppDrawerDeviceActions(uiState: AppDrawerDeviceUiState) {
-    val showNetworkActions = appDrawerDeviceNetworkActionsVisible(PlatformType, uiState.scanIpAddresses)
-    val infiniteTransition = rememberInfiniteTransition()
-    val rotation by infiniteTransition.animateFloat(
-        initialValue = 360f,
-        targetValue = if (uiState.loadingDevices) 0f else 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(
-                durationMillis = 1500,
-                easing = LinearEasing
-            ),
-            repeatMode = RepeatMode.Restart
-        )
-    )
-    val scannerScale by infiniteTransition.animateFloat(
-        initialValue = 1f,
-        targetValue = if (uiState.loadingDevices) 1.35f else 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(
-                durationMillis = 650,
-                easing = FastOutSlowInEasing
-            ),
-            repeatMode = RepeatMode.Reverse
-        )
-    )
     Row {
         Icon(
             Icons.Default.Add,
             null,
             Modifier.clip(RoundedCornerShape(25.dp)).clickable(onClick = uiState.onAddDevice)
         )
-        if (showNetworkActions) {
-            Spacer(Modifier.width(8.dp))
-            Icon(
-                if (uiState.loadingDevices) Icons.Default.Pause else Icons.Default.Sync,
-                if (uiState.loadingDevices) AppStrings.ui_pause_scanning else AppStrings.ui_scanning_device,
-                Modifier
-                    .clip(RoundedCornerShape(25.dp))
-                    .graphicsLayer {
-                        rotationZ = if (uiState.loadingDevices) 0f else rotation
-                        scaleX = scannerScale
-                        scaleY = scannerScale
-                    }
-                    .clickable(onClick = uiState.onToggleScan)
-            )
-            Spacer(Modifier.width(8.dp))
-            IpsButton(
-                ipAddresses = uiState.scanIpAddresses,
-                isScanning = uiState.loadingDevices,
-                onIpClick = uiState.onScanIp,
-            )
-        }
         Spacer(Modifier.width(8.dp))
         Icon(
             Icons.Default.Settings,
@@ -424,6 +336,7 @@ internal fun DeviceDrawerListItem(
         },
         label = { Text(device.name) },
         selected = selected,
+        colors = fileDropNavigationColors(FileDropEndpoint(FileDropTargetKind.Device, device.id)),
         onClick = onClick,
         modifier = modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
     )
@@ -441,6 +354,7 @@ private fun DeviceDrawerStateListItem(
         selected = selected,
         onClick = onClick,
         onCancelConnectionClick = onCancelConnectionClick,
+        modifier = Modifier.fileDropTarget(FileDropEndpoint(FileDropTargetKind.Device, device.id), excludeActions = true),
     )
 }
 

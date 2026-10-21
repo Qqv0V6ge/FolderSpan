@@ -17,19 +17,20 @@
 | iOS IPA | 见“iOS”章节 | `app/iosApp/build/release/export/*.ipa` |
 | Web JS | `./gradlew :app:webApp:jsBrowserDistribution -PfolderspanBuildType=release` | `app/webApp/build/dist/js/productionExecutable/` |
 | Web Wasm | `./gradlew :app:webApp:wasmJsBrowserDistribution -PfolderspanBuildType=release` | `app/webApp/build/dist/wasmJs/productionExecutable/` |
+| Headless Runtime | 见“Headless Runtime”章节 | `app/headlessRuntime/build/compose/binaries/main-release/` |
 
 `server/` 当前只是模块骨架，没有可发布的服务端产物，因此不在本文的打包范围内。
 
 ## Pro 与插件版本
 
-构建只区分 `pro` 和 `no-pro`。插件与 Pro 共用 `includeProMain` 开关，默认构建包含 Pro，并在 `plugin/` 子模块已初始化时包含插件；任意平台的 Gradle 打包命令追加 `-PincludeProMain=false`，即可同时移除 Pro、插件模块、QuickJS 引擎、插件管理与页面入口、文件菜单动作及 Web 插件资源。例如：
+构建只区分 `pro` 和 `no-pro`。插件与 Pro 共用 `includeProMain` 开关，本地存在 `proMain/build.gradle.kts` 时默认包含 Pro，并在 `plugin/` 子模块已初始化时包含插件；缺少 Pro 源码时自动构建普通版；任意平台的 Gradle 打包命令追加 `-PincludeProMain=false`，即可同时移除 Pro、插件模块、QuickJS 引擎、插件管理与页面入口、文件菜单动作及 Web 插件资源。例如：
 
 ```bash
 ./gradlew --no-daemon :app:androidApp:assembleRelease -PincludeProMain=false
 ./gradlew --no-daemon :app:webApp:jsBrowserDistribution -PincludeProMain=false
 ```
 
-恢复 Pro 时省略该参数，或传入 `-PincludeProMain=true`。插件源码保存在私有仓库 `git@github.com:Qqv0V6ge/plugin.git`；需要插件时先运行 `git submodule update --init plugin`。未初始化子模块、子模块目录为空或缺少 `plugin/` 时，无需额外参数，构建自动关闭插件与 QuickJS，Pro 和本地功能仍可运行。也可设置环境变量 `ORG_GRADLE_PROJECT_includeProMain=false`，供 CI 或 Xcode 调用的 Gradle 使用。插件没有独立构建开关；切换到 `no-pro` 或移除插件源码不会删除已安装的插件数据。Web 构建会清理此前启用插件的构建留下的插件资源，即使当前没有插件目录也能清理，无需先执行 `clean`。
+恢复 Pro 时先运行 `git submodule update --init proMain`，再省略该参数或传入 `-PincludeProMain=true`；缺少 Pro 源码时仍构建普通版。插件源码保存在私有仓库 `git@github.com:Qqv0V6ge/plugin.git`；需要插件时先运行 `git submodule update --init plugin`。未初始化子模块、子模块目录为空或缺少 `plugin/` 时，无需额外参数，构建自动关闭插件与 QuickJS，Pro 和本地功能仍可运行。也可设置环境变量 `ORG_GRADLE_PROJECT_includeProMain=false`，供 CI 或 Xcode 调用的 Gradle 使用。插件没有独立构建开关；切换到 `no-pro` 或移除插件源码不会删除已安装的插件数据。Web 构建会清理此前启用插件的构建留下的插件资源，即使当前没有插件目录也能清理，无需先执行 `clean`。
 
 Web 关闭插件后 npm 依赖减少，因此仅警告 Yarn 锁文件差异，并保留仓库中的完整版本锁文件；启用插件时仍严格校验。配置使用 [Kotlin 的锁文件差异设置](https://kotlinlang.org/docs/js-project-setup.html#reporting-that-yarn-lock-has-been-updated)。
 
@@ -201,17 +202,21 @@ app/desktopApp/build/compose/binaries/main-release/zip/FolderSpan-<version>-wind
 
 ### macOS
 
+Desktop 的 DMG 使用原生 SwiftUI 安装器。打开 DMG 后双击 `FolderSpan Installer.app`，界面自动按系统首选语言显示中文或英文，默认安装到 `/Applications`，支持选择目录、确认替换已有应用和安装后打开。构建需要 Xcode 或 Swift/macOS SDK；Intel 和 Apple Silicon Runner 分别生成对应架构。安装器的最低 macOS 版本从编译产物读取并写入元数据，当前本地 Swift 6.4 构建要求 macOS 12。
+
+安装器将应用载荷放在自己的资源目录中，先复制到目标卷再替换；复制或发布失败保留旧版本，运行中的应用必须先手动退出。详细行为、独立预览和测试命令见[《macOS 原生安装器》](../../app/desktopApp/installer/README.md)。PKG 保留原有方式。
+
 在 macOS 上执行：
 
 ```bash
-./gradlew :app:desktopApp:packageReleaseDistributionForCurrentOS
+./gradlew --no-daemon :app:desktopApp:packageReleaseDistributionForCurrentOS
 ```
 
 也可以分别执行：
 
 ```bash
-./gradlew :app:desktopApp:packageReleaseDmg
-./gradlew :app:desktopApp:packageReleasePkg
+./gradlew --no-daemon :app:desktopApp:packageReleaseDmg
+./gradlew --no-daemon :app:desktopApp:packageReleasePkg
 ```
 
 产物目录：
@@ -234,6 +239,8 @@ compose.desktop.mac.notarization.teamID
 ```
 
 不要把 Apple ID 密码或公证专用密码写入仓库。
+
+启用签名时，DMG 安装器沿用上述 signing identity/keychain，验证嵌套应用后签名安装器与磁盘映像；公证继续使用 `:app:desktopApp:notarizeReleaseDmg`。未提供证书和公证凭据的本地/CI 构建只生成 ad hoc 安装器，不代表已完成 Developer ID 签名与公证。
 
 ## iOS
 
@@ -359,6 +366,45 @@ CI/CD 默认分别构建并发布 JS、Wasm 的 Pro 与普通版 ZIP。需要部
 ```text
 app/webApp/build/dist/composeWebCompatibility/productionExecutable/
 ```
+
+## Headless Runtime
+
+无窗口 JVM 运行时与 Desktop 共用应用数据目录和实例锁，仅 Runtime 监听 Web UI（默认 `12043`）。Headless 只启动平台与鉴权服务，MCP 等业务监听由已登录的 Web 客户端按设置请求创建；Desktop 保持本地业务服务和原有端口，不启动 Web UI 管理监听。需要完整 JDK（含 `jmods/`），指定方式与 Desktop 相同。
+
+通过 `-PruntimeWebUi=none|js|wasm` 选择发行内容，默认 `js`。三种产物独立：`none` 不包含前端，也不运行 JS/Wasm 构建；`js` 只嵌入 JS production 资源；`wasm` 只嵌入 Wasm production 资源。无内置界面的包仍保留平台与鉴权监听，可使用单独部署的 Web 客户端，并按 [Web UI 文档](../networking/web-ui.md#鉴权与-origin)配置可信来源。
+
+本地运行默认使用 JS 开发版资源，传入 `-PruntimeWebUi=wasm` 改为 Wasm 开发版，传入 `none` 跳过前端编译：
+
+```bash
+./gradlew --no-daemon :app:headlessRuntime:run
+```
+
+无窗口发行（分别执行需要的组合）：
+
+```bash
+./gradlew --no-daemon :app:headlessRuntime:packageReleaseDistributionForCurrentOS -PruntimeWebUi=none -PfolderspanBuildType=release
+./gradlew --no-daemon :app:headlessRuntime:packageReleaseDistributionForCurrentOS -PruntimeWebUi=js -PfolderspanBuildType=release
+./gradlew --no-daemon :app:headlessRuntime:packageReleaseDistributionForCurrentOS -PruntimeWebUi=wasm -PfolderspanBuildType=release
+```
+
+Linux 便携包使用 `:app:headlessRuntime:packageReleaseTarGz`。Windows ARM64 使用 `:app:headlessRuntime:createReleaseDistributable` 生成应用目录，再压缩为 ZIP；CI 已完成此归档步骤。普通版另外传入 `-PincludeProMain=false`。
+
+Runtime Release 与 Desktop 默认配置一样，不进行 ProGuard 裁剪，保留核心模块使用的 JNI 和反射集成。
+
+产物位置：
+
+| 任务 | 产物位置 |
+| --- | --- |
+| `run` | 本机启动无窗口 runtime，Web 资源来自 `app/webApp/build/dist/js/developmentExecutable/` |
+| `packageReleaseDistributionForCurrentOS` | `app/headlessRuntime/build/compose/binaries/main-release/` |
+| `packageReleaseTarGz` | `app/headlessRuntime/build/compose/binaries/main-release/targz/`，文件名含 `none` / `js` / `wasm` |
+| `createReleaseDistributable` | `app/headlessRuntime/build/compose/binaries/main-release/app/FolderSpan-Runtime/` |
+| 内嵌 JS Web UI | `app/headlessRuntime/build/generated/web-ui/js/`（来自 `:app:webApp:jsBrowserDistribution`） |
+| 内嵌 Wasm Web UI | `app/headlessRuntime/build/generated/web-ui/wasm/`（来自 `:app:webApp:wasmJsBrowserDistribution`） |
+
+预览包对应不含 `Release` 的任务，产物位于 `compose/binaries/main/`。CI 分别上传三种界面组合，覆盖 Linux/Windows/macOS 的 x64/ARM64 和 Pro/普通版，详情见 [CI/CD 流水线](ci-cd-pipeline.md#headless-runtime-打包)。
+
+Desktop GUI 发行任务仍是 `:app:desktopApp:...`，不要把窗口包改成无界面 runtime。
 
 ## 发布检查清单
 

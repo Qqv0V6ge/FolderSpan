@@ -1,6 +1,10 @@
 package com.folderspan.service.network
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.InternalCoroutinesApi
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
+import java.io.Closeable
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import java.io.InputStream
@@ -78,16 +82,27 @@ internal suspend fun relayStreamByChunks(
     totalBytes: Long,
     onChunk: suspend (chunk: ByteArray, totalBytes: Long) -> Result<Unit>,
 ): Result<Boolean> {
-    val buffer = ByteArray(NETWORK_STREAM_BUFFER_SIZE)
-    while (true) {
-        val read = withContext(Dispatchers.IO) {
-            input.read(buffer)
+    return withNetworkStreamCancellation(input) {
+        val buffer = ByteArray(NETWORK_STREAM_BUFFER_SIZE)
+        while (true) {
+            val read = withContext(Dispatchers.IO) {
+                input.read(buffer)
+            }
+            if (read <= 0) break
+            val chunkResult = onChunk(buffer.copyOf(read), totalBytes)
+            if (chunkResult.isFailure) {
+                return@withNetworkStreamCancellation Result.failure(chunkResult.exceptionOrNull() ?: Exception(AppStrings.ui_flowing_transmission_failed))
+            }
         }
-        if (read <= 0) break
-        val chunkResult = onChunk(buffer.copyOf(read), totalBytes)
-        if (chunkResult.isFailure) {
-            return Result.failure(chunkResult.exceptionOrNull() ?: Exception(AppStrings.ui_flowing_transmission_failed))
-        }
+        Result.success(true)
     }
-    return Result.success(true)
+}
+
+@OptIn(InternalCoroutinesApi::class)
+internal suspend fun <T> withNetworkStreamCancellation(stream: Closeable, block: suspend () -> T): T {
+    // Closing the data stream unblocks socket I/O; cancelling only the coroutine is insufficient.
+    val cancellation = currentCoroutineContext().job.invokeOnCompletion(onCancelling = true, invokeImmediately = true) { cause ->
+        if (cause != null) runCatching { stream.close() }
+    }
+    try { return block() } finally { cancellation.dispose() }
 }

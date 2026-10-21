@@ -3,9 +3,8 @@ package com.folderspan.ui.state.main
 import strings.AppStrings
 
 import com.folderspan.utils.FileAccessPermission
-import com.folderspan.utils.FileUtils
+import com.folderspan.utils.PrivateFileStorage
 import com.folderspan.utils.LogKit
-import com.folderspan.utils.PathUtils
 import com.folderspan.utils.ProtoBufCodec
 import kotlinx.serialization.Serializable
 import kotlin.io.encoding.Base64
@@ -80,13 +79,13 @@ class TempTaskFailureResultStore : TaskFailureResultStore {
 
     override fun loadFailures(taskKey: Long): TaskFailureLoadedResult = withOperationLock {
         val filePath = buildTaskFailureFilePath(taskKey)
-        if (!PathUtils.exists(FileAccessPermission.Allowed, filePath)) {
+        if (!PrivateFileStorage.exists(FileAccessPermission.Allowed, filePath)) {
             return@withOperationLock TaskFailureLoadedResult(entries = emptyList(), fileAvailable = false)
         }
 
         val latestByEntryKey = LinkedHashMap<String, TaskFailurePersistedRecord>()
         runCatching {
-            FileUtils.readFileLines(FileAccessPermission.Allowed, filePath).forEach { rawLine ->
+            PrivateFileStorage.readFileLines(FileAccessPermission.Allowed, filePath).forEach { rawLine ->
                 val line = rawLine.trim()
                 if (line.isEmpty()) return@forEach
                 val record = decodeProtoLine<TaskFailurePersistedRecord>(line)
@@ -113,8 +112,8 @@ class TempTaskFailureResultStore : TaskFailureResultStore {
 
     override fun deleteTask(taskKey: Long) = withOperationLock {
         val filePath = buildTaskFailureFilePath(taskKey)
-        if (!PathUtils.exists(FileAccessPermission.Allowed, filePath)) return@withOperationLock
-        FileUtils.deleteFile(FileAccessPermission.Allowed, filePath).onFailure { error ->
+        if (!PrivateFileStorage.exists(FileAccessPermission.Allowed, filePath)) return@withOperationLock
+        PrivateFileStorage.deleteFile(FileAccessPermission.Allowed, filePath).onFailure { error ->
             LogKit.e(AppStrings.ui_failed_delete_task_failure_item_file_taskkey_arg0_path.format(arg0 = (taskKey).toString(), arg1 = filePath), error)
         }
     }
@@ -122,11 +121,11 @@ class TempTaskFailureResultStore : TaskFailureResultStore {
     private fun appendRecord(taskKey: Long, record: TaskFailurePersistedRecord) {
         ensureBaseDirectory()
         val filePath = buildTaskFailureFilePath(taskKey)
-        FileUtils.createFile(FileAccessPermission.Allowed, filePath).onFailure { error ->
+        PrivateFileStorage.createFile(FileAccessPermission.Allowed, filePath).onFailure { error ->
             LogKit.e(AppStrings.ui_failed_create_task_failure_item_file_taskkey_arg0_path.format(arg0 = (taskKey).toString(), arg1 = filePath), error)
         }
         runCatching {
-            FileUtils.appendToFile(
+            PrivateFileStorage.appendToFile(
                 FileAccessPermission.Allowed,
                 filePath,
                 encodeProtoLine(record) + "\n"
@@ -137,12 +136,12 @@ class TempTaskFailureResultStore : TaskFailureResultStore {
     }
 
     private fun ensureBaseDirectory() {
-        PathUtils.createDirectoryIfNotExists(FileAccessPermission.Allowed, buildTaskFailureBaseDir())
+        PrivateFileStorage.createDirectoryIfNotExists(FileAccessPermission.Allowed, buildTaskFailureBaseDir())
     }
 
     private fun buildTaskFailureBaseDir(): String {
-        val separator = PathUtils.getPathSeparator()
-        val cachePath = PathUtils.getCachePath().trimEnd('/', '\\')
+        val separator = PrivateFileStorage.getPathSeparator()
+        val cachePath = PrivateFileStorage.getCachePath().trimEnd('/', '\\')
         return if (cachePath.endsWith(separator)) {
             cachePath + TASK_FAILURE_RESULTS_DIR_NAME
         } else {
@@ -151,7 +150,7 @@ class TempTaskFailureResultStore : TaskFailureResultStore {
     }
 
     private fun buildTaskFailureFilePath(taskKey: Long): String {
-        val separator = PathUtils.getPathSeparator()
+        val separator = PrivateFileStorage.getPathSeparator()
         return buildTaskFailureBaseDir() + separator + taskKey + TASK_FAILURE_RESULTS_FILE_SUFFIX
     }
 

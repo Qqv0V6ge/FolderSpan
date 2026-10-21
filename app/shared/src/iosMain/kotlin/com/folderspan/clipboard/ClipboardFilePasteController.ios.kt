@@ -37,7 +37,7 @@ actual suspend fun readClipboardFileBatch(): PreparedExternalFileBatch {
     }
 }
 
-internal fun prepareIosClipboardFileBatch(
+internal suspend fun prepareIosClipboardFileBatch(
     providerResponse: IosClipboardFileProviderResponse?,
     fallbackUrls: List<NSURL>,
 ): PreparedExternalFileBatch {

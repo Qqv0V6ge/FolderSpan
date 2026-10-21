@@ -243,7 +243,7 @@ class FileStateStreamCopySupportTest {
     }
 
     @Test
-    fun resolveLocalCopyPathRejectsParentSegments() {
+    fun resolveLocalCopyPathRejectsParentSegments() = kotlinx.coroutines.test.runTest {
         val parent = assertFailsWith<AuthorityException> {
             resolveLocalCopyPath(
                 sourceRoot = "/src/folder",
@@ -266,7 +266,7 @@ class FileStateStreamCopySupportTest {
     }
 
     @Test
-    fun resolveLocalCopyPathKeepsNestedSafeRelativePaths() {
+    fun resolveLocalCopyPathKeepsNestedSafeRelativePaths() = kotlinx.coroutines.test.runTest {
         val destRoot = "/dst/folder"
         val resolved = resolveLocalCopyPath(
             sourceRoot = "/src/folder",
@@ -281,7 +281,7 @@ class FileStateStreamCopySupportTest {
     }
 
     @Test
-    fun resolveDirectoryCopyTargetPathRejectsParentOnDeviceDestination() {
+    fun resolveDirectoryCopyTargetPathRejectsParentOnDeviceDestination() = kotlinx.coroutines.test.runTest {
         val error = assertFailsWith<AuthorityException> {
             resolveDirectoryCopyTargetPath(
                 sourceRoot = "/src/folder",
@@ -296,7 +296,7 @@ class FileStateStreamCopySupportTest {
     }
 
     @Test
-    fun archivePlannerLeavesUnsafeRelativePathsOutOfBatchesAndCopyJailRejectsThem() {
+    fun archivePlannerLeavesUnsafeRelativePathsOutOfBatchesAndCopyJailRejectsThem() = kotlinx.coroutines.test.runTest {
         val selection = selectSmallFileArchiveBatches(
             items = listOf(
                 file("/src/folder/ok.txt", size = 8L),

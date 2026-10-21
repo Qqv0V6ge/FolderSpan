@@ -13,15 +13,13 @@ actual fun getPlatformDirectories(): List<PlatformDirectoryItem> {
         items.add(PlatformDirectoryItem(title = title, description = description, directory = value))
     }
 
-    add(AppStrings.ui_application_catalog, AppStrings.ui_web_version_virtual_application_directory, PathUtils.getAppPath())
-    add(AppStrings.ui_home_directory_label, AppStrings.ui_web_version_virtual_home_directory, PathUtils.getHomePath())
-    add(AppStrings.ui_cache_directory_label, AppStrings.ui_web_version_virtual_cache_directory, PathUtils.getCachePath())
+    add(AppStrings.ui_application_catalog, AppStrings.ui_application_directory, PathUtils.getAppPath())
+    add(AppStrings.ui_home_directory_label, AppStrings.ui_user_home_directory, PathUtils.getHomePath())
+    add(AppStrings.ui_cache_directory_label, AppStrings.ui_cache_directory_label, PathUtils.getCachePath())
 
-    PathUtils.getRootPaths(FileAccessPermission.Allowed)
-        .getOrNull()
-        .orEmpty()
+    com.folderspan.service.webui.WebUiAttachment.rootPaths
         .forEach { root ->
-            add(AppStrings.ui_root_directory, AppStrings.ui_web_version_virtual_root_directory, root.path)
+            add(AppStrings.ui_root_directory, AppStrings.ui_file_system_root_directory, root.path)
         }
 
     return items

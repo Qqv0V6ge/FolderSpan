@@ -37,12 +37,12 @@ plugins {
 
 include(":app:androidApp")
 include(":app:desktopApp")
+include(":app:headlessRuntime")
 include(":app:shared")
 include(":app:webApp")
 include(":core")
-// 默认包含 Pro；插件子模块已初始化时才接入插件和 QuickJS。
-// no-pro 传入 -PincludeProMain=false，一并移除 Pro、插件和 QuickJS。
-if (providers.gradleProperty("includeProMain").orNull != "false") {
+// 本地存在 Pro 模块时默认启用；传入 -PincludeProMain=false 可构建普通版。
+if (file("proMain/build.gradle.kts").isFile && providers.gradleProperty("includeProMain").orNull != "false") {
     include(":proMain")
     if (file("plugin/build.gradle.kts").isFile) {
         include(":plugin")

@@ -61,7 +61,7 @@ object SensitiveFileAccessPolicy {
     fun permissionForExternalPath(path: String): FileAccessPermission =
         if (classify(path).isProtected) FileAccessPermission.Denied else FileAccessPermission.Allowed
 
-    fun deniedException(path: String): AuthorityException? {
+    suspend fun deniedException(path: String): AuthorityException? {
         if (isAndroidContentUriPath(path)) return null
         lexicalDeniedException(path)?.let { error -> return error }
         val canonical = PathUtils.resolveCanonicalPath(
@@ -73,7 +73,7 @@ object SensitiveFileAccessPolicy {
         return lexicalDeniedException(canonical)
     }
 
-    private fun lexicalDeniedException(path: String): AuthorityException? {
+    internal fun lexicalDeniedException(path: String): AuthorityException? {
         val classification = classify(path)
         if (!classification.isProtected) return null
         return AuthorityException(protectedPathMessage(classification))

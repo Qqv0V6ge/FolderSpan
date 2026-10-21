@@ -24,3 +24,15 @@ private fun AppDrawerItemPreview() {
         content = { Text(AppStrings.ui_sample_content) }
     )
 }
+
+@Preview
+@Composable
+private fun LocalFileDropRowPreview() {
+    LocalFileDropRow(path = "/Documents", hovered = false)
+}
+
+@Preview
+@Composable
+private fun LocalFileDropRowHoveredPreview() {
+    LocalFileDropRow(path = "/Documents", hovered = true)
+}

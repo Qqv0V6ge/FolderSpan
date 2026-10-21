@@ -291,11 +291,11 @@ class AccountDeviceTrustTest {
         override val algorithm = ACCOUNT_DEVICE_IDENTITY_ALGORITHM
         override val keyId = "test-key"
         override val publicKey = "test-public"
-        override fun sign(payload: ByteArray): String = payload.accountDeviceSha256()
+        override suspend fun sign(payload: ByteArray): String = payload.accountDeviceSha256()
     }
 
     private object FakeVerifier : AccountDeviceIdentityVerifier {
-        override fun verify(
+        override suspend fun verify(
             identity: AccountDeviceTrustedIdentity,
             payload: ByteArray,
             signature: String,

@@ -24,6 +24,11 @@ import com.folderspan.ui.components.dialog.NetworkConnectDialog
 import com.folderspan.ui.screen.network.NetworkAddEntryScreen
 import com.folderspan.ui.screen.network.NetworkManageScreen
 import com.folderspan.ui.state.file.FileState
+import com.folderspan.ui.state.file.FileDropEndpoint
+import com.folderspan.ui.state.file.FileDropTargetKind
+import com.folderspan.ui.components.file.fileDropTarget
+import com.folderspan.ui.components.file.fileDropNavigationColors
+import com.folderspan.ui.components.file.expandOnFileDragHover
 import com.folderspan.ui.state.main.DrawerState
 import com.folderspan.ui.state.main.MainState
 import com.folderspan.ui.state.main.NetworkState
@@ -105,7 +110,7 @@ internal fun rememberAppDrawerNetworkUiState(): AppDrawerNetworkUiState {
     )
 }
 
-internal fun LazyListScope.appDrawerNetwork(uiState: AppDrawerNetworkUiState) {
+internal fun LazyListScope.appDrawerNetwork(uiState: AppDrawerNetworkUiState, onHoverExpand: () -> Unit = {}) {
     item(
         key = "drawer_network_header",
         contentType = "drawer_group_header",
@@ -113,6 +118,8 @@ internal fun LazyListScope.appDrawerNetwork(uiState: AppDrawerNetworkUiState) {
         AppDrawerHeader(
             title = AppStrings.ui_network,
             actions = { AppDrawerNetworkActions(uiState) },
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 12.dp)
+                .expandOnFileDragHover(!uiState.isExpanded, onHoverExpand),
         )
     }
 
@@ -201,6 +208,7 @@ private fun AppDrawerConnectedNetworkItem(
         },
         label = { Text("${network.name} ($protocolLabel)") },
         selected = uiState.currentDesk is Network && uiState.currentDesk == network,
+        colors = fileDropNavigationColors(FileDropEndpoint(FileDropTargetKind.Network, network.protocolId)),
         badge = {
             if (isConnecting) {
                 Badge(
@@ -218,6 +226,7 @@ private fun AppDrawerConnectedNetworkItem(
         },
         onClick = { uiState.onConnectedEntryClick(entry) },
         modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+            .fileDropTarget(FileDropEndpoint(FileDropTargetKind.Network, network.protocolId), excludeActions = true)
     )
 }
 
@@ -233,7 +242,9 @@ private fun AppDrawerPinnedNetworkItem(
         label = { Text("${network.name} ($protocolLabel)") },
         selected = uiState.currentDesk is Network && uiState.currentDesk == network,
         onClick = { uiState.onPinnedEntryClick(entry) },
+        colors = fileDropNavigationColors(FileDropEndpoint(FileDropTargetKind.Network, network.protocolId)),
         modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+            .fileDropTarget(FileDropEndpoint(FileDropTargetKind.Network, network.protocolId))
     )
 }
 

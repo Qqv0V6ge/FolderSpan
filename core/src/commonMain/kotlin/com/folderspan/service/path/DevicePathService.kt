@@ -268,7 +268,7 @@ class DevicePathService internal constructor(
         path: String,
         permission: String,
         emptyPathMessage: String,
-        block: () -> Boolean,
+        block: suspend () -> Boolean,
     ): Result<Boolean> {
         val authResult = ensureAuthorized(authToken)
         if (authResult.isFailure) {
@@ -290,7 +290,7 @@ class DevicePathService internal constructor(
             return Result.failure(IllegalArgumentException(emptyPathMessage))
         }
         return withContext(Dispatchers.Default) {
-            runCatching(block)
+            runCatching { block() }
         }.onFailure { error ->
             LogKit.e(
                 "${AppStrings.ui_device_path_operation_failed}: " +

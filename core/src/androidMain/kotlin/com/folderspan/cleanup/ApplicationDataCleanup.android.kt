@@ -3,7 +3,7 @@ package com.folderspan.cleanup
 import android.content.Context
 import com.folderspan.androidContext
 import com.folderspan.utils.FileAccessPermission
-import com.folderspan.utils.PathUtils
+import com.folderspan.utils.NativePathUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -117,9 +117,9 @@ private fun deleteDatabase(context: Context) {
 }
 
 private fun deleteRecursively(file: File) {
-    if (!file.exists() && !PathUtils.isSymbolicLink(FileAccessPermission.Allowed, file.absolutePath)) return
-    PathUtils.deleteDirectory(FileAccessPermission.Allowed, file.absolutePath)
-    check(!file.exists() && !PathUtils.isSymbolicLink(FileAccessPermission.Allowed, file.absolutePath)) {
+    if (!file.exists() && !NativePathUtils.isSymbolicLink(FileAccessPermission.Allowed, file.absolutePath)) return
+    NativePathUtils.deleteDirectory(FileAccessPermission.Allowed, file.absolutePath)
+    check(!file.exists() && !NativePathUtils.isSymbolicLink(FileAccessPermission.Allowed, file.absolutePath)) {
         "Unable to delete ${file.absolutePath}"
     }
 }

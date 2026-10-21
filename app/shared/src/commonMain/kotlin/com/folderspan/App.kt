@@ -6,15 +6,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import com.folderspan.crash.installPlatformCrashHandler
 import com.folderspan.data.main.device.DeviceType
 import com.folderspan.data.main.share.Share
 import com.folderspan.data.main.share.ShareProtocol
-import com.folderspan.notification.ErrorLogReporter
 import com.folderspan.notification.NotificationDeepLinkHandler
 import com.folderspan.notification.StartupPermissionReminderCoordinator
 import com.folderspan.notification.initializeNotifications
-import com.folderspan.utils.LogCapture
 import com.folderspan.service.http.client.HttpRouteClientManager.Companion.PORT
 import com.folderspan.service.http.server.SocketClientIPEnum
 import com.folderspan.service.http.server.getAllIPAddresses
@@ -22,10 +19,12 @@ import com.folderspan.service.mcp.McpServerSettingsStore
 import com.folderspan.service.mcp.http.McpHttpServiceLifecycle
 import com.folderspan.service.mcp.http.McpHttpServiceInterface
 import com.folderspan.service.session.usesTriggeredDeviceDiscovery
+import com.folderspan.service.webui.WebUiAttachment
 import com.folderspan.ui.components.crash.CrashBoundary
 import com.folderspan.ui.components.dialog.DeviceIdentityTrustDialogHost
 import com.folderspan.ui.components.dialog.HttpDeviceConnectionFailureDialog
 import com.folderspan.ui.components.dialog.SftpHostKeyDialogHost
+import com.folderspan.ui.components.dialog.TaskCleanupFailureDialogContainer
 import com.folderspan.ui.components.image.ImagePreviewHost
 import com.folderspan.ui.effects.OnAppResumeEffect
 import com.folderspan.ui.effects.McpServerLifecycleEffect
@@ -191,7 +190,7 @@ fun App(
     }
 
     runtimeDependencies?.let { dependencies ->
-        AppRuntimeEffects(mainState, crashState, dependencies)
+        AppRuntimeEffects(mainState, dependencies)
     }
 
     val homeNavigatorContent = rememberHomeNavigatorContent()
@@ -249,6 +248,7 @@ fun App(
                                     SftpHostKeyDialogHost()
                                     PluginContentHosts()
                                     DeviceIdentityTrustDialogHost()
+                                    TaskCleanupFailureDialogContainer()
                                 }
                             }
                                 overlayContent()
@@ -285,9 +285,9 @@ internal fun rememberAppRuntimeReady(
 @Composable
 private fun AppRuntimeEffects(
     mainState: MainState,
-    crashState: CrashState,
     dependencies: AppRuntimeDependencies,
 ) {
+    val koin = getKoin()
     val deviceState = dependencies.deviceState
     val fileState = dependencies.fileState
     val notificationState = dependencies.notificationState
@@ -307,13 +307,23 @@ private fun AppRuntimeEffects(
     }
 
     PluginRuntimeEffect()
-    McpServerLifecycleEffect(mcpServiceLifecycle)
+    if (PlatformType != DeviceType.JVM) {
+        McpServerLifecycleEffect(mcpServiceLifecycle)
+    }
     ProRuntimeEffects(dependencies.pro, settings)
 
     LaunchedEffect(Unit) {
-        ErrorLogReporter.attach(notificationState)
-        LogCapture.setEnabled(SettingsUtils.getBoolean(SettingsUtils.KEY_AUTO_CAPTURE_LOGS, false))
-        installPlatformCrashHandler { item -> crashState.recordCrash(item) }
+        if (PlatformType != DeviceType.JVM) {
+            deviceState.start()
+            koin.get<SyncState>().start()
+            runAppBusinessServices(koin)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (PlatformType == DeviceType.JS) {
+            com.folderspan.service.http.server.startBackgroundShareServices(fileShareState)
+        }
     }
 
     // 浏览器从后台/隐藏恢复时刷新 WebRTC 设备发现；原生端持续监听 LAN beacon。

@@ -12,7 +12,7 @@ import kotlin.test.assertTrue
 
 class PathUtilsJvmTest {
     @Test
-    fun getFileAndFolderReturnsEmptyListForEmptyDirectory() {
+    fun getFileAndFolderReturnsEmptyListForEmptyDirectory() = kotlinx.coroutines.runBlocking {
         val directory = Files.createTempDirectory("path-utils-empty").toFile()
         try {
             val result = PathUtils.getFileAndFolder(FileAccessPermission.Allowed, directory.absolutePath)
@@ -25,7 +25,7 @@ class PathUtilsJvmTest {
     }
 
     @Test
-    fun issueAwareListingDoesNotEnumerateChildDirectoryForDisplayCount() {
+    fun issueAwareListingDoesNotEnumerateChildDirectoryForDisplayCount() = kotlinx.coroutines.runBlocking {
         val root = Files.createTempDirectory("path-utils-stat-list")
         val child = Files.createDirectory(root.resolve("child"))
         val nestedFile = Files.createFile(child.resolve("nested.txt"))
@@ -46,12 +46,12 @@ class PathUtilsJvmTest {
     }
 
     @Test
-    fun isSymbolicLinkDoesNotFollowDirectoryTarget() {
+    fun isSymbolicLinkDoesNotFollowDirectoryTarget() = kotlinx.coroutines.runBlocking {
         val root = Files.createTempDirectory("path-utils-symlink")
         val target = Files.createDirectory(root.resolve("target"))
         val link = root.resolve("link")
         try {
-            runCatching { Files.createSymbolicLink(link, target) }.getOrNull() ?: return
+            runCatching { Files.createSymbolicLink(link, target) }.getOrNull() ?: return@runBlocking
 
             assertTrue(PathUtils.isSymbolicLink(FileAccessPermission.Allowed, link.toString()))
             assertFalse(PathUtils.isSymbolicLink(FileAccessPermission.Allowed, target.toString()))
@@ -62,12 +62,12 @@ class PathUtilsJvmTest {
     }
 
     @Test
-    fun listMarksSymbolicLinkWithoutTreatingItAsDirectory() {
+    fun listMarksSymbolicLinkWithoutTreatingItAsDirectory() = kotlinx.coroutines.runBlocking {
         val root = Files.createTempDirectory("path-utils-list-link")
         val outside = Files.createTempDirectory("path-utils-list-target")
         val link = root.resolve("outside-link")
         try {
-            runCatching { Files.createSymbolicLink(link, outside) }.getOrNull() ?: return
+            runCatching { Files.createSymbolicLink(link, outside) }.getOrNull() ?: return@runBlocking
 
             val listed = PathUtils.getFileAndFolder(FileAccessPermission.Allowed, root.toString()).getOrThrow().single()
 
@@ -82,14 +82,14 @@ class PathUtilsJvmTest {
     }
 
     @Test
-    fun pathBoundaryRejectsSimilarPrefixAndNestedSymbolicLink() {
+    fun pathBoundaryRejectsSimilarPrefixAndNestedSymbolicLink() = kotlinx.coroutines.runBlocking {
         val parent = Files.createTempDirectory("path-utils-boundary")
         val root = Files.createDirectory(parent.resolve("share"))
         val similar = Files.createDirectory(parent.resolve("share-backup"))
         val outside = Files.createDirectory(parent.resolve("outside"))
         val link = root.resolve("outside-link")
         try {
-            runCatching { Files.createSymbolicLink(link, outside) }.getOrNull() ?: return
+            runCatching { Files.createSymbolicLink(link, outside) }.getOrNull() ?: return@runBlocking
 
             assertTrue(PathUtils.isPathWithinRoot(FileAccessPermission.Allowed, root.toString(), root.toString()))
             assertTrue(
@@ -109,14 +109,14 @@ class PathUtilsJvmTest {
     }
 
     @Test
-    fun deleteDirectoryNeverDeletesSymbolicLinkTarget() {
+    fun deleteDirectoryNeverDeletesSymbolicLinkTarget() = kotlinx.coroutines.runBlocking {
         val parent = Files.createTempDirectory("path-utils-safe-delete")
         val root = Files.createDirectory(parent.resolve("root"))
         val outside = Files.createDirectory(parent.resolve("outside"))
         val sentinel = Files.writeString(outside.resolve("keep.txt"), "keep")
         val link = root.resolve("outside-link")
         try {
-            runCatching { Files.createSymbolicLink(link, outside) }.getOrNull() ?: return
+            runCatching { Files.createSymbolicLink(link, outside) }.getOrNull() ?: return@runBlocking
 
             PathUtils.deleteDirectory(FileAccessPermission.Allowed, root.toString())
 
@@ -154,13 +154,13 @@ class PathUtilsJvmTest {
     }
 
     @Test
-    fun resolveCanonicalPathFollowsSymlinkAndMissingLeaf() {
+    fun resolveCanonicalPathFollowsSymlinkAndMissingLeaf() = kotlinx.coroutines.runBlocking {
         val root = Files.createTempDirectory("path-utils-canonical")
         val target = Files.writeString(root.resolve("notes.txt"), "ok")
         val link = root.resolve("notes-link.txt")
         val missing = root.resolve("new.bin")
         try {
-            runCatching { Files.createSymbolicLink(link, target) }.getOrNull() ?: return
+            runCatching { Files.createSymbolicLink(link, target) }.getOrNull() ?: return@runBlocking
             assertEquals(
                 target.toRealPath().toString(),
                 PathUtils.resolveCanonicalPath(FileAccessPermission.Allowed, link.toString()),

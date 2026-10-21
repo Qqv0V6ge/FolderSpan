@@ -12,6 +12,7 @@ import com.folderspan.service.http.client.HttpRouteClientManager.Companion.PORT
 import com.folderspan.service.http.tls.normalizeTlsFingerprintSha256
 import com.folderspan.service.path.DevicePathClient
 import com.folderspan.service.session.DeviceSessionClientManager
+import com.folderspan.service.webui.WebUiAttachment
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient

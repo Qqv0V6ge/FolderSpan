@@ -36,7 +36,7 @@ internal class DeviceSessionConnection(
     incomingFrameCapacity: Int = DEVICE_SESSION_MAX_FRAME_QUEUE_CAPACITY,
     private val creditWaitTimeoutMillis: Long = DEVICE_SESSION_CREDIT_WAIT_TIMEOUT_MILLIS,
     private val onPing: (suspend (ByteArray) -> Unit)? = null,
-) {
+) : DeviceSessionFrameConnection {
     private val mutex = Mutex()
     private val openStreams = HashSet<Int>()
     private val incomingFrames = Channel<DeviceSessionFrame>(capacity = incomingFrameCapacity.coerceAtLeast(1))
@@ -46,12 +46,12 @@ internal class DeviceSessionConnection(
     private var closed = false
     private var goAway: DeviceSessionGoAway? = null
 
-    val incomingEvents: ReceiveChannel<DeviceSessionFrame>
+    override val incomingEvents: ReceiveChannel<DeviceSessionFrame>
         get() = incomingFrames
 
-    suspend fun openStream(
-        payload: ByteArray = ByteArray(0),
-        onStreamAllocated: suspend (Int) -> Unit = {},
+    override suspend fun openStream(
+        payload: ByteArray,
+        onStreamAllocated: suspend (Int) -> Unit,
     ): Int {
         val streamId = mutex.withLock {
             ensureOpenLocked()
@@ -82,7 +82,7 @@ internal class DeviceSessionConnection(
         return streamId
     }
 
-    suspend fun acceptRemoteStream(streamId: Int): Boolean {
+    override suspend fun acceptRemoteStream(streamId: Int): Boolean {
         return mutex.withLock {
             ensureOpenLocked()
             openStreams.contains(streamId) || if (openStreams.size >= maxActiveStreams) {
@@ -95,7 +95,7 @@ internal class DeviceSessionConnection(
         }
     }
 
-    suspend fun sendData(streamId: Int, payload: ByteArray) {
+    override suspend fun sendData(streamId: Int, payload: ByteArray) {
         if (payload.size <= DEVICE_SESSION_MAX_PAYLOAD_BYTES) {
             sendDataFrame(streamId, payload)
             return
@@ -109,23 +109,21 @@ internal class DeviceSessionConnection(
         }
     }
 
-    suspend fun sendControl(payload: ByteArray) {
+    override suspend fun sendControl(payload: ByteArray) {
         val enveloped = DeviceSessionProtocol.envelopeControl(payload)
         var offset = 0
         while (offset < enveloped.size) {
             val end = minOf(offset + DEVICE_SESSION_MAX_PAYLOAD_BYTES, enveloped.size)
-            send(
-                DeviceSessionFrame(
-                    type = DeviceSessionFrameType.Data,
-                    streamId = DEVICE_SESSION_CONTROL_STREAM_ID,
-                    payload = enveloped.copyOfRange(offset, end),
-                )
-            )
+            sendControlFrame(enveloped.copyOfRange(offset, end))
             offset = end
         }
     }
 
-    suspend fun sendTrailer(streamId: Int, payload: ByteArray = ByteArray(0)) {
+    suspend fun sendControlFrame(payload: ByteArray) {
+        send(DeviceSessionFrame(DeviceSessionFrameType.Data, DEVICE_SESSION_CONTROL_STREAM_ID, payload))
+    }
+
+    override suspend fun sendTrailer(streamId: Int, payload: ByteArray) {
         val bounded = if (payload.size <= DEVICE_SESSION_MAX_PAYLOAD_BYTES) {
             payload
         } else {
@@ -135,17 +133,17 @@ internal class DeviceSessionConnection(
         closeLocalStream(streamId)
     }
 
-    suspend fun sendWindowUpdate(streamId: Int, creditBytes: Int) {
+    override suspend fun sendWindowUpdate(streamId: Int, creditBytes: Int) {
         send(DeviceSessionFrames.windowUpdate(streamId, creditBytes))
     }
 
 
-    suspend fun sendRst(streamId: Int, errorCode: Int = 0) {
+    override suspend fun sendRst(streamId: Int, errorCode: Int) {
         send(DeviceSessionFrames.rst(streamId, errorCode))
         closeLocalStream(streamId)
     }
 
-    suspend fun ping(payload: ByteArray): ByteArray {
+    override suspend fun ping(payload: ByteArray): ByteArray {
         val bounded = if (payload.size <= DEVICE_SESSION_MAX_PAYLOAD_BYTES) {
             payload
         } else {
@@ -160,7 +158,7 @@ internal class DeviceSessionConnection(
         return waiter.await()
     }
 
-    suspend fun goAway() {
+    override suspend fun goAway() {
         val lastId = mutex.withLock {
             ensureOpenLocked()
             lastStreamId
@@ -169,7 +167,7 @@ internal class DeviceSessionConnection(
         close()
     }
 
-    suspend fun close() {
+    override suspend fun close() {
         val waiters = mutex.withLock {
             if (closed) return
             closed = true
@@ -196,7 +194,7 @@ internal class DeviceSessionConnection(
         }
     }
 
-    suspend fun receivedGoAway(): DeviceSessionGoAway? = mutex.withLock { goAway }
+    override suspend fun receivedGoAway(): DeviceSessionGoAway? = mutex.withLock { goAway }
 
     private suspend fun dispatch(frame: DeviceSessionFrame): Boolean {
         when (frame.type) {

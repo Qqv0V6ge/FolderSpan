@@ -18,8 +18,29 @@ import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.protobuf.ProtoBuf
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 
 class NetworkStateTest {
+    @Test
+    fun persistenceFailureDoesNotChangeInMemoryEntries(): Unit = runBlocking {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        try {
+            val database = createInMemoryDatabase(driver)
+            val state = NetworkState(database)
+            val network = Network(name = "saved", pathSeparator = "/", protocol = "FTP", host = "127.0.0.1", username = "", password = "")
+            state.addNetwork(network, true)
+            val saved = state.entries.single()
+            for (operation in listOf("INSERT", "UPDATE", "DELETE")) {
+                driver.execute(null, "CREATE TRIGGER fail_$operation BEFORE $operation ON NetworkDrive BEGIN SELECT RAISE(FAIL, 'storage full'); END", 0)
+            }
+            assertFailsWith<Exception> { state.addNetwork(network, true) }
+            assertFailsWith<Exception> { state.updateEntry(saved, network) }
+            assertFailsWith<Exception> { state.removeEntry(saved) }
+            assertEquals(listOf(saved), state.entries.toList())
+            assertEquals(1, database.networkDriveQueries.selectAll().executeAsListAwait().size)
+        } finally { driver.close() }
+    }
+
     @Test
     fun loadPersistedS3Extras() = runBlocking {
         val database = createInMemoryDatabase()
@@ -252,9 +273,8 @@ private fun decryptPassword(password: String): String {
     return SymmetricCrypto.decrypt(password)
 }
 
-private fun createInMemoryDatabase(): FolderSpanDatabase {
+private fun createInMemoryDatabase(driver: JdbcSqliteDriver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)): FolderSpanDatabase {
     SettingsUtils.init(createSettings())
-    val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
     FolderSpanDatabase.Schema.create(driver)
     DatabaseReady.markReady()
 

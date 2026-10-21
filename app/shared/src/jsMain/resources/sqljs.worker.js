@@ -2,149 +2,98 @@ importScripts("sql-wasm.js");
 
 const DB_NAME = "folderspan-sqljs";
 const STORE_NAME = "databases";
-const DB_KEY = "main";
+const runtime = new URL(self.location.href).searchParams.get("runtime");
+if (!runtime) throw new Error("Runtime namespace is required");
+const DB_KEY = "runtime:" + new URL(runtime).origin;
+let db;
+let inTransaction = false;
+let lastInsertRowId = 0;
+let storageFailure;
 
-let db = null;
-let idbPromise = null;
-let saveTimer = null;
-
-function getIdb() {
-  if (!self.indexedDB) {
-    return Promise.resolve(null);
-  }
-  if (idbPromise) {
-    return idbPromise;
-  }
-  idbPromise = new Promise((resolve) => {
-    const request = indexedDB.open(DB_NAME, 1);
-    request.onupgradeneeded = () => {
-      const database = request.result;
-      if (!database.objectStoreNames.contains(STORE_NAME)) {
-        database.createObjectStore(STORE_NAME);
-      }
-    };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => resolve(null);
-  });
-  return idbPromise;
-}
-
-function toArrayBuffer(data) {
-  if (!data) return null;
-  if (data instanceof ArrayBuffer) return data;
-  if (data.buffer instanceof ArrayBuffer) {
-    return data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
-  }
-  return null;
-}
+const idbPromise = new Promise((resolve, reject) => {
+  const request = indexedDB.open(DB_NAME, 1);
+  request.onupgradeneeded = () => {
+    if (!request.result.objectStoreNames.contains(STORE_NAME)) request.result.createObjectStore(STORE_NAME);
+  };
+  request.onsuccess = () => resolve(request.result);
+  request.onerror = () => reject(request.error);
+  request.onblocked = () => reject(new Error("Browser database upgrade blocked"));
+});
 
 async function loadDatabase() {
-  const idb = await getIdb();
-  if (!idb) return null;
-  return new Promise((resolve) => {
+  const idb = await idbPromise;
+  return new Promise((resolve, reject) => {
     const tx = idb.transaction(STORE_NAME, "readonly");
-    const store = tx.objectStore(STORE_NAME);
-    const request = store.get(DB_KEY);
-    request.onsuccess = () => resolve(request.result || null);
-    request.onerror = () => resolve(null);
+    const request = tx.objectStore(STORE_NAME).get(DB_KEY);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+    tx.onabort = () => reject(tx.error);
   });
 }
 
-async function saveDatabase(buffer) {
-  const idb = await getIdb();
-  if (!idb) return;
-  return new Promise((resolve) => {
-    const tx = idb.transaction(STORE_NAME, "readwrite");
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => resolve();
-    tx.onabort = () => resolve();
-    const store = tx.objectStore(STORE_NAME);
-    store.put(buffer, DB_KEY);
-  });
+async function saveDatabase() {
+  const idb = await idbPromise;
+  const bytes = db.export();
+  try {
+    await new Promise((resolve, reject) => {
+      const tx = idb.transaction(STORE_NAME, "readwrite");
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error("Browser database save aborted"));
+      tx.objectStore(STORE_NAME).put(bytes, DB_KEY);
+    });
+  } catch (error) {
+    // A failed save must not later appear successful because another command flushed the same memory.
+    storageFailure = error;
+    throw error;
+  }
 }
 
-function scheduleSave() {
-  if (saveTimer) return;
-  saveTimer = setTimeout(() => {
-    saveTimer = null;
-    if (!db) return;
-    try {
-      const exportData = db.export();
-      const buffer = toArrayBuffer(exportData);
-      if (buffer) {
-        saveDatabase(buffer);
-      }
-    } catch (_) {
-    }
-  }, 200);
-}
-
-async function createDatabase() {
-  const SQL = await self.initSqlJs({
-    locateFile: () => "sql-wasm.wasm"
-  });
+const ready = (async () => {
+  const SQL = await self.initSqlJs({ locateFile: () => "sql-wasm.wasm" });
   const saved = await loadDatabase();
-  if (saved) {
-    db = new SQL.Database(new Uint8Array(saved));
-  } else {
-    db = new SQL.Database();
-  }
-}
+  db = saved ? new SQL.Database(new Uint8Array(saved)) : new SQL.Database();
+})();
 
-function onModuleReady() {
-  const data = this.data;
-
-  switch (data && data.action) {
-    case "exec": {
-      if (!data.sql) {
-        throw new Error("exec: Missing query string");
+async function execute(data) {
+  await ready;
+  if (storageFailure) throw storageFailure;
+  let results;
+  switch (data.action) {
+    case "exec":
+      if (!data.sql) throw new Error("exec: Missing query string");
+      if (/^\s*SELECT\s+last_insert_rowid\(\)\s*;?\s*$/i.test(data.sql)) {
+        return { columns: ["last_insert_rowid()"], values: [[lastInsertRowId]] };
       }
-      const results = db.exec(data.sql, data.params);
-      const isWrite = !/^\s*select\b/i.test(data.sql);
-      if (isWrite) {
-        scheduleSave();
+      results = db.exec(data.sql, data.params);
+      // SQL.js export closes/reopens SQLite and resets this connection-local value.
+      if (/^\s*(INSERT|REPLACE)\b/i.test(data.sql)) {
+        lastInsertRowId = db.exec("SELECT last_insert_rowid()")[0].values[0][0];
       }
-      return postMessage({
-        id: data.id,
-        results: results[0] ?? { values: [] }
-      });
-    }
+      if (!inTransaction && !/^\s*(select\b|pragma\s+user_version\s*$)/i.test(data.sql)) await saveDatabase();
+      return results[0] ?? { values: [] };
     case "begin_transaction":
-      return postMessage({
-        id: data.id,
-        results: db.exec("BEGIN TRANSACTION;")
-      });
-    case "end_transaction": {
-      const results = db.exec("END TRANSACTION;");
-      scheduleSave();
-      return postMessage({
-        id: data.id,
-        results
-      });
-    }
+      results = db.exec("BEGIN TRANSACTION;");
+      inTransaction = true;
+      return results;
+    case "end_transaction":
+      results = db.exec("END TRANSACTION;");
+      inTransaction = false;
+      await saveDatabase();
+      return results;
     case "rollback_transaction":
-      return postMessage({
-        id: data.id,
-        results: db.exec("ROLLBACK TRANSACTION;")
-      });
+      results = db.exec("ROLLBACK TRANSACTION;");
+      inTransaction = false;
+      return results;
     default:
-      throw new Error(`Unsupported action: ${data && data.action}`);
+      throw new Error(`Unsupported action: ${data.action}`);
   }
 }
 
-function onError(err) {
-  return postMessage({
-    id: this.data.id,
-    error: err
+let queue = Promise.resolve();
+self.onmessage = ({ data }) => {
+  queue = queue.then(async () => {
+    try { postMessage({ id: data.id, results: await execute(data) }); }
+    catch (error) { postMessage({ id: data.id, error: String(error && error.message || error) }); }
   });
-}
-
-if (typeof importScripts === "function") {
-  db = null;
-  const sqlModuleReady = createDatabase();
-  self.onmessage = (event) => {
-    return sqlModuleReady
-      .then(onModuleReady.bind(event))
-      .catch(onError.bind(event));
-  };
-}
+};

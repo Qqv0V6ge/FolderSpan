@@ -20,7 +20,6 @@ The system SHALL allow an approved WebRTC-backed Device Session to fetch and man
 - **WHEN** a device has an approved WebRTC-backed Device Session to another device
 - **THEN** it can delete a remote bookmark
 - **AND** the operation result matches the common Session and HTTP bookmark behavior
-
 ### Requirement: WebRTC bookmark RPC SHALL reuse HTTP bookmark permissions
 The system SHALL validate WebRTC-backed Device Session bookmark requests through the same session-bound identity and role-based permission model used by other device transports and HTTP bookmark routes. Individual bookmark calls SHALL NOT require a second WebRTC-specific token field.
 

@@ -7,40 +7,36 @@ import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.onLongClick
 
 fun Modifier.combinedClickableWithContextClick(
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
+    deferTouchLongClick: Boolean = false,
 ): Modifier {
     val pointerModifier = if (onLongClick == null) {
         Modifier
     } else {
         Modifier.pointerInput(onLongClick) {
-            while (true) {
-                awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val isSecondaryMousePress =
-                            event.type == PointerEventType.Press &&
-                                    event.buttons.isSecondaryPressed &&
-                                    event.changes.any { change ->
-                                        change.type == PointerType.Mouse && change.changedToDownIgnoreConsumed()
-                                    }
-
-                        if (isSecondaryMousePress) {
-                            event.changes.forEach { change -> change.consume() }
-                            onLongClick()
-                            while (true) {
-                                val nextEvent = awaitPointerEvent()
-                                if (!nextEvent.buttons.isSecondaryPressed) {
-                                    break
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent()
+                    val isSecondaryMousePress =
+                        event.type == PointerEventType.Press &&
+                                event.buttons.isSecondaryPressed &&
+                                event.changes.any { change ->
+                                    change.type == PointerType.Mouse && change.changedToDownIgnoreConsumed()
                                 }
-                            }
-                            break
-                        }
 
-                        if (event.changes.all { change -> !change.pressed }) {
-                            break
+                    if (isSecondaryMousePress) {
+                        event.changes.forEach { change -> change.consume() }
+                        onLongClick()
+                        while (true) {
+                            val nextEvent = awaitPointerEvent()
+                            if (!nextEvent.buttons.isSecondaryPressed) {
+                                break
+                            }
                         }
                     }
                 }
@@ -53,9 +49,17 @@ fun Modifier.combinedClickableWithContextClick(
     } else {
         Modifier.combinedClickable(
             onClick = onClick,
-            onLongClick = onLongClick,
+            onLongClick = if (deferTouchLongClick) ({}) else onLongClick,
         )
     }
 
-    return this.then(pointerModifier).then(clickableModifier)
+    val longPressSemantics = if (deferTouchLongClick && onLongClick != null) {
+        Modifier.semantics {
+            onLongClick {
+                onLongClick()
+                true
+            }
+        }
+    } else Modifier
+    return this.then(pointerModifier).then(longPressSemantics).then(clickableModifier)
 }

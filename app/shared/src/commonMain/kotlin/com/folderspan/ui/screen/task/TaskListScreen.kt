@@ -319,18 +319,15 @@ object TaskListScreen : AppScreenRoute {
                         // 删除按钮
                         FloatingActionButton(
                             onClick = {
-                                selectedTaskItems.forEach { task ->
-                                    when (task.status) {
-                                        StatusEnum.LOADING, StatusEnum.PAUSE -> taskState.requestCancel(task)
-                                        else -> taskState.delete(task)
-                                    }
-                                }
+                                taskState.requestDeleteTasks(selectedTaskItems.map { it.key })
                                 selectedTasks = emptySet()
                                 selectionMode = false
                             },
                             containerColor = colorScheme.error
                         ) {
-                            Icon(Icons.Default.Delete, AppStrings.ui_delete)
+                            Icon(Icons.Default.Delete, if (selectedTaskItems.all {
+                                it.status == StatusEnum.LOADING || it.status == StatusEnum.PAUSE
+                            }) AppStrings.ui_cancel_task else AppStrings.ui_delete_task)
                         }
                     }
                 }
@@ -417,10 +414,7 @@ object TaskListScreen : AppScreenRoute {
                             onResume = { item -> taskState.requestResume(item) },
                             onContinue = { item -> fileState.continueTask(item) },
                             onDelete = { item ->
-                                when (item.status) {
-                                    StatusEnum.LOADING, StatusEnum.PAUSE -> taskState.requestCancel(item)
-                                    else -> taskState.delete(item)
-                                }
+                                taskState.requestDeleteTasks(listOf(item.key))
                             },
                             modifier = Modifier.padding(4.dp)
                         )

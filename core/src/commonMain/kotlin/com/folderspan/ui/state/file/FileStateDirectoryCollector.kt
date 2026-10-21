@@ -112,7 +112,6 @@ internal class FileStateDirectoryCollector(
                     }
                     entriesResult.map { entries ->
                         entries
-                            .asSequence()
                             .map { entry ->
                                 entry.withCopy(
                                     protocol = FileProtocol.Local,

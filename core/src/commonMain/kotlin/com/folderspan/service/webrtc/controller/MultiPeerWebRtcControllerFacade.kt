@@ -1,5 +1,6 @@
 package com.folderspan.service.webrtc.controller
 
+import com.folderspan.runtime.RuntimeServiceFailures
 import com.folderspan.PlatformType
 import com.folderspan.createSettings
 import com.folderspan.currentDeviceName
@@ -202,6 +203,18 @@ class MultiPeerWebRtcController(
 
     fun disconnect() {
         disconnectInternal(clearConfig = true)
+    }
+
+    suspend fun stop() {
+        val signaling = signalingClient
+        signalingClient = null
+        val runtimes = peerSessions.values.mapNotNull { it.clientRuntime }
+        val sessionJobs = peerSessions.values.mapNotNull { it.sessionScope?.coroutineContext?.get(Job) }
+        peerSessions.values.forEach { it.clientRuntime = null }
+        RuntimeServiceFailures.observe("webrtc-disconnect") { disconnectInternal(clearConfig = true) }
+        RuntimeServiceFailures.observe("webrtc-signaling-stop") { signaling?.close() }
+        runtimes.forEach { runtime -> RuntimeServiceFailures.observe("webrtc-session-stop") { runtime.close() } }
+        sessionJobs.forEach { it.join() }
     }
 
     fun requestPeerConnection(

@@ -59,8 +59,13 @@ class ShareNetworkRouteClient(
     private val authHttpClient = httpClient.config { followRedirects = false }
     private var sessionToken: String? = null
 
-    private suspend fun <T> withBlockingFileIo(block: () -> T): T = withContext(Dispatchers.Default) {
+    private suspend fun <T> withBlockingFileIo(block: suspend () -> T): T = withContext(Dispatchers.Default) {
         block()
+    }
+
+    suspend fun close() {
+        try { requestRegistry.cancelAll(AppStrings.ui_link_share_break) }
+        finally { authHttpClient.close(); httpClient.close() }
     }
 
     /**
@@ -278,7 +283,7 @@ class ShareNetworkRouteClient(
                         }
                     }
 
-                    fun buildEntry(entry: FileSimpleInfo): ShareNetworkEntry? {
+                    suspend fun buildEntry(entry: FileSimpleInfo): ShareNetworkEntry? {
                         val relativeEncoded = buildRelativePath(rootPath, entry.path)
                         if (relativeEncoded.isBlank() || relativeEncoded == "/") return null
                         val relativeDecoded =
