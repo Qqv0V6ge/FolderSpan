@@ -221,7 +221,15 @@
     <string name="ui_cross_network_management">Cross-network management</string>
     <string name="webrtc_room_id_label">Room ID</string>
     <string name="webrtc_stun_url_label">STUN URL</string>
-    <string name="webrtc_turn_url_label">TURN URL</string>
+    <string name="webrtc_turn_url_label">TURN URL (separate multiple URLs with semicolons)</string>
+    <string name="webrtc_invalid_ice_url">Invalid ICE URL; check the scheme, host, port and transport</string>
+    <string name="webrtc_ice_failed_without_turn">No usable ICE path; TURN relay is not configured</string>
+    <string name="webrtc_ice_failed_turn_credentials">No usable ICE path; TURN credentials are incomplete</string>
+    <string name="webrtc_ice_failed_check_services">No usable ICE path; check STUN/TURN reachability, credentials and network policy</string>
+    <string name="webrtc_ice_server_unreachable">An ICE service reported unreachable (701); check its address, network access and TLS certificate</string>
+    <string name="webrtc_ice_server_auth_rejected">An ICE service reported an authentication or access rejection</string>
+    <string name="webrtc_ice_recovery_timeout">ICE recovery exceeded 30 seconds; the connection was closed. Reconnect the device</string>
+    <string name="webrtc_ice_candidate_limit_exceeded">Pending remote ICE candidates exceeded the safety limit; the connection was closed</string>
     <string name="webrtc_waiting_for_peer_approval">Waiting for peer approval</string>
     <string name="webrtc_ice_negotiating">Negotiating ICE</string>
     <string name="webrtc_establishing_data_channel">Establishing data channel</string>

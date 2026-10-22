@@ -12,7 +12,7 @@
 - docs/networking / MCP Streamable HTTP 服务（含原生生命周期与 Runtime 客户端监听归属、Token Scope、本机默认监听与可选局域网、HTTP/HTTPS 端点、仅列出和连接已发现设备的工具、四数据源跨源操作、4 MiB 范围读取、512 KiB 直接写入/追加、目录创建、乐观并发条件、敏感度标记与安全说明）；含终态任务清理失败码、同 ID 重试与数据保护边界：docs/networking/mcp-http-server.md
 - docs/networking / Headless Runtime Web UI 与 Desktop 原有服务隔离（run 与 IDEA hotRun 开发版资源快速启动、none/JS/Wasm 独立发行与 JAR 资源读取、访问密钥离线重置与存储位置、端口 12043、统一 runtime 登录与内联目标切换、移除 standalone、显式会话令牌、同源默认与可信跨源白名单、明文 HTTP 风险、WebSocket 平台协议与 HTTP 正文、宿主设备/FSAR 正文直接传输与分享范围响应、原生目录数量与不可读回退同步、轻量递归统计、完整文件名与冲突原因、受限目录计数边界、符号链接拒绝、有界事件推送、浏览器目标隔离与资源回收）：docs/networking/web-ui.md
 - docs/networking / 同账号设备局域网自动连接（含本机默认关闭开关、五分钟可信快照、严格身份字段、显式授权模式、发现/连接签名证明、防重放与临时授权撤销）：docs/networking/account-device-lan-auto-connect.md
-- docs/networking / WebRTC 作为统一 Device Session 字节载体的建连审批、一次性授权、可靠有序通道、背压上限、关闭链路、平台装配及验证说明：docs/networking/device-session-over-webrtc.md
+- docs/networking / WebRTC 统一 Session 的候选期限、双栈与多 TURN URI、原生服务错误码、认证观测方向、Linux 地址切换、浏览器与双 Android 互通、SSH Mac/iOS、严格测试 CA 的 Android TLS 443 中继/证书拒绝复验、资源恢复和锁文件边界：docs/networking/device-session-over-webrtc.md
 - docs/networking / 唯一 FSAR2 小文件流格式、codec 能力协商、Session/WebRTC/链接分享映射、设备分享 Session 边界与跨平台回滚说明：docs/networking/fsar-stream-transfer.md
 - docs/product / 各平台权限检查、显式申请与设置入口、Android 通知总开关及拒绝恢复、iOS/macOS 局域网、Windows/Linux 通知和防火墙引导、Web 站点与文件授权说明、未知状态及可选高级权限：docs/product/permissions.md
 - docs/product / 通知开发说明、各平台通知状态检查与权限页显式申请和设置恢复、跨平台系统通知与 Desktop 原生动作按钮、前后台与设备连接强提醒分发策略、账号通知 Markdown、链接与图片编写契约、路由目录、公开公告目录客户端及公告扇出边界、公开最新应用更新客户端（含 release/beta 渠道、打开关于页与切换渠道不请求、历史版本列表、本地页签 upsert、不发送系统通知）：docs/product/notifications.md
@@ -26,6 +26,10 @@
 - ui/screen/network/form / 网络表单：app/shared/src/commonMain/kotlin/com/folderspan/ui/screen/network/form/README.md
 - ui / UI Agents 概览：app/shared/src/commonMain/kotlin/com/folderspan/ui/AGENTS.md
 - ui/components / 组件规范：app/shared/src/commonMain/kotlin/com/folderspan/ui/components/README.md
+- openspec/changes/archive/2026-10-22-add-webrtc-udp-ipv6-p2p / IPv4 UDP 打洞、IPv6 P2P、TURN UDP/TCP/TLS 兜底、ICE 恢复与对端观测诊断变更提案：openspec/changes/archive/2026-10-22-add-webrtc-udp-ipv6-p2p/proposal.md
+- openspec/changes/archive/2026-10-22-add-webrtc-udp-ipv6-p2p / 双栈 ICE、候选隔离、多 TURN 接入、认证对端统计回报原型、有界网络恢复及真实链路矩阵设计：openspec/changes/archive/2026-10-22-add-webrtc-udp-ipv6-p2p/design.md
+- openspec/changes/archive/2026-10-22-add-webrtc-udp-ipv6-p2p / 26/26 项完成的候选生命周期、双栈与多 TURN 配置、对端回报、ICE 恢复及 TCP/TLS 与真实网络验收实施跟踪：openspec/changes/archive/2026-10-22-add-webrtc-udp-ipv6-p2p/tasks.md
+- openspec/changes/archive/2026-10-22-add-webrtc-udp-ipv6-p2p/specs/webrtc-ice-connectivity / 双栈 UDP 连通性、TURN TCP/TLS、ICE 恢复、候选顺序、服务配置、观测来源与诊断权限增量规范：openspec/changes/archive/2026-10-22-add-webrtc-udp-ipv6-p2p/specs/webrtc-ice-connectivity/spec.md
 - openspec/changes/archive/2026-10-04-cleanup-unfinished-task-data-on-delete / 取消后删除任务的半成品清理、完成成果保护与失败弹窗变更提案：openspec/changes/archive/2026-10-04-cleanup-unfinished-task-data-on-delete/proposal.md
 - openspec/changes/archive/2026-10-04-cleanup-unfinished-task-data-on-delete / 独立残留清单、端点归属与交付、取消收尾、共享删除协调、失败选择及兼容迁移设计；含 v1.0.0 发布核对及各端点实施能力矩阵：openspec/changes/archive/2026-10-04-cleanup-unfinished-task-data-on-delete/design.md
 - openspec/changes/archive/2026-10-04-cleanup-unfinished-task-data-on-delete / 清单持久化、产物生命周期、删除清理、共享弹窗、MCP 和跨平台验证实施任务：openspec/changes/archive/2026-10-04-cleanup-unfinished-task-data-on-delete/tasks.md
@@ -49,6 +53,7 @@
 - openspec/changes/archive/2026-10-05-reuse-device-session-over-webrtc/specs/webrtc-device-path-rpc / webrtc-device-path-rpc 增量规范：openspec/changes/archive/2026-10-05-reuse-device-session-over-webrtc/specs/webrtc-device-path-rpc/spec.md
 - openspec/changes/archive/2026-10-05-reuse-device-session-over-webrtc/specs/webrtc-device-rpc / webrtc-device-rpc 增量规范：openspec/changes/archive/2026-10-05-reuse-device-session-over-webrtc/specs/webrtc-device-rpc/spec.md
 - openspec/changes/archive/2026-10-05-reuse-device-session-over-webrtc / 实现任务及全平台验证收尾状态：openspec/changes/archive/2026-10-05-reuse-device-session-over-webrtc/tasks.md
+- openspec/specs/webrtc-ice-connectivity / IPv4 UDP 打洞、IPv6 P2P、直连优先与 TURN UDP/TCP/TLS 兜底、有界 ICE 恢复、候选隔离、观测来源和诊断权限主规范：openspec/specs/webrtc-ice-connectivity/spec.md
 - openspec/specs/lan-device-beacon / 局域网签名广播、未验证设备展示、手动证书指纹信任确认与连接限制规范：openspec/specs/lan-device-beacon/spec.md
 - openspec/specs/manage-file-operation-tasks / 文件操作任务恢复、失败项重试、运行指标与多端控制规范；含 Runtime 文件任务执行、取消与删除分离、成果保护、清理失败弹窗，以及拖拽准备会话 Task 和独立复制 Task 交接删除：openspec/specs/manage-file-operation-tasks/spec.md
 - openspec/specs/mcp-automation-tools / MCP 书签、收藏、最近记录、任务、已发现设备连接、网络、同步与跨数据源文件自动化工具规范；含终态任务残留清理、失败错误与同 ID 重试：openspec/specs/mcp-automation-tools/spec.md

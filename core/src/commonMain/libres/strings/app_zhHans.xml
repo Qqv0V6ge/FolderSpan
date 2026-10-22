@@ -221,7 +221,15 @@
     <string name="ui_cross_network_management">跨网管理</string>
     <string name="webrtc_room_id_label">Room ID</string>
     <string name="webrtc_stun_url_label">STUN URL</string>
-    <string name="webrtc_turn_url_label">TURN URL</string>
+    <string name="webrtc_turn_url_label">TURN URL（多个用分号分隔）</string>
+    <string name="webrtc_invalid_ice_url">ICE 地址无效，请检查协议、主机、端口和传输参数</string>
+    <string name="webrtc_ice_failed_without_turn">无法建立可用的 ICE 路径；未配置 TURN 中继</string>
+    <string name="webrtc_ice_failed_turn_credentials">无法建立可用的 ICE 路径；TURN 凭据不完整，请检查中继配置</string>
+    <string name="webrtc_ice_failed_check_services">无法建立可用的 ICE 路径；请检查 STUN/TURN 服务可达性、凭据和网络策略</string>
+    <string name="webrtc_ice_server_unreachable">ICE 服务曾报告无法访问（701），请检查服务地址、网络访问和 TLS 证书</string>
+    <string name="webrtc_ice_server_auth_rejected">ICE 服务曾报告认证或访问被拒绝</string>
+    <string name="webrtc_ice_recovery_timeout">ICE 恢复超过 30 秒，连接已关闭，请重新连接设备</string>
+    <string name="webrtc_ice_candidate_limit_exceeded">远端 ICE 待处理候选超过安全上限，连接已关闭</string>
     <string name="webrtc_waiting_for_peer_approval">等待对端批准</string>
     <string name="webrtc_ice_negotiating">ICE 协商中</string>
     <string name="webrtc_establishing_data_channel">数据通道建立中</string>
