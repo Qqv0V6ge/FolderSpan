@@ -2,6 +2,21 @@
 
 本文件用于汇总仓库中的专项 Markdown 文件及其路径；同步范围排除根目录其他通用文档和 `server/`，`openspec/` 仅登记主规范、活跃变更与已归档变更；描述按“目录名 + 文档内容”生成。
 
+- .agents/skills/openspec-apply-change / Codex OpenSpec 实施技能：项目根与 Store 选择、上下文读取、精确任务跟踪、实施边界与完成验证：.agents/skills/openspec-apply-change/SKILL.md
+- .agents/skills/openspec-archive-change / Codex OpenSpec 归档技能：任务计数、增量规范同步、能力退役规则与归档校验：.agents/skills/openspec-archive-change/SKILL.md
+- .agents/skills/openspec-explore / Codex OpenSpec 探索技能：只读调研、确认后的规划产物记录、Schema 上下文与实施交接边界：.agents/skills/openspec-explore/SKILL.md
+- .agents/skills/openspec-propose / Codex OpenSpec 提案技能：项目上下文、Schema 选择、代码现状调研、依赖产物生成与规划边界：.agents/skills/openspec-propose/SKILL.md
+- .agents/skills/openspec-sync-specs / Codex OpenSpec 规范同步技能：权威增量路径、规则快照、主规范语义合并、能力退役与校验：.agents/skills/openspec-sync-specs/SKILL.md
+- .claude/skills/openspec-apply-change / Claude OpenSpec 实施技能：项目根与 Store 选择、上下文读取、精确任务跟踪、实施边界与完成验证：.claude/skills/openspec-apply-change/SKILL.md
+- .claude/skills/openspec-archive-change / Claude OpenSpec 归档技能：任务计数、增量规范同步、能力退役规则与归档校验：.claude/skills/openspec-archive-change/SKILL.md
+- .claude/skills/openspec-explore / Claude OpenSpec 探索技能：只读调研、确认后的规划产物记录、Schema 上下文与实施交接边界：.claude/skills/openspec-explore/SKILL.md
+- .claude/skills/openspec-propose / Claude OpenSpec 提案技能：项目上下文、Schema 选择、代码现状调研、依赖产物生成与规划边界：.claude/skills/openspec-propose/SKILL.md
+- .claude/skills/openspec-sync-specs / Claude OpenSpec 规范同步技能：权威增量路径、规则快照、主规范语义合并、能力退役与校验：.claude/skills/openspec-sync-specs/SKILL.md
+- .claude/commands/opsx / OpenSpec apply 命令：上下文与实施指引、精确任务位置、范围控制及完成验证：.claude/commands/opsx/apply.md
+- .claude/commands/opsx / OpenSpec archive 命令：任务计数、规范同步状态、能力退役与归档步骤：.claude/commands/opsx/archive.md
+- .claude/commands/opsx / OpenSpec explore 命令：只读探索、确认后的产物记录与规划实施交接：.claude/commands/opsx/explore.md
+- .claude/commands/opsx / OpenSpec propose 命令：上下文与 Schema 选择、现状调研、产物依赖生成与规划边界：.claude/commands/opsx/propose.md
+- .claude/commands/opsx / OpenSpec sync 命令：增量规范语义合并、规则快照、能力退役与主规范校验：.claude/commands/opsx/sync.md
 - docs / 跨模块文档分类、主题索引与维护约定：docs/README.md
 - docs/delivery / FolderSpan Android、Desktop（含 macOS 中英文原生安装器、签名公证、双架构 Linux 与 Windows ARM64 createReleaseDistributable 便携包及原生 WebRTC 限制）、Headless Runtime 专属管理监听、开发启动与 none/JS/Wasm 独立生产打包及便携归档、iOS 与 Web Release 打包命令、JS/Wasm 独立分发与可选兼容合包、体积优化与字体回退、Web 编译内存、签名准备及产物位置：docs/delivery/release-packaging.md
 - docs/delivery / FolderSpan 主分支 CI、私有 Pro 子模块与只读访问令牌配置、共享 Linux 虚拟显示与音频测试环境、macOS 原生安装器测试与打包、X11 输入扩展运行库及分支缓存、正式网关与 Web 内存/超时配置、JS/Wasm 与 Pro/普通版独立构建矩阵、Headless Runtime 在现有预览/发布工作流内的六平台三种界面组合及产物、跨平台 Bash 打包、预览与 Release 草稿工作流、Android 临时签名 Secrets、私钥解密排查及源码/R8 配置、多平台产物和故障排查：docs/delivery/ci-cd-pipeline.md
