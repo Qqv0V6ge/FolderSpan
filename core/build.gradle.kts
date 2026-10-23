@@ -947,6 +947,10 @@ tasks.matching { item -> item.name == "libresGenerateStrings" || item.name == "c
     }
 }
 
+tasks.matching { it.name == "libresGenerateResources" }.configureEach {
+    outputs.doNotCacheIf("Libres aggregate output overlaps string and image generator outputs.") { true }
+}
+
 tasks.matching { item -> item.name.startsWith("copyTestComposeResourcesFor") }.configureEach {
     dependsOn("libresGenerateImages")
 }
