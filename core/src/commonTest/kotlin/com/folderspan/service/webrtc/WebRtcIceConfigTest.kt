@@ -61,11 +61,28 @@ class WebRtcIceConfigTest {
     }
 
     @Test
-    fun buildWebRtcIceServersUsesStunOnlyByDefault() {
+    fun buildWebRtcIceServersUsesNoServersByDefault() {
         val servers = buildWebRtcIceServers()
 
+        assertTrue(servers.isEmpty())
+    }
+
+    @Test
+    fun turnOnlyConfigurationDoesNotAddDefaultStun() {
+        val servers = buildWebRtcIceServers(
+            turnUrl = "turn:relay.example:3478",
+            turnUsername = "user",
+            turnPassword = "secret"
+        )
+
         assertEquals(
-            listOf(WebRtcIceServerConfig(urls = listOf(DEFAULT_WEBRTC_STUN_URL))),
+            listOf(
+                WebRtcIceServerConfig(
+                    urls = listOf("turn:relay.example:3478"),
+                    username = "user",
+                    password = "secret"
+                )
+            ),
             servers
         )
     }
