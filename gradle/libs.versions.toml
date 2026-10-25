@@ -52,7 +52,9 @@ sqldelight = "2.4.0"
 
 # 加密 / 安全
 tink = "1.24.0"
-bcprov = "1.85"
+# Provider 的补丁版本不一定同步发布 PKIX 工件，需分别维护。
+bcprov = "1.85.2"
+bcpkix = "1.85"
 
 # 远程协议
 commons-net = "3.13.0"
@@ -177,7 +179,7 @@ sqldelight-driver-adapters = { module = "app.cash.sqldelight:primitive-adapters"
 # 加密 / 安全
 tink-android = { module = "com.google.crypto.tink:tink-android", version.ref = "tink" }
 bouncycastle-bcprov = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bcprov" }
-bouncycastle-bcpkix = { module = "org.bouncycastle:bcpkix-jdk18on", version.ref = "bcprov" }
+bouncycastle-bcpkix = { module = "org.bouncycastle:bcpkix-jdk18on", version.ref = "bcpkix" }
 
 # 远程协议
 commons-net = { module = "commons-net:commons-net", version.ref = "commons-net" }
