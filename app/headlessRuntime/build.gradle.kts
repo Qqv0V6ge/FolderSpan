@@ -173,6 +173,7 @@ fun registerTarGzTask(taskName: String, appImageTaskName: String, binaryDirector
     tasks.register<Tar>(taskName) {
         dependsOn(appImageTaskName)
         from(layout.buildDirectory.dir("compose/binaries/$binaryDirectoryName/app/$runtimeAppName"))
+        useFileSystemPermissions()
         archiveBaseName.set(runtimePackageName)
         archiveAppendix.set(runtimeWebUi)
         archiveVersion.set(runtimePackageVersion)

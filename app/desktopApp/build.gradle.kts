@@ -186,6 +186,7 @@ fun registerTarGzTask(
     tasks.register<Tar>(taskName) {
         dependsOn(appImageTaskName)
         from(appImageDirectory)
+        useFileSystemPermissions()
         archiveBaseName.set(desktopPackageName)
         archiveVersion.set(desktopPackageVersion)
         archiveExtension.set("tar.gz")
