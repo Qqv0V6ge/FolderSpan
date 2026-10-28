@@ -28,7 +28,8 @@
 - ui/components / 组件规范：app/shared/src/commonMain/kotlin/com/folderspan/ui/components/README.md
 - docs/security / 第十五轮全仓安全审计（FS-49 八个文件变更入口的符号链接与 FS-50 来源/CORS 边界修复、源码核对修正、无旧兼容或迁移的交付约束、47 项回归及 JVM/JS/Wasm 编译证据，保留原有明文 HTTP 风险）：docs/security/2026-10-04-security-audit-round-15.md
 - docs/security / 第十六轮全仓安全审计（原 16/17 文件来自同轮扫描，登记 FS-51 / FS-52，本地读入口及 JVM/Android SFTP/SMB 已修复，82 项专项通过，注明 iOS 尚未修复与 SMB 服务端透明解析边界）：docs/security/2026-10-04-security-audit-round-16.md
-- third-party / 普通版第三方声明维护、来源核验和离线生成说明：third-party/README.md
+- packaging / 免费渠道打包配方、安装升级与启动验证、候选下载和后续上架事项：packaging/README.md
+- third-party / 普通版第三方声明维护、来源核验、运行时源码对应证据和离线生成说明：third-party/README.md
 - third-party/maven/okhttp-publicsuffix-source / OkHttp 公共后缀数据与对应来源说明：third-party/maven/okhttp-publicsuffix-source/README.md
 - third-party/native / iOS 原生依赖源码与重链接交付要求：third-party/native/IOS-RELINK-REQUIREMENTS.md
 - third-party/native/licenses/skia-external/libjpeg-turbo / libjpeg-turbo 上游许可原文：third-party/native/licenses/skia-external/libjpeg-turbo/LICENSE.md
