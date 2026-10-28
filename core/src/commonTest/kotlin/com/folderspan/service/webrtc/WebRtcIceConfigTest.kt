@@ -9,6 +9,105 @@ import kotlin.test.assertTrue
 
 class WebRtcIceConfigTest {
     @Test
+    fun buildWebRtcIceServersUsesNoServersByDefault() {
+        val servers = buildWebRtcIceServers()
+
+        assertEquals(emptyList(), servers)
+    }
+
+    @Test
+    fun buildWebRtcIceServersKeepsExplicitStunAndTurnConfiguration() {
+        val servers = buildWebRtcIceServers(
+            stunUrl = " stun:ice.example.test:3478 ",
+            turnUrl = " turns:relay.example.test:5349 ",
+            turnUsername = " user ",
+            turnPassword = " password "
+        )
+
+        assertEquals(
+            listOf(
+                WebRtcIceServerConfig(urls = listOf("stun:ice.example.test:3478")),
+                WebRtcIceServerConfig(
+                    urls = listOf("turns:relay.example.test:5349"),
+                    username = "user",
+                    password = " password "
+                )
+            ),
+            servers
+        )
+    }
+
+    @Test
+    fun buildWebRtcIceServersSkipsBlankUrlsAndKeepsTurnCredentials() {
+        val servers = buildWebRtcIceServers(
+            stunUrl = " ",
+            turnUrl = "turn:relay.example.test:3478",
+            turnUsername = "user",
+            turnPassword = "secret"
+        )
+
+        assertEquals(
+            listOf(
+                WebRtcIceServerConfig(
+                    urls = listOf("turn:relay.example.test:3478"),
+                    username = "user",
+                    password = "secret"
+                )
+            ),
+            servers
+        )
+    }
+
+    @Test
+    fun buildWebRtcIceServerAttemptsRemovesCredentiallessTurnBeforeStunOnlyFallback() {
+        val servers = listOf(
+            WebRtcIceServerConfig(urls = listOf("stun:ice.example.test:3478")),
+            WebRtcIceServerConfig(urls = listOf("turn:relay.example.test:3478"))
+        )
+
+        assertEquals(
+            listOf(
+                WebRtcIceServerAttempt(
+                    label = "configured",
+                    iceServers = servers
+                ),
+                WebRtcIceServerAttempt(
+                    label = "without-credentialless-turn",
+                    iceServers = listOf(
+                        WebRtcIceServerConfig(urls = listOf("stun:ice.example.test:3478"))
+                    )
+                ),
+                WebRtcIceServerAttempt(
+                    label = "no-ice-servers",
+                    iceServers = emptyList()
+                )
+            ),
+            buildWebRtcIceServerAttempts(servers)
+        )
+    }
+
+    @Test
+    fun buildWebRtcIceServersKeepsBlankTurnCredentialsBlank() {
+        val servers = buildWebRtcIceServers(
+            stunUrl = " ",
+            turnUrl = "turn:relay.example.test:3478",
+            turnUsername = " ",
+            turnPassword = ""
+        )
+
+        assertEquals(
+            listOf(
+                WebRtcIceServerConfig(
+                    urls = listOf("turn:relay.example.test:3478"),
+                    username = "",
+                    password = ""
+                )
+            ),
+            servers
+        )
+    }
+
+    @Test
     fun failedPathDiagnosisDoesNotClaimRelayOrLeakServiceCredentials() {
         val noTurn = emptyList<WebRtcIceServerConfig>().icePathFailureMessage()
         val noCredentials = buildWebRtcIceServers("", "turn:relay.example").icePathFailureMessage()
@@ -61,13 +160,6 @@ class WebRtcIceConfigTest {
     }
 
     @Test
-    fun buildWebRtcIceServersUsesNoServersByDefault() {
-        val servers = buildWebRtcIceServers()
-
-        assertTrue(servers.isEmpty())
-    }
-
-    @Test
     fun turnOnlyConfigurationDoesNotAddDefaultStun() {
         val servers = buildWebRtcIceServers(
             turnUrl = "turn:relay.example:3478",
@@ -81,76 +173,6 @@ class WebRtcIceConfigTest {
                     urls = listOf("turn:relay.example:3478"),
                     username = "user",
                     password = "secret"
-                )
-            ),
-            servers
-        )
-    }
-
-    @Test
-    fun buildWebRtcIceServersSkipsBlankUrlsAndKeepsTurnCredentials() {
-        val servers = buildWebRtcIceServers(
-            stunUrl = " ",
-            turnUrl = "turn:119.91.209.238:3478",
-            turnUsername = "user",
-            turnPassword = "secret"
-        )
-
-        assertEquals(
-            listOf(
-                WebRtcIceServerConfig(
-                    urls = listOf("turn:119.91.209.238:3478"),
-                    username = "user",
-                    password = "secret"
-                )
-            ),
-            servers
-        )
-    }
-
-    @Test
-    fun buildWebRtcIceServerAttemptsRemovesCredentiallessTurnBeforeStunOnlyFallback() {
-        val servers = listOf(
-            WebRtcIceServerConfig(urls = listOf("stun:119.91.209.238:3478")),
-            WebRtcIceServerConfig(urls = listOf("turn:119.91.209.238:3478"))
-        )
-
-        assertEquals(
-            listOf(
-                WebRtcIceServerAttempt(
-                    label = "configured",
-                    iceServers = servers
-                ),
-                WebRtcIceServerAttempt(
-                    label = "without-credentialless-turn",
-                    iceServers = listOf(
-                        WebRtcIceServerConfig(urls = listOf("stun:119.91.209.238:3478"))
-                    )
-                ),
-                WebRtcIceServerAttempt(
-                    label = "no-ice-servers",
-                    iceServers = emptyList()
-                )
-            ),
-            buildWebRtcIceServerAttempts(servers)
-        )
-    }
-
-    @Test
-    fun buildWebRtcIceServersKeepsBlankTurnCredentialsBlank() {
-        val servers = buildWebRtcIceServers(
-            stunUrl = " ",
-            turnUrl = "turn:119.91.209.238:3478",
-            turnUsername = " ",
-            turnPassword = ""
-        )
-
-        assertEquals(
-            listOf(
-                WebRtcIceServerConfig(
-                    urls = listOf("turn:119.91.209.238:3478"),
-                    username = "",
-                    password = ""
                 )
             ),
             servers

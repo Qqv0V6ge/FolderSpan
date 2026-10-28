@@ -89,8 +89,8 @@ class LinuxSystemThemeReaderTest {
     @Test
     fun kdeFindsCustomNamedPaletteInXdgDataDirectories() {
         val fixture = Fixture("plasma")
-        fixture.environment["XDG_CONFIG_HOME"] = "/custom/config"
-        fixture.environment["XDG_DATA_DIRS"] = "/custom/data:/usr/share"
+        fixture.environment["XDG_CONFIG_HOME"] = fixture.path("/custom/config")
+        fixture.environment["XDG_DATA_DIRS"] = fixture.paths("/custom/data", "/usr/share")
         fixture.files["/custom/config/kdeglobals"] = "[General]\nColorScheme=Ocean"
         fixture.files["/custom/data/color-schemes/Ocean.colors"] =
             "[Colors:Window]\nBackgroundNormal=30,35,40"
@@ -121,7 +121,7 @@ class LinuxSystemThemeReaderTest {
     @Test
     fun missingUserKeysFallBackToXdgSystemConfig() {
         val fixture = Fixture("LXQt")
-        fixture.environment["XDG_CONFIG_DIRS"] = "/etc/custom:/etc/xdg"
+        fixture.environment["XDG_CONFIG_DIRS"] = fixture.paths("/etc/custom", "/etc/xdg")
         fixture.files["/home/test/.config/lxqt/lxqt.conf"] = "[Qt]\nstyle=Fusion"
         fixture.files["/etc/custom/lxqt/lxqt.conf"] = "[Palette]\nwindow_color=#212121"
 
@@ -179,6 +179,14 @@ class LinuxSystemThemeReaderTest {
     }
 
     private class Fixture(desktop: String) {
+        // Purely virtual paths: an absolute UNC-compatible root also works on Windows,
+        // without drive-letter colons conflicting with Linux XDG directory separators.
+        // All file reads are injected below; this fixture never accesses the host or network.
+        private val pathRoot = Paths.get("//folderspan-theme-fixture/root")
+
+        fun path(value: String): String = pathRoot.resolve(value.trimStart('/')).toString()
+        fun paths(vararg values: String): String = values.joinToString(":") { path(it) }
+
         val environment = mutableMapOf("XDG_CURRENT_DESKTOP" to desktop)
         val settings = mutableMapOf<String, String>()
         val files = mutableMapOf<String, String>()
@@ -199,8 +207,12 @@ class LinuxSystemThemeReaderTest {
                     else -> null
                 }
             },
-            readFile = { path: Path -> files[path.toString()] },
-            userHome = Paths.get("/home/test")
+            readFile = { path: Path ->
+                if (path.startsWith(pathRoot)) {
+                    files["/" + pathRoot.relativize(path).toString().replace('\\', '/')]
+                } else null
+            },
+            userHome = Paths.get(path("/home/test"))
         )
     }
 }

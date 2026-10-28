@@ -25,7 +25,7 @@ class WebRtcSignalingTransportTest {
     }
 
     @Test
-    fun browserHttpConfigUsesHttpSignalingUrlWithoutDefaultIceServers() {
+    fun browserHttpConfigUsesHttpSignalingUrlWithoutBundledIceServers() {
         val config = buildBrowserWebRtcConfig(" http://127.0.0.1:12040 ")
 
         assertEquals("http://127.0.0.1:12040", config.wssUrl)
