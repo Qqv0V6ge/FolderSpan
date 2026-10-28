@@ -19,14 +19,14 @@ Web 与 Runtime SHALL 配套发布 WebSocket 管理协议 v4（bootstrap transpo
 - **THEN** 服务端返回 426，客户端提示更新 Web 和 Runtime
 
 ### Requirement: Host and Origin remain validated
-服务端 SHALL 校验 Host 属于回环或广告主机。带 Origin 的管理请求 SHALL 默认只接受与请求协议、主机及端口一致的 HTTP/HTTPS 根来源；独立部署的 Web SHALL 通过 Runtime 的显式可信来源白名单授权。登录、预检与受保护操作 SHALL 使用同一来源校验。API 的 CORS 来源 SHALL 只回显已获准的 Origin，SHALL NOT 使用通配符，并设置 `Vary: Origin`；静态资源及无 Origin 请求 SHALL NOT 返回 CORS 头。跨源访问 SHALL 使用显式令牌并禁止自动重定向传递凭据。HTTPS 页面 SHALL NOT 自动降级到 HTTP。
+服务端 SHALL 校验 Host 属于回环或广告主机。Headless Runtime 带 Origin 的管理请求 SHALL 默认接受合法的 HTTP/HTTPS 根来源。`FOLDERSPAN_WEB_UI_ALLOWED_ORIGINS` 未设置时 SHALL 使用 `*`；显式配置白名单时 SHALL 仅接受同源和白名单来源，空值 SHALL 仅接受同源。登录、预检、WebSocket 与受保护操作 SHALL 使用同一来源校验。API 的 CORS 来源 SHALL 只回显已获准的 Origin，SHALL NOT 在响应头中使用通配符，并设置 `Vary: Origin`；静态资源及无 Origin 请求 SHALL NOT 返回 CORS 头。跨源访问 SHALL 使用显式令牌并禁止自动重定向传递凭据。HTTPS 页面 SHALL NOT 自动降级到 HTTP。
 
 #### Scenario: Independent Web connects to Runtime
-- **WHEN** 已列入可信来源白名单的独立 Web 向已选择的 Runtime 登录并提交显式令牌
-- **THEN** CORS 预检与受保护 HTTP 操作可用，Host 和路径保护仍适用
+- **WHEN** 未配置来源白名单时，合法 HTTP/HTTPS 来源的独立 Web 向已选择的 Runtime 登录并提交显式令牌
+- **THEN** CORS 预检、受保护 HTTP 操作与 WebSocket 连接可用，Host、会话鉴权和路径保护仍适用
 
 #### Scenario: Foreign Web is rejected
-- **WHEN** 未列入可信来源白名单的外部页面请求登录、预检或携带有效会话令牌的平台操作
+- **WHEN** Runtime 已显式配置来源白名单，未列入白名单且不同源的外部页面请求登录、预检或携带有效会话令牌的平台操作
 - **THEN** 返回 403，不执行平台操作，也不返回 CORS 允许来源
 
 ### Requirement: Platform operations preserve native semantics

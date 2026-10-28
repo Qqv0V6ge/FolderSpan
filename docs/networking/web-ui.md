@@ -48,8 +48,8 @@ Web 打开后直接显示“登录 FolderSpan”，不再提供独立 Web 内存
 - Web UI 凭据独立于 MCP Token（`fmcp_`）和文件分享 access key。哈希保存在本机敏感设置中，不进入 Pro 设置同步或日志。
 - 登录接口 `POST /api/web-ui/login` 在 JSON 中返回会话令牌，供 HTTP 正文请求的 `X-FolderSpan-WebUi-Session` header 和 WebSocket 首条认证消息使用；不使用 cookie 自动授权。空闲 12 小时过期，最多 16 个并发会话。
 - 未认证可以加载静态资源和 bootstrap；受保护的平台 API 与登出未登录返回 401。
-- Host 必须是回环或已广告的 Web UI 主机。默认仅接受与请求协议、主机、端口一致的 Origin；外部来源的登录、预检和平台操作均返回 403。未携带 Origin 的客户端仍须通过 Host 与会话鉴权。用 MCP Token 登录会被拒绝。
-- Headless 的独立静态站点或开发服务器需预先配置可信来源：启动进程前设置 `FOLDERSPAN_WEB_UI_ALLOWED_ORIGINS`，以逗号分隔完整 HTTP/HTTPS Origin，例如 `http://localhost:8080,https://files.example.com`。不接受通配符、路径或凭据；IPv4 必须使用无前导零的四段十进制地址，IPv6 的完整和压缩写法按地址值匹配。无效配置在生成访问密钥前即报错，未配置的来源不会获准。切换 Runtime 时，目标 Runtime 也必须信任当前页面来源。
+- Host 必须是回环或已广告的 Web UI 主机。Headless 默认接受合法 HTTP/HTTPS Origin 的跨域登录、预检、平台操作与 WebSocket 连接；访问密钥和显式会话令牌仍必需。未携带 Origin 的客户端仍须通过 Host 与会话鉴权。用 MCP Token 登录会被拒绝。
+- 如需限制跨域来源，启动进程前设置 `FOLDERSPAN_WEB_UI_ALLOWED_ORIGINS`，以逗号分隔完整 HTTP/HTTPS Origin，例如 `http://localhost:8080,https://files.example.com`；此时仅接受同源和白名单来源，其他来源返回 403。未设置时默认使用 `*`，显式设为空值则仅接受同源。只支持完整的 `*`，不支持 `https://*.example.com` 等部分通配符；来源不允许路径或凭据，IPv4 必须使用无前导零的四段十进制地址，IPv6 的完整和压缩写法按地址值匹配。无效配置在生成访问密钥前即报错。配置白名单后切换 Runtime 时，目标 Runtime 也必须信任当前页面来源。
 - API 只对已获准的 Origin 回显精确 CORS 来源，并设置 `Vary: Origin`；静态资源与无 Origin 请求不提供 CORS 头。
 - 登录页在明文 HTTP 下持续显示风险提示。不信任的网络应使用打印的 HTTPS 地址；浏览器需要自行信任设备自签名证书。
 
