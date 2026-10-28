@@ -115,7 +115,7 @@ compose.desktop {
             description = desktopPackageDescription
             vendor = desktopPackageVendor
             packageName = desktopAppName
-            modules("java.sql")
+            modules("java.sql", "java.net.http")
 
             linux {
                 iconFile.set(packagingResourcesDir.file("icon-512.png"))

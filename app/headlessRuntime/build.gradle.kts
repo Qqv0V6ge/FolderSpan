@@ -136,7 +136,7 @@ compose.desktop {
             description = "FolderSpan headless runtime"
             vendor = "FolderSpan"
             packageName = runtimeAppName
-            modules("java.sql")
+            modules("java.sql", "java.net.http")
         }
         buildTypes {
             release {
