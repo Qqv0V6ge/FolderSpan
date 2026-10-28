@@ -3,12 +3,37 @@ package com.folderspan.data.main.webrtc
 import strings.AppStrings
 
 import com.folderspan.service.webrtc.signaling.generateRoomId
+import com.folderspan.service.webrtc.models.WebRtcIceServerConfig
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class WebRtcRoomConfigTest {
+    @Test
+    fun savedRoomKeepsExplicitIceServersAndCredentials() {
+        val room = webRtcRoomProfile(source = WebRtcRoomSource.Other).copy(
+            stunUrl = "stun:ice.example.test:3478",
+            turnUrl = "turns:relay.example.test:5349",
+            turnUsername = "saved-user",
+            turnPassword = "saved-password",
+        )
+
+        val config = room.toWebRtcConfigResult().getOrThrow()
+
+        assertEquals(
+            listOf(
+                WebRtcIceServerConfig(urls = listOf(room.stunUrl)),
+                WebRtcIceServerConfig(
+                    urls = listOf(room.turnUrl),
+                    username = room.turnUsername,
+                    password = room.turnPassword,
+                ),
+            ),
+            config.iceServers,
+        )
+    }
+
     @Test
     fun officialRoomBuildsConfigWithOfficialUrlAndHeaders() {
         val previousProvider = WebRtcOfficialGateway.provider
@@ -90,6 +115,18 @@ class WebRtcRoomConfigTest {
         assertFalse(official.copy(name = "  ").canSave())
         assertTrue(official.copy(name = "x".repeat(OfficialRoomNameMaxLength)).canSave())
         assertFalse(official.copy(name = "x".repeat(OfficialRoomNameMaxLength + 1)).canSave())
+    }
+
+    @Test
+    fun roomFormRejectsInvalidIceAndConfigReturnsFailure() {
+        val input = webRtcRoomProfile(WebRtcRoomSource.Other).toInput()
+        assertTrue(input.copy(turnUrl = "turn:relay.example;turns:[2001:db8::1]:443?transport=tcp").canSave())
+        for (invalid in listOf("turn:bad:0", "turn:relay.example;", "turn:[::zz]")) {
+            val room = input.copy(turnUrl = invalid)
+            assertFalse(room.canSave())
+            assertTrue(room.toWebRtcConfigResult().isFailure)
+            assertFalse(room.copy(source = WebRtcRoomSource.Official).canSave())
+        }
     }
 }
 

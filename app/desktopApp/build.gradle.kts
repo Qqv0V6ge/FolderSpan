@@ -1,5 +1,7 @@
+import org.gradle.api.tasks.PathSensitivity
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import org.jetbrains.compose.desktop.application.tasks.AbstractJLinkTask
+import org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -22,9 +24,19 @@ require(Regex("""\d+\.\d+\.\d+""").matches(desktopPackageVersion)) {
     "releaseVersion must use MAJOR.MINOR.PATCH format, but was '$desktopPackageVersion'."
 }
 
-val macLocalNetworkUsagePlist = """
+val macPermissionUsagePlist = """
     <key>NSLocalNetworkUsageDescription</key>
     <string>FolderSpan scans and connects to devices on your local network for file sharing.</string>
+    <key>NSDesktopFolderUsageDescription</key>
+    <string>FolderSpan accesses your Desktop to manage files and folders at your request.</string>
+    <key>NSDocumentsFolderUsageDescription</key>
+    <string>FolderSpan accesses your Documents to manage files and folders at your request.</string>
+    <key>NSDownloadsFolderUsageDescription</key>
+    <string>FolderSpan accesses your Downloads to save received files and manage downloads.</string>
+    <key>NSNetworkVolumesUsageDescription</key>
+    <string>FolderSpan accesses network volumes to browse and transfer files at your request.</string>
+    <key>NSRemovableVolumesUsageDescription</key>
+    <string>FolderSpan accesses removable drives to browse and transfer files at your request.</string>
 """.trimIndent()
 val desktopNoProxyJvmArgs = listOf(
     "-Djava.net.useSystemProxies=false",
@@ -86,6 +98,13 @@ dependencies {
     testImplementation(kotlin("test"))
 }
 
+val isStandardEdition = rootProject.findProject(":proMain") == null
+if (isStandardEdition) {
+    sourceSets.named("main") {
+        resources.srcDir(rootProject.tasks.named("prepareLicenseBundle"))
+    }
+}
+
 compose.desktop {
     application {
         mainClass = "com.folderspan.MainKt"
@@ -105,7 +124,11 @@ compose.desktop {
             description = desktopPackageDescription
             vendor = desktopPackageVendor
             packageName = desktopAppName
-            modules("java.sql")
+            if (isStandardEdition) {
+                licenseFile.set(rootProject.file("LICENSE"))
+                appResourcesRootDir.set(rootProject.layout.buildDirectory.dir("generated/desktop-license-resources"))
+            }
+            modules("java.sql", "java.net.http")
 
             linux {
                 iconFile.set(packagingResourcesDir.file("icon-512.png"))
@@ -129,7 +152,7 @@ compose.desktop {
                 bundleID = desktopPackageName
                 appCategory = "public.app-category.utilities"
                 infoPlist {
-                    extraKeysRawXml = macLocalNetworkUsagePlist
+                    extraKeysRawXml = macPermissionUsagePlist
                 }
 
                 signing {
@@ -176,6 +199,8 @@ fun registerTarGzTask(
     tasks.register<Tar>(taskName) {
         dependsOn(appImageTaskName)
         from(appImageDirectory)
+        // Gradle 9 defaults archive files to 0644, which makes the launcher unusable.
+        useFileSystemPermissions()
         archiveBaseName.set(desktopPackageName)
         archiveVersion.set(desktopPackageVersion)
         archiveExtension.set("tar.gz")
@@ -255,4 +280,17 @@ tasks.withType<AbstractJLinkTask>().configureEach {
 
 tasks.withType<JavaExec>().configureEach {
     jvmArgs(desktopNoProxyJvmArgs)
+}
+
+if (isStandardEdition) {
+    tasks.matching { it.name == "prepareAppResources" }.configureEach {
+        dependsOn(rootProject.tasks.named("prepareDesktopLicenseResources"))
+    }
+    // Compose marks appResourcesDir as internal; include it in packaging fingerprints.
+    tasks.withType<AbstractJPackageTask>().configureEach {
+        inputs.dir(appResourcesDir)
+            .withPropertyName("applicationResources")
+            .withPathSensitivity(PathSensitivity.RELATIVE)
+            .optional()
+    }
 }

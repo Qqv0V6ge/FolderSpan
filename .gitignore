@@ -32,3 +32,17 @@ __pycache__/
 app/iosApp/DerivedData/
 app/iosApp/Pods/
 server/keystore.p12
+
+# 本地配置、凭据与私有模块
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.claude/
+.codex/
+.codebase-memory/
+output/
+docs/distribution-kit/
+/distribution-results/
+/packaging/snap/local/

@@ -34,9 +34,9 @@
 - openspec/changes/archive/2026-10-21-add-cloud-plugin-development/specs/plugin-development-mode / 保留本地 CLI 重连并增加云端租约、epoch 失效停止与重新配对的增量规范：openspec/changes/archive/2026-10-21-add-cloud-plugin-development/specs/plugin-development-mode/spec.md
 
 - .codex/skills/folderspan-plugin-docs-sync / 仅同步影响插件开发者的公开契约、开发流程与限制，含教程全量检查、操作步骤与示例、Mermaid 图表、编译配置变更后的服务重启与实际预览验收及可配置教程目录：.codex/skills/folderspan-plugin-docs-sync/SKILL.md
-- docs / 跨模块文档分类、产品与 Material 3 插件开发主题索引及维护约定；新增插件开发者、用户及商城审核处置规范草案入口：docs/README.md
-- docs/delivery / Pro 子模块缺失时自动构建普通版与可选插件初始化、FolderSpan Android、Desktop（含双架构 Linux 与 Windows ARM64 createReleaseDistributable 便携包及原生 WebRTC 限制）、iOS 与 Web Release 打包命令、私有插件的公开 Git 历史隔离、可选插件子模块与缺失目录自动关闭、Pro 与插件共用构建开关、JS/Wasm 独立分发与可选兼容合包、体积优化与字体回退、Web 编译内存、签名准备及产物位置：docs/delivery/release-packaging.md
-- docs/delivery / Pro 与可选插件固定提交的独立令牌检出、FolderSpan 主分支 CI、共享 Linux 虚拟显示与音频测试环境、可选插件子模块凭据与无插件 CI、插件随 Pro 构建、X11 输入扩展运行库及分支缓存、正式网关与 Web 内存/超时配置、JS/Wasm 与 Pro/普通版独立构建矩阵及产物、跨平台 Bash 打包、预览与 Release 草稿工作流、Android 临时签名 Secrets、私钥解密排查及源码/R8 配置、多平台产物和故障排查：docs/delivery/ci-cd-pipeline.md
+- docs / 跨模块文档分类、主题索引与维护约定：docs/README.md
+- docs/delivery / FolderSpan Android、Desktop（含 macOS 中英文原生安装器、签名公证、双架构 Linux 与 Windows ARM64 createReleaseDistributable 便携包及原生 WebRTC 限制）、Headless Runtime 专属管理监听、开发启动与 none/JS/Wasm 独立生产打包及便携归档、iOS 与 Web Release 打包命令、JS/Wasm 独立分发与可选兼容合包、体积优化与字体回退、Web 编译内存、签名准备及产物位置：docs/delivery/release-packaging.md
+- docs/delivery / FolderSpan 主分支 CI、私有 Pro 子模块与只读访问令牌配置、共享 Linux 虚拟显示与音频测试环境、macOS 原生安装器测试与打包、X11 输入扩展运行库及分支缓存、正式网关与 Web 内存/超时配置、JS/Wasm 与 Pro/普通版独立构建矩阵、App 与 Headless 独立预览/发布工作流及标签、Headless 六平台三种界面组合与 Web 归档复用、跨平台 Bash 打包、独立 Release 草稿、Android 临时签名 Secrets、私钥解密排查及源码/R8 配置、多平台产物和故障排查：docs/delivery/ci-cd-pipeline.md
 - app/desktopApp/installer / macOS 原生中英文安装器、复制与替换保护、路径隔离、最低系统版本同步、预览测试、Gradle/CI 接入和签名公证：app/desktopApp/installer/README.md
 - docs/networking / 网络协议新增/维护需求清单（含 S3 Ktor 实现、iOS/Web 与断点续传）：docs/networking/network-protocol-requirements.md
 - docs/networking / iOS 原生网络依赖（FTP/SFTP/SMB）：docs/networking/ios-native-libs.md
@@ -44,11 +44,11 @@
 - docs/networking / MCP Streamable HTTP 服务（含原生生命周期与 Runtime 客户端监听归属、Token Scope、本机默认监听与可选局域网、HTTP/HTTPS 端点、仅列出和连接已发现设备的工具、四数据源跨源操作、4 MiB 范围读取、512 KiB 直接写入/追加、目录创建、乐观并发条件、敏感度标记与安全说明）；含终态任务清理失败码、同 ID 重试与数据保护边界：docs/networking/mcp-http-server.md
 - docs/networking / Headless Runtime Web UI 与 Desktop 原有服务隔离（run 与 IDEA hotRun 开发版资源快速启动、none/JS/Wasm 独立发行与 JAR 资源读取、访问密钥离线重置与存储位置、端口 12043、统一 runtime 登录与内联目标切换、移除 standalone、显式会话令牌、同源默认与可信跨源白名单、明文 HTTP 风险、WebSocket 平台协议与 HTTP 正文、宿主设备/FSAR 正文直接传输与分享范围响应、原生目录数量与不可读回退同步、轻量递归统计、完整文件名与冲突原因、受限目录计数边界、符号链接拒绝、有界事件推送、浏览器目标隔离与资源回收）：docs/networking/web-ui.md
 - docs/networking / 同账号设备局域网自动连接（含本机默认关闭开关、五分钟可信快照、严格身份字段、显式授权模式、发现/连接签名证明、防重放与临时授权撤销）：docs/networking/account-device-lan-auto-connect.md
-- docs/networking / WebRTC 作为统一 Device Session 字节载体的建连审批、一次性授权、可靠有序通道、背压上限、关闭链路、平台装配及验证说明：docs/networking/device-session-over-webrtc.md
+- docs/networking / WebRTC 统一 Session 的候选期限、双栈与多 TURN URI、原生服务错误码、认证观测方向、Linux 地址切换、浏览器与双 Android 互通、SSH Mac/iOS、严格测试 CA 的 Android TLS 443 中继/证书拒绝复验、资源恢复和锁文件边界：docs/networking/device-session-over-webrtc.md
 - docs/networking / 唯一 FSAR2 小文件流格式、codec 能力协商、Session/WebRTC/链接分享映射、设备分享 Session 边界与跨平台回滚说明：docs/networking/fsar-stream-transfer.md
-- docs/product / 权限需求与新增指引：docs/product/permissions.md
-- docs/product / 通知开发说明、跨平台系统通知与 Desktop 原生动作按钮、前后台与设备连接强提醒分发策略、账号通知 Markdown、链接与图片编写契约、路由目录、公开公告目录客户端及公告扇出边界、公开最新应用更新客户端（含 release/beta 渠道、打开关于页与切换渠道不请求、历史版本列表、本地页签 upsert、不发送系统通知）：docs/product/notifications.md
-- docs/product / Local/Device/Session Share/Network/WebRTC 任务传输与状态提示文本说明（含终态删除、清理失败弹窗与重试/直接删除文案）（含目录创建路径、扫描速度/并发与传输剩余时间）：docs/product/transfer-task-status-texts.md
+- docs/product / 各平台权限检查、显式申请与设置入口、Android 通知总开关及拒绝恢复、iOS/macOS 局域网、Windows/Linux 通知和防火墙引导、Web 站点与文件授权说明、未知状态及可选高级权限：docs/product/permissions.md
+- docs/product / 通知开发说明、各平台通知状态检查与权限页显式申请和设置恢复、跨平台系统通知与 Desktop 原生动作按钮、前后台与设备连接强提醒分发策略、账号通知 Markdown、链接与图片编写契约、路由目录、公开公告目录客户端及公告扇出边界、公开最新应用更新客户端（含 release/beta 渠道、打开关于页与切换渠道不请求、历史版本列表、本地页签 upsert、不发送系统通知）：docs/product/notifications.md
+- docs/product / Local/Device/Session Share/Network/WebRTC 任务传输与状态提示文本说明（含目录创建路径、扫描速度/并发与传输剩余时间）；含异常残留路径与占用空间提示、取消自动清理、重启核对、终态删除及清理失败重试/直接删除文案：docs/product/transfer-task-status-texts.md
 - docs/product / 设置与数据同步白名单（含逐插件安装意愿、加密业务快照、同设备恢复与容量边界、远端较新值覆盖策略、文件共享访问密钥、手动同步分类、数据快照 key、配置目标凭据包装密钥 `app.secrets.dataEncryptionKey`、单项上传、失败补推、设备 ID 首次非空写入后不可覆盖或清除、动态设备名不落设置，以及“自动连接我的设备”、公告已读水位线等本机设置排除项）、Web仅选择四类运行端登录设备及JS/Wasm边界：docs/product/settings-sync-whitelist.md
 - data/main / DiskMenuPermission：core/src/commonMain/kotlin/com/folderspan/data/main/DiskMenuPermission.md
 - ui/components/drawer / 抽屉展开/收起：app/shared/src/commonMain/kotlin/com/folderspan/ui/components/drawer/README.md
@@ -306,3 +306,10 @@
 - docs/product / 插件开发者发布规则0.1草案，身份、内容与版权、最小权限、数据披露、远程代码、固定私有源码、逐次人工审核、收费维护、处置申诉与规则版本；含发布流程图：docs/product/plugin-developer-policy.md
 - docs/product / 插件用户使用规则0.1草案，合理使用、授权与隐私、真实反馈入口、风险停用卸载、购买救济及当前保护边界：docs/product/plugin-user-policy.md
 - docs/security / 插件商城审核处置0.1草案，固定证据、人工清单、举报与独立复核、恶意包强制停用要求、13项能力缺口及14项规则验收场景：docs/security/plugin-marketplace-review-policy.md
+- packaging / 免费渠道打包配方、安装升级与启动验证、候选下载和后续上架事项：packaging/README.md
+- third-party / 普通版第三方声明维护、来源核验、运行时源码对应证据和离线生成说明：third-party/README.md
+- third-party/maven/okhttp-publicsuffix-source / OkHttp 公共后缀数据与对应来源说明：third-party/maven/okhttp-publicsuffix-source/README.md
+- third-party/native / iOS 原生依赖源码与重链接交付要求：third-party/native/IOS-RELINK-REQUIREMENTS.md
+- third-party/native/licenses/skia-external/libjpeg-turbo / libjpeg-turbo 上游许可原文：third-party/native/licenses/skia-external/libjpeg-turbo/LICENSE.md
+- third-party/native/licenses/webrtc-android / Android WebRTC 上游第三方许可原文：third-party/native/licenses/webrtc-android/WEBRTC.md
+- third-party/native/licenses/webrtc-desktop-branch7977/third_party/libjpeg_turbo / 桌面 WebRTC 所用 libjpeg-turbo 上游许可原文：third-party/native/licenses/webrtc-desktop-branch7977/third_party/libjpeg_turbo/LICENSE.md

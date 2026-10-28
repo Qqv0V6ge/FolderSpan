@@ -7,6 +7,7 @@
 .github/workflows/shared-quality.yml
 .github/workflows/build-preview.yml
 .github/workflows/build-release.yml
+.github/workflows/build-headless.yml
 ```
 
 各平台的本地 Release 打包命令参见[《各平台 Release 打包指南》](release-packaging.md)。
@@ -34,9 +35,14 @@ git submodule update --init --recursive proMain
 | 推送 `main` / Pull Request 到 `main` | 执行 | 不执行 | 不执行 | 不执行 | 不执行 | 不创建 |
 | 推送 `develop` | 执行 | Debug APK | JS / Wasm 独立 Development ZIP | 全平台 Debug 预览包 | 全平台预览包 | 不创建 |
 | Pull Request 到 `develop` | 执行 | Debug APK | JS / Wasm 独立 Development ZIP | 不执行 | 不执行 | 不创建 |
-| 手动运行 `Build Preview` | 执行 | Debug APK | JS / Wasm 独立 Development ZIP | 全平台 Debug 预览包 | 全平台预览包 | 不创建 |
-| 手动运行 `Build and Release` | 执行 | 签名 APK/AAB | JS / Wasm 独立生产 ZIP | 全平台 Release 包 | 全平台 Release 包 | 默认创建草稿，可取消 |
-| 推送 `v*` 标签 | 执行 | 签名 APK/AAB | JS / Wasm 独立生产 ZIP | 全平台 | 全平台 Release 包 | 创建或更新草稿 |
+| 手动运行 `Build Preview` | 执行 | Debug APK | JS / Wasm 独立 Development ZIP | 全平台 Debug 预览包 | 不执行 | 不创建 |
+| 手动运行 `Build and Release App` | 执行 | 签名 APK/AAB | JS / Wasm 独立生产 ZIP | 全平台 Release 包 | 不执行 | 默认创建 App 草稿，可取消 |
+| 推送 `v*` 标签 | 执行 | 签名 APK/AAB | JS / Wasm 独立生产 ZIP | 全平台 Release 包 | 不执行 | 创建或更新 App 草稿 |
+| 手动运行 `Build and Release Headless`，选择 `preview` | 执行 | 不执行 | JS / Wasm 独立 Development ZIP | 不执行 | 全平台预览包 | 不创建 |
+| 手动运行 `Build and Release Headless`，选择 `release` | 执行 | 不执行 | JS / Wasm 独立生产 ZIP | 不执行 | 全平台 Release 包 | 默认创建 Headless 草稿，可取消 |
+| 推送 `headless-v*` 标签 | 执行 | 不执行 | JS / Wasm 独立生产 ZIP | 不执行 | 全平台 Release 包 | 创建或更新 Headless 草稿 |
+
+App 和 Headless 使用独立工作流、版本标签与 Release 草稿。推送 `develop` 时，两条预览流程分别执行共享质量检查和各自的构建。
 
 共享测试包含：
 
@@ -66,23 +72,23 @@ Web 冷构建在托管 Linux Runner 上可能超过 40 分钟，因此正式 Web
 
 ## Headless Runtime 打包
 
-Headless Runtime 与 Android、Web、Desktop 一样，在 `build-preview.yml` 和 `build-release.yml` 中分别定义打包 Job；平台构建沿用 Desktop 的 `tasks` / `paths` 矩阵配置构建任务和产物上传。每条流程覆盖 Linux、Windows、macOS 的 x64/ARM64、Pro/普通版和三种互相独立的界面组合，共 36 个矩阵 Job：
+Headless Runtime 的预览与正式打包统一位于独立的 `build-headless.yml`。推送 `develop` 时构建预览包；手动运行时通过 `build_type=preview|release` 选择类型，`version` 留空时预览版使用 `1.0.run_number`、正式版使用 `1.0.0`；推送 `headless-vMAJOR.MINOR.PATCH` 标签时按标签版本构建正式包。平台构建沿用 Desktop 的 `tasks` / `paths` 矩阵；每种构建类型覆盖 Linux、Windows、macOS 的 x64/ARM64、Pro/普通版和三种界面组合，共 36 个矩阵 Job：
 
 | `runtimeWebUi` | 内容 |
 | --- | --- |
 | `none` | 不包含前端资源，跳过 JS/Wasm 构建；可连接单独部署的 Web 客户端 |
-| `js` | 仅内嵌 JS production Web UI |
-| `wasm` | 仅内嵌 Wasm production Web UI |
+| `js` | 仅内嵌 JS Web UI |
+| `wasm` | 仅内嵌 Wasm Web UI |
 
-内嵌界面在预览和正式包中均使用 production 资源，并显式配置正式网关。JS 与 Wasm 不合并、不自动回退。每个 Job 只编译选中的前端；`none` 不运行前端任务。共享质量检查在三种桌面 Runner 上编译 Runtime，核心 JVM 测试验证从发行 JAR 加载界面及 Wasm MIME 类型。
+CI 先用 Web 矩阵分别构建 JS/Wasm 与 Pro/普通版，再由 Runtime Job 下载对应 ZIP，通过 `runtimeWebUiArchive` 复用。预览包内嵌 development 资源，正式包内嵌 production 资源，两者均显式配置正式网关。JS 与 Wasm 不合并、不自动回退；`none` 跳过归档下载和前端编译。共享质量检查在三种桌面 Runner 上编译 Runtime，核心 JVM 测试验证从发行 JAR 加载界面及 Wasm MIME 类型。
 
 预览产物名为 `preview-headless-runtime-<platform>-<none|js|wasm>-<pro|no-pro>`；正式产物名为 `release-headless-runtime-<platform>-<none|js|wasm>-<pro|no-pro>`。Linux 提供 DEB、RPM、TAR.GZ，Windows x64 提供 MSI/EXE，Windows ARM64 使用 Microsoft JDK 17 构建便携 ZIP，macOS 提供 DMG/PKG。包内包含 Java Runtime。
 
-Runtime 的前端生产构建配置 8 GiB Node.js 堆、单个 Gradle worker 和 120 分钟超时。Runtime 预览与 Desktop 相同，只在推送 `develop` 或手动运行时打包。正式 Release 必须等待全部 Runtime 组合成功，随后将产物和其他平台包一起写入草稿及 `SHA256SUMS.txt`。
+Web 构建配置 8 GiB Node.js 堆、单个 Gradle worker 和 60 分钟超时；Runtime 打包使用单个 worker 和 120 分钟超时。正式 Headless Release 等待全部 Runtime 组合成功，只下载 `release-headless-runtime-*` 产物，写入独立的 `headless-v<version>` 草稿及 `SHA256SUMS.txt`。Headless 草稿设置 `latest=false`，不会替代 App 的最新版本标记。
 
 ## 自动发布产物
 
-推送符合 `vMAJOR.MINOR.PATCH` 格式的标签后，流水线会生成以下产物：
+推送符合 `vMAJOR.MINOR.PATCH` 格式的标签生成 App 产物；推送 `headless-vMAJOR.MINOR.PATCH` 标签生成下表的 Headless Runtime 产物：
 
 | 平台 | 架构 | 产物 |
 | --- | --- | --- |
@@ -257,7 +263,7 @@ Actions
 
 ### 准备并发布正式版本
 
-推荐先手动运行 `Build and Release`，填写 `version=1.0.0` 并保持 `create_draft=true`。所有平台和两个版本均通过后，在 Releases 中检查 `FolderSpan 1.0.0` 草稿及 `SHA256SUMS.txt`，再点击发布。
+推荐先手动运行 `Build and Release App`，填写 `version=1.0.0` 并保持 `create_draft=true`。所有平台和两个版本均通过后，在 Releases 中检查 `FolderSpan 1.0.0` 草稿及 `SHA256SUMS.txt`，再点击发布。Headless 则运行 `Build and Release Headless`，选择 `build_type=release`，检查独立的 `FolderSpan Headless 1.0.0` 草稿。
 
 也可以创建并推送三段数字版本标签；这种方式同样只生成草稿：
 

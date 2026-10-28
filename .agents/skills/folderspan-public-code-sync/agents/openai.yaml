@@ -1,0 +1,3 @@
+interface:
+  display_name: "FolderSpan 开源代码同步"
+  short_description: "按配置目录同步 FolderSpan 普通版代码，保留开源仓库独有修复"
