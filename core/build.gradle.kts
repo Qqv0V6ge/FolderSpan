@@ -383,7 +383,9 @@ kotlin {
         withHostTest {
             isIncludeAndroidResources = true
         }
-        withDeviceTest {
+        withDeviceTestBuilder {
+            sourceSetTreeName = "test"
+        }.configure {
             applicationId = providers.gradleProperty("deviceTestApplicationId").orNull
             instrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
             execution = "HOST"
@@ -700,7 +702,6 @@ kotlin {
             implementation(libs.multiplatform.settings.test)
         }
         getByName("androidDeviceTest").apply {
-            dependsOn(getByName("commonTest"))
             dependencies {
                 implementation(libs.androidx.test.ext.junit)
                 implementation(libs.androidx.test.runner)
