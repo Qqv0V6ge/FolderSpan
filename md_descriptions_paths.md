@@ -122,7 +122,7 @@
 - plugin/sdk/src/charts / 十四种原生图表的数据、气泡面积与显式分箱/统计/累计、有身份的四种标注、当前布局背景/前景覆盖与稳定绘图回调、控制器、视口与跟随、可访问数据及图像导出接口：plugin/sdk/src/charts/README.md
 
 - plugin/docs-sync / 插件文档同步验证脚本、补丁与报告仅本地保留、Git 忽略规则及临时副本清理约定：plugin/docs-sync/README.md
-- plugin/tooling / 独立仓库文档链接与宿主构建位置、工具 0.1.0 的 API 1 项目创建、目录规则校验、强制 ECDSA 签名、私钥隔离、严格编译、源码导入、明文开发构建与配对、WebSocket DevTools 推送、源码目录树/高亮/基础语法检查与 HTTPS 代理；宿主 SDK 外部化、签名模块 ABI、Worker 执行与参考目录说明；SDK/工具 0.1.0 固定 HTTPS 仓库安装与模板 .npmrc；私有文件管理、软件主题与打开自动连接；实际安装快照排查与 Application 右侧独立私有文件主标签；代码区独立滚动、可读选中行与默认软件色板；应用 Logo 与刷新、断线自动恢复；页面服务连接入口；CLI 本机登录、私有源码快照与商城送审、状态查询及幂等恢复说明：plugin/tooling/README.md
+- plugin/tooling / 工具 0.1.0 的 API 1 项目创建、签名加密、严格编译、宿主 SDK 外部化、开发配对与 WebSocket DevTools、源码与私有文件面板、CLI 本机登录及商城送审幂等恢复；终端 Deep Agents 的 OpenAI Responses/Anthropic Messages 协议、固定 SDK 知识、只读与开发工作流、检查点与事务恢复、差异撤销、纠偏队列、历史归属、项目约定、预算与准确构建证据：plugin/tooling/README.md
 - plugin/examples/sdk-showcase / 中英多语言课程、逐键回退与语言事件、状态保持和后台消息、保持 1.0.0 的开发示例包；插件私有目录免授权读写与 32 MiB 分块文件示例、普通文件目录授权、UI/SDK 独立页面、稳定 Canvas、十四图与滤镜/字体/标注/覆盖/自定义绘制及交互课程、覆盖检查和三种模式签名演示包；宿主 SDK 外部化、签名模块 ABI、Worker 执行与参考目录说明；SDK/工具 0.1.0 固定 HTTPS 仓库安装与模板 .npmrc：plugin/examples/sdk-showcase/README.md
 
 - docs/product / 全量 Material Symbols 与单 Widget 代码、图标搜索、工具箱图标继承、页面内浮层边界、官网 36 类组件与全部样式、144 个原生工厂、命名插槽、Modifier、主题令牌、控制器与唯一 API 1 契约：docs/product/plugin-material3-ui.md
@@ -314,3 +314,8 @@
 - third-party/native/licenses/skia-external/libjpeg-turbo / libjpeg-turbo 上游许可原文：third-party/native/licenses/skia-external/libjpeg-turbo/LICENSE.md
 - third-party/native/licenses/webrtc-android / Android WebRTC 上游第三方许可原文：third-party/native/licenses/webrtc-android/WEBRTC.md
 - third-party/native/licenses/webrtc-desktop-branch7977/third_party/libjpeg_turbo / 桌面 WebRTC 所用 libjpeg-turbo 上游许可原文：third-party/native/licenses/webrtc-desktop-branch7977/third_party/libjpeg_turbo/LICENSE.md
+- openspec/changes/archive/2026-10-29-add-cli-deep-agent / 将 Studio 商业模型接入、任务连续性、验收证据、记忆、差异审查与源码交付契约同步到 CLI，同时保留终端、浏览器预览、真实宿主和移动设备边界的提案：openspec/changes/archive/2026-10-29-add-cli-deep-agent/proposal.md
+- openspec/changes/archive/2026-10-29-add-cli-deep-agent / CLI 模型认证与流式校验、只读资料、图检查点、磁盘事务恢复、锁归属、隔离与验证边界设计：openspec/changes/archive/2026-10-29-add-cli-deep-agent/design.md
+- openspec/changes/archive/2026-10-29-add-cli-deep-agent / CLI Agent 入口、知识与运行、恢复、交互、构建、文档和验收证据任务：openspec/changes/archive/2026-10-29-add-cli-deep-agent/tasks.md
+- openspec/changes/archive/2026-10-29-add-cli-deep-agent/specs/plugin-cli-agent / 终端 Agent 模式、模型、SDK 资料、事务与恢复、历史归属及准确交付增量规范：openspec/changes/archive/2026-10-29-add-cli-deep-agent/specs/plugin-cli-agent/spec.md
+- openspec/specs/plugin-cli-agent / 终端插件开发 Agent 的模型与 SDK 资料、受约束修改和恢复、任务验收、无凭据连接、审查及交付证据主规范：openspec/specs/plugin-cli-agent/spec.md
