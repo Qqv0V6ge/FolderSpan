@@ -55,7 +55,14 @@ class NetworkAddEntryScreen : AppScreenRoute {
             if (PlatformType == DeviceType.JS) NetworkAddProtocol.Share else NetworkAddProtocol.FTP
         }
         var protocol by rememberSaveable { mutableStateOf(initialProtocol) }
-        val protocolOptions = remember { NetworkAddProtocol.entries.map { item -> item.label } }
+        val protocolOptions = remember { NetworkAddProtocol.entries.map { item -> item.label } + addedStorageProtocols.map(::storageProtocolLabel) }
+        var storageProtocolName by rememberSaveable { mutableStateOf<String?>(null) }
+        val storageForm = storageProtocolName?.let { selected ->
+            rememberStorageFormState(selected, snackbar = snackbarHostState) { network, persist ->
+                networkState.addNetwork(network, persist)
+                navigator.pop()
+            }
+        }
 
         var networkName by rememberSaveable { mutableStateOf("") }
         var networkHost by rememberSaveable { mutableStateOf("") }
@@ -179,6 +186,10 @@ class NetworkAddEntryScreen : AppScreenRoute {
         }
 
         val handleSaveClick: () -> Unit = save@{
+            if (storageForm != null) {
+                storageForm.save()
+                return@save
+            }
             if (!canSave) return@save
             when (protocol) {
                 NetworkAddProtocol.Share -> {
@@ -323,6 +334,10 @@ class NetworkAddEntryScreen : AppScreenRoute {
         }
 
         val handleTestClick: () -> Unit = test@{
+            if (storageForm != null) {
+                storageForm.testConnection()
+                return@test
+            }
             if (!canTest || isTesting) return@test
             val testNetwork = when (protocol) {
                 NetworkAddProtocol.Share -> {
@@ -480,11 +495,11 @@ class NetworkAddEntryScreen : AppScreenRoute {
                     FloatingActionButton(
                         onClick = handleSaveClick,
                         content = {
-                            Icon(Icons.Default.Save, contentDescription = null)
+                            Icon(Icons.Default.Save, contentDescription = AppStrings.ui_save)
                         },
                     )
                     TestConnectionButton(
-                        isTesting = isTesting,
+                        isTesting = storageForm?.testing ?: isTesting,
                         onClick = handleTestClick,
                     )
                 }
@@ -502,16 +517,31 @@ class NetworkAddEntryScreen : AppScreenRoute {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     EditableExposedDropdownMenu(
                         optionsUiState = StringListUiState(protocolOptions),
-                        value = protocol.label,
+                        value = storageProtocolName?.let { storageProtocolLabel(NetworkProtocol.valueOf(it)) } ?: protocol.label,
                         readOnly = true,
-                        onValueChange = { label -> protocol = NetworkAddProtocol.fromLabel(label) },
+                        onValueChange = { label ->
+                            val storage = addedStorageProtocols.firstOrNull { storageProtocolLabel(it) == label }
+                            storageProtocolName = storage?.name
+                            if (storage == null) protocol = NetworkAddProtocol.fromLabel(label)
+                        },
                         label = { Text(AppStrings.ui_agreement) },
                         optionContent = { label -> Text(label) },
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
 
-                when (protocol) {
+                if (storageForm != null) {
+                    NetworkStorageForm(
+                        protocol = storageForm.protocol, values = storageForm.values, onChange = { storageForm.values = it },
+                        password = storageForm.password, onPassword = { storageForm.password = it },
+                        token = storageForm.token, onToken = { storageForm.token = it },
+                        accounts = storageForm.availableAccounts, libraries = storageForm.libraries,
+                        authorization = storageForm.authorization, busy = storageForm.busy, error = storageForm.error,
+                        onAuthorize = storageForm::authorize, onCancel = storageForm::cancelAuthorization,
+                        onOpen = storageForm::openAuthorization, onRemove = storageForm::removeAuthorization,
+                        onInstallSeafile = storageForm::installSeafile,
+                    )
+                } else when (protocol) {
                     NetworkAddProtocol.Share -> {
                         NetworkShareForm(
                             name = shareName,
@@ -684,8 +714,11 @@ class NetworkAddEntryScreen : AppScreenRoute {
                         headlineContent = { Text(AppStrings.ui_save_database) },
                         trailingContent = {
                             Switch(
-                                checked = saveToDatabase,
-                                onCheckedChange = { saveToDatabase = it }
+                                checked = storageForm?.values?.persist ?: saveToDatabase,
+                                onCheckedChange = { persist ->
+                                    if (storageForm != null) storageForm.values = storageForm.values.copy(persist = persist)
+                                    else saveToDatabase = persist
+                                }
                             )
                         },
                         modifier = Modifier.fillMaxWidth()

@@ -148,3 +148,27 @@ Sensitive network credentials SHALL be encrypted before remote storage.
 - **WHEN** a signed-in user pulls a valid network drive snapshot
 - **THEN** persisted network drives are restored into local network storage
 
+### Requirement: 新增存储选择与账号管理
+
+新增协议 SHALL 直接接入现有网络添加与编辑页面，复用原页面的保存和测试入口，SHALL NOT 为其新增独立配置路由。网络添加与管理流程 SHALL 展示 NFS、HTTP/HTTPS 目录、Google Drive、Dropbox、Nextcloud、Seafile，并沿用原有协议入口。用户 SHALL 能连接、测试、保存、编辑、断开和移除相应条目；只读及授权状态 SHALL 明确展示。
+
+#### Scenario: 保存新连接
+
+- **WHEN** 用户完成有效连接配置并选择保存
+- **THEN** 连接持久化且重启后可恢复；会话连接仍只保留在当前会话。
+
+#### Scenario: 刷新不改变连接身份
+
+- **WHEN** 已有云盘账号刷新令牌
+- **THEN** 书签、同步及文件任务引用继续指向原连接。
+
+#### Scenario: 在原页面切换协议
+
+- **WHEN** 用户在网络添加页面切换已有协议与新增 NFS、HTTP 或云盘协议
+- **THEN** 当前页面和导航栈保持不变，仅配置字段、授权区域和只读提示随协议切换；保存与测试连接继续使用原页面入口。
+
+#### Scenario: 在原页面编辑新增连接
+
+- **WHEN** 用户编辑已保存的新增协议连接
+- **THEN** 系统在现有网络编辑页面展示对应配置，保存时保留连接身份与持久化选择，不跳转或替换成独立配置页面。
+

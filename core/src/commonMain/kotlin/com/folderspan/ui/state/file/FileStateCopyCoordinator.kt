@@ -11,6 +11,7 @@ import kotlin.uuid.Uuid
 
 import com.folderspan.data.StatusEnum
 import com.folderspan.data.file.FileProtocol
+import com.folderspan.service.network.StorageReference
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.main.DiskBase
 import com.folderspan.data.main.device.Device
@@ -293,7 +294,7 @@ internal class FileStateCopyCoordinator(
     ): Result<Boolean> {
         if (!src.isDirectory && !taskState.isTrackedArtifactPath(task.key, dest.path)) {
             return taskState.withTaskArtifact(task, "direct:${dest.protocol}:${dest.protocolId}:${dest.path}",
-                TaskRuntimeEndpointRef(dest.protocol, dest.protocolId, dest.path)) { path ->
+                TaskRuntimeEndpointRef(dest.protocol, dest.protocolId, dest.path, dest.storageReference)) { path ->
                 runTrackedCopyAcrossEndpoints(task, src, dest.withCopy(path = path), sourceDesk, targetDesk)
             }
         }
@@ -751,7 +752,7 @@ internal class FileStateCopyCoordinator(
                 if (isUsableLocalUploadPath(file.path) && file.size < 0L) {
                     networkAccess.uploadFileFromLocal(
                         localPath = file.path,
-                        remotePath = remotePath,
+                        remotePath = destination.withCopy(path = remotePath).storagePath,
                         size = file.size,
                     )
                 } else {
@@ -791,6 +792,7 @@ internal class FileStateCopyCoordinator(
                         task = task,
                         source = sourceFile,
                         destPath = destPath,
+                        destinationReference = destination.withCopy(path = destPath).storageReference,
                         networkAccess = networkAccess,
                         destSeparator = destSeparator,
                         chunkSize = chunkSize,
@@ -822,6 +824,7 @@ internal class FileStateCopyCoordinator(
             task = task,
             source = source,
             destPath = destination.path,
+            destinationReference = destination.storageReference,
             networkAccess = networkAccess,
             destSeparator = destSeparator,
             chunkSize = chunkSize,
@@ -838,6 +841,7 @@ internal class FileStateCopyCoordinator(
         task: Task,
         source: FileSimpleInfo,
         destPath: String,
+        destinationReference: StorageReference? = null,
         networkAccess: NetworkAccess,
         destSeparator: String,
         chunkSize: Int,
@@ -850,7 +854,7 @@ internal class FileStateCopyCoordinator(
         taskState.putValue(task, "path", destPath)
         val declaredSize = source.size
         if (declaredSize == 0L) {
-            return createRemoteEmptyFile(networkAccess, destPath, destSeparator)
+            return createRemoteEmptyFile(networkAccess, destPath, destSeparator, destinationReference)
         }
         localPathFallback(source, destPath)?.let { fallback ->
             return fallback
@@ -901,6 +905,7 @@ internal class FileStateCopyCoordinator(
         val result = streamUploadFileToNetwork(
             networkAccess = networkAccess,
             remotePath = destPath,
+            reference = destinationReference,
             size = declaredSize,
             onProgress = { doneBytes, total ->
                 updateProgress(doneBytes, total)

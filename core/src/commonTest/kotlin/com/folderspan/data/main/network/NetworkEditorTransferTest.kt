@@ -2,7 +2,7 @@ package com.folderspan.data.main.network
 
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
-import com.folderspan.service.network.NetworkClient
+import com.folderspan.service.network.StorageProvider
 import com.folderspan.service.network.NetworkFileEntry
 import com.folderspan.test.runSuspendTest
 import kotlin.test.Test
@@ -21,7 +21,7 @@ class NetworkEditorTransferTest {
             username = "",
             password = "",
         ) {
-            override val client: NetworkClient = client
+            override val client: StorageProvider = client
         }
         val file = FileSimpleInfo(
             name = "large.txt",
@@ -70,7 +70,7 @@ class NetworkEditorTransferTest {
             username = "",
             password = "",
         ) {
-            override val client: NetworkClient = client
+            override val client: StorageProvider = client
         }
 
         val result = network.uploadFromSource(
@@ -95,7 +95,7 @@ class NetworkEditorTransferTest {
             username = "",
             password = "",
         ) {
-            override val client: NetworkClient = client
+            override val client: StorageProvider = client
         }
 
         val result = network.createFolder("/dst", "..")
@@ -115,7 +115,7 @@ class NetworkEditorTransferTest {
             username = "",
             password = "",
         ) {
-            override val client: NetworkClient = client
+            override val client: StorageProvider = client
         }
 
         val result = network.uploadFileFromLocal(
@@ -131,14 +131,47 @@ class NetworkEditorTransferTest {
         )
     }
 
+    @Test
+    fun renameDirectoryWithTrailingSeparatorKeepsDestinationInParent() = runSuspendTest {
+        val client = RecordingNetworkClient()
+        val network = object : Network(
+            name = "Nextcloud",
+            pathSeparator = "/",
+            protocol = NetworkProtocol.Nextcloud.name,
+            host = "https://example.invalid",
+            username = "",
+            password = "",
+        ) {
+            override val client: StorageProvider = client
+        }
+
+        for ((path, expected) in listOf(
+            "/old/" to "/renamed",
+            "/parent/old/" to "/parent/renamed",
+            "/parent/old" to "/parent/renamed",
+        )) {
+            val file = FileSimpleInfo.nullFileSimpleInfo().withCopy(
+                name = "old",
+                path = path,
+                isDirectory = true,
+                protocol = FileProtocol.Network,
+                protocolId = network.protocolId,
+            )
+
+            assertTrue(network.rename(file, "renamed").getOrThrow())
+            assertEquals(path to expected, client.renameCalls.last())
+        }
+    }
+
     private data class DownloadCall(val remotePath: String, val localPath: String, val size: Long)
     private data class UploadCall(val localPath: String, val remotePath: String, val size: Long)
 
-    private class RecordingNetworkClient : NetworkClient {
+    private class RecordingNetworkClient : StorageProvider {
         var downloadCall: DownloadCall? = null
         var uploadCall: UploadCall? = null
         val uploadFromSourceCalls = mutableListOf<String>()
         val createdFolders = mutableListOf<String>()
+        val renameCalls = mutableListOf<Pair<String, String>>()
 
         override suspend fun list(
             path: String,
@@ -181,7 +214,10 @@ class NetworkEditorTransferTest {
             return Result.success(true)
         }
 
-        override suspend fun rename(path: String, newPath: String): Result<Boolean> = Result.success(true)
+        override suspend fun rename(path: String, newPath: String): Result<Boolean> {
+            renameCalls += path to newPath
+            return Result.success(true)
+        }
 
         override suspend fun delete(path: String, isDirectory: Boolean): Result<Boolean> = Result.success(true)
 

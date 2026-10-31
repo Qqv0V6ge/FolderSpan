@@ -104,12 +104,14 @@ class FileState : KoinComponent {
         FileStateEntryReader(
             currentDesk = { _deskType.value },
             directoryCollector = directoryCollector,
+            networkDirectory = ::networkDirectory,
         )
     }
     private val basicOperations by lazy {
         FileStateBasicOperations(
             currentDesk = { _deskType.value },
             updateFileAndFolder = { updateFileAndFolder() },
+            directoryReference = { path -> networkDirectory(_deskType.value, path) },
         )
     }
     private val deskSwitcher by lazy {
@@ -399,6 +401,21 @@ class FileState : KoinComponent {
         updateFileAndFolder()
     }
 
+    private val networkDirectories = mutableMapOf<String, MutableMap<String, FileSimpleInfo>>()
+
+    private fun networkDirectory(desk: DiskBase, path: String): FileSimpleInfo? =
+        networkDirectories[buildDiskPathKey(desk)]?.get(path)
+
+    suspend fun updatePath(directory: FileSimpleInfo) {
+        val desk = _deskType.value
+        if (desk is NetworkAccess && directory.protocolId == desk.protocolId) {
+            val references = networkDirectories.getOrPut(buildDiskPathKey(desk)) { mutableMapOf() }
+            references.keys.filter { it == directory.path || it.startsWith(directory.path.trimEnd('/') + "/") }.forEach(references::remove)
+            references[directory.path] = directory
+        }
+        updatePath(directory.path)
+    }
+
     private val _path: MutableStateFlow<String> = MutableStateFlow(homePath)
     val path: StateFlow<String> = _path
 
@@ -406,6 +423,9 @@ class FileState : KoinComponent {
     suspend fun updatePath(value: String) {
         cancelListRequestsForDesk(_deskType.value)
         _path.value = value
+        networkDirectories[buildDiskPathKey(_deskType.value)]?.let { references ->
+            references.keys.filter { it != value && !value.startsWith(it.trimEnd('/') + "/") }.forEach(references::remove)
+        }
         val pathInfo =
             _rootPaths.value
                 .sortedByDescending { it.path.pathLevel() }
@@ -673,6 +693,8 @@ class FileState : KoinComponent {
     // 重命名文件或文件夹
     suspend fun rename(path: String, oldName: String, newName: String): Result<Boolean> =
         basicOperations.rename(path, oldName, newName)
+
+    suspend fun rename(file: FileSimpleInfo, newName: String): Result<Boolean> = basicOperations.rename(file, newName)
 
     // 创建文件夹
     suspend fun createFolder(path: String, name: String): Result<Boolean> =

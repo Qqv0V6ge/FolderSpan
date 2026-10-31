@@ -11,7 +11,7 @@ import kotlinx.coroutines.withContext
 import org.apache.commons.net.ftp.*
 import java.io.*
 
-internal class FtpNetworkClient(private val network: NetworkConnectionConfig) : NetworkClient, ChunkReadableNetworkClient {
+internal class FtpNetworkClient(private val network: NetworkConnectionConfig) : StorageProvider, ChunkReadableNetworkClient {
     private suspend fun <T> withClient(block: suspend (FTPClient) -> T): Result<T> = withContext(Dispatchers.IO) {
         try {
             val key = networkSessionKey(network, 21)

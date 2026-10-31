@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.file
 
+import com.folderspan.extensions.fileOperationKey
+
 import com.folderspan.utils.FileAccessPermission
 import strings.AppStrings
 
@@ -60,6 +62,7 @@ internal class FileSelectorDataSource(
     val pathSeparator: String,
     val loadRootPaths: suspend () -> Result<List<PathInfo>>,
     val loadFiles: suspend (String) -> Result<List<FileSimpleInfo>>,
+    val loadDirectory: (suspend (FileSimpleInfo) -> Result<List<FileSimpleInfo>>)? = null,
 )
 
 internal fun createFileSelectorDataSource(deskType: DiskBase): FileSelectorDataSource {
@@ -216,6 +219,7 @@ fun FileSelectorEntryRegion(
     val pathSeparator = dataSource.pathSeparator
     val selectorSessionKey = dataSource.sessionKey
 
+    val directoryReferences = remember(selectorSessionKey) { mutableMapOf<String, FileSimpleInfo>() }
     val rootFileInfos = remember { mutableStateListOf<PathInfo>() }
     var rootPath by remember { mutableStateOf("") }
     // 当前路径
@@ -303,8 +307,9 @@ fun FileSelectorEntryRegion(
         refreshErrorMessage = null
         isLoading = true
 
-        dataSource.loadFiles(path)
-            .onSuccess { fileList ->
+        val directory = directoryReferences[path] ?: (deskType as? NetworkAccess)?.getFile(path)?.getOrNull()
+        val result = if (directory != null && dataSource.loadDirectory != null) dataSource.loadDirectory.invoke(directory) else dataSource.loadFiles(path)
+        result.onSuccess { fileList ->
                 files = fileList
                 isLoading = false
             }
@@ -325,6 +330,7 @@ fun FileSelectorEntryRegion(
             resolveFileSelectorConfirmSelection(
                 selectedFiles = selectedFiles,
                 currentPath = path,
+                currentDirectory = directoryReferences[path] ?: (deskType as? NetworkAccess)?.getFile(path)?.getOrNull(),
                 selectionFilterTypes = selectionFilterTypes,
                 selectionConstraints = selectionConstraints,
             ),
@@ -332,6 +338,7 @@ fun FileSelectorEntryRegion(
     }
 
     LaunchedEffect(path) {
+        directoryReferences.keys.filter { it != path && !path.startsWith(it.trimEnd('/') + "/") }.forEach(directoryReferences::remove)
         selectionRejectionMessage = null
         currentOnPathChanged(path)
         loadFilesFromPath()
@@ -565,7 +572,7 @@ fun FileSelectorEntryRegion(
                     checkedFiles.add(entry.file)
                 }
             } else if (entry.isSelected) {
-                checkedFiles.removeAll { selected -> selected.path == entry.file.path }
+                checkedFiles.removeAll { selected -> selected.fileOperationKey() == entry.file.fileOperationKey() }
             } else {
                 checkedFiles.add(entry.file)
             }
@@ -579,6 +586,8 @@ fun FileSelectorEntryRegion(
                 return
             }
             if (entry.file.isDirectory) {
+                directoryReferences.keys.filter { it == entry.file.path || it.startsWith(entry.file.path.trimEnd('/') + "/") }.forEach(directoryReferences::remove)
+                directoryReferences[entry.file.path] = entry.file
                 path = entry.file.path
                 return
             }

@@ -22,7 +22,7 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.util.*
 
-internal class SmbNetworkClient(private val network: NetworkConnectionConfig) : NetworkClient, ChunkReadableNetworkClient {
+internal class SmbNetworkClient(private val network: NetworkConnectionConfig) : StorageProvider, ChunkReadableNetworkClient {
     private suspend fun <T> withShare(block: suspend (NoFollowSmbDiskShare) -> T): Result<T> = withContext(Dispatchers.IO) {
         try {
             val key = networkSessionKey(network, 445)

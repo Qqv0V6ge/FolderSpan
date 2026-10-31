@@ -37,7 +37,7 @@ import kotlin.io.encoding.Base64
 internal class SftpNetworkClient(
     private val network: NetworkConnectionConfig,
     private val hostKeyTrust: SftpHostKeyTrust = SftpHostKeyTrust.shared,
-) : NetworkClient, ChunkReadableNetworkClient {
+) : StorageProvider, ChunkReadableNetworkClient {
     private suspend fun <T> withClient(block: suspend (SftpClient) -> T): Result<T> =
         hostKeyTrust.withTrust { withClientAttempt(block) }
 

@@ -9,7 +9,8 @@ import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.exception.AuthorityException
 import com.folderspan.exception.NetworkUnsupportedException
-import com.folderspan.service.network.NetworkClient
+import com.folderspan.service.network.StorageReference
+import com.folderspan.service.network.StorageProvider
 import com.folderspan.service.network.NetworkFileEntry
 import com.folderspan.ui.state.main.Task
 import com.folderspan.ui.state.main.TaskState
@@ -389,6 +390,7 @@ class NetworkCopyToTest : ChineseLocalizationTest() {
                         path = "/remote-root/file.txt",
                         isDirectory = false,
                         size = 5L,
+                        reference = StorageReference(id = "stable-file-id", parentId = "root-id"),
                     )
                 )
             ),
@@ -432,6 +434,11 @@ class NetworkCopyToTest : ChineseLocalizationTest() {
                 localTaskState.getFailedRetryEntries(storedTask)
                     .first { it.resultPath == childTargetPath }
                     .failureMessage
+            )
+            assertEquals(
+                "stable-file-id",
+                localTaskState.getFailedRetryEntries(storedTask)
+                    .first { it.resultPath == childTargetPath }.srcStorageReference?.id,
             )
             assertTrue(storedTask.result[targetRoot.absolutePath]!!.contains(AppStrings.ui_test_network_copy_to_batch_download_failed))
             assertFalse(File(childTargetPath).exists())
@@ -495,8 +502,46 @@ class NetworkCopyToTest : ChineseLocalizationTest() {
         }
     }
 
+    @Test
+    fun duplicateCloudNamesFailBeforeCreatingTheDownloadDirectory() = runBlocking {
+        val parent = createTempDirectory(prefix = "network-copy-duplicate-").toFile()
+        val target = File(parent, "destination")
+        val state = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())
+        val provider = FakeNetworkClient(
+            listedEntries = mapOf(
+                "/cloud" to listOf("first-id", "second-id").map { id ->
+                    NetworkFileEntry(
+                        name = "same.txt",
+                        path = "/cloud/same.txt",
+                        isDirectory = false,
+                        size = 5L,
+                        reference = StorageReference(id = id, parentId = "root-id"),
+                    )
+                },
+            ),
+        )
+        val network = buildTestNetwork(provider, state)
+        val task = Task(taskType = TaskType.Copy, status = StatusEnum.LOADING, protocol = FileProtocol.Network, protocolId = network.protocolId)
+        state.addOrUpdate(task)
+        val source = FileSimpleInfo.nullFileSimpleInfo().withCopy(
+            path = "/cloud", isDirectory = true, protocol = FileProtocol.Network, protocolId = network.protocolId,
+            storageReference = StorageReference(id = "root-id"),
+        )
+        val destination = FileSimpleInfo.nullFileSimpleInfo().withCopy(
+            path = target.absolutePath, isDirectory = true, protocol = FileProtocol.Local,
+        )
+        try {
+            val result = network.copyTo(task, source, destination)
+            assertTrue(result.isFailure)
+            assertEquals(0, provider.downloadCalls)
+            assertFalse(target.exists())
+        } finally {
+            parent.deleteRecursively()
+        }
+    }
+
     private fun buildTestNetwork(
-        fakeClient: NetworkClient,
+        fakeClient: StorageProvider,
         localTaskState: TaskState,
     ): Network {
         return object : Network(
@@ -507,7 +552,7 @@ class NetworkCopyToTest : ChineseLocalizationTest() {
             username = "minioadmin",
             password = "minioadmin"
         ) {
-            override val client: NetworkClient = fakeClient
+            override val client: StorageProvider = fakeClient
             override val taskState: TaskState = localTaskState
         }
     }
@@ -518,7 +563,7 @@ class NetworkCopyToTest : ChineseLocalizationTest() {
         private val listedEntries: Map<String, List<NetworkFileEntry>> = emptyMap(),
         private val downloadResults: Map<String, Result<Boolean>> = emptyMap(),
         private val uploadProgressSteps: List<Long> = emptyList(),
-    ) : NetworkClient {
+    ) : StorageProvider {
         val recordedPaths = mutableListOf<String>()
         val uploadedLocalPaths = mutableListOf<String>()
         val streamedUploads = mutableListOf<Pair<String, ByteArray>>()

@@ -33,7 +33,7 @@ private val S3_ERROR_RESPONSE_REGEX = "(?is)<\\s*Error\\b".toRegex()
 internal class KtorS3NetworkClient(
     private val network: NetworkConnectionConfig,
     overrideClient: HttpClient? = null,
-) : NetworkClient, ChunkReadableNetworkClient {
+) : StorageProvider, ChunkReadableNetworkClient {
     private val extras = network.extras.s3
     private val bucketName = extras.bucket.trim()
     private val region = extras.region.trim()

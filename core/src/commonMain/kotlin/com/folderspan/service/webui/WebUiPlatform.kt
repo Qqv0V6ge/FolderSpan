@@ -1,5 +1,8 @@
 package com.folderspan.service.webui
 
+import com.folderspan.service.network.StoragePath
+import com.folderspan.service.network.StorageReference
+
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.file.PathInfo
 import com.folderspan.service.http.server.linkshare.LinkShareHttpRequest
@@ -77,7 +80,11 @@ data class WebUiNetworkPath(
     val newPath: String = "",
     val isDirectory: Boolean = false,
     val size: Long = -1,
-)
+    val reference: StorageReference? = null,
+    val newReference: StorageReference? = null,
+) {
+    val storagePath: StoragePath get() = StoragePath(path, reference)
+}
 
 @Serializable
 data class WebUiNetworkBatch(

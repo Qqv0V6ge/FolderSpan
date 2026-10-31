@@ -70,7 +70,7 @@ import platform.posix.*
 import kotlin.text.equals
 import kotlin.time.Clock
 
-internal class FtpNetworkClient(private val network: NetworkConnectionConfig) : NetworkClient {
+internal class FtpNetworkClient(private val network: NetworkConnectionConfig) : StorageProvider {
     override suspend fun list(
         path: String,
         requestId: String?,

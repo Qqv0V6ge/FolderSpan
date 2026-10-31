@@ -26,7 +26,7 @@ private const val WEBDAV_CHUNK_SIZE = 1024L * 1024L
 internal class WebDavNetworkClient(
     private val network: NetworkConnectionConfig,
     overrideClient: HttpClient? = null,
-) : NetworkClient, ChunkReadableNetworkClient {
+) : StorageProvider, ChunkReadableNetworkClient {
     private val extras = network.extras.webdav
     private val hasCustomAuthorization = extras.headers.keys.any { key ->
         key.trim().equals(HttpHeaders.Authorization, ignoreCase = true)

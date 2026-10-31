@@ -93,7 +93,7 @@ class SyncState(
             }
         )
         result.addAll(
-            networkState.entries.map { entry ->
+            networkState.entries.filter { it.network.supportsSync }.map { entry ->
                 val network = entry.network
                 val permission = network.menuPermission
                 val label = "${network.name} (${network.protocol})"
@@ -118,7 +118,7 @@ class SyncState(
             }
 
             SyncEndpointType.Network -> {
-                val permission = networkState.networks.firstOrNull { item -> item.buildProtocolId() == ref }?.menuPermission
+                val permission = networkState.networks.firstOrNull { item -> item.buildProtocolId() == ref && item.supportsSync }?.menuPermission
                 if (permission == null) null else permission.copy to permission.paste
             }
         }
@@ -1525,7 +1525,7 @@ class SyncState(
         return when (type) {
             SyncEndpointType.Local -> Local()
             SyncEndpointType.Device -> deviceState.devices.firstOrNull { item -> item.id == ref }
-            SyncEndpointType.Network -> networkState.networks.firstOrNull { item -> item.buildProtocolId() == ref }
+            SyncEndpointType.Network -> networkState.networks.firstOrNull { item -> item.buildProtocolId() == ref && item.supportsSync }
         }
     }
 

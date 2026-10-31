@@ -7,6 +7,41 @@
 - docs/delivery / FolderSpan 主分支 CI、私有 Pro 子模块与只读访问令牌配置、共享 Linux 虚拟显示与音频测试环境、macOS 原生安装器测试与打包、X11 输入扩展运行库及分支缓存、正式网关与 Web 内存/超时配置、JS/Wasm 与 Pro/普通版独立构建矩阵、App 与 Headless 独立预览/发布工作流及标签、Headless 六平台三种界面组合与 Web 归档复用、跨平台 Bash 打包、独立 Release 草稿、Android 临时签名 Secrets、私钥解密排查及源码/R8 配置、多平台产物和故障排查：docs/delivery/ci-cd-pipeline.md
 - app/desktopApp/installer / macOS 原生中英文安装器、复制与替换保护、路径隔离、最低系统版本同步、预览测试、Gradle/CI 接入和签名公证：app/desktopApp/installer/README.md
 - docs/networking / 网络协议新增/维护需求清单（含 S3 Ktor 实现、iOS/Web 与断点续传）：docs/networking/network-protocol-requirements.md
+- openspec/changes/archive/2026-11-01-add-unified-storage-mvp / 统一存储 MVP 的桌面/Headless/Web 接入提案，移动端及 Microsoft 真实 OAuth 验收已移出本次范围：openspec/changes/archive/2026-11-01-add-unified-storage-mvp/proposal.md
+- openspec/changes/add-unified-storage / 统一存储高级能力提案：新增后端的可靠传输、同步、断点续传、版本恢复、分享及可选端到端加密：openspec/changes/add-unified-storage/proposal.md
+- openspec/changes/add-unified-storage-smart / 统一存储自动化策略提案：目标推荐、多目标上传、自动备份、默认目标及批量任务：openspec/changes/add-unified-storage-smart/proposal.md
+- openspec/changes/archive/2026-11-01-add-unified-storage-mvp / 统一存储 MVP 的平台范围、原有网络页面、账号授权及 Microsoft 真实 OAuth 验收例外：openspec/changes/archive/2026-11-01-add-unified-storage-mvp/design.md
+- openspec/changes/archive/2026-11-01-add-unified-storage-mvp / 统一存储 MVP 实施清单，含 Microsoft 功能彻底移除及 Google/Dropbox 真实官方验收：openspec/changes/archive/2026-11-01-add-unified-storage-mvp/tasks.md
+- openspec/changes/archive/2026-11-01-add-unified-storage-mvp/specs/access-network-drives / 统一存储 MVP 的桌面/Headless/Web 平台范围、稳定条目身份及网络访问验收场景：openspec/changes/archive/2026-11-01-add-unified-storage-mvp/specs/access-network-drives/spec.md
+- openspec/changes/archive/2026-11-01-add-unified-storage-mvp/specs/headless-management-api / 统一存储 MVP 的 headless-management-api 增量规范与验收场景：openspec/changes/archive/2026-11-01-add-unified-storage-mvp/specs/headless-management-api/spec.md
+- openspec/changes/archive/2026-11-01-add-unified-storage-mvp/specs/manage-network-drives / 统一存储 MVP 的原有网络页面、协议切换、账号管理及验收场景：openspec/changes/archive/2026-11-01-add-unified-storage-mvp/specs/manage-network-drives/spec.md
+- openspec/changes/archive/2026-11-01-add-unified-storage-mvp/specs/unified-storage/account-authorization / 统一存储 MVP 官方授权、运行端归属与账号生命周期规范，Microsoft 真实 OAuth 验收延期：openspec/changes/archive/2026-11-01-add-unified-storage-mvp/specs/unified-storage/account-authorization/spec.md
+- openspec/changes/archive/2026-11-01-add-unified-storage-mvp/specs/unified-storage/dropbox / 统一存储 MVP 的 dropbox 增量规范与验收场景：openspec/changes/archive/2026-11-01-add-unified-storage-mvp/specs/unified-storage/dropbox/spec.md
+- openspec/changes/archive/2026-11-01-add-unified-storage-mvp/specs/unified-storage/google-drive / 统一存储 MVP 的 google-drive 增量规范与验收场景：openspec/changes/archive/2026-11-01-add-unified-storage-mvp/specs/unified-storage/google-drive/spec.md
+- openspec/changes/archive/2026-11-01-add-unified-storage-mvp/specs/unified-storage/http-directory / 统一存储 MVP 的 http-directory 增量规范与验收场景：openspec/changes/archive/2026-11-01-add-unified-storage-mvp/specs/unified-storage/http-directory/spec.md
+- openspec/changes/archive/2026-11-01-add-unified-storage-mvp/specs/unified-storage/nextcloud / 统一存储 MVP 的 nextcloud 增量规范与验收场景：openspec/changes/archive/2026-11-01-add-unified-storage-mvp/specs/unified-storage/nextcloud/spec.md
+- openspec/changes/archive/2026-11-01-add-unified-storage-mvp/specs/unified-storage/nfs / 统一存储 MVP 的桌面/Headless NFSv3/v4 接入、传输及路径边界验收场景：openspec/changes/archive/2026-11-01-add-unified-storage-mvp/specs/unified-storage/nfs/spec.md
+- openspec/changes/archive/2026-11-01-add-unified-storage-mvp/specs/unified-storage/seafile / 统一存储 MVP 的 seafile 增量规范与验收场景：openspec/changes/archive/2026-11-01-add-unified-storage-mvp/specs/unified-storage/seafile/spec.md
+- openspec/changes/archive/2026-11-01-add-unified-storage-mvp/specs/web-management-client / 统一存储 MVP 的 web-management-client 增量规范与验收场景：openspec/changes/archive/2026-11-01-add-unified-storage-mvp/specs/web-management-client/spec.md
+- openspec/changes/archive/2026-11-01-add-unified-storage-mvp / 统一存储 MVP 远端验收记录，含 Microsoft 移除回归、Google/Dropbox 真实 OAuth、Ubuntu 部署、本机接收提交与临时环境收尾：openspec/changes/archive/2026-11-01-add-unified-storage-mvp/verification.md
+- openspec/changes/add-unified-storage / 统一存储第二阶段设计、复用现有引擎、平台边界与迁移方案：openspec/changes/add-unified-storage/design.md
+- openspec/changes/add-unified-storage / 统一存储第二阶段实施与验证任务清单，规划完成但功能尚未实施：openspec/changes/add-unified-storage/tasks.md
+- openspec/changes/add-unified-storage/specs/unified-storage/resumable-transfers / 统一存储第二阶段的分片上传、会话恢复、源变化和安全取消增量规范与验收场景：openspec/changes/add-unified-storage/specs/unified-storage/resumable-transfers/spec.md
+- openspec/changes/add-unified-storage/specs/unified-storage/versions / 统一存储第二阶段的原生历史版本、稳定身份与恢复确认增量规范与验收场景：openspec/changes/add-unified-storage/specs/unified-storage/versions/spec.md
+- openspec/changes/add-unified-storage/specs/unified-storage/sharing / 统一存储第二阶段的原生分享、邀请、有效期及撤销增量规范与验收场景：openspec/changes/add-unified-storage/specs/unified-storage/sharing/spec.md
+- openspec/changes/add-unified-storage/specs/unified-storage/encryption / 统一存储第二阶段的可选内容加密、密钥恢复及完整性校验增量规范与验收场景：openspec/changes/add-unified-storage/specs/unified-storage/encryption/spec.md
+- openspec/changes/add-unified-storage/specs/manage-sync-tasks / 统一存储第二阶段的新来源单向增量同步与只读限制增量规范与验收场景：openspec/changes/add-unified-storage/specs/manage-sync-tasks/spec.md
+- openspec/changes/add-unified-storage/specs/manage-file-operation-tasks / 统一存储第二阶段的云盘会话、检查点、继续和残留清理增量规范与验收场景：openspec/changes/add-unified-storage/specs/manage-file-operation-tasks/spec.md
+- openspec/changes/add-unified-storage/specs/headless-management-api / 统一存储第二阶段的高级存储的鉴权、句柄归属及密钥边界增量规范与验收场景：openspec/changes/add-unified-storage/specs/headless-management-api/spec.md
+- openspec/changes/add-unified-storage/specs/web-management-client / 统一存储第二阶段的经所选 Runtime 的高级操作和生命周期增量规范与验收场景：openspec/changes/add-unified-storage/specs/web-management-client/spec.md
+- openspec/changes/add-unified-storage-smart / 统一存储第三阶段设计、复用现有引擎、平台边界与迁移方案：openspec/changes/add-unified-storage-smart/design.md
+- openspec/changes/add-unified-storage-smart / 统一存储第三阶段实施与验证任务清单，规划完成但功能尚未实施：openspec/changes/add-unified-storage-smart/tasks.md
+- openspec/changes/add-unified-storage-smart/specs/unified-storage/recommendations / 统一存储第三阶段的可解释推荐、未知信息与手动选择增量规范与验收场景：openspec/changes/add-unified-storage-smart/specs/unified-storage/recommendations/spec.md
+- openspec/changes/add-unified-storage-smart/specs/unified-storage/multi-storage / 统一存储第三阶段的多目标来源快照、独立结果和失败重试增量规范与验收场景：openspec/changes/add-unified-storage-smart/specs/unified-storage/multi-storage/spec.md
+- openspec/changes/add-unified-storage-smart/specs/unified-storage/backup / 统一存储第三阶段的显式备份规则、去重与源保留增量规范与验收场景：openspec/changes/add-unified-storage-smart/specs/unified-storage/backup/spec.md
+- openspec/changes/add-unified-storage-smart/specs/manage-network-drives / 统一存储第三阶段的默认目标、失效检测及作用范围增量规范与验收场景：openspec/changes/add-unified-storage-smart/specs/manage-network-drives/spec.md
+- openspec/changes/add-unified-storage-smart/specs/manage-sync-tasks / 统一存储第三阶段的备份规则复用调度与运行快照增量规范与验收场景：openspec/changes/add-unified-storage-smart/specs/manage-sync-tasks/spec.md
+- openspec/changes/add-unified-storage-smart/specs/manage-file-operation-tasks / 统一存储第三阶段的多目标分组、批量控制与安全清理增量规范与验收场景：openspec/changes/add-unified-storage-smart/specs/manage-file-operation-tasks/spec.md
 - docs/networking / iOS 原生网络依赖（FTP/SFTP/SMB）：docs/networking/ios-native-libs.md
 - docs/networking / Device HTTP 路由客户端 requestId、batchId 请求取消说明（Remote Share 使用 Session，不在此范围）：docs/networking/http-client-request-cancel.md
 - docs/networking / MCP Streamable HTTP 服务（含原生生命周期与 Runtime 客户端监听归属、Token Scope、本机默认监听与可选局域网、HTTP/HTTPS 端点、仅列出和连接已发现设备的工具、四数据源跨源操作、4 MiB 范围读取、512 KiB 直接写入/追加、目录创建、乐观并发条件、敏感度标记与安全说明）；含终态任务清理失败码、同 ID 重试与数据保护边界：docs/networking/mcp-http-server.md
@@ -24,7 +59,7 @@
 - service/http / AGENTS 指南（HTTP 客户端、Raw HTTP 路由及无兼容回退的独立设备分享审批 TLS 端点规范）：core/src/commonMain/kotlin/com/folderspan/service/http/AGENTS.md
 - service/operation / AGENTS 指南（通用操作遍历/文件执行并发与端点策略组件）：core/src/commonMain/kotlin/com/folderspan/service/operation/AGENTS.md
 - proMain / AGENTS 指南（独立 Pro Kotlin Multiplatform 模块、分层、网络会话、普通用户文案与 UI 状态规范）：proMain/AGENTS.md
-- ui/screen/network/form / 网络表单：app/shared/src/commonMain/kotlin/com/folderspan/ui/screen/network/form/README.md
+- ui/screen/network/form / 原有网络添加、编辑页面共用的协议表单、统一存储字段及授权状态：app/shared/src/commonMain/kotlin/com/folderspan/ui/screen/network/form/README.md
 - ui / UI Agents 概览：app/shared/src/commonMain/kotlin/com/folderspan/ui/AGENTS.md
 - ui/components / 组件规范：app/shared/src/commonMain/kotlin/com/folderspan/ui/components/README.md
 - docs/security / 第十五轮全仓安全审计（FS-49 八个文件变更入口的符号链接与 FS-50 来源/CORS 边界修复、源码核对修正、无旧兼容或迁移的交付约束、47 项回归及 JVM/JS/Wasm 编译证据，保留原有明文 HTTP 风险）：docs/security/2026-10-04-security-audit-round-15.md
@@ -36,3 +71,12 @@
 - third-party/native/licenses/skia-external/libjpeg-turbo / libjpeg-turbo 上游许可原文：third-party/native/licenses/skia-external/libjpeg-turbo/LICENSE.md
 - third-party/native/licenses/webrtc-android / Android WebRTC 上游第三方许可原文：third-party/native/licenses/webrtc-android/WEBRTC.md
 - third-party/native/licenses/webrtc-desktop-branch7977/third_party/libjpeg_turbo / 桌面 WebRTC 所用 libjpeg-turbo 上游许可原文：third-party/native/licenses/webrtc-desktop-branch7977/third_party/libjpeg_turbo/LICENSE.md
+
+- tools/storage-test-services / NFS、HTTP、自托管云盘和 Headless Runtime 的 Podman 验证服务与运行说明：tools/storage-test-services/README.md
+- openspec/specs/unified-storage/account-authorization / 云盘官方授权、凭据刷新及执行端账号隔离主规范：openspec/specs/unified-storage/account-authorization/spec.md
+- openspec/specs/unified-storage/dropbox / Dropbox 接入、游标分页、文件操作及权限错误主规范：openspec/specs/unified-storage/dropbox/spec.md
+- openspec/specs/unified-storage/google-drive / Google Drive 接入、稳定文件身份和文件操作主规范：openspec/specs/unified-storage/google-drive/spec.md
+- openspec/specs/unified-storage/http-directory / HTTP/HTTPS 只读目录、下载和链接安全边界主规范：openspec/specs/unified-storage/http-directory/spec.md
+- openspec/specs/unified-storage/nextcloud / Nextcloud 授权、应用密码和 WebDAV 文件访问主规范：openspec/specs/unified-storage/nextcloud/spec.md
+- openspec/specs/unified-storage/nfs / NFSv3/v4 文件操作、导出根和分块传输主规范：openspec/specs/unified-storage/nfs/spec.md
+- openspec/specs/unified-storage/seafile / Seafile Token、实例与资料库隔离及文件操作主规范：openspec/specs/unified-storage/seafile/spec.md

@@ -2456,7 +2456,7 @@ internal class FileRuntimeTaskExecutor(
                     ?: return Result.failure(
                         TaskEndpointUnavailableException(AppStrings.message_task_source_network_disconnected)
                     )
-                networkAccess.delete(entry.srcPath, entry.isDirectory)
+                networkAccess.delete(entry.toSourceFileSimpleInfo())
             }
 
             else -> Result.failure(Exception(AppStrings.ui_delete_failed))

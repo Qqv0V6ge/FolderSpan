@@ -1,5 +1,7 @@
 package com.folderspan.ui.state.main
 
+import com.folderspan.service.network.StorageReference
+
 import com.folderspan.utils.FileAccessPermission
 import strings.AppStrings
 
@@ -56,6 +58,7 @@ data class TaskRuntimeEndpointRef(
     val protocol: FileProtocol = FileProtocol.Local,
     val protocolId: String = "",
     val path: String = "",
+    val storageReference: StorageReference? = null,
 )
 
 @Serializable

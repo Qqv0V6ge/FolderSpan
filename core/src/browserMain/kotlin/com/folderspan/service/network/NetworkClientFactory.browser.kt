@@ -11,10 +11,12 @@ import kotlinx.serialization.encodeToString
 import kotlin.random.Random
 
 actual object NetworkClientFactory {
-    actual fun create(network: NetworkConnectionConfig): NetworkClient = HttpNetworkClient(network)
+    actual fun create(network: NetworkConnectionConfig): StorageProvider = HttpNetworkClient(network)
 }
 
-private class HttpNetworkClient(private val config: NetworkConnectionConfig) : NetworkClient, ChunkReadableNetworkClient {
+private class HttpNetworkClient(private val config: NetworkConnectionConfig) : StorageProvider, ChunkReadableNetworkClient {
+    override val capabilities = (if (config.protocol == "HttpDirectory" || config.extras.cloud.readOnly) StorageCapabilities.ReadOnly else StorageCapabilities.ReadWrite)
+        .copy(sync = config.protocol !in setOf("HttpDirectory", "NFS", "GoogleDrive", "Dropbox", "Nextcloud", "Seafile"))
     private val mutex = Mutex()
     private var connection: String? = null
     private var token = ""
@@ -51,8 +53,13 @@ private class HttpNetworkClient(private val config: NetworkConnectionConfig) : N
         if (handle != null && token == WebUiAttachment.sessionToken) release(handle)
     }
 
-    override suspend fun list(path: String, requestId: String?, batchId: String?): Result<List<NetworkFileEntry>> = platformResult {
-        val directory = WebUiPlatformClient.post<WebUiNetworkPath, WebUiHandle>("/networks/directories", WebUiNetworkPath(handle(), path)).id
+    override suspend fun stat(path: StoragePath): Result<NetworkFileEntry> = platformResult {
+        WebUiPlatformClient.post("/networks/stat", WebUiNetworkPath(handle(), path.path, reference = path.reference))
+    }
+
+    override suspend fun list(path: String, requestId: String?, batchId: String?): Result<List<NetworkFileEntry>> = list(StoragePath(path), requestId, batchId)
+    override suspend fun list(path: StoragePath, requestId: String?, batchId: String?): Result<List<NetworkFileEntry>> = platformResult {
+        val directory = WebUiPlatformClient.post<WebUiNetworkPath, WebUiHandle>("/networks/directories", WebUiNetworkPath(handle(), path.path, reference = path.reference)).id
         try {
             buildList {
                 do {
@@ -63,17 +70,24 @@ private class HttpNetworkClient(private val config: NetworkConnectionConfig) : N
         } finally { release(directory) }
     }
 
-    private suspend fun operation(operation: String, path: String, target: String = "", directory: Boolean = false): Result<Boolean> = platformResult {
-        WebUiPlatformClient.post("/networks/$operation", WebUiNetworkPath(handle(), path, target, directory))
+    private suspend fun operation(operation: String, path: StoragePath, target: StoragePath = StoragePath(""), directory: Boolean = false): Result<Boolean> = platformResult {
+        WebUiPlatformClient.post("/networks/$operation", WebUiNetworkPath(handle(), path.path, target.path, directory, reference = path.reference, newReference = target.reference))
     }
-    override suspend fun rename(path: String, newPath: String) = operation("rename", path, newPath)
-    override suspend fun delete(path: String, isDirectory: Boolean) = operation("delete", path, directory = isDirectory)
-    override suspend fun createFolder(path: String) = operation("mkdir", path)
-    override suspend fun createFile(path: String) = operation("create", path)
-    override suspend fun copyFile(sourcePath: String, targetPath: String) = operation("copy", sourcePath, targetPath)
+    override suspend fun rename(path: String, newPath: String) = rename(StoragePath(path), newPath)
+    override suspend fun rename(path: StoragePath, newPath: String) = operation("rename", path, StoragePath(newPath))
+    override suspend fun delete(path: String, isDirectory: Boolean) = delete(StoragePath(path), isDirectory)
+    override suspend fun delete(path: StoragePath, isDirectory: Boolean) = operation("delete", path, directory = isDirectory)
+    override suspend fun createFolder(path: String) = createFolder(StoragePath(path))
+    override suspend fun createFolder(path: StoragePath) = operation("mkdir", path)
+    override suspend fun createFile(path: String) = createFile(StoragePath(path))
+    override suspend fun createFile(path: StoragePath) = operation("create", path)
+    override suspend fun copyFile(sourcePath: String, targetPath: String) = copyFile(StoragePath(sourcePath), StoragePath(targetPath))
+    override suspend fun copyFile(sourcePath: StoragePath, targetPath: StoragePath) = operation("copy", sourcePath, targetPath)
 
-    override suspend fun downloadByChunks(remotePath: String, size: Long, onChunk: suspend (ByteArray, Long) -> Result<Unit>): Result<Boolean> = platformResult {
-        val download = WebUiPlatformClient.post<WebUiNetworkPath, WebUiHandle>("/networks/download", WebUiNetworkPath(handle(), remotePath, size = size)).id
+    override suspend fun downloadByChunks(remotePath: String, size: Long, onChunk: suspend (ByteArray, Long) -> Result<Unit>): Result<Boolean> = downloadByChunks(StoragePath(remotePath), size, onChunk)
+
+    override suspend fun downloadByChunks(remotePath: StoragePath, size: Long, onChunk: suspend (ByteArray, Long) -> Result<Unit>): Result<Boolean> = platformResult {
+        val download = WebUiPlatformClient.post<WebUiNetworkPath, WebUiHandle>("/networks/download", WebUiNetworkPath(handle(), remotePath.path, size = size, reference = remotePath.reference)).id
         try {
             while (true) {
                 val response = WebUiPlatformClient.exchange("GET", "$WEB_UI_PLATFORM_PATH/networks/downloads?handle=${encodeWebUiQuery(download)}")
@@ -85,7 +99,9 @@ private class HttpNetworkClient(private val config: NetworkConnectionConfig) : N
         } finally { release(download) }
     }
 
-    override suspend fun download(remotePath: String, localPath: String, size: Long, onProgress: (Long, Long) -> Unit): Result<Boolean> = platformResult {
+    override suspend fun download(remotePath: String, localPath: String, size: Long, onProgress: (Long, Long) -> Unit): Result<Boolean> = download(StoragePath(remotePath), localPath, size, onProgress)
+
+    override suspend fun download(remotePath: StoragePath, localPath: String, size: Long, onProgress: (Long, Long) -> Unit): Result<Boolean> = platformResult {
         FileUtils.writeBytes(FileAccessPermission.Allowed, localPath, 0, byteArrayOf(), 0).getOrThrow()
         var offset = 0L
         downloadByChunks(remotePath, size) { bytes, total ->
@@ -96,7 +112,9 @@ private class HttpNetworkClient(private val config: NetworkConnectionConfig) : N
         }.getOrThrow()
     }
 
-    override suspend fun upload(localPath: String, remotePath: String, size: Long, onProgress: (Long, Long) -> Unit): Result<Boolean> {
+    override suspend fun upload(localPath: String, remotePath: String, size: Long, onProgress: (Long, Long) -> Unit): Result<Boolean> = upload(localPath, StoragePath(remotePath), size, onProgress)
+
+    override suspend fun upload(localPath: String, remotePath: StoragePath, size: Long, onProgress: (Long, Long) -> Unit): Result<Boolean> {
         val length = if (size >= 0) size else FileUtils.getFile(FileAccessPermission.Allowed, localPath).getOrThrow().size
         var offset = 0L
         return uploadFromSource(remotePath, length, onProgress) {
@@ -107,8 +125,10 @@ private class HttpNetworkClient(private val config: NetworkConnectionConfig) : N
         }
     }
 
-    override suspend fun uploadFromSource(remotePath: String, size: Long, onProgress: (Long, Long) -> Unit, readChunk: suspend () -> ByteArray?): Result<Boolean> = platformResult {
-        val upload = WebUiPlatformClient.post<WebUiNetworkPath, WebUiHandle>("/networks/upload", WebUiNetworkPath(handle(), remotePath, size = size)).id
+    override suspend fun uploadFromSource(remotePath: String, size: Long, onProgress: (Long, Long) -> Unit, readChunk: suspend () -> ByteArray?): Result<Boolean> = uploadFromSource(StoragePath(remotePath), size, onProgress, readChunk)
+
+    override suspend fun uploadFromSource(remotePath: StoragePath, size: Long, onProgress: (Long, Long) -> Unit, readChunk: suspend () -> ByteArray?): Result<Boolean> = platformResult {
+        val upload = WebUiPlatformClient.post<WebUiNetworkPath, WebUiHandle>("/networks/upload", WebUiNetworkPath(handle(), remotePath.path, size = size, reference = remotePath.reference)).id
         try {
             var sent = 0L
             while (true) {

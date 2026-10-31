@@ -4098,4 +4098,35 @@
     <string name="ui_drop_copy_preparation_failed">Copy preparation failed</string>
     <string name="ui_drop_copy_received">Copying to: ${arg0}</string>
     <string name="ui_drop_copy_timeout">Destination connection timed out. Retry or cancel.</string>
+    <string name="storage_auth_not_configured">The official storage application is not configured.</string>
+    <string name="storage_ambiguous_copy_names">The source contains distinct items with the same destination path. Rename them before copying.</string>
+    <string name="storage_http_directory">HTTP/HTTPS directory</string>
+    <string name="storage_invalid_nfs">Enter a valid export path, version, UID/GID and port.</string>
+    <string name="storage_authorize_first">Authorize an account to continue.</string>
+    <string name="storage_select_library">Select a Seafile library.</string>
+    <string name="storage_back">Back</string>
+    <string name="storage_http_read_only">Read-only directory: browse and download files.</string>
+    <string name="storage_nfs_version">NFS version</string>
+    <string name="storage_nfs_export">Export path</string>
+    <string name="storage_nfs_groups">Supplementary GIDs (comma separated)</string>
+    <string name="storage_nfs_mount_port">Mount port (0 = discover)</string>
+    <string name="storage_account_hint">Choose an existing account or authorize a new one. Credentials stay on this device.</string>
+    <string name="storage_no_accounts">No accounts yet</string>
+    <string name="storage_connected">Connected</string>
+    <string name="storage_authorization_required">Authorization needed</string>
+    <string name="storage_account">Storage account</string>
+    <string name="storage_reauthorize">Reauthorize</string>
+    <string name="storage_authorize">Authorize account</string>
+    <string name="storage_authorization_stopped">Authorization stopped. You can try again.</string>
+    <string name="storage_confirm_code">Confirm this code in the browser</string>
+    <string name="storage_authorization_waiting">Waiting for browser authorization…</string>
+    <string name="storage_open_authorization">Open authorization page</string>
+    <string name="storage_remove_authorization">Remove authorization</string>
+    <string name="storage_seafile_token">Seafile API token</string>
+    <string name="storage_seafile_repo_token">Token is scoped to one library</string>
+    <string name="storage_library">Library</string>
+    <string name="storage_library_id">Library ID</string>
+    <string name="storage_root_id">Root folder ID (optional)</string>
+    <string name="storage_root_path">Root folder path (optional)</string>
+    <string name="storage_reauthorize_required">Storage authorization expired or was revoked. Reauthorize this account.</string>
 </resources>

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Save
@@ -56,11 +57,21 @@ class NetworkEditScreen(
         val network = entry.network
         val currentExtras = remember(network) { network.extras }
         val formKey = entry.id
+        val usesStorageForm = addedStorageProtocols.any { it.name == network.protocol }
         var name by rememberSaveable(formKey) { mutableStateOf(network.name) }
         var host by rememberSaveable(formKey) { mutableStateOf(network.host) }
         var username by rememberSaveable(formKey) { mutableStateOf(network.username) }
-        var password by rememberSaveable(formKey) { mutableStateOf(network.password) }
+        var password by rememberSaveable(formKey) { mutableStateOf(if (usesStorageForm) "" else network.password) }
         val protocolName = network.protocol
+        val storageForm = if (usesStorageForm) {
+            rememberStorageFormState(protocolName, entry, snackbarHostState) { updated, persist ->
+                val current = fileState.deskType.value === entry.network
+                networkState.updateEntry(entry, updated)
+                networkState.entries.firstOrNull { it.id == entry.id }?.let { networkState.updatePersisted(it, persist) }
+                if (current) fileState.updateDesk(FileProtocol.Network, updated)
+                navigator.pop()
+            }
+        } else null
         val defaultSeparator = remember(protocolName) {
             if (protocolName == NetworkProtocol.SMB.name) "\\" else "/"
         }
@@ -186,6 +197,10 @@ class NetworkEditScreen(
         var isTesting by remember { mutableStateOf(false) }
 
         val handleSaveClick: () -> Unit = save@{
+            if (storageForm != null) {
+                storageForm.save()
+                return@save
+            }
             if (!canSave) return@save
             val separator = network.pathSeparator.ifBlank { defaultSeparator }
             val updated = when (network) {
@@ -285,6 +300,10 @@ class NetworkEditScreen(
         }
 
         val handleTestClick: () -> Unit = test@{
+            if (storageForm != null) {
+                storageForm.testConnection()
+                return@test
+            }
             if (!canTest || isTesting) return@test
             val separator = network.pathSeparator.ifBlank { defaultSeparator }
             val testNetwork = when (network) {
@@ -423,12 +442,12 @@ class NetworkEditScreen(
                     FloatingActionButton(
                         onClick = handleSaveClick,
                         content = {
-                            Icon(Icons.Default.Save, contentDescription = null)
+                            Icon(Icons.Default.Save, contentDescription = AppStrings.ui_save)
                         },
 
                     )
                     TestConnectionButton(
-                        isTesting = isTesting,
+                        isTesting = storageForm?.testing ?: isTesting,
                         onClick = handleTestClick,
                     )
                 }
@@ -443,7 +462,24 @@ class NetworkEditScreen(
                 horizontalSpacing = 16.dp,
                 floatingActionButtonPadding = GridListFabPadding
             ) {
-                when (network) {
+                if (storageForm != null) {
+                    NetworkStorageForm(
+                        protocol = storageForm.protocol, values = storageForm.values, onChange = { storageForm.values = it },
+                        password = storageForm.password, onPassword = { storageForm.password = it },
+                        token = storageForm.token, onToken = { storageForm.token = it },
+                        accounts = storageForm.availableAccounts, libraries = storageForm.libraries,
+                        authorization = storageForm.authorization, busy = storageForm.busy, error = storageForm.error,
+                        onAuthorize = storageForm::authorize, onCancel = storageForm::cancelAuthorization,
+                        onOpen = storageForm::openAuthorization, onRemove = storageForm::removeAuthorization,
+                        onInstallSeafile = storageForm::installSeafile,
+                    )
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        ListItem(
+                            headlineContent = { Text(AppStrings.ui_save_database) },
+                            trailingContent = { Switch(storageForm.values.persist, { storageForm.values = storageForm.values.copy(persist = it) }) },
+                        )
+                    }
+                } else when (network) {
                     is NetworkShare -> {
                         NetworkShareForm(
                             name = name,

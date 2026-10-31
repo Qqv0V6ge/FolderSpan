@@ -38,7 +38,7 @@ internal class SftpNetworkClient(
     private val network: NetworkConnectionConfig,
     private val hostKeyTrust: SftpHostKeyTrust? = SftpHostKeyTrust.shared,
     private val verifyHostKey: suspend (SftpHostKey) -> Boolean = { checkNotNull(hostKeyTrust).verify(it) },
-) : NetworkClient, ChunkReadableNetworkClient {
+) : StorageProvider, ChunkReadableNetworkClient {
     private suspend fun <T> withClient(block: suspend (SftpClient) -> T): Result<T> =
         hostKeyTrust?.withTrust { withClientAttempt(block) } ?: withClientAttempt(block)
 

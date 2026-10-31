@@ -414,7 +414,7 @@ internal class FilePasteTaskExecutor(
                     ?: return Result.failure(
                         TaskEndpointUnavailableException(AppStrings.message_task_target_network_disconnected)
                     )
-                networkAccess.delete(target.path, target.isDirectory)
+                networkAccess.delete(target)
             }
 
             FileProtocol.Share -> Result.failure(Exception(AppStrings.ui_shared_target_does_not_support_replacement))

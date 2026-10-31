@@ -44,10 +44,14 @@ internal suspend fun networkPlatformRequest(request: LinkShareHttpRequest, sessi
             val resource = PlatformNetwork(config, input.callbackId, session)
             platformResponse(WebUiHandle(session.own(resource) { resource.close() }))
         }
+        "POST" to "/stat" -> {
+            val input = request.platformBody<WebUiNetworkPath>()
+            platformResponse(connection(input.handle).stat(input.storagePath).getOrThrow())
+        }
         "POST" to "/directories" -> {
             val input = request.platformBody<WebUiNetworkPath>()
             // ponytail: native protocol clients return a List; page transport here, add native cursors if listings exceed host memory.
-            val directory = NetworkDirectory(connection(input.handle).list(input.path).getOrThrow().iterator())
+            val directory = NetworkDirectory(connection(input.handle).list(input.storagePath).getOrThrow().iterator())
             platformResponse(WebUiHandle(session.own(directory) {}))
         }
         "GET" to "/directories" -> {
@@ -63,18 +67,27 @@ internal suspend fun networkPlatformRequest(request: LinkShareHttpRequest, sessi
         "POST" to "/mkdir", "POST" to "/create", "POST" to "/delete", "POST" to "/rename", "POST" to "/copy" -> {
             val input = request.platformBody<WebUiNetworkPath>()
             val client = connection(input.handle)
+            val allowed = when (operation) {
+                "/delete" -> client.capabilities.delete
+                "/rename" -> client.capabilities.rename
+                else -> client.capabilities.write
+            }
+            check(allowed) { "storage operation is not permitted" }
             val result = when (operation) {
-                "/mkdir" -> client.createFolder(input.path)
-                "/create" -> client.createFile(input.path)
-                "/delete" -> client.delete(input.path, input.isDirectory)
-                "/rename" -> client.rename(input.path, input.newPath)
-                else -> client.copyFile(input.path, input.newPath)
+                "/mkdir" -> client.createFolder(input.storagePath)
+                "/create" -> client.createFile(input.storagePath)
+                "/delete" -> client.delete(input.storagePath, input.isDirectory)
+                "/rename" -> client.rename(input.storagePath, input.newPath)
+                else -> client.copyFile(input.storagePath, StoragePath(input.newPath, input.newReference))
             }
             platformResponse(result.getOrThrow())
         }
         "POST" to "/download", "POST" to "/upload" -> {
             val input = request.platformBody<WebUiNetworkPath>()
             val parent = session.resource(input.handle) as? PlatformNetwork ?: error("not a network handle")
+            check(if (operation == "/download") parent.client.capabilities.read else parent.client.capabilities.write) {
+                "storage operation is not permitted"
+            }
             // A transfer owns its sockets so cancellation cannot leave a blocking native read alive.
             val owned = parent.transferConnection()
             val client = owned.client
@@ -83,7 +96,7 @@ internal suspend fun networkPlatformRequest(request: LinkShareHttpRequest, sessi
                 try {
                     if (operation == "/download") {
                         val reader = client as? ChunkReadableNetworkClient ?: error("protocol does not support streaming")
-                        reader.downloadByChunks(input.path, input.size) { bytes, total ->
+                        reader.downloadByChunks(input.storagePath, input.size) { bytes, total ->
                             var offset = 0
                             while (offset < bytes.size) {
                                 val end = minOf(bytes.size, offset + WEB_UI_FILE_STREAM_CHUNK_BYTES)
@@ -94,7 +107,7 @@ internal suspend fun networkPlatformRequest(request: LinkShareHttpRequest, sessi
                         }.getOrThrow().also { check(it) }
                     } else {
                         var received = 0L
-                        client.uploadFromSource(input.path, input.size, readChunk = {
+                        client.uploadFromSource(input.storagePath, input.size, readChunk = {
                             val item = transfer.chunks.receiveCatching()
                             item.exceptionOrNull()?.let { throw it }
                             val bytes = item.getOrNull()?.first

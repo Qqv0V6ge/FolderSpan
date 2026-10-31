@@ -109,7 +109,7 @@ import kotlin.text.trim
 import kotlin.toUInt
 import kotlin.toULong
 
-internal class SftpNetworkClient(private val network: NetworkConnectionConfig) : NetworkClient {
+internal class SftpNetworkClient(private val network: NetworkConnectionConfig) : StorageProvider {
     override suspend fun list(
         path: String,
         requestId: String?,

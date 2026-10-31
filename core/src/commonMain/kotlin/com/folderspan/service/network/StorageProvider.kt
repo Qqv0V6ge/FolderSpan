@@ -31,9 +31,64 @@ data class NetworkFileEntry(
     val isHidden: Boolean = false,
     val isSymbolicLink: Boolean = false,
     val isSymbolicLinkKnown: Boolean = false,
+    val reference: StorageReference? = null,
 )
 
-interface NetworkClient {
+data class StorageCapabilities(
+    val read: Boolean = true,
+    val write: Boolean = true,
+    val delete: Boolean = true,
+    val rename: Boolean = true,
+    val sync: Boolean = true,
+) {
+    companion object {
+        val ReadWrite = StorageCapabilities()
+        val ReadOnly = StorageCapabilities(write = false, delete = false, rename = false)
+        val Unavailable = StorageCapabilities(read = false, write = false, delete = false, rename = false)
+    }
+}
+
+internal class StorageEntryNotFoundException : Exception("Storage entry not found")
+
+interface StorageProvider {
+    val capabilities: StorageCapabilities get() = StorageCapabilities.ReadWrite
+    val rootLocation: StoragePath get() = StoragePath("/")
+
+    suspend fun stat(path: StoragePath): Result<NetworkFileEntry> {
+        val name = path.path.substringAfterLast('/')
+        val parent = path.path.substringBeforeLast('/', "/").ifEmpty { "/" }
+        val parentReference = path.reference?.let { reference ->
+            if (reference.parentId.isNotEmpty()) StorageReference(id = reference.parentId)
+            else reference.copy(id = "", parentId = "")
+        }
+        return list(StoragePath(parent, parentReference)).mapCatching { entries ->
+            val id = path.reference?.id.orEmpty()
+            val matches = entries.filter { if (id.isNotEmpty()) it.reference?.id == id else it.name == name }
+            if (matches.isEmpty()) throw StorageEntryNotFoundException()
+            check(matches.size == 1) { "Storage entry path is ambiguous" }
+            matches.single()
+        }
+    }
+
+    suspend fun list(path: StoragePath, requestId: String? = null, batchId: String? = null): Result<List<NetworkFileEntry>> =
+        list(path.path, requestId, batchId)
+
+    suspend fun download(remotePath: StoragePath, localPath: String, size: Long, onProgress: (Long, Long) -> Unit = { _, _ -> }): Result<Boolean> =
+        download(remotePath.path, localPath, size, onProgress)
+
+    suspend fun upload(localPath: String, remotePath: StoragePath, size: Long, onProgress: (Long, Long) -> Unit = { _, _ -> }): Result<Boolean> =
+        upload(localPath, remotePath.path, size, onProgress)
+
+    suspend fun uploadFromSource(remotePath: StoragePath, size: Long, onProgress: (Long, Long) -> Unit = { _, _ -> }, readChunk: suspend () -> ByteArray?): Result<Boolean> =
+        uploadFromSource(remotePath.path, size, onProgress, readChunk)
+
+    suspend fun copyFile(sourcePath: StoragePath, targetPath: StoragePath): Result<Boolean> = copyFile(sourcePath.path, targetPath.path)
+    suspend fun rename(path: StoragePath, newPath: String): Result<Boolean> = rename(path.path, newPath)
+    suspend fun delete(path: StoragePath, isDirectory: Boolean): Result<Boolean> = delete(path.path, isDirectory)
+    suspend fun createFolder(path: StoragePath): Result<Boolean> = createFolder(path.path)
+    suspend fun createFile(path: StoragePath): Result<Boolean> = createFile(path.path)
+
+
     /** Stateless clients and clients borrowing a shared idle pool have no per-instance resources. */
     suspend fun close() = Unit
 
@@ -87,6 +142,12 @@ interface NetworkClient {
 
 internal interface ChunkReadableNetworkClient {
     suspend fun downloadByChunks(
+        remotePath: StoragePath,
+        size: Long,
+        onChunk: suspend (chunk: ByteArray, totalBytes: Long) -> Result<Unit>,
+    ): Result<Boolean> = downloadByChunks(remotePath.path, size, onChunk)
+
+    suspend fun downloadByChunks(
         remotePath: String,
         size: Long,
         onChunk: suspend (chunk: ByteArray, totalBytes: Long) -> Result<Unit>,
@@ -95,7 +156,9 @@ internal interface ChunkReadableNetworkClient {
 
 class UnsupportedNetworkClient(
     private val message: String
-) : NetworkClient {
+) : StorageProvider {
+    override val capabilities = StorageCapabilities.Unavailable
+
     private fun failure(): Result<Boolean> = Result.failure(NetworkUnsupportedException(message))
     private fun listFailure(): Result<List<NetworkFileEntry>> = Result.failure(NetworkUnsupportedException(message))
 
@@ -136,5 +199,5 @@ class UnsupportedNetworkClient(
 }
 
 expect object NetworkClientFactory {
-    fun create(network: NetworkConnectionConfig): NetworkClient
+    fun create(network: NetworkConnectionConfig): StorageProvider
 }

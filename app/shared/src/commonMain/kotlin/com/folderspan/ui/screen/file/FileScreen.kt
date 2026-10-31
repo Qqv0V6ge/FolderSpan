@@ -415,7 +415,7 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
                     scope.launch(Dispatchers.Default) {
                         fileRecentState.record(item)
                         if (item.isDirectory) {
-                            fileState.updatePath(item.path)
+                            fileState.updatePath(item)
                         } else {
                             homeState.openFile(item)
                         }
@@ -595,7 +595,7 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
                 return@FileRenameDialog
             }
             scope.launch(Dispatchers.Default) {
-                fileState.rename(path, fileInfo!!.name, item)
+                fileState.rename(fileInfo!!, item)
                     .onSuccess {
                         fileFilterState.updateFilerKey()
                         homeState.updateFileInfo(null)

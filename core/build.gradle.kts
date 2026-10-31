@@ -60,6 +60,7 @@ buildConfig {
     buildConfigField("GATEWAY_BASE_URL", gatewayBaseUrl)
     buildConfigField("HTTP_PROXY_URL", httpProxyUrl)
     buildConfigField("API_HOST_HEADER", apiHostHeader)
+    buildConfigField("STORAGE_OAUTH_BROKER_URL", providers.gradleProperty("storageOAuthBrokerUrl").orElse("https://api.folderspan.com/api/v1/storage/oauth"))
 }
 
 val kotlinVersion = libs.versions.kotlin.get()
@@ -539,6 +540,11 @@ kotlin {
         compilerOptions {
             jvmTarget.set(JvmTarget.JVM_11)
         }
+        testRuns["test"].executionTask.configure {
+            listOf("FOLDERSPAN_NFS_TEST_PORT", "FOLDERSPAN_NFS_TEST_MOUNT_PORT", "FOLDERSPAN_HTTP_TEST_URL", "FOLDERSPAN_CLOUD_TEST_URL").forEach { key ->
+                environment(key, providers.environmentVariable(key).orElse("").get())
+            }
+        }
     }
 
     js {
@@ -588,6 +594,7 @@ kotlin {
         wasmJsMain.dependsOn(browserMain)
 
         val hostFileMain = maybeCreate("hostFileMain").apply { dependsOn(commonMain) }
+        hostFileMain.dependencies { implementation(libs.ktor.network) }
         androidMain.dependsOn(hostFileMain)
         jvmMain.dependsOn(hostFileMain)
         iosMain.dependsOn(hostFileMain)
@@ -636,6 +643,7 @@ kotlin {
         wasmJsMain.dependsOn(kmpWebRtcMain)
 
         commonMain.dependencies {
+            implementation(libs.ksoup)
             // put your Multiplatform dependencies here
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)

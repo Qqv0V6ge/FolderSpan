@@ -12,8 +12,14 @@
 ## 接入位置
 - 在 `app/shared/src/commonMain/kotlin/com/folderspan/ui/screen/network/NetworkAddScreens.kt` 中接入新增表单。
 - 在 `app/shared/src/commonMain/kotlin/com/folderspan/ui/screen/network/NetworkEditScreen.kt` 中接入编辑表单。
-- 通过 `when` 按协议或类型切换页面。
+- 通过 `when` 按协议或类型切换当前页面内的表单，不创建新的导航页面。
 
 ## 布局建议
 - 表单布局放在本目录；外层页面负责 padding/scroll 与 GridList 间距。
 - TextField 默认占一列，由屏幕列数自动决定排列。
+
+## 统一存储表单
+
+- NetworkStorageForm 与已有协议表单一样是 LazyGridScope 扩展，放入添加、编辑页面现有的 GridList。
+- 两个页面负责导航、持久化、当前端点更新和原有保存/测试按钮；rememberStorageFormState 只维护协议表单及授权状态。
+- 密码与 Seafile Token 保留为临时内存状态；可恢复表单只保存非敏感配置。
