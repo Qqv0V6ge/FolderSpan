@@ -38,6 +38,10 @@ import com.folderspan.utils.executeAsListAwait
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.currentOrThrow
+import com.folderspan.service.network.StorageReference
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.decodeFromString
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -73,9 +77,11 @@ class SyncEditScreen(
         var sourceType by rememberSaveable(taskId) { mutableStateOf(template.sourceType) }
         var sourceRef by rememberSaveable(taskId) { mutableStateOf(template.sourceRef) }
         var sourcePath by rememberSaveable(taskId) { mutableStateOf(template.sourcePath) }
+        var sourceReferenceJson by rememberSaveable(taskId, sourceType, sourceRef) { mutableStateOf(template.sourceStorageReference?.takeIf { sourceType == template.sourceType && sourceRef == template.sourceRef }?.let { Json.encodeToString(it) }) }
         var targetType by rememberSaveable(taskId) { mutableStateOf(template.targetType) }
         var targetRef by rememberSaveable(taskId) { mutableStateOf(template.targetRef) }
         var targetPath by rememberSaveable(taskId) { mutableStateOf(template.targetPath) }
+        var targetReferenceJson by rememberSaveable(taskId, targetType, targetRef) { mutableStateOf(template.targetStorageReference?.takeIf { targetType == template.targetType && targetRef == template.targetRef }?.let { Json.encodeToString(it) }) }
         var includeSubdirectories by rememberSaveable(taskId) { mutableStateOf(template.includeSubdirectories) }
         var includeEmptyDirectories by rememberSaveable(taskId) { mutableStateOf(template.includeEmptyDirectories) }
         var useIgnoreFiles by rememberSaveable(taskId) { mutableStateOf(template.useIgnoreFiles) }
@@ -292,6 +298,7 @@ class SyncEditScreen(
                 sourceType = sourceType,
                 sourceRef = sourceRef,
                 sourcePath = sourcePath,
+                storageReference = sourceReferenceJson?.let { Json.decodeFromString<StorageReference>(it) },
             ).getOrElse {
                 availableIgnoreFileNames = emptyList()
                 showIgnoreFileSelection = false
@@ -367,9 +374,11 @@ class SyncEditScreen(
                                 sourceType = sourceType,
                                 sourceRef = sourceRef,
                                 sourcePath = sourcePath.trim(),
+                                sourceStorageReference = sourceReferenceJson?.let { Json.decodeFromString<StorageReference>(it) },
                                 targetType = targetType,
                                 targetRef = targetRef,
                                 targetPath = targetPath.trim(),
+                                targetStorageReference = targetReferenceJson?.let { Json.decodeFromString<StorageReference>(it) },
                                 includeSubdirectories = includeSubdirectories,
                                 includeEmptyDirectories = includeEmptyDirectories,
                                 useIgnoreFiles = useIgnoreFiles,
@@ -444,7 +453,7 @@ class SyncEditScreen(
                         if (sourceType == SyncEndpointType.Local) {
                             SyncPathTextField(
                                 value = sourcePath,
-                                onValueChange = { item -> sourcePath = item },
+                                onValueChange = { item -> sourcePath = item; sourceReferenceJson = null },
                                 modifier = Modifier.fillMaxWidth(),
                                 label = AppStrings.ui_source_path,
                                 selectContentDescription = AppStrings.ui_select_source_path,
@@ -479,7 +488,7 @@ class SyncEditScreen(
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         SyncPathTextField(
                             value = sourcePath,
-                            onValueChange = { item -> sourcePath = item },
+                            onValueChange = { item -> sourcePath = item; sourceReferenceJson = null },
                             modifier = Modifier.fillMaxWidth(),
                             label = AppStrings.ui_source_path,
                             selectContentDescription = AppStrings.ui_select_source_path,
@@ -511,7 +520,7 @@ class SyncEditScreen(
                         if (targetType == SyncEndpointType.Local) {
                             SyncPathTextField(
                                 value = targetPath,
-                                onValueChange = { item -> targetPath = item },
+                                onValueChange = { item -> targetPath = item; targetReferenceJson = null },
                                 modifier = Modifier.fillMaxWidth(),
                                 label = AppStrings.ui_target_path,
                                 selectContentDescription = AppStrings.ui_select_target_path,
@@ -546,7 +555,7 @@ class SyncEditScreen(
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         SyncPathTextField(
                             value = targetPath,
-                            onValueChange = { item -> targetPath = item },
+                            onValueChange = { item -> targetPath = item; targetReferenceJson = null },
                             modifier = Modifier.fillMaxWidth(),
                             label = AppStrings.ui_target_path,
                             selectContentDescription = AppStrings.ui_select_target_path,
@@ -694,7 +703,8 @@ class SyncEditScreen(
                     sourcePath = path
                     showSourcePathSelector = false
                 },
-                onDismiss = { showSourcePathSelector = false }
+                onDismiss = { showSourcePathSelector = false },
+                onConfirmFile = { file -> sourceReferenceJson = file?.storageReference?.let { Json.encodeToString(it) } }
             )
         }
 
@@ -708,7 +718,8 @@ class SyncEditScreen(
                     targetPath = path
                     showTargetPathSelector = false
                 },
-                onDismiss = { showTargetPathSelector = false }
+                onDismiss = { showTargetPathSelector = false },
+                onConfirmFile = { file -> targetReferenceJson = file?.storageReference?.let { Json.encodeToString(it) } }
             )
         }
 

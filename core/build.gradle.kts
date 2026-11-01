@@ -574,6 +574,12 @@ kotlin {
     sourceSets {
         getByName("jvmTest").kotlin.srcDirs("src/udpSocketTest/kotlin", "src/jvmAndroidTest/kotlin")
         getByName("androidDeviceTest").kotlin.srcDir("src/udpSocketTest/kotlin")
+        if (providers.gradleProperty("storageContentBrowserTest").orNull == "true") {
+            getByName("jsTest").kotlin.srcDir("src/storageContentBrowserTest/kotlin")
+        }
+        if (providers.gradleProperty("storageContentIosAppTest").orNull == "true") {
+            getByName("iosSimulatorArm64Test").kotlin.srcDir("src/storageContentIosAppTest/kotlin")
+        }
         // The two interop endpoints must run together; keep them out of standalone suites.
         if (providers.gradleProperty("webrtcInterop").isPresent) {
             getByName("jvmTest").kotlin.srcDirs("src/webrtcInteropCommonTest/kotlin", "src/webrtcInteropBrowserTest/kotlin", "src/webrtcInteropJvmTest/kotlin", "src/webrtcInteropHostTest/kotlin")
@@ -593,11 +599,20 @@ kotlin {
         jsMain.dependsOn(browserMain)
         wasmJsMain.dependsOn(browserMain)
 
+        val jvmAndroidMain = maybeCreate("jvmAndroidMain").apply { dependsOn(commonMain) }
+        androidMain.dependsOn(jvmAndroidMain)
+        jvmMain.dependsOn(jvmAndroidMain)
+
         val hostFileMain = maybeCreate("hostFileMain").apply { dependsOn(commonMain) }
         hostFileMain.dependencies { implementation(libs.ktor.network) }
-        androidMain.dependsOn(hostFileMain)
-        jvmMain.dependsOn(hostFileMain)
+        jvmAndroidMain.dependsOn(hostFileMain)
         iosMain.dependsOn(hostFileMain)
+
+
+        val hostFileTest = maybeCreate("hostFileTest").apply { dependsOn(getByName("commonTest")) }
+        getByName("jvmTest").dependsOn(hostFileTest)
+        getByName("androidHostTest").dependsOn(hostFileTest)
+        getByName("iosTest").dependsOn(hostFileTest)
 
         val serverRouteMain = maybeCreate("serverRouteMain").apply {
             dependsOn(commonMain)

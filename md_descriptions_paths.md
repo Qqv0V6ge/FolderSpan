@@ -8,7 +8,7 @@
 - app/desktopApp/installer / macOS 原生中英文安装器、复制与替换保护、路径隔离、最低系统版本同步、预览测试、Gradle/CI 接入和签名公证：app/desktopApp/installer/README.md
 - docs/networking / 网络协议新增/维护需求清单（含 S3 Ktor 实现、iOS/Web 与断点续传）：docs/networking/network-protocol-requirements.md
 - openspec/changes/archive/2026-11-01-add-unified-storage-mvp / 统一存储 MVP 的桌面/Headless/Web 接入提案，移动端及 Microsoft 真实 OAuth 验收已移出本次范围：openspec/changes/archive/2026-11-01-add-unified-storage-mvp/proposal.md
-- openspec/changes/add-unified-storage / 统一存储高级能力提案：新增后端的可靠传输、同步、断点续传、版本恢复、分享及可选端到端加密：openspec/changes/add-unified-storage/proposal.md
+- openspec/changes/add-unified-storage / 统一存储高级能力提案：可靠传输、同步、续传、版本分享及 JVM、Android、iOS 内容加密范围：openspec/changes/archive/2026-11-02-add-unified-storage/proposal.md
 - openspec/changes/add-unified-storage-smart / 统一存储自动化策略提案：目标推荐、多目标上传、自动备份、默认目标及批量任务：openspec/changes/add-unified-storage-smart/proposal.md
 - openspec/changes/archive/2026-11-01-add-unified-storage-mvp / 统一存储 MVP 的平台范围、原有网络页面、账号授权及 Microsoft 真实 OAuth 验收例外：openspec/changes/archive/2026-11-01-add-unified-storage-mvp/design.md
 - openspec/changes/archive/2026-11-01-add-unified-storage-mvp / 统一存储 MVP 实施清单，含 Microsoft 功能彻底移除及 Google/Dropbox 真实官方验收：openspec/changes/archive/2026-11-01-add-unified-storage-mvp/tasks.md
@@ -24,16 +24,16 @@
 - openspec/changes/archive/2026-11-01-add-unified-storage-mvp/specs/unified-storage/seafile / 统一存储 MVP 的 seafile 增量规范与验收场景：openspec/changes/archive/2026-11-01-add-unified-storage-mvp/specs/unified-storage/seafile/spec.md
 - openspec/changes/archive/2026-11-01-add-unified-storage-mvp/specs/web-management-client / 统一存储 MVP 的 web-management-client 增量规范与验收场景：openspec/changes/archive/2026-11-01-add-unified-storage-mvp/specs/web-management-client/spec.md
 - openspec/changes/archive/2026-11-01-add-unified-storage-mvp / 统一存储 MVP 远端验收记录，含 Microsoft 移除回归、Google/Dropbox 真实 OAuth、Ubuntu 部署、本机接收提交与临时环境收尾：openspec/changes/archive/2026-11-01-add-unified-storage-mvp/verification.md
-- openspec/changes/add-unified-storage / 统一存储第二阶段设计、复用现有引擎、平台边界与迁移方案：openspec/changes/add-unified-storage/design.md
-- openspec/changes/add-unified-storage / 统一存储第二阶段实施与验证任务清单，规划完成但功能尚未实施：openspec/changes/add-unified-storage/tasks.md
-- openspec/changes/add-unified-storage/specs/unified-storage/resumable-transfers / 统一存储第二阶段的分片上传、会话恢复、源变化和安全取消增量规范与验收场景：openspec/changes/add-unified-storage/specs/unified-storage/resumable-transfers/spec.md
-- openspec/changes/add-unified-storage/specs/unified-storage/versions / 统一存储第二阶段的原生历史版本、稳定身份与恢复确认增量规范与验收场景：openspec/changes/add-unified-storage/specs/unified-storage/versions/spec.md
-- openspec/changes/add-unified-storage/specs/unified-storage/sharing / 统一存储第二阶段的原生分享、邀请、有效期及撤销增量规范与验收场景：openspec/changes/add-unified-storage/specs/unified-storage/sharing/spec.md
-- openspec/changes/add-unified-storage/specs/unified-storage/encryption / 统一存储第二阶段的可选内容加密、密钥恢复及完整性校验增量规范与验收场景：openspec/changes/add-unified-storage/specs/unified-storage/encryption/spec.md
-- openspec/changes/add-unified-storage/specs/manage-sync-tasks / 统一存储第二阶段的新来源单向增量同步与只读限制增量规范与验收场景：openspec/changes/add-unified-storage/specs/manage-sync-tasks/spec.md
-- openspec/changes/add-unified-storage/specs/manage-file-operation-tasks / 统一存储第二阶段的云盘会话、检查点、继续和残留清理增量规范与验收场景：openspec/changes/add-unified-storage/specs/manage-file-operation-tasks/spec.md
-- openspec/changes/add-unified-storage/specs/headless-management-api / 统一存储第二阶段的高级存储的鉴权、句柄归属及密钥边界增量规范与验收场景：openspec/changes/add-unified-storage/specs/headless-management-api/spec.md
-- openspec/changes/add-unified-storage/specs/web-management-client / 统一存储第二阶段的经所选 Runtime 的高级操作和生命周期增量规范与验收场景：openspec/changes/add-unified-storage/specs/web-management-client/spec.md
+- openspec/changes/add-unified-storage / 统一存储第二阶段设计、共享内容加密、认证清单与恢复锚点、iOS 严格密钥及文件保护：openspec/changes/archive/2026-11-02-add-unified-storage/design.md
+- openspec/changes/add-unified-storage / 统一存储第二阶段已完成并归档任务清单，含三平台内容加密、Apple 模拟器契约、恢复及表单未保存检查：openspec/changes/archive/2026-11-02-add-unified-storage/tasks.md
+- openspec/changes/archive/2026-11-02-add-unified-storage/specs/unified-storage/resumable-transfers / 统一存储第二阶段的分片上传、会话恢复、源变化和安全取消增量规范与验收场景：openspec/changes/archive/2026-11-02-add-unified-storage/specs/unified-storage/resumable-transfers/spec.md
+- openspec/changes/archive/2026-11-02-add-unified-storage/specs/unified-storage/versions / 统一存储第二阶段的原生历史版本、稳定身份与恢复确认增量规范与验收场景：openspec/changes/archive/2026-11-02-add-unified-storage/specs/unified-storage/versions/spec.md
+- openspec/changes/archive/2026-11-02-add-unified-storage/specs/unified-storage/sharing / 统一存储第二阶段的原生分享、邀请、有效期及撤销增量规范与验收场景：openspec/changes/archive/2026-11-02-add-unified-storage/specs/unified-storage/sharing/spec.md
+- openspec/changes/archive/2026-11-02-add-unified-storage/specs/unified-storage/encryption / 统一存储第二阶段的可选内容加密、密钥恢复、认证清单、能力拒启与并发完整性验收场景：openspec/changes/archive/2026-11-02-add-unified-storage/specs/unified-storage/encryption/spec.md
+- openspec/changes/archive/2026-11-02-add-unified-storage/specs/manage-sync-tasks / 统一存储第二阶段的新来源单向增量同步与只读限制增量规范与验收场景：openspec/changes/archive/2026-11-02-add-unified-storage/specs/manage-sync-tasks/spec.md
+- openspec/changes/archive/2026-11-02-add-unified-storage/specs/manage-file-operation-tasks / 统一存储第二阶段的云盘会话、检查点、继续和残留清理增量规范与验收场景：openspec/changes/archive/2026-11-02-add-unified-storage/specs/manage-file-operation-tasks/spec.md
+- openspec/changes/archive/2026-11-02-add-unified-storage/specs/headless-management-api / 统一存储第二阶段的高级存储的鉴权、句柄归属及密钥边界增量规范与验收场景：openspec/changes/archive/2026-11-02-add-unified-storage/specs/headless-management-api/spec.md
+- openspec/changes/archive/2026-11-02-add-unified-storage/specs/web-management-client / 统一存储第二阶段的经所选 Runtime 的高级操作和生命周期增量规范与验收场景：openspec/changes/archive/2026-11-02-add-unified-storage/specs/web-management-client/spec.md
 - openspec/changes/add-unified-storage-smart / 统一存储第三阶段设计、复用现有引擎、平台边界与迁移方案：openspec/changes/add-unified-storage-smart/design.md
 - openspec/changes/add-unified-storage-smart / 统一存储第三阶段实施与验证任务清单，规划完成但功能尚未实施：openspec/changes/add-unified-storage-smart/tasks.md
 - openspec/changes/add-unified-storage-smart/specs/unified-storage/recommendations / 统一存储第三阶段的可解释推荐、未知信息与手动选择增量规范与验收场景：openspec/changes/add-unified-storage-smart/specs/unified-storage/recommendations/spec.md
@@ -80,3 +80,21 @@
 - openspec/specs/unified-storage/nextcloud / Nextcloud 授权、应用密码和 WebDAV 文件访问主规范：openspec/specs/unified-storage/nextcloud/spec.md
 - openspec/specs/unified-storage/nfs / NFSv3/v4 文件操作、导出根和分块传输主规范：openspec/specs/unified-storage/nfs/spec.md
 - openspec/specs/unified-storage/seafile / Seafile Token、实例与资料库隔离及文件操作主规范：openspec/specs/unified-storage/seafile/spec.md
+- openspec/changes/add-unified-storage / 旧五类连接、同步任务与检查点样本、发布证据及兼容清单：openspec/changes/archive/2026-11-02-add-unified-storage/compatibility.md
+- openspec/changes/add-unified-storage / 检查点 v3/v4、非敏感会话引用、加密输出与认证清单恢复边界：openspec/changes/archive/2026-11-02-add-unified-storage/checkpoint-format.md
+- openspec/changes/add-unified-storage / JVM/Android/iOS 内容加密 v1、恢复封装 v2、双向参考向量、严格 Keychain 与私有文件保护：openspec/changes/archive/2026-11-02-add-unified-storage/encryption-format.md
+- openspec/changes/add-unified-storage / 新增来源同步、Nextcloud 真实扫描与增量复制、目录身份、冲突和失败项重试说明：openspec/changes/archive/2026-11-02-add-unified-storage/sync-usage.md
+- openspec/changes/add-unified-storage / 十一类协议的续传、版本分享与加密能力，含 Dropbox 条件写与三平台执行端保护门槛：openspec/changes/archive/2026-11-02-add-unified-storage/backend-capability-matrix.md
+- openspec/changes/add-unified-storage / Web与Runtime高级操作鉴权、三平台内容密钥保护、恢复及后端写入限制：openspec/changes/archive/2026-11-02-add-unified-storage/runtime-operations.md
+- openspec/changes/add-unified-storage / 原生版本与稳定 ID 条件恢复、分享角色期限、真实云盘验收及按需 OAuth 扩权说明：openspec/changes/archive/2026-11-02-add-unified-storage/versions-sharing.md
+
+- openspec/changes/add-unified-storage / 第二阶段最终验收，含真实云盘、Android 与 iOS 内容加密、Keychain 应用容器、双向格式互通及资源收尾边界：openspec/changes/archive/2026-11-02-add-unified-storage/verification.md
+
+- openspec/specs/unified-storage/encryption / 统一存储内容加密、用户控制密钥、认证清单及恢复主规范：openspec/specs/unified-storage/encryption/spec.md
+- openspec/specs/unified-storage/resumable-transfers / 统一存储分片上传、源和目标身份核验、续传及安全取消主规范：openspec/specs/unified-storage/resumable-transfers/spec.md
+- openspec/specs/unified-storage/sharing / 统一存储原生链接、邀请、权限与撤销主规范：openspec/specs/unified-storage/sharing/spec.md
+- openspec/specs/unified-storage/versions / 统一存储原生历史分页、稳定文件身份与确认恢复主规范：openspec/specs/unified-storage/versions/spec.md
+
+- openspec/specs/manage-file-operation-tasks / 既有文件任务清单、检查点、安全清理、失败项重试与云盘续传主规范：openspec/specs/manage-file-operation-tasks/spec.md
+- openspec/specs/manage-sync-tasks / 同步调度、增量过滤、新来源权限及稳定远端身份主规范：openspec/specs/manage-sync-tasks/spec.md
+- openspec/specs/web-management-client / Web共享业务、Runtime隔离、平台高级存储操作与生命周期主规范：openspec/specs/web-management-client/spec.md

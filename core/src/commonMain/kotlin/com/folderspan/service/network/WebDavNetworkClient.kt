@@ -492,7 +492,12 @@ internal class WebDavNetworkClient(
         return if (encoded.startsWith("/")) encoded else "/$encoded"
     }
 
-    private fun parsePropfindResponse(xml: String, requestedPath: String): List<NetworkFileEntry> {
+    internal fun parsePropfindResponse(
+        xml: String, requestedPath: String, includeNextcloudIds: Boolean = false,
+    ): List<NetworkFileEntry> {
+        if (includeNextcloudIds) require(!xml.contains("<!DOCTYPE", true) && !xml.contains("<!ENTITY", true)) {
+            "Invalid Nextcloud XML"
+        }
         val responses = RESPONSE_REGEX.findAll(xml)
         val items = mutableListOf<NetworkFileEntry>()
         val requestedComparable = normalizeComparablePath(requestedPath)
@@ -518,7 +523,18 @@ internal class WebDavNetworkClient(
             val isDirectory = COLLECTION_REGEX.containsMatchIn(block) || hrefPath.endsWith("/")
             val size = extractTagValue(block, "getcontentlength")?.trim()?.toLongOrNull() ?: 0L
             val createdDate = parseInstant(extractTagValue(block, "creationdate"))
-            val updatedDate = parseInstant(extractTagValue(block, "getlastmodified"))
+            val updatedDate = if (includeNextcloudIds) {
+                runCatching { extractTagValue(block, "getlastmodified")?.fromHttpToGmtDate()?.timestamp ?: 0L }
+                    .getOrDefault(0L)
+            } else parseInstant(extractTagValue(block, "getlastmodified"))
+            val reference = if (includeNextcloudIds) {
+                val properties = Regex("(?is)<(?:\\w+:)?propstat\\b[^>]*>(.*?)</(?:\\w+:)?propstat>")
+                    .findAll(block).map { it.groupValues[1] }
+                    .filter { extractTagValue(it, "status")?.contains(" 200 ") == true }.joinToString("")
+                val id = extractTagValue(properties, "fileid").orEmpty()
+                require(id.matches(Regex("[0-9]+"))) { "Nextcloud directory entry has no stable file ID" }
+                StorageReference(id)
+            } else null
             val displayPath = toDisplayPath(normalizedPath)
 
             items += NetworkFileEntry(
@@ -528,7 +544,8 @@ internal class WebDavNetworkClient(
                 size = if (isDirectory) -1 else size,
                 createdDate = if(isDirectory) -1 else createdDate,
                 updatedDate = if (isDirectory) -1 else updatedDate,
-                isHidden = name.startsWith(".")
+                isHidden = name.startsWith("."),
+                reference = reference,
             )
         }
         return items

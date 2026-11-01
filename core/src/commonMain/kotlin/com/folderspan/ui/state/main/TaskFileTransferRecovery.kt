@@ -458,6 +458,8 @@ private suspend fun normalizeTransferCheckpoint(
     targetSize: suspend () -> Long?,
 ): TaskRuntimeTransferCheckpoint? {
     if (checkpoint == null) return null
+    checkpoint.requireSupportedFormat()
+    require(checkpoint.uploadSession == null) { "Upload session requires backend recovery" }
     if (checkpoint.taskKey != taskKey ||
         checkpoint.entryId != entryId ||
         checkpoint.destPath != destPath ||

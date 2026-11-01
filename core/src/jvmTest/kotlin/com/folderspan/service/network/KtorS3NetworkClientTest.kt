@@ -16,9 +16,13 @@ import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteChannel
 import io.ktor.utils.io.ByteReadChannel
 import kotlinx.coroutines.runBlocking
+import java.io.RandomAccessFile
+import kotlin.io.path.createTempDirectory
 import kotlin.io.path.createTempFile
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertContentEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -410,6 +414,105 @@ class KtorS3NetworkClientTest {
             assertEquals(expectedPath, putRequest.url.encodedPath)
         } finally {
             localFile.delete()
+        }
+    }
+
+    @Test
+    fun resumedDownloadRejectsMismatchedContentRangeWithoutChangingTheExistingFile() = runBlocking {
+        val destination = createTempFile(prefix = "s3-range-", suffix = ".bin").toFile()
+        val original = byteArrayOf(1, 2, 3)
+        destination.writeBytes(original)
+        var requests = 0
+        val client = KtorS3NetworkClient(buildNetwork().connectionConfig(), HttpClient(MockEngine { request ->
+            requests++
+            assertEquals(HttpMethod.Get, request.method)
+            assertEquals("bytes=3-", request.headers[HttpHeaders.Range])
+            respond(
+                content = ByteReadChannel(byteArrayOf(4, 5, 6)),
+                status = HttpStatusCode.PartialContent,
+                headers = headersOf(HttpHeaders.ContentRange, "bytes 2-4/6"),
+            )
+        }))
+        try {
+            assertTrue(client.download("/source.bin", destination.absolutePath, 6L) { _, _ -> }.isFailure)
+            assertEquals(1, requests)
+            assertContentEquals(original, destination.readBytes())
+        } finally {
+            client.close()
+            destination.delete()
+        }
+    }
+
+    @Test
+    fun multipartRetryQueriesServerAndSkipsAnAlreadyConfirmedPart() = runBlocking {
+        val directory = createTempDirectory(prefix = "s3-multipart-retry-").toFile()
+        val source = directory.resolve("source.bin")
+        val partSize = 8L * 1024 * 1024
+        RandomAccessFile(source, "rw").use { it.setLength(2 * partSize) }
+        val uploadedParts = mutableListOf<Int>()
+        var creates = 0
+        var queries = 0
+        var completes = 0
+        var retrying = false
+        fun newClient() = KtorS3NetworkClient(buildNetwork().connectionConfig(), HttpClient(MockEngine { request ->
+            val uploadId = request.url.parameters["uploadId"]
+            when {
+                request.method == HttpMethod.Head -> respond(
+                    content = ByteReadChannel.Empty, status = HttpStatusCode.NotFound,
+                )
+                request.method == HttpMethod.Post && "uploads" in request.url.parameters.names() -> {
+                    creates++
+                    respond("<InitiateMultipartUploadResult><UploadId>resume-upload</UploadId></InitiateMultipartUploadResult>")
+                }
+                request.method == HttpMethod.Get && uploadId == "resume-upload" -> {
+                    assertTrue(retrying)
+                    queries++
+                    respond("""
+                        <ListPartsResult><IsTruncated>false</IsTruncated><Part>
+                        <PartNumber>1</PartNumber><ETag>&quot;first-part&quot;</ETag><Size>$partSize</Size>
+                        </Part></ListPartsResult>
+                    """.trimIndent())
+                }
+                request.method == HttpMethod.Put && uploadId == "resume-upload" -> {
+                    val part = checkNotNull(request.url.parameters["partNumber"]).toInt()
+                    uploadedParts += part
+                    if (part == 2 && !retrying) respond("interrupted", HttpStatusCode.ServiceUnavailable)
+                    else respond("", HttpStatusCode.OK,
+                        headersOf(HttpHeaders.ETag, if (part == 1) "\"first-part\"" else "\"second-part\""))
+                }
+                request.method == HttpMethod.Post && uploadId == "resume-upload" -> {
+                    assertTrue(retrying)
+                    completes++
+                    respond("<CompleteMultipartUploadResult><ETag>&quot;complete&quot;</ETag></CompleteMultipartUploadResult>")
+                }
+                else -> error("Unexpected S3 request: ${request.method} ${request.url}")
+            }
+        }))
+        try {
+            val firstClient = newClient()
+            try {
+                assertTrue(firstClient.upload(source.absolutePath, "/target.bin", source.length()) { _, _ -> }.isFailure)
+            } finally { firstClient.close() }
+            assertEquals(listOf(1, 2), uploadedParts)
+            assertEquals(1, directory.listFiles().orEmpty().count { it.name.endsWith(".state") })
+            retrying = true
+            val progress = mutableListOf<Long>()
+            val recoveredClient = newClient()
+            try {
+                assertTrue(recoveredClient.upload(source.absolutePath, "/target.bin", source.length()) { done, _ ->
+                    progress += done
+                }.getOrThrow())
+            } finally { recoveredClient.close() }
+            assertEquals(listOf(1, 2, 2), uploadedParts)
+            assertEquals(1, creates)
+            assertEquals(1, queries)
+            assertEquals(1, completes)
+            assertEquals(partSize, progress.first())
+            assertEquals(source.length(), progress.last())
+            assertFalse(directory.listFiles().orEmpty().any { it.name.endsWith(".state") })
+            assertEquals(2 * partSize, source.length())
+        } finally {
+            directory.deleteRecursively()
         }
     }
 

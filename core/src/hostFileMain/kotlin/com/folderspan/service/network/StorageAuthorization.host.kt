@@ -73,6 +73,7 @@ internal class StorageAuthorizationManager(
     }
 
     suspend fun begin(request: StorageAuthorizationRequest): StorageAuthorizationStart {
+        request.validatePermissions()
         val kind = storageAccountKind(request.protocol)
         require(kind != StorageAccountKind.Seafile)
         request.replaceAccountId?.let { id -> check(store.metadata(id).kind == kind) { "Storage account belongs to another provider" } }
@@ -97,6 +98,9 @@ internal class StorageAuthorizationManager(
             val challenge = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT).encode(verifier.encodeToByteArray().sha256().bytes)
             val response = broker("start", buildJsonObject {
                 put("provider", provider); put("challenge", challenge)
+                if (request.permissions.isNotEmpty()) putJsonArray("permissions") {
+                    request.permissions.forEach { add(it.name) }
+                }
             })
             val expires = response.storageLong("expiresAt") ?: error("Authorization expiry is missing")
             require(expires > now() && expires <= now() + 20 * 60_000L)
@@ -104,7 +108,13 @@ internal class StorageAuthorizationManager(
             val url = Url(login)
             require(sameStorageOrigin(Url(broker), url) && url.encodedPath == Url(broker).encodedPath.trimEnd('/') + "/authorize") { "Authorization URL leaves the configured broker" }
             record = Pending(request, expires, response.storageString("ticket"), verifier)
-            start = StorageAuthorizationStart(handle, login, response.storageString("userCode"), expires)
+            val accepted = (response["acceptedPermissions"] as? JsonArray).orEmpty()
+                .mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.toSet()
+            if (!accepted.containsAll(request.permissions.map { it.name })) {
+                cleanup(record)
+                error(AppStrings.storage_auth_permissions_unconfirmed)
+            }
+            start = StorageAuthorizationStart(handle, login, response.storageString("userCode"), expires, request.permissions)
         }
         try {
             mutex.withLock {
@@ -126,6 +136,7 @@ internal class StorageAuthorizationManager(
                 return@withLock StorageAuthorizationPoll("expired")
             }
             val credential: StorageCredential
+            var grantedScopes = emptySet<String>()
             if (record.server.isNotEmpty()) {
                 val result = client.preparePost(record.pollUrl) {
                     setBody(FormDataContent(Parameters.build { append("token", record.pollToken) }))
@@ -160,19 +171,25 @@ internal class StorageAuthorizationManager(
                     if (status in setOf("denied", "failed", "cancelled", "expired")) cancelRecord(handle, record)
                     return@withLock StorageAuthorizationPoll(status)
                 }
+                grantedScopes = (result["grantedScopes"] as? JsonArray).orEmpty()
+                    .mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.toSet()
                 credential = StorageCredential(token(), storageAccountKind(record.request.protocol), result.storageString("providerAccountId"),
                     result.storageString("label"), accessToken = result.storageString("accessToken"),
                     expiresAt = result.storageLong("expiresAt") ?: error("Authorization expiry is missing"),
                     brokerUrl = broker, brokerGrant = result.storageString("grant"))
             }
             val installed = try {
+                check(record.request.hasGrantedPermissions(grantedScopes)) { AppStrings.storage_auth_permissions_unconfirmed }
                 currentCoroutineContext().ensureActive()
                 store.install(credential, record.request.replaceAccountId)
             }
             catch (error: Throwable) {
                 withContext(NonCancellable) { withTimeoutOrNull(3_000L) { runCatching {
                     if (credential.kind == StorageAccountKind.Nextcloud) revokeNextcloud(credential.server, credential.username, credential.accessToken)
-                    else if (credential.brokerGrant.isNotEmpty()) broker("revoke", buildJsonObject { put("grant", credential.brokerGrant) })
+                    else if (credential.brokerGrant.isNotEmpty()) broker("revoke", buildJsonObject {
+                        put("grant", credential.brokerGrant)
+                        if (credential.kind == StorageAccountKind.GoogleDrive) put("forgetOnly", true)
+                    })
                 } } }
                 throw error
             }

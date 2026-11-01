@@ -5,6 +5,7 @@ import strings.AppStrings
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
 import kotlinx.serialization.EncodeDefault
+import com.folderspan.service.network.StorageReference
 import kotlinx.serialization.Serializable
 import kotlin.time.Clock
 
@@ -303,6 +304,8 @@ data class SyncTask(
     @EncodeDefault val lastMessage: String = "",
     @EncodeDefault val createdAt: Long = nowMillis(),
     @EncodeDefault val updatedAt: Long = nowMillis(),
+    @EncodeDefault val sourceStorageReference: StorageReference? = null,
+    @EncodeDefault val targetStorageReference: StorageReference? = null,
 )
 
 @Serializable
@@ -310,6 +313,7 @@ data class SyncRunItem(
     @EncodeDefault val path: String,
     @EncodeDefault val success: Boolean,
     @EncodeDefault val message: String = "",
+    @EncodeDefault val source: FileSimpleInfo? = null,
 )
 
 @Serializable

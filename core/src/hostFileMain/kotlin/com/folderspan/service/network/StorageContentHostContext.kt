@@ -1,0 +1,588 @@
+package com.folderspan.service.network
+
+import com.folderspan.data.file.FileSimpleInfo
+import com.folderspan.ui.state.main.TaskRuntimeEndpointRef
+import com.folderspan.ui.state.main.TaskRuntimeStoreLock
+import com.folderspan.utils.PathUtils
+import com.russhwolf.settings.Settings
+import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import okio.FileSystem
+import okio.Path
+import okio.Path.Companion.toPath
+import okio.ByteString.Companion.toByteString
+import okio.HashingSource
+import okio.buffer
+import okio.use
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
+
+@OptIn(ExperimentalUuidApi::class)
+internal class StorageContentHostContext(
+    private val keys: StorageContentKeyStore = StorageContentKeyStore(),
+    private val settings: Settings = createStorageContentSettings(),
+    private val cacheRoot: Path = PathUtils.getCachePath().toPath().resolve("content-transfers"),
+    private val providerFactory: (NetworkConnectionConfig) -> StorageProvider = NetworkClientFactory::create,
+) : StorageContentOperations, AutoCloseable {
+    private val stages = mutableMapOf<Path, Pair<Long, String>>()
+    private val stageLock = TaskRuntimeStoreLock()
+    private var closed = false
+    private val fileSystem = FileSystem.SYSTEM
+    private val json = Json { encodeDefaults = true }
+
+    override suspend fun status(config: NetworkConnectionConfig): Result<StorageContentStatus> = storageResult {
+        if (config.extras.cloud.connectionId.isBlank()) StorageContentStatus("", available = false)
+        else withProvider(config) { provider ->
+            val scope = storageContentScope(config)
+            val state = keys.status(scope)
+            StorageContentStatus(scope, state.first, state.second, keys.backupVerified(scope),
+                hasKey = keys.hasKey(scope), metadataProtectionAvailable = provider.contentManifestConditionalWrites)
+        }
+    }
+
+    override suspend fun create(config: NetworkConnectionConfig): Result<Unit> = storageResult {
+        val scope = storageContentScope(config)
+        creationLock(scope).withLock {
+            withProvider(config) { provider ->
+                check(provider.contentManifestConditionalWrites) { "This backend cannot safely classify encrypted content" }
+                if (!keys.hasKey(scope)) {
+                    check(provider.readContentManifest(Uuid.random().toString()).getOrThrow() == null) {
+                        "This directory already has authenticated content classification; import its recovery backup"
+                    }
+                    keys.create(scope)
+                }
+                withManifest(config, provider) { access ->
+                    if (keys.manifestInitialized(scope)) access.read() else access.initialize()
+                }
+                keys.markManifestInitialized(scope)
+            }
+        }
+    }
+
+    override suspend fun exportRecovery(config: NetworkConnectionConfig, password: CharArray): Result<ByteArray> = storageResult {
+        withProvider(config) { provider ->
+            withManifest(config, provider) { it.read() }
+            keys.exportRecovery(storageContentScope(config), password)
+        }
+    }
+
+    override suspend fun verifyBackupAndEnable(config: NetworkConnectionConfig, backup: ByteArray, password: CharArray): Result<Unit> = storageResult {
+        withProvider(config) { provider ->
+            check(provider.contentManifestConditionalWrites) { "This backend cannot safely classify encrypted content" }
+            withManifest(config, provider) { it.read() }
+            keys.verifyBackupAndEnable(storageContentScope(config), backup, password)
+        }
+    }
+
+    override suspend fun importRecovery(config: NetworkConnectionConfig, backup: ByteArray, password: CharArray): Result<Unit> = storageResult {
+        withProvider(config) { provider ->
+            val scope = storageContentScope(config)
+            val recovered = StorageContentRecoveryV2.importRecovery(backup, scope, password)
+            try {
+                // A restored anchor is evidence of an existing catalog, never permission to create an empty one.
+                StorageContentManifestAccess(provider, scope, recovered.anchor, recovered.key).read()
+                keys.importRecovery(scope, backup, password)
+            } finally { recovered.key.fill(0) }
+        }
+    }
+
+    override suspend fun unlock(config: NetworkConnectionConfig): Result<Unit> = storageResult {
+        withProvider(config) { provider ->
+            withManifest(config, provider) { it.read() }
+            keys.unlock(storageContentScope(config))
+        }
+    }
+    override suspend fun lock(config: NetworkConnectionConfig): Result<Unit> = storageResult { keys.lock(storageContentScope(config)) }
+    override suspend fun setEnabled(config: NetworkConnectionConfig, enabled: Boolean): Result<Unit> = storageResult {
+        if (enabled) withProvider(config) { provider ->
+            check(provider.contentManifestConditionalWrites) { "This backend cannot safely classify encrypted content" }
+            withManifest(config, provider) { it.read() }
+            keys.setEnabled(storageContentScope(config), true)
+        } else keys.setEnabled(storageContentScope(config), false)
+    }
+
+    private suspend fun <T> withProvider(config: NetworkConnectionConfig, block: suspend (StorageProvider) -> T): T =
+        withContext(Dispatchers.IO) {
+            val provider = providerFactory(config)
+            try { block(provider) } finally { provider.close() }
+        }
+
+    private suspend fun <T> withManifest(config: NetworkConnectionConfig, provider: StorageProvider,
+        block: suspend (StorageContentManifestAccess) -> T): T {
+        val scope = storageContentScope(config)
+        val key = keys.keyForManifest(scope)
+        return try { block(StorageContentManifestAccess(provider, scope, keys.manifestAnchor(scope), key)) }
+        finally { key.fill(0) }
+    }
+
+    override suspend fun createStage(taskKey: Long, entryId: String): Result<String> = storageResult {
+        withContext(Dispatchers.IO) {
+            val stage = StorageContentFileProtection.createPrivateTempFile(taskDirectory(taskKey), ".input-")
+            try {
+                withStageLock {
+                    check(!closed) { "Content context is closed" }
+                    stages[stage] = taskKey to checkNotNull(StorageContentFileProtection.fileIdentity(stage))
+                }
+                stage.toString()
+            } catch (error: Throwable) {
+                fileSystem.delete(stage)
+                throw error
+            }
+        }
+    }
+
+    override suspend fun prepareUpload(
+        config: NetworkConnectionConfig, taskKey: Long, entryId: String,
+        source: FileSimpleInfo, stagedPath: String,
+    ): Result<StoragePreparedContentUpload?> = storageResult {
+        withContext(Dispatchers.IO) {
+            val stage = checkedStage(taskKey, stagedPath)
+            try {
+                val state = status(config).getOrThrow()
+                if (!state.enabled) return@withContext null
+                check(state.unlocked) { "Content encryption is locked; unlock or recover it" }
+                val scope = state.scope
+                val context = currentCoroutineContext()
+                val sourceDigest = digest(stage) { context.ensureActive() }
+                val identity = json.encodeToString(TaskRuntimeEndpointRef(
+                    source.protocol, source.protocolId, source.path, source.storageReference))
+                val name = SPOOL_PREFIX + hash("$taskKey|$entryId|$scope")
+                val previous = settings.getStringOrNull(name)?.let { json.decodeFromString<Spool>(it) }
+                previous?.let { record ->
+                    check(record.version == 1 && record.taskKey == taskKey && record.entryId == entryId && record.scope == scope) {
+                        "Encrypted spool identity is invalid"
+                    }
+                    if (record.sourceIdentity == identity && record.sourceDigest == sourceDigest) {
+                        val ciphertext = checkedCipherPath(taskKey, record.path)
+                        check(fileSystem.metadata(ciphertext).size == record.size &&
+                            digest(ciphertext) { context.ensureActive() } == record.cipherDigest) { "Encrypted spool changed" }
+                        return@withContext StoragePreparedContentUpload(record.path, record.size, sourceDigest)
+                    }
+                }
+                check(previous == null || !previous.intentRecorded || settings.getBoolean("auth.storage.content-completed." + previous.operationId, false)) {
+                    "Source changed during an interrupted encrypted write; recover that write before replacing its spool"
+                }
+                val ciphertext = StorageContentFileProtection.createPrivateTempFile(taskDirectory(taskKey), ".cipher-")
+                StorageContentFileProtection.restrictOwnerOnly(ciphertext, directory = false)
+                var saved = false
+                val key = keys.keyForOperation(scope)
+                try {
+                    fileSystem.source(stage).buffer().use { input ->
+                        fileSystem.sink(ciphertext).buffer().use { output ->
+                            StorageContentEncryptionV1.encrypt(input, output, key, scope) { context.ensureActive() }
+                        }
+                    }
+                    val record = Spool(
+                        taskKey = taskKey, entryId = entryId, scope = scope, sourceIdentity = identity,
+                        sourceDigest = sourceDigest, path = ciphertext.toString(), size = checkNotNull(fileSystem.metadata(ciphertext).size),
+                        sourceSize = checkNotNull(fileSystem.metadata(stage).size), sourceUpdatedDate = source.updatedDate,
+                        cipherDigest = digest(ciphertext) { context.ensureActive() },
+                    )
+                    settings.putString(name, json.encodeToString(record))
+                    saved = true
+                    StoragePreparedContentUpload(record.path, record.size, sourceDigest)
+                } finally {
+                    key.fill(0)
+                    if (!saved) fileSystem.delete(ciphertext)
+                }
+            } finally { removeStage(stage) }
+        }
+    }
+
+    override suspend fun beforeMutation(config: NetworkConnectionConfig, path: StoragePath): Result<Unit> = storageResult {
+        if (config.extras.cloud.connectionId.isBlank()) return@storageResult
+        val scope = storageContentScope(config)
+        if (!keys.hasKey(scope)) {
+            withProvider(config) { requireNoExistingStorageContentManifest(it) }
+            return@storageResult
+        }
+        check(path.path != "/" && path.path.substringAfterLast('/') != contentManifestFileName(keys.manifestAnchor(scope))) {
+            "Authenticated content classification cannot be renamed or deleted as an ordinary object"
+        }
+        withProvider(config) { provider ->
+            withManifest(config, provider) { access ->
+                val catalog = access.read()
+                val id = provider.contentObjectIdentity(path).getOrThrow()
+                check(catalog.records.none { !it.committed && (it.objectId.isBlank() || it.objectId == id ||
+                    it.path == path.path || it.path.startsWith(path.path.trimEnd('/') + "/")) }) {
+                    "Retry or verify an interrupted encrypted write before renaming, deleting, or restoring its objects"
+                }
+                // Committed identities survive rename/delete and native restores; keep their authenticated history.
+            }
+        }
+    }
+
+    override suspend fun beginUpload(config: NetworkConnectionConfig, taskKey: Long, entryId: String,
+        target: StoragePath): Result<Unit> = storageResult {
+        if (config.extras.cloud.connectionId.isBlank()) return@storageResult
+        withProvider(config) { provider ->
+            val scope = storageContentScope(config)
+            if (!keys.hasKey(scope)) {
+                requireNoExistingStorageContentManifest(provider)
+                return@withProvider
+            }
+            check(target.path.substringAfterLast('/') != contentManifestFileName(keys.manifestAnchor(scope))) {
+                "Authenticated content metadata cannot be overwritten as an ordinary file"
+            }
+            val name = SPOOL_PREFIX + hash("$taskKey|$entryId|$scope")
+            if (!keys.status(scope).first) {
+                check(!settings.hasKey(name)) {
+                    "Content encryption was disabled after preparing this upload; no ciphertext was sent"
+                }
+                withManifest(config, provider) { access ->
+                    val catalog = access.read()
+                    val identity = provider.contentObjectIdentity(target).getOrThrow()
+                    check(catalog.records.none { it.objectId.isNotEmpty() && it.objectId == identity || !it.committed && it.path == target.path }) {
+                        "Enable content encryption before overwriting managed content"
+                    }
+                    check(catalog.records.none { !it.committed && it.objectId.isBlank() }) {
+                        "Retry or verify the interrupted encrypted write before writing unknown ordinary objects"
+                    }
+                }
+                return@withProvider
+            }
+            val spool = loadSpool(scope, taskKey, entryId)
+            val ciphertext = checkedCipherPath(taskKey, spool.path)
+            val context = currentCoroutineContext()
+            check(digest(ciphertext) { context.ensureActive() } == spool.cipherDigest) { "Encrypted upload spool changed" }
+            val identity = provider.contentObjectIdentity(target).getOrThrow().orEmpty()
+            check(spool.targetPath.isEmpty() || spool.targetPath == target.path) { "Encrypted upload destination changed" }
+            // Persist recovery ownership before the remote CAS; a crash cannot leave an unowned intent.
+            settings.putString(name, json.encodeToString(spool.copy(targetPath = target.path, intentRecorded = true)))
+            withManifest(config, provider) { access ->
+                val catalog = access.read()
+                val old = catalog.records.singleOrNull { it.operationId == spool.operationId }
+                if (old != null) {
+                    check(old.path == target.path && old.ciphertextDigest == spool.cipherDigest &&
+                        (old.objectId.isBlank() || old.objectId == identity)) { "Interrupted encrypted upload target changed; verify it before retrying" }
+                } else {
+                    val managed = identity.isNotEmpty() && catalog.records.any { it.objectId == identity }
+                    val priorPlaintext = if (identity.isNotEmpty() && !managed) remoteDigest(provider, target, taskKey) else null
+                    val intent = StorageContentManifestRecord(spool.operationId, target.path, identity,
+                        spool.cipherDigest, previousPlaintextDigest = priorPlaintext)
+                    access.update { current ->
+                        check(current.records.none { it.operationId == intent.operationId }) { "Content operation identity already exists" }
+                        current.copy(records = current.records + intent)
+                    }
+                }
+            }
+            settings.putString(name, json.encodeToString(spool.copy(targetPath = target.path, intentRecorded = true)))
+        }
+    }
+
+    private fun loadSpool(scope: String, taskKey: Long, entryId: String): Spool = json.decodeFromString<Spool>(
+        checkNotNull(settings.getStringOrNull(SPOOL_PREFIX + hash("$taskKey|$entryId|$scope"))) {
+            "Encrypted upload spool is unavailable"
+        }).also { check(it.version == 1 && it.scope == scope && it.taskKey == taskKey && it.entryId == entryId) {
+            "Encrypted spool identity is invalid"
+        } }
+
+    private suspend fun remoteDigest(provider: StorageProvider, target: StoragePath, taskKey: Long): String {
+        val entry = provider.stat(target).getOrThrow()
+        check(!entry.isDirectory && !entry.isSymbolicLink && entry.size >= 0) { "Content target is not an ordinary file" }
+        val temporary = StorageContentFileProtection.createPrivateTempFile(taskDirectory(taskKey), ".verify-")
+        StorageContentFileProtection.restrictOwnerOnly(temporary, directory = false)
+        return try {
+            check(provider.download(target, temporary.toString(), entry.size).getOrThrow()) { "Could not verify current remote content" }
+            val context = currentCoroutineContext()
+            digest(temporary) { context.ensureActive() }
+        } finally { fileSystem.delete(temporary) }
+    }
+
+    override suspend fun publishDownload(
+        config: NetworkConnectionConfig, taskKey: Long, file: FileSimpleInfo,
+        stagedPath: String, destinationPath: String,
+    ): Result<Boolean> = storageResult {
+        withContext(Dispatchers.IO) {
+            val stage = checkedStage(taskKey, stagedPath)
+            val context = currentCoroutineContext()
+            try {
+                val prefix = fileSystem.source(stage).buffer().use { input ->
+                    input.readByteArray(minOf(8L, fileSystem.metadata(stage).size ?: 0L))
+                }
+                val encrypted = prefix.contentEquals(MAGIC)
+                val scope = if (config.extras.cloud.connectionId.isBlank()) null else storageContentScope(config)
+                var pendingRecovery: StorageContentManifestRecord? = null
+                var pendingObjectId: String? = null
+                if (scope != null) withProvider(config) { provider ->
+                    if (!keys.hasKey(scope)) {
+                        requireNoExistingStorageContentManifest(provider)
+                        return@withProvider
+                    }
+                    withManifest(config, provider) { access ->
+                        val manifest = access.read()
+                        val id = provider.contentObjectIdentity(StoragePath(file.path, file.storageReference)).getOrThrow()
+                        val records = manifest.records.filter { it.objectId.isNotEmpty() && it.objectId == id ||
+                            !it.committed && it.path == file.path }
+                        val actualDigest = digest(stage) { context.ensureActive() }
+                        val recoverable = manifest.records.filter { !it.committed && it.objectId.isBlank() && it.ciphertextDigest == actualDigest }
+                        check(recoverable.size <= 1) { "Interrupted encrypted output matches multiple intents; verify its original target" }
+                        if (recoverable.isNotEmpty()) {
+                            check(encrypted && !id.isNullOrBlank()) { "Interrupted encrypted output has no verifiable stable identity" }
+                            val intent = recoverable.single()
+                            val originalId = provider.contentObjectIdentity(StoragePath(intent.path)).getOrThrow()
+                            check(originalId == null || originalId == id) { "Interrupted output has another object at its original target; verify that object first" }
+                            pendingRecovery = intent
+                            pendingObjectId = id
+                        }
+                        if (records.isNotEmpty()) {
+                            check(records.any { it.ciphertextDigest == actualDigest || it.previousPlaintextDigest == actualDigest }) {
+                                "Managed content is damaged or replaced; recover an authenticated native version"
+                            }
+                        } else if (!encrypted) {
+                            check(manifest.records.none { !it.committed && it.objectId.isBlank() }) {
+                                "An interrupted encrypted write has no stable identity; retry or verify that write before reading unknown ordinary files"
+                            }
+                        }
+                    }
+                }
+                val destination = StorageContentFileProtection.normalizedAbsolutePath(destinationPath)
+                if (encrypted) {
+                    val scope = storageContentScope(config)
+                    var key = byteArrayOf()
+                    val pending = pendingRecovery
+                    val verified = if (pending == null) destination else StorageContentFileProtection.createPrivateTempFile(checkNotNull(destination.parent), ".folderspan-verified-")
+                    try {
+                        if (pending != null) StorageContentFileProtection.restrictOwnerOnly(verified, directory = false)
+                        key = keys.keyForReadOperation(scope)
+                        fileSystem.source(stage).buffer().use { input ->
+                            StorageContentEncryptionV1.decryptAndPublish(input, verified, key, scope) { context.ensureActive() }
+                        }
+                        if (pending != null) {
+                            // Full frame/footer/EOF authentication succeeded in a private file; no user target changed yet.
+                            withProvider(config) { provider ->
+                                val id = provider.contentObjectIdentity(StoragePath(file.path, file.storageReference)).getOrThrow()
+                                check(id != null && id == pendingObjectId) { "Interrupted content identity changed during verification" }
+                                val originalId = provider.contentObjectIdentity(StoragePath(pending.path)).getOrThrow()
+                                check(originalId == null || originalId == id) { "Interrupted output target became ambiguous during verification" }
+                                withManifest(config, provider) { access ->
+                                    access.update { current ->
+                                        val matching = current.records.filter { it.operationId == pending.operationId }
+                                        val selected = matching.singleOrNull() ?: error("Interrupted content intent disappeared")
+                                        check(selected.ciphertextDigest == pending.ciphertextDigest &&
+                                            (selected.objectId.isBlank() || selected.objectId == id) &&
+                                            current.records.count { !it.committed && it.objectId.isBlank() && it.ciphertextDigest == pending.ciphertextDigest } <= 1) {
+                                            "Interrupted content identity became ambiguous"
+                                        }
+                                        current.copy(records = current.records.map { if (it.operationId == pending.operationId)
+                                            it.copy(path = file.path, objectId = id, committed = true) else it })
+                                    }
+                                }
+                            }
+                            context.ensureActive()
+                            StorageContentFileProtection.atomicMove(verified, destination)
+                            if (settings.keys.filter { it.startsWith(SPOOL_PREFIX) }.any { name ->
+                                settings.getStringOrNull(name)?.let { json.decodeFromString<Spool>(it).operationId == pending.operationId } == true
+                            }) settings.putBoolean("auth.storage.content-completed." + pending.operationId, true)
+                        }
+                    } finally {
+                        key.fill(0)
+                        if (pending != null) fileSystem.delete(verified)
+                    }
+                } else {
+                    val temporary = StorageContentFileProtection.createPrivateTempFile(checkNotNull(destination.parent), ".folderspan-plain-")
+                    StorageContentFileProtection.restrictOwnerOnly(temporary, directory = false)
+                    try {
+                        fileSystem.source(stage).buffer().use { input ->
+                            fileSystem.sink(temporary).buffer().use { output ->
+                                val buffer = ByteArray(1024 * 1024)
+                                try {
+                                    while (true) {
+                                        context.ensureActive()
+                                        val count = input.read(buffer)
+                                        if (count < 0) break
+                                        output.write(buffer, 0, count)
+                                    }
+                                } finally { buffer.fill(0) }
+                            }
+                        }
+                        context.ensureActive()
+                        StorageContentFileProtection.atomicMove(temporary, destination)
+                    } finally { fileSystem.delete(temporary) }
+                }
+                withStageLock {
+                    stages[destination]?.let { owned ->
+                        stages[destination] = owned.first to checkNotNull(StorageContentFileProtection.fileIdentity(destination))
+                    }
+                }
+                true
+            } finally { removeStage(stage) }
+        }
+    }
+
+    override suspend fun recordUploaded(
+        config: NetworkConnectionConfig, taskKey: Long, entryId: String, entry: NetworkFileEntry,
+    ): Result<Unit> = storageResult {
+        withProvider(config) { provider ->
+            val scope = storageContentScope(config)
+            val spool = loadSpool(scope, taskKey, entryId)
+            check(spool.intentRecorded && spool.size == entry.size && spool.targetPath == entry.path) {
+                "Encrypted upload result does not match its registered intent"
+            }
+            val target = StoragePath(entry.path, entry.reference)
+            val id = checkNotNull(provider.contentObjectIdentity(target).getOrThrow()) { "Uploaded content has no stable identity" }
+            check(remoteDigest(provider, target, taskKey) == spool.cipherDigest) {
+                "Uploaded ciphertext changed before confirmation; preserve its intent and recover this write"
+            }
+            withManifest(config, provider) { access ->
+                access.update { current ->
+                    val intent = current.records.singleOrNull { it.operationId == spool.operationId }
+                        ?: error("Encrypted upload classification intent is missing")
+                    check(intent.path == entry.path && intent.ciphertextDigest == spool.cipherDigest &&
+                        (intent.objectId.isBlank() || intent.objectId == id)) { "Uploaded content identity changed" }
+                    current.copy(records = current.records.map { if (it.operationId == intent.operationId)
+                        it.copy(objectId = id, committed = true) else it })
+                }
+            }
+            settings.putBoolean("auth.storage.content-completed." + spool.operationId, true)
+            val reference = entry.reference?.takeIf { it.id.isNotBlank() } ?: StorageReference(id)
+            val metadata = LogicalMetadata(
+                scope = scope, reference = reference, remoteSize = entry.size, remoteUpdatedDate = entry.updatedDate,
+                size = spool.sourceSize, updatedDate = spool.sourceUpdatedDate, sourceDigest = spool.sourceDigest,
+            )
+            settings.putString(META_PREFIX + hash(scope + json.encodeToString(reference)), json.encodeToString(metadata))
+        }
+    }
+
+    override suspend fun logicalFile(
+        config: NetworkConnectionConfig, file: FileSimpleInfo,
+    ): Result<FileSimpleInfo?> = storageResult {
+        if (config.extras.cloud.connectionId.isBlank() || file.updatedDate <= 0 || file.storageReference?.id.isNullOrBlank()) null
+        else {
+            val scope = storageContentScope(config)
+            settings.getStringOrNull(META_PREFIX + hash(scope + json.encodeToString(file.storageReference)))?.let { value ->
+                val record = json.decodeFromString<LogicalMetadata>(value)
+                check(record.version == 1) { "Unsupported encrypted logical metadata" }
+                if (record.updatedDate > 0 && record.remoteUpdatedDate > 0 &&
+                    record.scope == scope && record.reference == file.storageReference && record.remoteSize == file.size &&
+                    record.remoteUpdatedDate == file.updatedDate) file.copy(size = record.size, updatedDate = record.updatedDate)
+                else null
+            }
+        }
+    }
+
+    override suspend fun cleanup(taskKey: Long): Result<Unit> = storageResult {
+        withContext(Dispatchers.IO) {
+            check(!StorageUploadSessionStore(settings).hasUncertainTask(taskKey)) {
+                "Verify uncertain upload completion before cleaning encrypted recovery data"
+            }
+            val taskSpools = settings.keys.filter { it.startsWith(SPOOL_PREFIX) }.mapNotNull { name ->
+                settings.getStringOrNull(name)?.let { json.decodeFromString<Spool>(it) }?.takeIf { it.taskKey == taskKey }
+            }
+            check(taskSpools.none { it.intentRecorded && !settings.getBoolean("auth.storage.content-completed." + it.operationId, false) }) {
+                "An encrypted write is still pending; retry or verify it before cleaning its recovery spool"
+            }
+            withStageLock { stages.filterValues { it.first == taskKey }.keys.toList() }.forEach(::removeStage)
+            val directory = StorageContentFileProtection.normalizedAbsolutePath(cacheRoot.toString()).resolve(taskKey.toString())
+            if (fileSystem.metadataOrNull(directory) != null) {
+                check(isRealDirectory(directory)) { "Content cache ownership changed" }
+                fileSystem.deleteRecursively(directory)
+            }
+            settings.keys.filter { it.startsWith(SPOOL_PREFIX) }.forEach { name ->
+                val record = settings.getStringOrNull(name)?.let { json.decodeFromString<Spool>(it) }
+                if (record?.taskKey == taskKey) {
+                    check(!record.intentRecorded || settings.getBoolean("auth.storage.content-completed." + record.operationId, false)) {
+                        "An encrypted write is still pending; retry or verify it before cleaning its recovery spool"
+                    }
+                    settings.remove(name)
+                    settings.remove("auth.storage.content-completed." + record.operationId)
+                }
+            }
+        }
+    }
+
+    override fun close() {
+        val owned = withStageLock {
+            closed = true
+            stages.toMap().also { stages.clear() }
+        }
+        keys.close()
+        owned.forEach { (path, registration) ->
+            if (StorageContentFileProtection.fileIdentity(path) == registration.second) fileSystem.delete(path)
+        }
+    }
+
+    private fun taskDirectory(taskKey: Long): Path {
+        val root = StorageContentFileProtection.normalizedAbsolutePath(cacheRoot.toString())
+        StorageContentFileProtection.createPrivateDirectory(root)
+        val directory = root.resolve(taskKey.toString())
+        StorageContentFileProtection.createPrivateDirectory(directory)
+        return directory
+    }
+
+    private fun isRealDirectory(path: Path): Boolean =
+        fileSystem.metadataOrNull(path)?.let { it.isDirectory && it.symlinkTarget == null } == true
+
+    private fun checkedStage(taskKey: Long, value: String): Path {
+        val path = StorageContentFileProtection.normalizedAbsolutePath(value)
+        val registration = withStageLock { stages[path] }
+        check(registration != null && registration.first == taskKey && path.parent == taskDirectory(taskKey) &&
+            StorageContentFileProtection.fileIdentity(path) == registration.second) {
+            "Content stage does not belong to this task and execution session"
+        }
+        return path
+    }
+
+    private fun checkedCipherPath(taskKey: Long, value: String): Path {
+        val path = StorageContentFileProtection.normalizedAbsolutePath(value)
+        check(path.parent == taskDirectory(taskKey) && path.name.startsWith(".cipher-") &&
+            StorageContentFileProtection.fileIdentity(path) != null) { "Encrypted spool is unavailable" }
+        return path
+    }
+
+    private fun removeStage(path: Path) {
+        val registered = withStageLock { stages.remove(path) } ?: return
+        if (StorageContentFileProtection.fileIdentity(path) == registered.second) fileSystem.delete(path)
+    }
+
+    private inline fun <T> withStageLock(block: () -> T): T {
+        stageLock.lock()
+        return try { block() } finally { stageLock.unlock() }
+    }
+
+    private fun digest(path: Path, checkCancelled: () -> Unit): String {
+        val hash = HashingSource.sha256(fileSystem.source(path))
+        hash.buffer().use { input ->
+            val buffer = ByteArray(1024 * 1024)
+            try {
+                while (true) {
+                    checkCancelled()
+                    if (input.read(buffer) < 0) break
+                }
+            } finally { buffer.fill(0) }
+        }
+        return hash.hash.hex()
+    }
+
+    private fun hash(value: String) = StorageContentCrypto.sha256(value.encodeToByteArray()).toByteString().hex()
+
+    @Serializable
+    private data class Spool(
+        val version: Int = 1, val taskKey: Long, val entryId: String, val scope: String,
+        val sourceIdentity: String, val sourceDigest: String, val path: String, val size: Long,
+        val sourceSize: Long, val sourceUpdatedDate: Long, val cipherDigest: String,
+        val operationId: String = Uuid.random().toString(), val targetPath: String = "", val intentRecorded: Boolean = false,
+    )
+
+    @Serializable
+    private data class LogicalMetadata(
+        val version: Int = 1, val scope: String, val reference: StorageReference,
+        val remoteSize: Long, val remoteUpdatedDate: Long, val size: Long, val updatedDate: Long,
+        val sourceDigest: String,
+    )
+
+    private companion object {
+        private val creationLocks = mutableMapOf<String, Mutex>()
+        private val creationMapLock = TaskRuntimeStoreLock()
+        fun creationLock(scope: String): Mutex {
+            creationMapLock.lock()
+            return try { creationLocks.getOrPut(scope) { Mutex() } } finally { creationMapLock.unlock() }
+        }
+        const val META_PREFIX = "auth.storage.content-metadata."
+        const val SPOOL_PREFIX = "auth.storage.content-spool."
+        val MAGIC = "FSPANENC".encodeToByteArray()
+    }
+}

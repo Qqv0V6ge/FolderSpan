@@ -93,6 +93,13 @@ data class FileFilterButtonsUiState(
 @Composable
 fun FileScreen(snackbarHostState: SnackbarHostState) {
     val fileState = koinInject<FileState>()
+    val networkState = koinInject<NetworkState>()
+    var storageDialog by remember { mutableStateOf<Pair<FileSimpleInfo, StorageDetailsMode>?>(null) }
+    storageDialog?.let { (file, mode) ->
+        networkState.networks.firstOrNull { it.protocolId == file.protocolId }?.let { network ->
+            StorageDetailsDialogContainer(file, network, mode, onDismiss = { storageDialog = null })
+        }
+    }
     val thumbnailLoader = remember(fileState) { DefaultFileThumbnailLoader(fileState) }
     DisposableEffect(thumbnailLoader) {
         onDispose(thumbnailLoader::close)
@@ -515,6 +522,12 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
                             homeState.updateFileInfo(item)
                             homeState.updateViewFile(true)
                         },
+                        onStorageVersions = if (!item.isDirectory && networkState.networks.any {
+                            it.protocolId == item.protocolId && it.protocol in setOf("GoogleDrive", "Dropbox", "Nextcloud", "Seafile")
+                        }) ({ storageDialog = item to StorageDetailsMode.Versions }) else null,
+                        onStorageSharing = if (networkState.networks.any {
+                            it.protocolId == item.protocolId && it.protocol in setOf("GoogleDrive", "Dropbox", "Nextcloud", "Seafile")
+                        }) ({ storageDialog = item to StorageDetailsMode.Sharing }) else null,
                     )
                 }
             } else {

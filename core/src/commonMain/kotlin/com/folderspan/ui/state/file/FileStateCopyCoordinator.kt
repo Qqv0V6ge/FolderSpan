@@ -512,7 +512,8 @@ internal class FileStateCopyCoordinator(
             label = AppStrings.ui_target_device,
             preferredPath = destination.path,
         ) {
-            val directResult = copyNetworkFileToDeviceDirect(
+            val directResult = if ((networkAccess as? Network)?.contentTransformAvailable() == true) null
+                else copyNetworkFileToDeviceDirect(
                 task = task,
                 source = source,
                 destination = destination,
@@ -853,9 +854,6 @@ internal class FileStateCopyCoordinator(
         ensureRunning()
         taskState.putValue(task, "path", destPath)
         val declaredSize = source.size
-        if (declaredSize == 0L) {
-            return createRemoteEmptyFile(networkAccess, destPath, destSeparator, destinationReference)
-        }
         localPathFallback(source, destPath)?.let { fallback ->
             return fallback
         }
@@ -902,6 +900,27 @@ internal class FileStateCopyCoordinator(
             lastLogMs = now
         }
 
+        val resumable = (networkAccess as? Network)?.uploadTaskFile(
+            task = task,
+            source = source,
+            target = source.copy(
+                path = destPath, protocol = FileProtocol.Network, protocolId = networkAccess.protocolId,
+                storageReference = destinationReference, isDirectory = false,
+            ),
+            ensureRunning = ensureRunning,
+            readRange = readRange,
+            onProgress = { done, total -> updateProgress(done, total) },
+        )
+        if (resumable != null) {
+            if (resumable.getOrDefault(false)) {
+                updateProgress(totalBytes, totalBytes, force = true)
+                taskState.removeResult(task, destPath)
+            }
+            return resumable
+        }
+        if (declaredSize == 0L) {
+            return createRemoteEmptyFile(networkAccess, destPath, destSeparator, destinationReference)
+        }
         val result = streamUploadFileToNetwork(
             networkAccess = networkAccess,
             remotePath = destPath,
@@ -1210,7 +1229,8 @@ internal class FileStateCopyCoordinator(
         try {
             val stageResult = copyToTemp(tempInfo)
             if (!stageResult.getOrDefault(false)) return stageResult
-            val result = copyFromTemp(tempInfo)
+            val actualSize = FileUtils.getFile(FileAccessPermission.Allowed, tempPath).getOrThrow().size
+            val result = withContext(TaskUploadSourceIdentity(source)) { copyFromTemp(tempInfo.copy(size = actualSize)) }
             succeeded = result.getOrDefault(false)
             return result
         } finally {

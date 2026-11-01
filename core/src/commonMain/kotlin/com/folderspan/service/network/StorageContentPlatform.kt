@@ -1,0 +1,73 @@
+package com.folderspan.service.network
+
+import com.folderspan.data.file.FileSimpleInfo
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+@Serializable
+data class StorageContentStatus(
+    val scope: String,
+    val enabled: Boolean = false,
+    val unlocked: Boolean = false,
+    val backupVerified: Boolean = false,
+    val available: Boolean = true,
+    val hasKey: Boolean = false,
+    val metadataProtectionAvailable: Boolean = false,
+)
+
+@Serializable
+data class StoragePreparedContentUpload(val path: String, val size: Long, val sourceVersion: String)
+
+/** Stable connection and configured directory/library identity; never OAuth secrets or display names. */
+internal fun storageContentScope(config: NetworkConnectionConfig): String {
+    val cloud = config.extras.cloud
+    require(cloud.connectionId.isNotBlank()) { "Content encryption requires a stable connection identity" }
+    return Json.encodeToString(listOf(config.protocol, cloud.accountId, cloud.connectionId, cloud.rootId, cloud.libraryId))
+}
+
+interface StorageContentOperations {
+    suspend fun status(config: NetworkConnectionConfig): Result<StorageContentStatus>
+    suspend fun create(config: NetworkConnectionConfig): Result<Unit>
+    suspend fun exportRecovery(config: NetworkConnectionConfig, password: CharArray): Result<ByteArray>
+    suspend fun verifyBackupAndEnable(config: NetworkConnectionConfig, backup: ByteArray, password: CharArray): Result<Unit>
+    suspend fun importRecovery(config: NetworkConnectionConfig, backup: ByteArray, password: CharArray): Result<Unit>
+    suspend fun unlock(config: NetworkConnectionConfig): Result<Unit>
+    suspend fun lock(config: NetworkConnectionConfig): Result<Unit>
+    suspend fun setEnabled(config: NetworkConnectionConfig, enabled: Boolean): Result<Unit>
+    suspend fun createStage(taskKey: Long, entryId: String): Result<String>
+    suspend fun prepareUpload(config: NetworkConnectionConfig, taskKey: Long, entryId: String,
+        source: FileSimpleInfo, stagedPath: String): Result<StoragePreparedContentUpload?>
+    suspend fun beforeMutation(config: NetworkConnectionConfig, path: StoragePath): Result<Unit> = Result.success(Unit)
+    suspend fun beginUpload(config: NetworkConnectionConfig, taskKey: Long, entryId: String, target: StoragePath): Result<Unit> =
+        Result.failure(UnsupportedOperationException("Content classification is unavailable on this execution host"))
+    suspend fun publishDownload(config: NetworkConnectionConfig, taskKey: Long, file: FileSimpleInfo,
+        stagedPath: String, destinationPath: String): Result<Boolean>
+    suspend fun recordUploaded(config: NetworkConnectionConfig, taskKey: Long, entryId: String, entry: NetworkFileEntry): Result<Unit>
+    suspend fun logicalFile(config: NetworkConnectionConfig, file: FileSimpleInfo): Result<FileSimpleInfo?>
+    suspend fun cleanup(taskKey: Long): Result<Unit>
+}
+
+expect object StorageContentPlatform : StorageContentOperations
+
+internal object UnsupportedStorageContentOperations : StorageContentOperations {
+    private fun <T> unavailable(): Result<T> = Result.failure(UnsupportedOperationException(
+        "Content encryption is unavailable on this execution host"))
+    override suspend fun status(config: NetworkConnectionConfig) = Result.success(
+        StorageContentStatus(scope = "", available = false))
+    override suspend fun create(config: NetworkConnectionConfig): Result<Unit> = unavailable()
+    override suspend fun exportRecovery(config: NetworkConnectionConfig, password: CharArray): Result<ByteArray> = unavailable()
+    override suspend fun verifyBackupAndEnable(config: NetworkConnectionConfig, backup: ByteArray, password: CharArray): Result<Unit> = unavailable()
+    override suspend fun importRecovery(config: NetworkConnectionConfig, backup: ByteArray, password: CharArray): Result<Unit> = unavailable()
+    override suspend fun unlock(config: NetworkConnectionConfig): Result<Unit> = unavailable()
+    override suspend fun lock(config: NetworkConnectionConfig): Result<Unit> = unavailable()
+    override suspend fun setEnabled(config: NetworkConnectionConfig, enabled: Boolean): Result<Unit> = unavailable()
+    override suspend fun createStage(taskKey: Long, entryId: String): Result<String> = unavailable()
+    override suspend fun prepareUpload(config: NetworkConnectionConfig, taskKey: Long, entryId: String,
+        source: FileSimpleInfo, stagedPath: String): Result<StoragePreparedContentUpload?> = Result.success(null)
+    override suspend fun beginUpload(config: NetworkConnectionConfig, taskKey: Long, entryId: String, target: StoragePath) = Result.success(Unit)
+    override suspend fun publishDownload(config: NetworkConnectionConfig, taskKey: Long, file: FileSimpleInfo,
+        stagedPath: String, destinationPath: String): Result<Boolean> = unavailable()
+    override suspend fun recordUploaded(config: NetworkConnectionConfig, taskKey: Long, entryId: String, entry: NetworkFileEntry) = Result.success(Unit)
+    override suspend fun logicalFile(config: NetworkConnectionConfig, file: FileSimpleInfo): Result<FileSimpleInfo?> = Result.success(null)
+    override suspend fun cleanup(taskKey: Long) = Result.success(Unit)
+}

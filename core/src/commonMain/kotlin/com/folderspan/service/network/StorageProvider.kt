@@ -34,6 +34,7 @@ data class NetworkFileEntry(
     val reference: StorageReference? = null,
 )
 
+@Serializable
 data class StorageCapabilities(
     val read: Boolean = true,
     val write: Boolean = true,
@@ -50,9 +51,38 @@ data class StorageCapabilities(
 
 internal class StorageEntryNotFoundException : Exception("Storage entry not found")
 
-interface StorageProvider {
+interface StorageProvider : StorageUploadPersistence, StorageContentManifestStore {
     val capabilities: StorageCapabilities get() = StorageCapabilities.ReadWrite
+    suspend fun effectiveCapabilities(): Result<StorageCapabilities> = Result.success(capabilities)
     val rootLocation: StoragePath get() = StoragePath("/")
+
+    suspend fun advancedCapabilities(path: StoragePath): Result<StorageAdvancedCapabilities> =
+        Result.success(StorageAdvancedCapabilities())
+
+    suspend fun startUpload(target: StoragePath, size: Long): Result<StorageUploadSession> =
+        unavailableAdvancedOperation(target, StorageAdvancedFeature.RESUMABLE_UPLOAD)
+    suspend fun queryUpload(session: StorageUploadSession): Result<StorageUploadSession> =
+        unavailableAdvancedOperation(session.target, StorageAdvancedFeature.RESUMABLE_UPLOAD)
+    suspend fun uploadChunk(session: StorageUploadSession, offset: Long, bytes: ByteArray): Result<StorageUploadSession> =
+        unavailableAdvancedOperation(session.target, StorageAdvancedFeature.RESUMABLE_UPLOAD)
+    suspend fun finishUpload(session: StorageUploadSession): Result<StorageUploadSession> =
+        unavailableAdvancedOperation(session.target, StorageAdvancedFeature.RESUMABLE_UPLOAD)
+    suspend fun cancelUpload(session: StorageUploadSession): Result<Unit> =
+        unavailableAdvancedOperation(session.target, StorageAdvancedFeature.RESUMABLE_UPLOAD)
+
+    suspend fun listVersions(path: StoragePath, cursor: String? = null): Result<StoragePage<StorageVersion>> =
+        unavailableAdvancedOperation(path, StorageAdvancedFeature.LIST_VERSIONS)
+    suspend fun readVersion(version: StorageVersion, onChunk: suspend (ByteArray, Long) -> Result<Unit>): Result<Unit> =
+        unavailableAdvancedOperation(version.file, StorageAdvancedFeature.READ_VERSION)
+    suspend fun restoreVersion(version: StorageVersion, confirmed: Boolean): Result<NetworkFileEntry> =
+        unavailableAdvancedOperation(version.file, StorageAdvancedFeature.RESTORE_VERSION)
+
+    suspend fun listShares(path: StoragePath, cursor: String? = null): Result<StoragePage<StorageShare>> =
+        unavailableAdvancedOperation(path, StorageAdvancedFeature.LIST_SHARES)
+    suspend fun createShare(path: StoragePath, request: StorageShareRequest, confirmed: Boolean): Result<StorageShare> =
+        unavailableAdvancedOperation(path, if (request.kind == StorageShareKind.LINK) StorageAdvancedFeature.CREATE_LINK else StorageAdvancedFeature.INVITE_USER)
+    suspend fun revokeShare(share: StorageShare): Result<Unit> =
+        unavailableAdvancedOperation(share.file, StorageAdvancedFeature.REVOKE_SHARE)
 
     suspend fun stat(path: StoragePath): Result<NetworkFileEntry> {
         val name = path.path.substringAfterLast('/')

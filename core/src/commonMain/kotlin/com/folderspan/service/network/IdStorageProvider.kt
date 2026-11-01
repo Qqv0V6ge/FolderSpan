@@ -20,7 +20,7 @@ internal abstract class IdStorageProvider(
     protected val config: NetworkConnectionConfig,
     protected val api: StorageHttpApi,
 ) : StorageProvider, ChunkReadableNetworkClient {
-    override val capabilities: StorageCapabilities get() = api.capabilities().copy(sync = false)
+    override val capabilities: StorageCapabilities get() = api.capabilities()
     protected abstract val rootId: String
     override val rootLocation: StoragePath get() = StoragePath("/", StorageReference(id = rootId))
     protected abstract suspend fun node(id: String): CloudStorageNode
@@ -53,7 +53,7 @@ internal abstract class IdStorageProvider(
         return parts
     }
 
-    private suspend fun root(): CloudStorageNode = node(rootId).also { check(it.directory && !it.symbolicLink) { "Storage root is not a directory" } }
+    protected suspend fun root(): CloudStorageNode = node(rootId).also { check(it.directory && !it.symbolicLink) { "Storage root is not a directory" } }
 
     private suspend fun child(parent: CloudStorageNode, name: String): CloudStorageNode {
         check(parent.directory && !parent.symbolicLink) { "Storage parent is not a directory" }
@@ -63,7 +63,7 @@ internal abstract class IdStorageProvider(
         return matches.single()
     }
 
-    private suspend fun resolve(path: StoragePath, root: CloudStorageNode): CloudStorageNode {
+    protected suspend fun resolve(path: StoragePath, root: CloudStorageNode): CloudStorageNode {
         val reference = path.reference
         val id = reference?.id.orEmpty()
         if (id.isNotEmpty()) {
@@ -98,7 +98,7 @@ internal abstract class IdStorageProvider(
         return parent to parts.last()
     }
 
-    private fun entry(value: CloudStorageNode, path: String, parentId: String? = null): NetworkFileEntry {
+    protected fun entry(value: CloudStorageNode, path: String, parentId: String? = null): NetworkFileEntry {
         require(value.id.length in 1..4096 && value.id.none(Char::isISOControl)) { "Invalid storage item ID" }
         return NetworkFileEntry(
             name = value.name, path = path, isDirectory = value.directory, size = value.size,
@@ -136,25 +136,43 @@ internal abstract class IdStorageProvider(
         uploadLocalStorageFile(localPath, size) { length, source -> uploadFromSource(remotePath, length, onProgress, source) }.getOrThrow()
     }
 
-    override suspend fun uploadFromSource(remotePath: StoragePath, size: Long, onProgress: (Long, Long) -> Unit, readChunk: suspend () -> ByteArray?): Result<Boolean> = storageResult {
+    protected suspend fun uploadTarget(remotePath: StoragePath): Triple<CloudStorageNode, String, CloudStorageNode?> {
         check(capabilities.write) { "Storage account is read-only" }
-        require(size >= 0) { "Storage upload requires a known size" }
         val root = root()
         val reference = remotePath.reference
-        if (!reference?.id.isNullOrEmpty()) {
+        return if (!reference?.id.isNullOrEmpty()) {
             val existing = resolve(remotePath, root)
             check(!existing.directory && !existing.symbolicLink) { "Storage destination is not a regular file" }
             val currentParentId = existing.parents.singleOrNull() ?: reference.parentId
             val parent = if (currentParentId.isNotEmpty()) node(currentParentId) else parent(StoragePath(remotePath.path, reference), root).first
             check(parent.directory && withinRoot(parent, root)) { "Storage upload parent leaves the configured root" }
-            write(parent, existing.name, existing, size, onProgress, readChunk)
+            Triple(parent, existing.name, existing)
         } else {
             val (parent, name) = parent(remotePath, root)
             val matches = children(parent).filter { it.name == name }
             check(matches.size <= 1) { "Storage destination is ambiguous; select the item to replace" }
             check(matches.none { it.directory || it.symbolicLink }) { "Storage destination is not a regular file" }
-            write(parent, name, matches.singleOrNull(), size, onProgress, readChunk)
+            Triple(parent, name, matches.singleOrNull())
         }
+    }
+
+    protected fun uploadBinding(): String = storageConnectionBinding(config, rootId)
+
+    protected val cancelledUploads = mutableSetOf<String>()
+
+    protected fun validateUploadSession(session: StorageUploadSession, backend: String) {
+        require(session.secret !in cancelledUploads) { "Upload session has been cancelled" }
+        require(session.backend == backend && session.binding == uploadBinding()) { "Upload session belongs to another connection" }
+        require(session.status == StorageUploadStatus.UPLOADING || session.status == StorageUploadStatus.UNCERTAIN) {
+            "Upload session is no longer writable"
+        }
+        if (!capabilities.write) throw StorageFeatureException(StorageFeatureAvailability.PERMISSION_DENIED)
+    }
+
+    override suspend fun uploadFromSource(remotePath: StoragePath, size: Long, onProgress: (Long, Long) -> Unit, readChunk: suspend () -> ByteArray?): Result<Boolean> = storageResult {
+        require(size >= 0) { "Storage upload requires a known size" }
+        val (parent, name, existing) = uploadTarget(remotePath)
+        write(parent, name, existing, size, onProgress, readChunk)
         true
     }
 

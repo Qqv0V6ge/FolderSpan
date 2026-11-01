@@ -1,6 +1,7 @@
 package com.folderspan.service.webui
 
 import com.folderspan.data.main.network.NetworkProtocol
+import com.folderspan.data.main.network.Network
 import com.folderspan.service.http.server.linkshare.*
 import com.folderspan.service.network.*
 import kotlinx.coroutines.*
@@ -25,7 +26,7 @@ private class PlatformNetwork(val config: NetworkConnectionConfig, val callback:
     }
 }
 private class NetworkDirectory(val entries: Iterator<NetworkFileEntry>) { val mutex = Mutex() }
-private class NetworkTransfer {
+internal class NetworkTransfer {
     val chunks = Channel<Pair<ByteArray, Long>>(1)
     val mutex = Mutex()
     lateinit var job: Deferred<Boolean>
@@ -35,6 +36,11 @@ internal suspend fun networkPlatformRequest(request: LinkShareHttpRequest, sessi
     val operation = request.path.removePrefix("$WEB_UI_PLATFORM_PATH/networks")
     suspend fun connection(id: String) = (session.resource(id) as? PlatformNetwork)?.client ?: error("not a network handle")
     suspend fun transfer() = (session.resource(requireNotNull(request.query("handle"))) as? NetworkTransfer) ?: error("not a transfer handle")
+    if (operation.startsWith("/advanced/")) return advancedStoragePlatformRequest(request, session, ::connection) { id ->
+        val config = (session.resource(id) as? PlatformNetwork ?: error("not a network handle")).config
+        Network(name = "", protocol = config.protocol, host = config.host,
+            username = config.username, password = config.password, pathSeparator = config.pathSeparator, extras = config.extras).protocolId
+    }
     return when (request.method to operation) {
         "POST" to "" -> {
             val input = request.platformBody<WebUiNetworkOpen>()
@@ -43,6 +49,10 @@ internal suspend fun networkPlatformRequest(request: LinkShareHttpRequest, sessi
             val config = input.config.copy(sessionOwner = java.util.UUID.randomUUID().toString())
             val resource = PlatformNetwork(config, input.callbackId, session)
             platformResponse(WebUiHandle(session.own(resource) { resource.close() }))
+        }
+        "POST" to "/capabilities" -> {
+            val input = request.platformBody<WebUiNetworkPath>()
+            platformResponse(connection(input.handle).effectiveCapabilities().getOrThrow())
         }
         "POST" to "/stat" -> {
             val input = request.platformBody<WebUiNetworkPath>()

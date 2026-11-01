@@ -188,7 +188,6 @@
 			);
 			fileSystemSynchronizedGroups = (
 				A10000000000000000000002 /* ShareExtension */,
-				A20000000000000000000003 /* Shared/ExternalTextProvider.swift */,
 			);
 			name = ShareExtension;
 			productName = ShareExtension;

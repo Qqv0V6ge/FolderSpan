@@ -166,6 +166,7 @@ class JvmWebUiPlatform : WebUiPlatform {
     }
 
     private suspend fun handleOperation(request: LinkShareHttpRequest, session: WebUiPlatformSession): LinkShareHttpResponse {
+        if (request.path.startsWith(WEB_UI_PLATFORM_PATH + "/storage/content/")) return storageContentPlatformRequest(request, session)
         if (request.path.startsWith(WEB_UI_PLATFORM_PATH + "/storage/")) return storagePlatformRequest(request, session)
         if (request.path == "$WEB_UI_PLATFORM_PATH/networks" || request.path.startsWith("$WEB_UI_PLATFORM_PATH/networks/")) return networkPlatformRequest(request, session)
         if (request.path == "$WEB_UI_PLATFORM_PATH/listeners" || request.path.startsWith("$WEB_UI_PLATFORM_PATH/listeners/")) return httpListenerRequest(request, session)

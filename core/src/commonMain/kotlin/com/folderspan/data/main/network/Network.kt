@@ -17,6 +17,14 @@ import com.folderspan.extensions.formatSpeed
 import com.folderspan.extensions.fileOperationKey
 import com.folderspan.service.network.ChunkReadableNetworkClient
 import com.folderspan.service.network.StorageProvider
+import com.folderspan.service.network.StorageContentPlatform
+import com.folderspan.service.network.uploadManagedStorageContent
+import com.folderspan.service.network.downloadVerifiedStorageChunks
+import com.folderspan.service.network.StorageAdvancedCapabilities
+import com.folderspan.service.network.StoragePage
+import com.folderspan.service.network.StorageVersion
+import com.folderspan.service.network.StorageShare
+import com.folderspan.service.network.StorageShareRequest
 import com.folderspan.service.network.StoragePath
 import com.folderspan.service.network.NetworkConnectionConfig
 import com.folderspan.service.network.NetworkClientFactory
@@ -91,7 +99,22 @@ open class Network(
 
     open suspend fun close() = client.close()
 
-    val supportsSync: Boolean get() = protocol !in setOf("HttpDirectory", "NFS", "GoogleDrive", "Dropbox", "Nextcloud", "Seafile") && client.capabilities.sync
+    suspend fun storageAdvancedCapabilities(path: StoragePath): Result<StorageAdvancedCapabilities> = client.advancedCapabilities(path)
+    suspend fun storageVersions(path: StoragePath, cursor: String? = null): Result<StoragePage<StorageVersion>> = client.listVersions(path, cursor)
+    suspend fun storageShares(path: StoragePath, cursor: String? = null): Result<StoragePage<StorageShare>> = client.listShares(path, cursor)
+    suspend fun restoreStorageVersion(version: StorageVersion, confirmed: Boolean): Result<NetworkFileEntry> {
+        if (!confirmed) return client.restoreVersion(version, false)
+        StorageContentPlatform.beforeMutation(connectionConfig(), version.file).getOrElse { return Result.failure(it) }
+        return client.restoreVersion(version, true)
+    }
+    suspend fun createStorageShare(path: StoragePath, request: StorageShareRequest, confirmed: Boolean): Result<StorageShare> = client.createShare(path, request, confirmed)
+    suspend fun revokeStorageShare(share: StorageShare): Result<Unit> = client.revokeShare(share)
+
+    val supportsSync: Boolean get() = client.capabilities.let { it.sync && (it.read || it.write) }
+
+    suspend fun syncReadWrite(): Result<Pair<Boolean, Boolean>> = client.effectiveCapabilities().map {
+        (it.sync && it.read) to (it.sync && it.write)
+    }
 
     fun connectionConfig() = NetworkConnectionConfig(protocol, host, username, password, pathSeparator, extras)
 
@@ -299,6 +322,9 @@ open class Network(
         updateTaskProgress(task, 0, 1)
         taskState.putResult(task, destFileSimpleInfo.path, AppStrings.ui_copying)
 
+        if (contentTransformAvailable()) {
+            return Result.failure(NetworkUnsupportedException("Managed content copy requires verified transfer"))
+        }
         val result = client.copyFile(
             sourcePath = srcFileSimpleInfo.storagePath,
             targetPath = destFileSimpleInfo.storagePath,
@@ -390,10 +416,11 @@ open class Network(
                             totalBlocks = totalBlocks,
                             taskState = taskState
                         )
-                        val result = client.upload(
-                            localPath = srcFileSimpleInfo.path,
-                            remotePath = destFileSimpleInfo.storagePath,
-                            size = srcFileSimpleInfo.size,
+                        val result = uploadLocalTaskFile(
+                            task = task,
+                            source = srcFileSimpleInfo,
+                            target = destFileSimpleInfo,
+                            ensureRunning = { ensureRunning() },
                             onProgress = { doneBytes, total ->
                                 if (taskState.isTaskCancelled(task.key)) {
                                     throw cancellation
@@ -616,10 +643,11 @@ open class Network(
                                 totalBlocks = totalBlocks,
                                 taskState = taskState
                             )
-                            val result = client.upload(
-                                localPath = entry.path,
-                                remotePath = destFileSimpleInfo.withCopy(path = remotePath).storagePath,
-                                size = entry.size,
+                            val result = uploadLocalTaskFile(
+                                task = task,
+                                source = entry,
+                                target = destFileSimpleInfo.withCopy(path = remotePath),
+                                ensureRunning = { ensureRunning() },
                                 onProgress = { doneBytes, _ ->
                                     if (taskState.isTaskCancelled(task.key)) {
                                         throw cancellation
@@ -734,10 +762,10 @@ open class Network(
                             totalBlocks = totalBlocks,
                             taskState = taskState
                         )
-                        val result = client.download(
-                            remotePath = srcFileSimpleInfo.storagePath,
+                        val result = downloadManagedFile(
+                            taskKey = task.key,
+                            file = srcFileSimpleInfo,
                             localPath = destFileSimpleInfo.path,
-                            size = srcFileSimpleInfo.size,
                             onProgress = { doneBytes, total ->
                                 if (taskState.isTaskCancelled(task.key)) {
                                     throw cancellation
@@ -980,10 +1008,10 @@ open class Network(
                                 totalBlocks = totalBlocks,
                                 taskState = taskState
                             )
-                            val result = client.download(
-                                remotePath = entry.storagePath,
+                            val result = downloadManagedFile(
+                                taskKey = task.key,
+                                file = entry,
                                 localPath = localPath,
-                                size = entry.size,
                                 onProgress = { doneBytes, _ ->
                                     if (taskState.isTaskCancelled(task.key)) {
                                         throw cancellation
@@ -1091,12 +1119,16 @@ open class Network(
         if (isUnsafeNetworkPathSegment(newName)) return Result.failure(AuthorityException(AppStrings.ui_remote_path_invalid))
         unsafeNetworkWritePathError(file.path)?.let { return Result.failure(it) }
         val parent = file.path.removeSuffix(pathSeparator).substringBeforeLast(pathSeparator, pathSeparator)
-        return client.rename(file.storagePath, joinPath(parent, newName))
+        StorageContentPlatform.beforeMutation(connectionConfig(), file.storagePath).getOrElse { return Result.failure(it) }
+        val newPath = joinPath(parent, newName)
+        StorageContentPlatform.beforeMutation(connectionConfig(), StoragePath(newPath)).getOrElse { return Result.failure(it) }
+        return client.rename(file.storagePath, newPath)
     }
 
     override suspend fun delete(file: FileSimpleInfo): Result<Boolean> {
         if (!client.capabilities.delete) return writeUnsupported()
         unsafeNetworkWritePathError(file.path)?.let { return Result.failure(it) }
+        StorageContentPlatform.beforeMutation(connectionConfig(), file.storagePath).getOrElse { return Result.failure(it) }
         return client.delete(file.storagePath, file.isDirectory)
     }
 
@@ -1108,7 +1140,8 @@ open class Network(
     override suspend fun createFile(path: StoragePath): Result<Boolean> {
         if (!client.capabilities.write) return writeUnsupported()
         unsafeNetworkWritePathError(path.path)?.let { return Result.failure(it) }
-        return client.createFile(path)
+        return uploadManagedStorageContent(client, connectionConfig(), path, 0, onProgress = { _, _ -> }, readChunk = { null })
+            ?: client.createFile(path)
     }
 
     override suspend fun createFolder(directory: FileSimpleInfo, name: String): Result<Boolean> {
@@ -1122,20 +1155,107 @@ open class Network(
         if (!client.capabilities.write) return writeUnsupported()
         if (isUnsafeNetworkPathSegment(name)) return Result.failure(AuthorityException(AppStrings.ui_remote_path_invalid))
         unsafeNetworkWritePathError(directory.path)?.let { return Result.failure(it) }
-        return client.createFile(directory.withCopy(path = joinPath(directory.path, name), isDirectory = false).storagePath)
+        return createFile(directory.withCopy(path = joinPath(directory.path, name), isDirectory = false).storagePath)
+    }
+
+    private suspend fun uploadForegroundLocal(
+        localPath: String, target: StoragePath, size: Long, onProgress: (Long, Long) -> Unit,
+    ): Result<Boolean> {
+        return try {
+            if (!StorageContentPlatform.status(connectionConfig()).getOrThrow().enabled) {
+                StorageContentPlatform.beginUpload(connectionConfig(), 0, "ordinary", target).getOrThrow()
+                return client.upload(localPath, target, size, onProgress)
+            }
+            val source = FileUtils.getFile(FileAccessPermission.Allowed, localPath).getOrThrow()
+            var offset = 0L
+            uploadManagedStorageContent(
+                provider = client, config = connectionConfig(), target = target, size = source.size,
+                source = source, onProgress = onProgress,
+                readChunk = {
+                    if (offset >= source.size) null else {
+                        val end = minOf(offset + 1024 * 1024, source.size)
+                        FileUtils.readFileRange(FileAccessPermission.Allowed, localPath, offset, end).getOrThrow().also { offset = end }
+                    }
+                },
+            ) ?: client.upload(localPath, target, source.size, onProgress)
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (error: Throwable) { Result.failure(error) }
+    }
+
+    internal suspend fun contentTransformAvailable(): Boolean =
+        StorageContentPlatform.status(connectionConfig()).getOrThrow().available
+
+    private suspend fun downloadManagedFile(
+        taskKey: Long,
+        file: FileSimpleInfo,
+        localPath: String,
+        onProgress: (Long, Long) -> Unit,
+    ): Result<Boolean> {
+        var stage: String? = null
+        return try {
+            if (!contentTransformAvailable()) return client.download(file.storagePath, localPath, file.size, onProgress)
+            stage = StorageContentPlatform.createStage(taskKey, "download:$localPath").getOrThrow()
+            val result = client.download(file.storagePath, stage, file.size, onProgress)
+            if (!result.getOrThrow()) return result
+            StorageContentPlatform.publishDownload(connectionConfig(), taskKey, file, stage, localPath)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Throwable) {
+            Result.failure(error)
+        } finally {
+            stage?.let { path -> withContext(NonCancellable) { FileUtils.deleteFile(FileAccessPermission.Allowed, path) } }
+        }
+    }
+
+    internal suspend fun uploadTaskFile(
+        task: Task,
+        source: FileSimpleInfo,
+        target: FileSimpleInfo,
+        ensureRunning: suspend () -> Unit,
+        readRange: suspend (Long, Long) -> Result<ByteArray>,
+        onProgress: (Long, Long) -> Unit = { _, _ -> },
+    ): Result<Boolean>? {
+        if (!client.capabilities.write) return writeUnsupported()
+        unsafeNetworkWritePathError(target.path)?.let { return Result.failure(it) }
+        return uploadTaskFileWithCheckpoint(
+            task = task, taskState = taskState, provider = client, config = connectionConfig(), source = source, target = target,
+            connectionId = protocolId, ensureRunning = ensureRunning, readRange = readRange,
+            onProgress = onProgress,
+        )
+    }
+
+    private suspend fun uploadLocalTaskFile(
+        task: Task,
+        source: FileSimpleInfo,
+        target: FileSimpleInfo,
+        ensureRunning: suspend () -> Unit,
+        onProgress: (Long, Long) -> Unit,
+    ): Result<Boolean> {
+        val current = FileUtils.getFile(FileAccessPermission.Allowed, source.path).getOrElse {
+            return Result.failure(it)
+        }.copy(protocol = source.protocol, protocolId = source.protocolId, storageReference = source.storageReference)
+        return uploadTaskFile(
+            task = task, source = current, target = target, ensureRunning = ensureRunning,
+            readRange = { start, end ->
+                ensureRunning()
+                FileUtils.readFileRange(FileAccessPermission.Allowed, source.path, start, end)
+            },
+            onProgress = onProgress,
+        ) ?: client.upload(source.path, target.storagePath, current.size, onProgress)
     }
 
     override suspend fun uploadFileFromLocal(localPath: String, remotePath: StoragePath, size: Long, onProgress: (Long, Long) -> Unit): Result<Boolean> {
         if (!client.capabilities.write) return writeUnsupported()
         unsafeNetworkWritePathError(remotePath.path)?.let { return Result.failure(it) }
         rejectUnsafeLocalUploadSource(FileSimpleInfo.nullFileSimpleInfo().withCopy(path = localPath))?.let { return Result.failure(it) }
-        return client.upload(localPath, remotePath, size, onProgress)
+        return uploadForegroundLocal(localPath, remotePath, size, onProgress)
     }
 
     override suspend fun uploadFromSource(remotePath: StoragePath, size: Long, onProgress: (Long, Long) -> Unit, readChunk: suspend () -> ByteArray?): Result<Boolean> {
         if (!client.capabilities.write) return writeUnsupported()
         unsafeNetworkWritePathError(remotePath.path)?.let { return Result.failure(it) }
-        return client.uploadFromSource(remotePath, size, onProgress, readChunk)
+        return uploadManagedStorageContent(client, connectionConfig(), remotePath, size, onProgress = onProgress, readChunk = readChunk)
+            ?: client.uploadFromSource(remotePath, size, onProgress, readChunk)
     }
 
     override suspend fun rename(path: String, oldName: String, newName: String): Result<Boolean> {
@@ -1146,6 +1266,8 @@ open class Network(
         unsafeNetworkWritePathError(path)?.let { error -> return Result.failure(error) }
         val oldPath = joinPath(path, oldName)
         val newPath = joinPath(path, newName)
+        StorageContentPlatform.beforeMutation(connectionConfig(), StoragePath(oldPath)).getOrElse { return Result.failure(it) }
+        StorageContentPlatform.beforeMutation(connectionConfig(), StoragePath(newPath)).getOrElse { return Result.failure(it) }
         return client.rename(oldPath, newPath)
     }
 
@@ -1160,12 +1282,7 @@ open class Network(
         if (file.size == 0L && file.storageReference == null) {
             return FileUtils.createFile(FileAccessPermission.Allowed, localPath)
         }
-        return client.download(
-            remotePath = file.storagePath,
-            localPath = localPath,
-            size = file.size,
-            onProgress = onProgress,
-        )
+        return downloadManagedFile(0L, file, localPath, onProgress)
     }
 
     override suspend fun uploadFileFromLocal(
@@ -1187,12 +1304,7 @@ open class Network(
             return Result.failure(error)
         }
         unsafeNetworkWritePathError(remotePath)?.let { error -> return Result.failure(error) }
-        return client.upload(
-            localPath = localPath,
-            remotePath = remotePath,
-            size = size,
-            onProgress = onProgress,
-        )
+        return uploadForegroundLocal(localPath, StoragePath(remotePath), size, onProgress)
     }
 
     override suspend fun uploadFromSource(
@@ -1205,12 +1317,9 @@ open class Network(
             return Result.failure(NetworkUnsupportedException(AppStrings.network_protocol_write_not_supported))
         }
         unsafeNetworkWritePathError(remotePath)?.let { error -> return Result.failure(error) }
-        return client.uploadFromSource(
-            remotePath = remotePath,
-            size = size,
-            onProgress = onProgress,
-            readChunk = readChunk,
-        )
+        return uploadManagedStorageContent(
+            client, connectionConfig(), StoragePath(remotePath), size, onProgress = onProgress, readChunk = readChunk,
+        ) ?: client.uploadFromSource(remotePath, size, onProgress, readChunk)
     }
 
     private suspend fun rejectUnsafeLocalUploadSource(entry: FileSimpleInfo): Throwable? {
@@ -1225,6 +1334,7 @@ open class Network(
 
     override suspend fun delete(path: String, isDirectory: Boolean): Result<Boolean> {
         if (!client.capabilities.delete) return writeUnsupported()
+        StorageContentPlatform.beforeMutation(connectionConfig(), StoragePath(path)).getOrElse { return Result.failure(it) }
         return client.delete(path, isDirectory)
     }
 
@@ -1243,7 +1353,7 @@ open class Network(
             return Result.failure(AuthorityException(AppStrings.ui_remote_path_invalid))
         }
         unsafeNetworkWritePathError(path)?.let { error -> return Result.failure(error) }
-        return client.createFile(joinPath(path, name))
+        return createFile(StoragePath(joinPath(path, name)))
     }
 
     override suspend fun downloadFileByChunks(
@@ -1253,6 +1363,17 @@ open class Network(
     ): Result<Boolean> {
         if (srcFileSimpleInfo.isDirectory) {
             return Result.failure(NetworkUnsupportedException(AppStrings.network_directory_stream_relay_not_supported))
+        }
+        if (contentTransformAvailable()) {
+            return downloadVerifiedStorageChunks(
+                provider = client, config = connectionConfig(), taskKey = task.key, file = srcFileSimpleInfo,
+                ensureRunning = {
+                    if (!taskState.awaitIfPaused(task.key) || taskState.isTaskCancelled(task.key)) {
+                        throw CancellationException(AppStrings.message_task_cancelled)
+                    }
+                },
+                onChunk = onChunk,
+            )
         }
         val chunkClient = client as? ChunkReadableNetworkClient
             ?: return Result.failure(NetworkUnsupportedException(AppStrings.network_protocol_stream_relay_not_supported))

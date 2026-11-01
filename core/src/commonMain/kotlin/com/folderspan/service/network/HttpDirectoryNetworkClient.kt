@@ -132,7 +132,7 @@ internal class HttpDirectoryNetworkClient(
     private val network: NetworkConnectionConfig,
     overrideClient: HttpClient? = null,
 ) : StorageProvider, ChunkReadableNetworkClient {
-    override val capabilities = StorageCapabilities.ReadOnly.copy(sync = false)
+    override val capabilities = StorageCapabilities.ReadOnly
     private val ownsClient = overrideClient == null
     private val client = overrideClient ?: createNoProxyHttpClient {
         expectSuccess = false

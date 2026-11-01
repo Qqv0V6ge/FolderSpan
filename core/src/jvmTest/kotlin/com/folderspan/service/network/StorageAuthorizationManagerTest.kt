@@ -24,6 +24,7 @@ class StorageAuthorizationManagerTest {
                 request.url.encodedPath.endsWith("/start") -> {
                     challenge = body.storageString("challenge")
                     assertEquals("google", body.storageString("provider"))
+                    assertFalse(body.containsKey("permissions"))
                     respond("""{"code":0,"data":{"ticket":"private-ticket","loginUrl":"https://broker.test/api/v1/storage/oauth/authorize?ticket=private-ticket","userCode":"123456","expiresAt":200000}}""")
                 }
                 request.url.encodedPath.endsWith("/poll") -> {
@@ -129,4 +130,101 @@ class StorageAuthorizationManagerTest {
             assertEquals(library, manager.libraries(account.id).single().id)
         } finally { http.close() }
     }
+    @Test
+    fun sharingReauthorizationRequiresBrokerAcknowledgementAndActualProviderScopes() = runSuspendTest {
+        val accountId = "existingaccount0001"
+        for (protocol in listOf("GoogleDrive", "Dropbox")) {
+            val kind = storageAccountKind(protocol)
+            val required = if (protocol == "GoogleDrive") setOf("https://www.googleapis.com/auth/drive")
+                else setOf("sharing.read", "sharing.write")
+            for (mode in listOf("legacy-broker", "missing-scopes", "partial-scopes", "other-account", "accepted")) {
+                val store = store()
+                store.install(StorageCredential(accountId, kind, "original-user", "Original", accessToken = "original-access"))
+                var cancels = 0
+                var revokes = 0
+                val http = HttpClient(MockEngine { request ->
+                    val body = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
+                    when {
+                        request.url.encodedPath.endsWith("/start") -> {
+                            assertEquals(JsonArray(listOf(JsonPrimitive("SHARING"))), body["permissions"])
+                            respond(buildJsonObject {
+                                put("code", 0)
+                                putJsonObject("data") {
+                                    put("ticket", "private-ticket"); put("userCode", "123456"); put("expiresAt", 200000)
+                                    put("loginUrl", "https://broker.test/api/v1/storage/oauth/authorize")
+                                    if (mode != "legacy-broker") putJsonArray("acceptedPermissions") { add("SHARING") }
+                                }
+                            }.toString())
+                        }
+                        request.url.encodedPath.endsWith("/poll") -> respond(buildJsonObject {
+                            put("code", 0)
+                            putJsonObject("data") {
+                                put("status", "authorized"); put("grant", "private-new-grant")
+                                put("label", "New"); put("accessToken", "private-new-access"); put("expiresAt", 200000)
+                                put("providerAccountId", if (mode == "other-account") "other-user" else "original-user")
+                                if (mode != "missing-scopes") putJsonArray("grantedScopes") {
+                                    if (mode == "partial-scopes") add(if (protocol == "GoogleDrive")
+                                        "https://www.googleapis.com/auth/drive.readonly" else "sharing.read")
+                                    else required.forEach(::add)
+                                }
+                            }
+                        }.toString())
+                        request.url.encodedPath.endsWith("/cancel") -> {
+                            cancels++; respond("""{"code":0,"data":{"status":"cancelled"}}""")
+                        }
+                        request.url.encodedPath.endsWith("/revoke") -> {
+                            assertEquals("private-new-grant", body.storageString("grant"))
+                            assertEquals(protocol == "GoogleDrive", (body["forgetOnly"] as? JsonPrimitive)?.booleanOrNull == true)
+                            revokes++; respond("""{"code":0,"data":{"revoked":true}}""")
+                        }
+                        else -> error("Unexpected authorization request")
+                    }
+                }) { followRedirects = false }
+                try {
+                    val manager = StorageAuthorizationManager(http, store, "https://broker.test/api/v1/storage/oauth", now = { 1000L })
+                    val request = StorageAuthorizationRequest(protocol, replaceAccountId = accountId,
+                        permissions = setOf(StorageAuthorizationPermission.SHARING))
+                    if (mode == "legacy-broker") {
+                        assertFailsWith<IllegalStateException> { manager.begin(request) }
+                        assertEquals(1, cancels)
+                    } else {
+                        val started = manager.begin(request)
+                        assertEquals(setOf(StorageAuthorizationPermission.SHARING), started.acceptedPermissions)
+                        if (mode == "accepted") {
+                            val result = manager.poll(started.handle)
+                            assertEquals(accountId, result.account?.id)
+                            assertFalse(Json.encodeToString(result).contains("private-"))
+                        } else {
+                            assertFailsWith<IllegalStateException> { manager.poll(started.handle) }
+                            assertEquals(1, revokes)
+                        }
+                    }
+                    val config = NetworkConnectionConfig(protocol, "", "", "", extras =
+                        com.folderspan.data.main.network.NetworkDriveExtras(cloud =
+                            com.folderspan.data.main.network.CloudDriveExtras(accountId = accountId)))
+                    assertEquals(if (mode == "accepted") "private-new-access" else "original-access",
+                        store.credential(config).accessToken)
+                    assertEquals(1, store.accounts().size)
+                } finally { http.close() }
+            }
+        }
+    }
+
+    @Test
+    fun additionalPermissionsCannotBeRequestedAtFirstLoginOrForAnUnrelatedProvider() = runSuspendTest {
+        val http = HttpClient(MockEngine { error("Invalid expansion must not make a network request") })
+        try {
+            val manager = StorageAuthorizationManager(http, store(), "https://broker.test/api/v1/storage/oauth")
+            for (request in listOf(
+                StorageAuthorizationRequest("Dropbox", permissions = setOf(StorageAuthorizationPermission.SHARING)),
+                StorageAuthorizationRequest("Nextcloud", "https://cloud.test", "existingaccount0001",
+                    setOf(StorageAuthorizationPermission.SHARING)))) {
+                assertFailsWith<IllegalArgumentException> { manager.begin(request) }
+            }
+            assertEquals(emptySet(), Json.decodeFromString<StorageAuthorizationRequest>("""{"protocol":"Dropbox"}""").permissions)
+            assertEquals(emptySet(), Json.decodeFromString<StorageAuthorizationStart>(
+                """{"handle":"old-runtime","loginUrl":"https://broker.test/authorize","expiresAt":200000}""").acceptedPermissions)
+        } finally { http.close() }
+    }
+
 }

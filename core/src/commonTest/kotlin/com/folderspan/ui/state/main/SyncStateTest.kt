@@ -3,6 +3,8 @@ package com.folderspan.ui.state.main
 import strings.AppStrings
 
 import com.folderspan.data.file.FileSimpleInfo
+import com.folderspan.service.network.StorageReference
+import com.folderspan.utils.ProtoBufCodec
 import com.folderspan.test.ChineseLocalizationTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -184,5 +186,17 @@ class SyncStateTest : ChineseLocalizationTest() {
                 separator = "/",
             )
         )
+    }
+
+    @Test
+    fun persistedStorageRootsKeepIndependentSourceAndDestinationIdentities() {
+        val source = StorageReference("source-root")
+        val target = StorageReference("target-root")
+        val task = SyncTask(1, "Cloud sync", sourceType = SyncEndpointType.Network, sourceRef = "account-a", sourcePath = "/same",
+            targetType = SyncEndpointType.Network, targetRef = "account-b", targetPath = "/same",
+            sourceStorageReference = source, targetStorageReference = target)
+        val decoded = ProtoBufCodec.decode<SyncTask>(ProtoBufCodec.encode(task))
+        assertEquals(source, decoded.sourceStorageReference)
+        assertEquals(target, decoded.targetStorageReference)
     }
 }

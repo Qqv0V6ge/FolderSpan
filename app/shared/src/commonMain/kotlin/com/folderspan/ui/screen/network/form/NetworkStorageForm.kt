@@ -139,10 +139,15 @@ internal class StorageFormState(
         }
     }
 
-    fun authorize(replace: Boolean) {
+    fun authorize(replace: Boolean) = beginAuthorization(replace, emptySet())
+
+    fun authorizeSharing() = beginAuthorization(true, setOf(StorageAuthorizationPermission.SHARING))
+
+    private fun beginAuthorization(replace: Boolean, permissions: Set<StorageAuthorizationPermission>) {
         if (authorization != null) return
         launchAction {
-            authorization = StorageAccountPlatform.begin(StorageAuthorizationRequest(protocol, values.server, if (replace) values.account else null))
+            authorization = StorageAccountPlatform.begin(StorageAuthorizationRequest(
+                protocol, values.server, if (replace) values.account else null, permissions))
         }
     }
 
@@ -251,6 +256,8 @@ internal fun LazyGridScope.NetworkStorageForm(
     accounts: List<StorageAccount>, libraries: List<StorageLibrary>, authorization: StorageAuthorizationStart?,
     busy: Boolean, error: String?, onAuthorize: (Boolean) -> Unit = {},
     onCancel: () -> Unit = {}, onOpen: () -> Unit = {}, onRemove: () -> Unit = {}, onInstallSeafile: () -> Unit = {},
+    existingNetwork: Network? = null,
+    onAuthorizeSharing: () -> Unit = {},
 ) {
     val kind = storageKind(protocol)
     val counts = libraries.groupingBy { it.name }.eachCount()
@@ -534,6 +541,19 @@ internal fun LazyGridScope.NetworkStorageForm(
                     }
                 }
 
+                if (protocol in setOf("GoogleDrive", "Dropbox") && values.account.isNotEmpty() && authorization == null) {
+                    Text(
+                        text = AppStrings.storage_sharing_authorization_hint,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedButton(
+                        onClick = onAuthorizeSharing,
+                        enabled = !busy,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(AppStrings.storage_authorize_sharing) }
+                }
+
                 if (values.readOnly) {
                     Text(
                         text = AppStrings.ui_read_only,
@@ -562,6 +582,9 @@ internal fun LazyGridScope.NetworkStorageForm(
             OutlinedTextField(values.root, { onChange(values.copy(root = it)) }, label = { Text(AppStrings.storage_root_path) }, singleLine = true, modifier = Modifier.fillMaxWidth())
         }
         if (values.readOnly) item(span = { GridItemSpan(maxLineSpan) }) { Text(AppStrings.ui_read_only) }
+    if (kind != null) item(span = { GridItemSpan(maxLineSpan) }) {
+        StorageContentSection(storageContentConfigForForm(protocol, values, existingNetwork))
+    }
     if (busy) item(span = { GridItemSpan(maxLineSpan) }) { LinearProgressIndicator(Modifier.fillMaxWidth()) }
     error?.let { message ->
         item(span = { GridItemSpan(maxLineSpan) }) {

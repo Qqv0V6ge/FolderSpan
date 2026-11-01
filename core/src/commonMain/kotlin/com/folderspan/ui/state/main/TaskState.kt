@@ -18,6 +18,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.snapshots.SnapshotApplyConflictException
 import com.folderspan.data.StatusEnum
+import com.folderspan.service.network.StorageUploadSessions
+import com.folderspan.service.network.StorageContentPlatform
 import com.folderspan.ui.state.file.ExternalFileResourceLeaseRegistry
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.PathUtils
@@ -340,6 +342,8 @@ class TaskState(
             if (findIndexByKey(key) < 0) return@withMutableTaskSnapshot false
             // Remove the journal first: failure must leave a visible record that can be retried.
             cleanupStore.remove(key)
+            StorageUploadSessions.removeTask(key)
+            deletionScope.launch { StorageContentPlatform.cleanup(key) }
             failureResultStore.deleteTask(key)
             runtimeStore.deleteTaskSnapshot(key)
             runtimeStore.clearTaskRuntime(key)
@@ -1600,6 +1604,10 @@ class TaskState(
 
     /** The scheduler invokes this only after all writer finally blocks have completed. */
     private fun finalizeCompletedTask(taskKey: Long, cancelledBeforeStart: Boolean) {
+        if (isTaskCancelled(taskKey)) {
+            StorageUploadSessions.removeTask(taskKey)
+            deletionScope.launch { StorageContentPlatform.cleanup(taskKey) }
+        }
         val currentTask = getTask(taskKey)
         if (currentTask?.status in setOf(StatusEnum.SUCCESS, StatusEnum.FAILURE) && !shutdownStarted.value) {
             scheduleTaskResidualCheck(taskKey, cancelledBeforeStart = cancelledBeforeStart)
@@ -1613,7 +1621,11 @@ class TaskState(
         val writer = externalTaskWriters.value[task.key]
         externalTaskWriters.update { it - task.key }
         writer?.complete(Unit)
-        if (cancelled) updateStatus(task, StatusEnum.FAILURE)
+        if (cancelled) {
+            StorageUploadSessions.removeTask(task.key)
+            deletionScope.launch { StorageContentPlatform.cleanup(task.key) }
+            updateStatus(task, StatusEnum.FAILURE)
+        }
         if (!shutdownStarted.value && task.key !in interruptedExternalTaskKeys.value) scheduleTaskResidualCheck(task.key)
     }
 

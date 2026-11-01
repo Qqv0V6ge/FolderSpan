@@ -111,4 +111,16 @@ class StorageReferenceFlowTest {
         assertTrue(network.downloadFileToLocal(entries[1], "/unused") { _, _ -> }.getOrThrow())
         assertEquals("two", recorded?.reference?.id)
     }
+
+    @Test fun syncFailureRecordsRetainExactSourceIdentityForRetry() {
+        val first = file("first")
+        val second = file("second")
+        val restored = ProtoBufCodec.decode<SyncRunRecord>(ProtoBufCodec.encode(SyncRunRecord(
+            runId = 1, taskId = 2, trigger = "manual", startedAt = 1, endedAt = 2,
+            status = SyncRunStatus.PartialSuccess, totalCount = 2, successCount = 1, failureCount = 1,
+            items = listOf(SyncRunItem("/target/same", true, source = first), SyncRunItem("/target/same", false, source = second)),
+        )))
+        assertEquals("second", restored.items.single { !it.success }.source?.storageReference?.id)
+        assertNotEquals(restored.items[0].source?.fileOperationKey(), restored.items[1].source?.fileOperationKey())
+    }
 }

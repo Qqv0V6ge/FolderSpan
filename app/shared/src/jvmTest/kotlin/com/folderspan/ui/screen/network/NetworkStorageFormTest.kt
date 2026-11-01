@@ -11,6 +11,8 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.folderspan.service.network.StorageAuthorizationStart
+import com.folderspan.service.network.StorageAccount
+import com.folderspan.service.network.StorageAccountKind
 import strings.AppStrings
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -55,4 +57,32 @@ class NetworkStorageFormTest {
         onNodeWithText(AppStrings.storage_http_read_only).assertExists()
         onNodeWithText(AppStrings.storage_authorize).assertDoesNotExist()
     }
+    @Test
+    fun sharingAuthorizationIsSeparateFromDefaultLoginAndRequiresAnExistingAccount() {
+        for ((protocol, account) in listOf(
+            "GoogleDrive" to StorageAccount("existingaccount0001", StorageAccountKind.GoogleDrive, "Drive"),
+            "Dropbox" to StorageAccount("existingaccount0001", StorageAccountKind.Dropbox, "Dropbox"))) {
+            runComposeUiTest {
+                var ordinary = 0
+                var sharing = 0
+                setContent {
+                    MaterialTheme {
+                        Box(Modifier.size(360.dp, 720.dp)) {
+                            GridList {
+                                NetworkStorageForm(protocol, StorageFormValues(name = protocol, account = account.id), {},
+                                    "", {}, "", {}, listOf(account), emptyList(), null, false, null,
+                                    onAuthorize = { ordinary++ }, onAuthorizeSharing = { sharing++ })
+                            }
+                        }
+                    }
+                }
+                onNodeWithText(AppStrings.storage_sharing_authorization_hint).performScrollTo().assertExists()
+                onNodeWithText(AppStrings.storage_authorize_sharing).performScrollTo().performClick()
+                assertEquals(1, sharing); assertEquals(0, ordinary)
+                onNodeWithText(AppStrings.storage_reauthorize).performScrollTo().performClick()
+                assertEquals(1, ordinary)
+            }
+        }
+    }
+
 }

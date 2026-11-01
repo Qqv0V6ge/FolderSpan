@@ -3,9 +3,37 @@ package com.folderspan.service.network
 import kotlinx.serialization.Serializable
 
 @Serializable
-data class StorageAuthorizationRequest(val protocol: String, val server: String = "", val replaceAccountId: String? = null)
+enum class StorageAuthorizationPermission { SHARING }
+
 @Serializable
-data class StorageAuthorizationStart(val handle: String, val loginUrl: String, val userCode: String = "", val expiresAt: Long)
+data class StorageAuthorizationRequest(
+    val protocol: String,
+    val server: String = "",
+    val replaceAccountId: String? = null,
+    val permissions: Set<StorageAuthorizationPermission> = emptySet(),
+) {
+    fun validatePermissions() {
+        require(permissions.isEmpty() || protocol in setOf("GoogleDrive", "Dropbox") && !replaceAccountId.isNullOrBlank()) {
+            "Additional storage permissions require reauthorization of an existing OAuth account"
+        }
+    }
+
+    fun hasGrantedPermissions(scopes: Set<String>): Boolean = permissions.all {
+        when (protocol) {
+            "GoogleDrive" -> scopes.any { scope -> scope in setOf("https://www.googleapis.com/auth/drive", "https://www.googleapis.com/auth/drive.file") }
+            "Dropbox" -> scopes.containsAll(setOf("sharing.read", "sharing.write"))
+            else -> false
+        }
+    }
+}
+@Serializable
+data class StorageAuthorizationStart(
+    val handle: String,
+    val loginUrl: String,
+    val userCode: String = "",
+    val expiresAt: Long,
+    val acceptedPermissions: Set<StorageAuthorizationPermission> = emptySet(),
+)
 @Serializable
 data class StorageAuthorizationPoll(val status: String, val account: StorageAccount? = null)
 @Serializable

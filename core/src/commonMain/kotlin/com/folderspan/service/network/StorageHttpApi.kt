@@ -64,7 +64,25 @@ internal class StorageHttpApi(
         bodyPrefix: ByteArray = byteArrayOf(),
         bodySuffix: ByteArray = byteArrayOf(),
         bodyContentType: ContentType = ContentType.Application.OctetStream,
-    ): JsonElement {
+    ): JsonElement = uploadResponse(method, url, size, progress, source, headers, authenticated, bodyPrefix, bodySuffix, bodyContentType) { response ->
+        if (!response.status.isSuccess()) throw StorageApiException(response.status.value)
+        val text = response.readStorageBody(8L * 1024 * 1024)
+        if (text.isBlank()) JsonNull else parseStorageJson(text)
+    }
+
+    suspend fun <T> uploadResponse(
+        method: HttpMethod,
+        url: String,
+        size: Long,
+        progress: (Long, Long) -> Unit,
+        source: suspend () -> ByteArray?,
+        headers: Map<String, String> = emptyMap(),
+        authenticated: Boolean = true,
+        bodyPrefix: ByteArray = byteArrayOf(),
+        bodySuffix: ByteArray = byteArrayOf(),
+        bodyContentType: ContentType = ContentType.Application.OctetStream,
+        consume: suspend (HttpResponse) -> T,
+    ): T {
         require(size >= 0 && size <= Long.MAX_VALUE - bodyPrefix.size - bodySuffix.size) { "Storage upload requires a valid size" }
         val authorization = if (authenticated) bearerHeaders() else emptyMap()
         return client.prepareRequest(url) {
@@ -91,9 +109,7 @@ internal class StorageHttpApi(
                 }
             })
         }.execute { response ->
-            if (!response.status.isSuccess()) throw StorageApiException(response.status.value)
-            val text = response.readStorageBody(8L * 1024 * 1024)
-            if (text.isBlank()) JsonNull else parseStorageJson(text)
+            consume(response)
         }
     }
 }

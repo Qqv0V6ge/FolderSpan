@@ -469,9 +469,10 @@ class NetworkEditScreen(
                         token = storageForm.token, onToken = { storageForm.token = it },
                         accounts = storageForm.availableAccounts, libraries = storageForm.libraries,
                         authorization = storageForm.authorization, busy = storageForm.busy, error = storageForm.error,
-                        onAuthorize = storageForm::authorize, onCancel = storageForm::cancelAuthorization,
+                        onAuthorize = storageForm::authorize, onAuthorizeSharing = storageForm::authorizeSharing, onCancel = storageForm::cancelAuthorization,
                         onOpen = storageForm::openAuthorization, onRemove = storageForm::removeAuthorization,
                         onInstallSeafile = storageForm::installSeafile,
+                        existingNetwork = network,
                     )
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         ListItem(
