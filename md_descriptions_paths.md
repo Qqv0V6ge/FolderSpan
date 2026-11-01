@@ -122,7 +122,7 @@
 - plugin/sdk/src/charts / 十四种原生图表的数据、气泡面积与显式分箱/统计/累计、有身份的四种标注、当前布局背景/前景覆盖与稳定绘图回调、控制器、视口与跟随、可访问数据及图像导出接口：plugin/sdk/src/charts/README.md
 
 - plugin/docs-sync / 插件文档同步验证脚本、补丁与报告仅本地保留、Git 忽略规则及临时副本清理约定：plugin/docs-sync/README.md
-- plugin/tooling / 工具0.1.0项目创建调试发布；普通用户选项表单、分层对话与高级入口、启动隐藏输入和Linux钥匙串、引用与格式6恢复、连续预算摘要、差异回退、Action验证、浏览器视觉与本地宿主、报告及工作流：plugin/tooling/README.md
+- plugin/tooling / 终端 Agent 全套交互与直接恢复旧会话，移除 CLI/TUI 用量统计及后台额度拦截，保留未知请求保护：plugin/tooling/README.md
 - plugin/examples/sdk-showcase / 中英多语言课程、逐键回退与语言事件、状态保持和后台消息、保持 1.0.0 的开发示例包；插件私有目录免授权读写与 32 MiB 分块文件示例、普通文件目录授权、UI/SDK 独立页面、稳定 Canvas、十四图与滤镜/字体/标注/覆盖/自定义绘制及交互课程、覆盖检查和三种模式签名演示包；宿主 SDK 外部化、签名模块 ABI、Worker 执行与参考目录说明；SDK/工具 0.1.0 固定 HTTPS 仓库安装与模板 .npmrc：plugin/examples/sdk-showcase/README.md
 
 - docs/product / 全量 Material Symbols 与单 Widget 代码、图标搜索、工具箱图标继承、页面内浮层边界、官网 36 类组件与全部样式、144 个原生工厂、命名插槽、Modifier、主题令牌、控制器与唯一 API 1 契约：docs/product/plugin-material3-ui.md
@@ -319,10 +319,10 @@
 - openspec/changes/archive/2026-10-29-add-cli-deep-agent / CLI Agent 入口、知识与运行、恢复、交互、构建、文档和验收证据任务：openspec/changes/archive/2026-10-29-add-cli-deep-agent/tasks.md
 - openspec/changes/archive/2026-10-29-add-cli-deep-agent/specs/plugin-cli-agent / 终端 Agent 模式、模型、SDK 资料、事务与恢复、历史归属及准确交付增量规范：openspec/changes/archive/2026-10-29-add-cli-deep-agent/specs/plugin-cli-agent/spec.md
 - openspec/specs/plugin-cli-agent / 终端插件开发 Agent 的模型与 SDK 资料、受约束修改和恢复、任务验收、无凭据连接、审查及交付证据主规范：openspec/specs/plugin-cli-agent/spec.md
-- openspec/changes/add-cli-agent-tui / 保留 Studio Agent 全部功能入口的简洁终端工作区提案，包含历史、配置、任务、差异、验证、工作流和外部证据边界：openspec/changes/add-cli-agent-tui/proposal.md
-- openspec/changes/add-cli-agent-tui / 显式TUI与七页共享服务、普通表单与高级入口、绑定范围的默认取消确认、启动凭据与钥匙串、恢复保护、连续预算摘要和受控外部证据设计：openspec/changes/add-cli-agent-tui/design.md
-- openspec/changes/add-cli-agent-tui / 七页与格式6、连续预算审查交付和阶段验证、虚拟路径与助手重播返修，以及普通用户表单摘要、高级入口、安全确认和当前证据：openspec/changes/add-cli-agent-tui/implementation.md
-- openspec/changes/add-cli-agent-tui / TUI完整功能实施进度、虚拟路径与消息重播返修，以及普通用户表单、七页摘要、确认与当前源码验收进度：openspec/changes/add-cli-agent-tui/tasks.md
-- openspec/changes/add-cli-agent-tui/specs/plugin-cli-agent-tui / 简洁TUI、普通用户无JSON表单和安全确认、启动凭据与钥匙串、导航会话执行验收、外部证据与终端生命周期增量规范：openspec/changes/add-cli-agent-tui/specs/plugin-cli-agent-tui/spec.md
-- openspec/changes/add-cli-agent-tui/specs/plugin-cli-agent / 普通 CLI 与 TUI 的凭据来源及系统钥匙串、共用未知请求安全暂停、原身份复查、未知用量及恢复记录保护增量规范：openspec/changes/add-cli-agent-tui/specs/plugin-cli-agent/spec.md
-- openspec/changes/add-cli-agent-tui/verification / 当前19项需求与34个场景及普通用户交互返修的证据映射，区分本地协议、QuickJS、键盘PTY、浏览器原图、真实模型视觉与宿主，保留原失败和阶段源码摘要：openspec/changes/add-cli-agent-tui/verification/requirements.md
+- openspec/changes/add-cli-agent-tui / 终端全套交互、完整正文与滚动、移除 CLI/TUI 用量与累计额度拦截的提案：openspec/changes/add-cli-agent-tui/proposal.md
+- openspec/changes/add-cli-agent-tui / 终端全套交互与后台用量拦截删除，原请求身份、模型容量和未知结果防重发设计：openspec/changes/add-cli-agent-tui/design.md
+- openspec/changes/add-cli-agent-tui / 后台用量拦截删除与旧会话恢复，552项回归（536通过）、知识指纹补充验证、双语教程及提交前排障复核：openspec/changes/add-cli-agent-tui/implementation.md
+- openspec/changes/add-cli-agent-tui / 终端交互与后台用量删除返修任务，两协议默认执行、旧额度恢复及真实 PTY 验收全部完成：openspec/changes/add-cli-agent-tui/tasks.md
+- openspec/changes/add-cli-agent-tui/specs/plugin-cli-agent-tui / 终端全功能与滚动、无用量额度阻断、旧会话直接继续及未知请求保护增量规范：openspec/changes/add-cli-agent-tui/specs/plugin-cli-agent-tui/spec.md
+- openspec/changes/add-cli-agent-tui/specs/plugin-cli-agent / 普通 CLI 与 TUI 共用无累计额度执行、凭据、原请求身份及未知结果防重发规范：openspec/changes/add-cli-agent-tui/specs/plugin-cli-agent/spec.md
+- openspec/changes/add-cli-agent-tui/verification / 后台额度删除验收：默认参数、缺回执、旧会话及未知请求防重发，区分完整回归、知识指纹补充与首轮失败证据：openspec/changes/add-cli-agent-tui/verification/requirements.md
