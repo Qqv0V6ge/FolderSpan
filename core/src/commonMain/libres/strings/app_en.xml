@@ -4109,10 +4109,6 @@
     <string name="plugin_actions">File actions</string>
     <string name="plugin_all_logs">All levels</string>
     <string name="plugin_dev_title">Development</string>
-    <string name="plugin_reference_title">Compose API reference</string>
-    <string name="plugin_reference_search">Name, package, kind or declaration ID</string>
-    <string name="plugin_reference_select">Select an API entry to view its details</string>
-    <string name="plugin_reference_runtime_note">Code references use Compose 1.12.1; type checking does not imply runtime verification on every platform.</string>
     <string name="plugin_dev_pair_title">Pair project</string>
     <string name="plugin_dev_link">One-time link</string>
     <string name="plugin_dev_pair">Preview and pair</string>

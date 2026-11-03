@@ -388,7 +388,7 @@ Native 与 Web 使用同一生成注册表；源码可在宿主/Worker 内缓存
 
 Web 可见页面和后台代码统一在专用 Worker 执行。 JS/Wasm 主应用共用独立链接的 JS 图形后端，QuickJS 与 Skiko 在 Worker 内使用 Wasm。同步图形查询与作者回调在 Worker 内完成；Main 只承载宿主 UI、远程位图和有界输入消息。输入消费通过异步 ACK 确认，不能回溯改变已返回的 Main 原始事件。
 
-完整 Compose API 参考位于应用的「插件开发」→「Compose API 参考」，按名称、包、类型和声明 ID 检索，并分块查看代码；页面关闭会取消读取。showcase 只保留运行示例、选择性源码片段与专属资源，不携带完整目录或整个 `src` 的资源副本。默认无大资源模板预算为 64 KiB，正式 showcase 预算为 192 KiB。
+完整 Compose API 参考统一在文档站的「插件开发」→「组件」→「Compose API 参考」查阅。showcase 只保留运行示例、选择性源码片段与专属资源，不携带完整目录或整个 `src` 的资源副本。默认无大资源模板预算为 64 KiB，正式 showcase 预算为 192 KiB。
 
 ## 正式插件 KV 同步
 
