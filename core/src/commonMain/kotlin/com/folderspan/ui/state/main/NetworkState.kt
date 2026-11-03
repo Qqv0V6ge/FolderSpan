@@ -2,6 +2,13 @@ package com.folderspan.ui.state.main
 
 import strings.AppStrings
 
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import com.folderspan.createSettings
+import com.folderspan.data.file.FileProtocol
+import com.folderspan.data.file.FileSimpleInfo
+import com.folderspan.service.network.StoragePath
 import androidx.compose.runtime.mutableStateListOf
 import com.folderspan.data.main.network.Network
 import com.folderspan.data.main.network.NetworkDriveExtras
@@ -30,6 +37,76 @@ class NetworkState(private val database: FolderSpanDatabase) {
     val connectedEntries = mutableStateListOf<NetworkEntry>()
     val connectedNetworks: List<Network>
         get() = connectedEntries.map { item -> item.network }
+
+    private val sessionDefaults = mutableMapOf<String, StorageDestination>()
+    private var defaultRevision by mutableStateOf(0)
+
+    val defaultDestination: StorageDestination?
+        get() = readDefaultDestination().getOrNull()
+
+    val defaultDestinationError: String?
+        get() = readDefaultDestination().exceptionOrNull()?.let { AppStrings.ui_storage_default_invalid }
+
+    private fun readDefaultDestination(): Result<StorageDestination?> = runCatching {
+        defaultRevision
+        val scope = PrivateFileStorage.getAppPath()
+        sessionDefaults[scope] ?: createSettings().getStringOrNull("storage.default.v1")?.let {
+            Json.decodeFromString<StoragePolicyDefault>(it).destination
+        }
+    }
+
+    suspend fun setDefaultDestination(destination: StorageDestination?) {
+        if (destination != null) validateStorageDestination(destination).getOrThrow()
+        val settings = createSettings()
+        val scope = PrivateFileStorage.getAppPath()
+        val entry = destination?.let { target -> entries.single { target.matches(it) } }
+        if (destination != null && entry?.isPersisted == true) {
+            settings.putString("storage.default.v1",
+                Json.encodeToString(StoragePolicyDefault.serializer(), StoragePolicyDefault(destination = destination)))
+        } else {
+            settings.remove("storage.default.v1")
+        }
+        sessionDefaults.remove(scope)
+        if (destination != null && entry?.isPersisted == false) sessionDefaults[scope] = destination
+        defaultRevision++
+    }
+
+    suspend fun validateStorageDestination(destination: StorageDestination): Result<Network> {
+        return try {
+            require(destination.type == SyncEndpointType.Network) { AppStrings.ui_target_endpoint_unavailable }
+            val entry = entries.singleOrNull { destination.matches(it) }
+                ?: error(AppStrings.ui_target_network_disk_does_not_exist)
+            check(entry.network.syncReadWrite().getOrThrow().second) {
+                AppStrings.ui_target_endpoint_does_not_support_writing
+            }
+            val location = FileSimpleInfo.pathFileSimpleInfo(destination.path).withCopy(
+                storageReference = destination.storageReference, protocolId = destination.ref,
+                protocol = FileProtocol.Network, isDirectory = true,
+            )
+            entry.network.getList(location).getOrThrow()
+            Result.success(entry.network)
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (error: Exception) { Result.failure(error) }
+    }
+
+    suspend fun refreshStorageMetadata(destination: StorageDestination): StorageTargetMetadata {
+        val entry = entries.singleOrNull { destination.matches(it) }
+        val network = entry?.network
+        val permissions = network?.syncReadWrite()?.getOrNull()
+        val reachable = if (permissions == null) false else {
+            val location = FileSimpleInfo.pathFileSimpleInfo(destination.path).withCopy(
+                protocol = FileProtocol.Network, protocolId = destination.ref,
+                storageReference = destination.storageReference, isDirectory = true,
+            )
+            network.getList(location).isSuccess
+        }
+        val limits = if (reachable) network?.storageAdvancedCapabilities(
+            StoragePath(destination.path, destination.storageReference))?.getOrNull()?.upload else null
+        return StorageTargetMetadata(
+            destination, reachable = reachable, writable = permissions?.second == true,
+            maxFileSize = limits?.maxFileSize?.takeUnless { it == Long.MAX_VALUE }, refreshedAt = nowMillis(),
+        )
+    }
 
     private var hasLoaded = false
     private var nextSessionId = -1L

@@ -279,7 +279,10 @@ internal class NextcloudNetworkClient(
     }
 
     override suspend fun advancedCapabilities(path: StoragePath): Result<StorageAdvancedCapabilities> = storageResult {
-        val (account, id, properties) = metadata(path)
+        val (account, id, properties) = try { metadata(path) } catch (error: StorageApiException) {
+            if (error.status == 404) return@storageResult StorageAdvancedCapabilities()
+            throw error
+        }
         val permission = property(properties, "permissions").orEmpty()
         val directory = Regex("<(?:[A-Za-z0-9_]+:)?collection\\b").containsMatchIn(properties)
         val versions = if (directory) StorageFeatureAvailability.UNSUPPORTED else featureProbe {

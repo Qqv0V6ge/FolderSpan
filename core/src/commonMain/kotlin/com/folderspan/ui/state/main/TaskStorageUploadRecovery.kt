@@ -14,7 +14,10 @@ import kotlin.coroutines.CoroutineContext
 import kotlin.time.Clock
 import kotlin.uuid.Uuid
 
-internal class TaskUploadSourceIdentity(val source: FileSimpleInfo) :
+internal class TaskUploadSourceIdentity(
+    val source: FileSimpleInfo,
+    internal val privateStagePath: String? = null,
+) :
     AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<TaskUploadSourceIdentity>
 }
@@ -254,7 +257,7 @@ internal suspend fun recoverStorageUpload(
     }
 }
 
-private suspend fun storageUploadSourceDigest(
+internal suspend fun storageUploadSourceDigest(
     fileSize: Long,
     ensureRunning: suspend () -> Unit,
     readRange: suspend (Long, Long) -> Result<ByteArray>,

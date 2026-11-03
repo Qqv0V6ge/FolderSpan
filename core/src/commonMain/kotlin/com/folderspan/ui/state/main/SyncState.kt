@@ -51,11 +51,11 @@ internal fun preserveSyncRetryIdentity(record: SyncRunRecord, retrySources: List
 class SyncState(
     private val taskStore: SyncTaskStore,
 ) : KoinComponent {
-    private val fileState by inject<FileState>()
+    internal val fileState by inject<FileState>()
     private val deviceState by inject<DeviceState>()
-    private val networkState by inject<NetworkState>()
-    private val taskState by inject<TaskState>()
-    private val endpointFiles = SyncEndpointFileOperations()
+    internal val networkState by inject<NetworkState>()
+    internal val taskState by inject<TaskState>()
+    internal val endpointFiles = SyncEndpointFileOperations()
 
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val lifecycleMutex = Mutex()
@@ -63,6 +63,46 @@ class SyncState(
     private val runLocks = mutableMapOf<Long, Mutex>()
     private val runLocksMutex = Mutex()
     private val runningOperationTasks = mutableMapOf<Long, Task>()
+    internal val activeStorageGroups = androidx.compose.runtime.mutableStateMapOf<Long, List<Task>>()
+
+    internal fun taskStoreForStorageRun(record: SyncRunRecord) = taskStore.appendRun(record)
+
+    fun controlStorageRun(taskId: Long, control: StorageGroupControl) {
+        activeStorageGroups[taskId].orEmpty().forEach { snapshot ->
+            val task = taskState.getTask(snapshot.key) ?: snapshot
+            if (task.status == StatusEnum.SUCCESS) return@forEach
+            when (control) {
+                StorageGroupControl.Pause -> taskState.requestPause(task)
+                StorageGroupControl.Resume -> taskState.requestResume(task)
+                StorageGroupControl.Cancel -> taskState.requestCancel(task)
+            }
+        }
+    }
+
+    fun retryStorageTargets(
+        taskId: Long, runId: Long, selected: Set<Long>, selectedFiles: Map<Long, Set<String>> = emptyMap(),
+    ) {
+        val record = getRunRecord(taskId, runId) ?: return
+        val snapshot = record.policySnapshot ?: return
+        if (selected.isEmpty() || taskId in activeStorageGroups) return
+        scope.launch { runTaskInternal(snapshot, "retry", storageRetry = record, selectedTargetKeys = selected, selectedFiles = selectedFiles) }
+    }
+
+    suspend fun submitStorageCopy(
+        name: String, sources: List<FileSimpleInfo>, destinations: List<StorageDestination>,
+    ): Result<SyncTask> {
+        if (sources.isEmpty() || destinations.isEmpty()) return Result.failure(IllegalArgumentException(AppStrings.ui_no_changes))
+        val first = sources.first()
+        require(sources.all { it.protocol == first.protocol && it.protocolId == first.protocolId })
+        val sourceType = SyncEndpointType.entries.first { toProtocol(it) == first.protocol }
+        val template = destinations.first().applyTo(newTaskTemplate()).copy(
+            name = name, enabled = false, sourceType = sourceType, sourceRef = first.protocolId,
+            sourcePath = first.path, sourceStorageReference = first.storageReference,
+            selectedSources = sources.map { it.copy() }, destinations = destinations.toList(),
+        )
+        return createOrUpdateTask(template).onSuccess { runNowIfIdle(it.id) }
+    }
+
 
     val tasks = androidx.compose.runtime.mutableStateListOf<SyncTask>()
     val runHistory = androidx.compose.runtime.mutableStateMapOf<Long, List<SyncRunRecord>>()
@@ -222,6 +262,24 @@ class SyncState(
     }
 
     suspend fun createOrUpdateTask(task: SyncTask): Result<SyncTask> {
+        if (task.destinations.isNotEmpty()) {
+            try {
+                requireDistinctStorageDestinations(task.destinations)
+                require(task.policyVersion > 0) { AppStrings.ui_storage_rule_version }
+                if (task.backup && task.scheduleType == SyncScheduleType.Interval) {
+                    require(task.intervalMinutes in 1..525_600) { AppStrings.ui_interval_minutes }
+                    require(task.destinations.all { destination ->
+                        networkState.entries.any { it.isPersisted && destination.matches(it) }
+                    }) { AppStrings.ui_storage_session_rule }
+                }
+                for (destination in task.destinations) {
+                    validateTask(task.name, task.sourceType, task.sourceRef, task.sourcePath,
+                        destination.type, destination.ref, destination.path)?.let { error(it) }
+                    networkState.validateStorageDestination(destination).getOrThrow()
+                }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: Exception) { return Result.failure(error) }
+        }
         val error = validateTask(
             name = task.name,
             sourceType = task.sourceType,
@@ -237,8 +295,9 @@ class SyncState(
         }
 
         for ((type, ref, write) in listOf(Triple(task.sourceType, task.sourceRef, false), Triple(task.targetType, task.targetRef, true))) {
+            if (type != SyncEndpointType.Network) continue
             val network = networkState.entries.firstOrNull { it.network.buildProtocolId() == ref }?.network
-            if (type == SyncEndpointType.Network && network != null) {
+            if (network != null) {
                 val permissions = network.syncReadWrite().getOrElse { return Result.failure(it) }
                 if (if (write) !permissions.second else !permissions.first) {
                     return Result.failure(IllegalArgumentException(if (write) AppStrings.ui_target_endpoint_does_not_support_writing else AppStrings.ui_source_endpoint_does_not_support_reading))
@@ -280,6 +339,7 @@ class SyncState(
 
         val now = nowMillis()
         val normalized = task.copy(
+            policyVersion = if (task.destinations.isNotEmpty()) (getTask(task.id)?.policyVersion ?: 0L) + 1L else task.policyVersion,
             id = task.id.coerceAtLeast(0L),
             sourcePath = normalizePath(task.sourcePath),
             targetPath = normalizePath(task.targetPath),
@@ -293,10 +353,13 @@ class SyncState(
         val targetDesk = resolveEndpoint(normalized.targetType, normalized.targetRef)
         val sourceLocation = if (sourceDesk != null) endpointFiles.readPathInfo(normalized.sourceType, normalized.sourceRef, sourceDesk, normalized.sourcePath, sourceLocation(normalized)).getOrElse { return Result.failure(it) } else null
         val targetLocation = if (targetDesk != null) endpointFiles.readPathInfo(normalized.targetType, normalized.targetRef, targetDesk, normalized.targetPath, targetLocation(normalized)).getOrElse { return Result.failure(it) } else null
-        val saved = saveTaskToStore(normalized.copy(
-            sourceStorageReference = sourceLocation?.storageReference ?: normalized.sourceStorageReference,
-            targetStorageReference = targetLocation?.storageReference ?: normalized.targetStorageReference,
-        ))
+        val saved = try {
+            saveTaskToStore(normalized.copy(
+                sourceStorageReference = sourceLocation?.storageReference ?: normalized.sourceStorageReference,
+                targetStorageReference = targetLocation?.storageReference ?: normalized.targetStorageReference,
+            ))
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (error: Exception) { return Result.failure(error) }
 
         replaceOrAddTask(saved)
         notifyChanged()
@@ -377,6 +440,14 @@ class SyncState(
     }
 
     fun deleteTask(taskId: Long) {
+        if (taskId in activeStorageGroups) {
+            cancelActiveRun(taskId)
+            scope.launch {
+                val lock = runLocksMutex.withLock { runLocks[taskId] } ?: return@launch
+                lock.withLock { withContext(Dispatchers.Main) { deleteTask(taskId) } }
+            }
+            return
+        }
         tasks.removeAll { item -> item.id == taskId }
         runHistory.remove(taskId)
         runLocks.remove(taskId)
@@ -443,7 +514,7 @@ class SyncState(
         if (
             current.lastStatus == SyncRunStatus.Running ||
             current.lastStatus == SyncRunStatus.Queued ||
-            runningOperationTasks.containsKey(taskId)
+            runningOperationTasks.containsKey(taskId) || activeStorageGroups.containsKey(taskId)
         ) {
             return null
         }
@@ -461,6 +532,10 @@ class SyncState(
 
     fun retryFailedItems(taskId: Long, runId: Long) {
         val record = getRunRecord(taskId, runId) ?: return
+        if (record.targets.isNotEmpty()) {
+            retryStorageTargets(taskId, runId, record.targets.filter { it.status != SyncRunStatus.Success }.map { it.operationTaskKey }.toSet())
+            return
+        }
         if (record.failureCount <= 0) return
         val task = getTask(taskId) ?: return
         val failed = record.items.filter { !it.success }.mapNotNull { it.source }
@@ -469,6 +544,7 @@ class SyncState(
     }
 
     fun cancelActiveRun(taskId: Long) {
+        controlStorageRun(taskId, StorageGroupControl.Cancel)
         val operationTask = runningOperationTasks[taskId]
         if (operationTask != null) {
             taskState.requestCancel(operationTask, AppStrings.ui_user_cancels_sync)
@@ -490,17 +566,26 @@ class SyncState(
         }
     }
 
-    private suspend fun runTaskInternal(task: SyncTask, trigger: String, retrySources: List<FileSimpleInfo>? = null) {
+    internal suspend fun runTaskInternal(
+        task: SyncTask, trigger: String, retrySources: List<FileSimpleInfo>? = null,
+        storageRetry: SyncRunRecord? = null, selectedTargetKeys: Set<Long> = emptySet(),
+        selectedFiles: Map<Long, Set<String>> = emptyMap(),
+    ) {
         val lock = runLocksMutex.withLock { runLocks.getOrPut(task.id) { Mutex() } }
         if (!lock.tryLock()) {
-            updateTaskStatus(task.id, SyncRunStatus.Queued, AppStrings.ui_task_already_running_repeated_triggering_ignored)
             return
         }
 
         var operationTask: Task? = null
 
         try {
-            val current = getTask(task.id) ?: return
+            if (getTask(task.id) == null) return
+            val current = task
+            if (current.destinations.isNotEmpty()) {
+                updateTaskStatus(current.id, SyncRunStatus.Running, AppStrings.ui_synchronously_executing)
+                executeStorageGroup(current, trigger, storageRetry, selectedTargetKeys, selectedFiles)
+                return
+            }
             val targetMissingError = targetEndpointMissingError(current)
             if (targetMissingError != null) {
                 val record = skippedRunRecord(
@@ -563,7 +648,7 @@ class SyncState(
         )
     }
 
-    private fun createOperationTask(task: SyncTask): Task {
+    internal fun createOperationTask(task: SyncTask): Task {
         return Task(
             taskType = TaskType.Copy,
             status = StatusEnum.LOADING,
@@ -573,7 +658,7 @@ class SyncState(
         )
     }
 
-    private fun finalizeOperationTask(operationTask: Task, record: SyncRunRecord) {
+    internal fun finalizeOperationTask(operationTask: Task, record: SyncRunRecord) {
         when (record.status) {
             SyncRunStatus.Success -> {
                 taskState.completeTask(operationTask)
@@ -618,7 +703,7 @@ class SyncState(
         }
     }
 
-    private suspend fun ensureOperationRunning(taskKey: Long) {
+    internal suspend fun ensureOperationRunning(taskKey: Long) {
         if (!taskState.awaitIfPaused(taskKey)) {
             throw CancellationException(AppStrings.message_task_cancelled)
         }
@@ -645,7 +730,7 @@ class SyncState(
         )
     }
 
-    private fun sourceLocation(task: SyncTask) = FileSimpleInfo.pathFileSimpleInfo(task.sourcePath).withCopy(
+    internal fun sourceLocation(task: SyncTask) = FileSimpleInfo.pathFileSimpleInfo(task.sourcePath).withCopy(
         protocol = toProtocol(task.sourceType), protocolId = task.sourceRef, storageReference = task.sourceStorageReference,
     )
 
@@ -735,12 +820,18 @@ class SyncState(
 
         val files = mutableListOf<SyncSourceFileEntry>()
         val directories = mutableListOf<String>()
+        val visitedDirectories = mutableSetOf<String>()
 
         val queue = ArrayDeque<Pair<FileSimpleInfo, String>>()
         queue.addLast(sourceRoot to "")
 
         while (queue.isNotEmpty()) {
             val (currentDirectory, relativePrefix) = queue.removeFirst()
+            if (task.destinations.isNotEmpty() && (!visitedDirectories.add(currentDirectory.fileOperationKey()) ||
+                currentDirectory.isSymbolicLink ||
+                (task.sourceType == SyncEndpointType.Network && !currentDirectory.isSymbolicLinkKnown))) {
+                return Result.failure(IllegalStateException(AppStrings.network_untrusted_symbolic_link_metadata))
+            }
             val listResult = endpointFiles.listChildren(
                 type = task.sourceType,
                 ref = task.sourceRef,
@@ -766,6 +857,9 @@ class SyncState(
                     continue
                 }
 
+                if (task.destinations.isNotEmpty() && child.isSymbolicLink) {
+                    return Result.failure(IllegalStateException(AppStrings.file_symbolic_link_copy_not_supported))
+                }
                 if (child.isDirectory) {
                     if (task.includeSubdirectories) {
                         directories.add(relativePath)
@@ -885,12 +979,13 @@ class SyncState(
         )
     }
 
-    private suspend fun executeDirectorySync(
+    internal suspend fun executeDirectorySync(
         task: SyncTask,
         sourceDesk: DiskBase,
         targetDesk: DiskBase,
         sourceSnapshot: SyncSourceSnapshot,
         operationTask: Task,
+        recoverPendingWrite: Boolean = false,
     ): SyncExecutionSummary {
         val targetSeparator = endpointFiles.endpointSeparator(task.targetType, targetDesk)
         var targetRootPath = normalizePathForCompare(task.targetPath, targetSeparator)
@@ -1045,7 +1140,7 @@ class SyncState(
                 val existingDirectory = targetSnapshot.directoryPaths.contains(preferredAbsolute)
 
                 val duplicateSource = relativePath in duplicateSourcePaths
-                if (!duplicateSource && existingFile != null && !syncFileChanged(file, syncComparisonTargetFile(targetDesk, existingFile))) {
+                if (!recoverPendingWrite && !duplicateSource && existingFile != null && !syncFileChanged(file, syncComparisonTargetFile(targetDesk, existingFile))) {
                     appendRunItem(items, preferredTargetPath, true, AppStrings.ui_no_changes_skipped, source = file)
                     successCount++
                     progress++
@@ -1053,7 +1148,7 @@ class SyncState(
                     continue
                 }
 
-                if (existingDirectory || existingFile != null) {
+                if (!recoverPendingWrite && (existingDirectory || existingFile != null)) {
                     when (task.conflictPolicy) {
                         SyncConflictPolicy.Skip -> {
                             appendRunItem(items, preferredTargetPath, true, AppStrings.ui_conflict_exists_skipped, source = file)
@@ -1184,7 +1279,7 @@ class SyncState(
         )
     }
 
-    private suspend fun executeSingleFileSync(
+    internal suspend fun executeSingleFileSync(
         task: SyncTask,
         sourceDesk: DiskBase,
         targetDesk: DiskBase,
@@ -1596,11 +1691,11 @@ class SyncState(
         }
     }
 
-    private suspend fun onTaskFinished(task: SyncTask, record: SyncRunRecord) {
+    internal suspend fun onTaskFinished(task: SyncTask, record: SyncRunRecord) {
         var updatedTask: SyncTask? = null
         withContext(Dispatchers.Main) {
             val existing = runHistory[task.id].orEmpty()
-            runHistory[task.id] = (listOf(record) + existing).take(RUN_HISTORY_LIMIT)
+            runHistory[task.id] = (listOf(record) + existing.filter { it.runId != record.runId }).take(RUN_HISTORY_LIMIT)
 
             val index = tasks.indexOfFirst { item -> item.id == task.id }
             if (index >= 0) {
@@ -1627,7 +1722,7 @@ class SyncState(
         }
     }
 
-    private fun resolveEndpoint(type: SyncEndpointType, ref: String): DiskBase? {
+    internal fun resolveEndpoint(type: SyncEndpointType, ref: String): DiskBase? {
         return when (type) {
             SyncEndpointType.Local -> Local()
             SyncEndpointType.Device -> deviceState.devices.firstOrNull { item -> item.id == ref }
@@ -1738,7 +1833,7 @@ class SyncState(
                 }
 
                 dueTasks.forEach { dueTask ->
-                    RuntimeServiceFailures.observe("sync") { runTaskInternal(dueTask, trigger = "schedule") }
+                    scope.launch { RuntimeServiceFailures.observe("sync") { runTaskInternal(dueTask, trigger = "schedule") } }
                 }
             }
         }
@@ -1801,7 +1896,20 @@ class SyncState(
             }
         }
         val reloadedRunHistory = withContext(Dispatchers.Default) {
-            reloaded.associate { task -> task.id to taskStore.loadRuns(task.id) }
+            reloaded.associate { task ->
+                task.id to taskStore.loadRuns(task.id).map { record ->
+                    if (recoverInterrupted && record.targets.any { it.status == SyncRunStatus.Running || it.status == SyncRunStatus.Queued }) {
+                        val targets = record.targets.map { target ->
+                            if (target.status == SyncRunStatus.Running || target.status == SyncRunStatus.Queued) {
+                                target.copy(status = SyncRunStatus.Failure,
+                                    message = AppStrings.ui_task_interrupted_after_application_exits_task_can_continued)
+                            } else target
+                        }
+                        record.copy(targets = targets, status = storageGroupStatus(targets), endedAt = nowMillis())
+                            .also(taskStore::appendRun)
+                    } else record
+                }
+            }
         }
 
         withContext(Dispatchers.Main) {

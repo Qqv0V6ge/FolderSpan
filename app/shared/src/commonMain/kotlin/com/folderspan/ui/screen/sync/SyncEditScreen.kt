@@ -20,12 +20,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.folderspan.data.main.Local
 import com.folderspan.data.main.network.buildProtocolId
 import com.folderspan.db.FolderSpanDatabase
 import com.folderspan.ignore.normalizeSupportedIgnoreFileNames
 import com.folderspan.ui.components.showLatestSnackbar
+import com.folderspan.ui.components.dialog.StorageDestinationDialog
 import com.folderspan.ui.components.dialog.SyncPathSelectorDialog
 import com.folderspan.ui.components.grid.GridList
 import com.folderspan.ui.components.grid.GridListFabPadding
@@ -74,6 +77,22 @@ class SyncEditScreen(
 
         var name by rememberSaveable(taskId) { mutableStateOf(template.name) }
         var enabled by rememberSaveable(taskId) { mutableStateOf(template.enabled) }
+        var backup by rememberSaveable(taskId) { mutableStateOf(template.backup) }
+        var destinationsJson by rememberSaveable(taskId) { mutableStateOf(Json.encodeToString(template.destinations)) }
+        val destinations = remember(destinationsJson) { Json.decodeFromString<List<StorageDestination>>(destinationsJson) }
+        var chooseDestinations by remember { mutableStateOf(false) }
+        var selectRecommended by rememberSaveable(taskId) { mutableStateOf(template.selectRecommended) }
+        if (chooseDestinations) {
+            StorageDestinationDialog(
+                initial = destinations,
+                onDismiss = { chooseDestinations = false },
+                onConfirm = { selected ->
+                    destinationsJson = Json.encodeToString(selected)
+                    chooseDestinations = false
+                },
+            )
+        }
+
         var sourceType by rememberSaveable(taskId) { mutableStateOf(template.sourceType) }
         var sourceRef by rememberSaveable(taskId) { mutableStateOf(template.sourceRef) }
         var sourcePath by rememberSaveable(taskId) { mutableStateOf(template.sourcePath) }
@@ -313,6 +332,15 @@ class SyncEditScreen(
             ignoreFileDraftSelection = encodeIgnoreFileSelection(retainedSelection)
         }
 
+        LaunchedEffect(backup, destinationsJson) {
+            if (backup) destinations.firstOrNull()?.let {
+                targetType = it.type
+                targetRef = it.ref
+                targetPath = it.path
+                targetReferenceJson = it.storageReference?.let { reference -> Json.encodeToString(reference) }
+            }
+        }
+
         val strictEndpointValidation = editingTask == null
 
         val validationError = remember(
@@ -367,6 +395,11 @@ class SyncEditScreen(
                         coroutineScope.launch {
                             val interval = intervalMinutesText.toLongOrNull()?.coerceAtLeast(1L) ?: 15L
 
+                            if (backup && destinations.isEmpty()) {
+                                snackbarHostState.showLatestSnackbar(AppStrings.ui_storage_no_candidate)
+                                return@launch
+                            }
+                            val primary = destinations.firstOrNull()
                             val task = SyncTask(
                                 id = template.id,
                                 name = name.trim(),
@@ -375,10 +408,16 @@ class SyncEditScreen(
                                 sourceRef = sourceRef,
                                 sourcePath = sourcePath.trim(),
                                 sourceStorageReference = sourceReferenceJson?.let { Json.decodeFromString<StorageReference>(it) },
-                                targetType = targetType,
-                                targetRef = targetRef,
-                                targetPath = targetPath.trim(),
-                                targetStorageReference = targetReferenceJson?.let { Json.decodeFromString<StorageReference>(it) },
+                                targetType = if (backup) primary?.type ?: targetType else targetType,
+                                targetRef = if (backup) primary?.ref ?: targetRef else targetRef,
+                                targetPath = if (backup) primary?.path ?: targetPath.trim() else targetPath.trim(),
+                                targetStorageReference = if (backup) primary?.storageReference else targetReferenceJson?.let { Json.decodeFromString<StorageReference>(it) },
+                                backup = backup,
+                                destinations = if (backup || template.selectedSources.isNotEmpty()) destinations else emptyList(),
+                                selectRecommended = backup && selectRecommended,
+                                preferredEntryIds = if (backup) destinations.mapNotNull { it.networkEntryId } else template.preferredEntryIds,
+                                selectedSources = template.selectedSources,
+
                                 includeSubdirectories = includeSubdirectories,
                                 includeEmptyDirectories = includeEmptyDirectories,
                                 useIgnoreFiles = useIgnoreFiles,
@@ -564,6 +603,59 @@ class SyncEditScreen(
                     }
                 }
 
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    ListItem(
+                        headlineContent = { Text(AppStrings.ui_storage_backup) },
+                        supportingContent = { Text(AppStrings.ui_storage_keep_history) },
+                        trailingContent = {
+                            Switch(
+                                checked = backup,
+                                onCheckedChange = {
+                                    backup = it
+                                    if (it && editingTask == null) enabled = false
+                                },
+                                modifier = Modifier.semantics { contentDescription = AppStrings.ui_storage_backup },
+                            )
+                        },
+                    )
+                }
+                if (backup || template.selectedSources.isNotEmpty()) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(AppStrings.ui_storage_targets, style = MaterialTheme.typography.titleMedium)
+                            destinations.forEach { destination ->
+                                ListItem(
+                                    headlineContent = { Text(networkState.entries.firstOrNull {
+                                        it.id == destination.networkEntryId
+                                    }?.network?.name ?: AppStrings.ui_storage_default_invalid) },
+                                    supportingContent = { Text(destination.path) },
+                                    trailingContent = {
+                                        Column {
+                                            TextButton(onClick = {
+                                                destinationsJson = Json.encodeToString(listOf(destination) + (destinations - destination))
+                                            }) { Text(AppStrings.ui_storage_prefer_action) }
+                                            TextButton(onClick = {
+                                                destinationsJson = Json.encodeToString(destinations - destination)
+                                            }) { Text(AppStrings.ui_remove) }
+                                        }
+                                    },
+                                )
+                            }
+                            OutlinedButton(onClick = { chooseDestinations = true }) { Text(AppStrings.ui_storage_add_target) }
+                            ListItem(
+                                headlineContent = { Text(AppStrings.ui_storage_choose_recommended) },
+                                trailingContent = {
+                                    Switch(
+                                        checked = selectRecommended,
+                                        onCheckedChange = { selectRecommended = it },
+                                        modifier = Modifier.semantics { contentDescription = AppStrings.ui_storage_choose_recommended },
+                                    )
+                                },
+                            )
+                            Text(AppStrings.ui_storage_lifecycle, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     NetworkEditSectionTitle(AppStrings.ui_strategy)
                 }

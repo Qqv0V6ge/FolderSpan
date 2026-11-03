@@ -4,6 +4,8 @@ import base64
 import hmac
 import json
 import threading
+from itertools import count
+from email.utils import formatdate
 import uuid
 from email.parser import BytesParser
 from email.policy import default
@@ -18,6 +20,15 @@ FILES = {"nextcloud": {"/": None}, "seafile": {"/": None}}
 FLOWS = {}
 PASSWORDS = set()
 TRANSFERS = {}
+NEXTCLOUD_IDS = {"/": "1"}
+NEXTCLOUD_NEXT_ID = count(2)
+NEXTCLOUD_MODIFIED = {}
+
+def nextcloud_id(node):
+    if node not in NEXTCLOUD_IDS:
+        NEXTCLOUD_IDS[node] = str(next(NEXTCLOUD_NEXT_ID))
+    return NEXTCLOUD_IDS[node]
+
 
 def path(value):
     if not value.startswith("/") or any(p in (".", "..") or "\x00" in p for p in value.split("/")):
@@ -128,9 +139,11 @@ class Handler(BaseHTTPRequestHandler):
         files = FILES["nextcloud"]
         if self.command == "PROPFIND":
             self.body()
-            if target not in files or files[target] is not None:
+            if target not in files:
                 return self.reply(404, {})
-            nodes = [target] + [p for p in files if p != "/" and p.rsplit("/", 1)[0] == target.rstrip("/")]
+            nodes = [target]
+            if files[target] is None and self.headers.get("Depth") != "0":
+                nodes += [p for p in files if p != "/" and p.rsplit("/", 1)[0] == target.rstrip("/")]
             responses = []
             for node in nodes:
                 value = files[node]
@@ -138,8 +151,11 @@ class Handler(BaseHTTPRequestHandler):
                 responses.append("<d:response><d:href>" + escape(href) + "</d:href><d:propstat><d:prop>" +
                     "<d:displayname>" + escape(node.rsplit("/", 1)[-1]) + "</d:displayname><d:resourcetype>" +
                     ("<d:collection/>" if value is None else "") + "</d:resourcetype><d:getcontentlength>" +
-                    str(len(value) if value is not None else 0) + "</d:getcontentlength></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>")
-            return self.reply(207, ('<d:multistatus xmlns:d="DAV:">' + "".join(responses) + "</d:multistatus>").encode(), "application/xml")
+                    str(len(value) if value is not None else 0) + "</d:getcontentlength>" +
+                    "<oc:fileid>" + nextcloud_id(node) + "</oc:fileid><oc:permissions>RDNVW</oc:permissions>" +
+                    "<d:getlastmodified>" + NEXTCLOUD_MODIFIED.setdefault(node, formatdate(usegmt=True)) +
+                    "</d:getlastmodified></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>")
+            return self.reply(207, ('<d:multistatus xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns">' + "".join(responses) + "</d:multistatus>").encode(), "application/xml")
         if self.command == "GET":
             value = files.get(target)
             return self.reply(404, {}) if value is None else self.reply(value=value, content_type="application/octet-stream")
@@ -148,6 +164,8 @@ class Handler(BaseHTTPRequestHandler):
             if parent not in files or files[parent] is not None:
                 return self.reply(409, {})
             files[target] = self.body() if self.command == "PUT" else None
+            nextcloud_id(target)
+            NEXTCLOUD_MODIFIED[target] = formatdate(usegmt=True)
             return self.reply(201, b"")
         if self.command == "MOVE":
             destination = path(unquote(urlparse(self.headers["Destination"]).path)[len(prefix):])
@@ -157,12 +175,18 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(412, {})
             for node in list(files):
                 if node == target or node.startswith(target + "/"):
-                    files[destination + node[len(target):]] = files.pop(node)
+                    new_path = destination + node[len(target):]
+                    files[new_path] = files.pop(node)
+                    NEXTCLOUD_IDS[new_path] = NEXTCLOUD_IDS.pop(node, nextcloud_id(new_path))
+                    if node in NEXTCLOUD_MODIFIED:
+                        NEXTCLOUD_MODIFIED[new_path] = NEXTCLOUD_MODIFIED.pop(node)
             return self.reply(201, b"")
         if self.command == "DELETE":
             for node in list(files):
                 if node == target or node.startswith(target + "/"):
                     del files[node]
+                    NEXTCLOUD_IDS.pop(node, None)
+                    NEXTCLOUD_MODIFIED.pop(node, None)
             return self.reply(204, b"")
         return self.reply(405, {})
 

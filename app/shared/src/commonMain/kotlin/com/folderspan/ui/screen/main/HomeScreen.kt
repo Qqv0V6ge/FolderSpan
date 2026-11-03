@@ -327,6 +327,10 @@ object HomeScreen : AppScreenRoute {
         val scope = rememberCoroutineScope()
 
         val homeState = koinInject<HomeState>()
+        var storageCopySources by remember { mutableStateOf<List<FileSimpleInfo>?>(null) }
+        storageCopySources?.let { sources ->
+            StorageCopyDialog(sources) { storageCopySources = null }
+        }
 
         if (homeState.checkedFileSimpleInfo.isEmpty()) {
             return
@@ -515,6 +519,8 @@ object HomeScreen : AppScreenRoute {
                     permission = menuPermission,
                     isFavorite = isAllFavorite,
                     onCopy = { homeState.copyFile() },
+                    onStorageCopy = if (selectedFiles.any { it.protocol == FileProtocol.Share }) null
+                        else { { storageCopySources = selectedFiles.map { it.copy() } } },
                     onMove = { homeState.moveFile() },
                     onDelete = {
                         val filesToDelete = selectedFiles.toList()

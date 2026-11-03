@@ -16,6 +16,7 @@ import com.folderspan.extensions.formatPercent
 import com.folderspan.extensions.formatSpeed
 import com.folderspan.extensions.fileOperationKey
 import com.folderspan.service.network.ChunkReadableNetworkClient
+import com.folderspan.service.network.StorageUploadStatus
 import com.folderspan.service.network.StorageProvider
 import com.folderspan.service.network.StorageContentPlatform
 import com.folderspan.service.network.uploadManagedStorageContent
@@ -109,6 +110,21 @@ open class Network(
     }
     suspend fun createStorageShare(path: StoragePath, request: StorageShareRequest, confirmed: Boolean): Result<StorageShare> = client.createShare(path, request, confirmed)
     suspend fun revokeStorageShare(share: StorageShare): Result<Unit> = client.revokeShare(share)
+
+    internal suspend fun verifyStorageUpload(
+        taskKey: Long, checkpoint: TaskRuntimeTransferCheckpoint,
+    ): Result<Unit> = runCatching {
+        checkpoint.requireSupportedFormat()
+        val reference = checkNotNull(checkpoint.uploadSession) { AppStrings.ui_storage_uncertain }
+        check(reference.connectionId == protocolId && reference.ownerRuntimeId == client.uploadSessionOwnerId().getOrThrow()) {
+            AppStrings.ui_storage_uncertain
+        }
+        val session = client.loadUploadSession(taskKey, reference).getOrThrow()
+            ?: error(AppStrings.ui_storage_uncertain)
+        val verified = client.queryUpload(session).getOrThrow()
+        check(verified.status == StorageUploadStatus.COMPLETED ||
+            verified.status == StorageUploadStatus.UPLOADING) { AppStrings.ui_storage_uncertain }
+    }
 
     val supportsSync: Boolean get() = client.capabilities.let { it.sync && (it.read || it.write) }
 
@@ -1323,7 +1339,11 @@ open class Network(
     }
 
     private suspend fun rejectUnsafeLocalUploadSource(entry: FileSimpleInfo): Throwable? {
-        SensitiveFileAccessPolicy.deniedException(entry.path)?.let { error -> return error }
+        // This unexported coroutine capability names only the private copy issued by the group executor.
+        val privateStage = currentCoroutineContext()[TaskUploadSourceIdentity]?.privateStagePath
+        if (privateStage != entry.path) {
+            SensitiveFileAccessPolicy.deniedException(entry.path)?.let { error -> return error }
+        }
         if (entry.isSymbolicLink || PathUtils.isSymbolicLink(FileAccessPermission.Allowed, entry.path)) {
             return IllegalStateException(
                 AppStrings.file_symbolic_link_copy_not_supported

@@ -624,6 +624,7 @@ fun FileMenu(
     onFavorite: () -> Unit = {},
     onShare: () -> Unit = {},
     onInfo: () -> Unit = {},
+    onStorageCopy: (() -> Unit)? = null,
     onStorageVersions: (() -> Unit)? = null,
     onStorageSharing: (() -> Unit)? = null,
 ) {
@@ -660,6 +661,7 @@ fun FileMenu(
                 onFavorite = onFavorite,
                 onShare = onShare,
                 onInfo = onInfo,
+                onStorageCopy = onStorageCopy,
                 onStorageVersions = onStorageVersions,
                 onStorageSharing = onStorageSharing,
             )
@@ -697,6 +699,7 @@ internal fun FileMenuItems(
     onFavorite: () -> Unit = {},
     onShare: () -> Unit = {},
     onInfo: () -> Unit = {},
+    onStorageCopy: (() -> Unit)? = null,
     onStorageVersions: (() -> Unit)? = null,
     onStorageSharing: (() -> Unit)? = null,
 ) {
@@ -733,6 +736,14 @@ internal fun FileMenuItems(
             leadingIcon = {
                 Icon(Icons.Outlined.FileCopy, null)
             })
+    }
+
+    if (permission.copy && onStorageCopy != null) {
+        DropdownMenuItem(
+            text = { Text(AppStrings.ui_storage_multi_copy) },
+            onClick = { onMenuDismiss(); onStorageCopy() },
+            leadingIcon = { Icon(Icons.Outlined.FileCopy, null) },
+        )
     }
 
     if (permission.move) {

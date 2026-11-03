@@ -304,8 +304,14 @@ data class SyncTask(
     @EncodeDefault val lastMessage: String = "",
     @EncodeDefault val createdAt: Long = nowMillis(),
     @EncodeDefault val updatedAt: Long = nowMillis(),
-    @EncodeDefault val sourceStorageReference: StorageReference? = null,
-    @EncodeDefault val targetStorageReference: StorageReference? = null,
+    val sourceStorageReference: StorageReference? = null,
+    val targetStorageReference: StorageReference? = null,
+    @EncodeDefault val policyVersion: Long = 1,
+    @EncodeDefault val backup: Boolean = false,
+    @EncodeDefault val destinations: List<StorageDestination> = emptyList(),
+    @EncodeDefault val selectRecommended: Boolean = false,
+    @EncodeDefault val preferredEntryIds: List<Long> = emptyList(),
+    @EncodeDefault val selectedSources: List<FileSimpleInfo> = emptyList(),
 )
 
 @Serializable
@@ -313,7 +319,7 @@ data class SyncRunItem(
     @EncodeDefault val path: String,
     @EncodeDefault val success: Boolean,
     @EncodeDefault val message: String = "",
-    @EncodeDefault val source: FileSimpleInfo? = null,
+    val source: FileSimpleInfo? = null,
 )
 
 @Serializable
@@ -329,6 +335,11 @@ data class SyncRunRecord(
     @EncodeDefault val failureCount: Int,
     @EncodeDefault val message: String = "",
     @EncodeDefault val items: List<SyncRunItem> = emptyList(),
+    val policySnapshot: SyncTask? = null,
+    @EncodeDefault val targets: List<StorageTargetRun> = emptyList(),
+    @EncodeDefault val sourceManifest: List<StorageSourceEntry> = emptyList(),
+    @EncodeDefault val sourceDirectories: List<String> = emptyList(),
+    @EncodeDefault val sourceDigests: Map<String, String> = emptyMap(),
 )
 
 data class SyncEndpoint(

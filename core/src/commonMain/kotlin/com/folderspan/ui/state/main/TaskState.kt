@@ -472,6 +472,7 @@ class TaskState(
         } else if (task.key in externalTaskWriters.value) {
             // The external owner will signal completion after its own writer finally blocks finish.
             markTaskCancelled(task, reason)
+            taskScheduler.clearSignals(task.key)
         } else taskScheduler.requestCancel(task, reason)
     }
 
@@ -510,7 +511,7 @@ class TaskState(
 
     suspend fun awaitIfPaused(taskKey: Long): Boolean {
         return if (sessionTaskControl(taskKey) != null) awaitSessionTaskRunning(taskKey)
-        else taskScheduler.awaitIfPaused(taskKey)
+        else taskScheduler.awaitIfPaused(taskKey) && !isTaskCancelled(taskKey)
     }
 
     fun clearSignals(taskKey: Long) {

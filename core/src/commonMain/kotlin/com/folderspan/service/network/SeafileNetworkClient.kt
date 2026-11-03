@@ -203,7 +203,10 @@ internal class SeafileNetworkClient(
 
     override suspend fun advancedCapabilities(path: StoragePath): Result<StorageAdvancedCapabilities> = storageResult {
         if (repoToken) return@storageResult StorageAdvancedCapabilities()
-        val file = stat(path).getOrThrow()
+        val file = stat(path).getOrElse { error ->
+            if (error is StorageEntryNotFoundException) return@storageResult StorageAdvancedCapabilities()
+            throw error
+        }
         val write = libraryPermission()
         val versions = if (file.isDirectory) StorageFeatureAvailability.UNSUPPORTED else probe { request(HttpMethod.Get, historyUrl(path)) }
         val links = probe { request(HttpMethod.Get, linksUrl(path)) }

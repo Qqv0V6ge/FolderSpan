@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.folderspan.db.FolderSpanDatabase
+import com.folderspan.extensions.fileOperationKey
 import com.folderspan.extensions.timestampToYMDHM
 import com.folderspan.ui.components.confirmSnackbarAction
 import com.folderspan.ui.components.showLatestSnackbar
@@ -43,6 +44,7 @@ class SyncRunDetailScreen(
         val navigator = LocalAppNavigator.currentOrThrow
         val syncState = koinInject<SyncState>()
         val deviceState = koinInject<DeviceState>()
+        val networkState = koinInject<NetworkState>()
         val database = koinInject<FolderSpanDatabase>()
         val snackbarHostState = remember { SnackbarHostState() }
         val scope = rememberCoroutineScope()
@@ -173,6 +175,14 @@ class SyncRunDetailScreen(
                             SyncRunRecordCard(
                                 task = task,
                                 record = record,
+                                targetNames = networkState.entries.associate { it.id to it.network.name },
+                                onItemRetry = { key, sourceKey ->
+                                    syncState.retryStorageTargets(task.id, record.runId, setOf(key), mapOf(key to setOf(sourceKey)))
+                                },
+                                onTargetRetry = { key ->
+                                    syncState.retryStorageTargets(task.id, record.runId, setOf(key))
+                                },
+                                onControl = { control -> syncState.controlStorageRun(task.id, control) },
                                 onRetry = {
                                     syncState.retryFailedItems(task.id, record.runId)
                                     scope.launch {
@@ -230,20 +240,19 @@ private fun SyncTaskSummaryCard(task: SyncTask, deviceNameByIdUiState: StringMap
 }
 
 @Composable
-private fun SyncRunRecordCard(
+internal fun SyncRunRecordCard(
     task: SyncTask,
     record: SyncRunRecord,
+    targetNames: Map<Long, String>,
     onRetry: () -> Unit,
+    onTargetRetry: (Long) -> Unit,
+    onItemRetry: (Long, String) -> Unit,
+    onControl: (StorageGroupControl) -> Unit,
 ) {
     val runTimeText = remember(record.startedAt, record.endedAt) {
         AppStrings.ui_start_arg0_end_arg1.format(arg0 = record.startedAt.timestampToYMDHM(), arg1 = record.endedAt.timestampToYMDHM())
     }
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface,
-        )
-    ) {
+    Column(Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -263,6 +272,43 @@ private fun SyncRunRecordCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
+            if (record.targets.isNotEmpty()) {
+                Text(if (record.targets.any { it.uncertain }) AppStrings.ui_storage_uncertain
+                    else AppStrings.ui_storage_group, style = MaterialTheme.typography.titleMedium)
+                record.targets.forEach { target ->
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        val targetName = target.destination.networkEntryId?.let(targetNames::get) ?: target.destination.ref
+                        Text(targetName + " · " + target.destination.path + " · " +
+                            if (target.uncertain) AppStrings.ui_storage_uncertain else statusLabel(target.status))
+                        Text(AppStrings.ui_success_arg0_arg1_failure_arg2.format(
+                            arg0 = target.successCount.toString(),
+                            arg1 = (target.successCount + target.failureCount).toString(),
+                            arg2 = target.failureCount.toString(),
+                        ), style = MaterialTheme.typography.bodySmall)
+                        if (target.message.isNotBlank()) Text(target.message, style = MaterialTheme.typography.bodySmall)
+                        target.items.filter { !it.success && it.source != null }.forEach { item ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(item.path + " · " + item.message, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                                TextButton(onClick = { item.source?.let { onItemRetry(target.operationTaskKey, it.fileOperationKey()) } }) {
+                                    Text(AppStrings.ui_retry_failed_items)
+                                }
+                            }
+                        }
+
+                        if (target.status in listOf(SyncRunStatus.Failure, SyncRunStatus.PartialSuccess, SyncRunStatus.Canceled)) {
+                            TextButton(onClick = { onTargetRetry(target.operationTaskKey) }) { Text(AppStrings.ui_retry_failed_items) }
+                        }
+                    }
+                }
+                if (record.status == SyncRunStatus.Running || record.status == SyncRunStatus.Queued) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = { onControl(StorageGroupControl.Pause) }) { Text(AppStrings.ui_pause) }
+                        TextButton(onClick = { onControl(StorageGroupControl.Resume) }) { Text(AppStrings.ui_continue) }
+                        TextButton(onClick = { onControl(StorageGroupControl.Cancel) }) { Text(AppStrings.ui_cancel) }
+                    }
+                }
+                Text(AppStrings.ui_storage_lifecycle, style = MaterialTheme.typography.bodySmall)
+            }
             record.items.take(8).forEach { item ->
                 Text(
                     text = "${if (item.success) "✓" else "✗"} ${item.path} ${item.message}",

@@ -88,12 +88,13 @@ class TempSyncTaskStore(
             )
         }.onFailure { error ->
             LogKit.e(AppStrings.ui_failed_append_synchronization_running_record_taskid_arg0.format(arg0 = (record.taskId).toString()), error)
-        }
+        }.getOrThrow()
         trimRunsLocked(record.taskId)
     }
 
     override fun loadRuns(taskId: Long): List<SyncRunRecord> = withOperationLock {
         loadRunRecordsLocked(taskId)
+            .asReversed().distinctBy { it.runId }
             .sortedByDescending { record -> record.startedAt }
             .take(SYNC_TASK_STORE_RUN_HISTORY_LIMIT)
     }
@@ -167,6 +168,7 @@ class TempSyncTaskStore(
 
     private fun trimRunsLocked(taskId: Long) {
         val latestRecords = loadRunRecordsLocked(taskId)
+            .asReversed().distinctBy { it.runId }
             .sortedByDescending { record -> record.startedAt }
             .take(SYNC_TASK_STORE_RUN_HISTORY_LIMIT)
             .asReversed()
@@ -184,23 +186,11 @@ class TempSyncTaskStore(
 
     private fun replaceTextFile(path: String, content: String, label: String) {
         ensureParentDirectory(path)
-        val tempPath = "$path.tmp"
         runCatching {
-            if (PrivateFileStorage.exists(FileAccessPermission.Allowed, tempPath)) {
-                PrivateFileStorage.deleteFile(FileAccessPermission.Allowed, tempPath)
-                    .getOrElse { failure -> throw failure }
-            }
-            PrivateFileStorage.createFile(FileAccessPermission.Allowed, tempPath)
-                .getOrElse { failure -> throw failure }
-            PrivateFileStorage.appendToFile(FileAccessPermission.Allowed, tempPath, content)
-            if (PrivateFileStorage.exists(FileAccessPermission.Allowed, path)) {
-                PrivateFileStorage.deleteFile(FileAccessPermission.Allowed, path)
-                    .getOrElse { failure -> throw failure }
-            }
-            renameSiblingFile(tempPath, path).getOrElse { failure -> throw failure }
+            replaceTaskCleanupFile(path, content)
         }.onFailure { error ->
             LogKit.e(AppStrings.ui_replacement_arg0_failed_path_arg1.format(arg0 = label, arg1 = path), error)
-        }
+        }.getOrThrow()
     }
 
     private fun deleteFileIfExists(path: String, label: String) {
@@ -208,16 +198,6 @@ class TempSyncTaskStore(
         PrivateFileStorage.deleteFile(FileAccessPermission.Allowed, path).onFailure { error ->
             LogKit.e(AppStrings.ui_failed_delete_arg0_path_arg1.format(arg0 = label, arg1 = path), error)
         }
-    }
-
-    private fun renameSiblingFile(fromPath: String, toPath: String): Result<Boolean> {
-        val separator = PrivateFileStorage.getPathSeparator()
-        return PrivateFileStorage.rename(
-            permission = FileAccessPermission.Allowed,
-            path = buildParentPath(fromPath),
-            oldName = fromPath.substringAfterLast(separator),
-            newName = toPath.substringAfterLast(separator),
-        )
     }
 
     private fun ensureParentDirectory(path: String) {

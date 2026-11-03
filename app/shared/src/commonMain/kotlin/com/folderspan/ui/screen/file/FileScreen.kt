@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import com.folderspan.data.StatusEnum
 import com.folderspan.data.file.FileFilterType
 import com.folderspan.data.file.FileFilterSort
+import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileInfo
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.main.DiskMenuPermission
@@ -105,6 +106,9 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
         onDispose(thumbnailLoader::close)
     }
     val homeState = koinInject<HomeState>()
+    var storageCopySources by remember { mutableStateOf<List<FileSimpleInfo>?>(null) }
+    storageCopySources?.let { sources -> StorageCopyDialog(sources) { storageCopySources = null } }
+
     val taskState = koinInject<TaskState>()
     val drawerState = koinInject<DrawerState>()
     val path by fileState.path.collectAsState()
@@ -484,6 +488,8 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
                                 if (isPasteMoveFile) homeState.pasteMoveFile(item.path)
                             }
                         },
+                        onStorageCopy = if (item.protocol == FileProtocol.Share) null
+                            else { { storageCopySources = listOf(item.copy()) } },
                         onCopy = {
                             if (isPasteCopyFile) homeState.cancelCopyFile()
                             if (isPasteMoveFile) homeState.cancelMoveFile()

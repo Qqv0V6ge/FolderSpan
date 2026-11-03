@@ -95,6 +95,21 @@ class SyncTaskFileStoreTest {
         assertEquals((35L downTo 6L).toList(), store.loadRuns(task.id).map { item -> item.runId })
     }
 
+    @Test
+    fun groupProgressKeepsOneLatestDurableReceiptPerRun() {
+        val root = Files.createTempDirectory("sync-group-receipt")
+        try {
+            val store = TempSyncTaskStore(root.absolutePathString())
+            val original = syncRun(7, 100).copy(status = SyncRunStatus.Running)
+            store.appendRun(original)
+            store.appendRun(original.copy(status = SyncRunStatus.PartialSuccess, successCount = 2, failureCount = 1))
+            val restored = TempSyncTaskStore(root.absolutePathString()).loadRuns(7)
+            assertEquals(1, restored.size)
+            assertEquals(SyncRunStatus.PartialSuccess, restored.single().status)
+            assertEquals(2, restored.single().successCount)
+        } finally { root.toFile().deleteRecursively() }
+    }
+
     private fun syncTask(name: String, updatedAt: Long): SyncTask {
         return SyncTask(
             id = 0,
