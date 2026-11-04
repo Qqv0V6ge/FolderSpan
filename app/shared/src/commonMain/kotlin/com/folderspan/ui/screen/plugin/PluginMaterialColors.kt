@@ -35,11 +35,11 @@ internal fun pluginColors(node: PluginUiNode, defaults: RichTooltipColors): Rich
 internal fun pluginColors(node: PluginUiNode, defaults: ToggleButtonColors): ToggleButtonColors =
     defaults.copy(
         containerColor = node.componentColor("containerColor"),
-        contentColor = node.componentColor("contentColor"),
+        contentColor = node.componentContentColor(),
         disabledContainerColor = node.componentColor("disabledContainerColor"),
         disabledContentColor = node.componentColor("disabledContentColor"),
         checkedContainerColor = node.componentColor("checkedContainerColor"),
-        checkedContentColor = node.componentColor("checkedContentColor"),
+        checkedContentColor = node.componentContentColor("checkedContentColor", "checkedContainerColor"),
     )
 
 @Composable
@@ -238,7 +238,7 @@ internal fun pluginColors(node: PluginUiNode, defaults: MenuItemColors): MenuIte
 internal fun pluginColors(node: PluginUiNode, defaults: IconButtonColors): IconButtonColors =
     defaults.copy(
         containerColor = node.componentColor("containerColor"),
-        contentColor = node.componentColor("contentColor"),
+        contentColor = node.componentContentColor(),
         disabledContainerColor = node.componentColor("disabledContainerColor"),
         disabledContentColor = node.componentColor("disabledContentColor"),
     )
@@ -250,11 +250,11 @@ internal fun pluginColors(
 ): IconToggleButtonColors =
     defaults.copy(
         containerColor = node.componentColor("containerColor"),
-        contentColor = node.componentColor("contentColor"),
+        contentColor = node.componentContentColor(),
         disabledContainerColor = node.componentColor("disabledContainerColor"),
         disabledContentColor = node.componentColor("disabledContentColor"),
         checkedContainerColor = node.componentColor("checkedContainerColor"),
-        checkedContentColor = node.componentColor("checkedContentColor"),
+        checkedContentColor = node.componentContentColor("checkedContentColor", "checkedContainerColor"),
     )
 
 @Composable
@@ -357,7 +357,7 @@ internal fun pluginColors(node: PluginUiNode, defaults: CheckboxColors): Checkbo
 internal fun pluginColors(node: PluginUiNode, defaults: CardColors): CardColors =
     defaults.copy(
         containerColor = node.componentColor("containerColor"),
-        contentColor = node.componentColor("contentColor"),
+        contentColor = node.componentContentColor(),
         disabledContainerColor = node.componentColor("disabledContainerColor"),
         disabledContentColor = node.componentColor("disabledContentColor"),
     )
@@ -366,7 +366,7 @@ internal fun pluginColors(node: PluginUiNode, defaults: CardColors): CardColors 
 internal fun pluginColors(node: PluginUiNode, defaults: ButtonColors): ButtonColors =
     defaults.copy(
         containerColor = node.componentColor("containerColor"),
-        contentColor = node.componentColor("contentColor"),
+        contentColor = node.componentContentColor(),
         disabledContainerColor = node.componentColor("disabledContainerColor"),
         disabledContentColor = node.componentColor("disabledContentColor"),
     )

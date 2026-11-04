@@ -271,14 +271,7 @@ internal fun PluginMaterialContent(
             }
         }
         "Card" -> {
-            val colors =
-                CardDefaults.cardColors()
-                    .copy(
-                        containerColor = node.componentColor("containerColor"),
-                        contentColor = node.componentColor("contentColor"),
-                        disabledContainerColor = node.componentColor("disabledContainerColor"),
-                        disabledContentColor = node.componentColor("disabledContentColor"),
-                    )
+            val colors = pluginColors(node, CardDefaults.cardColors())
             val shape = pluginShape(node.text("shape"), CardDefaults.shape)
             if ("onClick" in node.properties)
                 Card(
@@ -293,14 +286,7 @@ internal fun PluginMaterialContent(
             else Card(modifier = modifier, shape = shape, colors = colors) { content() }
         }
         "ElevatedCard" -> {
-            val colors =
-                CardDefaults.elevatedCardColors()
-                    .copy(
-                        containerColor = node.componentColor("containerColor"),
-                        contentColor = node.componentColor("contentColor"),
-                        disabledContainerColor = node.componentColor("disabledContainerColor"),
-                        disabledContentColor = node.componentColor("disabledContentColor"),
-                    )
+            val colors = pluginColors(node, CardDefaults.elevatedCardColors())
             val shape = pluginShape(node.text("shape"), CardDefaults.elevatedShape)
             if ("onClick" in node.properties)
                 ElevatedCard(
@@ -315,14 +301,7 @@ internal fun PluginMaterialContent(
             else ElevatedCard(modifier = modifier, shape = shape, colors = colors) { content() }
         }
         "OutlinedCard" -> {
-            val colors =
-                CardDefaults.outlinedCardColors()
-                    .copy(
-                        containerColor = node.componentColor("containerColor"),
-                        contentColor = node.componentColor("contentColor"),
-                        disabledContainerColor = node.componentColor("disabledContainerColor"),
-                        disabledContentColor = node.componentColor("disabledContentColor"),
-                    )
+            val colors = pluginColors(node, CardDefaults.outlinedCardColors())
             val shape = pluginShape(node.text("shape"), CardDefaults.outlinedShape)
             if ("onClick" in node.properties)
                 OutlinedCard(

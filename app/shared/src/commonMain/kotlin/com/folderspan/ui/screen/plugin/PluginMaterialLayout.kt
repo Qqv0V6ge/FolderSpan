@@ -153,6 +153,12 @@ internal fun PluginUiNode.color(name: String, default: Color = Color.Unspecified
 internal fun PluginUiNode.componentColor(name: String, default: Color = Color.Unspecified) =
     pluginColor((properties["colors"] as? JsonObject)?.get(name)?.jsonPrimitive?.content, default)
 
+@Composable
+internal fun PluginUiNode.componentContentColor(
+    content: String = "contentColor",
+    container: String = "containerColor",
+) = componentColor(content, MaterialTheme.colorScheme.contentColorFor(componentColor(container)))
+
 internal fun PluginUiNode.operations() =
     (properties["modifier"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
 

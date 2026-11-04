@@ -13,21 +13,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import com.folderspan.plugin.PluginUiNode
+import com.folderspan.plugin.pluginMaterial3Components
 import kotlinx.serialization.json.*
-
-@Composable
-internal fun pluginButtonColors(node: PluginUiNode, defaults: ButtonColors): ButtonColors =
-    defaults.copy(
-        containerColor = node.componentColor("containerColor"),
-        contentColor = node.componentColor("contentColor"),
-        disabledContainerColor = node.componentColor("disabledContainerColor"),
-        disabledContentColor = node.componentColor("disabledContentColor"),
-    )
 
 @Composable
 internal fun PluginMaterialActions(
@@ -35,10 +29,6 @@ internal fun PluginMaterialActions(
     context: PluginRenderContext,
     modifier: Modifier,
 ) {
-    val enabled = node.flag("enabled", true)
-    val click = { context.emit(node, "onClick") }
-    val content: @Composable RowScope.() -> Unit = { context.slot(node, "content") }
-    val plainContent: @Composable () -> Unit = { context.slot(node, "content") }
     val height =
         when (node.text("size")) {
             "extraSmall" -> ButtonDefaults.ExtraSmallContainerHeight
@@ -47,14 +37,34 @@ internal fun PluginMaterialActions(
             "extraLarge" -> ButtonDefaults.ExtraLargeContainerHeight
             else -> ButtonDefaults.MinHeight
         }
+    val defaultPadding = ButtonDefaults.contentPaddingFor(height)
+    val adaptivePadding = "size" in node.properties && "contentPadding" !in node.properties &&
+        pluginMaterial3Components.getValue(node.type).family == "Buttons"
+    val sizedPadding = if (adaptivePadding) PaddingValues(
+        start = defaultPadding.calculateStartPadding(LocalLayoutDirection.current),
+        end = defaultPadding.calculateEndPadding(LocalLayoutDirection.current),
+    ) else defaultPadding
+    val enabled = node.flag("enabled", true)
+    val click = { context.emit(node, "onClick") }
+    val content: @Composable RowScope.() -> Unit = {
+        if (adaptivePadding) Box(Modifier.layout { measurable, constraints ->
+            // Measure content before padding so a fixed height cannot reduce the label to zero.
+            val child = measurable.measure(constraints.copy(minHeight = 0))
+            val padding = defaultPadding.calculateTopPadding() + defaultPadding.calculateBottomPadding()
+            val height = constraints.constrainHeight(child.height + padding.roundToPx())
+            layout(child.width, height) { child.placeRelative(0, (height - child.height) / 2) }
+        }) { context.slot(node, "content") }
+        else context.slot(node, "content")
+    }
+    val plainContent: @Composable () -> Unit = { context.slot(node, "content") }
     val sized = if ("size" in node.properties) modifier.heightIn(min = height) else modifier
     when (node.type) {
         "Button" -> {
-            val colors = pluginButtonColors(node, ButtonDefaults.buttonColors())
+            val colors = pluginColors(node, ButtonDefaults.buttonColors())
             val padding =
                 pluginPadding(
                     node.properties["contentPadding"],
-                    if ("size" in node.properties) ButtonDefaults.contentPaddingFor(height)
+                    if ("size" in node.properties) sizedPadding
                     else ButtonDefaults.ContentPadding,
                 )
             if (node.flag("expressive") || "size" in node.properties)
@@ -89,11 +99,11 @@ internal fun PluginMaterialActions(
                 )
         }
         "ElevatedButton" -> {
-            val colors = pluginButtonColors(node, ButtonDefaults.elevatedButtonColors())
+            val colors = pluginColors(node, ButtonDefaults.elevatedButtonColors())
             val padding =
                 pluginPadding(
                     node.properties["contentPadding"],
-                    if ("size" in node.properties) ButtonDefaults.contentPaddingFor(height)
+                    if ("size" in node.properties) sizedPadding
                     else ButtonDefaults.ContentPadding,
                 )
             if (node.flag("expressive") || "size" in node.properties)
@@ -128,11 +138,11 @@ internal fun PluginMaterialActions(
                 )
         }
         "FilledTonalButton" -> {
-            val colors = pluginButtonColors(node, ButtonDefaults.filledTonalButtonColors())
+            val colors = pluginColors(node, ButtonDefaults.filledTonalButtonColors())
             val padding =
                 pluginPadding(
                     node.properties["contentPadding"],
-                    if ("size" in node.properties) ButtonDefaults.contentPaddingFor(height)
+                    if ("size" in node.properties) sizedPadding
                     else ButtonDefaults.ContentPadding,
                 )
             if (node.flag("expressive") || "size" in node.properties)
@@ -167,11 +177,11 @@ internal fun PluginMaterialActions(
                 )
         }
         "OutlinedButton" -> {
-            val colors = pluginButtonColors(node, ButtonDefaults.outlinedButtonColors())
+            val colors = pluginColors(node, ButtonDefaults.outlinedButtonColors())
             val padding =
                 pluginPadding(
                     node.properties["contentPadding"],
-                    if ("size" in node.properties) ButtonDefaults.contentPaddingFor(height)
+                    if ("size" in node.properties) sizedPadding
                     else ButtonDefaults.ContentPadding,
                 )
             if (node.flag("expressive") || "size" in node.properties)
@@ -206,11 +216,11 @@ internal fun PluginMaterialActions(
                 )
         }
         "TextButton" -> {
-            val colors = pluginButtonColors(node, ButtonDefaults.textButtonColors())
+            val colors = pluginColors(node, ButtonDefaults.textButtonColors())
             val padding =
                 pluginPadding(
                     node.properties["contentPadding"],
-                    if ("size" in node.properties) ButtonDefaults.contentPaddingFor(height)
+                    if ("size" in node.properties) sizedPadding
                     else ButtonDefaults.TextButtonContentPadding,
                 )
             if (node.flag("expressive") || "size" in node.properties)
@@ -264,7 +274,7 @@ internal fun PluginMaterialActions(
                     contentPadding =
                         pluginPadding(
                             node.properties["contentPadding"],
-                            ButtonDefaults.contentPaddingFor(height),
+                            sizedPadding,
                         ),
                     content = content,
                 )
@@ -289,7 +299,7 @@ internal fun PluginMaterialActions(
                     contentPadding =
                         pluginPadding(
                             node.properties["contentPadding"],
-                            ButtonDefaults.contentPaddingFor(height),
+                            sizedPadding,
                         ),
                     content = content,
                 )
@@ -314,7 +324,7 @@ internal fun PluginMaterialActions(
                     contentPadding =
                         pluginPadding(
                             node.properties["contentPadding"],
-                            ButtonDefaults.contentPaddingFor(height),
+                            sizedPadding,
                         ),
                     content = content,
                 )
@@ -339,7 +349,7 @@ internal fun PluginMaterialActions(
                     contentPadding =
                         pluginPadding(
                             node.properties["contentPadding"],
-                            ButtonDefaults.contentPaddingFor(height),
+                            sizedPadding,
                         ),
                     content = content,
                 )
@@ -740,7 +750,7 @@ internal fun PluginMaterialActions(
                         sized,
                         enabled,
                         shapes,
-                        pluginButtonColors(node, ButtonDefaults.filledTonalButtonColors()),
+                        pluginColors(node, ButtonDefaults.filledTonalButtonColors()),
                         contentPadding = padding,
                         content = content,
                     )
@@ -750,7 +760,7 @@ internal fun PluginMaterialActions(
                         sized,
                         enabled,
                         shapes,
-                        pluginButtonColors(node, ButtonDefaults.outlinedButtonColors()),
+                        pluginColors(node, ButtonDefaults.outlinedButtonColors()),
                         contentPadding = padding,
                         content = content,
                     )
@@ -760,7 +770,7 @@ internal fun PluginMaterialActions(
                         sized,
                         enabled,
                         shapes,
-                        pluginButtonColors(node, ButtonDefaults.elevatedButtonColors()),
+                        pluginColors(node, ButtonDefaults.elevatedButtonColors()),
                         contentPadding = padding,
                         content = content,
                     )
@@ -770,7 +780,7 @@ internal fun PluginMaterialActions(
                         sized,
                         enabled,
                         shapes,
-                        pluginButtonColors(node, ButtonDefaults.buttonColors()),
+                        pluginColors(node, ButtonDefaults.buttonColors()),
                         contentPadding = padding,
                         content = content,
                     )
@@ -791,7 +801,7 @@ internal fun PluginMaterialActions(
                         modifier = sized,
                         enabled = enabled,
                         shapes = shapes,
-                        colors = pluginButtonColors(node, ButtonDefaults.filledTonalButtonColors()),
+                        colors = pluginColors(node, ButtonDefaults.filledTonalButtonColors()),
                         contentPadding = padding,
                         content = content,
                     )
@@ -802,7 +812,7 @@ internal fun PluginMaterialActions(
                         modifier = sized,
                         enabled = enabled,
                         shapes = shapes,
-                        colors = pluginButtonColors(node, ButtonDefaults.outlinedButtonColors()),
+                        colors = pluginColors(node, ButtonDefaults.outlinedButtonColors()),
                         contentPadding = padding,
                         content = content,
                     )
@@ -813,7 +823,7 @@ internal fun PluginMaterialActions(
                         modifier = sized,
                         enabled = enabled,
                         shapes = shapes,
-                        colors = pluginButtonColors(node, ButtonDefaults.elevatedButtonColors()),
+                        colors = pluginColors(node, ButtonDefaults.elevatedButtonColors()),
                         contentPadding = padding,
                         content = content,
                     )
@@ -825,7 +835,7 @@ internal fun PluginMaterialActions(
                             modifier = sized,
                             enabled = enabled,
                             shapes = shapes,
-                            colors = pluginButtonColors(node, ButtonDefaults.buttonColors()),
+                            colors = pluginColors(node, ButtonDefaults.buttonColors()),
                             contentPadding = padding,
                             content = content,
                         )
@@ -835,7 +845,7 @@ internal fun PluginMaterialActions(
                             sized,
                             enabled,
                             shapes,
-                            pluginButtonColors(node, ButtonDefaults.buttonColors()),
+                            pluginColors(node, ButtonDefaults.buttonColors()),
                             contentPadding = padding,
                             content = content,
                         )
