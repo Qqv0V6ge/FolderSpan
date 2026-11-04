@@ -60,7 +60,7 @@ buildConfig {
     buildConfigField("GATEWAY_BASE_URL", gatewayBaseUrl)
     buildConfigField("HTTP_PROXY_URL", httpProxyUrl)
     buildConfigField("API_HOST_HEADER", apiHostHeader)
-    buildConfigField("PLUGIN_DEVELOPMENT_ORIGIN", providers.gradleProperty("pluginDevelopmentOrigin").orElse(""))
+    buildConfigField("PLUGIN_DEVELOPMENT_ORIGIN", providers.gradleProperty("pluginDevelopmentOrigin").orElse("https://folderspan.com"))
 }
 
 val kotlinVersion = libs.versions.kotlin.get()
@@ -722,6 +722,7 @@ kotlin {
             implementation(libs.ktor.client.content.negotiation)
             implementation(libs.ktor.client.cio)
             implementation(libs.tink.android)
+            implementation(libs.ktor.client.okhttp)
             implementation(libs.androidx.datastore.preferences)
             implementation(libs.napier)
             implementation(libs.sqldelight.driver.adapters)

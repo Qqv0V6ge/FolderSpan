@@ -352,6 +352,7 @@ kotlin {
                     implementation("androidx.test:runner:1.7.0")
                     implementation("androidx.test.espresso:espresso-core:3.7.0")
                     implementation("androidx.compose.ui:ui-test-manifest:1.12.1")
+                    implementation(libs.ktor.client.websockets)
                 }
             }
         }
