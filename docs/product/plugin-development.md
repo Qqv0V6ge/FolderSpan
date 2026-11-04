@@ -10,7 +10,7 @@
 
 配对输入支持键盘完成和 Tab/Enter。开发存储不可用、正在配对或链接为空时不会提交；环境恢复后可继续使用原输入。权限预览显示插件原始名称、版本、来源及所需权限，取消不会消费配对票据。2026-10-20 已在 Mac 的生产 Compose 表单和弹窗验证中英文及键盘流程，详见[范围与限制](../../openspec/changes/archive/2026-10-21-add-cloud-plugin-development/tasks.md)。
 
-构建宿主时通过 `-PpluginDevelopmentOrigin=https://实际可信开发域名` 配置来源。此值必须是与 Studio、网关一致的 HTTPS origin，不含路径、账号信息、查询或 fragment；未配置时只保留原有本地 CLI 工作流。不能把粘贴链接的域名自动加入信任。
+宿主默认信任 `https://folderspan.com`，可直接使用该来源的 Studio 云端配对链接。自建部署可在构建宿主时通过 `-PpluginDevelopmentOrigin=https://实际可信开发域名` 覆盖来源。此值必须是与 Studio、网关一致的 HTTPS origin，不含路径、账号信息、查询或 fragment；显式设为空时只保留原有本地 CLI 工作流。不能把粘贴链接的域名自动加入信任。
 
 在 Studio 发布成功构建后，复制形如 `https://可信开发域名/connect#一次性票据` 的完整链接，粘贴到宿主“插件开发”页并选择“预览并配对”。原始票据为 43 字符 base64url 字符串，fragment 中没有 `ticket=` 前缀。网页主动唤起使用 `folderspan://plugin-development?url=<完整 HTTPS 链接的 URL 编码>`；宿主再次校验原始 HTTPS 来源。系统无法唤起时直接粘贴原链接。预览展示项目、来源与权限，取消不会消费票据；只有确认后才兑换。兑换返回的新清单若发生变化，会再次确认。
 

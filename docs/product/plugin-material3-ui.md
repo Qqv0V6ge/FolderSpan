@@ -53,6 +53,8 @@ UI 以 [Material 3 官方组件目录](https://m3.material.io/components) 为分
 
 颜色为宿主 ColorScheme 角色（包括 surfaceContainer 和 fixed 角色），或 `#RRGGBB` / `#RRGGBBAA`。排版提供完整的 15 个 M3 typography 角色。形状包括 none、extraSmall、small、medium、large、largeIncreased、extraLarge、extraLargeIncreased、extraExtraLarge、full。各组件只接受其原生 API 支持的样式参数；colors 的键对应原生颜色类参数，错误的字段不会静默忽略。
 
+普通按钮、图标按钮和三种 Card 只覆盖 `colors.containerColor` 时，文字自动使用该主题背景对应的内容色，例如 `secondary/onSecondary`、`surfaceVariant/onSurfaceVariant`。显式 `contentColor` 优先；无法匹配主题背景的自定义颜色沿用按钮默认内容色，需由插件指定合适的文字色。普通切换按钮与图标切换按钮的选中态同样配对 `checkedContainerColor/checkedContentColor`。禁用颜色独立配置。普通按钮与切换按钮设置 `size` 后，默认垂直内边距会在高度不足时让出内容空间，因此 `size: 'large'` 配合 `Modifier.height(56)` 仍能显示文字；显式 `contentPadding` 按原值应用。
+
 列表支持一至三行静态内容，以及原生点击、长按、选择和勾选变体；交互变体可分别覆盖普通、选择、按压、焦点、悬停和拖拽形状。菜单支持标准、选择、勾选、支撑文本和带标签的分组；分组位置决定原生连接形状。波浪进度条提供确定/不确定进度、幅度、波长和速度。时间对话框接收标题、确认/取消与输入模式切换插槽。
 
 `ButtonGroup` 默认支持按压扩展与溢出菜单，必须提供 `overflowIndicator`；`connected: true` 使用原生连接 ToggleButton 形状，不接受溢出插槽或扩展比例。当前 Material3 alpha 的溢出测量会在非零最小宽度下抛错，渲染器在保留外层宽度约束的同时为原生测量解除最小宽度。
@@ -89,4 +91,4 @@ SDK 图库保留分类目录，每个分类页通过懒列表连续展示所有�
 
 宿主保留系统返回和 Esc：关闭最上层浮层，再退插件内部页面栈，最后退出插件；`navigator.exit()` 可显式退出。插件负责自己的顶栏和返回按钮。安装、启用、运行和开发配对统一校验 `apiVersion: 1`，其他编号直接拒绝；不按历史编号识别、自动停用或迁移已存储插件。旧 UI 结构直接由当前严格协议拒绝。
 
-验证命令见 [范围与限制](plugin-development.md)。iOS/macOS 需要对应平台环境验证；Linux 上的 JVM/Android/Web 编译不能替代 Apple 平台验收。
+开发与平台要求见[插件开发指南](plugin-development.md)。iOS/macOS 需要对应平台环境验证；Linux 上的 JVM/Android/Web 编译不能替代 Apple 平台验收。
