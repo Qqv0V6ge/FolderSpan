@@ -10,6 +10,17 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 
 actual object FileUtils {
+    actual suspend fun deleteEmptyDirectory(permission: FileAccessPermission, path: String): Result<Boolean> = platformResult {
+        requireFileAccess(permission)
+        check(!PrivateFileStorage.owns(path)) { "Deleting private browser directories is unsupported" }
+        WebUiPlatformClient.post<WebUiPathRequest, Boolean>("/files/delete-empty-directory", WebUiPathRequest(path))
+    }
+
+    actual suspend fun move(permission: FileAccessPermission, from: String, to: String): Result<Boolean> = platformResult {
+        requireFileAccess(permission)
+        check(!PrivateFileStorage.owns(from) && !PrivateFileStorage.owns(to)) { "Moving private browser files is unsupported" }
+        WebUiPlatformClient.post<WebUiMoveRequest, Boolean>("/files/move", WebUiMoveRequest(from, to))
+    }
     actual suspend fun getFile(permission: FileAccessPermission, path: String): Result<FileSimpleInfo> = platformResult {
         requireFileAccess(permission)
         if (PrivateFileStorage.owns(path)) PrivateFileStorage.info(path)
@@ -60,6 +71,15 @@ actual object FileUtils {
         requireFileAccess(permission)
         if (PrivateFileStorage.owns(path)) { PrivateFileStorage.createDirectoryIfNotExists(permission, path); true }
         else WebUiPlatformClient.post<WebUiPathRequest, Boolean>("/files/mkdir", WebUiPathRequest(path))
+    }
+
+    actual suspend fun setLastModified(permission: FileAccessPermission, path: String, millis: Long): Result<Boolean> = platformResult {
+        requireFileAccess(permission)
+        require(millis > 0) { "Invalid modification time" }
+        if (PrivateFileStorage.owns(path)) false
+        else WebUiPlatformClient.post<WebUiSetModifiedTimeRequest, Boolean>(
+            "/files/set-modified-time", WebUiSetModifiedTimeRequest(path, millis),
+        )
     }
 
     actual suspend fun rename(permission: FileAccessPermission, path: String, oldName: String, newName: String): Result<Boolean> = platformResult {

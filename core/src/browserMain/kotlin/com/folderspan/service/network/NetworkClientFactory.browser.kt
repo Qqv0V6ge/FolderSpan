@@ -176,8 +176,11 @@ private class HttpNetworkClient(private val config: NetworkConnectionConfig) : S
     }
     override suspend fun rename(path: String, newPath: String) = rename(StoragePath(path), newPath)
     override suspend fun rename(path: StoragePath, newPath: String) = operation("rename", path, StoragePath(newPath))
+    override suspend fun move(from: StoragePath, to: StoragePath) = operation("move", from, to)
     override suspend fun delete(path: String, isDirectory: Boolean) = delete(StoragePath(path), isDirectory)
     override suspend fun delete(path: StoragePath, isDirectory: Boolean) = operation("delete", path, directory = isDirectory)
+    override suspend fun deleteEmptyDirectory(path: String) = deleteEmptyDirectory(StoragePath(path))
+    override suspend fun deleteEmptyDirectory(path: StoragePath) = operation("delete-empty-directory", path)
     override suspend fun createFolder(path: String) = createFolder(StoragePath(path))
     override suspend fun createFolder(path: StoragePath) = operation("mkdir", path)
     override suspend fun createFile(path: String) = createFile(StoragePath(path))

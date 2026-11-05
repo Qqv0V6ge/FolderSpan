@@ -3,6 +3,7 @@ package com.folderspan.service.network
 import com.folderspan.data.main.network.NetworkDriveExtras
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
+import kotlinx.coroutines.CancellationException
 import com.folderspan.exception.NetworkUnsupportedException
 import strings.AppStrings
 
@@ -114,7 +115,25 @@ interface StorageProvider : StorageUploadPersistence, StorageContentManifestStor
 
     suspend fun copyFile(sourcePath: StoragePath, targetPath: StoragePath): Result<Boolean> = copyFile(sourcePath.path, targetPath.path)
     suspend fun rename(path: StoragePath, newPath: String): Result<Boolean> = rename(path.path, newPath)
+    suspend fun move(from: StoragePath, to: StoragePath): Result<Boolean> {
+        return try {
+            val permissions = effectiveCapabilities().getOrThrow()
+            check(permissions.write && permissions.delete && permissions.rename) { "Storage move is unsupported" }
+            require(!containsUnsafeNetworkPathSegment(from.path) && !containsUnsafeNetworkPathSegment(to.path)) { "Invalid move path" }
+            val source = from.path.replace('\\', '/').trimEnd('/')
+            val target = to.path.replace('\\', '/').trimEnd('/')
+            require(source.isNotEmpty() && target.isNotEmpty() && source != target && !target.startsWith("$source/")) { "Invalid move destination" }
+            val existing = stat(to)
+            if (existing.isSuccess) error("Move target already exists")
+            check(existing.exceptionOrNull() is StorageEntryNotFoundException) { "Cannot verify that the move target is absent" }
+            rename(from, to.path)
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (error: Exception) { Result.failure(error) }
+    }
     suspend fun delete(path: StoragePath, isDirectory: Boolean): Result<Boolean> = delete(path.path, isDirectory)
+    suspend fun deleteEmptyDirectory(path: StoragePath): Result<Boolean> = deleteEmptyDirectory(path.path)
+    suspend fun deleteEmptyDirectory(path: String): Result<Boolean> =
+        Result.failure(NetworkUnsupportedException("Deleting only empty directories is unsupported"))
     suspend fun createFolder(path: StoragePath): Result<Boolean> = createFolder(path.path)
     suspend fun createFile(path: StoragePath): Result<Boolean> = createFile(path.path)
 
@@ -160,6 +179,9 @@ interface StorageProvider : StorageUploadPersistence, StorageContentManifestStor
                 AppStrings.ui_current_network_protocol_does_not_support_remote_single_file_replication.format(arg0 = (sourcePath), arg1 = (targetPath))
             )
         )
+
+    suspend fun setModifiedTime(path: String, millis: Long): Result<Boolean> =
+        Result.failure(NetworkUnsupportedException("Modification time is not supported"))
 
     suspend fun rename(path: String, newPath: String): Result<Boolean>
 

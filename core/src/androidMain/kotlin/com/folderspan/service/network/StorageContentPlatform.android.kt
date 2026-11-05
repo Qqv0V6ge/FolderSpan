@@ -76,6 +76,7 @@ internal class AndroidKeystoreStorageContentOperations(
     override suspend fun setEnabled(config: NetworkConnectionConfig, enabled: Boolean): Result<Unit> =
         checked { it.setEnabled(config, enabled) }
     override suspend fun createStage(taskKey: Long, entryId: String): Result<String> = checked { it.createStage(taskKey, entryId) }
+    override suspend fun stageIdentity(taskKey: Long, path: String): Result<String> = checked { it.stageIdentity(taskKey, path) }
     override suspend fun prepareUpload(config: NetworkConnectionConfig, taskKey: Long, entryId: String,
         source: FileSimpleInfo, stagedPath: String): Result<StoragePreparedContentUpload?> =
         checked(config, allowOrdinary = true) { it.prepareUpload(config, taskKey, entryId, source, stagedPath) }

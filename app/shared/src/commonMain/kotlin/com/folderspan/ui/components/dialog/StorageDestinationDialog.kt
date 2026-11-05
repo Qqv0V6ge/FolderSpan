@@ -26,9 +26,9 @@ import org.koin.compose.koinInject
 import strings.AppStrings
 
 @Composable
-fun StorageCopyDialog(sources: List<FileSimpleInfo>, onDismiss: () -> Unit) {
+fun StorageCopyDialogContainer(sources: List<FileSimpleInfo>, onDismiss: () -> Unit) {
     val state = koinInject<SyncState>()
-    StorageDestinationDialog(
+    StorageDestinationDialogContainer(
         sizes = sources.filterNot { it.isDirectory }.map { it.size },
         onDismiss = onDismiss,
         onConfirm = { destinations ->
@@ -39,7 +39,7 @@ fun StorageCopyDialog(sources: List<FileSimpleInfo>, onDismiss: () -> Unit) {
 }
 
 @Composable
-fun StorageDestinationDialog(
+fun StorageDestinationDialogContainer(
     initial: List<StorageDestination>? = null,
     sizes: List<Long> = emptyList(),
     allowMultiple: Boolean = true,

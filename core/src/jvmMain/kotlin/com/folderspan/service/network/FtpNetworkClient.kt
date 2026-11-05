@@ -1,5 +1,8 @@
 package com.folderspan.service.network
 
+import java.time.Instant
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import strings.AppStrings
 
 import com.folderspan.data.main.network.FtpPathEncoding
@@ -192,10 +195,18 @@ internal class FtpNetworkClient(private val network: NetworkConnectionConfig) : 
         }
     }
 
+    override suspend fun setModifiedTime(path: String, millis: Long): Result<Boolean> = withClient { client ->
+        setFtpModificationTime(client, normalizePath(path), millis)
+    }
+
     override suspend fun rename(path: String, newPath: String): Result<Boolean> {
         return withClient { client ->
             client.rename(normalizePath(path), normalizePath(newPath))
         }
+    }
+
+    override suspend fun deleteEmptyDirectory(path: String): Result<Boolean> = withClient { client ->
+        client.removeDirectory(normalizePath(checkedEmptyDirectoryDeletionPath(path)))
     }
 
     override suspend fun delete(path: String, isDirectory: Boolean): Result<Boolean> {
@@ -341,4 +352,14 @@ private fun FtpPathEncoding.toControlEncoding(): String {
         FtpPathEncoding.Cp949 -> "CP949"
         FtpPathEncoding.Windows1251 -> "windows-1251"
     }
+}
+
+internal fun setFtpModificationTime(client: FTPClient, path: String, millis: Long): Boolean {
+    require(millis > 0 && '\r' !in path && '\n' !in path) { "Invalid modification time or path" }
+    val timestamp = DateTimeFormatter.ofPattern("yyyyMMddHHmmss").withZone(ZoneOffset.UTC)
+        .format(Instant.ofEpochMilli(millis))
+    val reply = client.sendCommand("MFMT", "$timestamp $path")
+    if (reply in setOf(202, 500, 502, 504)) throw NetworkUnsupportedException("FTP MFMT is not supported")
+    check(FTPReply.isPositiveCompletion(reply)) { client.replyString }
+    return true
 }

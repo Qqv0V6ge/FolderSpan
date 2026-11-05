@@ -329,7 +329,7 @@ object HomeScreen : AppScreenRoute {
         val homeState = koinInject<HomeState>()
         var storageCopySources by remember { mutableStateOf<List<FileSimpleInfo>?>(null) }
         storageCopySources?.let { sources ->
-            StorageCopyDialog(sources) { storageCopySources = null }
+            StorageCopyDialogContainer(sources) { storageCopySources = null }
         }
 
         if (homeState.checkedFileSimpleInfo.isEmpty()) {

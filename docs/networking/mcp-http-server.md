@@ -69,8 +69,10 @@ Android 17（API 37）及以上在打开「允许局域网连接」时会请求�
 - HTTP 设备：`folderspan_devices_list`、`folderspan_device_connect`
 - WebRTC 设备：`folderspan_webrtc_devices_list`、`folderspan_webrtc_device_connect`
 - 网络：`folderspan_networks_list`、`folderspan_network_connect`
-- 同步：`folderspan_sync_list`、`folderspan_sync_run`
+- 同步：`folderspan_sync_list`、`folderspan_sync_run`。列表包含 `ownedByCurrentDevice`、`ownerDeviceName`、`mode` 和 `pendingState`；运行他机任务返回 `invalid_state` 且不改变状态。本机任务需要首次预览确认时返回 `invalid_state`，必须在应用中确认。运行条件不满足时接受为等待，条件恢复后执行；等待全局两个运行名额时返回排队状态。工具没有跳过确认或忽略条件的参数，待确认的删除仍遵守阈值。
 - 文件：`folderspan_files_list`、`folderspan_file_info`、`folderspan_file_read`、`folderspan_file_write`、`folderspan_directory_create`、`folderspan_file_rename`、`folderspan_files_copy/move/delete`、`folderspan_files_share_link/device`
+
+同步 `mode` 为 `update`、`mirror`、`backup_then_clean` 或 `bidirectional`。`pendingState` 为 `none`、`waiting_conditions`、`preview_required` 或 `pending_deletions`；这些是执行设备的本机状态，他机任务不推断其确认或等待状态。需要预览确认优先于等待条件；已接受为条件等待时优先显示等待，恢复运行后再反映待删除事项。
 
 HTTP 与 WebRTC 设备工具仅处理当前已经发现的在线设备，不主动扫描网段或管理 WebRTC 房间。
 

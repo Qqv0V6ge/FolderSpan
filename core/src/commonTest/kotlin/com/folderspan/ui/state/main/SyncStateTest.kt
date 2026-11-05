@@ -140,7 +140,7 @@ class SyncStateTest : ChineseLocalizationTest() {
         )
         val sameTarget = source.withCopy(path = "/b.txt")
         val largerTarget = source.withCopy(path = "/b.txt", size = 120)
-        val newerTarget = source.withCopy(path = "/b.txt", updatedDate = 300)
+        val newerTarget = source.withCopy(path = "/b.txt", updatedDate = 10_300)
 
         assertFalse(syncFileChanged(source, sameTarget))
         assertTrue(syncFileChanged(source, largerTarget))

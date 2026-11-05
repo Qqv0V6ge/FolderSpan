@@ -190,6 +190,22 @@ internal abstract class IdStorageProvider(
         true
     }
 
+    override suspend fun move(from: StoragePath, to: StoragePath): Result<Boolean> = storageResult {
+        val permissions = effectiveCapabilities().getOrThrow()
+        check(permissions.write && permissions.delete && permissions.rename) { "Storage move is unsupported" }
+        val sourceParts = components(from.path)
+        val targetParts = components(to.path)
+        require(sourceParts.isNotEmpty() && targetParts.isNotEmpty() && sourceParts != targetParts) { "Invalid move path" }
+        val root = root()
+        val value = resolve(from, root)
+        check(value.id != root.id && !value.symbolicLink) { "Invalid move source" }
+        val (parent, name) = parent(to, root)
+        check(!value.directory || !withinRoot(parent, value)) { "Cannot move a directory into itself" }
+        check(children(parent).none { it.name == name }) { "Move target already exists" }
+        move(value, parent, name)
+        true
+    }
+
     override suspend fun delete(path: StoragePath, isDirectory: Boolean): Result<Boolean> = storageResult {
         check(capabilities.delete) { "Storage account is read-only" }
         val root = root()

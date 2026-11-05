@@ -1,5 +1,8 @@
 package com.folderspan.service.webui
 
+import com.folderspan.createSettings
+import com.folderspan.currentDeviceName
+import com.folderspan.utils.SettingsUtils
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.service.http.server.linkshare.LinkShareHttpHeader
 import com.folderspan.service.http.server.linkshare.LinkShareHttpRequest
@@ -141,6 +144,8 @@ class JvmWebUiPlatform : WebUiPlatform {
         restrictOwnerOnlyPath(cache, directory = true)
         session.own(cache) { PathUtils.deleteDirectory(FileAccessPermission.Allowed, cache.toString()) }
         return WebUiHostInfo(
+            deviceId = createSettings().getString(SettingsUtils.KEY_DEVICE_ID, ""),
+            deviceName = currentDeviceName(),
             separator = PathUtils.getPathSeparator(), home = PathUtils.getHomePath(),
             cache = cache.toString(), app = PathUtils.getAppPath(),
             roots = PathUtils.getRootPaths(FileAccessPermission.Allowed).getOrThrow(),
@@ -259,6 +264,22 @@ class JvmWebUiPlatform : WebUiPlatform {
                 val input = request.platformBody<WebUiPathRequest>()
                 files.createFile(checkedFileEndpointPath(input.path)).getOrThrow()
                 platformResponse(true)
+            }
+            "POST" to "/files/set-modified-time" -> {
+                val input = request.platformBody<WebUiSetModifiedTimeRequest>()
+                val checked = checkedPlatformPath(input.path, rejectSymbolicLinks = true)
+                platformResponse(FileUtils.setLastModified(FileAccessPermission.Allowed, checked, input.millis).getOrThrow())
+            }
+            "POST" to "/files/move" -> {
+                val input = request.platformBody<WebUiMoveRequest>()
+                val from = checkedPlatformPath(input.from, rejectSymbolicLinks = true)
+                val to = checkedPlatformPath(input.to, allowMissing = true, rejectSymbolicLinks = true)
+                platformResponse(FileUtils.move(FileAccessPermission.Allowed, from, to).getOrThrow())
+            }
+            "POST" to "/files/delete-empty-directory" -> {
+                val input = request.platformBody<WebUiPathRequest>()
+                val checked = checkedPlatformPath(input.path, rejectSymbolicLinks = true)
+                platformResponse(FileUtils.deleteEmptyDirectory(FileAccessPermission.Allowed, checked).getOrThrow())
             }
             "POST" to "/files/rename" -> {
                 val input = request.platformBody<WebUiRenameRequest>()

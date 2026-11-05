@@ -190,13 +190,17 @@ kotlin {
     }
 
     js {
-        browser()
+        browser {
+            testTask { useKarma { useChromeHeadless() } }
+        }
         binaries.executable()
     }
 
     @OptIn(ExperimentalWasmDsl::class)
     wasmJs {
-        browser()
+        browser {
+            testTask { useKarma { useChromeHeadless() } }
+        }
         binaries.executable()
         compilerOptions {
             freeCompilerArgs.add("-Xwasm-use-new-exception-proposal")
@@ -222,6 +226,8 @@ kotlin {
         val jvmMain = getByName("jvmMain")
         val jvmTest = getByName("jvmTest")
         val wasmJsMain = getByName("wasmJsMain")
+        getByName("jsTest").kotlin.srcDir("src/sqlBrowserTest/kotlin")
+        getByName("wasmJsTest").kotlin.srcDir("src/sqlBrowserTest/kotlin")
 
         commonMain.dependencies {
             api(projects.core)
@@ -269,6 +275,8 @@ kotlin {
         }
         jvmTest.dependencies {
             implementation(compose.desktop.currentOs)
+            implementation(libs.apache.sshd.core)
+            implementation(libs.apache.sshd.sftp)
         }
         jsMain.dependencies {
             implementation(libs.sqldelight.driver.js)

@@ -109,7 +109,7 @@ class StorageProtocolIntegrationTest {
     }
 
     @Test fun httpDirectoryUsesRealPodmanService() = runBlocking {
-        val endpoint = System.getenv("FOLDERSPAN_HTTP_TEST_URL")
+        val endpoint = System.getenv("FOLDERSPAN_HTTP_TEST_URL")?.takeIf { it.isNotBlank() }
         assumeTrue("Podman HTTP fixture is opt-in", endpoint != null)
         val client = HttpDirectoryNetworkClient(NetworkConnectionConfig("HttpDirectory", checkNotNull(endpoint), "", ""))
         val directory = Files.createTempDirectory("folderspan-http-test-")

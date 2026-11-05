@@ -18,6 +18,7 @@ import com.folderspan.extensions.fileOperationKey
 import com.folderspan.service.network.ChunkReadableNetworkClient
 import com.folderspan.service.network.StorageUploadStatus
 import com.folderspan.service.network.StorageProvider
+import com.folderspan.service.network.StorageCapabilities
 import com.folderspan.service.network.StorageContentPlatform
 import com.folderspan.service.network.uploadManagedStorageContent
 import com.folderspan.service.network.downloadVerifiedStorageChunks
@@ -131,6 +132,8 @@ open class Network(
     suspend fun syncReadWrite(): Result<Pair<Boolean, Boolean>> = client.effectiveCapabilities().map {
         (it.sync && it.read) to (it.sync && it.write)
     }
+
+    suspend fun syncCapabilities(): Result<StorageCapabilities> = client.effectiveCapabilities()
 
     fun connectionConfig() = NetworkConnectionConfig(protocol, host, username, password, pathSeparator, extras)
 
@@ -1141,11 +1144,27 @@ open class Network(
         return client.rename(file.storagePath, newPath)
     }
 
+    override suspend fun move(file: FileSimpleInfo, to: StoragePath): Result<Boolean> {
+        unsafeNetworkWritePathError(file.path)?.let { return Result.failure(it) }
+        unsafeNetworkWritePathError(to.path)?.let { return Result.failure(it) }
+        StorageContentPlatform.beforeMutation(connectionConfig(), file.storagePath).getOrElse { return Result.failure(it) }
+        StorageContentPlatform.beforeMutation(connectionConfig(), to).getOrElse { return Result.failure(it) }
+        return client.move(file.storagePath, to)
+    }
+
     override suspend fun delete(file: FileSimpleInfo): Result<Boolean> {
         if (!client.capabilities.delete) return writeUnsupported()
         unsafeNetworkWritePathError(file.path)?.let { return Result.failure(it) }
         StorageContentPlatform.beforeMutation(connectionConfig(), file.storagePath).getOrElse { return Result.failure(it) }
         return client.delete(file.storagePath, file.isDirectory)
+    }
+
+    override suspend fun deleteEmptyDirectory(file: FileSimpleInfo): Result<Boolean> {
+        if (!file.isDirectory || file.isSymbolicLink) return Result.failure(IllegalArgumentException("Not a directory"))
+        if (!client.effectiveCapabilities().getOrElse { return Result.failure(it) }.delete) return writeUnsupported()
+        unsafeNetworkWritePathError(file.path)?.let { return Result.failure(it) }
+        StorageContentPlatform.beforeMutation(connectionConfig(), file.storagePath).getOrElse { return Result.failure(it) }
+        return client.deleteEmptyDirectory(file.storagePath)
     }
 
     override suspend fun createFolder(path: StoragePath): Result<Boolean> {
@@ -1274,6 +1293,11 @@ open class Network(
             ?: client.uploadFromSource(remotePath, size, onProgress, readChunk)
     }
 
+    override suspend fun setModifiedTime(path: String, millis: Long): Result<Boolean> {
+        if (!client.capabilities.write) return writeUnsupported()
+        return client.setModifiedTime(path, millis)
+    }
+
     override suspend fun rename(path: String, oldName: String, newName: String): Result<Boolean> {
         if (!client.capabilities.rename) return writeUnsupported()
         if (isUnsafeNetworkPathSegment(oldName) || isUnsafeNetworkPathSegment(newName)) {
@@ -1339,7 +1363,7 @@ open class Network(
     }
 
     private suspend fun rejectUnsafeLocalUploadSource(entry: FileSimpleInfo): Throwable? {
-        // This unexported coroutine capability names only the private copy issued by the group executor.
+        // This unexported coroutine capability names only this copy's private staging file.
         val privateStage = currentCoroutineContext()[TaskUploadSourceIdentity]?.privateStagePath
         if (privateStage != entry.path) {
             SensitiveFileAccessPolicy.deniedException(entry.path)?.let { error -> return error }
@@ -1450,6 +1474,7 @@ private class NetworkProgressTracker(
     private val rateSampler = TaskProgressRateSampler(initialAt = startMs)
 
     fun update(doneBytes: Long, message: String) {
+        taskState.recordRuntimeByteProgress(task, destPath, doneBytes)
         this.doneBytes = doneBytes.coerceAtLeast(0L)
         val now = getTimeMillis()
         if (now - lastLogMs < NETWORK_PROGRESS_INTERVAL_MS && doneBytes < totalBytes) {

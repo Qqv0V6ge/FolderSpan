@@ -21,7 +21,7 @@
 | 设备 | 数据快照 | `app.devices.snapshot` | 已保存设备、连接配置、接收分享路径 | 不包含本机 `settings.deviceId`。 |
 | 角色 | 数据快照 | `app.roles.snapshot` | 设备访问角色、权限、角色-权限关联 | 远端快照为空时不覆盖本机角色配置。 |
 | 网络盘 | 数据快照 | `app.networks.snapshot` | 网络存储配置 | 密码和扩展配置以本地 AES-GCM 密文同步；上传前会同时写入同一 target 的包装密钥。 |
-| 同步任务 | 数据快照 | `app.syncTasks.snapshot` | 自动同步任务配置 | 运行时间、下次执行时间、最近状态和消息会重置为初始状态。 |
+| 同步任务 | 数据快照 | `app.syncTasks.snapshot` | 普通与多目标组任务定义，含执行设备、模式、冲突、删除保护、过滤、定时、触发、条件及通知 | 同编号且执行设备不变时保留本机运行记录与最近结果；定时未变时保留下次运行时间，他机任务不排程。基线、待确认删除、回收和恢复记录不上传。 |
 | （随配置目标） | 数据快照 | `app.secrets.dataEncryptionKey` | 当前配置目标的凭据包装密钥 | 不出现在手动同步勾选列表，也不是普通 `settings.*` 项。使用另一台设备的配置时随该 target 拉取并写入本机金库，以便解开网盘/WebRTC 密文。 |
 
 ## 允许同步的普通设置
@@ -86,3 +86,29 @@
 | `settings.sync.pendingSettingKeys`、`settings.sync.pendingSnapshotKeys` | 本机失败补推队列，不上传到服务器。 |
 | `settings.sync.manualData.selectedCategories` | 手动数据同步页分类开关状态，仅用于本机记住勾选项，不上传到服务器。 |
 | `settings.editor.showLineNumbers`、`settings.editor.automaticWrap` | 编辑器本机显示偏好；自动换行与设备屏幕尺寸相关，不跨设备同步。 |
+
+## 同步任务的本机数据
+
+`app.syncTasks.snapshot` 沿用原有编号、名称、启用状态、端点与路径等定义，并包含以下字段：
+
+| 定义范围 | 字段 |
+|---|---|
+| 执行设备与复制限制 | `ownerDeviceId`、`ownerDeviceName`、`retryCount`、`timeoutSeconds`、`parallelism` |
+| 范围与过滤 | `includeSubdirectories`、`includeEmptyDirectories`、`filterRaw`、`includeRaw`、`useIgnoreFiles`、`ignoreFileNames` |
+| 模式与冲突 | `mode`、`conflictPolicy`、`bidiConflictPolicy` |
+| 删除保护 | `recycleEnabled`、`recycleRetentionDays`、`deleteThreshold` |
+| 定时、事件及条件 | `scheduleType`、`intervalMinutes`、`scheduleTimeMinutes`、`scheduleWeekdays`、`triggerOnDeviceConnect`、`triggerOnNetworkAvailable`、`requireWifi`、`requireCharging` |
+| 通知偏好 | `notifyLevel` |
+| 多目标备份组 | `backup`、`policyVersion`、有序 `destinations`、`selectRecommended`、`preferredEntryIds`、`selectedSources`、`currentSourceReferences`，以及所选端点的稳定引用 |
+
+选中云盘文件被本任务安全替换后，当前对象引用随任务配置保存，支持模式切换和设备接管。原始选择用于识别任务定义；当前引用只在落位核验成功后更新，写入配置后才接受基线并清除恢复记录。更换源选择后旧绑定失效，不能自动采用无关的同名对象。该引用不包含内容摘要、基线或恢复状态。
+
+运行记录、分类计数、分页结果明细及其回收分组和可找回路径、独立失败条目文件、实际速度、动态并发、退避、设备会话反馈、复制检查点和即时进度只保存在本机。基线、首次预览确认、本机固定的推荐目标及其源账户绑定、待确认删除、覆盖恢复记录、运行记录中的实际参与端及末次计算日历定时的本机时区也不进入快照；`.folderspan-recycle` 和任务临时文件不由配置同步上传。复制中转文件的临时路径权限及产物归属只随当前协程使用，不作为配置上传。
+
+应用快照后，同步任务会重新核对本机定义指纹。模式、端点、路径、执行设备、有序目标或源选择改变时，清空该任务的基线、首次确认和待确认删除；未处理恢复记录保留原端点与路径。定义不变时保留本机基线、确认及固定推荐目标；实际账户或目标绑定变化后仍需重新预览，不能由配置快照授权改选。删除任务也不会丢弃其未处理恢复记录。
+
+快照移除任务或改变执行设备时，取消该任务在本机的排队/执行并清理旧运行记录；只修改定义而未改变执行设备时保留记录。每天或每周的时间、星期发生变化时重新计算下次运行时间，未改变相关定时设置时保留原时间，以便到期补跑。他机任务不排程，也不能继承原设备的首次预览确认。
+
+旧快照缺少新增字段时使用更新模式、保留两份冲突、开启回收目录、保留 30 天、删除阈值 100、仅失败及需要确认时通知；事件与运行条件默认关闭。旧任务首次加载补写当前执行设备，不触发配置上传。Web 使用登录宿主的设备标识；旧宿主缺少标识时保持既有行为。
+
+混用旧版或回退前，应先停用新模式、每天/每周定时及后台任务，并保留新版本以处理恢复记录。旧版可能忽略新字段，或因不认识新的定时枚举而拒绝快照；不能依赖旧版保留新模式的语义、设备归属、删除保护或首次确认。配置快照不含本机恢复数据，不能用它替代执行设备的恢复记录或回收文件。

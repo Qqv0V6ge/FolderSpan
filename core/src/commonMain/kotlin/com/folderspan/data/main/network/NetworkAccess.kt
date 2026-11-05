@@ -18,6 +18,10 @@ interface NetworkAccess {
     suspend fun rename(file: FileSimpleInfo, newName: String): Result<Boolean> =
         rename(file.path.substringBeforeLast('/', "/"), file.name, newName)
     suspend fun delete(file: FileSimpleInfo): Result<Boolean> = delete(file.path, file.isDirectory)
+    suspend fun deleteEmptyDirectory(file: FileSimpleInfo): Result<Boolean> =
+        Result.failure(NetworkUnsupportedException("Deleting only empty directories is unsupported"))
+    suspend fun move(file: FileSimpleInfo, to: StoragePath): Result<Boolean> =
+        Result.failure(NetworkUnsupportedException("Storage move is unsupported"))
     suspend fun createFolder(path: StoragePath): Result<Boolean> = createFolder(path.path.substringBeforeLast('/', "/").ifEmpty { "/" }, path.path.substringAfterLast('/'))
     suspend fun createFile(path: StoragePath): Result<Boolean> = createFile(path.path.substringBeforeLast('/', "/").ifEmpty { "/" }, path.path.substringAfterLast('/'))
     suspend fun createFolder(directory: FileSimpleInfo, name: String): Result<Boolean> = createFolder(directory.path, name)
@@ -98,6 +102,9 @@ interface NetworkAccess {
     ): Result<Boolean> = Result.failure(
         NetworkUnsupportedException(AppStrings.network_protocol_write_not_supported)
     )
+
+    suspend fun setModifiedTime(path: String, millis: Long): Result<Boolean> =
+        Result.failure(NetworkUnsupportedException("Modification time is not supported"))
 
     suspend fun rename(path: String, oldName: String, newName: String): Result<Boolean>
 

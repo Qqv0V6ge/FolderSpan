@@ -407,6 +407,14 @@ internal class KtorS3NetworkClient(
         }
     }
 
+    override suspend fun deleteEmptyDirectory(path: String): Result<Boolean> = runWithConfig(operation = AppStrings.ui_delete, detail = path) {
+        val key = ensureDirectoryKey(normalizeObjectKey(checkedEmptyDirectoryDeletionPath(path), keepTrailingSlash = true))
+        val entries = list("/$key").getOrElse { return@runWithConfig Result.failure(it) }
+        if (entries.isNotEmpty()) return@runWithConfig Result.failure(IllegalStateException("Directory is not empty"))
+        // Removing the marker never deletes a child object added after the listing.
+        deleteObject(key)
+    }
+
     override suspend fun delete(path: String, isDirectory: Boolean): Result<Boolean> {
         val key = normalizeObjectKey(path, keepTrailingSlash = isDirectory)
         if (key.isBlank()) {

@@ -5,6 +5,7 @@ import com.folderspan.createSettings
 import com.folderspan.extensions.fileOperationKey
 import com.folderspan.data.main.network.Network
 import com.folderspan.data.main.network.NetworkEntry
+import com.folderspan.data.main.network.buildProtocolId
 import com.folderspan.data.main.network.CloudDriveExtras
 import com.folderspan.data.main.network.NetworkDriveExtras
 import com.folderspan.service.http.client.createNoProxyHttpClient
@@ -12,6 +13,8 @@ import com.russhwolf.settings.MapSettings
 import io.ktor.client.request.get
 import org.junit.Assume.assumeTrue
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import com.folderspan.service.mcp.http.createMcpHttpTestDatabase
 import com.folderspan.service.network.*
 import com.folderspan.ui.state.file.FileRecentState
@@ -35,15 +38,24 @@ class StorageGroupExecutionTest {
         var failUploads = false
         var uploadFailure = "injected full destination"
         var onUpload: suspend () -> Unit = {}
-        val contents = linkedMapOf<String, ByteArray>()
-        var uploads = 0
+        var onList: suspend () -> Unit = {}
+        var listError: String? = null
+        var uploadErrorFor: (String) -> String? = { null }
+        var modifiedTimeOffset: Long? = null
+        val modifiedTimeCalls = AtomicInteger()
+        private val modifiedTimes = ConcurrentHashMap<String, Long>()
+        val contents: MutableMap<String, ByteArray> = ConcurrentHashMap()
+        private val uploadCount = AtomicInteger()
+        val uploads get() = uploadCount.get()
         override suspend fun effectiveCapabilities() =
             if (offline) Result.failure(IllegalStateException("offline"))
             else Result.success(capabilities.copy(write = writable))
         override suspend fun list(path: String, requestId: String?, batchId: String?): Result<List<NetworkFileEntry>> {
+            onList()
+            listError?.let { return Result.failure(IllegalStateException(it)) }
             if (offline) return Result.failure(IllegalStateException("offline"))
-            return Result.success(contents.filterKeys { it.substringBeforeLast('/', "/") == path }.map { (name, bytes) ->
-                NetworkFileEntry(name.substringAfterLast('/'), name, false, bytes.size.toLong(), updatedDate = 1,
+            return Result.success(contents.filterKeys { it.substringBeforeLast('/', "/").ifEmpty { "/" } == path }.map { (name, bytes) ->
+                NetworkFileEntry(name.substringAfterLast('/'), name, false, bytes.size.toLong(), updatedDate = modifiedTimes[name] ?: 1,
                     isSymbolicLinkKnown = true)
             })
         }
@@ -60,9 +72,33 @@ class StorageGroupExecutionTest {
                 path.path, false, it.size.toLong(), updatedDate = 1, isSymbolicLinkKnown = true)) }
                 ?: Result.failure(StorageEntryNotFoundException())
         override suspend fun createFolder(path: String) = Result.success(true)
+        override suspend fun setModifiedTime(path: String, millis: Long): Result<Boolean> {
+            val offset = modifiedTimeOffset ?: return Result.success(false)
+            modifiedTimeCalls.incrementAndGet()
+            modifiedTimes[path] = millis + offset
+            return Result.success(true)
+        }
+        override suspend fun delete(path: String, isDirectory: Boolean): Result<Boolean> {
+            contents.remove(path)
+            return Result.success(true)
+        }
+        override suspend fun delete(path: StoragePath, isDirectory: Boolean) = delete(path.path, isDirectory)
+        override suspend fun download(remotePath: StoragePath, localPath: String, size: Long,
+            onProgress: (Long, Long) -> Unit) = download(remotePath.path, localPath, size, onProgress)
+        override suspend fun download(remotePath: String, localPath: String, size: Long,
+            onProgress: (Long, Long) -> Unit): Result<Boolean> {
+            val bytes = contents[remotePath] ?: return Result.failure(StorageEntryNotFoundException())
+            Files.write(Path.of(localPath), bytes)
+            onProgress(bytes.size.toLong(), bytes.size.toLong())
+            return Result.success(true)
+        }
         override suspend fun upload(localPath: String, remotePath: String, size: Long, onProgress: (Long, Long) -> Unit): Result<Boolean> {
-            uploads++
+            uploadCount.incrementAndGet()
             onUpload()
+            uploadErrorFor(remotePath)?.let {
+                contents[remotePath] = byteArrayOf(1)
+                return Result.failure(IllegalStateException(it))
+            }
             if (failUploads) return Result.failure(IllegalStateException(uploadFailure))
             contents[remotePath] = Files.readAllBytes(Path.of(localPath))
             onProgress(size, size)
@@ -72,8 +108,12 @@ class StorageGroupExecutionTest {
             readChunk: suspend () -> ByteArray?): Result<Boolean> {
             val bytes = java.io.ByteArrayOutputStream()
             while (true) bytes.write(readChunk() ?: break)
-            uploads++
+            uploadCount.incrementAndGet()
             onUpload()
+            uploadErrorFor(remotePath)?.let {
+                contents[remotePath] = byteArrayOf(1)
+                return Result.failure(IllegalStateException(it))
+            }
             if (failUploads) return Result.failure(IllegalStateException(uploadFailure))
             contents[remotePath] = bytes.toByteArray()
             onProgress(size, size)
@@ -84,12 +124,18 @@ class StorageGroupExecutionTest {
     private class Store : SyncTaskStore {
         val tasks = linkedMapOf<Long, SyncTask>()
         val runs = linkedMapOf<Pair<Long, Long>, SyncRunRecord>()
+        val failed = linkedMapOf<Pair<Long, Long>, List<SyncFailureItem>>()
         override fun loadTasks() = tasks.values.toList()
         override fun saveTask(task: SyncTask) = task.copy(id = task.id.takeIf { it > 0 } ?: (tasks.size + 1).toLong()).also { tasks[it.id] = it }
         override fun deleteTask(taskId: Long) { tasks.remove(taskId) }
         override fun appendRun(record: SyncRunRecord) { runs[record.taskId to record.runId] = record }
         override fun loadRuns(taskId: Long) = runs.values.filter { it.taskId == taskId }
         override fun deleteRuns(taskId: Long) { runs.keys.removeAll { it.first == taskId } }
+        override fun saveFailedItems(taskId: Long, runId: Long, items: List<SyncFailureItem>): Int {
+            failed[taskId to runId] = items.take(10_000)
+            return (items.size - 10_000).coerceAtLeast(0)
+        }
+        override fun loadFailedItems(taskId: Long, runId: Long) = failed[taskId to runId]
     }
 
     private suspend fun fixture(block: suspend (SyncState, NetworkState, Store, List<Provider>, Path) -> Unit) {
@@ -138,8 +184,30 @@ class StorageGroupExecutionTest {
         return state.createOrUpdateTask(destinations.first().applyTo(SyncTask(
             0, "backup", enabled = false, sourceType = SyncEndpointType.Local, sourcePath = root.toString(),
             targetType = SyncEndpointType.Network, targetPath = "/backup", destinations = destinations, backup = true,
-            filterRaw = "cleanup/*",
+            filterRaw = "cleanup/*", retryCount = 0,
         ))).getOrThrow()
+    }
+
+    @Test fun skippedGroupFilesDoNotRequireSourceBytesOrCreateDigests() = runBlocking {
+        fixture { state, networks, _, providers, root ->
+            for (provider in providers) {
+                provider.contents["/backup/a.txt"] = "keep target a".encodeToByteArray()
+                provider.contents["/backup/b.txt"] = "keep target b".encodeToByteArray()
+            }
+            val original = create(state, networks, root)
+            val task = state.createOrUpdateTask(original.copy(conflictPolicy = SyncConflictPolicy.Skip)).getOrThrow()
+            providers[0].onList = { Files.deleteIfExists(root.resolve("a.txt")) }
+            state.runTaskInternal(task, "manual")
+            val result = state.recordsFor(task.id).first()
+            assertEquals(SyncRunStatus.Success, result.status, result.toString())
+            assertEquals(2, result.sourceManifest.size)
+            assertTrue(result.sourceDigests.isEmpty())
+            assertTrue(providers.all { it.uploads == 0 })
+            for (provider in providers) {
+                assertEquals("keep target a", provider.contents["/backup/a.txt"]?.decodeToString())
+                assertEquals("keep target b", provider.contents["/backup/b.txt"]?.decodeToString())
+            }
+        }
     }
 
     @Test fun independentResultsRetryOnlyFailuresAndKeepOriginalRunConfiguration() = runBlocking {
@@ -165,11 +233,161 @@ class StorageGroupExecutionTest {
         }
     }
 
+    @Test fun knownFailedUploadsRespectConfiguredAutomaticRetry() = runBlocking {
+        fixture { state, networks, _, providers, root ->
+            providers[1].onUpload = { providers[1].failUploads = providers[1].uploads == 1 }
+            val task = create(state, networks, root).copy(retryCount = 1)
+            state.runTaskInternal(task, "manual")
+            val record = state.recordsFor(task.id).first()
+            assertEquals(SyncRunStatus.Success, record.status, record.targets.toString())
+            assertEquals(listOf(2, 3), providers.map { it.uploads })
+        }
+    }
+
+    @Test fun ordinarySyncBoundsParallelCopiesAndIsolatesFailedFile() = runBlocking {
+        fixture { state, networks, _, providers, root ->
+            Files.delete(root.resolve("a.txt"))
+            Files.delete(root.resolve("b.txt"))
+            repeat(10) { Files.writeString(root.resolve("$it.txt"), "payload") }
+            val active = AtomicInteger()
+            val maximum = AtomicInteger()
+            providers[0].onUpload = {
+                val count = active.incrementAndGet()
+                maximum.updateAndGet { maxOf(it, count) }
+                try { delay(30) } finally { active.decrementAndGet() }
+            }
+            providers[0].uploadErrorFor = { if (it.endsWith("/3.txt")) "injected failure" else null }
+            val task = state.createOrUpdateTask(SyncTask(0, "parallel", sourceType = SyncEndpointType.Local,
+                sourcePath = root.toString(), targetType = SyncEndpointType.Network,
+                targetRef = networks.entries[0].network.buildProtocolId(), targetPath = "/backup",
+                filterRaw = "cleanup/*", parallelism = 3, retryCount = 1)).getOrThrow()
+            state.runTaskInternal(task, "manual")
+            val record = state.recordsFor(task.id).first()
+            assertEquals(9, record.copiedCount, record.toString())
+            assertEquals(1, record.failureCount)
+            assertEquals(11, providers[0].uploads)
+            assertTrue(maximum.get() in 1..3)
+            assertFalse("/backup/3.txt" in providers[0].contents)
+            assertEquals(listOf("3.txt"), state.failedItemsFor(task.id, record.runId)?.map { it.relativePath })
+        }
+    }
+
+    @Test fun modificationTimeReadBackMismatchDisablesFurtherWritesForThatRun() = runBlocking {
+        fixture { state, networks, _, providers, root ->
+            providers[0].modifiedTimeOffset = 10_000
+            val task = state.createOrUpdateTask(SyncTask(0, "timestamp", sourceType = SyncEndpointType.Local,
+                sourcePath = root.toString(), targetType = SyncEndpointType.Network,
+                targetRef = networks.entries[0].network.buildProtocolId(), targetPath = "/backup",
+                filterRaw = "cleanup/*", parallelism = 2)).getOrThrow()
+            state.runTaskInternal(task, "manual")
+            val record = state.recordsFor(task.id).first()
+            assertEquals(2, record.copiedCount, record.toString())
+            assertEquals(0, record.failureCount)
+            assertEquals(1, providers[0].modifiedTimeCalls.get())
+        }
+    }
+
+    @Test fun groupModificationTimeMismatchDisablesWritesAcrossFilesForEachTarget() = runBlocking {
+        fixture { state, networks, _, providers, root ->
+            providers.forEach { it.modifiedTimeOffset = 10_000 }
+            val task = create(state, networks, root)
+            state.runTaskInternal(task, "manual")
+            val record = state.recordsFor(task.id).first()
+            assertEquals(SyncRunStatus.Success, record.status, record.targets.toString())
+            assertEquals(listOf(2, 2), providers.map { it.uploads })
+            assertEquals(listOf(1, 1), providers.map { it.modifiedTimeCalls.get() })
+        }
+    }
+
+    @Test fun unavailableSourceConnectionFailsBeforeWritingAndRedactsCredentials() = runBlocking {
+        fixture { state, networks, _, providers, root ->
+            val target = Files.createDirectory(root.resolve("target"))
+            val task = state.createOrUpdateTask(SyncTask(0, "connect-source", sourceType = SyncEndpointType.Network,
+                sourceRef = networks.entries[0].network.buildProtocolId(), sourcePath = "/",
+                targetType = SyncEndpointType.Local, targetPath = target.toString())).getOrThrow()
+            providers[0].listError = "Cannot connect https://alice:secret@host/; password=hunter2; token=private"
+            state.runTaskInternal(task, "manual")
+            val record = state.recordsFor(task.id).first()
+            assertEquals(SyncRunStatus.Failure, record.status)
+            assertFalse(record.message.contains("hunter2"))
+            assertFalse(record.message.contains("secret"))
+            assertFalse(record.message.contains("private"))
+            assertTrue(Files.list(target).use { it.findAny().isEmpty })
+            assertEquals(0, providers[0].uploads)
+        }
+    }
+
+    @Test fun networkSourceConnectsBeforeScanningAndTransferring() = runBlocking {
+        fixture { state, networks, _, providers, root ->
+            val target = Files.createDirectory(root.resolve("target"))
+            val task = state.createOrUpdateTask(SyncTask(0, "connect-source", sourceType = SyncEndpointType.Network,
+                sourceRef = networks.entries[0].network.buildProtocolId(), sourcePath = "/",
+                targetType = SyncEndpointType.Local, targetPath = target.toString())).getOrThrow()
+            providers[0].contents["/source.txt"] = "connected source".encodeToByteArray()
+            val connectedDuringList = mutableListOf<Boolean>()
+            providers[0].onList = { connectedDuringList.add(networks.connectedEntries.any { it.id == networks.entries[0].id }) }
+            state.runTaskInternal(task, "manual")
+            assertEquals(SyncRunStatus.Success, state.recordsFor(task.id).first().status)
+            assertFalse(connectedDuringList.first())
+            assertTrue(connectedDuringList.drop(1).all { it })
+            assertEquals("connected source", Files.readString(target.resolve("source.txt")))
+        }
+    }
+
+    @Test fun sourceConnectionTimesOutAfterThirtySecondsWithoutTargetWrites() = runBlocking {
+        fixture { state, networks, _, providers, root ->
+            val target = Files.createDirectory(root.resolve("target"))
+            val task = state.createOrUpdateTask(SyncTask(0, "connect-timeout", sourceType = SyncEndpointType.Network,
+                sourceRef = networks.entries[0].network.buildProtocolId(), sourcePath = "/",
+                targetType = SyncEndpointType.Local, targetPath = target.toString())).getOrThrow()
+            providers[0].onList = { awaitCancellation() }
+            val started = System.nanoTime()
+            withTimeout(35_000) { state.runTaskInternal(task, "manual") }
+            val elapsed = (System.nanoTime() - started) / 1_000_000
+            assertTrue(elapsed in 29_500..34_999)
+            assertEquals(SyncRunStatus.Failure, state.recordsFor(task.id).first().status)
+            assertTrue(Files.list(target).use { it.findAny().isEmpty })
+        }
+    }
+
+    @Test fun twelveThousandFailuresKeepExactCountsAndRetryFallsBackToWholeTask() = runBlocking {
+        fixture { state, networks, _, providers, root ->
+            val source = Files.createDirectory(root.resolve("bulk"))
+            repeat(12_000) { Files.writeString(source.resolve("$it.txt"), "x") }
+            providers[0].uploadErrorFor = { "injected failure" }
+            val task = state.createOrUpdateTask(SyncTask(0, "bulk failures", sourceType = SyncEndpointType.Local,
+                sourcePath = source.toString(), targetType = SyncEndpointType.Network,
+                targetRef = networks.entries[0].network.buildProtocolId(), targetPath = "/backup",
+                parallelism = 8, retryCount = 0)).getOrThrow()
+            state.runTaskInternal(task, "manual")
+            val first = state.recordsFor(task.id).first()
+            assertEquals(SyncRunStatus.Failure, first.status)
+            assertEquals(12_000, first.failureCount)
+            assertEquals(0, first.copiedCount)
+            assertEquals(2_000, first.unsavedFailureCount)
+            assertEquals(10_000, state.failedItemsFor(task.id, first.runId)?.size)
+            assertTrue(first.items.isEmpty())
+            Files.list(source).use { files -> files.forEach(Files::delete) }
+            Files.writeString(source.resolve("new-after-failure.txt"), "new")
+            providers[0].uploadErrorFor = { null }
+            state.retryFailedItems(task.id, first.runId)
+            withTimeout(15_000) {
+                while (state.recordsFor(task.id).none { it.retryOfRunId == first.runId }) delay(10)
+            }
+            val retried = state.recordsFor(task.id).first { it.retryOfRunId == first.runId }
+            assertEquals("retry", retried.trigger)
+            assertEquals(SyncRunStatus.Success, retried.status, retried.toString())
+            assertEquals(1, retried.copiedCount)
+            assertEquals("new", providers[0].contents["/backup/new-after-failure.txt"]?.decodeToString())
+            assertTrue(retried.message.contains(strings.AppStrings.sync_retry_whole_task))
+        }
+    }
+
     @Test fun uncertainResultsWithoutTheirOriginalCheckpointAreNotResubmitted() = runBlocking {
         fixture { state, networks, _, providers, root ->
             providers[1].failUploads = true
             providers[1].uploadFailure = "Storage upload result uncertain"
-            val task = create(state, networks, root)
+            val task = create(state, networks, root).copy(retryCount = 3)
             state.runTaskInternal(task, "manual")
             val first = state.recordsFor(task.id).first()
             assertTrue(first.targets[1].uncertain)

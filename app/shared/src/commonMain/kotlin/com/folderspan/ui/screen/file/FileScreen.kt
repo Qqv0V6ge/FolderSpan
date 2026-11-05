@@ -107,7 +107,7 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
     }
     val homeState = koinInject<HomeState>()
     var storageCopySources by remember { mutableStateOf<List<FileSimpleInfo>?>(null) }
-    storageCopySources?.let { sources -> StorageCopyDialog(sources) { storageCopySources = null } }
+    storageCopySources?.let { sources -> StorageCopyDialogContainer(sources) { storageCopySources = null } }
 
     val taskState = koinInject<TaskState>()
     val drawerState = koinInject<DrawerState>()

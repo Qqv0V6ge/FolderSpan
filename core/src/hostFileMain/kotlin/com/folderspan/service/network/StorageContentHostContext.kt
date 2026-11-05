@@ -134,6 +134,12 @@ internal class StorageContentHostContext(
         }
     }
 
+    override suspend fun stageIdentity(taskKey: Long, path: String): Result<String> = storageResult {
+        withContext(Dispatchers.IO) {
+            checkNotNull(StorageContentFileProtection.fileIdentity(checkedStage(taskKey, path)))
+        }
+    }
+
     override suspend fun prepareUpload(
         config: NetworkConnectionConfig, taskKey: Long, entryId: String,
         source: FileSimpleInfo, stagedPath: String,

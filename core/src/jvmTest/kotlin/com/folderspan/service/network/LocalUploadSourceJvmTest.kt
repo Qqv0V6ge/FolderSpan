@@ -5,14 +5,88 @@ import strings.AppStrings
 import com.folderspan.exception.AuthorityException
 import org.apache.commons.net.ftp.FTPSClient
 import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.ByteBuffer
+import com.folderspan.data.file.FileSimpleInfo
+import com.folderspan.ui.state.main.LocalTaskArtifacts
+import com.folderspan.ui.state.main.TaskUploadSourceIdentity
+import com.folderspan.utils.PathUtils
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlin.test.assertFailsWith
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class LocalUploadSourceJvmTest {
+
+    @Test fun registeredContentStageGrantRequiresItsOriginalOwnerIdentityAndLiveRegistration(): Unit = runBlocking {
+        val taskKey = 777_901L
+        val stage = StorageContentPlatform.createStage(taskKey, "group-source").getOrThrow()
+        val identity = StorageContentPlatform.stageIdentity(taskKey, stage).getOrThrow()
+        val grant = TaskUploadSourceIdentity(FileSimpleInfo.pathFileSimpleInfo("/original"), stage, identity, taskKey)
+        try {
+            Files.write(Path.of(stage), byteArrayOf(1, 2, 3))
+            assertFailsWith<AuthorityException> { openLocalSourceNoFollow(stage) }
+            withContext(grant) {
+                openLocalSourceNoFollow(stage).use { channel ->
+                    val data = ByteBuffer.allocate(3)
+                    assertTrue(channel.read(data) == 3)
+                    assertContentEquals(byteArrayOf(1, 2, 3), data.array())
+                }
+            }
+            assertTrue(StorageContentPlatform.stageIdentity(taskKey + 1, stage).isFailure)
+            val replaced = Path.of(stage + ".original")
+            Files.move(Path.of(stage), replaced)
+            try {
+                Files.write(Path.of(stage), byteArrayOf(9, 9, 9))
+                withContext(grant) { assertFailsWith<IllegalStateException> { openLocalSourceNoFollow(stage) } }
+                assertContentEquals(byteArrayOf(9, 9, 9), Files.readAllBytes(Path.of(stage)))
+            } finally {
+                Files.deleteIfExists(Path.of(stage))
+                Files.move(replaced, Path.of(stage))
+            }
+            StorageContentPlatform.cleanup(taskKey).getOrThrow()
+            withContext(grant) { assertFailsWith<IllegalStateException> { openLocalSourceNoFollow(stage) } }
+        } finally { StorageContentPlatform.cleanup(taskKey).getOrThrow() }
+    }
+    @Test fun privateStageGrantIsBoundToOneOwnedFileAndCannotReadOrTruncateOtherFiles() = runBlocking {
+        val root = Files.createDirectories(Path.of(PathUtils.getCachePath(), "sync-stage"))
+        val directory = Files.createTempDirectory(root, "stage-access-test-")
+        val stage = directory.resolve("stage.part")
+        val other = directory.resolve("other.part")
+        try {
+            val owner = LocalTaskArtifacts.create(stage.toString(), cacheArtifact = true)
+            Files.write(other, byteArrayOf(9, 9, 9))
+            val grant = TaskUploadSourceIdentity(FileSimpleInfo.pathFileSimpleInfo("/original"), stage.toString(), owner.identity)
+            assertFailsWith<AuthorityException> { openLocalSourceNoFollow(stage.toString()) }
+            withContext(grant) {
+                openLocalSinkNoFollow(stage.toString()).use { it.write(ByteBuffer.wrap(byteArrayOf(1, 2, 3))) }
+                openLocalSourceNoFollow(stage.toString()).use { channel ->
+                    val buffer = ByteBuffer.allocate(3)
+                    assertTrue(channel.read(buffer) == 3)
+                    assertContentEquals(byteArrayOf(1, 2, 3), buffer.array())
+                }
+                assertFailsWith<AuthorityException> { openLocalSourceNoFollow(other.toString()) }
+                assertFailsWith<AuthorityException> { openLocalSinkNoFollow(other.toString()) }
+            }
+            Files.move(stage, directory.resolve("original.part"))
+            Files.write(stage, byteArrayOf(7, 7, 7))
+            withContext(grant) {
+                assertFailsWith<IllegalStateException> { openLocalSourceNoFollow(stage.toString()) }
+                assertFailsWith<IllegalStateException> { openLocalSinkNoFollow(stage.toString()) }
+            }
+            assertContentEquals(byteArrayOf(7, 7, 7), Files.readAllBytes(stage))
+            Files.delete(stage)
+            Files.createSymbolicLink(stage, other)
+            withContext(grant) { assertFailsWith<IllegalStateException> { openLocalSinkNoFollow(stage.toString()) } }
+            assertContentEquals(byteArrayOf(9, 9, 9), Files.readAllBytes(other))
+        } finally { directory.toFile().deleteRecursively() }
+    }
+
     @Test
-    fun openLocalSourceNoFollowRejectsSymbolicLinkWithoutReadingTarget() {
+    fun openLocalSourceNoFollowRejectsSymbolicLinkWithoutReadingTarget() = runBlocking {
         val directory = Files.createTempDirectory("local-upload-nofollow-")
         val secret = directory.resolve("secret.bin")
         val link = directory.resolve("alias.bin")
@@ -30,7 +104,7 @@ class LocalUploadSourceJvmTest {
     }
 
     @Test
-    fun openLocalSinkNoFollowRejectsSymbolicLinkWithoutWritingTarget() {
+    fun openLocalSinkNoFollowRejectsSymbolicLinkWithoutWritingTarget() = runBlocking {
         val directory = Files.createTempDirectory("local-sink-nofollow-")
         val secret = directory.resolve("secret.bin")
         val link = directory.resolve("alias.bin")

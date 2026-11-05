@@ -35,6 +35,9 @@ interface StorageContentOperations {
     suspend fun lock(config: NetworkConnectionConfig): Result<Unit>
     suspend fun setEnabled(config: NetworkConnectionConfig, enabled: Boolean): Result<Unit>
     suspend fun createStage(taskKey: Long, entryId: String): Result<String>
+    /** Returns an identity only for a registered staging file owned by this task and execution session. */
+    suspend fun stageIdentity(taskKey: Long, path: String): Result<String> =
+        Result.failure(UnsupportedOperationException("Staging identity is unavailable on this execution host"))
     suspend fun prepareUpload(config: NetworkConnectionConfig, taskKey: Long, entryId: String,
         source: FileSimpleInfo, stagedPath: String): Result<StoragePreparedContentUpload?>
     suspend fun beforeMutation(config: NetworkConnectionConfig, path: StoragePath): Result<Unit> = Result.success(Unit)

@@ -573,6 +573,8 @@ kotlin {
 
     sourceSets {
         getByName("jvmTest").kotlin.srcDirs("src/udpSocketTest/kotlin", "src/jvmAndroidTest/kotlin")
+        getByName("jsTest").kotlin.srcDir("src/browserTest/kotlin")
+        getByName("wasmJsTest").kotlin.srcDir("src/browserTest/kotlin")
         getByName("androidDeviceTest").kotlin.srcDir("src/udpSocketTest/kotlin")
         if (providers.gradleProperty("storageContentBrowserTest").orNull == "true") {
             getByName("jsTest").kotlin.srcDir("src/storageContentBrowserTest/kotlin")
@@ -726,9 +728,12 @@ kotlin {
             dependencies {
                 implementation(libs.androidx.test.ext.junit)
                 implementation(libs.androidx.test.runner)
+                implementation(libs.androidx.work.testing)
+                implementation(libs.androidx.lifecycle.service)
             }
         }
         androidMain.dependencies {
+            implementation(libs.androidx.work.runtime)
             implementation("${libs.jna.get()}@aar")
             implementation(libs.commons.net)
             implementation(libs.apache.sshd.core)
@@ -761,6 +766,8 @@ kotlin {
             implementation(libs.sqldelight.driver.native)
         }
         jsMain.dependencies {
+            implementation(npm("@js-joda/core", libs.versions.js.joda.core.get()))
+            implementation(npm("@js-joda/timezone", libs.versions.js.joda.timezone.get()))
             implementation(libs.ktor.client.core)
             implementation(libs.ktor.client.content.negotiation)
             implementation(libs.ktor.client.js)
@@ -771,6 +778,8 @@ kotlin {
             implementation(npm("crypto-js", "4.2.0"))
         }
         wasmJsMain.dependencies {
+            implementation(npm("@js-joda/core", libs.versions.js.joda.core.get()))
+            implementation(npm("@js-joda/timezone", libs.versions.js.joda.timezone.get()))
             implementation(libs.ktor.client.js)
             implementation(npm("@cashapp/sqldelight-sqljs-worker", sqlDelightVersion))
             implementation(npm("crypto-js", "4.2.0"))

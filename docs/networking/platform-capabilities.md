@@ -119,6 +119,33 @@ Runtime 持有的设备连接使用 `/platform/devices/transport` 的帧控制�
 
 进度为累计字节快照，不携带正文；通过 WebSocket 推送，常态报告不暂停宿主搬运；任务暂停状态独立发送，取消释放句柄。归档接收逐条目回调浏览器进行权限准备。所有句柄归当前登录会话所有，释放或租约到期关闭传输，未完成的新文件复用 Session 清理语义。浏览器本机文件、浏览器下载和浏览器 WebRTC 载体继续由浏览器处理。
 
+设备反馈继续走相同认证控制帧链路。开帧的布尔响应保持兼容，新宿主附加 `X-FolderSpan-Device-Feedback-Timing: 1` 与 `X-FolderSpan-Host-Time` 响应头；帧事件附带宿主最初接收时间。浏览器按开帧往返时间保守换算，未知、未来或已过期的时间不成为实时样本。旧宿主没有时间头时不订阅反馈，普通文件传输仍可用。
+
 直接流的正文隔离、审批、取消与编译证据见 [范围与限制](../../openspec/changes/host-device-file-streams/design.md)。
 
 WebSocket 管理连接的认证、并发回调、取消与浏览器验收见 [范围与限制](../../openspec/changes/web-ui-websocket-transport/design.md)。
+
+## 同步任务的修改时间与宿主身份
+
+`FileUtils.setLastModified(permission, path, millis)` 在 JVM、Android 本机文件和 iOS 上设置最后修改时间，沿用文件访问权限和符号链接拒绝。Android 不通过特权后端设置修改时间。Web 使用已认证平台链路的 `POST /api/web-ui/platform/files/set-modified-time`，请求为 `{ "path": "…", "millis": 1700000000000 }`；宿主检查路径边界、敏感路径和符号链接，返回布尔值。旧 Runtime 的未知操作按可选能力失败处理，不导致复制失败，私有浏览器存储不支持该操作。
+
+网络端由 `NetworkAccess.setModifiedTime` 委托协议实现：FTP 使用 UTC MFMT，SFTP 使用 setstat，JVM/Android SMB 只设置 LastWriteTime。WebDAV、S3、设备端及 iOS SMB 不支持。同步每次运行只读回校验目标端第一个成功设置的文件，时间偏差超过两秒时停止本次运行的时间设置并记录原因。
+
+登录元数据 `WebUiHostInfo` 追加默认空值的 `deviceId` 和 `deviceName`，同步任务用它们表示宿主归属，保持既有协议版本。
+
+`FileUtils.move(permission, from, to)` 是同端点、不覆盖目标的移动。JVM 和 Android 使用文件系统移动并拒绝符号链接路径；iOS 沿用安全作用域并拒绝链接和已有目标。Web 使用已认证的 `POST /api/web-ui/platform/files/move`，请求为 `{ "from": "…", "to": "…" }`，宿主复核敏感路径、路径边界和链接；不存在的父目录、已有目标或旧 Runtime 未识别该操作时明确失败，源内容保留，不退回覆盖复制。浏览器私有存储不提供该操作。网络盘通过同一宿主连接的 `/networks/move` 转发，保留拒绝覆盖语义。
+
+`FileUtils.deleteEmptyDirectory(permission, path)` 只删除空目录：Unix、Android 和 iOS 使用 `rmdir`，Windows 使用 `RemoveDirectoryW`，拒绝文件、链接及文件系统根目录。目录在扫描后新增内容时操作失败并保留内容。Web 使用 `POST /api/web-ui/platform/files/delete-empty-directory`，请求为 `{ "path": "…" }`，沿用宿主路径检查；网络盘由 `/networks/delete-empty-directory` 转发。FTP、SFTP 和 SMB 使用非递归目录删除，S3 先检查目录再仅删除目录标记，不删除并发新增的子对象。不能保证该语义的协议、设备端及旧 Runtime 返回不支持，不能退回递归删除；浏览器私有存储也不支持该操作。
+
+## 同步任务的网络与充电状态
+
+共享 `SyncPlatformConditions` 状态流区分平台不支持和状态未知；Android/iOS 尚未取得明确状态时，不能满足 Wi-Fi 或充电条件。监听由所属作用域持有，关闭或取消后释放系统回调、通知观察器和浏览器事件。以下记录监听能力，事件触发与条件等待的运行接线仍见活跃变更验证记录。
+
+| 平台 | 网络变化来源 | 运行条件 |
+| --- | --- | --- |
+| Android | 默认网络回调、网络能力与链接属性变化 | Wi-Fi 或有线可满足 Wi-Fi 条件，插电满足充电条件；移动网络不按是否计费判断 |
+| iOS | Network 路径监听 | Wi-Fi 或有线、UIKit 充电或已充满状态；无法确定时保持未知 |
+| Desktop | 复用每 10 秒的设备在线监控，比较启用接口的 IPv4/IPv6、接口名与前缀集合 | 不提供 Wi-Fi/充电条件，导入的条件在此不生效 |
+| Web | 浏览器在线/离线事件，以及既有 Runtime 地址变化检测 | 不提供 Wi-Fi/充电条件，不能从在线状态推断联网类型 |
+
+包含移动承载的混合 VPN 按移动网络处理。iOS 的多监听者共用电池监控开关，最后一个释放后恢复原状态。实现依据为 [Android 网络状态回调](https://developer.android.com/develop/connectivity/network-ops/reading-network-state)、[Apple 网络路径监听](https://developer.apple.com/documentation/network/nwpathmonitor/) 和 [UIKit 电池状态](https://developer.apple.com/documentation/uikit/uidevice/batterystate-swift.property)；浏览器互操作遵循 [Kotlin/Wasm JavaScript 互操作规则](https://kotlinlang.org/docs/wasm-js-interop.html)。

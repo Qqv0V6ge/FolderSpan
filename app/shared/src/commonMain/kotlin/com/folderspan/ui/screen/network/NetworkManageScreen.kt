@@ -104,7 +104,7 @@ class NetworkManageScreen : AppScreenRoute {
         }
 
         if (chooseDefault) {
-            StorageDestinationDialog(
+            StorageDestinationDialogContainer(
                 allowMultiple = false,
                 onDismiss = { chooseDefault = false },
                 onConfirm = { destinations ->

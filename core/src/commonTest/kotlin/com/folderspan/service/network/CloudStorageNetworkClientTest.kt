@@ -11,6 +11,42 @@ import kotlinx.serialization.json.*
 import kotlin.test.*
 
 class CloudStorageNetworkClientTest {
+    @Test fun googleMoveKeepsTheSelectedDestinationParentAndNeverOverwritesANamedEntry() = runSuspendTest {
+        for (occupied in listOf(false, true)) {
+            var writes = 0
+            var rootListings = 0
+            val http = HttpClient(MockEngine { request ->
+                when {
+                    request.method == HttpMethod.Patch -> {
+                        writes++
+                        assertEquals("P", request.url.parameters["addParents"])
+                        assertEquals("S", request.url.parameters["removeParents"])
+                        assertEquals("new.txt", Json.parseToJsonElement(request.body.toByteArray().decodeToString()).jsonObject["name"]!!.jsonPrimitive.content)
+                        respond("{}")
+                    }
+                    request.url.encodedPath.endsWith("/root") -> respond(google("R", "/", true, null))
+                    request.url.encodedPath.endsWith("/A") -> respond(google("A", "old.txt", parent = "S"))
+                    request.url.encodedPath.endsWith("/S") -> respond(google("S", "source", true))
+                    request.url.encodedPath.endsWith("/P") -> respond(google("P", "target", true))
+                    request.url.encodedPath.endsWith("/files") -> {
+                        val query = request.url.parameters["q"].orEmpty()
+                        if ("'P'" in query) respond(if (occupied) """{"files":[""" + google("B", "new.txt", parent = "P") + "]}" else """{"files":[]}""")
+                        else { rootListings++; respond("""{"files":[""" + google("P", "target", true) + "," + google("Q", "target", true) + "]}") }
+                    }
+                    else -> error("Unexpected request")
+                }
+            }) { followRedirects = false }
+            try {
+                val client = GoogleDriveNetworkClient(config("GoogleDrive"), api(http))
+                val moved = client.move(StoragePath("/source/old.txt", StorageReference("A", "S")),
+                    StoragePath("/target/new.txt", StorageReference(ancestorId = "P", ancestorPath = "/target")))
+                assertEquals(!occupied, moved.getOrDefault(false))
+                assertEquals(if (occupied) 0 else 1, writes)
+                assertEquals(0, rootListings)
+            } finally { http.close() }
+        }
+    }
+
     private fun config(protocol: String, cloud: CloudDriveExtras = CloudDriveExtras()) =
         NetworkConnectionConfig(protocol, "https://storage.example.test", "", "", extras = NetworkDriveExtras(cloud = cloud))
     private fun api(http: HttpClient) = StorageHttpApi({ "private-token" }, http)

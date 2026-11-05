@@ -24,6 +24,26 @@
 
 ## 系统通知分发配置
 
+### 同步任务通知
+
+同步使用非请求类通知 `notification_kind=SyncRun`，由 `buildSyncRunNotification` 构建并通过 `RequestNotificationDispatcher.post` 分发。同一任务使用稳定 `request_id=SyncRun:<taskId>`，后续通知替换旧通知。 多目标组的完成、失败及待删除通知使用运行快照中的模式与实际目标名称，不把其他候选、账户引用、完整源/目标路径或恢复数据放进消息。尚未确认的组通知显示模式与候选数量；通知动作仍只打开预览或详情。它不加入设备审批的 `RequestNotificationKind`，也不提供批准或立即执行动作。
+
+元数据只包含 `sync_task_id`、`sync_run_id`、`sync_event` 和通用 kind/request ID。事件与路由如下：
+
+| `sync_event` | 点击或“查看”动作 |
+| --- | --- |
+| `PreviewRequired` | 打开该任务的首次运行预览 |
+| `PendingDeletions` | 打开该任务的待删除预览 |
+| `Completed`、`Failed` | 打开该任务的运行详情 |
+
+任务 ID 必须为正数，运行 ID 除首次预览外必须为正数，事件值及稳定 request ID 必须匹配。无效元数据不会生成动作或执行文件操作。预览页仍复核执行设备、定义指纹、当前待删除批次和文件状态；通知中的 ID 不构成运行授权。
+
+任务可选择“全部运行结果和确认事项”“仅失败和需要确认”或“关闭”。首次未确认的自动触发在同一定义指纹下只产生一次提示；确认、拒绝当前待删除批次或删除任务会清除相应提醒。应用前台使用应用内横幅并抑制重复的系统通知，后台沿用现有系统分发能力。正文仅包含脱敏任务名称、结果和计数，不携带端点地址、文件路径或原始错误消息。标题、正文和分类使用可重新渲染的本地化消息。
+
+Android 运行中的前台进度通知属于独立的系统调度能力，其生命周期和任务通知设置分别管理。
+
+### 通用分发规则
+
 - `NotificationFactoryConfig` 控制是否发送系统通知。
 - 默认 `sendSystemNotification = true`，如需禁用，请在构建通知时传入 `NotificationFactoryConfig(sendSystemNotification = false)`。
 - `showInBell` 只表示通知存入应用内铃铛列表，不代表用户已经看到通知；`showInBanner` 仅在应用前台时形成可见的应用内横幅。

@@ -17,6 +17,8 @@ import kotlin.uuid.Uuid
 internal class TaskUploadSourceIdentity(
     val source: FileSimpleInfo,
     internal val privateStagePath: String? = null,
+    internal val privateStageIdentity: String = "",
+    internal val privateStageTaskKey: Long? = null,
 ) :
     AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<TaskUploadSourceIdentity>

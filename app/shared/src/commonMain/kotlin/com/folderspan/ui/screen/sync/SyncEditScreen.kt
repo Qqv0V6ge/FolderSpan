@@ -8,6 +8,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
@@ -28,7 +30,7 @@ import com.folderspan.data.main.network.buildProtocolId
 import com.folderspan.db.FolderSpanDatabase
 import com.folderspan.ignore.normalizeSupportedIgnoreFileNames
 import com.folderspan.ui.components.showLatestSnackbar
-import com.folderspan.ui.components.dialog.StorageDestinationDialog
+import com.folderspan.ui.components.dialog.StorageDestinationDialogContainer
 import com.folderspan.ui.components.dialog.SyncPathSelectorDialog
 import com.folderspan.ui.components.grid.GridList
 import com.folderspan.ui.components.grid.GridListFabPadding
@@ -53,6 +55,7 @@ import kotlin.math.max
 
 class SyncEditScreen(
     private val taskId: Long? = null,
+    private val takeOwnership: Boolean = false,
 ) : AppScreenRoute {
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
@@ -83,7 +86,7 @@ class SyncEditScreen(
         var chooseDestinations by remember { mutableStateOf(false) }
         var selectRecommended by rememberSaveable(taskId) { mutableStateOf(template.selectRecommended) }
         if (chooseDestinations) {
-            StorageDestinationDialog(
+            StorageDestinationDialogContainer(
                 initial = destinations,
                 onDismiss = { chooseDestinations = false },
                 onConfirm = { selected ->
@@ -119,10 +122,30 @@ class SyncEditScreen(
         val ignoreFileDraftNames = decodeIgnoreFileSelection(ignoreFileDraftSelection)
         var filterRaw by rememberSaveable(taskId) { mutableStateOf(template.filterRaw) }
         var conflictPolicy by rememberSaveable(taskId) { mutableStateOf(template.conflictPolicy) }
+        var mode by rememberSaveable(taskId) { mutableStateOf(template.mode) }
+        var bidiPolicy by rememberSaveable(taskId) { mutableStateOf(template.bidiConflictPolicy) }
+        var recycleEnabled by rememberSaveable(taskId) { mutableStateOf(template.recycleEnabled) }
+        var retentionText by rememberSaveable(taskId) { mutableStateOf(template.recycleRetentionDays.toString()) }
+        var deleteThresholdText by rememberSaveable(taskId) { mutableStateOf(template.deleteThreshold.toString()) }
+        var includeRaw by rememberSaveable(taskId) { mutableStateOf(template.includeRaw) }
+        var notifyLevel by rememberSaveable(taskId) { mutableStateOf(template.notifyLevel) }
+        var triggerOnDeviceConnect by rememberSaveable(taskId) { mutableStateOf(template.triggerOnDeviceConnect) }
+        var triggerOnNetworkAvailable by rememberSaveable(taskId) { mutableStateOf(template.triggerOnNetworkAvailable) }
+        var requireWifi by rememberSaveable(taskId) { mutableStateOf(template.requireWifi) }
+        var requireCharging by rememberSaveable(taskId) { mutableStateOf(template.requireCharging) }
+        var showDisableRecycle by remember { mutableStateOf(false) }
+        var pendingDefinitionTask by remember { mutableStateOf<SyncTask?>(null) }
         var scheduleType by rememberSaveable(taskId) { mutableStateOf(template.scheduleType) }
+        var scheduleTimeText by rememberSaveable(taskId) { mutableStateOf(syncScheduleTimeText(template.scheduleTimeMinutes)) }
+        var scheduleWeekdays by rememberSaveable(taskId) { mutableStateOf(template.scheduleWeekdays) }
         var intervalMinutesText by rememberSaveable(taskId) {
             mutableStateOf(template.intervalMinutes.takeIf { item -> item > 0 }?.toString() ?: "15")
         }
+        var retryCountText by rememberSaveable(taskId) { mutableStateOf(template.retryCount.toString()) }
+        var timeoutSecondsText by rememberSaveable(taskId) { mutableStateOf(template.timeoutSeconds.toString()) }
+        var parallelismText by rememberSaveable(taskId) { mutableStateOf(template.parallelism.toString()) }
+        var pendingReverseTask by remember { mutableStateOf<SyncTask?>(null) }
+        var reverseTasks by remember { mutableStateOf<List<SyncTask>>(emptyList()) }
         var showSourcePathSelector by rememberSaveable(taskId) { mutableStateOf(false) }
         var selectedSourcePath by rememberSaveable(taskId) { mutableStateOf(sourcePath) }
         var showTargetPathSelector by rememberSaveable(taskId) { mutableStateOf(false) }
@@ -341,7 +364,7 @@ class SyncEditScreen(
             }
         }
 
-        val strictEndpointValidation = editingTask == null
+        val strictEndpointValidation = editingTask == null || takeOwnership
 
         val validationError = remember(
             name,
@@ -366,12 +389,28 @@ class SyncEditScreen(
             )
         }
 
+        val executionSettingsValid = validSyncExecutionSettings(retryCountText, timeoutSecondsText, parallelismText)
+        val protectionSettingsValid = validSyncProtectionSettings(retentionText, deleteThresholdText, mode, recycleEnabled)
+        val scheduleInputError = syncScheduleInputError(scheduleType, scheduleTimeText, scheduleWeekdays)
+        suspend fun saveTask(task: SyncTask, confirmReverseTasks: Boolean = false) {
+            val result = syncState.createOrUpdateTask(task, confirmReverseTasks, takeOwnership)
+            val failure = result.exceptionOrNull()
+            when {
+                result.isSuccess -> navigator.pop()
+                failure is SyncReverseTaskException -> {
+                    pendingReverseTask = task
+                    reverseTasks = failure.tasks
+                }
+                else -> snackbarHostState.showLatestSnackbar(failure?.message ?: AppStrings.ui_save_failed)
+            }
+        }
+
         AppScaffold(
             topBar = {
                 TopAppBar(
                     title = {
                         Text(
-                            if (editingTask == null) AppStrings.ui_add_sync else AppStrings.ui_edit_sync,
+                            if (takeOwnership) AppStrings.sync_take_ownership else if (editingTask == null) AppStrings.ui_add_sync else AppStrings.ui_edit_sync,
                         )
                     },
                     navigationIcon = {
@@ -386,9 +425,10 @@ class SyncEditScreen(
                     text = { Text(AppStrings.ui_save) },
                     icon = { Icon(Icons.Default.Check, contentDescription = null) },
                     onClick = {
-                        if (validationError != null) {
+                        if (validationError != null || !executionSettingsValid || !protectionSettingsValid || scheduleInputError != null) {
                             coroutineScope.launch {
-                                snackbarHostState.showLatestSnackbar(validationError)
+                                snackbarHostState.showLatestSnackbar(validationError ?: scheduleInputError ?: if (!executionSettingsValid) AppStrings.sync_invalid_execution_settings
+                                    else if (retentionText.toIntOrNull() !in 1..365) AppStrings.sync_invalid_retention else AppStrings.sync_invalid_delete_threshold)
                             }
                             return@ExtendedFloatingActionButton
                         }
@@ -400,7 +440,7 @@ class SyncEditScreen(
                                 return@launch
                             }
                             val primary = destinations.firstOrNull()
-                            val task = SyncTask(
+                            val task = template.copy(
                                 id = template.id,
                                 name = name.trim(),
                                 enabled = enabled,
@@ -417,6 +457,7 @@ class SyncEditScreen(
                                 selectRecommended = backup && selectRecommended,
                                 preferredEntryIds = if (backup) destinations.mapNotNull { it.networkEntryId } else template.preferredEntryIds,
                                 selectedSources = template.selectedSources,
+                                currentSourceReferences = template.currentSourceReferences,
 
                                 includeSubdirectories = includeSubdirectories,
                                 includeEmptyDirectories = includeEmptyDirectories,
@@ -424,18 +465,29 @@ class SyncEditScreen(
                                 ignoreFileNames = ignoreFileNames,
                                 filterRaw = filterRaw.trim(),
                                 conflictPolicy = conflictPolicy,
+                                mode = mode,
+                                bidiConflictPolicy = bidiPolicy,
+                                recycleEnabled = recycleEnabled,
+                                recycleRetentionDays = retentionText.toIntOrNull()?.takeIf { it in 1..365 } ?: template.recycleRetentionDays.coerceIn(1, 365),
+                                deleteThreshold = deleteThresholdText.toIntOrNull()?.takeIf { it in 1..100_000 } ?: template.deleteThreshold.coerceIn(1, 100_000),
+                                includeRaw = includeRaw.trim(),
+                                notifyLevel = notifyLevel,
+                                triggerOnDeviceConnect = triggerOnDeviceConnect,
+                                triggerOnNetworkAvailable = triggerOnNetworkAvailable,
+                                requireWifi = requireWifi,
+                                requireCharging = requireCharging,
                                 scheduleType = scheduleType,
+                                scheduleTimeMinutes = parseSyncScheduleTime(scheduleTimeText) ?: template.scheduleTimeMinutes,
+                                scheduleWeekdays = scheduleWeekdays,
                                 intervalMinutes = interval,
                                 createdAt = template.createdAt,
+                                retryCount = retryCountText.toInt(),
+                                timeoutSeconds = timeoutSecondsText.toInt(),
+                                parallelism = parallelismText.toInt(),
                             )
-                            val result = syncState.createOrUpdateTask(task)
-                            if (result.isSuccess) {
-                                navigator.pop()
-                            } else {
-                                snackbarHostState.showLatestSnackbar(
-                                    result.exceptionOrNull()?.message ?: AppStrings.ui_save_failed
-                                )
-                            }
+                            if (editingTask != null && syncDefinitionFingerprint(task) != syncDefinitionFingerprint(template)) {
+                                pendingDefinitionTask = task
+                            } else saveTask(task)
                         }
                     }
                 )
@@ -451,6 +503,11 @@ class SyncEditScreen(
                 horizontalSpacing = 16.dp,
                 floatingActionButtonPadding = GridListFabPadding,
             ) {
+                if (takeOwnership) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Text(AppStrings.sync_take_ownership_hint, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     NetworkEditSectionTitle(AppStrings.ui_basics)
                 }
@@ -644,6 +701,9 @@ class SyncEditScreen(
                             OutlinedButton(onClick = { chooseDestinations = true }) { Text(AppStrings.ui_storage_add_target) }
                             ListItem(
                                 headlineContent = { Text(AppStrings.ui_storage_choose_recommended) },
+                                supportingContent = if (mode != SyncMode.Update) {
+                                    { Text(AppStrings.sync_fixed_recommended_target_hint) }
+                                } else null,
                                 trailingContent = {
                                     Switch(
                                         checked = selectRecommended,
@@ -660,14 +720,22 @@ class SyncEditScreen(
                     NetworkEditSectionTitle(AppStrings.ui_strategy)
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) {
+                    SyncModeSettings(mode, bidiPolicy, recycleEnabled, retentionText, deleteThresholdText,
+                        onModeChange = { next -> mode = next; conflictPolicy = syncConflictPolicyForMode(conflictPolicy, next) },
+                        onBidiPolicyChange = { bidiPolicy = it },
+                        onRecycleChange = { next -> if (next) recycleEnabled = true else showDisableRecycle = true },
+                        onRetentionChange = { retentionText = it }, onThresholdChange = { deleteThresholdText = it })
+                }
+                if (mode == SyncMode.Update || mode == SyncMode.BackupThenClean) item(span = { GridItemSpan(maxLineSpan) }) {
                     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        SyncConflictPolicy.entries.forEachIndexed { index, policy ->
+                        val policies = SyncConflictPolicy.entries.filter { mode != SyncMode.BackupThenClean || it != SyncConflictPolicy.Replace }
+                        policies.forEachIndexed { index, policy ->
                             SegmentedButton(
                                 selected = conflictPolicy == policy,
                                 onClick = { conflictPolicy = policy },
                                 shape = SegmentedButtonDefaults.itemShape(
                                     index = index,
-                                    count = SyncConflictPolicy.entries.size,
+                                    count = policies.size,
                                 ),
                             ) {
                                 Text(
@@ -726,6 +794,12 @@ class SyncEditScreen(
                     )
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) {
+                    OutlinedTextField(value = includeRaw, onValueChange = { includeRaw = it },
+                        modifier = Modifier.fillMaxWidth().testTag("sync-include-rules"),
+                        label = { Text(AppStrings.sync_include_rules) }, minLines = 2, maxLines = 6,
+                        supportingText = { Text(AppStrings.sync_include_rules_hint) })
+                }
+                item(span = { GridItemSpan(maxLineSpan) }) {
                     OutlinedTextField(
                         value = filterRaw,
                         onValueChange = { item -> filterRaw = item },
@@ -738,52 +812,55 @@ class SyncEditScreen(
                 }
 
                 item(span = { GridItemSpan(maxLineSpan) }) {
+                    SyncExecutionSettings(
+                        retryCountText, timeoutSecondsText, parallelismText,
+                        { retryCountText = it }, { timeoutSecondsText = it }, { parallelismText = it },
+                    )
+                }
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    SyncNotificationSettings(notifyLevel) { notifyLevel = it }
+                }
+                item(span = { GridItemSpan(maxLineSpan) }) {
                     NetworkEditSectionTitle(AppStrings.ui_scheduling)
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        SyncScheduleType.entries.forEachIndexed { index, type ->
-                            SegmentedButton(
-                                selected = scheduleType == type,
-                                onClick = { scheduleType = type },
-                                shape = SegmentedButtonDefaults.itemShape(
-                                    index = index,
-                                    count = SyncScheduleType.entries.size,
-                                ),
-                            ) {
-                                Text(
-                                    when (type) {
-                                        SyncScheduleType.Manual -> AppStrings.ui_manual
-                                        SyncScheduleType.Interval -> AppStrings.ui_interval
-                                    }
-                                )
-                            }
-                        }
-                    }
+                    SyncScheduleSettings(scheduleType, enabled, intervalMinutesText, scheduleTimeText, scheduleWeekdays,
+                        { scheduleType = it }, { enabled = it }, { intervalMinutesText = it },
+                        { scheduleTimeText = it }, { scheduleWeekdays = it })
                 }
-                if (scheduleType == SyncScheduleType.Interval) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(AppStrings.ui_enable_scheduled_execution)
-                            Switch(checked = enabled, onCheckedChange = { item -> enabled = item })
-                        }
-                    }
-                    item {
-                        OutlinedTextField(
-                            value = intervalMinutesText,
-                            onValueChange = { item -> intervalMinutesText = item },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text(AppStrings.ui_interval_minutes) },
-                            singleLine = true,
-                        )
-                    }
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    SyncTriggerSettings(triggerOnDeviceConnect, triggerOnNetworkAvailable, requireWifi, requireCharging,
+                        { triggerOnDeviceConnect = it }, { triggerOnNetworkAvailable = it },
+                        { requireWifi = it }, { requireCharging = it })
                 }
             }
         }
+
+        pendingReverseTask?.let { pending ->
+            SyncReverseTaskDialog(
+                tasks = reverseTasks,
+                onConfirm = {
+                    pendingReverseTask = null
+                    coroutineScope.launch { saveTask(pending, confirmReverseTasks = true) }
+                },
+                onDismiss = { pendingReverseTask = null },
+                onUseBidirectional = {
+                    pendingReverseTask = null
+                    mode = SyncMode.Bidirectional
+                },
+            )
+        }
+
+        pendingDefinitionTask?.let { pending ->
+            SyncDefinitionChangeDialog(onConfirm = {
+                pendingDefinitionTask = null
+                coroutineScope.launch { saveTask(pending) }
+            }, onDismiss = { pendingDefinitionTask = null })
+        }
+        if (showDisableRecycle) SyncDisableRecycleDialog(onConfirm = {
+            recycleEnabled = false
+            showDisableRecycle = false
+        }, onDismiss = { showDisableRecycle = false })
 
         if (showSourcePathSelector && sourceSelectorDesk != null) {
             SyncPathSelectorDialog(
@@ -1033,3 +1110,62 @@ internal fun syncSourceChanged(
     currentPath: String,
 ): Boolean =
     previousType != currentType || previousRef != currentRef || previousPath != currentPath
+
+internal fun validSyncExecutionSettings(retries: String, timeout: String, parallelism: String): Boolean =
+    retries.toIntOrNull() in 0..5 &&
+        (timeout.toIntOrNull() == 0 || timeout.toIntOrNull() in 30..3600) &&
+        parallelism.toIntOrNull() in 1..8
+
+@Composable
+internal fun SyncExecutionSettings(
+    retryCount: String,
+    timeoutSeconds: String,
+    parallelism: String,
+    onRetryCountChange: (String) -> Unit,
+    onTimeoutSecondsChange: (String) -> Unit,
+    onParallelismChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        OutlinedTextField(
+            value = retryCount, onValueChange = onRetryCountChange,
+            label = { Text(AppStrings.sync_retry_count) },
+            isError = retryCount.toIntOrNull() !in 0..5,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            modifier = Modifier.fillMaxWidth().testTag("sync-retry-count"), singleLine = true,
+        )
+        OutlinedTextField(
+            value = timeoutSeconds, onValueChange = onTimeoutSecondsChange,
+            label = { Text(AppStrings.sync_timeout_seconds) },
+            supportingText = { Text(AppStrings.sync_timeout_hint) },
+            isError = timeoutSeconds.toIntOrNull() != 0 && timeoutSeconds.toIntOrNull() !in 30..3600,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            modifier = Modifier.fillMaxWidth().testTag("sync-timeout-seconds"), singleLine = true,
+        )
+        OutlinedTextField(
+            value = parallelism, onValueChange = onParallelismChange,
+            label = { Text(AppStrings.sync_parallelism) },
+            supportingText = { Text(AppStrings.sync_parallelism_help) },
+            isError = parallelism.toIntOrNull() !in 1..8,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            modifier = Modifier.fillMaxWidth().testTag("sync-parallelism"), singleLine = true,
+        )
+    }
+}
+
+@Composable
+internal fun SyncReverseTaskDialog(tasks: List<SyncTask>, onConfirm: () -> Unit, onDismiss: () -> Unit, onUseBidirectional: (() -> Unit)? = null) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(AppStrings.sync_reverse_title) },
+        text = {
+            Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
+                Text(AppStrings.sync_reverse_warning)
+                tasks.forEach { Text(it.name.ifBlank { AppStrings.ui_unnamed_sync }) }
+                if (onUseBidirectional != null) TextButton(onUseBidirectional) { Text(AppStrings.sync_use_bidirectional) }
+            }
+        },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(AppStrings.ui_confirm) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(AppStrings.ui_cancel) } },
+    )
+}

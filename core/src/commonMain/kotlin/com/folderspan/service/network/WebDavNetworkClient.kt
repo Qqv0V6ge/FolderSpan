@@ -330,9 +330,17 @@ internal class WebDavNetworkClient(
         }
     }
 
-    override suspend fun rename(path: String, newPath: String): Result<Boolean> {
+    override suspend fun rename(path: String, newPath: String): Result<Boolean> = movePath(path, newPath, overwrite = true)
+
+    override suspend fun move(from: StoragePath, to: StoragePath): Result<Boolean> = movePath(from.path, to.path, overwrite = false)
+
+    private suspend fun movePath(path: String, newPath: String, overwrite: Boolean): Result<Boolean> {
         val sourcePath = normalizeRemotePath(path)
         val destPath = normalizeRemotePath(newPath)
+        if (!overwrite && (containsUnsafeNetworkPathSegment(path) || containsUnsafeNetworkPathSegment(newPath) ||
+                sourcePath == "/" || sourcePath == destPath || destPath.startsWith(sourcePath.trimEnd('/') + "/"))) {
+            return Result.failure(IllegalArgumentException("Invalid move destination"))
+        }
         LogKit.i(AppStrings.ui_webdav_rename_start_arg0_arg1.format(arg0 = (sourcePath), arg1 = (destPath)))
         val baseUrlValue = baseUrlParsed ?: return Result.failure(IllegalArgumentException(AppStrings.ui_link_address_invalid))
         return try {
@@ -340,7 +348,7 @@ internal class WebDavNetworkClient(
                 method = HttpMethod("MOVE")
                 url(buildUrl(baseUrlValue, sourcePath))
                 headers.append(HttpHeaders.Destination, buildUrl(baseUrlValue, destPath))
-                headers.append("Overwrite", "T")
+                headers.append("Overwrite", if (overwrite) "T" else "F")
                 applyWebDavHeaders(this)
             }
             if (!response.status.isSuccess()) {

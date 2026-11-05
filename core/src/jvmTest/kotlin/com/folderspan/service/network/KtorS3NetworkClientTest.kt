@@ -27,6 +27,51 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class KtorS3NetworkClientTest {
+    @Test fun emptyDirectoryDeletionRemovesOnlyMarkerAndRetainsConcurrentChild(): Unit = runBlocking {
+        for (alreadyNonEmpty in listOf(false, true)) {
+            val requests = mutableListOf<HttpRequestData>()
+            val objects = mutableSetOf("folder/").apply { if (alreadyNonEmpty) add("folder/new") }
+            HttpClient(MockEngine { request ->
+                requests += request
+                when (request.method) {
+                    HttpMethod.Get -> respond("<ListBucketResult>" + objects.joinToString("") { "<Contents><Key>$it</Key><Size>4</Size></Contents>" } + "</ListBucketResult>",
+                        HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/xml"))
+                    HttpMethod.Delete -> {
+                        objects.add("folder/new")
+                        objects.remove(request.url.encodedPath.removePrefix("/demo-bucket/"))
+                        respond("", HttpStatusCode.NoContent)
+                    }
+                    else -> error("Unexpected request ${request.method}")
+                }
+            }).use { http ->
+                val client = KtorS3NetworkClient(buildNetwork().connectionConfig(), http)
+                assertEquals(!alreadyNonEmpty, client.deleteEmptyDirectory(StoragePath("/folder")).isSuccess)
+                assertTrue("folder/new" in objects)
+                assertEquals(if (alreadyNonEmpty) emptyList() else listOf("/demo-bucket/folder/"),
+                    requests.filter { it.method == HttpMethod.Delete }.map { it.url.encodedPath })
+                assertTrue(client.deleteEmptyDirectory("/").isFailure)
+                assertTrue(client.deleteEmptyDirectory("/folder/../other").isFailure)
+            }
+        }
+    }
+
+    @Test fun failedMoveCopyDoesNotDeleteSource(): Unit = runBlocking {
+        val requests = mutableListOf<HttpRequestData>()
+        HttpClient(MockEngine { request ->
+            requests += request
+            when (request.method) {
+                HttpMethod.Get -> respond("<ListBucketResult/>", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/xml"))
+                HttpMethod.Head -> respond("", HttpStatusCode.OK)
+                HttpMethod.Put -> respond("<Error><Code>Denied</Code></Error>", HttpStatusCode.Forbidden)
+                else -> error("Unexpected destructive request ${request.method}")
+            }
+        }).use { http ->
+            val client = KtorS3NetworkClient(buildNetwork().connectionConfig(), http)
+            assertTrue(client.move(StoragePath("/source.txt"), StoragePath("/archive/new.txt")).isFailure)
+            assertTrue(requests.any { it.method == HttpMethod.Put })
+            assertFalse(requests.any { it.method == HttpMethod.Delete })
+        }
+    }
     @Test
     fun listedObjectsAndVirtualDirectoriesHaveKnownNonLinkMetadata() = runBlocking {
         val engine = MockEngine {

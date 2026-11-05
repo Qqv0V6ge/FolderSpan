@@ -74,12 +74,13 @@ internal suspend fun networkPlatformRequest(request: LinkShareHttpRequest, sessi
             if (batch.finished) session.release(id)
             platformResponse(batch)
         }
-        "POST" to "/mkdir", "POST" to "/create", "POST" to "/delete", "POST" to "/rename", "POST" to "/copy" -> {
+        "POST" to "/mkdir", "POST" to "/create", "POST" to "/delete", "POST" to "/delete-empty-directory", "POST" to "/rename", "POST" to "/move", "POST" to "/copy" -> {
             val input = request.platformBody<WebUiNetworkPath>()
             val client = connection(input.handle)
             val allowed = when (operation) {
-                "/delete" -> client.capabilities.delete
+                "/delete", "/delete-empty-directory" -> client.capabilities.delete
                 "/rename" -> client.capabilities.rename
+                "/move" -> client.capabilities.rename && client.capabilities.delete && client.capabilities.write
                 else -> client.capabilities.write
             }
             check(allowed) { "storage operation is not permitted" }
@@ -87,7 +88,9 @@ internal suspend fun networkPlatformRequest(request: LinkShareHttpRequest, sessi
                 "/mkdir" -> client.createFolder(input.storagePath)
                 "/create" -> client.createFile(input.storagePath)
                 "/delete" -> client.delete(input.storagePath, input.isDirectory)
+                "/delete-empty-directory" -> client.deleteEmptyDirectory(input.storagePath)
                 "/rename" -> client.rename(input.storagePath, input.newPath)
+                "/move" -> client.move(input.storagePath, StoragePath(input.newPath, input.newReference))
                 else -> client.copyFile(input.storagePath, StoragePath(input.newPath, input.newReference))
             }
             platformResponse(result.getOrThrow())

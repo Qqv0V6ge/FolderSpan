@@ -30,11 +30,19 @@ data class WebUiHostInfo(
     val compressionCodecs: List<Int> = emptyList(),
     val caseInsensitive: Boolean = false,
     val sensitivePaths: List<WebUiSensitivePath> = emptyList(),
+    val deviceId: String = "",
+    val deviceName: String = "",
 
 )
 
 @Serializable
 data class WebUiPathRequest(val path: String)
+
+@Serializable
+data class WebUiSetModifiedTimeRequest(val path: String, val millis: Long)
+
+@Serializable
+data class WebUiMoveRequest(val from: String, val to: String)
 
 @Serializable
 data class WebUiRenameRequest(val path: String, val oldName: String, val newName: String)

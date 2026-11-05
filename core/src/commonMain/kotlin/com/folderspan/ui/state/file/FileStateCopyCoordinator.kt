@@ -1,5 +1,6 @@
 package com.folderspan.ui.state.file
 
+import com.folderspan.service.operation.withOperationTransferControl
 import strings.AppStrings
 import com.folderspan.ui.state.main.TaskArtifact
 import com.folderspan.ui.state.main.TaskArtifactPurpose
@@ -30,6 +31,7 @@ import com.folderspan.service.file.DeviceTransportChunk
 import com.folderspan.service.file.runDeviceTransportPipeline
 import com.folderspan.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_MAX_LENGTH
 import com.folderspan.service.operation.TraversalEndpointKind
+import com.folderspan.service.operation.OperationRequestFeedback
 import com.folderspan.service.operation.delayForHttpTransferBackoff
 import com.folderspan.ui.state.main.*
 import com.folderspan.utils.FileAccessPermission
@@ -41,6 +43,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.joinAll
@@ -60,6 +63,24 @@ internal class FileStateCopyCoordinator(
     private val fileRecentState: FileRecentState,
 ) {
     suspend fun copyTo(
+        task: Task,
+        srcFileSimpleInfo: FileSimpleInfo,
+        destFileSimpleInfo: FileSimpleInfo,
+    ): Result<Boolean> {
+        return try {
+            taskState.withTransferWaitObservation(task) {
+                withOperationTransferControl({
+                    if (!taskState.awaitIfPaused(task.key) || taskState.isTaskCancelled(task.key)) {
+                        throw CancellationException(AppStrings.message_task_cancelled)
+                    }
+                }) { copyToWithControl(task, srcFileSimpleInfo, destFileSimpleInfo) }
+            }
+        } catch (cancelled: CancellationException) {
+            cancelledCopyResult(task, destFileSimpleInfo.path, cancelled)
+        }
+    }
+
+    private suspend fun copyToWithControl(
         task: Task,
         srcFileSimpleInfo: FileSimpleInfo,
         destFileSimpleInfo: FileSimpleInfo,
@@ -264,16 +285,7 @@ internal class FileStateCopyCoordinator(
             )
             result
         } catch (cancel: CancellationException) {
-            val message = taskState.resolveTaskFailureMessage(
-                task = task,
-                preferredPath = destFileSimpleInfo.path,
-                error = cancel,
-                fallback = AppStrings.message_task_cancelled,
-            )
-            taskState.putResult(task, destFileSimpleInfo.path, message)
-            taskState.updateStatus(task, StatusEnum.FAILURE)
-            taskState.clearSignals(task.key)
-            Result.failure(cancel)
+            cancelledCopyResult(task, destFileSimpleInfo.path, cancel)
         } catch (error: Exception) {
             LogKit.e(
                 AppStrings.ui_copy_execution_exception_task_arg0.format(arg0 = (task.key).toString()) +
@@ -286,6 +298,42 @@ internal class FileStateCopyCoordinator(
     }
 
     suspend fun runCopyAcrossEndpoints(
+        task: Task,
+        src: FileSimpleInfo,
+        dest: FileSimpleInfo,
+        sourceDesk: DiskBase,
+        targetDesk: DiskBase,
+    ): Result<Boolean> {
+        return try {
+            taskState.withTransferWaitObservation(task) {
+                withOperationTransferControl({
+                    if (!taskState.awaitIfPaused(task.key) || taskState.isTaskCancelled(task.key)) {
+                        throw CancellationException(AppStrings.message_task_cancelled)
+                    }
+                }) { runCopyAcrossEndpointsWithControl(task, src, dest, sourceDesk, targetDesk) }
+            }
+        } catch (cancelled: CancellationException) {
+            cancelledCopyResult(task, dest.path, cancelled)
+        }
+    }
+
+    private suspend fun runCopyAcrossEndpointsWithControl(
+        task: Task,
+        src: FileSimpleInfo,
+        dest: FileSimpleInfo,
+        sourceDesk: DiskBase,
+        targetDesk: DiskBase,
+    ): Result<Boolean> {
+        val feedback = currentCoroutineContext()[OperationRequestFeedback]
+        val unsubscribe = feedback?.let { taskState.observeRuntimeByteProgress(task.key, dest.path, it::bytes) }
+        return try {
+            val result = runCopyWithArtifact(task, src, dest, sourceDesk, targetDesk)
+            if (!result.getOrDefault(false)) feedback?.failure()
+            result
+        } finally { unsubscribe?.invoke() }
+    }
+
+    private suspend fun runCopyWithArtifact(
         task: Task,
         src: FileSimpleInfo,
         dest: FileSimpleInfo,
@@ -456,16 +504,7 @@ internal class FileStateCopyCoordinator(
             )
             result
         } catch (cancel: CancellationException) {
-            val message = taskState.resolveTaskFailureMessage(
-                task = task,
-                preferredPath = dest.path,
-                error = cancel,
-                fallback = AppStrings.message_task_cancelled,
-            )
-            taskState.putResult(task, dest.path, message)
-            taskState.updateStatus(task, StatusEnum.FAILURE)
-            taskState.clearSignals(task.key)
-            Result.failure(cancel)
+            cancelledCopyResult(task, dest.path, cancel)
         } catch (error: Exception) {
             LogKit.e(
                 AppStrings.ui_cross_end_copy_execution_exception_task_arg0.format(arg0 = (task.key).toString()) +
@@ -475,6 +514,15 @@ internal class FileStateCopyCoordinator(
             )
             Result.failure(error)
         }
+    }
+
+    private fun cancelledCopyResult(task: Task, path: String, cancelled: CancellationException): Result<Boolean> {
+        if (!taskState.isTaskCancelled(task.key)) throw cancelled
+        val message = taskState.resolveTaskFailureMessage(task, path, cancelled, AppStrings.message_task_cancelled)
+        taskState.putResult(task, path, message)
+        taskState.updateStatus(task, StatusEnum.FAILURE)
+        taskState.clearSignals(task.key)
+        return Result.failure(cancelled)
     }
 
     private suspend fun copyShareToDevice(
@@ -492,6 +540,7 @@ internal class FileStateCopyCoordinator(
             copyViaLocalTemp(
                 task = task,
                 source = source,
+                destination = destination,
                 copyToTemp = { temporary -> share.copyTo(task, source, temporary) },
                 copyFromTemp = { temporary -> device.files.copyTo(task, temporary, destination) },
             )
@@ -527,6 +576,7 @@ internal class FileStateCopyCoordinator(
             copyViaLocalTemp(
                 task = task,
                 source = source,
+                destination = destination,
                 copyToTemp = { tempInfo -> networkAccess.copyTo(task, source, tempInfo) },
                 copyFromTemp = { tempInfo -> device.files.copyTo(task, tempInfo, destination) }
             )
@@ -562,6 +612,7 @@ internal class FileStateCopyCoordinator(
                 copyViaLocalTemp(
                 task = task,
                     source = source,
+                destination = destination,
                     copyToTemp = { tempInfo -> device.files.copyTo(task, source, tempInfo) },
                     copyFromTemp = { tempInfo -> device.files.copyTo(task, tempInfo, destination) },
                 )
@@ -606,6 +657,7 @@ internal class FileStateCopyCoordinator(
                     copyViaLocalTemp(
                 task = task,
                         source = source,
+                destination = destination,
                         copyToTemp = { tempInfo -> sourceNetworkAccess.copyTo(task, source, tempInfo) },
                         copyFromTemp = { tempInfo -> targetNetworkAccess.copyTo(task, tempInfo, destination) }
                     )
@@ -616,6 +668,7 @@ internal class FileStateCopyCoordinator(
         return copyViaLocalTemp(
                 task = task,
             source = source,
+                destination = destination,
             copyToTemp = { tempInfo -> sourceNetworkAccess.copyTo(task, source, tempInfo) },
             copyFromTemp = { tempInfo -> targetNetworkAccess.copyTo(task, tempInfo, destination) }
         )
@@ -869,6 +922,7 @@ internal class FileStateCopyCoordinator(
         taskState.putResult(task, destPath, AppStrings.ui_start_transfer)
 
         fun updateProgress(doneBytes: Long, total: Long, force: Boolean = false) {
+            taskState.recordRuntimeByteProgress(task, destPath, doneBytes)
             val resolvedTotal = if (total > 0L) total else totalBytes
             val now = Clock.System.now().toEpochMilliseconds()
             if (!force && now - lastLogMs < 1000L && (resolvedTotal <= 0L || doneBytes < resolvedTotal)) {
@@ -993,6 +1047,7 @@ internal class FileStateCopyCoordinator(
         taskState.putResult(task, destination.path, AppStrings.ui_start_transfer)
 
         fun updateRelayProgress(force: Boolean = false) {
+            taskState.recordRuntimeByteProgress(task, destination.path, writtenBytes)
             val now = Clock.System.now().toEpochMilliseconds()
             if (!force && now - lastLogMs < 1000L && writtenBytes < resolvedSize) {
                 return
@@ -1156,6 +1211,7 @@ internal class FileStateCopyCoordinator(
         taskState.putResult(task, displayPath, AppStrings.ui_start_transfer)
 
         fun updateStageProgress(transferredBytes: Long, completedChunks: Int, force: Boolean = false) {
+            taskState.recordRuntimeByteProgress(task, displayPath, transferredBytes)
             val now = Clock.System.now().toEpochMilliseconds()
             if (!force && now - lastLogMs < 1000L && transferredBytes < declaredSize) {
                 return
@@ -1212,13 +1268,14 @@ internal class FileStateCopyCoordinator(
     private suspend fun copyViaLocalTemp(
         task: Task,
         source: FileSimpleInfo,
+        destination: FileSimpleInfo,
         copyToTemp: suspend (FileSimpleInfo) -> Result<Boolean>,
         copyFromTemp: suspend (FileSimpleInfo) -> Result<Boolean>,
     ): Result<Boolean> {
         val tempPath = buildSyncTempPath()
         val tempInfo = buildSyncTempInfo(source, tempPath)
         var artifact = TaskArtifact("stage:$tempPath", TaskRuntimeEndpointRef(path = tempPath),
-            purpose = TaskArtifactPurpose.TEMPORARY_FILE, cacheArtifact = true)
+            purpose = TaskArtifactPurpose.TEMPORARY_FILE, cacheArtifact = true, finalPath = destination.path)
         taskState.saveTaskArtifact(task.key, artifact)
         if (LocalTaskArtifacts.supported) {
             val owner = LocalTaskArtifacts.create(tempPath, cacheArtifact = true)
@@ -1227,10 +1284,13 @@ internal class FileStateCopyCoordinator(
         }
         var succeeded = false
         try {
-            val stageResult = copyToTemp(tempInfo)
+            val stageAccess = TaskUploadSourceIdentity(source, privateStagePath = tempPath, privateStageIdentity = artifact.identity)
+            val stageResult = withContext(stageAccess) { copyToTemp(tempInfo) }
             if (!stageResult.getOrDefault(false)) return stageResult
             val actualSize = FileUtils.getFile(FileAccessPermission.Allowed, tempPath).getOrThrow().size
-            val result = withContext(TaskUploadSourceIdentity(source)) { copyFromTemp(tempInfo.copy(size = actualSize)) }
+            val result = withContext(stageAccess) {
+                copyFromTemp(tempInfo.copy(size = actualSize))
+            }
             succeeded = result.getOrDefault(false)
             return result
         } finally {
@@ -1272,7 +1332,7 @@ internal class FileStateCopyCoordinator(
                 if (!isConnected) {
                     taskState.putResult(task, preferredPath, disconnectMessage)
                     taskState.updateStatus(task, StatusEnum.FAILURE)
-                    taskState.requestCancel(task, disconnectMessage)
+                    taskState.requestCancel(task, disconnectMessage, userInitiated = false)
                     break
                 }
                 delay(300.milliseconds)
