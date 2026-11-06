@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
@@ -22,8 +23,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.folderspan.data.main.Local
 import com.folderspan.data.main.network.buildProtocolId
@@ -505,21 +504,21 @@ class SyncEditScreen(
             ) {
                 if (takeOwnership) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        Text(AppStrings.sync_take_ownership_hint, style = MaterialTheme.typography.bodyMedium)
+                        Text(AppStrings.sync_take_ownership_hint)
                     }
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     NetworkEditSectionTitle(AppStrings.ui_basics)
                 }
-                item(span = { GridItemSpan(maxLineSpan) }) {
+                item {
                     OutlinedTextField(
                         value = name,
                         onValueChange = { item -> name = item },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().testTag("sync-task-name"),
                         label = { Text(AppStrings.ui_task_name) },
                         supportingText = {
                             if (validationError != null) {
-                                Text(validationError, color = MaterialTheme.colorScheme.error)
+                                Text(validationError)
                             }
                         },
                         isError = validationError != null,
@@ -576,8 +575,6 @@ class SyncEditScreen(
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Text(
                                 text = AppStrings.ui_no_source_endpoint_available_needs_support_reading,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
@@ -643,8 +640,6 @@ class SyncEditScreen(
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Text(
                                 text = AppStrings.ui_no_target_endpoint_available_needs_support_writing,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
@@ -661,25 +656,20 @@ class SyncEditScreen(
                 }
 
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    ListItem(
-                        headlineContent = { Text(AppStrings.ui_storage_backup) },
-                        supportingContent = { Text(AppStrings.ui_storage_keep_history) },
-                        trailingContent = {
-                            Switch(
-                                checked = backup,
-                                onCheckedChange = {
-                                    backup = it
-                                    if (it && editingTask == null) enabled = false
-                                },
-                                modifier = Modifier.semantics { contentDescription = AppStrings.ui_storage_backup },
-                            )
+                    SyncSwitchRow(
+                        label = AppStrings.ui_storage_backup,
+                        checked = backup,
+                        onCheckedChange = {
+                            backup = it
+                            if (it && editingTask == null) enabled = false
                         },
+                        supportingText = AppStrings.ui_storage_keep_history,
                     )
                 }
                 if (backup || template.selectedSources.isNotEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(AppStrings.ui_storage_targets, style = MaterialTheme.typography.titleMedium)
+                            Text(AppStrings.ui_storage_targets)
                             destinations.forEach { destination ->
                                 ListItem(
                                     headlineContent = { Text(networkState.entries.firstOrNull {
@@ -699,33 +689,26 @@ class SyncEditScreen(
                                 )
                             }
                             OutlinedButton(onClick = { chooseDestinations = true }) { Text(AppStrings.ui_storage_add_target) }
-                            ListItem(
-                                headlineContent = { Text(AppStrings.ui_storage_choose_recommended) },
-                                supportingContent = if (mode != SyncMode.Update) {
-                                    { Text(AppStrings.sync_fixed_recommended_target_hint) }
+                            SyncSwitchRow(
+                                label = AppStrings.ui_storage_choose_recommended,
+                                checked = selectRecommended,
+                                onCheckedChange = { selectRecommended = it },
+                                supportingText = if (mode != SyncMode.Update) {
+                                    AppStrings.sync_fixed_recommended_target_hint
                                 } else null,
-                                trailingContent = {
-                                    Switch(
-                                        checked = selectRecommended,
-                                        onCheckedChange = { selectRecommended = it },
-                                        modifier = Modifier.semantics { contentDescription = AppStrings.ui_storage_choose_recommended },
-                                    )
-                                },
                             )
-                            Text(AppStrings.ui_storage_lifecycle, style = MaterialTheme.typography.bodySmall)
+                            Text(AppStrings.ui_storage_lifecycle)
                         }
                     }
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     NetworkEditSectionTitle(AppStrings.ui_strategy)
                 }
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    SyncModeSettings(mode, bidiPolicy, recycleEnabled, retentionText, deleteThresholdText,
-                        onModeChange = { next -> mode = next; conflictPolicy = syncConflictPolicyForMode(conflictPolicy, next) },
-                        onBidiPolicyChange = { bidiPolicy = it },
-                        onRecycleChange = { next -> if (next) recycleEnabled = true else showDisableRecycle = true },
-                        onRetentionChange = { retentionText = it }, onThresholdChange = { deleteThresholdText = it })
-                }
+                syncModeSettings(mode, bidiPolicy, recycleEnabled, retentionText, deleteThresholdText,
+                    onModeChange = { next -> mode = next; conflictPolicy = syncConflictPolicyForMode(conflictPolicy, next) },
+                    onBidiPolicyChange = { bidiPolicy = it },
+                    onRecycleChange = { next -> if (next) recycleEnabled = true else showDisableRecycle = true },
+                    onRetentionChange = { retentionText = it }, onThresholdChange = { deleteThresholdText = it })
                 if (mode == SyncMode.Update || mode == SyncMode.BackupThenClean) item(span = { GridItemSpan(maxLineSpan) }) {
                     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                         val policies = SyncConflictPolicy.entries.filter { mode != SyncMode.BackupThenClean || it != SyncConflictPolicy.Replace }
@@ -750,30 +733,18 @@ class SyncEditScreen(
                     }
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(AppStrings.ui_contains_subdirectories)
-                        Switch(
-                            checked = includeSubdirectories,
-                            onCheckedChange = { item -> includeSubdirectories = item }
-                        )
-                    }
+                    SyncSwitchRow(
+                        label = AppStrings.ui_contains_subdirectories,
+                        checked = includeSubdirectories,
+                        onCheckedChange = { item -> includeSubdirectories = item },
+                    )
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(AppStrings.ui_synchronize_empty_directories)
-                        Switch(
-                            checked = includeEmptyDirectories,
-                            onCheckedChange = { item -> includeEmptyDirectories = item }
-                        )
-                    }
+                    SyncSwitchRow(
+                        label = AppStrings.ui_synchronize_empty_directories,
+                        checked = includeEmptyDirectories,
+                        onCheckedChange = { item -> includeEmptyDirectories = item },
+                    )
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     AdvancedIgnoreConfiguration(
@@ -803,7 +774,7 @@ class SyncEditScreen(
                     OutlinedTextField(
                         value = filterRaw,
                         onValueChange = { item -> filterRaw = item },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().testTag("sync-filter-rules"),
                         label = { Text(AppStrings.ui_filter_rules) },
                         minLines = 3,
                         maxLines = 8,
@@ -811,13 +782,11 @@ class SyncEditScreen(
                     )
                 }
 
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    SyncExecutionSettings(
-                        retryCountText, timeoutSecondsText, parallelismText,
-                        { retryCountText = it }, { timeoutSecondsText = it }, { parallelismText = it },
-                    )
-                }
-                item(span = { GridItemSpan(maxLineSpan) }) {
+                syncExecutionSettings(
+                    retryCountText, timeoutSecondsText, parallelismText,
+                    { retryCountText = it }, { timeoutSecondsText = it }, { parallelismText = it },
+                )
+                item {
                     SyncNotificationSettings(notifyLevel) { notifyLevel = it }
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) {
@@ -947,29 +916,13 @@ internal fun AdvancedIgnoreConfiguration(
     val normalizedSelection = normalizeSupportedIgnoreFileNames(selectedFileNames)
     val normalizedAvailable = normalizeSupportedIgnoreFileNames(availableFileNames)
     Column(modifier = modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(end = 16.dp),
-            ) {
-                Text(AppStrings.ui_advanced_ignore)
-                Text(
-                    text = AppStrings.ui_advanced_ignore_description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Switch(
-                checked = enabled,
-                onCheckedChange = onEnabledChange,
-                modifier = Modifier.testTag("sync-advanced-ignore-switch"),
-            )
-        }
+        SyncSwitchRow(
+            label = AppStrings.ui_advanced_ignore,
+            checked = enabled,
+            onCheckedChange = onEnabledChange,
+            supportingText = AppStrings.ui_advanced_ignore_description,
+            switchModifier = Modifier.testTag("sync-advanced-ignore-switch"),
+        )
 
         if (enabled) {
             Spacer(modifier = Modifier.height(8.dp))
@@ -995,8 +948,6 @@ internal fun AdvancedIgnoreConfiguration(
                                 .takeIf { fileNames -> fileNames.isNotEmpty() }
                                 ?.joinToString(", ")
                                 ?: AppStrings.ui_no_ignore_files_selected,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     Icon(
@@ -1007,8 +958,6 @@ internal fun AdvancedIgnoreConfiguration(
             } else {
                 Text(
                     text = AppStrings.ui_no_ignore_files_found_in_source,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
@@ -1116,17 +1065,15 @@ internal fun validSyncExecutionSettings(retries: String, timeout: String, parall
         (timeout.toIntOrNull() == 0 || timeout.toIntOrNull() in 30..3600) &&
         parallelism.toIntOrNull() in 1..8
 
-@Composable
-internal fun SyncExecutionSettings(
+internal fun LazyGridScope.syncExecutionSettings(
     retryCount: String,
     timeoutSeconds: String,
     parallelism: String,
     onRetryCountChange: (String) -> Unit,
     onTimeoutSecondsChange: (String) -> Unit,
     onParallelismChange: (String) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    item(key = "sync-retry-count") {
         OutlinedTextField(
             value = retryCount, onValueChange = onRetryCountChange,
             label = { Text(AppStrings.sync_retry_count) },
@@ -1134,6 +1081,8 @@ internal fun SyncExecutionSettings(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             modifier = Modifier.fillMaxWidth().testTag("sync-retry-count"), singleLine = true,
         )
+    }
+    item(key = "sync-timeout-seconds") {
         OutlinedTextField(
             value = timeoutSeconds, onValueChange = onTimeoutSecondsChange,
             label = { Text(AppStrings.sync_timeout_seconds) },
@@ -1142,6 +1091,8 @@ internal fun SyncExecutionSettings(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             modifier = Modifier.fillMaxWidth().testTag("sync-timeout-seconds"), singleLine = true,
         )
+    }
+    item(key = "sync-parallelism") {
         OutlinedTextField(
             value = parallelism, onValueChange = onParallelismChange,
             label = { Text(AppStrings.sync_parallelism) },

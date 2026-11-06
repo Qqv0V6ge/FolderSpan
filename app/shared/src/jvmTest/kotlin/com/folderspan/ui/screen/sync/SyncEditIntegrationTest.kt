@@ -18,9 +18,11 @@ import org.koin.dsl.module
 import strings.AppStrings
 import java.lang.reflect.Proxy
 import java.nio.file.Files
+import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class SyncEditIntegrationTest : ChineseLocalizationTest() {
@@ -44,6 +46,18 @@ class SyncEditIntegrationTest : ChineseLocalizationTest() {
         try {
             runSkikoComposeUiTest(size = Size(900f, 3600f)) {
                 setContent { MaterialTheme { CompositionLocalProvider(LocalAppNavigator provides navigator) { screen.Content() } } }
+                val content = onNode(hasScrollToIndexAction()).fetchSemanticsNode().boundsInRoot
+                val taskName = onNodeWithTag("sync-task-name").fetchSemanticsNode().boundsInRoot
+                for (tag in listOf("sync-mode", "sync-retry-count", "sync-timeout-seconds", "sync-parallelism")) {
+                    val field = onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+                    assertTrue(abs(field.width - taskName.width) <= 1f,
+                        "模式和执行参数应与任务名称等宽：tag=$tag, field=$field, taskName=$taskName")
+                }
+                for (tag in listOf("sync-include-rules", "sync-filter-rules")) {
+                    val rules = onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+                    assertTrue(abs(rules.left - content.left) <= 1f && abs(rules.right - content.right) <= 1f,
+                        "规则输入应占满网格内容宽度：tag=$tag, rules=$rules, content=$content")
+                }
                 onNodeWithTag("sync-mode").performClick()
                 onNodeWithText(AppStrings.sync_mode_bidirectional).performClick()
                 onNodeWithTag("sync-bidi-policy").performClick()

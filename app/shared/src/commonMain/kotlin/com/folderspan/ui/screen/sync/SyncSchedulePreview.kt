@@ -1,22 +1,30 @@
 package com.folderspan.ui.screen.sync
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.folderspan.ui.components.grid.GridList
 import com.folderspan.ui.state.main.SyncScheduleType
 
 @Composable
 private fun ScheduleSample() = MaterialTheme {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-        SyncScheduleSettings(SyncScheduleType.Weekly, true, "15", "02:30", 1 or 8, {}, {}, {}, {}, {})
-        SyncTriggerSettings(true, true, true, true, {}, {}, {}, {}, supportsConditions = true)
+    GridList(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        verticalSpacing = 16.dp,
+        horizontalSpacing = 16.dp,
+    ) {
+        syncExecutionSettings("1", "120", "1", {}, {}, {})
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            SyncScheduleSettings(SyncScheduleType.Weekly, true, "15", "02:30", 1 or 8, {}, {}, {}, {}, {})
+        }
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            SyncTriggerSettings(true, true, true, true, {}, {}, {}, {}, supportsConditions = true)
+        }
     }
 }
 

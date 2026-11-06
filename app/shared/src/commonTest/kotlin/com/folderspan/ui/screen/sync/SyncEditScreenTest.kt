@@ -2,10 +2,12 @@ package com.folderspan.ui.screen.sync
 
 import strings.AppStrings
 
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
@@ -26,6 +28,7 @@ import com.folderspan.ui.state.main.SyncMode
 import com.folderspan.ui.state.main.SyncConflictPolicy
 import com.folderspan.ui.state.main.SyncScheduleType
 import com.folderspan.data.main.device.DeviceType
+import com.folderspan.ui.components.grid.GridList
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -93,7 +96,9 @@ class SyncEditScreenTest {
         var parallelism by mutableStateOf("1")
         setContent {
             MaterialTheme {
-                SyncExecutionSettings(retries, timeout, parallelism, { retries = it }, { timeout = it }, { parallelism = it })
+                GridList(modifier = Modifier.fillMaxSize()) {
+                    syncExecutionSettings(retries, timeout, parallelism, { retries = it }, { timeout = it }, { parallelism = it })
+                }
             }
         }
         onNodeWithTag("sync-retry-count").performTextReplacement("5")

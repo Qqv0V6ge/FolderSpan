@@ -2,14 +2,14 @@ package com.folderspan.ui.screen.sync
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -49,24 +49,45 @@ internal fun SyncTriggerSettings(
     modifier: Modifier = Modifier, supportsConditions: Boolean = supportsSyncRunConditions(),
 ) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(AppStrings.sync_events_title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-        SyncTriggerToggle(AppStrings.sync_event_device, deviceConnect, "sync-event-device", onDeviceConnect)
-        SyncTriggerToggle(AppStrings.sync_event_network, networkAvailable, "sync-event-network", onNetworkAvailable)
-        Text(AppStrings.sync_events_hint, style = MaterialTheme.typography.bodySmall)
-        Text(AppStrings.sync_conditions_title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+        Text(AppStrings.sync_events_title, Modifier.semantics { heading() })
+        SyncSwitchRow(AppStrings.sync_event_device, deviceConnect, onDeviceConnect,
+            switchModifier = Modifier.testTag("sync-event-device"))
+        SyncSwitchRow(AppStrings.sync_event_network, networkAvailable, onNetworkAvailable,
+            switchModifier = Modifier.testTag("sync-event-network"))
+        Text(AppStrings.sync_events_hint)
+        Text(AppStrings.sync_conditions_title, Modifier.semantics { heading() })
         if (supportsConditions) {
-            SyncTriggerToggle(AppStrings.sync_require_wifi, requireWifi, "sync-require-wifi", onRequireWifi)
-            SyncTriggerToggle(AppStrings.sync_require_charging, requireCharging, "sync-require-charging", onRequireCharging)
-            Text(AppStrings.sync_conditions_hint, style = MaterialTheme.typography.bodySmall)
-        } else Text(AppStrings.sync_conditions_unsupported, style = MaterialTheme.typography.bodySmall)
+            SyncSwitchRow(AppStrings.sync_require_wifi, requireWifi, onRequireWifi,
+                switchModifier = Modifier.testTag("sync-require-wifi"))
+            SyncSwitchRow(AppStrings.sync_require_charging, requireCharging, onRequireCharging,
+                switchModifier = Modifier.testTag("sync-require-charging"))
+            Text(AppStrings.sync_conditions_hint)
+        } else Text(AppStrings.sync_conditions_unsupported)
     }
 }
 
 @Composable
-private fun SyncTriggerToggle(label: String, checked: Boolean, tag: String, onChecked: (Boolean) -> Unit, modifier: Modifier = Modifier) {
-    ListItem(modifier = modifier, headlineContent = { Text(label) }, trailingContent = {
-        Switch(checked, onChecked, Modifier.testTag(tag).semantics { contentDescription = label })
-    })
+internal fun SyncSwitchRow(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    supportingText: String? = null,
+    switchModifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(label)
+            if (supportingText != null) {
+                Text(supportingText)
+            }
+        }
+        Switch(checked, onCheckedChange, switchModifier.semantics { contentDescription = label })
+    }
 }
 
 @Composable

@@ -6,8 +6,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.folderspan.PlatformType
@@ -76,22 +74,21 @@ internal fun SyncScheduleSettings(
             }
         }
         if (type != SyncScheduleType.Manual) {
-            ListItem(headlineContent = { Text(AppStrings.ui_enable_scheduled_execution) },
-                trailingContent = { Switch(enabled, onEnabledChange, Modifier.testTag("sync-schedule-enabled")
-                    .semantics { contentDescription = AppStrings.ui_enable_scheduled_execution }) })
+            SyncSwitchRow(AppStrings.ui_enable_scheduled_execution, enabled, onEnabledChange,
+                switchModifier = Modifier.testTag("sync-schedule-enabled"))
         }
         if (type == SyncScheduleType.Interval) {
             OutlinedTextField(interval, onIntervalChange, label = { Text(AppStrings.ui_interval_minutes) }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.fillMaxWidth().testTag("sync-schedule-interval"))
+                modifier = Modifier.widthIn(max = 320.dp).fillMaxWidth().testTag("sync-schedule-interval"))
         }
         if (type == SyncScheduleType.Daily || type == SyncScheduleType.Weekly) {
             OutlinedTextField(time, onTimeChange, label = { Text(AppStrings.sync_schedule_time) }, singleLine = true,
                 isError = parseSyncScheduleTime(time) == null, supportingText = { Text(AppStrings.sync_schedule_time_hint) },
-                modifier = Modifier.fillMaxWidth().testTag("sync-schedule-time"))
+                modifier = Modifier.widthIn(max = 320.dp).fillMaxWidth().testTag("sync-schedule-time"))
         }
         if (type == SyncScheduleType.Weekly) {
-            Text(AppStrings.sync_schedule_weekdays, style = MaterialTheme.typography.titleSmall)
+            Text(AppStrings.sync_schedule_weekdays)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 syncWeekdayLabels().forEachIndexed { index, label ->
                     val bit = 1 shl index
@@ -99,9 +96,9 @@ internal fun SyncScheduleSettings(
                         label = { Text(label) }, modifier = Modifier.testTag("sync-schedule-weekday-$index"))
                 }
             }
-            if (weekdays !in 1..127) Text(AppStrings.sync_weekday_required, color = MaterialTheme.colorScheme.error)
+            if (weekdays !in 1..127) Text(AppStrings.sync_weekday_required)
         }
-        Text(syncSchedulePlatformHint(), style = MaterialTheme.typography.bodySmall)
-        if (type != SyncScheduleType.Manual) Text(AppStrings.sync_schedule_catch_up_hint, style = MaterialTheme.typography.bodySmall)
+        Text(syncSchedulePlatformHint())
+        if (type != SyncScheduleType.Manual) Text(AppStrings.sync_schedule_catch_up_hint)
     }
 }

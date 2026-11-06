@@ -1,15 +1,14 @@
 package com.folderspan.ui.screen.sync
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.dp
 import com.folderspan.ui.components.menu.EditableExposedOutlinedDropdownMenu
 import com.folderspan.ui.components.model.StringListUiState
 import com.folderspan.ui.state.main.*
@@ -32,42 +31,55 @@ private fun bidiPolicyLabel(policy: SyncBidiConflictPolicy): String = when (poli
     SyncBidiConflictPolicy.Target -> AppStrings.sync_bidi_target
 }
 
-@Composable
-internal fun SyncModeSettings(
+internal fun LazyGridScope.syncModeSettings(
     mode: SyncMode, bidiPolicy: SyncBidiConflictPolicy, recycle: Boolean, retention: String, threshold: String,
     onModeChange: (SyncMode) -> Unit, onBidiPolicyChange: (SyncBidiConflictPolicy) -> Unit, onRecycleChange: (Boolean) -> Unit,
     onRetentionChange: (String) -> Unit, onThresholdChange: (String) -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    item(key = "sync-mode") {
         EditableExposedOutlinedDropdownMenu(
             optionsUiState = StringListUiState(SyncMode.entries.map(::syncModeLabel)), value = syncModeLabel(mode),
             onValueChange = { value -> SyncMode.entries.firstOrNull { syncModeLabel(it) == value }?.let(onModeChange) },
             label = { Text(AppStrings.sync_mode_label) }, modifier = Modifier.fillMaxWidth().testTag("sync-mode"), readOnly = true,
         )
+    }
+    item(span = { GridItemSpan(maxLineSpan) }) {
         Text(when (mode) {
             SyncMode.Update -> AppStrings.sync_mode_update_hint
             SyncMode.Mirror -> AppStrings.sync_mode_mirror_hint
             SyncMode.BackupThenClean -> AppStrings.sync_mode_backup_clean_hint
             SyncMode.Bidirectional -> AppStrings.sync_mode_bidirectional_hint
-        }, style = MaterialTheme.typography.bodyMedium)
-        if (mode == SyncMode.Bidirectional) {
+        })
+    }
+    if (mode == SyncMode.Bidirectional) {
+        item(key = "sync-bidi-policy") {
             EditableExposedOutlinedDropdownMenu(
                 optionsUiState = StringListUiState(SyncBidiConflictPolicy.entries.map(::bidiPolicyLabel)), value = bidiPolicyLabel(bidiPolicy),
                 onValueChange = { value -> SyncBidiConflictPolicy.entries.firstOrNull { bidiPolicyLabel(it) == value }?.let(onBidiPolicyChange) },
                 label = { Text(AppStrings.sync_bidi_policy) }, modifier = Modifier.fillMaxWidth().testTag("sync-bidi-policy"), readOnly = true,
             )
-            Text(AppStrings.sync_bidi_policy_hint, style = MaterialTheme.typography.bodySmall)
         }
-        if (mode in listOf(SyncMode.Mirror, SyncMode.Bidirectional)) {
-            ListItem(headlineContent = { Text(AppStrings.sync_recycle_label) },
-                supportingContent = { Text(if (recycle) AppStrings.sync_recycle_hint else AppStrings.sync_preview_no_recycle) },
-                trailingContent = { Switch(recycle, onRecycleChange, Modifier.testTag("sync-recycle").semantics { contentDescription = AppStrings.sync_recycle_label }) })
-            if (recycle) OutlinedTextField(retention, onRetentionChange,
-                label = { Text(AppStrings.sync_retention_days) }, singleLine = true,
-                isError = retention.toIntOrNull() !in 1..365,
-                supportingText = { Text(AppStrings.sync_invalid_retention) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.fillMaxWidth().testTag("sync-retention"))
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Text(AppStrings.sync_bidi_policy_hint)
+        }
+    }
+    if (mode in listOf(SyncMode.Mirror, SyncMode.Bidirectional)) {
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            SyncSwitchRow(AppStrings.sync_recycle_label, recycle, onRecycleChange,
+                supportingText = if (recycle) AppStrings.sync_recycle_hint else AppStrings.sync_preview_no_recycle,
+                switchModifier = Modifier.testTag("sync-recycle"))
+        }
+        if (recycle) {
+            item(key = "sync-retention") {
+                OutlinedTextField(retention, onRetentionChange,
+                    label = { Text(AppStrings.sync_retention_days) }, singleLine = true,
+                    isError = retention.toIntOrNull() !in 1..365,
+                    supportingText = { Text(AppStrings.sync_invalid_retention) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth().testTag("sync-retention"))
+            }
+        }
+        item(key = "sync-delete-threshold") {
             OutlinedTextField(threshold, onThresholdChange, label = { Text(AppStrings.sync_delete_threshold) }, singleLine = true,
                 isError = threshold.toIntOrNull() !in 1..100_000, supportingText = { Text(AppStrings.sync_delete_threshold_hint) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
