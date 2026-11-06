@@ -1,12 +1,23 @@
 package com.folderspan.ui.screen.plugin
 
 import com.folderspan.plugin.PluginRunState
+import com.folderspan.plugin.PluginLicenseFailure
 import com.folderspan.ui.components.pagestate.PageViewState
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 
 class PluginPageStartupStateTest {
+    @Test
+    fun authorizationRejectionWinsOverOldContentAndFirstFrameLoading() {
+        for (reason in PluginLicenseFailure.entries) {
+            val blocked = PluginRunState("blocked", authorizationFailure = reason)
+            for (hasTree in listOf(false, true)) {
+                assertIs<PageViewState.Error>(pluginPageViewState(true, null, null, blocked, true, hasTree), reason.code)
+            }
+        }
+    }
+
     @Test
     fun aRunningRuntimeWaitsForItsFirstPageFrame() {
         for (phase in listOf(null, "starting", "running")) {

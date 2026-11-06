@@ -11,6 +11,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -32,6 +33,8 @@ import com.folderspan.service.mcp.file.*
 import com.folderspan.ui.components.dialog.FullSizeFileSelectorDialog
 import com.folderspan.ui.components.file.*
 import com.folderspan.ui.components.pagestate.*
+import com.folderspan.ui.components.status.StatusWidget
+import com.folderspan.ui.components.status.StatusWidgetDefaults
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.navigation.*
 import com.folderspan.utils.PathUtils
@@ -45,16 +48,20 @@ import strings.AppStrings
 internal typealias PluginFilePicker = (extension: String, onResult: (Result<ByteArray?>) -> Unit) -> Unit
 internal expect val pluginBrowserFilePicker: PluginFilePicker?
 
+private data class PluginOperationRejection(val reason: PluginLicenseFailure, val observedRunState: PluginRunState?, val accountGeneration: Long?)
+
 internal object PluginManageScreen : AppScreenRoute {
     @Composable
     override fun Content() {
         val language = currentPluginLanguage()
         val repository = koinInject<PluginRepository>()
         val runtime = koinInject<PluginRuntimeManager>()
+        val authorizationGeneration = com.folderspan.proPluginAuthorizationGeneration()
         val resolver = koinInject<FileEndpointResolver>()
         val navigator = LocalAppNavigator.currentOrThrow
         val plugins by repository.plugins.collectAsState()
         val logs by runtime.logs.collectAsState()
+        val runStates by runtime.states.collectAsState()
         val runtimeUnavailable by runtime.unavailableReason.collectAsState()
         val storageFailures by repository.storageFailures.collectAsState()
         val recoveryErrors by com.folderspan.utils.PluginRecoveryStatus.errors.collectAsState()
@@ -70,15 +77,31 @@ internal object PluginManageScreen : AppScreenRoute {
         var signerConflict by remember { mutableStateOf<PluginSignerMismatchException?>(null) }
         var pendingPackage by remember { mutableStateOf<ByteArray?>(null) }
         var selectingKey by remember { mutableStateOf(false) }
+        var authorizationFailures by remember { mutableStateOf<Map<String?, PluginOperationRejection>>(emptyMap()) }
+        var authorizationRetryPackage by remember { mutableStateOf<ByteArray?>(null) }
+        var installationFailure by remember { mutableStateOf<String?>(null) }
         LaunchedEffect(runtime) { runtime.toasts.collect { if (!it.global) snackbar.showSnackbar(it.message) } }
-        fun operation(action: suspend () -> Unit) {
+        fun operation(pluginId: String? = null, installing: Boolean = false, action: suspend () -> Unit) {
             if (busy) return
             scope.launch {
                 busy = true
-                try { action() }
+                try {
+                    action()
+                    authorizationFailures = authorizationFailures - pluginId
+                    if (installing) installationFailure = null
+                }
                 catch (cancelled: CancellationException) { throw cancelled }
                 catch (failure: PluginSignerMismatchException) { signerConflict = failure }
-                catch (failure: Exception) { snackbar.showSnackbar(failure.message ?: AppStrings.ui_operation_failed) }
+                catch (failure: PluginAuthorizationException) {
+                    authorizationFailures = authorizationFailures + (pluginId to PluginOperationRejection(failure.reason, runStates[pluginId], authorizationGeneration))
+                    if (installing) installationFailure = null
+                }
+                catch (failure: Exception) {
+                    if (installing) {
+                        installationFailure = failure.message ?: AppStrings.ui_operation_failed
+                        authorizationFailures = authorizationFailures - null
+                    } else snackbar.showSnackbar(failure.message ?: AppStrings.ui_operation_failed)
+                }
                 finally { busy = false }
             }
         }
@@ -87,13 +110,19 @@ internal object PluginManageScreen : AppScreenRoute {
                 pendingPackage = bytes
                 val browserPicker = pluginBrowserFilePicker
                 if (browserPicker == null) selectingKey = true
-                else browserPicker("fsplugin-key") { result -> operation {
+                else browserPicker("fsplugin-key") { result -> operation(installing = true) {
                     pendingPackage = null
                     val key = result.getOrThrow()
                     try { if (key != null && repository.install(bytes, key)) snackbar.showSnackbar(AppStrings.plugin_install_success) }
                     finally { key?.fill(0) }
                 } }
-            } else if (repository.install(bytes)) snackbar.showSnackbar(AppStrings.plugin_install_success)
+            } else try {
+                if (repository.install(bytes)) snackbar.showSnackbar(AppStrings.plugin_install_success)
+                authorizationRetryPackage = null
+            } catch (failure: PluginAuthorizationException) {
+                authorizationRetryPackage = bytes
+                throw failure
+            }
         }
         suspend fun readSelectedFile(file: FileSimpleInfo, limit: Long): ByteArray {
             val gateway = resolver.resolve(FileEndpointRef(FileProtocol.Local))
@@ -111,9 +140,29 @@ internal object PluginManageScreen : AppScreenRoute {
         PluginManageContent(
             plugins = plugins.values.sortedBy { it.i18n.name(it.manifest, language) },
             language = language,
-            selectedId = selected, logs = logs[selected].orEmpty(), unavailable = unavailable,
+            selectedId = selected, logs = if (plugins[selected]?.onlineArtifact != null && runStates[selected]?.authorizationGeneration != authorizationGeneration)
+                emptyList() else logs[selected].orEmpty(), unavailable = unavailable,
             storageFailures = storageFailures,
             recoveryErrors = recoveryErrors,
+            authorizationFailures = runStates.mapNotNull { (id, state) -> state.forAuthorizationGeneration(authorizationGeneration).authorizationFailure?.let { id to it } }.toMap() +
+                authorizationFailures.mapNotNull { (id, rejection) ->
+                    id?.takeIf { runStates[it] === rejection.observedRunState }?.let {
+                        it to requireNotNull(pluginLicenseFailureForGeneration(rejection.reason, rejection.accountGeneration, authorizationGeneration))
+                    }
+                }.toMap(),
+            installAuthorizationFailure = authorizationFailures[null]?.let { pluginLicenseFailureForGeneration(it.reason, it.accountGeneration, authorizationGeneration) },
+            installationFailure = installationFailure,
+            onAuthorizationRecovery = if (com.folderspan.PRO_AVAILABLE) { { id, recovery ->
+                when (recovery) {
+                    PluginAuthorizationRecovery.SignIn -> com.folderspan.proPluginSignInScreen()?.let(navigator::push)
+                    PluginAuthorizationRecovery.Marketplace -> com.folderspan.proMarketplaceScreen()?.let(navigator::push)
+                    PluginAuthorizationRecovery.Orders -> com.folderspan.proPluginOrdersScreen()?.let(navigator::push)
+                    PluginAuthorizationRecovery.Retry -> if (id != null) operation(id) {
+                        repository.setEnabled(id, true)
+                        runtime.revalidateAuthorization(id)
+                    } else authorizationRetryPackage?.let { bytes -> operation(installing = true) { install(bytes) } }
+                }
+            } } else null,
             busy = busy, snackbar = snackbar,
             onSelect = { selected = it }, onBack = { navigator.pop() },
             onDevelopment = { navigator.push(PluginDevelopmentScreen) },
@@ -121,24 +170,27 @@ internal object PluginManageScreen : AppScreenRoute {
             onInstall = {
                 val browserPicker = pluginBrowserFilePicker
                 if (browserPicker == null) selectingFile = true
-                else browserPicker("fsplugin") { result -> operation { result.getOrThrow()?.let { install(it) } } }
+                else browserPicker("fsplugin") { result -> operation(installing = true) { result.getOrThrow()?.let { install(it) } } }
             },
-            onEnabled = { id, enabled -> operation { repository.setEnabled(id, enabled) } },
-            onPermission = { id, permission, enabled -> operation { repository.setPermission(id, permission, enabled) } },
+            onEnabled = { id, enabled -> operation(id) {
+                repository.setEnabled(id, enabled)
+                if (enabled && plugins[id]?.onlineArtifact != null) runtime.revalidateAuthorization(id)
+            } },
+            onPermission = { id, permission, enabled -> operation(id) { repository.setPermission(id, permission, enabled) } },
             onUninstall = { uninstall = it }, onClearLogs = { selected?.let(runtime::clearLogs) },
             onDirectories = { id -> editingDirectories = plugins[id] },
         )
         editingDirectories?.let { current ->
             PluginDirectoryRuleDialog(current.manifest, current.directoryGrants,
                 displayName = current.i18n.name(current.manifest, language),
-                onConfirm = { rules -> editingDirectories = null; operation {
+                onConfirm = { rules -> editingDirectories = null; operation(current.manifest.id) {
                     repository.setDirectoryGrants(current.manifest.id, rules, current.accessRevision)
                 } }, onDismiss = { editingDirectories = null })
         }
         uninstall?.let { id ->
             AlertDialog(onDismissRequest = { uninstall = null }, title = { Text(AppStrings.plugin_uninstall) },
                 text = { Text(AppStrings.plugin_uninstall_message) },
-                confirmButton = { TextButton({ uninstall = null; operation { repository.uninstall(id, true); runtime.clearLogs(id); selected = null } }) { Text(AppStrings.plugin_uninstall) } },
+                confirmButton = { TextButton({ uninstall = null; operation(id) { repository.uninstall(id, true); runtime.clearLogs(id); selected = null } }) { Text(AppStrings.plugin_uninstall) } },
                 dismissButton = { TextButton({ uninstall = null }) { Text(AppStrings.ui_cancel) } })
         }
         signerConflict?.let { conflict ->
@@ -156,7 +208,7 @@ internal object PluginManageScreen : AppScreenRoute {
         }
         if (selectingFile) PluginInstallFileDialog(onDismiss = { selectingFile = false }) { file ->
             selectingFile = false
-            operation { install(readSelectedFile(file, 20L * 1024 * 1024)) }
+            operation(installing = true) { install(readSelectedFile(file, 20L * 1024 * 1024)) }
         }
         if (selectingKey) PluginInstallFileDialog(
             onDismiss = { selectingKey = false; pendingPackage = null },
@@ -165,7 +217,7 @@ internal object PluginManageScreen : AppScreenRoute {
             selectingKey = false
             val bytes = pendingPackage
             pendingPackage = null
-            if (bytes != null) operation {
+            if (bytes != null) operation(installing = true) {
                 val key = readSelectedFile(file, 4096)
                 try { if (repository.install(bytes, key)) snackbar.showSnackbar(AppStrings.plugin_install_success) }
                 finally { key.fill(0) }
@@ -191,6 +243,10 @@ internal fun PluginManageContent(
     recoveryErrors: Map<String, String> = emptyMap(),
     onDirectories: (String) -> Unit = {},
     language: String = "en",
+    authorizationFailures: Map<String, PluginLicenseFailure> = emptyMap(),
+    installAuthorizationFailure: PluginLicenseFailure? = null,
+    onAuthorizationRecovery: ((String?, PluginAuthorizationRecovery) -> Unit)? = null,
+    installationFailure: String? = null,
 ) {
     var moreActions by remember { mutableStateOf(false) }
     val storageMessage = when {
@@ -229,6 +285,19 @@ internal fun PluginManageContent(
         }, snackbarHost = { SnackbarHost(snackbar, Modifier.testTag("plugin-manage-snackbar")) }) { padding ->
             Column(Modifier.fillMaxSize().padding(padding)) {
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                installAuthorizationFailure?.let { reason ->
+                    PluginAuthorizationFeedback(reason, Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState()),
+                        onRecover = onAuthorizationRecovery?.let { recover -> { recover(null, it) } })
+                }
+                installationFailure?.let { message ->
+                    StatusWidget(AppStrings.plugin_license_install_failed,
+                        modifier = Modifier.testTag("plugin-installation-failure").heightIn(max = 240.dp).verticalScroll(rememberScrollState()),
+                        supportingText = message, actionLabel = AppStrings.plugin_install, onAction = onInstall,
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        liveRegionMode = LiveRegionMode.Assertive,
+                    ) { Icon(Icons.Outlined.Info, null, Modifier.size(StatusWidgetDefaults.VisualSize)) }
+                }
                 Row(Modifier.weight(1f).fillMaxWidth()) {
                     if (twoPanes || selected == null) {
                         val listModifier = if (twoPanes) Modifier.width(if (size == WindowSizeClass.Medium) 240.dp else 320.dp).fillMaxHeight() else Modifier.fillMaxSize()
@@ -240,7 +309,13 @@ internal fun PluginManageContent(
                                     ListItem(
                                         headlineContent = { Text(plugin.i18n.name(plugin.manifest, language)) },
                                         supportingContent = {
-                                            Text(storageFailures[plugin.manifest.id] ?: recoveryErrors[plugin.manifest.id] ?: plugin.incompatibleReason ?: "${plugin.manifest.version} · ${if (plugin.enabled) AppStrings.plugin_enabled else if (plugin.crashes.size >= 3) AppStrings.plugin_auto_disabled else AppStrings.plugin_disabled}")
+                                            Text(authorizationFailures[plugin.manifest.id]?.let { pluginAuthorizationMessage(it).title }
+                                                ?: storageFailures[plugin.manifest.id] ?: recoveryErrors[plugin.manifest.id] ?: plugin.incompatibleReason ?: "${plugin.manifest.version} · ${if (plugin.enabled) AppStrings.plugin_enabled else if (plugin.crashes.size >= 3) AppStrings.plugin_auto_disabled else AppStrings.plugin_disabled}")
+                                        },
+                                        trailingContent = {
+                                            if (authorizationFailures[plugin.manifest.id] != null) {
+                                                TextButton({ onSelect(plugin.manifest.id) }) { Text(AppStrings.ui_view_details) }
+                                            }
                                         },
                                         leadingContent = {
                                             Surface(
@@ -271,7 +346,9 @@ internal fun PluginManageContent(
                     if (twoPanes || selected != null) {
                         PageStateLayout(if (selected == null) PageViewState.Empty(AppStrings.plugin_select) else PageViewState.Content, Modifier.weight(1f).fillMaxHeight()) {
                             selected?.let { PluginDetails(it, logs, busy, onEnabled, onPermission, onUninstall, onClearLogs,
-                                Modifier.fillMaxSize(), onDirectories, language) }
+                                Modifier.fillMaxSize(), onDirectories, language,
+                                authorizationFailures[it.manifest.id],
+                                onAuthorizationRecovery?.let { recover -> { recovery -> recover(it.manifest.id, recovery) } }) }
                         }
                     }
                 }
@@ -287,6 +364,8 @@ private fun PluginDetails(
     onUninstall: (String) -> Unit, onClearLogs: () -> Unit, modifier: Modifier = Modifier,
     onDirectories: (String) -> Unit = {},
     language: String = "en",
+    authorizationFailure: PluginLicenseFailure? = null,
+    onAuthorizationRecovery: ((PluginAuthorizationRecovery) -> Unit)? = null,
 ) {
     val manifest = plugin.manifest
     var level by remember(manifest.id) { mutableStateOf<String?>(null) }
@@ -321,13 +400,25 @@ private fun PluginDetails(
         item("enabled-switch") {
             ListItem(
                 headlineContent = { Text(AppStrings.plugin_enabled) },
-                supportingContent = { Text(plugin.incompatibleReason ?: if (plugin.enabled) "插件正在运行" else "插件已停用") },
+                  supportingContent = { Text(authorizationFailure?.let { pluginAuthorizationMessage(it).title }
+                      ?: plugin.incompatibleReason ?: if (plugin.enabled) AppStrings.plugin_license_enabled_intent else AppStrings.plugin_disabled) },
                 trailingContent = {
                     Switch(plugin.enabled, { onEnabled(manifest.id, it) }, enabled = !busy && plugin.incompatibleReason == null)
                 },
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent)
             )
         }
+
+          authorizationFailure?.let { reason ->
+              item("authorization") { PluginAuthorizationFeedback(reason, onRecover = onAuthorizationRecovery,
+                  pluginName = plugin.i18n.name(manifest, language)) }
+          }
+
+          if (manifest.licensing.mode == "account-online") {
+              item("online-conditions") {
+                  Text(AppStrings.plugin_license_online_conditions, style = MaterialTheme.typography.bodyMedium)
+              }
+          }
 
         if (manifest.permissions.isNotEmpty()) {
             item("permissions-header") {

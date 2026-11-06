@@ -85,7 +85,7 @@ class ToolboxScreenTest {
                                             icon = "star",
                                         ),
                                     )
-                            ),
+                            ), licensing = PluginLicensing("standalone")
                     )
                 val store = PluginTestBlobStore()
                 val reads = AtomicInteger()
@@ -186,7 +186,7 @@ class ToolboxScreenTest {
                                         showInToolbox = false,
                                     ),
                                 )
-                        ),
+                        ), licensing = PluginLicensing("standalone")
                 )
             var installed by mutableStateOf(listOf(InstalledPlugin(manifest)))
             var available by mutableStateOf(true)

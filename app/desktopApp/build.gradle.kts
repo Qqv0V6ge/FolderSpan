@@ -72,6 +72,7 @@ val desktopJavaHome = listOf(
 ).firstNotNullOfOrNull(::resolveJdkHome)
 
 kotlin {
+    if (findProject(":plugin") != null) sourceSets.named("test") { kotlin.srcDir("src/pluginTest/kotlin") }
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_11)
     }
@@ -96,6 +97,10 @@ dependencies {
     implementation(libs.napier)
 
     testImplementation(kotlin("test"))
+    if (findProject(":plugin") != null) {
+        testImplementation(project(":plugin"))
+        testImplementation(libs.kotlinx.serialization.json)
+    }
 }
 
 val isStandardEdition = rootProject.findProject(":proMain") == null

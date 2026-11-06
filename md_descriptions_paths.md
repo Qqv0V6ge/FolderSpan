@@ -2,6 +2,17 @@
 
 本文件用于汇总仓库中的专项 Markdown 文件及其路径；同步范围排除根目录其他通用文档和 `server/`，`openspec/` 仅登记主规范、活跃变更与已归档变更；描述按“目录名 + 文档内容”生成。
 
+- openspec/changes/archive/2026-11-06-enforce-paid-plugin-online-authorization / 付费插件持续在线授权、原包防转发、切号停止与显著提示提案：openspec/changes/archive/2026-11-06-enforce-paid-plugin-online-authorization/proposal.md
+- openspec/changes/archive/2026-11-06-enforce-paid-plugin-online-authorization / 三个月凭证、四秒运行预算与一秒终止、可信包及账号会话隔离、具体提示、隔离模拟资金验收与跨仓责任设计：openspec/changes/archive/2026-11-06-enforce-paid-plugin-online-authorization/design.md
+- openspec/changes/archive/2026-11-06-enforce-paid-plugin-online-authorization / 包与工具链、账号/设备授权、正式安装、共享执行守卫、材料生命周期、停止预算及各平台编译回归验收；含五档窗口和读屏语义实际渲染、期限调整与免费重签、成果保留及下架和作者注销语义的联合验收，含桌面无窗口CLI稳定状态和明确原因验收，已完成文档中英文实页与 Android/JVM/iOS/JS/Wasm 真实服务和引擎链路验收，资金隔离模拟，并完成中断、挂起恢复、旧回调丢弃及成果保留核对的任务：openspec/changes/archive/2026-11-06-enforce-paid-plugin-online-authorization/tasks.md
+- openspec/changes/archive/2026-11-06-enforce-paid-plugin-online-authorization/specs/paid-plugin-online-authorization / 账号设备购买校验、退出切号、退款断网五秒停用与持久可访问提示规范：openspec/changes/archive/2026-11-06-enforce-paid-plugin-online-authorization/specs/paid-plugin-online-authorization/spec.md
+- openspec/changes/archive/2026-11-06-enforce-paid-plugin-online-authorization/specs/plugin-package / 签名许可模式、平台受控包与全部正式安装入口的购买校验规范：openspec/changes/archive/2026-11-06-enforce-paid-plugin-online-authorization/specs/plugin-package/spec.md
+- openspec/changes/archive/2026-11-06-enforce-paid-plugin-online-authorization/specs/plugin-quickjs-runtime / 在线实例启动及持续执行授权、活动定时器不得阻止停用、免费独立运行规范：openspec/changes/archive/2026-11-06-enforce-paid-plugin-online-authorization/specs/plugin-quickjs-runtime/spec.md
+- openspec/changes/archive/2026-11-06-enforce-paid-plugin-online-authorization/specs/manage-plugins / 插件列表、安装和详情中的明确授权原因、持久阻断与恢复动作规范：openspec/changes/archive/2026-11-06-enforce-paid-plugin-online-authorization/specs/manage-plugins/spec.md
+- openspec/changes/archive/2026-11-06-enforce-paid-plugin-online-authorization/specs/plugin-marketplace-acquisition / 购买前显著披露联网条件、正式安装授权及凭证到期不重复收费规范：openspec/changes/archive/2026-11-06-enforce-paid-plugin-online-authorization/specs/plugin-marketplace-acquisition/spec.md
+- openspec/changes/archive/2026-11-06-enforce-paid-plugin-online-authorization/specs/plugin-developer-tooling / CLI签名许可配置、独立正式包与私有在线送审材料边界规范：openspec/changes/archive/2026-11-06-enforce-paid-plugin-online-authorization/specs/plugin-developer-tooling/spec.md
+- openspec/changes/archive/2026-11-06-enforce-paid-plugin-online-authorization/specs/account-lifecycle-client-access / 退出切号及账号截止撤销付费运行能力、保留独立本地成果规范：openspec/changes/archive/2026-11-06-enforce-paid-plugin-online-authorization/specs/account-lifecycle-client-access/spec.md
+
 
 
 - openspec/changes/archive/2026-10-18-add-cli-plugin-publishing / 本机终端账号登录、固定私有源码及签名包商城送审、审核状态和中断恢复的 CLI 提案，19 项完成及验证边界：openspec/changes/archive/2026-10-18-add-cli-plugin-publishing/proposal.md
@@ -43,6 +54,7 @@
 - docs/networking / Device HTTP 路由客户端 requestId、batchId 请求取消说明（Remote Share 使用 Session，不在此范围）：docs/networking/http-client-request-cancel.md
 - docs/networking / MCP Streamable HTTP 服务（含原生生命周期与 Runtime 客户端监听归属、Token Scope、本机默认监听与可选局域网、HTTP/HTTPS 端点、仅列出和连接已发现设备的工具、四数据源跨源操作、4 MiB 范围读取、512 KiB 直接写入/追加、目录创建、乐观并发条件、敏感度标记与安全说明）；含终态任务清理失败码、同 ID 重试与数据保护边界：docs/networking/mcp-http-server.md
 - docs/networking / Headless Runtime Web UI 与 Desktop 原有服务隔离（run 与 IDEA hotRun 开发版资源快速启动、none/JS/Wasm 独立发行与 JAR 资源读取、访问密钥离线重置与存储位置、端口 12043、统一 runtime 登录与内联目标切换、移除 standalone、显式会话令牌、默认跨域访问与可选来源白名单、明文 HTTP 风险、WebSocket 平台协议与 HTTP 正文、宿主设备/FSAR 正文直接传输与分享范围响应、原生目录数量与不可读回退同步、轻量递归统计、完整文件名与冲突原因、受限目录计数边界、符号链接拒绝、有界事件推送、浏览器目标隔离与资源回收）：docs/networking/web-ui.md
+- openspec/specs/paid-plugin-online-authorization / 正式付费插件当前账号设备授权、退出切号、退款断网五秒停止、凭证免费续签与显著可访问提示规范：openspec/specs/paid-plugin-online-authorization/spec.md
 - openspec/specs/headless-management-api / Headless 管理 API 的平台协议、默认 HTTP/HTTPS 跨域访问、可选来源白名单、Host 与显式令牌校验、原生操作和资源生命周期规范：openspec/specs/headless-management-api/spec.md
 - docs/networking / 同账号设备局域网自动连接（含本机默认关闭开关、五分钟可信快照、严格身份字段、显式授权模式、发现/连接签名证明、防重放与临时授权撤销）：docs/networking/account-device-lan-auto-connect.md
 - docs/networking / WebRTC 统一 Session 的候选期限、双栈与多 TURN URI、原生服务错误码、认证观测方向、Linux 地址切换、浏览器与双 Android 互通、SSH Mac/iOS、严格测试 CA 的 Android TLS 443 中继/证书拒绝复验、资源恢复和锁文件边界：docs/networking/device-session-over-webrtc.md
@@ -114,7 +126,7 @@
 - openspec/specs/webrtc-device-path-rpc / WebRTC 承载的 Device Session 远端路径浏览、权限与符号链接边界规范：openspec/specs/webrtc-device-path-rpc/spec.md
 - openspec/specs/webrtc-device-rpc / WebRTC 先审批再建连，并用 Device Session 信封承载设备 RPC 的规范：openspec/specs/webrtc-device-rpc/spec.md
 
-- docs/product / 工具箱图片快照、首次页面提交等待与尺寸通知补发、稳定 Canvas 与十四种图表、独立私有插件仓库与可选子模块、v1 包加密与强制签名、API 1 Material 3 Widget、目录授权、Canvas 与十种图表、Compose 语言映射、源码诊断和保留原实例的首帧原子热重载指南；宿主 SDK 外部化、签名模块 ABI、WebSocket DevTools、源码目录树/高亮/基础语法诊断与断连不重放、正式共享及开发独立 Worker、参考目录、Native/Web 有界栈预算及 Android 真机/R8、Apple Keychain、Windows DPAPI 验收范围说明；Windows/macOS 自有 QuickJS JNI 构建、真实图库通过、Darwin 目录 ABI 与构建工具要求、两个 npm 包的静态只读仓库、作用域在线安装与当前开发版本直接替换、统一 HTTPS 仓库、模板 .npmrc 与禁止文件依赖安装；私有文件管理、软件主题与打开自动连接；实际安装快照排查与 Application 右侧独立私有文件主标签；代码区独立滚动、可读选中行与默认软件色板；应用 Logo 与刷新、断线自动恢复；页面服务连接入口、Studio 可信云链接、Ed25519 临时设备身份、双时钟租约失效锁存、离线撤销防迟到响应复活、有界 WSS 与各平台未验收边界；当前开发者服务的工程租约、活跃与回收站分块上传、产物、会话票据、发布及账务接口约定、插件管理与开发页 Snackbar 操作提示；新增开发者发布规范草案入口，含正式插件 KV 账号隔离、云端使用资格、前台同步及容量限制；Compose API 参考统一在文档站查阅；云端开发默认信任 folderspan.com，支持自建来源覆盖：docs/product/plugin-development.md
+- docs/product / 工具箱图片快照、首次页面提交等待与尺寸通知补发、稳定 Canvas 与十四种图表、独立私有插件仓库与可选子模块、v1 包加密与强制签名、API 1 Material 3 Widget、目录授权、Canvas 与十种图表、Compose 语言映射、源码诊断和保留原实例的首帧原子热重载指南；宿主 SDK 外部化、签名模块 ABI、WebSocket DevTools、源码目录树/高亮/基础语法诊断与断连不重放、正式共享及开发独立 Worker、参考目录、Native/Web 有界栈预算及 Android 真机/R8、Apple Keychain、Windows DPAPI 验收范围说明；Windows/macOS 自有 QuickJS JNI 构建、真实图库通过、Darwin 目录 ABI 与构建工具要求、两个 npm 包的静态只读仓库、作用域在线安装与当前开发版本直接替换、统一 HTTPS 仓库、模板 .npmrc 与禁止文件依赖安装；私有文件管理、软件主题与打开自动连接；实际安装快照排查与 Application 右侧独立私有文件主标签；代码区独立滚动、可读选中行与默认软件色板；应用 Logo 与刷新、断线自动恢复；页面服务连接入口、Studio 可信云链接、Ed25519 临时设备身份、双时钟租约失效锁存、离线撤销防迟到响应复活、有界 WSS 与各平台未验收边界；当前开发者服务的工程租约、活跃与回收站分块上传、产物、会话票据、发布及账务接口约定、插件管理与开发页 Snackbar 操作提示；新增开发者发布规范草案入口，含正式插件 KV 账号隔离、云端使用资格、前台同步及容量限制；Compose API 参考统一在文档站查阅；云端开发默认信任 folderspan.com，支持自建来源覆盖；补充正式许可候选与在线执行边界、必填许可示例、显著提示、无界面状态查询的账号隔离、iOS 前后台停止与重新在线验证及实际未验收范围；桌面目标插件无窗口命令、独占资料目录、持续在线、NDJSON 状态与安全退出码：docs/product/plugin-development.md
 - plugin/sdk / SDK 0.1.0 的 UI/SDK 演示、Endpoint、插件私有目录与大文件分块读写、普通目录授权、稳定 Canvas 分平台真实验收；Windows v23 同已落盘 SDK 两源正常冷12/12与原失败/未采用候选，Mac最终SDK v24普通12/12、iOS Debug首1/1和10/12及官方非默认两缓存LimitedRelease最终v24完整12/12/原Native5/5模拟器范围、Android当前SDK13与Native22独立通过及最终SDK13设备后验、五ABI unsigned R8/资源收缩与静态DEX检查不冒安装、Web v13真实69帧/六Main Actor和本站最终15浏览器/未变来源144Node记录；十四图、自定义系列/图表、覆盖/标注、宿主时钟局部重绘、受管理字体及PNG/滤镜组合释放；宿主SDK外部化、独立ABI、原公开声明与源文件数量口径、159类型/186操作有限合同生成与类型漂移检查、原Compose参考目录说明、多语言 API 与有界包内字典；SDK/工具 0.1.0 固定 HTTPS 仓库安装与模板 .npmrc；Compose API 参考统一在文档站查阅：plugin/sdk/README.md
 - plugin/graphics-api / Compose 图形 API 固定基线、六类平台发布产物与锁定来源核对、可复现的原生标量夹具与同 VM 宿主模块导出检查、原语言映射、默认参数与重载、生成及行为证据范围：plugin/graphics-api/README.md
 - plugin/graphics-api / Compose 图形共同闭包的完整声明、参数、返回值与原 Kotlin 签名参考：plugin/graphics-api/reference.md
@@ -122,7 +134,7 @@
 - plugin/sdk/src/charts / 十四种原生图表的数据、气泡面积与显式分箱/统计/累计、有身份的四种标注、当前布局背景/前景覆盖与稳定绘图回调、控制器、视口与跟随、可访问数据及图像导出接口：plugin/sdk/src/charts/README.md
 
 - plugin/docs-sync / 插件文档同步验证脚本、补丁与报告仅本地保留、Git 忽略规则及临时副本清理约定：plugin/docs-sync/README.md
-- plugin/tooling / 终端 Agent 全套交互与直接恢复旧会话，移除 CLI/TUI 用量统计及后台额度拦截，保留未知请求保护：plugin/tooling/README.md
+- plugin/tooling / 终端 Agent 全套交互与直接恢复旧会话，移除 CLI/TUI 用量统计及后台额度拦截，保留未知请求保护，签名许可模式、在线送审材料用途与定价一致性：plugin/tooling/README.md
 - plugin/examples/sdk-showcase / 中英多语言课程、逐键回退与语言事件、状态保持和后台消息、保持 1.0.0 的开发示例包；插件私有目录免授权读写与 32 MiB 分块文件示例、普通文件目录授权、UI/SDK 独立页面、稳定 Canvas、十四图与滤镜/字体/标注/覆盖/自定义绘制及交互课程、覆盖检查和三种模式签名演示包；宿主 SDK 外部化、签名模块 ABI、Worker 执行与参考目录说明；SDK/工具 0.1.0 固定 HTTPS 仓库安装与模板 .npmrc；Compose API 参考统一在文档站查阅，移除应用与示例中的重复参考页：plugin/examples/sdk-showcase/README.md
 
 - docs/product / 全量 Material Symbols 与单 Widget 代码、图标搜索、工具箱图标继承、页面内浮层边界、官网 36 类组件与全部样式、144 个原生工厂、命名插槽、Modifier、主题令牌、按钮、图标按钮与 Card 背景内容色配对及固定高度默认内边距、控制器与唯一 API 1 契约：docs/product/plugin-material3-ui.md
@@ -165,7 +177,7 @@
 - openspec/changes/archive/2026-10-20-add-plugin-i18n/specs/plugin-developer-tooling / 双语项目模板、默认语言配置、目录自动打包、签名与失败保护增量规范：openspec/changes/archive/2026-10-20-add-plugin-i18n/specs/plugin-developer-tooling/spec.md
 - openspec/changes/archive/2026-10-20-add-plugin-i18n/specs/plugin-widget-sdk / 应用完整语言上下文、首次构建一致性与语言切换状态保持增量规范：openspec/changes/archive/2026-10-20-add-plugin-i18n/specs/plugin-widget-sdk/spec.md
 
-- docs/product / 工具 0.1.0 的 ECDSA P-256/SHA-256 强制签名、规范二进制输入、公钥身份绑定、冲突拒绝、开发隔离与跨平台互通契约：docs/product/plugin-signing.md
+- docs/product / 插件签名、许可清单、作者候选与平台受控包协议、密文和运行材料边界、持续在线运行守卫及平台生命周期限制：docs/product/plugin-signing.md
 - plugin / 独立私有插件仓库结构、SDK 与工具构建、常规 JVM 画刷/着色器、作者 ShaderBrush 九阶段原生对照、Paint 空 Shader 依赖与 Brush 元数据退款及文字缓存/字体更新/720 组布局查询及四种 drawText 原生对照、HTTPS npm 仓库分发、私有文件分块存储和物理路径及可选子模块接入；宿主 SDK 外部化、签名模块 ABI、Worker 执行与参考目录及文档同步资料本地保留说明；Windows/macOS JNI 构建工具、重建入口及 macOS 签名核对；Compose API 参考统一在文档站查阅：plugin/README.md
 
 - openspec/changes/archive/2026-10-07-add-plugin-endpoint-sdk / Endpoint 四类来源对象、标准目录、书签与共享入口的变更提案：openspec/changes/archive/2026-10-07-add-plugin-endpoint-sdk/proposal.md
@@ -176,7 +188,7 @@
 - openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts / 方案 A 的稳定 Canvas、十四种图表及滤镜/字体/标注/覆盖/自定义系列与类型交付提案：openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts/proposal.md
 - openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts / 方案 A 有限绘图、六项高级能力、十四图、API 31 有界宿主 Path 池、Canvas/Chart/离屏共享头及字体/布局缓存授权与持续计费、模块 ABI 与资源/帧/平台设计及公开类型耦合与冷路径修复后的实际验收上下文：openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts/design.md
 - openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts / 稳定 Canvas、六项高级功能与十四图55/55完成任务、现有内核复用、草稿整理与有限八族动态合同、独立默认值及静态CFF OTF实际验收，未验证发布目标按矩阵保留：openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts/tasks.md
-- openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts / 草稿 live reach 与 Any 冻结、真实字体 timer/持续计费、JNI/Scene 退休、Native113/UIText142 严格编译链接、历史冷失败与默认 Release OOM、Android PNG 前置计费、描述构造修正、限定 Release 1/1+1/1+12/12、标准 Debug 原十二 11/12、CString 指针复制与 Native pinned 候选 1/1+12/12 及字节/Syntax 五项 oracle、最终共享 FX Windows 十二 9/12、Mac JVM 十二 12/12、canonical Debug 1/1+10/12 与限定 Release 1/1+12/12、Windows 首挂载 JFR/CPU/构造与控制边界分段及十四服务候选 10/12、Scene 单字段与组合候选各 11/12、Custom 主要边界未复现及 finalizer/六 lambda 审计、当前共享源六函数对象与空 custom 候选十二各 11/12、a746 恢复、当前 canonical Mac JVM 十二与限定 Release UIKit 十二各 12/12、Windows SDK 编码候选十二 12/12 仅性能及可替换判断/Proxy 守卫回归、修正版353合同与十二12/12零跳过、最终两叶落盘对应5193相同与4非runtime差异、正常81模块与6ce全同、最终SDK Mac JVM十二12/12、最终SDK限定Release模拟器十二12/12及原Debug/默认Release限制、Web替换串行dispose与实际owner引用诊断、Worker对齐原生pendingWork门禁及Native17项真实回归、controlled八项范围、正常新WASM52锁定源与真实私有导出签名、最后 canonical Native 五项真实 oracle 证据：openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts/draft-audit.md
+- openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts / Any getter 与 Builder 泛型返回冻结、公开 API 限制、正常运行拒绝与冻结源码清单：openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts/draft-audit.md
 - openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts / 原完整 Compose 映射 85 项任务及 62/85 冻结状态、范围调整处置与未完成记录：openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts/tasks-full-compose-history.md
 - openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts/specs/plugin-canvas-sdk / 稳定 Canvas SDK 形状/路径/文字/图片/图层、Android 有界宿主 Path 借用、Canvas/Chart/离屏共享头与字体/布局缓存持续计费、高级滤镜、授权字体资产及同步/资源规范：openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts/specs/plugin-canvas-sdk/spec.md
 - openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts/specs/plugin-canvas-execution / 稳定 Canvas 的同步执行、输入/帧、资源域、导航/重载、权限及预算规范：openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts/specs/plugin-canvas-execution/spec.md
@@ -200,17 +212,17 @@
 - openspec/specs/plugin-runtime-module-contract / 签名模块需求、执行前 ABI 检查、当前开发基线与首次发布边界主规范：openspec/specs/plugin-runtime-module-contract/spec.md
 - openspec/specs/plugin-sdk-package-boundary / SDK 外部化、构建需求、开发握手、同源导出与包体积边界主规范：openspec/specs/plugin-sdk-package-boundary/spec.md
 - openspec/specs/plugin-developer-reference-catalog / 文档与测试参考目录归属、应用不编入完整目录、showcase 精简、生成基线与故障隔离主规范：openspec/specs/plugin-developer-reference-catalog/spec.md
-- openspec/specs/manage-plugins / 定义用户管理插件的界面：从工具箱进入插件管理，安装插件包，查看已安装插件及其详情，撤销或恢复权限，查看运行日志，启用、停用与卸载。插件的整个生命周期都能由用户掌控。主规范：openspec/specs/manage-plugins/spec.md
+- openspec/specs/manage-plugins / 插件管理、侧载安装、权限和日志、当前授权状态、显著持久原因与恢复动作主规范：openspec/specs/manage-plugins/spec.md
 - openspec/specs/plugin-file-actions / 定义插件在文件与目录菜单中贡献的动作：插件如何声明适用条件，系统如何在单项菜单和多选批量菜单中匹配这些条件，以及调用时传给插件的上下文。插件借此在文件管理的主流程中直接处理用户选中的条目。主规范；包含动作及来源名称本地化、标题变化保持匹配与稳定身份：openspec/specs/plugin-file-actions/spec.md
 - openspec/specs/plugin-host-api / 定义可信宿主 SDK 模块通过私有 `folderspan` 桥接调用的底层宿主接口：键值存储、文件、网络、通知、闹钟、定时器与日志，以及它们的错误码和配额。插件作者通过 `@folderspan/sdk` 使用对应公开能力；所有平台上的底层接口形态与错误语义一致。主规范；包含同步语言与消息桥接、统一错误及后台语言事件；包含正式插件 KV 账号隔离、自动同步、仅本地大值及本地调用完成语义：openspec/specs/plugin-host-api/spec.md
 - openspec/specs/plugin-storage-server-sync / 正式插件 KV 默认同账号双向同步、匿名及账号独立空间、云端使用资格、离线合并与删除传播、容量限制、会话隔离、调度及卸载恢复主规范：openspec/specs/plugin-storage-server-sync/spec.md
 - openspec/specs/plugin-i18n / 插件包内语言字典与预算、应用完整语言来源、逐键回退、同步翻译与命名参数、宿主文案和稳定身份、运行时更新及实例隔离主规范：openspec/specs/plugin-i18n/spec.md
-- openspec/specs/plugin-package / 规定 FolderSpan 第三方插件包 `.fsplugin` 的格式、清单字段和解包时的安全限制，以及插件从侧载安装、升级、启停到卸载的生命周期。各平台行为一致。主规范；包含可选默认语言、签名覆盖及安装和存储重开前的语言资源校验：openspec/specs/plugin-package/spec.md
+- openspec/specs/plugin-package / 插件清单和作者签名、平台受控分发、许可模式、侧载账号设备验证、密文材料与签名身份主规范：openspec/specs/plugin-package/spec.md
 - openspec/specs/plugin-permissions / 定义插件权限的声明方式、安装和升级时征得用户同意的流程、事后撤销，以及文件路径访问边界、敏感路径排除和网络域名白名单。插件只能使用用户明确同意过的能力。主规范：openspec/specs/plugin-permissions/spec.md
-- openspec/specs/plugin-quickjs-runtime / 规定插件 JavaScript 在各平台的执行环境：Android、Desktop、iOS 与 Web JS/Wasm 上一致的语言与模块语义、插件之间的隔离、资源上限、按需启动与空闲回收、异常终止与自动停用，以及平台不支持时的降级表现。主规范：openspec/specs/plugin-quickjs-runtime/spec.md
+- openspec/specs/plugin-quickjs-runtime / 跨平台JavaScript执行、隔离和按需回收、在线实例启动授权、退款断网五秒内停止与免费独立运行主规范：openspec/specs/plugin-quickjs-runtime/spec.md
 - openspec/specs/plugin-toolbox-pages / 定义插件在工具箱中贡献页面的方式，以及声明式 UI 协议 v1：插件提交组件树，宿主按应用 Material 3 主题渲染，用户交互以事件形式回传给插件。整个过程不使用 WebView，也不执行插件提供的原生界面代码。主规范；包含本地化入口与页面标题、按展示名称排序及稳定路由：openspec/specs/plugin-toolbox-pages/spec.md
 
-- openspec/specs/plugin-developer-tooling / 独立 TypeScript 项目创建、单一配置、严格构建、宿主 SDK external 与 ABI 握手、源码诊断、热重载、三种模式签名正式包，以及 CLI 账号、固定源码商城送审、状态查询和幂等恢复主规范；包含双语模板、默认语言配置、语言资源自动打包去重与失败保护：openspec/specs/plugin-developer-tooling/spec.md
+- openspec/specs/plugin-developer-tooling / 插件单一配置、签名许可、独立正式包与在线送审材料、开发构建及商城送审恢复主规范：openspec/specs/plugin-developer-tooling/spec.md
 
 - openspec/specs/plugin-development-mode / 开发页直接配对、显式授权与撤销、revision 更新、状态恢复与重启、失败回退、正式环境隔离和跨平台连接主规范：openspec/specs/plugin-development-mode/spec.md
 
@@ -230,7 +242,7 @@
 
 
 
-- openspec/specs/plugin-marketplace-acquisition / 免费与付费购买、冻结订单、权益、签名安装和模拟支付的主规范：openspec/specs/plugin-marketplace-acquisition/spec.md
+- openspec/specs/plugin-marketplace-acquisition / 商城购买和权益、平台受控下载安装、付款前显著披露联网条件及凭证免费重签主规范：openspec/specs/plugin-marketplace-acquisition/spec.md
 
 - openspec/specs/plugin-marketplace-catalog / 公开发布快照、组合筛选、详情和评论反馈的商城主规范：openspec/specs/plugin-marketplace-catalog/spec.md
 
@@ -252,11 +264,11 @@
 - openspec/changes/archive/2026-10-21-add-account-deletion-client / 本人条件、密码确认、申请/撤回、本人插件/收益/交易管理与双语可访问交互增量规范：openspec/changes/archive/2026-10-21-add-account-deletion-client/specs/account-deletion-client/spec.md
 - openspec/changes/archive/2026-10-21-add-account-deletion-client / 账号云写入、身份代次、到期连接收敛和独立本地成果保护增量规范：openspec/changes/archive/2026-10-21-add-account-deletion-client/specs/account-lifecycle-client-access/spec.md
 - openspec/changes/archive/2026-10-21-add-account-deletion-client / Pro 配置冷静期暂停、原账号保留与确认恢复后续传增量规范：openspec/changes/archive/2026-10-21-add-account-deletion-client/specs/sync-pro-configuration-settings/spec.md
-- docs/product / 账号注销入口、密码确认、固定截止、显式撤回、云端暂停与本地成果保护：docs/product/account-deletion.md
+- docs/product / 账号注销、固定截止与显式撤回、云端暂停、独立后台监控、按账号及登录代次清理插件凭证并保护本地成果：docs/product/account-deletion.md
 - openspec/changes/archive/2026-10-21-add-account-deletion-client / 注销与本人管理契约、幂等恢复、阶段访问及本地清理范围、自动化证据与平台验收矩阵：openspec/changes/archive/2026-10-21-add-account-deletion-client/implementation.md
 - docs/product / 本人插件下架确认、销售收益与人工结算记录、交易历史、分页/身份隔离及权威注销条件边界：docs/product/account-management.md
 - openspec/specs/account-deletion-client / 本人注销条件、密码确认、固定截止、显式撤回、幂等恢复及本人插件/收益/交易管理主规范：openspec/specs/account-deletion-client/spec.md
-- openspec/specs/account-lifecycle-client-access / 主动云写入限制、原身份和固定截止、在线能力收敛、独立本地成果保护及权威恢复主规范：openspec/specs/account-lifecycle-client-access/spec.md
+- openspec/specs/account-lifecycle-client-access / 账号云能力截止、原身份隔离、在线插件退出切号与到期停止、凭证清理及本地成果保护主规范：openspec/specs/account-lifecycle-client-access/spec.md
 - openspec/specs/cross-source-file-drop-copy / 全来源拖拽复制、临时本地落点、固定快照与目录回退、连接等待、多端外部导入和指针预览规范：openspec/specs/cross-source-file-drop-copy/spec.md
 - openspec/changes/archive/2026-10-07-add-cross-source-drag-copy / 全来源拖拽复制、会话准备任务交接和移动预览追记提案：openspec/changes/archive/2026-10-07-add-cross-source-drag-copy/proposal.md
 - openspec/changes/archive/2026-10-07-add-cross-source-drag-copy / 拖拽会话、目录解析、Task 交接、资源租约与跨端预览设计及验证风险：openspec/changes/archive/2026-10-07-add-cross-source-drag-copy/design.md
@@ -321,8 +333,7 @@
 - openspec/specs/plugin-cli-agent / 终端插件开发 Agent 的模型与 SDK 资料、受约束修改和恢复、任务验收、无凭据连接、审查及交付证据主规范：openspec/specs/plugin-cli-agent/spec.md
 - openspec/changes/add-cli-agent-tui / 终端全套交互、完整正文与滚动、移除 CLI/TUI 用量与累计额度拦截的提案：openspec/changes/add-cli-agent-tui/proposal.md
 - openspec/changes/add-cli-agent-tui / 终端全套交互与后台用量拦截删除，原请求身份、模型容量和未知结果防重发设计：openspec/changes/add-cli-agent-tui/design.md
-- openspec/changes/add-cli-agent-tui / 后台用量拦截删除与旧会话恢复，552项回归（536通过）、知识指纹补充验证、双语教程及提交前排障复核：openspec/changes/add-cli-agent-tui/implementation.md
+- openspec/changes/add-cli-agent-tui / CLI 与 TUI 共用实现入口、当前交互、未知请求保护、默认参数与双协议验证范围及外部环境边界：openspec/changes/add-cli-agent-tui/implementation.md
 - openspec/changes/add-cli-agent-tui / 终端交互与后台用量删除返修任务，两协议默认执行、旧额度恢复及真实 PTY 验收全部完成：openspec/changes/add-cli-agent-tui/tasks.md
 - openspec/changes/add-cli-agent-tui/specs/plugin-cli-agent-tui / 终端全功能与滚动、无用量额度阻断、旧会话直接继续及未知请求保护增量规范：openspec/changes/add-cli-agent-tui/specs/plugin-cli-agent-tui/spec.md
 - openspec/changes/add-cli-agent-tui/specs/plugin-cli-agent / 普通 CLI 与 TUI 共用无累计额度执行、凭据、原请求身份及未知结果防重发规范：openspec/changes/add-cli-agent-tui/specs/plugin-cli-agent/spec.md
-- openspec/changes/add-cli-agent-tui/verification / 后台额度删除验收：默认参数、缺回执、旧会话及未知请求防重发，区分完整回归、知识指纹补充与首轮失败证据：openspec/changes/add-cli-agent-tui/verification/requirements.md

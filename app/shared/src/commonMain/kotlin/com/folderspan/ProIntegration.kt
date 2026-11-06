@@ -24,6 +24,9 @@ import com.folderspan.pro.di.*
 import com.folderspan.pro.domain.model.AccountNotificationPayloadKeys
 import com.folderspan.pro.domain.model.AppUpdateChannel
 import com.folderspan.pro.presentation.navigation.ProRoutes
+import com.folderspan.pro.presentation.navigation.ProPendingLoginRoute
+import com.folderspan.pro.presentation.navigation.ProAccountManagementRoute
+import com.folderspan.pro.domain.model.AccountManagementSection
 import com.folderspan.pro.presentation.screen.feedback.ErrorLogFeedbackLaunch
 import com.folderspan.pro.presentation.screen.sync.registerProDeviceSettingChangeSync
 import com.folderspan.pro.presentation.screen.sync.registerProSnapshotChangeSync
@@ -53,6 +56,11 @@ import strings.AppStrings
 internal const val PRO_AVAILABLE = true
 
 internal fun proMarketplaceScreen(): AppScreenRoute? = ProRoutes.marketplaceScreen()
+internal fun proPluginSignInScreen(): AppScreenRoute? = ProRoutes.userProfileScreen()
+internal fun proPluginOrdersScreen(): AppScreenRoute? = ProRoutes.screen(ProPendingLoginRoute(ProAccountManagementRoute(AccountManagementSection.Orders)))
+
+@Composable
+internal fun proPluginAuthorizationGeneration(): Long? = SessionManager.identityGenerations.collectAsState().value
 
 internal data class ProRuntimeDependencies(
     val accountDeviceTrustRuntime: AccountDeviceTrustRuntime,
@@ -186,7 +194,7 @@ internal fun ProRuntimeEffects(dependencies: ProRuntimeDependencies, settings: S
             deviceState.disconnectAccountWebRtcRoom(WebRtcOfficialGateway.websocketUrl())
         }
         if (lifecycle.expired && currentAccountIdentity(pluginSyncServices.accountDeletionController.origin) == lifecycle.identity) {
-            SessionManager.clear()
+            lifecycle.identity?.let { SessionManager.clearIfCurrent(it.userUuid, it.generation) }
         }
     }
     LaunchedEffect(lifecycle.identity, lifecycle.current?.coolingOffEndsAt, recoverySession?.userUuid) {

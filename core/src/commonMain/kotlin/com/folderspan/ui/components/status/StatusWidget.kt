@@ -36,6 +36,8 @@ fun StatusWidget(
     onAction: (() -> Unit)? = null,
     containerColor: Color = Color.Transparent,
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
+    liveRegionMode: LiveRegionMode = LiveRegionMode.Polite,
+    supportingActions: (@Composable () -> Unit)? = null,
     visualContent: @Composable () -> Unit,
 ) {
     Surface(
@@ -46,7 +48,7 @@ fun StatusWidget(
         Column(
             modifier = Modifier
                 .padding(StatusWidgetDefaults.ContentPadding)
-                .semantics { liveRegion = LiveRegionMode.Polite },
+                .semantics { liveRegion = liveRegionMode },
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(
                 space = StatusWidgetDefaults.ContentSpacing,
@@ -82,6 +84,7 @@ fun StatusWidget(
                     )
                 }
             }
+            supportingActions?.invoke()
         }
     }
 }

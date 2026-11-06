@@ -33,6 +33,7 @@ import com.folderspan.plugin.PluginDevelopmentStatus
 import com.folderspan.plugin.InstalledPlugin
 import com.folderspan.plugin.PluginLogEntry
 import com.folderspan.plugin.PluginManifest
+import com.folderspan.plugin.PluginLicensing
 import com.folderspan.ui.components.pagestate.*
 import com.folderspan.utils.WindowSizeClass
 import io.github.skeptick.libres.LibresSettings
@@ -363,7 +364,7 @@ class PluginUiTest {
 
     @Test
     fun managementShowsLogsWithIdenticalTimestampsAndFiltersTheirLevels() = runComposeUiTest {
-        val plugin = InstalledPlugin(PluginManifest(1, "org.test.logs", "Logs", "1.0.0", 1, "main.js"))
+        val plugin = InstalledPlugin(PluginManifest(1, "org.test.logs", "Logs", "1.0.0", 1, "main.js", licensing = PluginLicensing("standalone")))
         val logs = listOf(
             PluginLogEntry(42, "error", "First failure", sequence = 1),
             PluginLogEntry(42, "error", "Second failure", sequence = 2),
@@ -387,7 +388,7 @@ class PluginUiTest {
     }
     @Test
     fun managementStorageWarningsUseSnackbarWhileKeepingThePluginVisible() = runComposeUiTest {
-        val plugin = InstalledPlugin(PluginManifest(1, "org.test.storage", "Storage", "1.0.0", 1, "main.js"))
+        val plugin = InstalledPlugin(PluginManifest(1, "org.test.storage", "Storage", "1.0.0", 1, "main.js", licensing = PluginLicensing("standalone")))
         val reason = "Plugin storage unavailable"
         setContent { MaterialTheme { Box(Modifier.size(360.dp, 640.dp)) {
             PluginManageContent(listOf(plugin), plugin.manifest.id, emptyList(), null, false, remember { SnackbarHostState() },

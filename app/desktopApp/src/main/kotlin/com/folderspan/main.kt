@@ -81,6 +81,12 @@ private var desktopNotificationsInitialized = false
 
 @OptIn(ExperimentalComposeUiApi::class)
 fun main(args: Array<String>) {
+    desktopMain(args) { runDesktopPluginCliIfRequested(it) }
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+internal fun desktopMain(args: Array<String>, pluginCommand: (Array<String>) -> Int?) {
+    pluginCommand(args)?.let { code -> kotlin.system.exitProcess(code) }
     // The app and tray share the platform theme observer instead of polling per window.
     ComposeUiFlags.pollSystemTheme = false
 
@@ -92,8 +98,10 @@ fun main(args: Array<String>) {
     val runtimeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     var runtimeJob: Job? = null
     var shutdownHook: Thread? = null
+    var pluginSleepObserver: AutoCloseable? = null
     try {
         ApplicationDataCleanup.completePendingCleanup().getOrThrow()
+        pluginSleepObserver = observeDesktopPluginSleep()
         initKoin()
         val ready = CompletableDeferred<Unit>()
         val job = runtimeScope.launch(start = CoroutineStart.LAZY) {
@@ -270,9 +278,12 @@ fun main(args: Array<String>) {
     } finally {
         runtimeJob?.cancel()
         runBlocking { runtimeJob?.join() }
-        runtimeScope.cancel()
-        shutdownHook?.let { hook -> runCatching { Runtime.getRuntime().removeShutdownHook(hook) } }
-        instanceLock?.close()
+        try { pluginSleepObserver?.close() }
+        finally {
+            runtimeScope.cancel()
+            shutdownHook?.let { hook -> runCatching { Runtime.getRuntime().removeShutdownHook(hook) } }
+            instanceLock?.close()
+        }
     }
 }
 

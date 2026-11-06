@@ -1,6 +1,8 @@
 package com.folderspan.ui.screen.plugin
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -52,6 +54,7 @@ internal class PluginPageScreen(private val id: String, private val page: String
         } else null
         val repository = environment?.repository ?: koinInject<PluginRepository>()
         val manager = environment?.runtime ?: koinInject<PluginRuntimeManager>()
+        val authorizationGeneration = com.folderspan.proPluginAuthorizationGeneration()
         val fontResolver = LocalFontFamilyResolver.current
         val currentFontResolver by rememberUpdatedState(fontResolver)
         val density = LocalDensity.current
@@ -70,16 +73,19 @@ internal class PluginPageScreen(private val id: String, private val page: String
         val trees by manager.trees.collectAsState()
         val unavailable by manager.unavailableReason.collectAsState()
         val installed = if (projectId == null || environment != null) plugins[id] else null
+        val pageAuthorizationGeneration = authorizationGeneration.takeIf { installed?.onlineArtifact != null }
         val images = installed?.images.orEmpty()
         val scope = rememberCoroutineScope()
         val snackbar = remember { SnackbarHostState() }
-        val pluginViewStates = remember(id, page) { mutableMapOf<String, PluginViewState>() }
-        val eventSequence = remember(id, page) { longArrayOf(0L) }
+        val pluginViewStates = remember(id, page, pageAuthorizationGeneration) { mutableMapOf<String, PluginViewState>() }
+        val eventSequence = remember(id, page, pageAuthorizationGeneration) { longArrayOf(0L) }
         var context by remember { mutableStateOf<JsonObject?>(null) }
         var reload by remember { mutableIntStateOf(0) }
         var pageOpened by remember(manager, id, page) { mutableStateOf(false) }
         var awaitingFirstFrame by remember(manager, id, page) { mutableStateOf(true) }
         var failure by remember { mutableStateOf<String?>(null) }
+        var authorizationFailure by remember(manager, id, page) { mutableStateOf<PluginLicenseFailure?>(null) }
+        var failureGeneration by remember(manager, id, page) { mutableStateOf<Long?>(null) }
         val declaredPage = installed?.manifest?.contributes?.toolboxPages?.firstOrNull { it.id == page }
         suspend fun send(event: JsonObject) { if (environment != null) environment.send(id, event) else manager.send(id, event) }
         LaunchedEffect(declaredPage, projectId, installed?.manifest) {
@@ -90,6 +96,8 @@ internal class PluginPageScreen(private val id: String, private val page: String
         }
         LaunchedEffect(manager, id, page, installed?.enabled, if (projectId == null) installed?.manifest?.version else null, reload, unavailable) {
             failure = null
+            authorizationFailure = null
+            failureGeneration = null
             pageOpened = false
             awaitingFirstFrame = true
             if (installed?.enabled != true || declaredPage == null || unavailable != null) return@LaunchedEffect
@@ -100,6 +108,7 @@ internal class PluginPageScreen(private val id: String, private val page: String
                 awaitingFirstFrame = false
                 awaitCancellation()
             } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: PluginAuthorizationException) { failureGeneration = authorizationGeneration; authorizationFailure = error.reason }
             catch (error: Exception) { failure = error.message ?: AppStrings.ui_operation_failed }
             finally { withContext(NonCancellable) {
                 if (environment != null) runCatching { environment.send(id, buildJsonObject { put("type", "pageClose"); put("pageId", page) }) }
@@ -107,10 +116,11 @@ internal class PluginPageScreen(private val id: String, private val page: String
             } }
         }
         LaunchedEffect(manager) { manager.toasts.collect { if (it.pluginId == id && !it.global) snackbar.showSnackbar(it.message) } }
-        LaunchedEffect(manager, id, page, pageOpened, context, states[id]?.phase) {
-            if (pageOpened && installed?.enabled == true && states[id]?.phase == "running") context?.let {
+        LaunchedEffect(manager, id, page, pageOpened, context, states[id]?.phase, authorizationGeneration) {
+            if (pageOpened && installed?.enabled == true && states[id]?.forAuthorizationGeneration(authorizationGeneration)?.phase == "running") context?.let {
                 try { send(buildJsonObject { put("type", "pageContext"); put("pageId", page); put("context", it) }) }
                 catch (cancelled: CancellationException) { throw cancelled }
+                catch (error: PluginAuthorizationException) { failureGeneration = authorizationGeneration; authorizationFailure = error.reason }
                 catch (error: Exception) { failure = error.message ?: AppStrings.ui_operation_failed }
             }
         }
@@ -118,17 +128,20 @@ internal class PluginPageScreen(private val id: String, private val page: String
             if (event.pluginId == id && event.pageId == page && event.generation == trees[id]?.get(page)?.generation) navigator.pop()
         } }
         val tree = trees[id]?.get(page)
+        val runtime = states[id]?.forAuthorizationGeneration(authorizationGeneration).takeIf { pageOpened || it?.authorizationFailure != null }
+        val licenseFailure = pluginLicenseFailureForGeneration(authorizationFailure, failureGeneration, authorizationGeneration) ?: runtime?.authorizationFailure
         val viewState = pluginPageViewState(installed?.enabled == true && declaredPage != null,
-            unavailable, failure, states[id].takeIf { pageOpened }, awaitingFirstFrame, tree != null)
+            unavailable, failure, runtime, awaitingFirstFrame, tree != null, licenseFailure)
         val navigation = tree?.navigation
         val routeIds = navigation?.routes ?: listOf("0")
         val routeId = routeIds.last()
-        val pluginOverlays = remember(routeId) { PluginOverlayHost() }
+        val pluginOverlays = remember(routeId, pageAuthorizationGeneration) { PluginOverlayHost() }
         val pluginViewState = pluginViewStates.getOrPut(routeId) { PluginViewState() }
         pluginViewState.sequence = maxOf(pluginViewState.sequence, eventSequence[0])
         SideEffect { pluginViewStates.keys.retainAll(routeIds.toSet()) }
         val back: () -> Unit = {
-            if (pluginOverlays.dismissTop()) Unit
+            if (viewState != PageViewState.Content) navigator.pop()
+            else if (pluginOverlays.dismissTop()) Unit
             else if (routeIds.size == 1) navigator.pop()
             else scope.launch {
                 runCatching { send(buildJsonObject {
@@ -141,15 +154,32 @@ internal class PluginPageScreen(private val id: String, private val page: String
             backInfo = routeIds.dropLast(1).asReversed().map(::PluginNavigationEventInfo),
         )
         NavigationBackHandler(state = navigationState, isBackEnabled = true, onBackCompleted = back)
+        fun requestReload() {
+            scope.launch {
+                try {
+                    if (projectId != null) development.reload(projectId) else { manager.stop(id); reload++ }
+                } catch (cancelled: CancellationException) { throw cancelled }
+                catch (error: PluginAuthorizationException) { failureGeneration = authorizationGeneration; authorizationFailure = error.reason }
+                catch (error: Exception) { snackbar.showSnackbar(error.message ?: AppStrings.ui_operation_failed) }
+            }
+        }
         val visiblePage = installed?.manifest?.contributes?.toolboxPages?.firstOrNull { it.id == (navigation?.pageId ?: page) }
         PluginPageContent(
             title = visiblePage?.let { installed?.i18n?.pageTitle(it, language) } ?: id,
             language = language,
             state = viewState, tree = tree, images = images, snackbar = snackbar,
-            onBack = back, onReload = { scope.launch {
-                if (projectId != null) development.reload(projectId) else { manager.stop(id); reload++ }
-            } },
+            onBack = back, onReload = ::requestReload,
             viewState = pluginViewState,
+            authorizationFailure = licenseFailure,
+            pluginName = installed?.let { it.i18n.name(it.manifest, language) } ?: AppStrings.plugin_title,
+            onAuthorizationRecovery = if (com.folderspan.PRO_AVAILABLE) { { recovery ->
+                when (recovery) {
+                    PluginAuthorizationRecovery.SignIn -> com.folderspan.proPluginSignInScreen()?.let(navigator::push)
+                    PluginAuthorizationRecovery.Marketplace -> com.folderspan.proMarketplaceScreen()?.let(navigator::push)
+                    PluginAuthorizationRecovery.Orders -> com.folderspan.proPluginOrdersScreen()?.let(navigator::push)
+                    PluginAuthorizationRecovery.Retry -> requestReload()
+                }
+            } } else null,
             overlays = pluginOverlays,
             highlight = highlight,
             onContext = { context = it },
@@ -162,7 +192,9 @@ internal class PluginPageScreen(private val id: String, private val page: String
                             put("nodeKey", event.nodeKey); put("eventName", event.eventName); put("generation", event.generation); put("sequence", event.sequence)
                         }
                         if (environment != null) environment.sendUserEvent(id, eventMessage) else manager.sendUserEvent(id, eventMessage)
-                    } catch (error: Exception) { snackbar.showSnackbar(error.message.orEmpty()) }
+                    } catch (cancelled: CancellationException) { throw cancelled }
+                    catch (error: PluginAuthorizationException) { failureGeneration = authorizationGeneration; authorizationFailure = error.reason }
+                    catch (error: Exception) { snackbar.showSnackbar(error.message.orEmpty()) }
                 }
             },
         )
@@ -170,7 +202,11 @@ internal class PluginPageScreen(private val id: String, private val page: String
 }
 
 internal fun pluginPageViewState(enabled: Boolean, unavailable: String?, failure: String?,
-    runtime: PluginRunState?, awaitingFirstFrame: Boolean, hasTree: Boolean): PageViewState {
+    runtime: PluginRunState?, awaitingFirstFrame: Boolean, hasTree: Boolean,
+    authorizationFailure: PluginLicenseFailure? = runtime?.authorizationFailure): PageViewState {
+    authorizationFailure?.let {
+        return PageViewState.Error(PageErrorState(PageErrorType.Authority, pluginAuthorizationMessage(it).title))
+    }
     if (!enabled) return PageViewState.Empty(AppStrings.plugin_disabled)
     val error = when {
         unavailable != null -> PageErrorState(PageErrorType.General, AppStrings.plugin_unavailable + ": " + unavailable)
@@ -203,6 +239,9 @@ internal fun PluginPageContent(
     onContext: (JsonObject) -> Unit = {},
     language: String = "en",
     highlight: JsonObject? = null,
+    authorizationFailure: PluginLicenseFailure? = null,
+    onAuthorizationRecovery: ((PluginAuthorizationRecovery) -> Unit)? = null,
+    pluginName: String = title,
 ) {
     BoxWithConstraints(modifier.fillMaxSize().onPreviewKeyEvent { event ->
         if (event.key == Key.Escape && event.type == KeyEventType.KeyUp) { onBack(); true } else false
@@ -212,7 +251,11 @@ internal fun PluginPageContent(
             onContext(buildJsonObject { put("width", maxWidth.value); put("height", maxHeight.value); put("dark", dark); put("language", language) })
         }
         PageStateLayout(state, Modifier.fillMaxSize(), onRetry = onReload,
-            error = { ErrorBase(text = it.message ?: AppStrings.ui_operation_failed, actionLabel = AppStrings.plugin_reload, onAction = onReload) }) {
+            error = {
+                if (authorizationFailure != null) PluginAuthorizationFeedback(authorizationFailure,
+                    Modifier.verticalScroll(rememberScrollState()), onAuthorizationRecovery, pluginName)
+                else ErrorBase(text = it.message ?: AppStrings.ui_operation_failed, actionLabel = AppStrings.plugin_reload, onAction = onReload)
+            }) {
             tree?.let { PluginUiRenderer(it, images, onEvent, Modifier.fillMaxSize(), viewState, overlays, highlight) }
         }
         SnackbarHost(snackbar, Modifier.align(androidx.compose.ui.Alignment.BottomCenter))

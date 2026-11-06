@@ -15,6 +15,7 @@ import com.folderspan.localization.AppLanguageMode
 import com.folderspan.plugin.PluginConsentController
 import com.folderspan.plugin.PluginConsentRequest
 import com.folderspan.plugin.PluginManifest
+import com.folderspan.plugin.PluginLicensing
 import com.folderspan.plugin.PluginDevelopmentProject
 import com.folderspan.plugin.PluginDevelopmentStatus
 import com.folderspan.test.createInMemorySettings
@@ -39,7 +40,7 @@ class PluginDevelopmentKeyboardTest {
                 runComposeUiTest {
                     var status by mutableStateOf(PluginDevelopmentStatus("connected", 7))
                     var reloads = 0
-                    val manifest = PluginManifest(1, "org.example.raw-identity", "原始名称 Raw name", "1.2.3", 1, "main.js")
+                    val manifest = PluginManifest(1, "org.example.raw-identity", "原始名称 Raw name", "1.2.3", 1, "main.js", licensing = PluginLicensing("standalone"))
                     setContent { MaterialTheme { Box(Modifier.size(760.dp, 1100.dp)) {
                         PluginDevelopmentContent(true, listOf(PluginDevelopmentProject("raw-project", "https://development.example", manifest, status)),
                             emptyMap(), "", false, remember { SnackbarHostState() }, onBack = {}, onLink = {}, onPair = {},
@@ -80,7 +81,7 @@ class PluginDevelopmentKeyboardTest {
                 val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
                 val application = koinApplication { modules(module { single { controller }; single { settings } }) }
                 val manifest = PluginManifest(1, "org.example.raw-identity", "原始名称 Raw name", "1.2.3", 1,
-                    "main.js", permissions = setOf("storage"))
+                    "main.js", permissions = setOf("storage"), licensing = PluginLicensing("standalone"))
                 val request = PluginConsentRequest(manifest, null, manifest.permissions,
                     developmentSource = "https://development.example/原始来源")
                 try {

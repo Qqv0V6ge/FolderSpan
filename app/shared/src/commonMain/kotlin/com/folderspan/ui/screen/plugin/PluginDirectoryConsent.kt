@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import com.folderspan.plugin.PluginDirectoryRule
 import com.folderspan.plugin.PluginFileScope
 import com.folderspan.plugin.PluginManifest
+import com.folderspan.plugin.PluginLicensing
 import com.folderspan.plugin.validatePluginDirectoryRules
 
 @Composable
@@ -113,7 +114,7 @@ internal fun PluginDirectoryRulesEditor(
 private fun PluginDirectoryRulesPreview() {
     MaterialTheme {
         val manifest = PluginManifest(1, "org.example.preview", "报表插件", "1.0.0", 1, "main.js",
-            permissions = setOf("files.read", "files.write"), files = PluginFileScope(setOf("local", "device")))
+            permissions = setOf("files.read", "files.write"), files = PluginFileScope(setOf("local", "device")), licensing = PluginLicensing("standalone"))
         PluginDirectoryRulesEditor(manifest, listOf(PluginDirectoryRule("local", "/data/projects/*/exports")), {})
     }
 }

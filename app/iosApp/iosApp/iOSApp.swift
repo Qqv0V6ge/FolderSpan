@@ -57,6 +57,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
+        IosPluginLicenseBootstrap.shared.initialize(
+            publicKey: { PluginLicenseKeychain.shared.publicKey(scope: $0) },
+            signature: { PluginLicenseKeychain.shared.signature(scope: $0, message: $1) }
+        )
         KMPNotifier.shared.initialize(
             configuration: NotificationPlatformConfigurationIos(
                 showPushNotification: true,

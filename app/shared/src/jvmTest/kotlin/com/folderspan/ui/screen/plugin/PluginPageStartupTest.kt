@@ -87,7 +87,7 @@ class PluginPageStartupTest {
         val development = application.koin.get<PluginDevelopmentManager>()
         try {
             val manifest = PluginManifest(1, id, "Startup", "1.0.0", 1, "main.js",
-                contributes = PluginContributions(toolboxPages = listOf(PluginPage("main", "Main"))))
+                contributes = PluginContributions(toolboxPages = listOf(PluginPage("main", "Main"))), licensing = PluginLicensing("standalone"))
             val archive = ByteArrayOutputStream()
             ZipOutputStream(archive).use { zip ->
                 signedUiTestFiles(mapOf("manifest.json" to Json.encodeToString(manifest).encodeToByteArray(),
@@ -114,6 +114,7 @@ class PluginPageStartupTest {
             onNodeWithText(AppStrings.plugin_no_content).assertDoesNotExist()
             firstFrame.complete(Unit)
             waitUntil(timeoutMillis = 5000) { runtime.trees.value[id]?.get("main") != null }
+            waitUntil(timeoutMillis = 5000) { onAllNodesWithText("First frame").fetchSemanticsNodes().size == 1 }
             onNodeWithText("First frame").assertIsDisplayed()
             onNodeWithTag(PageStateTestTags.Loading).assertDoesNotExist()
             onNodeWithText(AppStrings.plugin_no_content).assertDoesNotExist()

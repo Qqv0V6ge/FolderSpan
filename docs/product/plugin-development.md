@@ -4,11 +4,11 @@
 
 插件必须通过 `@folderspan/sdk` 的 TypeScript Widget 和 `@folderspan/plugin-tools` 开发、构建。运行时由 QuickJS 执行源码 ES 模块，共享界面由 Material 3 渲染，不需要 WebView。当前唯一插件 API 版本为 1，正式包与开发包均由工具自动生成该版本。支持 ES2023、相对模块导入和顶层 `await`，不提供 `require`、`process`、`fetch`、DOM、QuickJS `std/os` 或 npm 解析。第三方依赖须预先打包成源码模块。
 
-插件管理、开发和运行页面的操作结果使用 Snackbar 提示；存储警告、开发项目失败也在底部显示，可手动关闭。首次加载、空内容和无法打开页面仍使用共享页面状态，项目状态和诊断日志作为内容保留。
+现有插件管理、开发和运行页面的普通操作结果使用 Snackbar 提示；存储警告、开发项目失败也在底部显示，可手动关闭。首次加载、空内容和无法打开页面仍使用共享页面状态，项目状态和诊断日志作为内容保留。付费授权阻断必须使用具体、常驻的原因和可操作提示，不能只用 Snackbar；共享运行状态已接入，显著界面及可访问性仍在实施中，不能把当前展示视为已验收。
 
 ## Studio 云端开发连接
 
-配对输入支持键盘完成和 Tab/Enter。开发存储不可用、正在配对或链接为空时不会提交；环境恢复后可继续使用原输入。权限预览显示插件原始名称、版本、来源及所需权限，取消不会消费配对票据。2026-10-20 已在 Mac 的生产 Compose 表单和弹窗验证中英文及键盘流程，详见[范围与限制](../../openspec/changes/archive/2026-10-21-add-cloud-plugin-development/tasks.md)。
+配对输入支持键盘完成和 Tab/Enter。开发存储不可用、正在配对或链接为空时不会提交；环境恢复后可继续使用原输入。权限预览显示插件原始名称、版本、来源及所需权限，取消不会消费配对票据。详见[归档任务与验收边界](../../openspec/changes/archive/2026-10-21-add-cloud-plugin-development/tasks.md)。
 
 宿主默认信任 `https://folderspan.com`，可直接使用该来源的 Studio 云端配对链接。自建部署可在构建宿主时通过 `-PpluginDevelopmentOrigin=https://实际可信开发域名` 覆盖来源。此值必须是与 Studio、网关一致的 HTTPS origin，不含路径、账号信息、查询或 fragment；显式设为空时只保留原有本地 CLI 工作流。不能把粘贴链接的域名自动加入信任。
 
@@ -22,7 +22,7 @@
 
 中继使用 WSS 与五秒内首帧票据认证，不把票据放在 URL。帧限制 64 KiB，收发队列有界；断线后重新取得单次票据，不重放命令。日志按产生时实际 buildRevision 上报，状态包含当前成功构建和能力；命令结果原样关联 requestId，超时返回失败。首版连接已有 reload、restart、components、network、storage、source 检查能力，检查仅作用于当前云端开发实例；源码文本单次最多 32 KiB，超出时返回限额错误。云端不声明断点、单步或正式插件调试能力。
 
-平台范围：Desktop/JVM 与 Android 的当前构建使用已有 BouncyCastle JCA provider 提供 Ed25519 设备身份，不修改系统提供者列表；Web JS/Wasm 使用安全上下文中的 Web Crypto Ed25519，浏览器真实 Origin 必须符合后端配置，不能删除或伪造 Origin。当前 iOS 构建缺少 Ed25519 provider，云端入口返回不可用并保留本地 CLI。2026-10-20 已在 Linux、macOS arm64、Windows 10 x64 及 Android 12/API 31 真机完成真实源站 HTTPS/WSS 配对、下载运行、状态与日志回传；iOS 模拟器验证不可用提示。2026-10-21 Web JS/Wasm 在实际安全 Origin 下的真实 SDK Counter 页面、WSS 回传及零错误检查也已通过；源站转发结果不代表公网 CDN、跨网络直连或所有系统版本通过。详见[范围与限制](../../openspec/changes/archive/2026-10-21-add-cloud-plugin-development/tasks.md)。
+平台范围：Desktop/JVM 与 Android 的当前构建使用已有 BouncyCastle JCA provider 提供 Ed25519 设备身份，不修改系统提供者列表；Web JS/Wasm 使用安全上下文中的 Web Crypto Ed25519，浏览器真实 Origin 必须符合后端配置，不能删除或伪造 Origin。当前 iOS 构建缺少 Ed25519 provider，云端入口返回不可用并保留本地 CLI。2026-10-20 已在 Linux、macOS arm64、Windows 10 x64 及 Android 12/API 31 真机完成真实源站 HTTPS/WSS 配对、下载运行、状态与日志回传；iOS 模拟器验证不可用提示。2026-10-21 Web JS/Wasm 在实际安全 Origin 下的真实 SDK Counter 页面、WSS 回传及零错误检查也已通过；源站转发结果不代表公网 CDN、跨网络直连或所有系统版本通过。详见[归档任务与验收边界](../../openspec/changes/archive/2026-10-21-add-cloud-plugin-development/tasks.md)。
 
 连接失败时先检查宿主配置、Studio 来源、设备时间、证书、网关和浏览器 Origin，再在 Studio 生成新链接；不要关闭 HTTPS 或浏览器安全校验。英文与中文提示跟随应用语言，原始项目名、源码和日志不翻译。
 
@@ -162,7 +162,7 @@ Canvas 使用已有 Widget 布局能力控制尺寸，绘图回调必须同步�
 
 图表包含折线、面积、柱状、散点、饼图、环形、雷达、热力、K 线、关系图、气泡、直方、箱线和瀑布，支持标注、背景/前景覆盖、自定义系列和插件内自定义图表。控制器支持替换或增量更新、视口、图例、选择、调试快照、可访问数据与图像导出；`state.followLatest` 为各轴明确指定数值或精确时间窗口，手动平移或缩放会暂停该轴跟随，显式 `setState` 可恢复；同步 formatter 与稳定 DrawingContext 绘制回调使用实际绘图布局。接口、数据边界及调试方法见 [图表 SDK](../../plugin/sdk/src/charts/README.md)，示例见唯一 [sdk-showcase](../../plugin/examples/sdk-showcase/README.md) 的 Canvas、图表与绘画课程。
 
-异步图形调用依赖宿主真实 VM 任务归属服务；未安装该服务的目标会明确拒绝 scoped suspend 回调。当前实现与实际验证范围见 [范围与限制](../../openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts/design.md)。完整签名、编译通过和部分 Desktop 测试不能代替全部平台行为验收。
+异步图形调用依赖宿主真实 VM 任务归属服务；未安装该服务的目标会明确拒绝 scoped suspend 回调。当前实现与实际验证范围见 [相关设计与约束](../../openspec/changes/archive/2026-10-11-add-plugin-canvas-and-charts/design.md)。完整签名、编译通过和部分 Desktop 测试不能代替全部平台行为验收。
 
 开发页的绘图/自定义图表诊断包含页面实例、组件路径、阶段、可验证的 API 声明 ID/操作/名称和源码栈；工具沿该构建的 source map 映射 TypeScript 位置。公开 `WidgetDiagnostic.invocations` 只有固定声明标签，不传调用参数、资源内容或任务令牌。同步输入/事件、await 后错误与原值重抛保持准确来源；已捕获或没有真实调用证据的错误不借用上一次 API。诊断附加元数据受预算约束，预算不足时仍保原错误路径。
 
@@ -208,7 +208,7 @@ npm run dev -- --host 0.0.0.0 --port 39871 --endpoint https://dev.example.test:3
 
 配对码过期/已用：重新运行 dev 获取新链接。Identity mismatch：检查是否切换了项目目录或端点，撤销旧配对再接入。CORS/证书/连接失败：检查端点监听地址、可信证书、防火墙和 --origin，开发页保留具体错误及接入指引。状态不可序列化/超限/版本改变：修复 state 或主动热重启。新增权限拒绝：批准所需能力或移除申请。插件运行环境不可用：见平台限制，开发连接不会绕过引擎或文件/网络权限边界。
 
-开发模式、状态恢复、导航和源码诊断的自动化测试使用 `plugin/tooling/test/fixtures/widget-project/` 中的计数页面。这是测试夹具，不作为示例插件分发。验证记录见 开发模式验收。
+开发模式、状态恢复、导航和源码诊断的自动化测试使用 `plugin/tooling/test/fixtures/widget-project/` 中的计数页面。这是测试夹具，不作为示例插件分发。
 
 ## 从示例开始
 
@@ -222,7 +222,7 @@ TypeScript 编辑器通过安装 `@folderspan/sdk` 获取类型提示；作者�
 
 工具 0.1.0 的全部正式包必须使用 ECDSA P-256/SHA-256 签名；SDK 为 0.1.0、API 仍为 1。首次执行 `folderspan sign-keygen author.fsplugin-signing-key`，项目配置 `"signing": {"keyFile": "author.fsplugin-signing-key"}`，CLI `--signing-key` 覆盖配置。升级必须继续使用同一私钥；缺少密钥时报错，不自动生成作者身份。签名私钥不分发、不入包。签名格式、身份绑定及跨平台编码见 [插件签名与升级身份](plugin-signing.md)。
 
-正式打包支持三种模式，清单记录实际 `encryption.mode`，与加密封套核对：
+独立正式包（`licensing.mode=standalone`）支持三种模式，清单记录实际 `encryption.mode`，与加密封套核对：
 
 | 模式 | 正式包 | 安装后数据 |
 | --- | --- | --- |
@@ -244,7 +244,15 @@ folderspan build --encryption external-key --key ./author.fsplugin-key
 
 自带密钥可被持包者提取。该模式支持自动解密，不提供针对持包者的代码保密；作者身份由独立签名校验，首次下载仍需确认来源与权限。正式入口使用唯一 v1 包格式；AES 存储只导入包密钥并重开已有密钥。
 
-开发始终采用明文 ZIP。即使正式配置为 `external-key` 且密钥文件缺失，开发也不读取或检查密钥，配对、热更新与恢复照常使用明文数据。
+`licensing.mode=account-online` 的本地正式构建只生成私有送审材料，仅支持 none/embedded-key；不能把它转发给买家作为正式安装包。买家从平台取得受控分发包，每台设备安装和运行都须登录有购买权益的账号并持续联网。默认三个月是服务器给出的使用凭证期限，可以在后台调整，不是离线许可，也不是购买到期；有效已购用户联网重新验证不再付费。退款、撤销或断网后正常官方客户端的总停止上限为五秒，包含最多四秒正向预算和一秒终止预算；正向预算按原请求开始计算，重试、传输排队和迟到消息不重新起算，恢复后必须重新在线验证。已完成的用户文件操作与本地成果不因授权停止被删除或回滚。
+
+iOS 应用进入后台时会停止当前付费在线实例；返回前台后，再次执行前须重新在线验证。旧定时器与回调不会恢复，已保存的数据保留，付费在线任务不能依赖应用在后台继续执行。
+
+宿主 Kotlin 集成在没有页面时同样通过 `PluginRuntimeManager.send` 或 `sendUserEvent` 执行，授权拒绝会抛出带稳定 `reasonCode` 和具体说明的 `PluginAuthorizationException`。读取当前账号可见状态使用 `runtime.currentState(pluginId)`：运行中退款或断网保留 `blocked`、原因码和说明；退出、切号或身份读取失败只显示需要登录的通用说明，不把上一账号的退款事实交给当前账号。插件未安装时返回 `null`；查询本身不启动引擎、不续签，也不授予执行资格。内部 `states` 流保留异步处理状态，向外呈现时需要经过当前账号过滤，不能直接输出凭证、密钥、账号资料或异常栈。
+
+上述 Kotlin 接口属于宿主集成，不是 TypeScript 插件 SDK。独立的 Headless Runtime 仍只提供平台基础设施；下面的命令由桌面客户端执行正式插件业务。
+
+开发始终采用明文 ZIP。即使独立正式配置为 `external-key` 且密钥文件缺失，开发也不读取或检查密钥，配对、热更新与恢复照常使用明文数据。开发必须使用独立的已配对仓库，不能导入付费正式受控包作为免购买入口；正式入口也不能把缺少平台认证的 account-online 作者候选当作免费插件。当前开发阶段直接采用最终格式，不增加数据转换或离线放行路径。完整合同及各平台未验收范围见 [许可与分发身份](plugin-signing.md)。
 
 解密后的 ZIP 根目录包含工具生成的 `manifest.json`，作者只维护 `plugin.config.json`。以下用于说明包内清单：
 
@@ -259,6 +267,7 @@ folderspan build --encryption external-key --key ./author.fsplugin-key
   "runtimeModules": {"@folderspan/sdk": "1"},
   "main": "main.js",
   "encryption": {"mode": "embedded-key"},
+  "licensing": {"mode": "standalone"},
   "icon": "code",
   "permissions": ["storage", "files.read"],
   "files": {"endpoints": ["local"], "directories": [{"endpoint": "local", "pattern": "/data/projects/*/exports"}]},
@@ -272,6 +281,49 @@ folderspan build --encryption external-key --key ./author.fsplugin-key
 `id` 是最长 128 字符的小写反向域名；首段以字母开头，可含数字、下划线，后续段还可含连字符。`version` 使用 SemVer 2.0；相同 id 仅接受更高版本。`name`、`description` 和贡献点标题仅支持字符串，不再接受本地化对象；名称和标题不能全为空白，描述可省略或留空。`main` 指向包内 `.js` 或 `.mjs`；入口可以相对导入其他源码模块，不能访问包外模块或 URL。
 
 正式安装文件总大小最多 20 MiB（包括加密封套）。解密后的 ZIP 只支持 stored/deflate，解压最大 32 MiB、最多 512 条目。拒绝 ZIP64、ZIP 条目自身的加密、符号链接、路径穿越、绝对路径、反斜杠、盘符、NUL 和大小写不敏感重名；解压量超过声明大小即停止。正式输出与临时文件遵循所选模式。正式安装生成完整新桶并原子切换认证索引，失败保留旧状态。
+
+## 桌面无窗口运行
+
+需要在终端验证已安装正式插件的模块初始化、定时器和宿主调用时，使用桌面应用可执行文件 `FolderSpan`。它使用本机桌面应用保存的当前登录会话与插件存储；Node.js 作者工具 `@folderspan/plugin-tools` 的 `folderspan` 仍用于开发和发布。若未加入 PATH，请使用桌面应用可执行文件的实际路径。
+
+1. 先在桌面应用中安装并启用目标插件；付费在线插件须登录有购买权益的账号，并确认所需权限。
+2. 完整退出使用同一资料目录的 FolderSpan 实例，包括托盘。仅关闭窗口不一定释放独占锁；不要删除锁文件绕过占用。
+3. 将示例 id 换成已安装插件的 id，然后执行：
+
+```bash
+FolderSpan plugin run org.example.counter
+# 查看命令用法
+FolderSpan plugin --help
+```
+
+`plugin run <plugin-id>` 只接受一个小写反向域名 id，最长 128 字符。命令不提供登录、购买、安装或审批新权限的入口。它只启动指定正式插件，不打开插件页面、不触发文件动作，也不启动全局持久闹钟调度或回放已保存的闹钟；模块自行创建的 JavaScript 定时器随目标实例运行。实例正常停止、授权阻断或运行故障后命令退出；也可从终端结束进程。
+
+> **付费在线插件必须持续联网。** 启动和重新运行都先验证当前账号授权；退款、撤销或断网后，正常官方客户端最多五秒停止实际引擎。默认三个月的使用凭证不是离线许可。恢复网络或重新登录后须重新执行命令验证，旧实例、定时器和回调不会复活，已完成的文件操作与成果不会回滚。
+
+标准输出是逐行 JSON（NDJSON），仅在当前账号可见状态变化时输出；它不是插件日志流。例如：
+
+```json
+{"pluginId":"org.example.counter","phase":"running","reasonCode":null,"message":null}
+```
+
+| 字段 | 含义 |
+| --- | --- |
+| `pluginId` | 请求运行的已安装插件 id |
+| `phase` | 当前运行阶段，例如 `starting`、`running`、`blocked`、`crashed` 或 `stopped`；`running` 不代表已经提交页面内容 |
+| `reasonCode` | 授权拒绝的稳定原因码；没有授权拒绝时为 `null` |
+| `message` | 当前账号可见的具体说明；没有说明时为 `null`。不输出密钥、凭据、其他账号的购买或退款事实、原始异常与内部栈 |
+
+用法、安装状态、权限或运行环境等命令错误写入标准错误。程序应读取 `phase`、`reasonCode` 和退出码，不依赖说明文字匹配。
+
+| 退出码 | 含义与下一步 |
+| --- | --- |
+| `0` | 已显示帮助，或目标实例正常停止 |
+| `1` | 初始化、运行或存储故障，插件未启用、权限不足，或应用不含插件能力；按标准错误提示到应用内检查后重试 |
+| `2` | 参数错误或找不到已安装插件；核对命令、id 与本机安装状态 |
+| `3` | 授权拒绝或运行中授权失效；按原因恢复账号或网络，再重新验证 |
+| `130` | 命令协程取消；操作系统信号终止还可能使用平台自身的退出码 |
+
+授权原因应按当前账号实际权益、登录状态和网络条件处理。重跑前先核对已经完成的操作，非零退出码不表示所有副作用都未发生。
 
 ## 权限与边界
 
@@ -351,9 +403,9 @@ import { storage, fs, net, notify, alarms, ui, plugin, type Events } from '@fold
 
 Web 的正式插件共享一个专用 Worker，开发实例各自使用独立 Worker，均保留引擎中断与主线程看门狗。共享 Worker 故障会使其中的正式实例失效后重建；开发暂停、故障或撤销只影响该开发实例，页面保持可交互。Web 请求受浏览器 CORS 限制；浏览器不能暴露的重定向返回 network_error，不绕过白名单。
 
-Android、Linux/macOS/Windows x64、iOS 使用 quickjs-kt 1.0.15 原生库。Windows ARM64 没有该版本原生库，显示运行环境不可用并隐藏插件贡献点，保留数据。Android 真机与 release R8、macOS Keychain、iOS 模拟器 Keychain 及 Windows DPAPI 存储的补验已完成，范围与证据见 验证记录；iOS 真机及 macOS/Windows 安装包分发尚未验收。WASM 与 Kotlin 适配层补丁的重建说明见 `plugin/wasm/README.md`。
+Android、Linux/macOS/Windows x64、iOS 使用 quickjs-kt 1.0.15 原生库。Windows ARM64 没有该版本原生库，显示运行环境不可用并隐藏插件贡献点，保留数据。Android 真机与 release R8、macOS Keychain、iOS 模拟器 Keychain 及 Windows DPAPI 存储的补验已完成；iOS 真机及 macOS/Windows 安装包分发尚未验收。WASM 与 Kotlin 适配层补丁的重建说明见 `plugin/wasm/README.md`。
 
-当前开发分支已在 Windows x64 和 macOS arm64 重建包含任务归属接口的 QuickJS JNI 库，两平台各通过 21 项 JNI 定向测试、真实图库、参考页与 Desktop 编译。macOS 另通过文件目录边界、真实引擎和 SDK 示例共 24 项插件测试，以及便携 `.app` 构建；这不代表安装包分发或旧版 macOS 已验收。macOS arm64 的目录网关按 Darwin 可变参数 ABI 调用 `openat` 和 `fcntl`，避免错误路径与崩溃。宿主构建需要 Python 3.12+、CMake、Ninja 和 JNI 头文件，Windows 另需 Zig，macOS 另需 Xcode Command Line Tools；构建及原生库路径见 `plugin/README.md`，实测范围见同一验证记录。
+当前开发分支已在 Windows x64 和 macOS arm64 重建包含任务归属接口的 QuickJS JNI 库，两平台各通过 21 项 JNI 定向测试、真实图库、参考页与 Desktop 编译。macOS 另通过文件目录边界、真实引擎和 SDK 示例共 24 项插件测试，以及便携 `.app` 构建；这不代表安装包分发或旧版 macOS 已验收。macOS arm64 的目录网关按 Darwin 可变参数 ABI 调用 `openat` 和 `fcntl`，避免错误路径与崩溃。宿主构建需要 Python 3.12+、CMake、Ninja 和 JNI 头文件，Windows 另需 Zig，macOS 另需 Xcode Command Line Tools；构建及原生库路径见 `plugin/README.md`。
 
 闹钟不是系统后台服务，只在应用进程运行期间触发；iOS/Web 后台挂起时不执行。应用关闭期间错过的闹钟在下次启动时只补一次，周期不逐次补发。插件升级、实例重建或应用重启不会清除 KV。
 

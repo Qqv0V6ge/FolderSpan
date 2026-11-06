@@ -7,9 +7,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import com.folderspan.plugin.*
 import com.folderspan.utils.LogKit
+import com.folderspan.ui.effects.UserNotificationLifecycleEffect
+import com.folderspan.ui.state.main.MainState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
@@ -194,6 +197,18 @@ internal fun PluginRuntimeEffect() {
 internal fun PluginFeedbackHost() {
     val manager = koinInject<PluginRuntimeManager>()
     val repository = koinInject<PluginRepository>()
+    val states by manager.states.collectAsState()
+    val plugins by repository.plugins.collectAsState()
+    val mainState = koinInject<MainState>()
+    val language = currentPluginLanguage()
+    val authorizationGeneration = com.folderspan.proPluginAuthorizationGeneration()
+    var appForeground by remember { mutableStateOf(false) }
+    val onForeground = remember { { value: Boolean -> appForeground = value } }
+    UserNotificationLifecycleEffect(onForeground)
+    PluginAuthorizationNoticeHost(states.filterKeys { it in plugins }.mapValues { (_, state) -> state.forAuthorizationGeneration(authorizationGeneration) },
+        plugins.mapValues { (_, plugin) -> plugin.i18n.name(plugin.manifest, language) },
+        appForeground && LocalWindowInfo.current.isWindowFocused,
+        onManage = { mainState.requestOpenScreen(PluginManageScreen) })
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(manager) {
         manager.toasts.collect { event ->

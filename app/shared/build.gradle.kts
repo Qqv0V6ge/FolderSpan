@@ -36,6 +36,8 @@ if (includePlugin) {
 val pluginSourceExcludes = listOf(
     "**/PluginStorage*.kt",
     "**/PluginIntegration.kt",
+    "**/PluginDesktopIntegration.kt",
+    "**/PluginIosIntegration.kt",
     "**/PluginModule.kt",
     "**/PluginEndpointSources.kt",
     "**/ui/screen/plugin/**",

@@ -18,6 +18,10 @@ import strings.AppStrings
 internal const val PRO_AVAILABLE = false
 
 internal fun proMarketplaceScreen(): AppScreenRoute? = null
+internal fun proPluginSignInScreen(): AppScreenRoute? = null
+internal fun proPluginOrdersScreen(): AppScreenRoute? = null
+@Composable
+internal fun proPluginAuthorizationGeneration(): Long? = null
 internal object ProRuntimeDependencies
 internal fun loadProRuntimeDependencies(koin: Koin) = ProRuntimeDependencies
 internal fun initializeProAuthSession(settings: Settings) = Unit
