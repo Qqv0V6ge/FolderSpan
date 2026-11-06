@@ -45,18 +45,18 @@
 - third-party/native/licenses/webrtc-desktop-branch7977/third_party/libjpeg_turbo / 桌面 WebRTC 所用 libjpeg-turbo 上游许可原文：third-party/native/licenses/webrtc-desktop-branch7977/third_party/libjpeg_turbo/LICENSE.md
 
 - tools/storage-test-services / NFS、HTTP、自托管云盘和无界面运行时的 Podman 验证服务与运行说明：tools/storage-test-services/README.md
-- openspec/changes/enhance-sync-task-capabilities / 普通同步及多目标备份组四模式、删除保护、预览、触发条件与复制调速优化提案：openspec/changes/enhance-sync-task-capabilities/proposal.md
-- openspec/changes/enhance-sync-task-capabilities / 普通与多目标组可校验基线、选中根保护、回收恢复与组索引、更新模式有序冻结计划和回执、预览按需汇总、到期去重、设备反馈时间、共享预算、平台条件监听、无界面事件与探测去抖、私有中转归属核验、MCP模式与本机待处理响应和后台调度、Android16执行许可停止设计及发布依据、推荐目标本机固定与账户变更重确认、分类明细第五张表和失败优先分页：openspec/changes/enhance-sync-task-capabilities/design.md
-- openspec/changes/enhance-sync-task-capabilities / 同步能力优化的 63 项实施与验证清单，当前 63/63；全部任务完成，保留未覆盖平台环境说明：openspec/changes/enhance-sync-task-capabilities/tasks.md
-- openspec/changes/enhance-sync-task-capabilities / 同步模型、四模式、选中范围、恢复、明细分页、触发条件与调速的阶段证据；完整 JVM、JS/Wasm、iOS 编译、Android15/16 和真实 TLS/WebRTC，单独记录 Android 主机 check 失败与未验证范围，进度 63/63：openspec/changes/enhance-sync-task-capabilities/verification.md
-- openspec/changes/enhance-sync-task-capabilities / 最终平台验收、真实协议与性能样本、Android人工复现步骤和153个场景对应表、未具备的物理环境和 Android 主机检查失败：openspec/changes/enhance-sync-task-capabilities/acceptance.md
-- openspec/changes/enhance-sync-task-capabilities/specs/device-tls-session-transport / 设备会话可选实时传输反馈与信用流控增量规范：openspec/changes/enhance-sync-task-capabilities/specs/device-tls-session-transport/spec.md
-- openspec/changes/enhance-sync-task-capabilities/specs/manage-file-operation-tasks / 普通复制与同步共用自适应调速、退避和会话预算增量规范：openspec/changes/enhance-sync-task-capabilities/specs/manage-file-operation-tasks/spec.md
-- openspec/changes/enhance-sync-task-capabilities/specs/manage-sync-tasks / 同步模式编辑、运行预览、删除确认及实时状态增量规范：openspec/changes/enhance-sync-task-capabilities/specs/manage-sync-tasks/spec.md
-- openspec/changes/enhance-sync-task-capabilities/specs/mcp-automation-tools / MCP 同步模式、待处理状态及运行前检查增量规范：openspec/changes/enhance-sync-task-capabilities/specs/mcp-automation-tools/spec.md
-- openspec/changes/enhance-sync-task-capabilities/specs/sync-pro-configuration-settings / 同步任务新增定义、云盘当前对象引用及本机运行数据隔离增量规范：openspec/changes/enhance-sync-task-capabilities/specs/sync-pro-configuration-settings/spec.md
-- openspec/changes/enhance-sync-task-capabilities/specs/sync-task-modes / 四模式、删除保护、选中根与跨任务内部路径保护及文件专用恢复路径规范、推荐目标本机固定与账户变更重确认：openspec/changes/enhance-sync-task-capabilities/specs/sync-task-modes/spec.md
-- openspec/changes/enhance-sync-task-capabilities/specs/sync-task-triggers / 同步定时与事件到期合并、运行条件及后台执行规范：openspec/changes/enhance-sync-task-capabilities/specs/sync-task-triggers/spec.md
+- openspec/changes/archive/2026-11-06-enhance-sync-task-capabilities / 普通同步及多目标备份组四模式、删除保护、预览、触发条件与复制调速优化提案：openspec/changes/archive/2026-11-06-enhance-sync-task-capabilities/proposal.md
+- openspec/changes/archive/2026-11-06-enhance-sync-task-capabilities / 普通与多目标组可校验基线、选中根保护、回收恢复与组索引、更新模式有序冻结计划和回执、预览按需汇总、到期去重、设备反馈时间、共享预算、平台条件监听、无界面事件与探测去抖、私有中转归属核验、MCP模式与本机待处理响应和后台调度、Android16执行许可停止设计及发布依据、推荐目标本机固定与账户变更重确认、分类明细第五张表和失败优先分页：openspec/changes/archive/2026-11-06-enhance-sync-task-capabilities/design.md
+- openspec/changes/archive/2026-11-06-enhance-sync-task-capabilities / 同步能力优化的 63 项实施与验证清单，当前 63/63；全部任务完成，保留未覆盖平台环境说明：openspec/changes/archive/2026-11-06-enhance-sync-task-capabilities/tasks.md
+- openspec/changes/archive/2026-11-06-enhance-sync-task-capabilities / 同步模型、四模式、选中范围、恢复、明细分页、触发条件与调速的阶段证据；完整 JVM、JS/Wasm、iOS 编译、Android15/16 和真实 TLS/WebRTC，单独记录 Android 主机 check 失败与未验证范围，进度 63/63：openspec/changes/archive/2026-11-06-enhance-sync-task-capabilities/verification.md
+- openspec/changes/archive/2026-11-06-enhance-sync-task-capabilities / 最终平台验收、真实协议与性能样本、Android人工复现步骤和153个场景对应表、未具备的物理环境和 Android 主机检查失败：openspec/changes/archive/2026-11-06-enhance-sync-task-capabilities/acceptance.md
+- openspec/changes/archive/2026-11-06-enhance-sync-task-capabilities/specs/device-tls-session-transport / 设备会话可选实时传输反馈与信用流控增量规范：openspec/changes/archive/2026-11-06-enhance-sync-task-capabilities/specs/device-tls-session-transport/spec.md
+- openspec/changes/archive/2026-11-06-enhance-sync-task-capabilities/specs/manage-file-operation-tasks / 普通复制与同步共用自适应调速、退避和会话预算增量规范：openspec/changes/archive/2026-11-06-enhance-sync-task-capabilities/specs/manage-file-operation-tasks/spec.md
+- openspec/changes/archive/2026-11-06-enhance-sync-task-capabilities/specs/manage-sync-tasks / 同步模式编辑、运行预览、删除确认及实时状态增量规范：openspec/changes/archive/2026-11-06-enhance-sync-task-capabilities/specs/manage-sync-tasks/spec.md
+- openspec/changes/archive/2026-11-06-enhance-sync-task-capabilities/specs/mcp-automation-tools / MCP 同步模式、待处理状态及运行前检查增量规范：openspec/changes/archive/2026-11-06-enhance-sync-task-capabilities/specs/mcp-automation-tools/spec.md
+- openspec/changes/archive/2026-11-06-enhance-sync-task-capabilities/specs/sync-pro-configuration-settings / 同步任务新增定义、云盘当前对象引用及本机运行数据隔离增量规范：openspec/changes/archive/2026-11-06-enhance-sync-task-capabilities/specs/sync-pro-configuration-settings/spec.md
+- openspec/changes/archive/2026-11-06-enhance-sync-task-capabilities/specs/sync-task-modes / 四模式、删除保护、选中根与跨任务内部路径保护及文件专用恢复路径规范、推荐目标本机固定与账户变更重确认：openspec/changes/archive/2026-11-06-enhance-sync-task-capabilities/specs/sync-task-modes/spec.md
+- openspec/changes/archive/2026-11-06-enhance-sync-task-capabilities/specs/sync-task-triggers / 同步定时与事件到期合并、运行条件及后台执行规范：openspec/changes/archive/2026-11-06-enhance-sync-task-capabilities/specs/sync-task-triggers/spec.md
 - openspec/changes/archive/2026-11-04-fix-sync-task-defects / 同步执行、任务归属、运行结果及快照合并缺陷修复提案：openspec/changes/archive/2026-11-04-fix-sync-task-defects/proposal.md
 - openspec/changes/archive/2026-11-04-fix-sync-task-defects / 同步计划、并发重试、设备接管及快照保留设计：openspec/changes/archive/2026-11-04-fix-sync-task-defects/design.md
 - openspec/changes/archive/2026-11-04-fix-sync-task-defects / 同步缺陷修复实施与跨平台验证任务清单：openspec/changes/archive/2026-11-04-fix-sync-task-defects/tasks.md
@@ -65,6 +65,10 @@
 - openspec/changes/archive/2026-11-04-fix-sync-task-defects/specs/sync-pro-configuration-settings / 同步任务快照合并与本机运行记录保留增量规范：openspec/changes/archive/2026-11-04-fix-sync-task-defects/specs/sync-pro-configuration-settings/spec.md
 - docs/networking / 平台能力执行位置、宿主修改时间操作和同步任务宿主身份边界，含拒绝覆盖的文件移动、安全空目录清理、反馈时间、各平台网络/充电监听边界与 Web 宿主接口：docs/networking/platform-capabilities.md
 - openspec/changes/archive/2026-11-04-fix-sync-task-defects / 同步缺陷修复的自动化、真实 SFTP 界面、平台编译及未验证范围：openspec/changes/archive/2026-11-04-fix-sync-task-defects/verification.md
-- openspec/specs/manage-sync-tasks / 同步任务创建、执行、归属、重试与分类运行记录主规范：openspec/specs/manage-sync-tasks/spec.md
-- openspec/specs/mcp-automation-tools / 自动化工具权限、任务归属与同步运行主规范：openspec/specs/mcp-automation-tools/spec.md
-- openspec/specs/sync-pro-configuration-settings / 配置快照、本机运行数据保留及定时恢复主规范：openspec/specs/sync-pro-configuration-settings/spec.md
+- openspec/specs/device-tls-session-transport / 设备 TLS 会话、实时传输反馈与有界信用流控主规范：openspec/specs/device-tls-session-transport/spec.md
+- openspec/specs/manage-file-operation-tasks / 文件任务控制、恢复、清理与共享自适应调速主规范：openspec/specs/manage-file-operation-tasks/spec.md
+- openspec/specs/sync-task-modes / 更新、镜像、备份清理、双向与多目标备份组模式及删除保护主规范：openspec/specs/sync-task-modes/spec.md
+- openspec/specs/sync-task-triggers / 同步定时、事件、运行条件、错过补跑与平台后台执行主规范：openspec/specs/sync-task-triggers/spec.md
+- openspec/specs/manage-sync-tasks / 同步任务四模式、运行预览、删除确认、实际调速状态与任务归属主规范：openspec/specs/manage-sync-tasks/spec.md
+- openspec/specs/mcp-automation-tools / 自动化工具权限、任务归属及同步模式、待处理状态与运行检查主规范：openspec/specs/mcp-automation-tools/spec.md
+- openspec/specs/sync-pro-configuration-settings / 配置快照、同步模式与触发设置、本机基线和恢复数据保留主规范：openspec/specs/sync-pro-configuration-settings/spec.md

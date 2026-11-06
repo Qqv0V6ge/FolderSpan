@@ -103,4 +103,4 @@ Android 和 iOS 可设置仅在 Wi-Fi 或有线网络下运行、仅在连接电
 
 双向冲突可选择保留两份、较新优先、源端优先或目标端优先。未知或相同时间不能可靠决定较新版本时安全回退；冲突副本遇到已有名称会追加编号，不覆盖旧冲突副本。整个逻辑路径的全部参与端结果通过核验后才提交基线；失败、冲突跳过和待确认删除不被当作已经一致。
 
-实施与验证证据：[同步能力优化验证记录](../../openspec/changes/enhance-sync-task-capabilities/verification.md)。
+实施与验证证据：[同步能力优化验证记录](../../openspec/changes/archive/2026-11-06-enhance-sync-task-capabilities/verification.md)。
