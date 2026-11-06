@@ -1,6 +1,6 @@
 [versions]
 # Android 平台
-agp = "9.1.1"
+agp = "9.3.3"
 android-compileSdk = "37"
 android-minSdk = "26"
 android-targetSdk = "37"
