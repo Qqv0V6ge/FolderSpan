@@ -390,6 +390,8 @@
     <string name="ui_share">Share</string>
     <string name="ui_share_entrance">Share entrance</string>
     <string name="ui_share_other_devices">Share to other devices</string>
+    <string name="ui_exit_device_selection">Exit device selection</string>
+    <string name="ui_device_share_batch_result">Requests initiated for ${requested} devices; shared files updated for ${updated} devices; ${skipped} devices skipped</string>
     <string name="ui_whether_allow_access_hidden_files_folders_when_sharing_other">Whether to allow access to hidden files and folders when sharing to other devices</string>
     <string name="ui_share_history">Share history</string>
     <string name="ui_share_management">Share management</string>

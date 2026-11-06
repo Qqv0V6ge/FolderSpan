@@ -2,6 +2,13 @@
 
 本文件用于汇总仓库中的专项 Markdown 文件及其路径；同步范围排除根目录其他通用文档和 `server/`，`openspec/` 仅登记主规范、活跃变更与已归档变更；描述按“目录名 + 文档内容”生成。
 
+- openspec/specs/share-to-device-device-copy / 设备分享审批、设备复制传输与 BottomSheet 多设备批量发送规范：openspec/specs/share-to-device-device-copy/spec.md
+- openspec/changes/archive/2026-11-06-share-to-multiple-devices / 多设备分享与统一确认提案：openspec/changes/archive/2026-11-06-share-to-multiple-devices/proposal.md
+- openspec/changes/archive/2026-11-06-share-to-multiple-devices / Material 3 默认外观、BottomSheet 多选排版与原有单设备提交复用设计：openspec/changes/archive/2026-11-06-share-to-multiple-devices/design.md
+- openspec/changes/archive/2026-11-06-share-to-multiple-devices / 多设备分享实现和验证任务：openspec/changes/archive/2026-11-06-share-to-multiple-devices/tasks.md
+- openspec/changes/archive/2026-11-06-share-to-multiple-devices / 多设备分享、Material 3 默认外观与 BottomSheet 排版测试、窗口截图及完整检查限制：openspec/changes/archive/2026-11-06-share-to-multiple-devices/verification.md
+- openspec/changes/archive/2026-11-06-share-to-multiple-devices/specs/share-to-device-device-copy / BottomSheet 多选发送、确认返回与原有单设备行为一致性规范：openspec/changes/archive/2026-11-06-share-to-multiple-devices/specs/share-to-device-device-copy/spec.md
+
 - docs / 跨模块文档分类、主题索引与维护约定：docs/README.md
 - docs/delivery / FolderSpan Android、桌面端（含 macOS 中英文原生安装器、签名公证、双架构 Linux 与 Windows ARM64 createReleaseDistributable 便携包及原生 WebRTC 限制）、无界面运行时专属管理监听、开发启动与 none/JS/Wasm 独立生产打包及便携归档、iOS 与网页端发布版打包命令、JS/Wasm 独立分发与可选兼容合包、体积优化与字体回退、网页端编译内存、签名准备及产物位置：docs/delivery/release-packaging.md
 - docs/delivery / FolderSpan 主分支持续集成、私有 Pro 子模块与只读访问令牌配置、共享 Linux 虚拟显示与音频测试环境、macOS 原生安装器测试与打包、X11 输入扩展运行库及分支缓存、正式网关与网页端内存/超时配置、JS/Wasm 与 Pro/普通版独立构建矩阵、应用与无界面运行时独立预览/发布工作流及标签、无界面运行时六平台三种界面组合与网页端归档复用、跨平台 Bash 打包、独立发布草稿、Android 临时签名密钥配置、私钥解密排查及源码/R8 配置、多平台产物和故障排查：docs/delivery/ci-cd-pipeline.md

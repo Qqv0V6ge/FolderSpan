@@ -390,6 +390,8 @@
     <string name="ui_share">分享</string>
     <string name="ui_share_entrance">分享入口</string>
     <string name="ui_share_other_devices">分享到其他设备</string>
+    <string name="ui_exit_device_selection">退出设备多选</string>
+    <string name="ui_device_share_batch_result">已向 ${requested} 台设备发起请求，已更新 ${updated} 台设备的共享范围，已跳过 ${skipped} 台设备</string>
     <string name="ui_whether_allow_access_hidden_files_folders_when_sharing_other">分享到其他设备时是否允许访问隐藏文件和文件夹</string>
     <string name="ui_share_history">分享历史</string>
     <string name="ui_share_management">分享管理</string>
