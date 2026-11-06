@@ -249,10 +249,11 @@ internal fun PluginManageContent(
     installationFailure: String? = null,
 ) {
     var moreActions by remember { mutableStateOf(false) }
+    val failedRecords = storageFailures.filter { (id, _) -> id != "*" && plugins.none { it.manifest.id == id } }
     val storageMessage = when {
-        unavailable != null && plugins.isNotEmpty() -> AppStrings.plugin_unavailable + ": " + unavailable
+        unavailable != null && (plugins.isNotEmpty() || failedRecords.isNotEmpty()) -> AppStrings.plugin_unavailable + ": " + unavailable
         storageFailures[selectedId] != null -> storageFailures[selectedId] + "；请卸载后重新安装并确认权限。"
-        else -> storageFailures.entries.firstOrNull { (id, _) -> id != "*" && plugins.none { it.manifest.id == id } }?.value
+        else -> null
     }
     LaunchedEffect(storageMessage) {
         storageMessage?.let { snackbar.showSnackbar(it, withDismissAction = true) }
@@ -301,8 +302,8 @@ internal fun PluginManageContent(
                 Row(Modifier.weight(1f).fillMaxWidth()) {
                     if (twoPanes || selected == null) {
                         val listModifier = if (twoPanes) Modifier.width(if (size == WindowSizeClass.Medium) 240.dp else 320.dp).fillMaxHeight() else Modifier.fillMaxSize()
-                        PageStateLayout(if (plugins.isEmpty() && unavailable != null) PageViewState.Error(PageErrorState(PageErrorType.General, unavailable))
-                            else if (plugins.isEmpty()) PageViewState.Empty(AppStrings.plugin_empty) else PageViewState.Content, listModifier) {
+                        PageStateLayout(if (plugins.isEmpty() && failedRecords.isEmpty() && unavailable != null) PageViewState.Error(PageErrorState(PageErrorType.General, unavailable))
+                            else if (plugins.isEmpty() && failedRecords.isEmpty()) PageViewState.Empty(AppStrings.plugin_empty) else PageViewState.Content, listModifier) {
                             LazyColumn(Modifier.fillMaxSize()) {
                                 items(plugins, key = { it.manifest.id }) { plugin ->
                                     val isSelected = selectedId == plugin.manifest.id
@@ -337,6 +338,27 @@ internal fun PluginManageContent(
                                         ),
                                     )
                                 }
+                                items(failedRecords.entries.toList(), key = { it.key }) { (id, reason) ->
+                                    ListItem(
+                                        headlineContent = { Text(id) },
+                                        supportingContent = {
+                                            Column {
+                                                Text("${AppStrings.ui_error}: $reason")
+                                                TextButton({ onUninstall(id) }, enabled = !busy && unavailable == null) {
+                                                    Text(AppStrings.plugin_uninstall)
+                                                }
+                                            }
+                                        },
+                                        leadingContent = { Icon(Icons.Outlined.Info, null) },
+                                        modifier = Modifier.testTag("plugin-failed-$id").semantics { liveRegion = LiveRegionMode.Assertive },
+                                        colors = ListItemDefaults.colors(
+                                            containerColor = MaterialTheme.colorScheme.errorContainer,
+                                            headlineColor = MaterialTheme.colorScheme.onErrorContainer,
+                                            supportingColor = MaterialTheme.colorScheme.onErrorContainer,
+                                            leadingIconColor = MaterialTheme.colorScheme.onErrorContainer,
+                                        ),
+                                    )
+                                }
                             }
                         }
                     }
@@ -348,7 +370,8 @@ internal fun PluginManageContent(
                             selected?.let { PluginDetails(it, logs, busy, onEnabled, onPermission, onUninstall, onClearLogs,
                                 Modifier.fillMaxSize(), onDirectories, language,
                                 authorizationFailures[it.manifest.id],
-                                onAuthorizationRecovery?.let { recover -> { recovery -> recover(it.manifest.id, recovery) } }) }
+                                onAuthorizationRecovery?.let { recover -> { recovery -> recover(it.manifest.id, recovery) } },
+                                storageFailures[it.manifest.id]) }
                         }
                     }
                 }
@@ -366,6 +389,7 @@ private fun PluginDetails(
     language: String = "en",
     authorizationFailure: PluginLicenseFailure? = null,
     onAuthorizationRecovery: ((PluginAuthorizationRecovery) -> Unit)? = null,
+    storageFailure: String? = null,
 ) {
     val manifest = plugin.manifest
     var level by remember(manifest.id) { mutableStateOf<String?>(null) }
@@ -403,10 +427,20 @@ private fun PluginDetails(
                   supportingContent = { Text(authorizationFailure?.let { pluginAuthorizationMessage(it).title }
                       ?: plugin.incompatibleReason ?: if (plugin.enabled) AppStrings.plugin_license_enabled_intent else AppStrings.plugin_disabled) },
                 trailingContent = {
-                    Switch(plugin.enabled, { onEnabled(manifest.id, it) }, enabled = !busy && plugin.incompatibleReason == null)
+                    Switch(plugin.enabled, { onEnabled(manifest.id, it) }, enabled = !busy && storageFailure == null && plugin.incompatibleReason == null)
                 },
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent)
             )
+        }
+
+        storageFailure?.let { reason ->
+            item("storage-failure") {
+                StatusWidget(AppStrings.ui_error, supportingText = reason,
+                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    liveRegionMode = LiveRegionMode.Assertive,
+                ) { Icon(Icons.Outlined.Info, null, Modifier.size(StatusWidgetDefaults.VisualSize)) }
+            }
         }
 
           authorizationFailure?.let { reason ->
@@ -437,7 +471,7 @@ private fun PluginDetails(
                             Checkbox(
                                 permission in plugin.grants,
                                 { onPermission(manifest.id, permission, it) },
-                                enabled = !busy
+                                enabled = !busy && storageFailure == null
                             )
                         },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent)
@@ -449,7 +483,7 @@ private fun PluginDetails(
                 item("scope-details") {
                     PluginScopeDetails(manifest, directories = plugin.directoryGrants)
                     if (manifest.permissions.any { it.startsWith("files.") }) {
-                        TextButton({ onDirectories(manifest.id) }, enabled = !busy) { Text("编辑目录授权") }
+                        TextButton({ onDirectories(manifest.id) }, enabled = !busy && storageFailure == null) { Text("编辑目录授权") }
                     }
                 }
             }
@@ -610,5 +644,20 @@ private fun PluginManageStorageBlockedPreview() {
     MaterialTheme {
         PluginManageContent(emptyList(), null, emptyList(), "插件密钥不可用：请解锁系统密钥库后重启宿主。", false,
             remember { SnackbarHostState() }, {}, {}, {}, { _, _ -> }, { _, _, _ -> }, {}, {})
+    }
+}
+
+@Preview(widthDp = 360, heightDp = 800)
+@Preview(widthDp = 640, heightDp = 360)
+@Preview(widthDp = 720, heightDp = 900)
+@Preview(widthDp = 1024, heightDp = 768)
+@Preview(widthDp = 1366, heightDp = 900)
+@Preview(widthDp = 1600, heightDp = 900)
+@Composable
+private fun PluginManageFailedRecordPreview() {
+    MaterialTheme {
+        PluginManageContent(emptyList(), null, emptyList(), null, false,
+            remember { SnackbarHostState() }, {}, {}, {}, { _, _ -> }, { _, _, _ -> }, {}, {},
+            storageFailures = mapOf("org.example.old" to "插件清单缺少 licensing，请卸载后重新安装。"))
     }
 }

@@ -401,6 +401,49 @@ class PluginUiTest {
     }
 
     @Test
+    fun managementKeepsHealthyPluginsAndOffersUninstallForUnreadableRecords() {
+        for ((width, height) in listOf(360 to 640, 640 to 360)) runComposeUiTest {
+            val healthy = InstalledPlugin(PluginManifest(1, "org.test.healthy", "Healthy", "1.0.0", 1, "main.js", licensing = PluginLicensing("standalone")))
+            val broken = "org.test.old"
+            var selected by mutableStateOf<String?>(null)
+            var uninstalled: String? = null
+            setContent { MaterialTheme { Box(Modifier.size(width.dp, height.dp)) {
+                PluginManageContent(listOf(healthy), selected, emptyList(), null, false, remember { SnackbarHostState() },
+                    { selected = it }, {}, {}, { _, _ -> }, { _, _, _ -> }, { uninstalled = it }, {},
+                    storageFailures = mapOf(broken to "Missing licensing"))
+            } } }
+            onNodeWithText("Healthy").assertIsDisplayed()
+            onNodeWithText(broken).assertIsDisplayed()
+            onNodeWithText("Missing licensing", substring = true).assertIsDisplayed()
+            System.getenv("FOLDERSPAN_PLUGIN_FAILURE_SCREENSHOT_DIR")?.let { destination ->
+                val directory = Files.createDirectories(Path.of(destination))
+                Files.write(directory.resolve("plugin-management-$width.png"),
+                    encodeImage(onRoot().captureToImage(), ImageFormat.Png).getOrThrow().bytes)
+            }
+            onNode(hasText(AppStrings.plugin_uninstall) and hasAnyAncestor(hasTestTag("plugin-failed-$broken"))).performClick()
+            runOnIdle { assertEquals(broken, uninstalled) }
+            onNodeWithText("Healthy").performClick()
+            onNodeWithText(AppStrings.plugin_enabled).assertIsDisplayed()
+            onNodeWithText(AppStrings.plugin_install).assertIsEnabled()
+        }
+    }
+
+    @Test
+    fun managementShowsUnreadableRecordsEvenWhenNoPluginCanBeLoaded() = runComposeUiTest {
+        var uninstalled: String? = null
+        setContent { MaterialTheme { Box(Modifier.size(360.dp, 640.dp)) {
+            PluginManageContent(emptyList(), null, emptyList(), null, false, remember { SnackbarHostState() },
+                {}, {}, {}, { _, _ -> }, { _, _, _ -> }, { uninstalled = it }, {},
+                storageFailures = mapOf("org.test.old" to "Missing licensing"))
+        } } }
+        onNodeWithText("org.test.old").assertIsDisplayed()
+        onNodeWithText("Missing licensing", substring = true).assertIsDisplayed()
+        onNodeWithText(AppStrings.plugin_empty).assertDoesNotExist()
+        onNodeWithText(AppStrings.plugin_uninstall).performClick()
+        runOnIdle { assertEquals("org.test.old", uninstalled) }
+    }
+
+    @Test
     fun managementShowsStorageFailureAndDisablesInstallation() = runComposeUiTest {
         val reason = "插件密钥不可用：会话密钥库已锁定"
         setContent { MaterialTheme { Box(Modifier.size(640.dp, 360.dp)) {
