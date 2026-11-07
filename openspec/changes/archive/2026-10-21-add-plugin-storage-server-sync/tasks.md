@@ -48,7 +48,7 @@
 - [x] 6.2 验证 Android 构建及插件/共享 UI 的 JS、Wasm 编译，执行 `includeProMain=false` 共享模块 JVM 编译；按可用环境验收 iOS 等目标，如实记录待验范围。每次 Gradle 完成或失败后确认本次进程树全部退出。
 - [x] 6.3 用两设备验证同账号恢复、离线合并、删除传播、运行中读取、账号切换和卸载重装，核对无新增权限、SDK 方法、同步开关或服务器修改。
 - [x] 6.4 按 `folderspan-plugin-docs-sync` 读取配置中的教程目录与仓库规则，并遵循文档站 `folderspan-plugin-reference-docs`；更新存储概览、受影响方法及故障排查，说明前台同步、冲突、匿名隔离、仅本地大值、额度与卸载恢复。
-- [x] 6.5 维护 FileManager 与文档站各自 Markdown 路径索引，检查相关链接和公开调用契约，运行文档站 `npm run typecheck`、`npm run build`；若修改可执行示例则独立检查其 SDK 类型。
+- [x] 6.5 维护 FolderSpan 与文档站各自 Markdown 路径索引，检查相关链接和公开调用契约，运行文档站 `npm run typecheck`、`npm run build`；若修改可执行示例则独立检查其 SDK 类型。
 - [x] 6.6 执行本变更严格 OpenSpec 校验，核对任务和实际验证证据并报告未完成项；实施前后保持 Canvas/Charts 既有改动独立，不自动归档、提交、推送或发布。
 
 ## 验证记录（2026-10-21）
@@ -66,7 +66,7 @@
 
 - 其余编译：`:plugin:compileKotlinWasmJs :app:shared:compileKotlinWasmJs` 成功，日志 `/tmp/folderspan-storage-wasm-device-build.log`；`-PincludeProMain=false :app:shared:compileKotlinJvm` 成功，日志 `/tmp/folderspan-storage-nopro.log`。两次均使用 4 GiB 堆、单 worker、无配置缓存和 `--no-daemon`，进程树检查均显示无剩余子进程。无 Pro 验证不引入 Pro、插件或 QuickJS 相关类型。
 
-- 最终核对：严格 OpenSpec 校验与 FileManager、插件子模块、教程站的 `git diff --check` 均通过，34 项实施任务完成。保留 Canvas/Charts 与文档站既有用户修改；不自动归档、提交、推送或发布。iOS 与默认 HTTPS 信任链的待验/环境限制以本记录中的说明为准。
+- 最终核对：严格 OpenSpec 校验与 FolderSpan、插件子模块、教程站的 `git diff --check` 均通过，34 项实施任务完成。保留 Canvas/Charts 与文档站既有用户修改；不自动归档、提交、推送或发布。iOS 与默认 HTTPS 信任链的待验/环境限制以本记录中的说明为准。
 
 ## 用户授权归档与提交（2026-10-21）
 

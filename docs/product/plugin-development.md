@@ -57,7 +57,7 @@ npm ci
 npm pack --pack-destination /tmp
 ```
 
-服务器仓库 `file-manager` 的 `scripts/build-npm-registry.mjs` 从两个 `.tgz` 生成带完整性校验的版本元数据，复用官网 Nginx 托管，不提供 `npm publish` 接口。SDK 和工具尚未正式发布，保持开发版本 `0.1.0`；部署时直接替换当前包，不保留历史版本，也不提供兼容或迁移。创建命令拒绝覆盖非空目录。生成的 `.npmrc` 固定 `@folderspan:registry=https://folderspan.com/npm/`。默认模板包含计数页面、严格 TS 配置、dev/build 脚本和忽略 `node_modules/`、`dist/`、`.folderspan/` 的规则。
+服务器仓库 `folder-span` 的 `scripts/build-npm-registry.mjs` 从两个 `.tgz` 生成带完整性校验的版本元数据，复用官网 Nginx 托管，不提供 `npm publish` 接口。SDK 和工具尚未正式发布，保持开发版本 `0.1.0`；部署时直接替换当前包，不保留历史版本，也不提供兼容或迁移。创建命令拒绝覆盖非空目录。生成的 `.npmrc` 固定 `@folderspan:registry=https://folderspan.com/npm/`。默认模板包含计数页面、严格 TS 配置、dev/build 脚本和忽略 `node_modules/`、`dist/`、`.folderspan/` 的规则。
 
 `plugin.config.json` 是唯一元数据入口，工具生成 `manifest.json` 与页面/文件动作注册代码。例如：
 

@@ -1,6 +1,6 @@
 ## Purpose
 
-让 FileManager 通过可信平台的开发 URL 与 Studio 在不同网络连接真实开发实例，明确用户确认、设备身份、构建顺序和租约终止语义，同时保留本地 CLI 工作流与正式插件隔离。
+让 FolderSpan 通过可信平台的开发 URL 与 Studio 在不同网络连接真实开发实例，明确用户确认、设备身份、构建顺序和租约终止语义，同时保留本地 CLI 工作流与正式插件隔离。
 
 ## ADDED Requirements
 

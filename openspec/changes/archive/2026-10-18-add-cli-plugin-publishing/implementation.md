@@ -90,7 +90,7 @@ Linux、macOS 和 Windows 最终均已退出测试会话；POSIX 目录 0700、�
 
 ## 文档同步与预览
 
-工具 README 已补充登录、资料 JSON、私钥、工程绑定、源码上传、恢复及状态查询。文档站 `/home/webb/WebstormProjects/file-manager-docs` 同步了 `docs/tutorial-plugin/packaging.md`、`troubleshooting.md`、`index.md` 及索引。
+工具 README 已补充登录、资料 JSON、私钥、工程绑定、源码上传、恢复及状态查询。文档站 `/home/webb/FolderSpanProjects/folder-span-docs` 同步了 `docs/tutorial-plugin/packaging.md`、`troubleshooting.md`、`index.md` 及索引。
 
 - `npm run typecheck` 通过。
 - `DOCUSAURUS_NO_PERSISTENT_CACHE=1 npm run build` 通过，无失效锚点；使用框架提供的开关避开本机既有 Webpack 持久缓存错误，未修改构建配置。

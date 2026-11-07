@@ -1,8 +1,8 @@
-> 2026-10-14 管理职责调整：管理员审核、强制下架、评论审核、补核算、人工结算和更正统一归 [FileManagerAdmin 提案](/home/webb/PhpstormProjects/FileManagerAdmin/openspec/changes/add-plugin-marketplace-management/proposal.md)；用户服务对应管理实现已撤回，本提案仅保留作者/消费者能力和对后台结果的依赖。下方历史验收记录不代表当前仍提供管理入口。
+> 2026-10-14 管理职责调整：管理员审核、强制下架、评论审核、补核算、人工结算和更正统一归 [FolderSpanAdmin 提案](/home/webb/FolderSpanProjects/FolderSpanAdmin/openspec/changes/add-plugin-marketplace-management/proposal.md)；用户服务对应管理实现已撤回，本提案仅保留作者/消费者能力和对后台结果的依赖。下方历史验收记录不代表当前仍提供管理入口。
 
 ## 1. 实施基线与共享契约
 
-- [x] 1.1 在远端后端和指定 FileManager 工作树分别记录 Git 基线并读取适用指南；实施前执行业务 API 同步与容器更新评估技能，保护已有未提交改动。
+- [x] 1.1 在远端后端和指定 FolderSpan 工作树分别记录 Git 基线并读取适用指南；实施前执行业务 API 同步与容器更新评估技能，保护已有未提交改动。
 - [x] 1.2 与开发者平台提案固定 pluginId、发布快照、整数金额、公钥、权限、适用条件和结算规则快照契约，建立两端共用的免费/付费及发布状态夹具；插件身份和发布建表由开发者平台提案唯一负责。
 - [x] 1.3 检查既有支付变更的订单、扫码、状态查询与权益履约可用性，列明仍需真实渠道验证的项；确定手机使用现有扫码渠道的交互，不用模拟成功替代验收。
 
@@ -12,7 +12,7 @@
 - [x] 2.2 完善详情和已批准版本读取，返回作者、媒体、说明、整数金额、公钥、权限及平台/宿主条件，测试无可安装版本的结果。
 - [x] 2.3 修正目录语言与账号相关缓存范围，落实列表为空 404 和统一错误；覆盖语言切换、退出与账号切换。
 - [x] 2.4 完成评分提交、待审隔离及公开统计，复用权威敏感检测并启用配置，覆盖混合语言、超时、上下文取消和无部分写入。
-- 2.5 管理员评论审核实现已撤回，移交 [FileManagerAdmin 提案](/home/webb/PhpstormProjects/FileManagerAdmin/openspec/changes/add-plugin-marketplace-management/proposal.md)，不再计入商城实施任务。
+- 2.5 管理员评论审核实现已撤回，移交 [FolderSpanAdmin 提案](/home/webb/FolderSpanProjects/FolderSpanAdmin/openspec/changes/add-plugin-marketplace-management/proposal.md)，不再计入商城实施任务。
 
 ## 3. 购买与权益恢复
 
@@ -25,9 +25,9 @@
 
 - [x] 4.1 实现权威下载资格检查，复核插件、版本、对象、适用条件和账号权益；测试未购买、未审核、下架、跨用户及非法版本访问。
 - [x] 4.2 对接私有 OSS 短期授权，返回到期时间、包摘要、大小和发布身份；限制 TTL 并脱敏日志，验证过期重领及下架后的残余有效期边界。
-- [x] 4.3 在 FileManager 将授权描述和下载文件交给现有正式安装器，验证摘要、插件/版本/公钥绑定、权限确认，确保源码和开发构建不能进入正式安装。
+- [x] 4.3 在 FolderSpan 将授权描述和下载文件交给现有正式安装器，验证摘要、插件/版本/公钥绑定、权限确认，确保源码和开发构建不能进入正式安装。
 
-## 5. FileManager 商城界面闭环
+## 5. FolderSpan 商城界面闭环
 
 - [x] 5.1 接入真实列表、筛选、详情、媒体和评分，替换演示内容及空按钮；完成加载、追加、刷新、空态与失败重试。
 - [x] 5.2 实现登录购买、扫码展示、轮询停止/恢复、权益处理中及跨设备恢复，已购买用户进入获取而不重复支付。
@@ -39,7 +39,7 @@
 
 - [x] 6.1 在后端运行变更包单元/集成测试、gofmt 和 go vet；非平凡改动覆盖率达到仓库要求，重点验证金额、幂等、发布可见性、授权和并发边界。
 - [x] 6.2 在真实支持宿主完成免费获取与付费安装、权限拒绝、损坏包、断网重试、升级失败与跨设备权益恢复；记录平台和结果，不能用预览代替。 2026-10-21 三端真实签名包宿主验收、Mac/Android 同账号权益恢复、Android 实际断网下载失败后重试和清数据恢复通过。
-- [x] 6.3 与开发者平台及 FileManagerAdmin 联合验证首发/新版本审核、拒绝、价格变动和下架对商城的影响，并核对订单快照可被收益契约正确消费。2026-10-20 真实网关/OSS、开发者 API 与 Admin 域服务完成首发批准、新版拒绝及重新批准、100→200 分改价、下架与重新上架；旧订单冻结 100 分、权益保留，真实财务契约及补核算排除 mock 销售。
+- [x] 6.3 与开发者平台及 FolderSpanAdmin 联合验证首发/新版本审核、拒绝、价格变动和下架对商城的影响，并核对订单快照可被收益契约正确消费。2026-10-20 真实网关/OSS、开发者 API 与 Admin 域服务完成首发批准、新版拒绝及重新批准、100→200 分改价、下架与重新上架；旧订单冻结 100 分、权益保留，真实财务契约及补核算排除 mock 销售。
 - [x] 6.4 按用户 2026-10-20 确认，本轮使用假数据和已有独立 mock 渠道验收支付成功/失败、取消/过期、幂等恢复及手机同机交互，补齐退款运营说明。真实开发服务 mock 成功/失败/幂等与权益通过；可控 ViewModel 覆盖取消、关闭、过期及恢复，Android 12 真机验证两语言同机模拟交互且不显示二维码。模拟结果不认定为真实扣款或退款验收。
 - [x] 6.5 按本次实际接口和配置差异同步 docs/swagger、http、YAML/Nacos、启动说明及客户端相关规格与文档，补齐评论提交和下载授权操作样例；按用户确认，本次不包含外部教程站源码同步。
 - [x] 6.6 按实施差异完成容器操作评估，复查两提案任务归属并严格校验 OpenSpec；不增加历史兼容、迁移或服务升级工作。
@@ -74,7 +74,7 @@
 - 6.2：尚未在真实支持宿主完成通过网关和真实 OSS 的免费/付费安装、权限拒绝、断网、升级失败及跨设备恢复。
 - 6.3：已补充真实网关与 OSS 联合验收，见下方 RAM 授权修正后的记录；真实支付与宿主安装仍按各自任务验收。
 - 6.4：真实微信/支付宝商户条件、手机同机识别与退款运营说明未完成。渠道保持原有关闭配置，不能开放付费验收或将模拟结果当成真实付款。
-- 6.5：仓库内接口产物、配置模板及客户端说明已完成。外部教程同步技能配置的 /home/webb/WebstormProjects/file-manager-docs/docs/tutorial-plugin 不存在，已请求有效路径；Nacos 在线生效验证也待环境启动。任务保留未勾选。
+- 6.5：仓库内接口产物、配置模板及客户端说明已完成。外部教程同步技能配置的 /home/webb/FolderSpanProjects/folder-span-docs/docs/tutorial-plugin 不存在，已请求有效路径；Nacos 在线生效验证也待环境启动。任务保留未勾选。
 - 不归档本变更，不将自动化通过等同真实端到端上线验收。
 
 ### 多语言评估
@@ -147,14 +147,14 @@
 ### 用户范围调整（2026-10-14）
 
 - 用户明确取消外部教程站源码同步要求；本次不再依赖教程源目录，也不修改已构建站点。6.5 保留的仓库内接口产物、配置、启动及客户端说明已完成，Nacos 在线生效已验证，因此标记完成。
-- 当前进度 29/32，剩余 5.5（FileManager 实机/UI）、6.2（FileManager 真实宿主安装全流程）、6.4（真实支付渠道、手机同机支付和退款运营验收）。
-- 当前开发收尾集中在 FileManager：补接开发 mock 支付入口并完成上述客户端验收。6.4 涉及服务端支付渠道、客户端与商户/运营，按用户此前要求暂缓真实渠道；不因取消教程任务而视为完成。
+- 当前进度 29/32，剩余 5.5（FolderSpan 实机/UI）、6.2（FolderSpan 真实宿主安装全流程）、6.4（真实支付渠道、手机同机支付和退款运营验收）。
+- 当前开发收尾集中在 FolderSpan：补接开发 mock 支付入口并完成上述客户端验收。6.4 涉及服务端支付渠道、客户端与商户/运营，按用户此前要求暂缓真实渠道；不因取消教程任务而视为完成。
 - 本轮仅调整任务范围和完成记录，无业务代码、接口或运行配置变更，无需更新 Swagger、HTTP 示例或 Podman 容器。未提交、推送或归档。
 
 ### 提案迁移（2026-10-14）
 
-- 商城总提案从后端迁入当前 FileManager 工作树，保留原任务和服务端验收记录。
-- 用户明确两个产品分开后，开发者平台总提案与工作台设计移至 [Studio 项目](/home/webb/WebstormProjects/folderspan-plugin-studio/openspec/changes/add-plugin-developer-platform/proposal.md)。FileManager 只维护商城设计和宿主入口，不集中维护开发者网页。
+- 商城总提案从后端迁入当前 FolderSpan 工作树，保留原任务和服务端验收记录。
+- 用户明确两个产品分开后，开发者平台总提案与工作台设计移至 [Studio 项目](/home/webb/FolderSpanProjects/folderspan-plugin-studio/openspec/changes/add-plugin-developer-platform/proposal.md)。FolderSpan 只维护商城设计和宿主入口，不集中维护开发者网页。
 - 原商城图 1、3 保留为设计参考；原开发者工作台图 2 已移至 Studio，不再将两个产品混在一组三选一中。当前没有选择或实现新的页面方案。
 - 外部教程站源码同步已取消；真实支付与退款运营仍暂缓。此轮仅纠正文档、图片归属和链接，完成状态仍为 29/32。
 
@@ -171,8 +171,8 @@
 
 ### 用户服务管理代码撤回验收（2026-10-14）
 
-- 用户明确管理员需求属于 FileManagerAdmin；本轮撤回用户服务 11 个管理 HTTP、7 个管理 RPC、管理员范围标志、Reviewers/Settlers 配置及人工账务/评论审核实现。保留作者送审、状态查询、作者下架、批准内容读取、自动销售入账、本人收益和结算查询；10% 抽成不变，不删除表或业务数据。
-- FileManagerAdmin 提案已生成 proposal/design/三份 specs/tasks，23 项实施待办均未勾选。现有后台须补齐固定候选发布和账务事务，不能用旧状态编辑绕过；新候选保持待审。后台与 Studio/商城继续独立。
+- 用户明确管理员需求属于 FolderSpanAdmin；本轮撤回用户服务 11 个管理 HTTP、7 个管理 RPC、管理员范围标志、Reviewers/Settlers 配置及人工账务/评论审核实现。保留作者送审、状态查询、作者下架、批准内容读取、自动销售入账、本人收益和结算查询；10% 抽成不变，不删除表或业务数据。
+- FolderSpanAdmin 提案已生成 proposal/design/三份 specs/tasks，23 项实施待办均未勾选。现有后台须补齐固定候选发布和账务事务，不能用旧状态编辑绕过；新候选保持待审。后台与 Studio/商城继续独立。
 - Go：plugin RPC/API race 与 vet 通过；真实隔离 MySQL 用户侧集成通过，developer 覆盖率 70.7%、marketplace 91.5%、platform 87.9%、API handler 77.4%、RPC svc 78.3%、API svc 76.2%。用户鉴权针对性回归及 Swagger 生成器测试通过。测试中的后台结果夹具只验证用户读取，不代表新后台审批/结算实现通过。
 - API 产物：从源定义重新生成插件 Swagger JSON/YAML，移除恰好 11 个管理操作，保留其余 41 个操作；JSON/YAML 相等且引用有效。HTTP 管理样例已撤回，作者样例保留。规格与 Markdown 索引同步。
 - Podman：仅快速更新 pluginrpc/pluginapi 开发二进制；未重建镜像、删除容器或数据。Nacos plugin-rpc.yaml 移除管理员名单和财务策略，作者下架使用 DeveloperUnpublish；user-api.yaml 仅保留作者范围的 required 规则。配置回读一致、10% 规则保留。
@@ -184,23 +184,23 @@
 - 商城按移交与重新联合验收后的当前清单为 27/31；原 2.5 管理员实现移交，6.3 需与新后台重新验收。
 
 
-## 2026-10-14 FileManagerAdmin 实施与接口联合验收
+## 2026-10-14 FolderSpanAdmin 实施与接口联合验收
 
-- 后台 [add-plugin-marketplace-management](/home/webb/PhpstormProjects/FileManagerAdmin/openspec/changes/add-plugin-marketplace-management/tasks.md) 已实现独立审核/财务权限、固定候选批准/拒绝和强制下架、评论审核、人工对账、补核算、结算登记及追加更正；旧通用状态编辑入口已封堵。管理职责仍只在 FileManagerAdmin，用户服务不恢复管理 HTTP/RPC。
+- 后台 [add-plugin-marketplace-management](/home/webb/FolderSpanProjects/FolderSpanAdmin/openspec/changes/add-plugin-marketplace-management/tasks.md) 已实现独立审核/财务权限、固定候选批准/拒绝和强制下架、评论审核、人工对账、补核算、结算登记及追加更正；旧通用状态编辑入口已封堵。管理职责仍只在 FolderSpanAdmin，用户服务不恢复管理 HTTP/RPC。
 - 真实隔离 MySQL 及权威用户服务源码联合验证：作者 HTTP 送审与结果查询 → PHP 后台审批 → 商城目录/详情/固定包和新下载授权 → 拒绝保留旧发布 → 强制下架，共 57 个断言通过；评论公开评分联合测试另有 4 项、34 个断言通过。
 - 账务联合验证使用真实 order-rpc、内部令牌校验和 Go 自动入账，与 PHP 人工入账竞争相同作者游标；mock/未付/已取消订单不入账。PHP 登记结算、更正、迟到成交后，Go 作者明细/汇总/结算读取一致，47 个断言通过。已付状态和付款凭证是隔离夹具，不是真实商户付款证据。
 - 联调发现用户后端商城读侧引用不存在的 `plugin_versions.download_count`，已最小修复为按当前发布版本聚合已批准文件下载数，并新增真实 MySQL 回归。权威源码 race/vet/格式检查通过，模型覆盖率 87.3%；发布联合验收最后使用未覆盖业务文件的源码完成。未改 schema、接口字段、鉴权或运行配置，未部署服务。
-- 复现、源码指纹与边界见 [后台运行记录](/home/webb/PhpstormProjects/FileManagerAdmin/docs/plugin-marketplace-management.md)、[发布/评论联调](/home/webb/PhpstormProjects/FileManagerAdmin/tests/Fixtures/PluginMarketplace/README.md)、[财务联调](/home/webb/PhpstormProjects/FileManagerAdmin/docs/plugin-finance-integration.md)。后台部署仍需配置可信管理员关联、数据库权限、私有 OSS 只读凭据、独立订单 RPC 凭据及人工结算周期；当前默认拒绝。
-- 本次没有操作 Studio 浏览器、真实网关/OSS、FileManager 实机安装或跨网络宿主，也未验收真实支付、手机同机支付、退款及外部资金到账。原有整端/实机/商业全链路任务保持未勾选；本记录只完成后台结果及服务接口之间的联合验证。未提交、推送或归档。
+- 复现、源码指纹与边界见 [后台运行记录](/home/webb/FolderSpanProjects/FolderSpanAdmin/docs/plugin-marketplace-management.md)、[发布/评论联调](/home/webb/FolderSpanProjects/FolderSpanAdmin/tests/Fixtures/PluginMarketplace/README.md)、[财务联调](/home/webb/FolderSpanProjects/FolderSpanAdmin/docs/plugin-finance-integration.md)。后台部署仍需配置可信管理员关联、数据库权限、私有 OSS 只读凭据、独立订单 RPC 凭据及人工结算周期；当前默认拒绝。
+- 本次没有操作 Studio 浏览器、真实网关/OSS、FolderSpan 实机安装或跨网络宿主，也未验收真实支付、手机同机支付、退款及外部资金到账。原有整端/实机/商业全链路任务保持未勾选；本记录只完成后台结果及服务接口之间的联合验证。未提交、推送或归档。
 
-## 8. FileManager 客户端购买支付接入（2026-10-17）
+## 8. FolderSpan 客户端购买支付接入（2026-10-17）
 
 - [x] 8.1 按指定支付/订单 Swagger 补齐渠道与场景，持久化购买绑定和幂等键，保留旧记录；接入 debug 专用 mock/app 与真实扫码，完善二次确认及中英文提示。
 - [x] 8.2 统一创建与恢复校验，复用原单及原渠道，失败/关闭/支付过期仅轮换支付键；恢复前后台、详情重开及账号隔离，权益生效前禁止付费安装。
 - [x] 8.3 完成 MockEngine、ViewModel、Compose 回归及 Pro JVM 全量测试，验证 Android/JS/Wasm 编译，记录实际结果并确认 Gradle 进程退出。
 - [x] 8.4 同步商城说明、本设计与购买规格及 Markdown 索引；保留真实付款、手机同机扫码、宿主安装及整端联合验收待办，不以模拟结果替代。
 
-本轮边界：仅修改当前 FileManager 客户端，后端 Swagger 只读。未新增 SDK、依赖、配置开关或支付接口；模拟结果仍由开发环境及账号白名单控制。外部教程同步沿用已取消决定，已核对现有打包教程，SDK、打包及作者使用步骤没有变化。
+本轮边界：仅修改当前 FolderSpan 客户端，后端 Swagger 只读。未新增 SDK、依赖、配置开关或支付接口；模拟结果仍由开发环境及账号白名单控制。外部教程同步沿用已取消决定，已核对现有打包教程，SDK、打包及作者使用步骤没有变化。
 
 | 变更对象 | 发布依据 | 兼容与迁移 | 版本 |
 | --- | --- | --- | --- |

@@ -1,10 +1,10 @@
-> 2026-10-14 管理职责调整：管理员审核、强制下架、评论审核、补核算、人工结算和更正统一归 [FileManagerAdmin 提案](/home/webb/PhpstormProjects/FileManagerAdmin/openspec/changes/add-plugin-marketplace-management/proposal.md)；用户服务对应管理实现已撤回，本提案仅保留作者/消费者能力和对后台结果的依赖。下方历史验收记录不代表当前仍提供管理入口。
+> 2026-10-14 管理职责调整：管理员审核、强制下架、评论审核、补核算、人工结算和更正统一归 [FolderSpanAdmin 提案](/home/webb/FolderSpanProjects/FolderSpanAdmin/openspec/changes/add-plugin-marketplace-management/proposal.md)；用户服务对应管理实现已撤回，本提案仅保留作者/消费者能力和对后台结果的依赖。下方历史验收记录不代表当前仍提供管理入口。
 
 ## Context
 
-FileManager 工作树已有商城页面、分页查询和正式插件安装器；当前获取按钮尚未闭合购买、下载、安装流程。后端已有插件查询、版本评分、订单、支付及幂等权益发放基础，但插件模型使用 UUID、浮点价格和长期下载字段，尚不能作为正式发布与付费下载边界。
+FolderSpan 工作树已有商城页面、分页查询和正式插件安装器；当前获取按钮尚未闭合购买、下载、安装流程。后端已有插件查询、版本评分、订单、支付及幂等权益发放基础，但插件模型使用 UUID、浮点价格和长期下载字段，尚不能作为正式发布与付费下载边界。
 
-插件业务没有上线数据，本次直接调整模型和消费者，不提供兼容字段、历史数据迁移或服务升级路径。后端在远端 `/home/ubuntu/file-manager` 的 `plugin` 分支实施；客户端在 `/home/webb/IdeaProjects/FileManager/.claude/worktrees/add-quickjs-plugin-system` 联动。当前文档不代表支付渠道、宿主或线上服务已经验收。
+插件业务没有上线数据，本次直接调整模型和消费者，不提供兼容字段、历史数据迁移或服务升级路径。后端在远端 `/home/ubuntu/file-manager` 的 `plugin` 分支实施；客户端在 `/home/webb/FolderSpanProjects/worktrees/add-quickjs-plugin-system` 联动。当前文档不代表支付渠道、宿主或线上服务已经验收。
 
 ## Goals / Non-Goals
 
@@ -24,7 +24,7 @@ FileManager 工作树已有商城页面、分页查询和正式插件安装器�
 
 ### 1. 发布契约集中在开发者平台，商城消费不可变快照
 
-采用 [开发者平台设计](/home/webb/WebstormProjects/folderspan-plugin-studio/openspec/changes/add-plugin-developer-platform/design.md) 定义的身份和发布契约：
+采用 [开发者平台设计](/home/webb/FolderSpanProjects/folderspan-plugin-studio/openspec/changes/add-plugin-developer-platform/design.md) 定义的身份和发布契约：
 - `pluginId = manifest.id`，符合宿主反向域名标识约束，最长 128 字符；工程 ID 与版本记录 ID 分离，包版本使用 SemVer。
 - 作者账号、公钥指纹与插件身份绑定；商城只读取当前有效发布指针及已批准版本。
 - 金额统一为 `priceMinor` 整数与 `currency=CNY`；不混用浮点展示价格作为下单金额。
@@ -94,7 +94,7 @@ FileManager 工作树已有商城页面、分页查询和正式插件安装器�
 | 影响范围 | 复用 sensitive-rpc 客户端、配置解析与热更新；补齐权限、未审核统计隔离和故障测试 |
 | 待确认项 | 无；当前模板检测开关为关闭，首版验收前必须显式启用并验证生效，不能只验证配置文件存在 |
 
-评论审核由独立 FileManagerAdmin 提案实施；商城仅提交评论、隔离待审并读取已批准结果。用户服务已撤回评论管理 HTTP/RPC 和权限名单，不补建运营入口。
+评论审核由独立 FolderSpanAdmin 提案实施；商城仅提交评论、隔离待审并读取已批准结果。用户服务已撤回评论管理 HTTP/RPC 和权限名单，不补建运营入口。
 
 ## Risks / Trade-offs
 
@@ -126,7 +126,7 @@ FileManager 工作树已有商城页面、分页查询和正式插件安装器�
 
 多语言：不增加用户自然语言输入或固定响应文案；复用已有中英文错误键，mock/simulation/app 为机器码。敏感检测：无新增自然语言权威写入路径，既有评论/发布检测不变。
 
-## FileManager 客户端支付接入（2026-10-17）
+## FolderSpan 客户端支付接入（2026-10-17）
 
 客户端以指定后端的 `docs/swagger/payment/swagger.json` 与 `order/swagger.json` 为契约。微信/支付宝固定 `scene=qr`，只展示非空 `qr_code`；仅 `AppBuildConfig.BUILD_TYPE == "debug"` 显示开发模拟入口，事件及请求层同时限制，使用 `mock/app` 并只接受空内容的 `simulation`，明确显示不扣款及等待服务端结果。保留商品、价格和渠道的二次确认，不添加 SDK、依赖、设置开关或版本变更。服务端的开发模式、启用配置和账号白名单仍生效。
 

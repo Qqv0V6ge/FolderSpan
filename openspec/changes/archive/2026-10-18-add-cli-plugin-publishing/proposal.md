@@ -27,6 +27,6 @@ FolderSpan CLI 已支持创建、开发、构建和签名插件，但作者仍�
 ## Impact
 
 - 实现归属：本工作树的独立 `plugin` 仓库中 `tooling/src/cli.mjs`、构建输入和签名相关模块、最小平台客户端与本机状态文件，以及 `tooling/test`、`tooling/README.md`；不改 Kotlin 宿主运行时或消费者商城。
-- 契约依赖：本机后端 `/home/webb/GolandProjects/file-manager` 的账号、HMAC 请求认证、工程同步及发布 API；复用 Studio 已接入的账号与发布语义，实施时核对部署版本，不假设新增浏览器授权或仅凭安装包即可送审的接口。
+- 契约依赖：本机后端 `/home/webb/FolderSpanProjects/folder-span` 的账号、HMAC 请求认证、工程同步及发布 API；复用 Studio 已接入的账号与发布语义，实施时核对部署版本，不假设新增浏览器授权或仅凭安装包即可送审的接口。
 - 分发与文档：保持当前开发期工具及 SDK `0.1.0`、插件 API 1 与包格式，更新同版本实际分发包和安装验证；关联文档站和 Studio 的编译适配回归按改动范围同步验证，维护本仓 Markdown 索引。
 - 用户数据：发布会保存私有源码快照并占用账号云端配额；需防止凭据泄漏、账号串用、重复送审和云端工程误覆盖。实现及验证进度见 [tasks.md](tasks.md) 和 [implementation.md](implementation.md)；19 项任务已完成，记录中保留旧桌面分发产物及人工审核等未实测边界。

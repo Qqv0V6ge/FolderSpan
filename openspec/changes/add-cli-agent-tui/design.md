@@ -6,7 +6,7 @@
 
 当前 `plugin/tooling/src/agent-cli.mjs` 使用 Node.js readline 和事件输出，已可观察到 `sessions`、`connections`、`resume`、`fork`、`diff`、`undo`、`clean`、`memory`、`models`、`check-model` 等命令，以及停止、纠偏和排队命令。存在这些命令不代表已经具备完整 Studio UI 对应的应用服务；连接 CRUD、分片撤销、消息回退、外部证据等必须在实施时逐项补齐并验证。
 
-Studio 功能来源是 `folderspan-plugin-studio/src/agent/AgentPanel.tsx` 及其连接、预算、任务验收、摘要恢复、视觉和宿主面板。Studio 主面板已经通过按需面板承载历史、任务和配置，不应把“简洁”解释为只保留聊天。参考实现位于 `/home/webb/WebstormProjects/folderspan-plugin-studio`，不直接跨仓库导入 React 组件。
+Studio 功能来源是 `folderspan-plugin-studio/src/agent/AgentPanel.tsx` 及其连接、预算、任务验收、摘要恢复、视觉和宿主面板。Studio 主面板已经通过按需面板承载历史、任务和配置，不应把“简洁”解释为只保留聊天。参考实现位于 `/home/webb/FolderSpanProjects/folderspan-plugin-studio`，不直接跨仓库导入 React 组件。
 
 [当前交互原型](tui-page-prototype.html) 和 [七页总览](tui-page-overview.png) 仅确定信息组织；示例中的通过记录、按钮和快捷键都不是 CLI 实施证据。终端约束及本规格优先于 HTML 的浏览器行为。
 

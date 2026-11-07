@@ -2,7 +2,7 @@
 
 ## Why
 
-远端开发者平台已经提供云端工程、开发会话和构建中继，FileManager 仍需接入平台开发 URL，才能让 Studio 的工程在不同网络的真实宿主中运行。本提案承接维护在独立 Studio 项目的 [add-plugin-developer-platform](/home/webb/WebstormProjects/folderspan-plugin-studio/openspec/changes/add-plugin-developer-platform/proposal.md) 中尚未实施的宿主任务，复用现有开发实例、权限和 DevTools 能力。
+远端开发者平台已经提供云端工程、开发会话和构建中继，FolderSpan 仍需接入平台开发 URL，才能让 Studio 的工程在不同网络的真实宿主中运行。本提案承接维护在独立 Studio 项目的 [add-plugin-developer-platform](/home/webb/FolderSpanProjects/folderspan-plugin-studio/openspec/changes/add-plugin-developer-platform/proposal.md) 中尚未实施的宿主任务，复用现有开发实例、权限和 DevTools 能力。
 
 ## What Changes
 
@@ -26,8 +26,8 @@
 ## Impact
 
 - 本仓库的插件开发页面、平台链接入口、插件子模块开发传输与实例管理、语言资源、测试和产品文档；实现时按现有模块边界定位，不新增业务后端。
-- 按用户本次指定，后端权威契约位于 `/home/webb/GolandProjects/file-manager` 的 `services/plugin/definition/developer.api`、`docs/swagger/plugin/swagger.json` 和 `docs/services/plugin_developer_platform.md`。
-- 配套 Studio 提案：`/home/webb/WebstormProjects/folderspan-plugin-studio/openspec/changes/add-studio-developer-platform/`，负责 `/connect` 网页落地、作者侧构建与设备控制。
+- 按用户本次指定，后端权威契约位于 `/home/webb/FolderSpanProjects/folder-span` 的 `services/plugin/definition/developer.api`、`docs/swagger/plugin/swagger.json` 和 `docs/services/plugin_developer_platform.md`。
+- 配套 Studio 提案：`/home/webb/FolderSpanProjects/folderspan-plugin-studio/openspec/changes/add-studio-developer-platform/`，负责 `/connect` 网页落地、作者侧构建与设备控制。
 - `add-plugin-devtools` 继续拥有检查器和运行时调试实现；`add-plugin-i18n` 继续拥有插件内容翻译；商城任务继续拥有购买和正式安装。本提案只连接云端开发链路，不改这些任务的完成状态。
 - 实际开发域名、OSS、Nacos、网关部署属于后端环境依赖；缺少真实环境时保留联合验收，不把模拟测试当作真机通过。
 

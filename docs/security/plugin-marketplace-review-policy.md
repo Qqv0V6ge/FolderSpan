@@ -8,7 +8,7 @@
 
 ## REV-01 职责、授权与证据
 
-发布服务负责固定候选和受控分发；FileManagerAdmin 负责人工批准、拒绝和强制下架；宿主负责本机安装、权限和运行。新增风险停用需三方协作，用户商城页面不能直接作出管理决定。
+发布服务负责固定候选和受控分发；FolderSpanAdmin 负责人工批准、拒绝和强制下架；宿主负责本机安装、权限和运行。新增风险停用需三方协作，用户商城页面不能直接作出管理决定。
 
 审核仅使用获授权的后台身份。审核人应回避利益冲突；申诉由未作出原决定的人员或指定独立复核人处理。当前后台为单管理员模式，独立复核人员和回避留档机制需先补齐，不能把同一管理员重复点击当作独立复核。
 
@@ -124,7 +124,7 @@
 - E1：[权限主规范](../../openspec/specs/plugin-permissions/spec.md)、[目录访问主规范](../../openspec/specs/plugin-directory-access/spec.md)及现有实现；主规范的旧路径描述不能替代当前目录授权实现。
 - E2：[签名行为](../product/plugin-signing.md)、[实际包读取与清单校验](../../plugin/src/commonMain/kotlin/com/folderspan/plugin/PluginManifest.kt)。
 - E3：[CLI 发布与固定源码规范](../../openspec/changes/archive/2026-10-18-add-cli-plugin-publishing/specs/plugin-developer-tooling/spec.md)、[发布实现](../../plugin/tooling/src/platform-publish.mjs)。
-- E4：相邻 FileManagerAdmin 仓库的 `openspec/changes/add-plugin-marketplace-management/specs/plugin-publication-administration/spec.md`、`app/Services/Plugins/PluginPublication.php`、`PluginEvidence.php`；核对人工候选、固定证据、审计及下架，不能将其扩展解释为恶意代码扫描。
+- E4：相邻 FolderSpanAdmin 仓库的 `openspec/changes/add-plugin-marketplace-management/specs/plugin-publication-administration/spec.md`、`app/Services/Plugins/PluginPublication.php`、`PluginEvidence.php`；核对人工候选、固定证据、审计及下架，不能将其扩展解释为恶意代码扫描。
 - E5：[目录规则](../../plugin/src/commonMain/kotlin/com/folderspan/plugin/PluginDirectoryAccess.kt)、[文件访问](../../plugin/src/commonMain/kotlin/com/folderspan/plugin/PluginFileApi.kt)、[网络检查](../../plugin/src/commonMain/kotlin/com/folderspan/plugin/PluginNetworkApi.kt)。
 - E6：[发布资料请求类型](../../proMain/kotlin/com/folderspan/pro/data/remote/dto/PluginDeveloperRequests.kt)及当前 CLI 发布资料；现有 `snapshot` 无完整隐私和审核说明结构。
 - E7：[反馈页面](../../proMain/kotlin/com/folderspan/pro/presentation/screen/feedback/FeedbackHomePage.kt)；相邻 Admin 仓库 `docs/plugin-marketplace-management.md` 中对举报结单与插件状态分离的说明。

@@ -1,6 +1,6 @@
 ---
 name: folderspan-plugin-docs-sync
-description: 当 FolderSpan（FileManager）变更影响插件开发者使用的公开契约、开发流程或限制时，同步文档站插件教程；也用于明确要求同步或检查插件开发者文档的任务。教程目录可配置，不用于不影响插件开发的内部或普通用户功能变更、其他产品的插件或通用代码评审。
+description: 当 FolderSpan变更影响插件开发者使用的公开契约、开发流程或限制时，同步文档站插件教程；也用于明确要求同步或检查插件开发者文档的任务。教程目录可配置，不用于不影响插件开发的内部或普通用户功能变更、其他产品的插件或通用代码评审。
 ---
 
 # FolderSpan 插件文档同步
@@ -18,7 +18,7 @@ description: 当 FolderSpan（FileManager）变更影响插件开发者使用的
 
 ## 教程目录配置
 
-使用本技能目录下的 [config.json](config.json)，读取 `tutorial_dir`，其值为教程目录的绝对路径。随技能提供的配置指向用户的 `file-manager-docs/docs/tutorial-plugin` 目录；用户可直接修改该字段。
+使用本技能目录下的 [config.json](config.json)，读取 `tutorial_dir`，其值为教程目录的绝对路径。随技能提供的配置指向用户的 `folder-span-docs/docs/tutorial-plugin` 目录；用户可直接修改该字段。
 
 本次请求明确指定目录时优先使用请求中的路径，否则使用配置。仅在用户要求持久修改时更新配置。不要把当前工作目录当作配置文件的位置，也不要在流程中重新硬编码默认路径。
 
@@ -28,7 +28,7 @@ description: 当 FolderSpan（FileManager）变更影响插件开发者使用的
 
 按实现变更触发同步时，仅对通过上述判断的开发者可见变化核对最终实现与相关教程。`plugin/` 中的运行时、SDK、工具和示例，以及共享应用的插件集成代码，是确认开发契约的依据，不是需要逐项同步的内容。
 
-先读取 FileManager 和目标文档站中适用的仓库说明；编辑教程时遵循文档站的写作规范和既有 Docusaurus 格式。教程中的当前代码示例用于表达公开契约，签名、参数、默认值、权限和限制应以实现及其测试为依据。
+先读取 FolderSpan 和目标文档站中适用的仓库说明；编辑教程时遵循文档站的写作规范和既有 Docusaurus 格式。教程中的当前代码示例用于表达公开契约，签名、参数、默认值、权限和限制应以实现及其测试为依据。
 
 按变更主题定位相关页面，路径均相对于配置的教程目录；以下为当前站点的定位提示，实际文件组织以目标目录为准：
 
@@ -45,7 +45,7 @@ description: 当 FolderSpan（FileManager）变更影响插件开发者使用的
 
 只更新本次变化影响的开发者说明；已有教程已经准确覆盖时，无需修改，说明依据即可。
 
-在 FileManager 内新增或修改 Markdown 时，按其仓库要求同步 `md_descriptions_paths.md`；文档站的文档索引按文档站自身约定维护。
+在 FolderSpan 内新增或修改 Markdown 时，按其仓库要求同步 `md_descriptions_paths.md`；文档站的文档索引按文档站自身约定维护。
 
 ## 全量检查
 

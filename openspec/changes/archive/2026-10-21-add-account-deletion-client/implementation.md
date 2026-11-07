@@ -87,4 +87,4 @@ Gradle 命令统一使用 `./gradlew --no-daemon --no-configuration-cache --max-
 
 470 项全量日志为 `/tmp/account-deletion-final-jvm.log`，对应 XML 另存 `/tmp/account-deletion-full-jvm-470-o4epna_8/jvmTest`；最终时区及付款状态界面回归日志为 `/tmp/account-deletion-final-ui-jvm.log`（`--tests '*AccountDeletionComposeTest*' --tests '*AccountManagementComposeTest*'`）。界面截图位于 `/tmp/account-deletion-ui/` 和 `/tmp/account-management-ui/`，可由对应 Compose 测试重新生成。
 
-隔离夹具没有连接真实用户或执行真实清理，不代替 FileManagerAdmin 清理、Studio 跨客户端并发、真实支付与云端协调验收。不执行真实账号注销、注销域外部通知投递、支付或云对象清理；未进行移动软键盘、系统屏幕阅读器及真实设备休眠的现场验收。后端新申请开关保持关闭。
+隔离夹具没有连接真实用户或执行真实清理，不代替 FolderSpanAdmin 清理、Studio 跨客户端并发、真实支付与云端协调验收。不执行真实账号注销、注销域外部通知投递、支付或云对象清理；未进行移动软键盘、系统屏幕阅读器及真实设备休眠的现场验收。后端新申请开关保持关闭。

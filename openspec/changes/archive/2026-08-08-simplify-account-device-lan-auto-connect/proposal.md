@@ -28,4 +28,4 @@
 - 影响 `core` 的账号设备临时信任模型、`DeviceState.pingDevice()` 局域网发现后自动连接决策、局域网 HTTP 入站授权决策及退出登录清理；本变更不把远程 WebRTC 在线设备纳入账号自动连接。
 - 影响 `app/shared` 的文件共享设置文案和状态展示；删除票据申请、连接中、在线、退避、协议不兼容等 WebSocket 专用状态。
 - 删除客户端账号设备 WebSocket 协调器、协议模型、票据 API 调用、在线注册表及对应测试，保留并复用现有 LAN 扫描、设备连接、TLS/设备身份验证、永久拒绝和手动授权流程。
-- 客户端继续使用账号设备列表接口，并消费由后端独立提供的可验证设备身份契约；后端仓库 `/home/webb/GolandProjects/file-manager` 及提交 `3a5388cf70e1e9e4aa8306deb811126fc4a1da76` 仅作为接口基线，本变更不包含任何后端代码、Swagger、部署或迁移任务。
+- 客户端继续使用账号设备列表接口，并消费由后端独立提供的可验证设备身份契约；后端仓库 `/home/webb/FolderSpanProjects/folder-span` 及提交 `3a5388cf70e1e9e4aa8306deb811126fc4a1da76` 仅作为接口基线，本变更不包含任何后端代码、Swagger、部署或迁移任务。

@@ -2,7 +2,7 @@
 
 需求背景见 [proposal.md](proposal.md)。现有 `PluginHostApi` 为每个插件缓存 `PluginKeyValueStore`，后者把完整 JSON 写入 `data/<pluginId>/kv.json`，防抖 200 ms；`AuthenticatedPluginBlobStore` 提供认证分桶、原子索引提交和跨实例锁。同步若独立修改文件，现有内存快照可能在下一次提交时覆盖远端更新。
 
-服务器接口依据 `/home/webb/GolandProjects/file-manager/docs/swagger/setting/swagger.yaml`；同时核对设置服务实现以消除 Swagger 中 `value` 标成字符串、`updatedAt` 示例标成日期的歧义：实际值为 JSON，更新时间为服务器毫秒时间戳。列表要求 `timestamp > 0`，支持分页且每页最多 100 项；当前服务对空列表返回明确的未找到结果。服务没有条件写入或删除增量记录，限制单个键 128 UTF-8 字节、值 64 KiB、批次 100 项、每目标 100 项、每账号 1000 项。
+服务器接口依据 `/home/webb/FolderSpanProjects/folder-span/docs/swagger/setting/swagger.yaml`；同时核对设置服务实现以消除 Swagger 中 `value` 标成字符串、`updatedAt` 示例标成日期的歧义：实际值为 JSON，更新时间为服务器毫秒时间戳。列表要求 `timestamp > 0`，支持分页且每页最多 100 项；当前服务对空列表返回明确的未找到结果。服务没有条件写入或删除增量记录，限制单个键 128 UTF-8 字节、值 64 KiB、批次 100 项、每目标 100 项、每账号 1000 项。
 
 `SettingApiService` 已提供列表和批量保存，列表请求尚未携带分页；现有设备设置同步按设备目标和水位运行，不能直接承担同账号插件同步。Pro 与插件均可拆卸，由共享应用组装；`includeProMain=false` 同时移除这两个模块。
 

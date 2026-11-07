@@ -4,7 +4,7 @@
 
 账号设备列表已通过 `UserApiService.listDevices()` 和 `UserRepository.listDevices()` 提供，但个人资料页面的列表缓存有效期为 30 天，不具备授权所需的新鲜度。账号 API 和会话位于 `proMain`，LAN 发现、设备连接和入站路由位于 `core`，设置 UI 位于 `app/shared`，因此仍需维持 `core` 不反向依赖 `proMain` 的模块边界。
 
-后端仓库 `/home/webb/GolandProjects/file-manager` 的提交 `3a5388cf70e1e9e4aa8306deb811126fc4a1da76` 是当前 WebSocket 接口基线。本设计只规定客户端如何消费最终的账号设备身份契约，不修改或安排该后端仓库的代码、Swagger、部署和数据迁移。
+后端仓库 `/home/webb/FolderSpanProjects/folder-span` 的提交 `3a5388cf70e1e9e4aa8306deb811126fc4a1da76` 是当前 WebSocket 接口基线。本设计只规定客户端如何消费最终的账号设备身份契约，不修改或安排该后端仓库的代码、Swagger、部署和数据迁移。
 
 行为契约见 `specs/account-device-lan-connectivity/spec.md` 和 `specs/manage-easy-file-share-settings/spec.md`。
 

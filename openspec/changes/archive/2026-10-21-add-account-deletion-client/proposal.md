@@ -28,5 +28,5 @@
 
 - 预计涉及 `proMain` 的 UserApiService、用户仓库、AuthorizedUserRequestExecutor、SessionManager、资料页路由与 ViewModel，以及 DeviceSettingsSyncService、插件/商城/反馈/Agent/WebRTC 和账号设备信任的调用入口；语言资源沿用 `core/src/commonMain/libres/strings/`。
 - 仅消费后端 `/api/v1/user/account-deletion` 四个接口，不调用内部 Participation、后台数据库或物理删除接口，不新增服务端注销条件；后端规则登记保持原状态。
-- 配套后端：`file-manager` 的 `add-account-deletion-lifecycle`，契约基线 `e0906a3`；说明见其 `docs/common/account_deletion_contract.md`。Studio 对应提案为 `add-studio-account-deletion`，共享账号状态由服务端裁决。
-- 不删除本地文件、书签、插件数据或未同步配置，不实现 FileManagerAdmin，不修改既有插件 SDK/包格式。客户端实施和平台验证记录见 implementation.md；外部后台未交付，后端新申请入口仍关闭，真实启用单独验收。
+- 配套后端：`folder-span` 的 `add-account-deletion-lifecycle`，契约基线 `e0906a3`；说明见其 `docs/common/account_deletion_contract.md`。Studio 对应提案为 `add-studio-account-deletion`，共享账号状态由服务端裁决。
+- 不删除本地文件、书签、插件数据或未同步配置，不实现 FolderSpanAdmin，不修改既有插件 SDK/包格式。客户端实施和平台验证记录见 implementation.md；外部后台未交付，后端新申请入口仍关闭，真实启用单独验收。

@@ -2,7 +2,7 @@
 
 ## Context
 
-动机见 proposal.md。本次是 `file-manager` 后端 `add-account-deletion-lifecycle` 的运行端接入，服务端契约基线为 `e0906a3`。
+动机见 proposal.md。本次是 `folder-span` 后端 `add-account-deletion-lifecycle` 的运行端接入，服务端契约基线为 `e0906a3`。
 
 - `proMain/.../data/remote/api/UserApiService.kt` 已通过 BaseApiService/Ktor 接入网关；用户仓库、`AuthorizedUserRequestExecutor`、SessionManager 与资料页 Route/ViewModel 已形成既有分层。
 - 资料请求有缓存能力；`AuthorizedUserRequestExecutor` 遇到未认证会刷新并重试。注销状态不能借用资料缓存，密码身份失败也不能无差别进入认证刷新分支。

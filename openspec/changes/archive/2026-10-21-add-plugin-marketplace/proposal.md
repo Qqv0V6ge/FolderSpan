@@ -1,19 +1,19 @@
-> 2026-10-14 管理职责调整：管理员审核、强制下架、评论审核、补核算、人工结算和更正统一归 [FileManagerAdmin 提案](/home/webb/PhpstormProjects/FileManagerAdmin/openspec/changes/add-plugin-marketplace-management/proposal.md)；用户服务对应管理实现已撤回，本提案仅保留作者/消费者能力和对后台结果的依赖。下方历史验收记录不代表当前仍提供管理入口。
+> 2026-10-14 管理职责调整：管理员审核、强制下架、评论审核、补核算、人工结算和更正统一归 [FolderSpanAdmin 提案](/home/webb/FolderSpanProjects/FolderSpanAdmin/openspec/changes/add-plugin-marketplace-management/proposal.md)；用户服务对应管理实现已撤回，本提案仅保留作者/消费者能力和对后台结果的依赖。下方历史验收记录不代表当前仍提供管理入口。
 
 ## Why
 
-FileManager 已有插件商城界面及基础查询，但获取按钮、付费购买与正式安装尚未形成可用闭环。首版需要同时支持免费和付费插件，让用户能够发现已审核插件、取得下载资格并在真实宿主中安装和更新。
+FolderSpan 已有插件商城界面及基础查询，但获取按钮、付费购买与正式安装尚未形成可用闭环。首版需要同时支持免费和付费插件，让用户能够发现已审核插件、取得下载资格并在真实宿主中安装和更新。
 
 ## What Changes
 
-- 在指定 FileManager 工作树内完善商城列表、搜索、分类与标签筛选、详情、版本信息、权限说明和评分；移除上线页面中的演示数据及空操作。
+- 在指定 FolderSpan 工作树内完善商城列表、搜索、分类与标签筛选、详情、版本信息、权限说明和评分；移除上线页面中的演示数据及空操作。
 - 仅展示开发者平台已审核且已上架的资料和版本，统一按平台与宿主能力筛选可安装版本。
 - 免费插件提供获取与安装；付费插件复用订单和支付服务，区分待支付、支付成功但权益处理中、已解锁及安装失败，支持恢复查询。
 - 下载前由服务端重新校验发布状态与购买权益，签发短期下载凭证；客户端校验包摘要、包内身份、签名和权限后复用正式安装器。
 - 展示已安装版本和可用新版本；同一插件身份与签名的更高版本按宿主规则更新，安装失败保留原可用版本。
 - **BREAKING**：消费与包内 manifest.id 一致的插件标识及整数金额契约，直接替换尚未上线的旧接口，不保留 UUID 插件标识、旧下载地址或价格浮点字段的兼容逻辑。
 - 复用现有中英文文案、统一鉴权和评论敏感检测；不把开发者描述或用户评论自动翻译。
-- 本提案只负责用户侧商城。云端源码、开发 URL、发布审核操作和开发者收益由 [开发者平台提案](/home/webb/WebstormProjects/folderspan-plugin-studio/openspec/changes/add-plugin-developer-platform/proposal.md) 负责。
+- 本提案只负责用户侧商城。云端源码、开发 URL、发布审核操作和开发者收益由 [开发者平台提案](/home/webb/FolderSpanProjects/folderspan-plugin-studio/openspec/changes/add-plugin-developer-platform/proposal.md) 负责。
 
 ## Capabilities
 
@@ -29,7 +29,7 @@ FileManager 已有插件商城界面及基础查询，但获取按钮、付费�
 ## Impact
 
 - 后端权威工作副本：`/home/ubuntu/file-manager`，分支 `plugin`；涉及 `services/plugin` 的读取、评分、下载授权，`services/order` 的插件下单及发布快照，已有 `services/payment` 的消费接入，以及 user-api AuthRules。
-- 商城客户端：`/home/webb/IdeaProjects/FileManager/.claude/worktrees/add-quickjs-plugin-system`，涉及 `proMain` 商城、会话和网络层，`app/shared` 导航与正式安装接入；复用 `plugin` 模块安装和权限能力。
+- 商城客户端：`/home/webb/FolderSpanProjects/worktrees/add-quickjs-plugin-system`，涉及 `proMain` 商城、会话和网络层，`app/shared` 导航与正式安装接入；复用 `plugin` 模块安装和权限能力。
 - 依赖：开发者平台提供唯一的插件身份、已审核发布快照和私有安装包；订单/支付提供权威付款状态；OSS 提供授权对象下载。
 - 实施时同步 API/RPC、网关、`docs/swagger`、`http`、YAML/Nacos、相关测试及客户端文档索引。只有实际代码或配置差异才触发容器更新评估。
 - 当前仅创建规划文档，不改业务代码、不部署。插件业务没有已上线数据，不安排兼容层、数据迁移或服务升级任务。
@@ -37,7 +37,7 @@ FileManager 已有插件商城界面及基础查询，但获取按钮、付费�
 
 ## 提案迁移与页面设计（2026-10-14）
 
-- 商城提案、任务和设计保留在当前 FileManager 工作树；开发者平台提案及页面设计位于独立的 [Studio 项目](/home/webb/WebstormProjects/folderspan-plugin-studio/openspec/changes/add-plugin-developer-platform/proposal.md)。
+- 商城提案、任务和设计保留在当前 FolderSpan 工作树；开发者平台提案及页面设计位于独立的 [Studio 项目](/home/webb/FolderSpanProjects/folderspan-plugin-studio/openspec/changes/add-plugin-developer-platform/proposal.md)。
 - 商城使用 Compose Multiplatform Material 3，实现浏览、购买、权益恢复、下载、权限确认和正式安装。开发者工程、编辑器、发布管理与收益页面不放入商城。
 - 两个产品可沿用 FolderSpan 品牌颜色与通用组件风格，导航、路由、页面状态和验收分别设计；跨产品入口如保留，应作为外部跳转，不作为商城内嵌工作台。
 - 当前商城设计参考与页面范围见 [商城视觉记录](visual-directions.md)。上一轮跨产品的三选一不再作为视觉选择依据，尚未选定实现方案。

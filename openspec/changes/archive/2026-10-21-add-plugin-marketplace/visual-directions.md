@@ -1,10 +1,10 @@
-# FileManager 插件商城页面设计
+# FolderSpan 插件商城页面设计
 
 ## 产品归属
 
-- 唯一实现工作树：`/home/webb/IdeaProjects/FileManager/.claude/worktrees/add-quickjs-plugin-system`。
-- 商城是 FileManager 内的 Compose Multiplatform Material 3 页面，负责用户发现、购买、获取、安装和更新插件。
-- 开发者平台是独立 Studio 浏览器应用，其提案和页面设计位于 [Studio 项目](/home/webb/WebstormProjects/folderspan-plugin-studio/openspec/changes/add-plugin-developer-platform/visual-directions.md)。工程、源码编辑、作者发布和收益页面不并入商城导航或页面。
+- 唯一实现工作树：`/home/webb/FolderSpanProjects/worktrees/add-quickjs-plugin-system`。
+- 商城是 FolderSpan 内的 Compose Multiplatform Material 3 页面，负责用户发现、购买、获取、安装和更新插件。
+- 开发者平台是独立 Studio 浏览器应用，其提案和页面设计位于 [Studio 项目](/home/webb/FolderSpanProjects/folderspan-plugin-studio/openspec/changes/add-plugin-developer-platform/visual-directions.md)。工程、源码编辑、作者发布和收益页面不并入商城导航或页面。
 - 用户于 2026-10-14 明确两个产品分开。共用 FolderSpan 的绿色品牌与基础视觉语言，不意味着合并应用；如提供跨产品入口，应明确外部跳转。
 
 ## 现有设计依据

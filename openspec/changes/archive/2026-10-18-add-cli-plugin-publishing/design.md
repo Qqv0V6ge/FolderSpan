@@ -6,7 +6,7 @@
 
 当前 `plugin/tooling` 是独立 `plugin` 仓库的一部分。CLI 已有创建、开发、正式构建和密钥命令；`buildProject` 已支持捕获输入、严格检查、P-256 签名和包摘要，`ws`、`fflate` 已安装。`captureInputs` 排除所有点文件、不保存空目录，其 fingerprint 也不是平台规范清单摘要，不能直接用作完整上传源码。
 
-契约核对基线为本机后端 `/home/webb/GolandProjects/file-manager` 的 `services/user/user.api`、`docs/common/api_request_rules.md`、`services/plugin/definition/developer.api`、`docs/services/plugin_project_sync.md` 和发布 HTTP 样例。工程同步文档包含历史实现记录，采用当前 `branchId`、`worktreeEpoch`、投影确认和公开 REST 字段，不使用旧 `/revisions`、旧提交写入或 OSS 内部路径。Studio 的 `src/platform/api.ts`、`publishing.ts`、`manifest.ts`、`sync.ts` 是互操作参考，不直接引入其 IndexedDB、Worker 和浏览器状态。
+契约核对基线为本机后端 `/home/webb/FolderSpanProjects/folder-span` 的 `services/user/user.api`、`docs/common/api_request_rules.md`、`services/plugin/definition/developer.api`、`docs/services/plugin_project_sync.md` 和发布 HTTP 样例。工程同步文档包含历史实现记录，采用当前 `branchId`、`worktreeEpoch`、投影确认和公开 REST 字段，不使用旧 `/revisions`、旧提交写入或 OSS 内部路径。Studio 的 `src/platform/api.ts`、`publishing.ts`、`manifest.ts`、`sync.ts` 是互操作参考，不直接引入其 IndexedDB、Worker 和浏览器状态。
 
 ## Goals / Non-Goals
 

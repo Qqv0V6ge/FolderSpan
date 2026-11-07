@@ -4,7 +4,7 @@
 
 动机见 [proposal.md](proposal.md)。本仓库已有本地 CLI 配对、热重载、状态恢复和独立 DevTools；`add-plugin-devtools` 的平台实机项仍有未完成记录。本提案添加平台传输适配，不能以其存在证明云端连接已经完成。
 
-协议依据按用户本次明确指定更新为 `/home/webb/GolandProjects/file-manager` 中的 `services/plugin/definition/developer.api`、`docs/swagger/plugin/swagger.json`、`http/plugin-api/developer_development.http` 和实际服务端 handler。此明确指定覆盖提案阶段远端副本要求；未修改后端契约。
+协议依据按用户本次明确指定更新为 `/home/webb/FolderSpanProjects/folder-span` 中的 `services/plugin/definition/developer.api`、`docs/swagger/plugin/swagger.json`、`http/plugin-api/developer_development.http` 和实际服务端 handler。此明确指定覆盖提案阶段远端副本要求；未修改后端契约。
 
 ## Goals / Non-Goals
 
@@ -87,7 +87,7 @@ action=build 只获取当前完整构建 ZIP；校验 sessionId/epoch/buildRevis
 | 8.1、8.3、9.4 | 宿主新增文案、交互与文档索引 | Studio 承接其页面部分 |
 | 9.3、9.5 | 提供真机运行及隔离证据 | 商城负责购买安装，后端负责部署/商业配置及账务登记 |
 
-[Studio 项目中的开发者平台总清单](/home/webb/WebstormProjects/folderspan-plugin-studio/openspec/changes/add-plugin-developer-platform/tasks.md)保留整体追踪；本提案任务是其宿主部分的执行清单，不重复实现后端，也不自行勾选其他仓库任务。环境和真实设备未就绪时仅完成可验证部分，保留验收项。
+[Studio 项目中的开发者平台总清单](/home/webb/FolderSpanProjects/folderspan-plugin-studio/openspec/changes/add-plugin-developer-platform/tasks.md)保留整体追踪；本提案任务是其宿主部分的执行清单，不重复实现后端，也不自行勾选其他仓库任务。环境和真实设备未就绪时仅完成可验证部分，保留验收项。
 
 ## Open Questions
 

@@ -34,4 +34,4 @@
 - `proMain` 的会话/联网授权接入、商城安装与状态；共享插件页、商城确认及 Headless 反馈；不把 Pro 缺失解释为付费放行。
 - `plugin/tooling` 的构建配置、包契约和验收夹具；跨平台真实停用与可访问性测试。
 - 实施时同步 `docs/product/plugin-signing.md`、相关开发说明及配置指定的插件教程；本轮只创建规划产物和文档索引。
-- 依赖服务端 `provide-paid-plugin-online-authorization`；与 Studio、FileManagerAdmin 的独立提案使用相同字段、错误语义和验收时限。
+- 依赖服务端 `provide-paid-plugin-online-authorization`；与 Studio、FolderSpanAdmin 的独立提案使用相同字段、错误语义和验收时限。

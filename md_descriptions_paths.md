@@ -30,12 +30,12 @@
 - openspec/changes/archive/2026-10-21-add-plugin-device-task-recovery/specs/sync-pro-configuration-settings / 将插件快照接入既有设置 API 与历史配置恢复流程的增量规范：openspec/changes/archive/2026-10-21-add-plugin-device-task-recovery/specs/sync-pro-configuration-settings/spec.md
 
 - 根目录 / 插件市场已选 App Store 目录及 BottomSheet 筛选的视觉对照、修正记录、真实 Compose 截图与验证边界：design-qa.md
-- openspec/changes/archive/2026-10-21-add-plugin-marketplace / FileManager 商城独立页面范围、历史初稿、已选 App Store 风格目录与 BottomSheet 筛选、窗口和安装状态以及 Studio 跨产品边界：openspec/changes/archive/2026-10-21-add-plugin-marketplace/visual-directions.md
+- openspec/changes/archive/2026-10-21-add-plugin-marketplace / FolderSpan 商城独立页面范围、历史初稿、已选 App Store 风格目录与 BottomSheet 筛选、窗口和安装状态以及 Studio 跨产品边界：openspec/changes/archive/2026-10-21-add-plugin-marketplace/visual-directions.md
 
-- openspec/changes/archive/2026-10-21-add-plugin-marketplace / 领域契约、10% 平台抽成与订单冻结、客户端真实扫码/debug 模拟支付及 2026-10-20 假数据验收范围、桌面 Preferences 键长约束及原单恢复、权限及跨仓实现设计：openspec/changes/archive/2026-10-21-add-plugin-marketplace/design.md（管理员功能依赖 FileManagerAdmin 的 add-plugin-marketplace-management 提案，用户侧不提供管理入口）
-- openspec/changes/archive/2026-10-21-add-plugin-marketplace / FileManager 商城职责、跨仓接口依赖与独立页面设计提案：openspec/changes/archive/2026-10-21-add-plugin-marketplace/proposal.md（管理员功能依赖 FileManagerAdmin 的 add-plugin-marketplace-management 提案，用户侧不提供管理入口）
+- openspec/changes/archive/2026-10-21-add-plugin-marketplace / 领域契约、10% 平台抽成与订单冻结、客户端真实扫码/debug 模拟支付及 2026-10-20 假数据验收范围、桌面 Preferences 键长约束及原单恢复、权限及跨仓实现设计：openspec/changes/archive/2026-10-21-add-plugin-marketplace/design.md（管理员功能依赖 FolderSpanAdmin 的 add-plugin-marketplace-management 提案，用户侧不提供管理入口）
+- openspec/changes/archive/2026-10-21-add-plugin-marketplace / FolderSpan 商城职责、跨仓接口依赖与独立页面设计提案：openspec/changes/archive/2026-10-21-add-plugin-marketplace/proposal.md（管理员功能依赖 FolderSpanAdmin 的 add-plugin-marketplace-management 提案，用户侧不提供管理入口）
 - openspec/changes/archive/2026-10-21-add-plugin-marketplace/specs/plugin-marketplace-acquisition / plugin-marketplace-acquisition 增量需求、支付渠道/动作、平台存储键限制、幂等重试绑定、权益及生命周期恢复场景规范：openspec/changes/archive/2026-10-21-add-plugin-marketplace/specs/plugin-marketplace-acquisition/spec.md
-- openspec/changes/archive/2026-10-21-add-plugin-marketplace/specs/plugin-marketplace-catalog / plugin-marketplace-catalog 增量需求与场景规范：openspec/changes/archive/2026-10-21-add-plugin-marketplace/specs/plugin-marketplace-catalog/spec.md（管理员职责已移交 FileManagerAdmin，用户侧不提供管理入口）
+- openspec/changes/archive/2026-10-21-add-plugin-marketplace/specs/plugin-marketplace-catalog / plugin-marketplace-catalog 增量需求与场景规范：openspec/changes/archive/2026-10-21-add-plugin-marketplace/specs/plugin-marketplace-catalog/spec.md（管理员职责已移交 FolderSpanAdmin，用户侧不提供管理入口）
 - openspec/changes/archive/2026-10-21-add-plugin-marketplace / 36/36 完成与归档、真实审核和正式安装、模拟支付与冻结订单、桌面存储修复及原始验收记录：openspec/changes/archive/2026-10-21-add-plugin-marketplace/tasks.md（后台审核与账务联调通过，用户侧不提供管理入口；实机与用户指定 mock 支付范围已完成，真实资金交易未执行）
 
 - openspec/changes/archive/2026-10-21-add-cloud-plugin-development / 平台开发 URL、设备证明、有限租约、跨网络构建与现有 DevTools 适配的宿主提案，承接 Studio 平台总提案中的宿主待办：openspec/changes/archive/2026-10-21-add-cloud-plugin-development/proposal.md
@@ -337,3 +337,8 @@
 - openspec/changes/add-cli-agent-tui / 终端交互与后台用量删除返修任务，两协议默认执行、旧额度恢复及真实 PTY 验收全部完成：openspec/changes/add-cli-agent-tui/tasks.md
 - openspec/changes/add-cli-agent-tui/specs/plugin-cli-agent-tui / 终端全功能与滚动、无用量额度阻断、旧会话直接继续及未知请求保护增量规范：openspec/changes/add-cli-agent-tui/specs/plugin-cli-agent-tui/spec.md
 - openspec/changes/add-cli-agent-tui/specs/plugin-cli-agent / 普通 CLI 与 TUI 共用无累计额度执行、凭据、原请求身份及未知结果防重发规范：openspec/changes/add-cli-agent-tui/specs/plugin-cli-agent/spec.md
+
+- .codex/skills/folderspan-page-design / FolderSpan 页面设计技能入口与仓库规范引用：.codex/skills/folderspan-page-design/SKILL.md
+- openspec/changes/archive/2026-08-08-simplify-account-device-lan-auto-connect / 同账号设备局域网自动连接设计与迁移后后端契约位置：openspec/changes/archive/2026-08-08-simplify-account-device-lan-auto-connect/design.md
+- openspec/changes/archive/2026-08-08-simplify-account-device-lan-auto-connect / 同账号设备局域网自动连接提案与迁移后后端契约位置：openspec/changes/archive/2026-08-08-simplify-account-device-lan-auto-connect/proposal.md
+- openspec/changes/archive/2026-08-11-add-feedback-ticket / 反馈工单提案与迁移后后端 Swagger 契约位置：openspec/changes/archive/2026-08-11-add-feedback-ticket/proposal.md
