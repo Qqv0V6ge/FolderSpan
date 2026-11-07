@@ -76,3 +76,4 @@
 - openspec/changes/archive/2026-08-08-simplify-account-device-lan-auto-connect / 同账号设备局域网自动连接提案及迁移后后端契约基线路径：openspec/changes/archive/2026-08-08-simplify-account-device-lan-auto-connect/proposal.md
 - openspec/changes/archive/2026-08-08-simplify-account-device-lan-auto-connect / 同账号设备局域网自动连接设计及迁移后后端契约基线路径：openspec/changes/archive/2026-08-08-simplify-account-device-lan-auto-connect/design.md
 - openspec/changes/archive/2026-08-11-add-feedback-ticket / 反馈工单提案与迁移后的后端 Swagger 契约位置：openspec/changes/archive/2026-08-11-add-feedback-ticket/proposal.md
+- docs/product / 中国区付费转化评估、引导与购买准备度、公开竞品参照、候选定价、持续成本边界和实施验收方案：docs/product/2026-09-13-monetization-assessment.md
