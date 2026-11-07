@@ -30,7 +30,7 @@
 - ui/components/drawer / 抽屉展开/收起：app/shared/src/commonMain/kotlin/com/folderspan/ui/components/drawer/README.md
 - service/http / 代理指南（HTTP 客户端、原始 HTTP 路由及无兼容回退的独立设备分享审批 TLS 端点规范）：core/src/commonMain/kotlin/com/folderspan/service/http/AGENTS.md
 - service/operation / 代理指南（通用操作遍历/文件执行并发与端点策略组件）：core/src/commonMain/kotlin/com/folderspan/service/operation/AGENTS.md
-- proMain / 代理指南（独立 Pro Kotlin Multiplatform 模块、分层、网络会话、普通用户文案与界面状态规范）：proMain/AGENTS.md
+- proMain / 代理指南（独立 Pro Kotlin Multiplatform 模块、com.folderspan.pro 源码位置、分层、网络会话、普通用户文案与界面状态规范）：proMain/AGENTS.md
 - ui/screen/network/form / 原有网络添加、编辑页面共用的协议表单、统一存储字段及授权状态：app/shared/src/commonMain/kotlin/com/folderspan/ui/screen/network/form/README.md
 - ui / 界面开发代理指南概览：app/shared/src/commonMain/kotlin/com/folderspan/ui/AGENTS.md
 - ui/components / 组件规范：app/shared/src/commonMain/kotlin/com/folderspan/ui/components/README.md
@@ -72,3 +72,7 @@
 - openspec/specs/manage-sync-tasks / 同步任务四模式、运行预览、删除确认、实际调速状态与任务归属主规范：openspec/specs/manage-sync-tasks/spec.md
 - openspec/specs/mcp-automation-tools / 自动化工具权限、任务归属及同步模式、待处理状态与运行检查主规范：openspec/specs/mcp-automation-tools/spec.md
 - openspec/specs/sync-pro-configuration-settings / 配置快照、同步模式与触发设置、本机基线和恢复数据保留主规范：openspec/specs/sync-pro-configuration-settings/spec.md
+- .codex/skills/folderspan-page-design / FolderSpan 页面设计技能入口、仓库根目录与页面规范引用：.codex/skills/folderspan-page-design/SKILL.md
+- openspec/changes/archive/2026-08-08-simplify-account-device-lan-auto-connect / 同账号设备局域网自动连接提案及迁移后后端契约基线路径：openspec/changes/archive/2026-08-08-simplify-account-device-lan-auto-connect/proposal.md
+- openspec/changes/archive/2026-08-08-simplify-account-device-lan-auto-connect / 同账号设备局域网自动连接设计及迁移后后端契约基线路径：openspec/changes/archive/2026-08-08-simplify-account-device-lan-auto-connect/design.md
+- openspec/changes/archive/2026-08-11-add-feedback-ticket / 反馈工单提案与迁移后的后端 Swagger 契约位置：openspec/changes/archive/2026-08-11-add-feedback-ticket/proposal.md

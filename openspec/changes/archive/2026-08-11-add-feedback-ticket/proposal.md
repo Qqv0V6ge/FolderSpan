@@ -10,7 +10,7 @@ FolderSpan currently has no in-app channel for users to submit product feedback 
 - Support the authenticated ticket actions defined by the report service contract: update, delete, mark read, supplement, withdraw, upload an attachment, and download an attachment.
 - Reuse the existing account session for Bearer-authenticated operations, provide an explicit sign-in state for protected views/actions, and handle loading, empty, validation, retry, success, and API error states.
 - Add localized strings and cross-platform tests for request mapping, state transitions, navigation, forms, ticket rendering, and supported attachment constraints.
-- Use `/home/webb/GolandProjects/file-manager/docs/swagger/report/swagger.yaml` as the source of truth for the `/feedbacks` API contract; this change does not alter the server API.
+- Use `/home/webb/FolderSpanProjects/folder-span/docs/swagger/report/swagger.yaml` as the source of truth for the `/feedbacks` API contract; this change does not alter the server API.
 
 ## Capabilities
 

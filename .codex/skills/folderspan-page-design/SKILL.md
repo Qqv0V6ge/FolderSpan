@@ -1,6 +1,6 @@
 ---
 name: folderspan-page-design
-description: Design, redesign, implement, or review FolderSpan Compose Multiplatform pages using the repository's page guidelines, reference page, responsive window utilities, and shared page-state components. Use for shared page or screen layout, responsive panes, loading/error/empty/content states, and page-level component reuse in FileManager; do not use for unrelated non-UI work or an isolated primitive component that does not affect a page.
+description: Design, redesign, implement, or review FolderSpan Compose Multiplatform pages using the repository's page guidelines, reference page, responsive window utilities, and shared page-state components. Use for shared page or screen layout, responsive panes, loading/error/empty/content states, and page-level component reuse in FolderSpan; do not use for unrelated non-UI work or an isolated primitive component that does not affect a page.
 ---
 
 # FolderSpan Page Design
@@ -9,7 +9,7 @@ Build FolderSpan pages from the bundled design guideline and the repository's li
 
 ## Source routing
 
-Resolve paths from the FileManager repository root and follow the nearest `AGENTS.md` files before editing.
+Resolve paths from the FolderSpan repository root and follow the nearest `AGENTS.md` files before editing.
 
 1. For every page design, redesign, implementation, or review, read [references/PAGE_DESIGN_GUIDELINES.md](references/PAGE_DESIGN_GUIDELINES.md) completely before deciding the layout.
 2. For a new page, a material page restructure, responsive pane work, or page-state work, inspect `app/shared/src/commonMain/kotlin/com/folderspan/ui/screen/design/PageDesignReference.kt`. Treat it as an architectural example, not a business-specific template to copy verbatim.
