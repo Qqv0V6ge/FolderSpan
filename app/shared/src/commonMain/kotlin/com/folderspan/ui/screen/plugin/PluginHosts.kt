@@ -120,6 +120,7 @@ internal fun PluginConsentHost() {
             onConfirm = { controller.respond(request, it) }, onDismiss = { controller.respond(request, null) },
             reason = request.details.reason, developmentSource = request.details.developmentSource,
             singleRule = request.details.rules.size == 1,
+            availableSources = pluginDirectorySourceChoices(),
             displayName = request.details.i18n.name(request.details.manifest, language))
     }
 }

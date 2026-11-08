@@ -12,6 +12,11 @@ import kotlin.time.Duration.Companion.seconds
 import com.folderspan.image.ImageFormat
 import com.folderspan.image.encodeImage
 import com.folderspan.plugin.PluginDirectoryRule
+import com.folderspan.plugin.PluginEndpointInfo
+import com.folderspan.data.file.FileProtocol
+import com.folderspan.service.mcp.file.FileEndpointRef
+import com.folderspan.service.mcp.file.FileEndpointPermissions
+import strings.AppStrings
 import com.folderspan.plugin.PluginFileScope
 import com.folderspan.plugin.PluginManifest
 import com.folderspan.plugin.PluginLicensing
@@ -22,6 +27,29 @@ import kotlin.test.assertEquals
 
 @OptIn(ExperimentalTestApi::class)
 class PluginDirectoryConsentTest {
+    @Test
+    fun choosingAHostSourceReturnsItsExactIdWithoutChangingTheDirectoryScope() = runSkikoComposeUiTest(size = Size(640f, 640f)) {
+        val manifest = PluginManifest(1, "org.example.source-picker", "Sources", "1.0.0", 1, "main.js",
+            permissions = setOf("files.read"), files = PluginFileScope(setOf("network", "share")),
+            licensing = PluginLicensing("standalone"), buildSdkVersion = "0.1.0")
+        val initial = PluginDirectoryRule("network", "/acceptance/**", "")
+        val choices = listOf(
+            PluginEndpointInfo(FileEndpointRef(FileProtocol.Network, "network:acceptance"), "Acceptance SFTP", "/", FileEndpointPermissions.None.copy(read = true)),
+            PluginEndpointInfo(FileEndpointRef(FileProtocol.Share, "other-share"), "Other share", "/", FileEndpointPermissions.None.copy(read = true)),
+        )
+        var approved: List<PluginDirectoryRule>? = null
+        setContent { MaterialTheme {
+            PluginDirectoryRuleDialog(manifest, listOf(initial), { approved = it }, {},
+                singleRule = true, availableSources = choices)
+        } }
+        onNodeWithText("确认授权").assertIsNotEnabled()
+        onNodeWithText(AppStrings.plugin_choose_endpoint_source).performScrollTo().performClick()
+        onNodeWithText("Other share · other-share").assertDoesNotExist()
+        onNodeWithText("Acceptance SFTP · network:acceptance").performClick()
+        onNodeWithText("确认授权").assertIsEnabled().performClick()
+        runOnIdle { assertEquals(listOf(initial.copy(id = "network:acceptance")), approved) }
+    }
+
     @Test
     fun purposeIsVisibleAndEditedIdentityAndPathAreReturnedWithoutDuplicatePermissions() {
         for ((width, height) in listOf(360 to 640, 640 to 360)) for (dark in listOf(false, true)) runSkikoComposeUiTest(size = Size(width.toFloat(), height.toFloat()), testTimeout = 60.seconds) {

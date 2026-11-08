@@ -4362,4 +4362,7 @@
     <string name="ui_drop_copy_preparation_failed">准备复制失败</string>
     <string name="ui_drop_copy_received">复制到：${arg0}</string>
     <string name="ui_drop_copy_timeout">等待目标连接超时，请重试或取消。</string>
+    <string name="plugin_choose_endpoint_source">选择来源</string>
+    <string name="ui_collapse_bookmarks">折叠书签</string>
+    <string name="ui_expand_bookmarks">展开书签</string>
 </resources>

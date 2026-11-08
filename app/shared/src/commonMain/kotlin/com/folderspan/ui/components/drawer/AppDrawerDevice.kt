@@ -12,6 +12,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.folderspan.data.file.FileProtocol
@@ -244,8 +245,8 @@ private fun AppDrawerDeviceActions(uiState: AppDrawerDeviceUiState) {
     Row {
         Icon(
             Icons.Default.Add,
-            null,
-            Modifier.clip(RoundedCornerShape(25.dp)).clickable(onClick = uiState.onAddDevice)
+            AppStrings.ui_add_device,
+            Modifier.clip(RoundedCornerShape(25.dp)).clickable(role = Role.Button, onClick = uiState.onAddDevice)
         )
         Spacer(Modifier.width(8.dp))
         Icon(

@@ -24,10 +24,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.folderspan.plugin.PluginDirectoryRule
+import com.folderspan.plugin.PluginEndpointInfo
+import com.folderspan.di.pluginEndpointSources
+import com.folderspan.ui.state.main.DeviceState
+import com.folderspan.ui.state.main.NetworkState
+import org.koin.compose.koinInject
+import strings.AppStrings
 import com.folderspan.plugin.PluginFileScope
 import com.folderspan.plugin.PluginManifest
 import com.folderspan.plugin.PluginLicensing
 import com.folderspan.plugin.validatePluginDirectoryRules
+
+@Composable
+internal fun pluginDirectorySourceChoices(): List<PluginEndpointInfo> {
+    val sources = pluginEndpointSources(koinInject<DeviceState>(), koinInject<NetworkState>())
+    return sources.devices.map { it.info } + sources.shares.map { it.info } + sources.networks.map { it.info }
+}
 
 @Composable
 internal fun PluginDirectoryRuleDialog(
@@ -39,6 +51,7 @@ internal fun PluginDirectoryRuleDialog(
     developmentSource: String? = null,
     singleRule: Boolean = false,
     displayName: String = manifest.name,
+    availableSources: List<PluginEndpointInfo> = emptyList(),
 ) {
     var rules by remember(manifest.id, initialRules) { mutableStateOf(initialRules) }
     val selected = rules
@@ -59,7 +72,7 @@ internal fun PluginDirectoryRuleDialog(
                     style = MaterialTheme.typography.bodySmall)
                 Text("* 不跨目录，** 匹配多层目录；授权包含匹配目录的子树及以后新增的匹配目录。",
                     style = MaterialTheme.typography.bodySmall)
-                PluginDirectoryRulesEditor(manifest, rules, { rules = it }, singleRule = singleRule)
+                PluginDirectoryRulesEditor(manifest, rules, { rules = it }, singleRule = singleRule, availableSources = availableSources)
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
@@ -75,6 +88,7 @@ internal fun PluginDirectoryRulesEditor(
     onChange: (List<PluginDirectoryRule>) -> Unit,
     modifier: Modifier = Modifier,
     singleRule: Boolean = false,
+    availableSources: List<PluginEndpointInfo> = emptyList(),
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         if (rules.isEmpty()) Text("尚未授权任何目录。", style = MaterialTheme.typography.bodyMedium)
@@ -96,8 +110,23 @@ internal fun PluginDirectoryRulesEditor(
                     }
                     TextButton({ onChange(rules.filterIndexed { i, _ -> i != index }) }) { Text("移除") }
                 }
-                if (rule.endpoint != "local") OutlinedTextField(rule.id.orEmpty(), { replace(rule.copy(id = it)) },
-                    label = { Text("具体来源 ID（必填）") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                if (rule.endpoint != "local") {
+                    OutlinedTextField(rule.id.orEmpty(), { replace(rule.copy(id = it)) },
+                        label = { Text("具体来源 ID（必填）") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    val choices = availableSources.filter { it.endpoint.protocol.name.lowercase() == rule.endpoint && !it.endpoint.sourceId.isNullOrBlank() }
+                    if (choices.isNotEmpty()) Box {
+                        var selectingSource by remember(index, rule.endpoint) { mutableStateOf(false) }
+                        TextButton({ selectingSource = true }) { Text(AppStrings.plugin_choose_endpoint_source) }
+                        DropdownMenu(selectingSource, { selectingSource = false }) {
+                            choices.forEach { source ->
+                                DropdownMenuItem(text = { Text("${source.name} · ${source.endpoint.sourceId}") }, onClick = {
+                                    replace(rule.copy(id = source.endpoint.sourceId))
+                                    selectingSource = false
+                                })
+                            }
+                        }
+                    }
+                }
                 OutlinedTextField(rule.pattern, { replace(rule.copy(pattern = it)) }, label = { Text("绝对目录或通配规则") },
                     modifier = Modifier.fillMaxWidth(), singleLine = true)
             }

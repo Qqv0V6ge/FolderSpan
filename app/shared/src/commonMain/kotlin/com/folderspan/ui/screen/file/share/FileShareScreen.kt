@@ -22,6 +22,9 @@ import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.folderspan.data.file.FileSimpleInfo
@@ -67,9 +70,7 @@ import com.folderspan.ui.state.settings.SettingsState
 import com.folderspan.utils.DeviceRequestLogUtils
 import com.folderspan.utils.PathUtils
 import com.folderspan.utils.SettingsUtils
-import com.folderspan.utils.WindowSizeClass
 import com.folderspan.utils.calculateGridColumnCount
-import com.folderspan.utils.calculateWindowSizeClass
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.currentOrThrow
@@ -339,7 +340,7 @@ object FileShareScreen : AppScreenRoute {
                                 }
                             }
                         }) {
-                            Icon(Icons.AutoMirrored.Default.ArrowBack, null)
+                            Icon(Icons.AutoMirrored.Default.ArrowBack, AppStrings.ui_return)
                         }
                     },
                     actions = {
@@ -370,7 +371,7 @@ object FileShareScreen : AppScreenRoute {
             snackbarHost = { SnackbarHost(snackbarHostState) },
         ) { paddingValues ->
             BoxWithConstraints(Modifier.fillMaxSize().padding(paddingValues)) {
-                val isCompact = calculateWindowSizeClass(maxWidth, maxHeight) == WindowSizeClass.Compact
+                val isCompact = maxWidth < 720.dp
                 val listContentPadding = PaddingValues(bottom = GridListFabPadding)
                 val deviceStatusList = when (category) {
                     WAITING -> fileShareState.pendingLinkShareDevices
@@ -1082,7 +1083,7 @@ internal fun ShareToDeviceListItem(
     modifier: Modifier = Modifier,
 ) {
     ListItem(
-        modifier = modifier.clickable(onClick = onClick),
+        modifier = modifier.clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = "${AppStrings.ui_share} · ${device.name}" },
         overlineContent = {
             val statusLabel = shareToDeviceListItemStatusLabel(
                 sendStatus = sendStatus,

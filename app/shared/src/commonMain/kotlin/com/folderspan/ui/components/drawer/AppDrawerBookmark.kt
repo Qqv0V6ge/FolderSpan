@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.folderspan.data.main.DiskBase
@@ -163,9 +164,9 @@ private fun AppDrawerBookmarkActions(uiState: AppDrawerBookmarkUiState) {
         Spacer(Modifier.width(8.dp))
         Icon(
             if (uiState.isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-            null,
+            if (uiState.isExpanded) AppStrings.ui_collapse_bookmarks else AppStrings.ui_expand_bookmarks,
             Modifier.clip(RoundedCornerShape(25.dp))
-                .clickable(onClick = uiState.onToggleExpanded)
+                .clickable(role = Role.Button, onClick = uiState.onToggleExpanded)
         )
     }
 }
