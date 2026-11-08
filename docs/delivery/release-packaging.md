@@ -33,7 +33,7 @@
 
 ### 版本号
 
-Android 和 Desktop 可通过 Gradle 属性 `releaseVersion` 统一设置版本号；未提供时默认使用 `1.0.0`。CI 会从 `vMAJOR.MINOR.PATCH` 标签自动注入该属性。iOS 仍单独维护版本号：
+Android 和 Desktop 可通过 Gradle 属性 `releaseVersion` 统一设置版本号；未提供时默认使用 `1.0.0`。CI 会从 `vMAJOR.MINOR.PATCH` 标签自动注入该属性。Apple CI 同步设置 iOS 与 Mac 商店版本；本地 iOS 默认版本仍单独维护：
 
 - Android：`releaseVersion` 设置 `versionName`，`androidVersionCode` 设置 `versionCode`。
 - Desktop：`releaseVersion` 设置 `desktopPackageVersion`。
@@ -187,6 +187,8 @@ app/desktopApp/build/compose/binaries/main-release/zip/FolderSpan-<version>-wind
 
 ### macOS
 
+GitHub Actions 已支持官网版 Developer ID 签名、公证和票据装订，以及独立的 Mac App Store PKG；所需证书和开关见 [Apple CI/CD 打包](apple-ci-cd.md)。
+
 Desktop 的 DMG 使用原生 SwiftUI 安装器。打开 DMG 后双击 `FolderSpan Installer.app`，界面自动按系统首选语言显示中文或英文，默认安装到 `/Applications`，支持选择目录、确认替换已有应用和安装后打开。构建需要 Xcode 或 Swift/macOS SDK；Intel 和 Apple Silicon Runner 分别生成对应架构。安装器的最低 macOS 版本从编译产物读取并写入元数据，当前本地 Swift 6.4 构建要求 macOS 12。
 
 安装器将应用载荷放在自己的资源目录中，先复制到目标卷再替换；复制或发布失败保留旧版本，运行中的应用必须先手动退出。详细行为、独立预览和测试命令见[《macOS 原生安装器》](../../app/desktopApp/installer/README.md)。PKG 保留原有方式。
@@ -230,6 +232,8 @@ compose.desktop.mac.notarization.teamID
 ## iOS
 
 iOS 依赖 CocoaPods、WebRTC-SDK 和项目所需的原生网络 XCFramework。准备方式参见[《iOS 原生网络依赖》](../networking/ios-native-libs.md)。
+
+配置 Apple 凭据并开启 `APPLE_STORE_ENABLED=true` 后，自动签名归档和 IPA 导出通过现有 `Build and Release App` 的 `ios` 任务执行，无需在 Runner 上登录 Apple 账号；主应用和分享扩展使用各自的描述文件。配置见 [Apple CI/CD 打包](apple-ci-cd.md)。
 
 ### 准备
 

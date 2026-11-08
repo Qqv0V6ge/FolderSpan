@@ -61,6 +61,10 @@ jobs:
         if: runner.os == 'macOS'
         run: swift test --package-path app/desktopApp/installer
 
+      - name: Test Apple packaging configuration and cleanup
+        if: runner.os == 'macOS'
+        run: python3 -m unittest discover -s scripts/tests -p 'test_*apple*.py'
+
       - name: Run JVM tests on Linux and macOS
         if: runner.os != 'Windows'
         shell: bash

@@ -12,6 +12,8 @@
 
 各平台的本地 Release 打包命令参见[《各平台 Release 打包指南》](release-packaging.md)。
 
+Apple 证书、描述文件、App Store / TestFlight 及官网双架构签名公证的配置见 [Apple CI/CD 打包](apple-ci-cd.md)。Apple 商店任务直接位于 `build-release.yml`，与既有 Desktop 官网包共用 `Build and Release App` 入口及共享质量检查，通过仓库变量按需开启。
+
 ## Pro 子模块访问
 
 `proMain` 通过 Git 子模块接入私有仓库 `git@github.com:Qqv0V6ge/proMain.git`。主仓库保存固定的提交指针；Pro 测试与打包在 checkout 时拉取该提交，普通版跳过子模块。
@@ -215,7 +217,7 @@ Android 和 Desktop 从 Gradle 属性 `releaseVersion` 读取版本号，默认�
 MAJOR.MINOR.PATCH
 ```
 
-Android `versionCode` 使用 GitHub Actions 的运行序号，保证后续流水线构建递增。iOS 版本仍在 `app/iosApp/Configuration/Config.xcconfig` 中独立维护。
+Android `versionCode` 使用 GitHub Actions 的运行序号。Apple CI 使用发布版本覆盖 iOS / Mac 商店营销版本，并支持显式构建号；本地 iOS 默认值仍来自 `app/iosApp/Configuration/Config.xcconfig`。Apple 构建号需高于既有已上传构建，跨工作流运行序号不能保证递增。
 
 `develop` 预览版使用以下三段数字版本，避免与正式版本混淆，同时满足各平台安装包对纯数字版本号的要求：
 
@@ -284,8 +286,8 @@ git push origin v1.0.0
 - 项目当前的 WebRTC 依赖配置未提供 Windows ARM64 原生库，因此该便携包暂不支持本机 WebRTC；其他功能仍需在 Windows ARM64 设备上冒烟验证。
 - 当前 Windows x64 安装包未配置 Authenticode 签名。
 - Desktop macOS DMG 包含按系统首选语言显示中英文的 SwiftUI 安装器，Intel/Apple Silicon Runner 分别构建本机架构；原有 DMG 任务和产物路径继续使用。共享质量工作流在 macOS 上运行安装器 XCTest。Headless Runtime DMG 和 Desktop PKG 保持原有方式。
-- 当前 macOS 安装包未启用 Developer ID 签名和 Apple 公证，Desktop 安装器使用 ad hoc 签名，用户安装时可能看到系统安全提示。正式签名可沿用既有 Gradle signing/notarization 属性。
-- 当前流水线不生成 iOS IPA。iOS 自动发布需要额外配置 Apple 证书、Provisioning Profile、Team ID 和导出策略。
+- macOS 正式包配置凭据并开启 `APPLE_DIRECT_SIGNING_ENABLED=true` 后，既有 Desktop 矩阵使用 Developer ID 签名并完成公证、票据装订；未开启时仍使用原有临时签名。
+- 开启 `APPLE_STORE_ENABLED=true` 后，`Build and Release App` 的 `ios`、`macos-store` 任务生成签名 iOS IPA、dSYM 和 Mac App Store PKG；商店包仅保存在 Actions，不放入 GitHub Release，不自动上传 App Store Connect 或提交审核。
 - Web 产物是可部署的静态站点 ZIP，当前流水线不会自动部署到 GitHub Pages 或其他服务器。
 
 ## 权限与安全

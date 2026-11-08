@@ -16,6 +16,9 @@ on:
         required: true
         default: true
         type: boolean
+      apple_build_number:
+        description: "Apple 构建号（启用 APPLE_STORE_ENABLED 时使用，留空用运行序号）"
+        type: string
 
 permissions:
   contents: read
@@ -29,6 +32,7 @@ env:
   ORG_GRADLE_PROJECT_folderspanBuildType: release
   ORG_GRADLE_PROJECT_releaseVersion: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || inputs.version || '1.0.0' }}
   ORG_GRADLE_PROJECT_androidVersionCode: ${{ github.run_number }}
+  APPLE_BUILD_NUMBER: ${{ inputs.apple_build_number || github.run_number }}
 
 jobs:
   prepare:
@@ -37,23 +41,184 @@ jobs:
     timeout-minutes: 5
     outputs:
       tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
+      apple_edition: ${{ steps.version.outputs.apple_edition }}
+      macos_store_arch: ${{ steps.version.outputs.macos_store_arch }}
     steps:
       - name: Validate version
         id: version
         shell: bash
+        env:
+          APPLE_STORE_ENABLED: ${{ vars.APPLE_STORE_ENABLED }}
+          MACOS_STORE_ARCH: ${{ vars.MACOS_STORE_ARCH || 'arm64' }}
         run: |
           version="${ORG_GRADLE_PROJECT_releaseVersion#v}"
           if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error::Release version must use MAJOR.MINOR.PATCH format."
             exit 1
           fi
-          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          if [[ "$APPLE_STORE_ENABLED" == 'true' ]]; then
+            [[ "$version" =~ ^[1-9][0-9]*\.[0-9]+\.[0-9]+$ ]] || {
+              echo '::error::Apple version must use MAJOR.MINOR.PATCH with major >= 1.'; exit 1;
+            }
+            [[ "$APPLE_BUILD_NUMBER" =~ ^[1-9][0-9]{0,3}(\.[0-9]{1,2}){0,2}$ ]] || {
+              echo '::error::Invalid Apple build number; use up to four digits, optionally followed by two two-digit components.'; exit 1;
+            }
+            [[ "$MACOS_STORE_ARCH" == arm64 || "$MACOS_STORE_ARCH" == x64 ]] || {
+              echo '::error::MACOS_STORE_ARCH must be arm64 or x64.'; exit 1;
+            }
+          fi
+          {
+            echo "tag=v$version"
+            echo "version=$version"
+            echo "apple_edition=no-pro"
+            echo "macos_store_arch=$MACOS_STORE_ARCH"
+          } >> "$GITHUB_OUTPUT"
 
   quality:
     needs: prepare
     uses: ./.github/workflows/shared-quality.yml
     secrets:
       PROMAIN_REPOSITORY_TOKEN: ${{ secrets.PROMAIN_REPOSITORY_TOKEN }}
+
+  ios:
+    name: iOS App Store (${{ needs.prepare.outputs.apple_edition }})
+    needs: [prepare, quality]
+    if: vars.APPLE_STORE_ENABLED == 'true'
+    runs-on: macos-26
+    timeout-minutes: 180
+    env:
+      ORG_GRADLE_PROJECT_includeProMain: "false"
+      ORG_GRADLE_PROJECT_releaseVersion: ${{ needs.prepare.outputs.version }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      IOS_NATIVE_XCFRAMEWORKS_ROOT: ${{ github.workspace }}/build/ios-native-xcframeworks
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Inspect Apple toolchain
+        id: xcode
+        run: |
+          xcodebuild -version
+          echo "cache-key=$(xcodebuild -version | shasum -a 256 | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+      - name: Install CocoaPods dependencies
+        working-directory: app/iosApp
+        run: pod install --deployment
+      - name: Cache iOS native libraries
+        id: native-cache
+        uses: actions/cache@v5
+        with:
+          path: build/ios-native-xcframeworks
+          key: ios-native-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/build-ios-native-xcframeworks.sh', 'scripts/verify-ios-native-libs.sh') }}-${{ steps.xcode.outputs.cache-key }}-ios17
+      - name: Build iOS native network libraries
+        if: steps.native-cache.outputs.cache-hit != 'true'
+        env:
+          MIN_IOS_VERSION: "17.0"
+          OUT_DIR: ${{ env.IOS_NATIVE_XCFRAMEWORKS_ROOT }}
+        run: bash scripts/build-ios-native-xcframeworks.sh
+      - name: Verify real iOS native libraries
+        run: bash scripts/verify-ios-native-libs.sh "$IOS_NATIVE_XCFRAMEWORKS_ROOT"
+      - name: Restore iOS distribution certificate
+        env:
+          APPLE_CERTIFICATE_BASE64: ${{ secrets.IOS_CERTIFICATE_P12_BASE64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+        run: bash scripts/ci/apple-keychain.sh setup
+      - name: Prepare app and Share Extension signing
+        env:
+          IOS_APP_PROFILE_BASE64: ${{ secrets.IOS_APP_PROFILE_BASE64 }}
+          IOS_SHARE_PROFILE_BASE64: ${{ secrets.IOS_SHARE_PROFILE_BASE64 }}
+        run: python3 scripts/ci/prepare-apple-profiles.py ios
+      - name: Archive signed iOS app
+        run: >-
+          xcodebuild -workspace app/iosApp/iosApp.xcworkspace -scheme iosApp
+          -configuration Release -destination 'generic/platform=iOS'
+          -archivePath "$RUNNER_TEMP/FolderSpan.xcarchive"
+          -xcconfig "$APPLE_SIGNING_DIR/ios-signing.xcconfig"
+          TEAM_ID= MARKETING_VERSION="$ORG_GRADLE_PROJECT_releaseVersion"
+          CURRENT_PROJECT_VERSION="$APPLE_BUILD_NUMBER"
+          OTHER_CODE_SIGN_FLAGS="--keychain $APPLE_KEYCHAIN"
+          archive
+      - name: Export App Store IPA
+        run: >-
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/FolderSpan.xcarchive"
+          -exportOptionsPlist "$APPLE_SIGNING_DIR/ExportOptions.plist"
+          -exportPath app/iosApp/build/app-store
+      - name: Upload signed IPA
+        uses: actions/upload-artifact@v7
+        with:
+          name: apple-ios-app-store-${{ needs.prepare.outputs.apple_edition }}
+          path: app/iosApp/build/app-store/*.ipa
+          if-no-files-found: error
+          retention-days: 30
+      - name: Upload iOS debug symbols
+        uses: actions/upload-artifact@v7
+        with:
+          name: apple-ios-symbols-${{ needs.prepare.outputs.apple_edition }}
+          path: ${{ runner.temp }}/FolderSpan.xcarchive/dSYMs/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Clean up Apple signing credentials
+        if: always()
+        run: bash scripts/ci/apple-keychain.sh cleanup
+
+  macos-store:
+    name: Mac App Store (${{ needs.prepare.outputs.macos_store_arch }}, ${{ needs.prepare.outputs.apple_edition }})
+    needs: [prepare, quality]
+    if: vars.APPLE_STORE_ENABLED == 'true'
+    runs-on: ${{ needs.prepare.outputs.macos_store_arch == 'x64' && 'macos-15-intel' || 'macos-26' }}
+    timeout-minutes: 120
+    env:
+      ORG_GRADLE_PROJECT_includeProMain: "false"
+      ORG_GRADLE_PROJECT_releaseVersion: ${{ needs.prepare.outputs.version }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Restore Mac App and Installer distribution certificates
+        env:
+          APPLE_CERTIFICATE_BASE64: ${{ secrets.MACOS_STORE_CERTIFICATES_P12_BASE64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_STORE_CERTIFICATES_PASSWORD }}
+        run: bash scripts/ci/apple-keychain.sh setup
+      - name: Prepare app and JVM runtime profiles
+        env:
+          MACOS_APP_PROFILE_BASE64: ${{ secrets.MACOS_APP_PROFILE_BASE64 }}
+          MACOS_RUNTIME_PROFILE_BASE64: ${{ secrets.MACOS_RUNTIME_PROFILE_BASE64 }}
+        run: python3 scripts/ci/prepare-apple-profiles.py macos
+      - name: Build signed Mac App Store PKG
+        env:
+          MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
+        run: |
+          : "${MACOS_SIGNING_IDENTITY:?Missing MACOS_SIGNING_IDENTITY}"
+          ./gradlew --no-daemon --no-configuration-cache :app:desktopApp:packagePkg \
+            -PmacAppStore=true "-Pcompose.desktop.java.home=$JAVA_HOME" \
+            -Pcompose.desktop.mac.sign=true \
+            "-Pcompose.desktop.mac.signing.identity=$MACOS_SIGNING_IDENTITY" \
+            "-Pcompose.desktop.mac.signing.keychain=$APPLE_KEYCHAIN" \
+            "-PmacAppStoreVersion=$ORG_GRADLE_PROJECT_releaseVersion" \
+            "-PmacAppStoreBuild=$APPLE_BUILD_NUMBER" \
+            "-PmacAppStoreProvisioningProfile=$APPLE_SIGNING_DIR/embedded.provisionprofile" \
+            "-PmacAppStoreRuntimeProvisioningProfile=$APPLE_SIGNING_DIR/runtime.provisionprofile" \
+            --stacktrace
+          for package in app/desktopApp/build/compose/appstore/main/pkg/*.pkg; do
+            pkgutil --check-signature "$package"
+          done
+      - name: Upload Mac App Store package
+        uses: actions/upload-artifact@v7
+        with:
+          name: apple-macos-app-store-${{ needs.prepare.outputs.macos_store_arch }}-${{ needs.prepare.outputs.apple_edition }}
+          path: app/desktopApp/build/compose/appstore/main/pkg/*.pkg
+          if-no-files-found: error
+          retention-days: 30
+      - name: Clean up Apple signing credentials
+        if: always()
+        run: bash scripts/ci/apple-keychain.sh cleanup
 
   android:
     name: Package Android (${{ matrix.edition }})
@@ -206,7 +371,7 @@ jobs:
     name: Package Desktop (${{ matrix.platform.label }}, ${{ matrix.edition }})
     needs: quality
     runs-on: ${{ matrix.platform.os }}
-    timeout-minutes: 90
+    timeout-minutes: ${{ startsWith(matrix.platform.label, 'macos-') && vars.APPLE_DIRECT_SIGNING_ENABLED == 'true' && 150 || 90 }}
     strategy:
       fail-fast: false
       matrix:
@@ -297,6 +462,27 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
+      - name: Restore macOS Developer ID certificates
+        if: runner.os == 'macOS' && vars.APPLE_DIRECT_SIGNING_ENABLED == 'true'
+        shell: bash
+        env:
+          APPLE_CERTIFICATE_BASE64: ${{ secrets.MACOS_DIRECT_CERTIFICATES_P12_BASE64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_DIRECT_CERTIFICATES_PASSWORD }}
+        run: bash scripts/ci/apple-keychain.sh setup
+
+      - name: Configure macOS distribution signing
+        if: runner.os == 'macOS' && vars.APPLE_DIRECT_SIGNING_ENABLED == 'true'
+        shell: bash
+        env:
+          MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
+        run: |
+          : "${MACOS_SIGNING_IDENTITY:?Missing MACOS_SIGNING_IDENTITY}"
+          {
+            echo 'ORG_GRADLE_PROJECT_compose.desktop.mac.sign=true'
+            echo "ORG_GRADLE_PROJECT_compose.desktop.mac.signing.identity=$MACOS_SIGNING_IDENTITY"
+            echo "ORG_GRADLE_PROJECT_compose.desktop.mac.signing.keychain=$APPLE_KEYCHAIN"
+          } >> "$GITHUB_ENV"
+
       - name: Build native installers
         shell: bash
         run: >-
@@ -304,6 +490,15 @@ jobs:
           "-Dorg.gradle.jvmargs=-Xmx3g"
           "-Pkotlin.daemon.jvmargs=-Xmx2g"
           --stacktrace
+
+      - name: Notarize and staple macOS website installers
+        if: runner.os == 'macOS' && vars.APPLE_DIRECT_SIGNING_ENABLED == 'true'
+        shell: bash
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: bash scripts/ci/notarize-macos.sh app/desktopApp/build/compose/binaries/main-release
 
       - name: Build Flatpak bundle
         if: runner.os == 'Linux'
@@ -363,6 +558,11 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Clean up Apple signing credentials
+        if: always() && runner.os == 'macOS' && vars.APPLE_DIRECT_SIGNING_ENABLED == 'true'
+        shell: bash
+        run: bash scripts/ci/apple-keychain.sh cleanup
+
   release:
     name: Prepare draft GitHub Release
     needs:
@@ -370,11 +570,16 @@ jobs:
       - android
       - web
       - desktop
+      - ios
+      - macos-store
     if: >-
+      !cancelled() &&
       (startsWith(github.ref, 'refs/tags/v') || inputs.create_draft) &&
       needs.android.result == 'success' &&
       needs.web.result == 'success' &&
-      needs.desktop.result == 'success'
+      needs.desktop.result == 'success' &&
+      (needs.ios.result == 'success' || needs.ios.result == 'skipped') &&
+      (needs.macos-store.result == 'success' || needs.macos-store.result == 'skipped')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
