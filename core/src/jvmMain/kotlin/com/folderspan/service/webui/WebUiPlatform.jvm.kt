@@ -1,6 +1,9 @@
 package com.folderspan.service.webui
 
 import com.folderspan.createSettings
+import com.folderspan.PlatformType
+import com.folderspan.data.file.forRemoteAccess
+import com.folderspan.data.file.shouldHideRemoteDiskSpace
 import com.folderspan.currentDeviceName
 import com.folderspan.utils.SettingsUtils
 import com.folderspan.data.file.FileSimpleInfo
@@ -148,7 +151,7 @@ class JvmWebUiPlatform : WebUiPlatform {
             deviceName = currentDeviceName(),
             separator = PathUtils.getPathSeparator(), home = PathUtils.getHomePath(),
             cache = cache.toString(), app = PathUtils.getAppPath(),
-            roots = PathUtils.getRootPaths(FileAccessPermission.Allowed).getOrThrow(),
+            roots = PathUtils.getRootPaths(FileAccessPermission.Allowed).getOrThrow().map { it.forRemoteAccess(PlatformType) },
             interfaces = com.folderspan.service.http.getNetworkInterfacesInfo(),
             fingerprint = com.folderspan.service.http.tls.currentDeviceTlsFingerprint(),
             publicKey = com.folderspan.service.http.tls.DeviceTlsIdentity.publicKeyPem().orEmpty(),
@@ -193,7 +196,12 @@ class JvmWebUiPlatform : WebUiPlatform {
             }
             "GET" to "/files/space" -> {
                 checkedPlatformPath(path)
-                platformResponse(listOf(FileUtils.totalSpace(FileAccessPermission.Allowed, path), FileUtils.freeSpace(FileAccessPermission.Allowed, path)))
+                val space = if (shouldHideRemoteDiskSpace(PlatformType)) {
+                    listOf(-1L, -1L)
+                } else {
+                    listOf(FileUtils.totalSpace(FileAccessPermission.Allowed, path), FileUtils.freeSpace(FileAccessPermission.Allowed, path))
+                }
+                platformResponse(space)
             }
             "GET" to "/files/exists" -> {
                 checkedPlatformPath(path, true)

@@ -1,6 +1,9 @@
 package com.folderspan.service.path
 
 import com.folderspan.createSettings
+import com.folderspan.PlatformType
+import com.folderspan.data.file.forRemoteAccess
+import com.folderspan.data.main.device.DeviceType
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.file.PathInfo
@@ -32,6 +35,7 @@ class DevicePathService internal constructor(
     private val listDirectory: suspend (String) -> Result<List<FileSimpleInfo>>,
     private val listLimiter: DirectoryListLimiter,
     private val localDeviceIdProvider: () -> String,
+    private val hostPlatform: DeviceType = PlatformType,
 ) {
     internal fun isAuthorizedWebRtcPeerToken(authToken: String, remoteDeviceId: String): Boolean {
         return remoteDeviceId.isNotBlank() &&
@@ -134,7 +138,7 @@ class DevicePathService internal constructor(
                     root.path,
                     "read",
                 )
-            }
+            }.map { it.forRemoteAccess(hostPlatform) }
         }
     }
 
