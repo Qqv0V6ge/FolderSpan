@@ -4399,4 +4399,7 @@
     <string name="sync_result_unsaved">${arg0} details could not be saved; category counts include these results</string>
     <string name="sync_progress_channel">Sync task progress</string>
     <string name="sync_progress_channel_description">Progress and cancellation for scheduled sync tasks</string>
+    <string name="ui_authorize_folder">Authorize a folder</string>
+    <string name="ui_authorize_folder_description">Choose a folder in the system dialog. FolderSpan will remember your permission on this Mac.</string>
+    <string name="ui_authorize_folder_failed">Unable to authorize the folder. Please select it again.</string>
 </resources>

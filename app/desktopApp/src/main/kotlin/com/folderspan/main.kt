@@ -73,6 +73,7 @@ import java.awt.event.WindowAdapter
 import java.awt.event.WindowEvent
 import java.beans.PropertyChangeListener
 import java.io.File
+import com.folderspan.utils.MacAppStoreAccess
 import java.nio.file.Files
 import strings.AppStrings
 import java.awt.Window as AwtWindow
@@ -81,6 +82,7 @@ private var desktopNotificationsInitialized = false
 
 @OptIn(ExperimentalComposeUiApi::class)
 fun main(args: Array<String>) {
+    MacAppStoreAccess.initializeContainer()
     // The app and tray share the platform theme observer instead of polling per window.
     ComposeUiFlags.pollSystemTheme = false
 
@@ -94,6 +96,7 @@ fun main(args: Array<String>) {
     var shutdownHook: Thread? = null
     try {
         ApplicationDataCleanup.completePendingCleanup().getOrThrow()
+        MacAppStoreAccess.restoreDirectories()
         initKoin()
         val ready = CompletableDeferred<Unit>()
         val job = runtimeScope.launch(start = CoroutineStart.LAZY) {
