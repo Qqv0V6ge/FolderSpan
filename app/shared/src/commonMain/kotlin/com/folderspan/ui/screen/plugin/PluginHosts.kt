@@ -27,6 +27,7 @@ internal fun pluginPermissionLabel(permission: String) = when (permission) {
     "network" -> AppStrings.plugin_network
     "notifications" -> AppStrings.plugin_notifications
     "alarms" -> AppStrings.plugin_alarms
+    "account.read" -> AppStrings.plugin_account_read
     else -> permission
 }
 

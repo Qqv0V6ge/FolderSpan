@@ -114,7 +114,7 @@ internal fun PluginDirectoryRulesEditor(
 private fun PluginDirectoryRulesPreview() {
     MaterialTheme {
         val manifest = PluginManifest(1, "org.example.preview", "报表插件", "1.0.0", 1, "main.js",
-            permissions = setOf("files.read", "files.write"), files = PluginFileScope(setOf("local", "device")), licensing = PluginLicensing("standalone"))
+            permissions = setOf("files.read", "files.write"), files = PluginFileScope(setOf("local", "device")), licensing = PluginLicensing("standalone"), buildSdkVersion = "0.1.0")
         PluginDirectoryRulesEditor(manifest, listOf(PluginDirectoryRule("local", "/data/projects/*/exports")), {})
     }
 }

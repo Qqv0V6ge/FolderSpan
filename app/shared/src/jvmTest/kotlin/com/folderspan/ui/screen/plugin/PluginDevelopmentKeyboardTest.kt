@@ -40,7 +40,7 @@ class PluginDevelopmentKeyboardTest {
                 runComposeUiTest {
                     var status by mutableStateOf(PluginDevelopmentStatus("connected", 7))
                     var reloads = 0
-                    val manifest = PluginManifest(1, "org.example.raw-identity", "原始名称 Raw name", "1.2.3", 1, "main.js", licensing = PluginLicensing("standalone"))
+                    val manifest = PluginManifest(1, "org.example.raw-identity", "原始名称 Raw name", "1.2.3", 1, "main.js", licensing = PluginLicensing("standalone"), buildSdkVersion = "0.1.0")
                     setContent { MaterialTheme { Box(Modifier.size(760.dp, 1100.dp)) {
                         PluginDevelopmentContent(true, listOf(PluginDevelopmentProject("raw-project", "https://development.example", manifest, status)),
                             emptyMap(), "", false, remember { SnackbarHostState() }, onBack = {}, onLink = {}, onPair = {},
@@ -81,7 +81,7 @@ class PluginDevelopmentKeyboardTest {
                 val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
                 val application = koinApplication { modules(module { single { controller }; single { settings } }) }
                 val manifest = PluginManifest(1, "org.example.raw-identity", "原始名称 Raw name", "1.2.3", 1,
-                    "main.js", permissions = setOf("storage"), licensing = PluginLicensing("standalone"))
+                    "main.js", permissions = setOf("storage", "account.read"), licensing = PluginLicensing("standalone"), buildSdkVersion = "0.1.0")
                 val request = PluginConsentRequest(manifest, null, manifest.permissions,
                     developmentSource = "https://development.example/原始来源")
                 try {
@@ -95,6 +95,7 @@ class PluginDevelopmentKeyboardTest {
                         onNodeWithText("${manifest.id} · ${manifest.version}").assertIsDisplayed()
                         onNodeWithText("$source: ${request.developmentSource}").assertIsDisplayed()
                         onNodeWithText(permission).assertIsDisplayed()
+                        onNodeWithText(AppStrings.plugin_account_read).performScrollTo().assertIsDisplayed()
                         onNodeWithText(cancel).requestFocus().performKeyInput { pressKey(Key.Enter) }
                         waitUntil { cancelled.isCompleted }
                         assertFalse(runBlocking { cancelled.await() })

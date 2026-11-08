@@ -127,14 +127,14 @@
 - openspec/specs/webrtc-device-rpc / WebRTC 先审批再建连，并用 Device Session 信封承载设备 RPC 的规范：openspec/specs/webrtc-device-rpc/spec.md
 
 - docs/product / 工具箱图片快照、首次页面提交等待与尺寸通知补发、稳定 Canvas 与十四种图表、独立私有插件仓库与可选子模块、v1 包加密与强制签名、API 1 Material 3 Widget、目录授权、Canvas 与十种图表、Compose 语言映射、源码诊断和保留原实例的首帧原子热重载指南；宿主 SDK 外部化、签名模块 ABI、WebSocket DevTools、源码目录树/高亮/基础语法诊断与断连不重放、正式共享及开发独立 Worker、参考目录、Native/Web 有界栈预算及 Android 真机/R8、Apple Keychain、Windows DPAPI 验收范围说明；Windows/macOS 自有 QuickJS JNI 构建、真实图库通过、Darwin 目录 ABI 与构建工具要求、两个 npm 包的静态只读仓库、作用域在线安装与当前开发版本直接替换、统一 HTTPS 仓库、模板 .npmrc 与禁止文件依赖安装；私有文件管理、软件主题与打开自动连接；实际安装快照排查与 Application 右侧独立私有文件主标签；代码区独立滚动、可读选中行与默认软件色板；应用 Logo 与刷新、断线自动恢复；页面服务连接入口、Studio 可信云链接、Ed25519 临时设备身份、双时钟租约失效锁存、离线撤销防迟到响应复活、有界 WSS 与各平台未验收边界；当前开发者服务的工程租约、活跃与回收站分块上传、产物、会话票据、发布及账务接口约定、插件管理与开发页 Snackbar 操作提示；新增开发者发布规范草案入口，含正式插件 KV 账号隔离、云端使用资格、前台同步及容量限制；Compose API 参考统一在文档站查阅；云端开发默认信任 folderspan.com，支持自建来源覆盖；补充正式许可候选与在线执行边界、必填许可示例、显著提示、无界面状态查询的账号隔离、iOS 前后台停止与重新在线验证及实际未验收范围；桌面目标插件无窗口命令、独占资料目录、持续在线、NDJSON 状态与安全退出码：docs/product/plugin-development.md
-- plugin/sdk / SDK 0.1.0 的 UI/SDK 演示、Endpoint、插件私有目录与大文件分块读写、普通目录授权、稳定 Canvas 分平台真实验收；Windows v23 同已落盘 SDK 两源正常冷12/12与原失败/未采用候选，Mac最终SDK v24普通12/12、iOS Debug首1/1和10/12及官方非默认两缓存LimitedRelease最终v24完整12/12/原Native5/5模拟器范围、Android当前SDK13与Native22独立通过及最终SDK13设备后验、五ABI unsigned R8/资源收缩与静态DEX检查不冒安装、Web v13真实69帧/六Main Actor和本站最终15浏览器/未变来源144Node记录；十四图、自定义系列/图表、覆盖/标注、宿主时钟局部重绘、受管理字体及PNG/滤镜组合释放；宿主SDK外部化、独立ABI、原公开声明与源文件数量口径、159类型/186操作有限合同生成与类型漂移检查、原Compose参考目录说明、多语言 API 与有界包内字典；SDK/工具 0.1.0 固定 HTTPS 仓库安装与模板 .npmrc；Compose API 参考统一在文档站查阅：plugin/sdk/README.md
+- plugin/sdk / SDK 公开入口、运行环境、授权账号资料和受限文件选择：plugin/sdk/README.md
 - plugin/graphics-api / Compose 图形 API 固定基线、六类平台发布产物与锁定来源核对、可复现的原生标量夹具与同 VM 宿主模块导出检查、原语言映射、默认参数与重载、生成及行为证据范围：plugin/graphics-api/README.md
 - plugin/graphics-api / Compose 图形共同闭包的完整声明、参数、返回值与原 Kotlin 签名参考：plugin/graphics-api/reference.md
 - plugin/sdk/src/graphics / CanvasWidget 原生承载、页面资源域、输入与显示帧、生命周期和图像编码接口：plugin/sdk/src/graphics/README.md
 - plugin/sdk/src/charts / 十四种原生图表的数据、气泡面积与显式分箱/统计/累计、有身份的四种标注、当前布局背景/前景覆盖与稳定绘图回调、控制器、视口与跟随、可访问数据及图像导出接口：plugin/sdk/src/charts/README.md
 
 - plugin/docs-sync / 插件文档同步验证脚本、补丁与报告仅本地保留、Git 忽略规则及临时副本清理约定：plugin/docs-sync/README.md
-- plugin/tooling / 终端 Agent 全套交互与直接恢复旧会话，移除 CLI/TUI 用量统计及后台额度拦截，保留未知请求保护，签名许可模式、在线送审材料用途与定价一致性：plugin/tooling/README.md
+- plugin/tooling / CLI 构建 SDK 来源、开发配对和显式账号模拟：plugin/tooling/README.md
 - plugin/examples/sdk-showcase / 中英多语言课程、逐键回退与语言事件、状态保持和后台消息、保持 1.0.0 的开发示例包；插件私有目录免授权读写与 32 MiB 分块文件示例、普通文件目录授权、UI/SDK 独立页面、稳定 Canvas、十四图与滤镜/字体/标注/覆盖/自定义绘制及交互课程、覆盖检查和三种模式签名演示包；宿主 SDK 外部化、签名模块 ABI、Worker 执行与参考目录说明；SDK/工具 0.1.0 固定 HTTPS 仓库安装与模板 .npmrc；Compose API 参考统一在文档站查阅，移除应用与示例中的重复参考页：plugin/examples/sdk-showcase/README.md
 
 - docs/product / 全量 Material Symbols 与单 Widget 代码、图标搜索、工具箱图标继承、页面内浮层边界、官网 36 类组件与全部样式、144 个原生工厂、命名插槽、Modifier、主题令牌、按钮、图标按钮与 Card 背景内容色配对及固定高度默认内边距、控制器与唯一 API 1 契约：docs/product/plugin-material3-ui.md
@@ -210,15 +210,15 @@
 
 - openspec/specs/plugin-host-sdk-runtime / 可信宿主 SDK 注册表、三来源模块解析、按需闭包、跨平台同源与实例隔离主规范：openspec/specs/plugin-host-sdk-runtime/spec.md
 - openspec/specs/plugin-runtime-module-contract / 签名模块需求、执行前 ABI 检查、当前开发基线与首次发布边界主规范：openspec/specs/plugin-runtime-module-contract/spec.md
-- openspec/specs/plugin-sdk-package-boundary / SDK 外部化、构建需求、开发握手、同源导出与包体积边界主规范：openspec/specs/plugin-sdk-package-boundary/spec.md
+- openspec/specs/plugin-sdk-package-boundary / SDK 外部化、构建需求、开发握手、同源导出与包体积边界主规范；包含从实际编译 SDK 注册表生成必填构建版本及一致性校验：openspec/specs/plugin-sdk-package-boundary/spec.md
 - openspec/specs/plugin-developer-reference-catalog / 文档与测试参考目录归属、应用不编入完整目录、showcase 精简、生成基线与故障隔离主规范：openspec/specs/plugin-developer-reference-catalog/spec.md
 - openspec/specs/manage-plugins / 插件管理、侧载安装、权限和日志、当前授权状态、显著持久原因与恢复动作主规范：openspec/specs/manage-plugins/spec.md
 - openspec/specs/plugin-file-actions / 定义插件在文件与目录菜单中贡献的动作：插件如何声明适用条件，系统如何在单项菜单和多选批量菜单中匹配这些条件，以及调用时传给插件的上下文。插件借此在文件管理的主流程中直接处理用户选中的条目。主规范；包含动作及来源名称本地化、标题变化保持匹配与稳定身份：openspec/specs/plugin-file-actions/spec.md
-- openspec/specs/plugin-host-api / 定义可信宿主 SDK 模块通过私有 `folderspan` 桥接调用的底层宿主接口：键值存储、文件、网络、通知、闹钟、定时器与日志，以及它们的错误码和配额。插件作者通过 `@folderspan/sdk` 使用对应公开能力；所有平台上的底层接口形态与错误语义一致。主规范；包含同步语言与消息桥接、统一错误及后台语言事件；包含正式插件 KV 账号隔离、自动同步、仅本地大值及本地调用完成语义：openspec/specs/plugin-host-api/spec.md
+- openspec/specs/plugin-host-api / 定义可信宿主 SDK 模块通过私有 `folderspan` 桥接调用的底层宿主接口：键值存储、文件、网络、通知、闹钟、定时器与日志，以及它们的错误码和配额。插件作者通过 `@folderspan/sdk` 使用对应公开能力；所有平台上的底层接口形态与错误语义一致。主规范；包含同步语言与消息桥接、统一错误及后台语言事件；包含正式插件 KV 账号隔离、自动同步、仅本地大值及本地调用完成语义；包含 runtime 与 account 异步宿主命名空间：openspec/specs/plugin-host-api/spec.md
 - openspec/specs/plugin-storage-server-sync / 正式插件 KV 默认同账号双向同步、匿名及账号独立空间、云端使用资格、离线合并与删除传播、容量限制、会话隔离、调度及卸载恢复主规范：openspec/specs/plugin-storage-server-sync/spec.md
 - openspec/specs/plugin-i18n / 插件包内语言字典与预算、应用完整语言来源、逐键回退、同步翻译与命名参数、宿主文案和稳定身份、运行时更新及实例隔离主规范：openspec/specs/plugin-i18n/spec.md
-- openspec/specs/plugin-package / 插件清单和作者签名、平台受控分发、许可模式、侧载账号设备验证、密文材料与签名身份主规范：openspec/specs/plugin-package/spec.md
-- openspec/specs/plugin-permissions / 定义插件权限的声明方式、安装和升级时征得用户同意的流程、事后撤销，以及文件路径访问边界、敏感路径排除和网络域名白名单。插件只能使用用户明确同意过的能力。主规范：openspec/specs/plugin-permissions/spec.md
+- openspec/specs/plugin-package / 插件清单和作者签名、平台受控分发、许可模式、侧载账号设备验证、密文材料与签名身份主规范；包含签名覆盖的必填实际 buildSdkVersion：openspec/specs/plugin-package/spec.md
+- openspec/specs/plugin-permissions / 定义插件权限的声明方式、安装和升级时征得用户同意的流程、事后撤销，以及文件路径访问边界、敏感路径排除和网络域名白名单。插件只能使用用户明确同意过的能力。主规范；包含 account.read 三字段资料授权说明与单独撤权：openspec/specs/plugin-permissions/spec.md
 - openspec/specs/plugin-quickjs-runtime / 跨平台JavaScript执行、隔离和按需回收、在线实例启动授权、退款断网五秒内停止与免费独立运行主规范：openspec/specs/plugin-quickjs-runtime/spec.md
 - openspec/specs/plugin-toolbox-pages / 定义插件在工具箱中贡献页面的方式，以及声明式 UI 协议 v1：插件提交组件树，宿主按应用 Material 3 主题渲染，用户交互以事件形式回传给插件。整个过程不使用 WebView，也不执行插件提供的原生界面代码。主规范；包含本地化入口与页面标题、按展示名称排序及稳定路由：openspec/specs/plugin-toolbox-pages/spec.md
 
@@ -342,3 +342,17 @@
 - openspec/changes/archive/2026-08-08-simplify-account-device-lan-auto-connect / 同账号设备局域网自动连接设计与迁移后后端契约位置：openspec/changes/archive/2026-08-08-simplify-account-device-lan-auto-connect/design.md
 - openspec/changes/archive/2026-08-08-simplify-account-device-lan-auto-connect / 同账号设备局域网自动连接提案与迁移后后端契约位置：openspec/changes/archive/2026-08-08-simplify-account-device-lan-auto-connect/proposal.md
 - openspec/changes/archive/2026-08-11-add-feedback-ticket / 反馈工单提案与迁移后后端 Swagger 契约位置：openspec/changes/archive/2026-08-11-add-feedback-ticket/proposal.md
+
+- openspec/changes/archive/2026-11-08-add-plugin-host-context-and-picker / 插件运行环境、受限文件选择器与授权当前账号资料的跨项目协作提案：openspec/changes/archive/2026-11-08-add-plugin-host-context-and-picker/proposal.md
+- openspec/changes/archive/2026-11-08-add-plugin-host-context-and-picker / 环境快照类型、能力四态、账号白名单及授权选择器数据源和同源构建设计：openspec/changes/archive/2026-11-08-add-plugin-host-context-and-picker/design.md
+- openspec/changes/archive/2026-11-08-add-plugin-host-context-and-picker / SDK 清单、环境查询、账号授权、受限选择器及跨平台编译、Linux/Android 双账号本地和云端配对、iOS 原生模拟器实跑、未验证边界及归档桌面测试编译的实施记录：openspec/changes/archive/2026-11-08-add-plugin-host-context-and-picker/tasks.md
+- openspec/changes/archive/2026-11-08-add-plugin-host-context-and-picker/specs/plugin-runtime-info / 可信宿主环境、构建与运行版本、能力状态及自身权限快照增量规范：openspec/changes/archive/2026-11-08-add-plugin-host-context-and-picker/specs/plugin-runtime-info/spec.md
+- openspec/changes/archive/2026-11-08-add-plugin-host-context-and-picker/specs/plugin-file-picker / 限定当前授权、文件目录筛选、多选与取消生命周期的选择器增量规范：openspec/changes/archive/2026-11-08-add-plugin-host-context-and-picker/specs/plugin-file-picker/spec.md
+- openspec/changes/archive/2026-11-08-add-plugin-host-context-and-picker/specs/plugin-account-profile / account.read 授权下读取 UUID 昵称头像及会话隔离的增量规范：openspec/changes/archive/2026-11-08-add-plugin-host-context-and-picker/specs/plugin-account-profile/spec.md
+- openspec/changes/archive/2026-11-08-add-plugin-host-context-and-picker/specs/plugin-host-api / runtime 与 account 可信命名空间及统一错误和取消的宿主接口增量规范：openspec/changes/archive/2026-11-08-add-plugin-host-context-and-picker/specs/plugin-host-api/spec.md
+- openspec/changes/archive/2026-11-08-add-plugin-host-context-and-picker/specs/plugin-permissions / 账号资料读取权限声明、明确说明和撤权的增量规范：openspec/changes/archive/2026-11-08-add-plugin-host-context-and-picker/specs/plugin-permissions/spec.md
+- openspec/changes/archive/2026-11-08-add-plugin-host-context-and-picker/specs/plugin-package / 必填构建 SDK 版本及原有签名包安全契约的增量规范：openspec/changes/archive/2026-11-08-add-plugin-host-context-and-picker/specs/plugin-package/spec.md
+- openspec/changes/archive/2026-11-08-add-plugin-host-context-and-picker/specs/plugin-sdk-package-boundary / CLI 与 Studio 按实际 SDK 元数据生成构建版本的增量规范：openspec/changes/archive/2026-11-08-add-plugin-host-context-and-picker/specs/plugin-sdk-package-boundary/spec.md
+- openspec/specs/plugin-runtime-info / 可信宿主环境、构建与宿主 SDK 版本、能力四态及自身当前权限快照主规范：openspec/specs/plugin-runtime-info/spec.md
+- openspec/specs/plugin-file-picker / 当前目录授权内的文件与目录选择、显示和选择筛选、确认校验、取消及实例生命周期主规范：openspec/specs/plugin-file-picker/spec.md
+- openspec/specs/plugin-account-profile / account.read 明确授权后的三字段当前用户快照、会话隔离、撤权和模拟环境边界主规范：openspec/specs/plugin-account-profile/spec.md

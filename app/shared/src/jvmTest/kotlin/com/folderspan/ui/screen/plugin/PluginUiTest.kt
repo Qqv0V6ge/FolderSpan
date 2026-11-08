@@ -364,7 +364,7 @@ class PluginUiTest {
 
     @Test
     fun managementShowsLogsWithIdenticalTimestampsAndFiltersTheirLevels() = runComposeUiTest {
-        val plugin = InstalledPlugin(PluginManifest(1, "org.test.logs", "Logs", "1.0.0", 1, "main.js", licensing = PluginLicensing("standalone")))
+        val plugin = InstalledPlugin(PluginManifest(1, "org.test.logs", "Logs", "1.0.0", 1, "main.js", licensing = PluginLicensing("standalone"), buildSdkVersion = "0.1.0"))
         val logs = listOf(
             PluginLogEntry(42, "error", "First failure", sequence = 1),
             PluginLogEntry(42, "error", "Second failure", sequence = 2),
@@ -388,7 +388,7 @@ class PluginUiTest {
     }
     @Test
     fun managementStorageWarningsUseSnackbarWhileKeepingThePluginVisible() = runComposeUiTest {
-        val plugin = InstalledPlugin(PluginManifest(1, "org.test.storage", "Storage", "1.0.0", 1, "main.js", licensing = PluginLicensing("standalone")))
+        val plugin = InstalledPlugin(PluginManifest(1, "org.test.storage", "Storage", "1.0.0", 1, "main.js", licensing = PluginLicensing("standalone"), buildSdkVersion = "0.1.0"))
         val reason = "Plugin storage unavailable"
         setContent { MaterialTheme { Box(Modifier.size(360.dp, 640.dp)) {
             PluginManageContent(listOf(plugin), plugin.manifest.id, emptyList(), null, false, remember { SnackbarHostState() },
@@ -403,7 +403,7 @@ class PluginUiTest {
     @Test
     fun managementKeepsHealthyPluginsAndOffersUninstallForUnreadableRecords() {
         for ((width, height) in listOf(360 to 640, 640 to 360)) runComposeUiTest {
-            val healthy = InstalledPlugin(PluginManifest(1, "org.test.healthy", "Healthy", "1.0.0", 1, "main.js", licensing = PluginLicensing("standalone")))
+            val healthy = InstalledPlugin(PluginManifest(1, "org.test.healthy", "Healthy", "1.0.0", 1, "main.js", licensing = PluginLicensing("standalone"), buildSdkVersion = "0.1.0"))
             val broken = "org.test.old"
             var selected by mutableStateOf<String?>(null)
             var uninstalled: String? = null

@@ -87,7 +87,7 @@ class PluginPageStartupTest {
         val development = application.koin.get<PluginDevelopmentManager>()
         try {
             val manifest = PluginManifest(1, id, "Startup", "1.0.0", 1, "main.js",
-                contributes = PluginContributions(toolboxPages = listOf(PluginPage("main", "Main"))), licensing = PluginLicensing("standalone"))
+                contributes = PluginContributions(toolboxPages = listOf(PluginPage("main", "Main"))), licensing = PluginLicensing("standalone"), buildSdkVersion = "0.1.0")
             val archive = ByteArrayOutputStream()
             ZipOutputStream(archive).use { zip ->
                 signedUiTestFiles(mapOf("manifest.json" to Json.encodeToString(manifest).encodeToByteArray(),

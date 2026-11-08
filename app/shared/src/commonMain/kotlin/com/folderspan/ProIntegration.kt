@@ -42,6 +42,7 @@ import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.state.main.MainState
 import com.folderspan.utils.SettingsUtils
 import com.folderspan.plugin.PluginRepository
+import com.folderspan.plugin.PluginCurrentUser
 import kotlinx.coroutines.flow.collect
 import com.russhwolf.settings.Settings
 import kotlinx.coroutines.*
@@ -54,6 +55,25 @@ import org.koin.core.module.Module
 import strings.AppStrings
 
 internal const val PRO_AVAILABLE = true
+
+internal fun pluginCurrentUserProvider(): (() -> PluginCurrentUser?)? = {
+    val snapshot = SessionManager.authorizationSnapshot()
+    val user = pluginCurrentUser(snapshot?.session)
+    user.takeIf { SessionManager.authorizationSnapshot() == snapshot }
+}
+
+internal fun pluginCurrentUser(session: AuthSession?): PluginCurrentUser? {
+    val uuid = session?.userUuid?.takeIf(String::isNotBlank) ?: return null
+    val data = session.loginData
+    val profile = data.objectValue("profile")
+    val nested = data.objectValue("user")
+    fun JsonObject?.nickname(): String? = stringValue("name") ?: stringValue("nickname") ?: stringValue("username")
+    val name = if (profile?.keys?.any { it in setOf("name", "nickname", "username") } == true) profile.nickname()
+        else data.nickname() ?: nested.nickname()
+    val avatar = if (profile?.containsKey("avatar") == true) profile.stringValue("avatar")
+        else data.stringValue("avatar") ?: data.stringValue("avatarUrl") ?: nested.stringValue("avatar") ?: nested.stringValue("avatarUrl")
+    return PluginCurrentUser(uuid, name, avatar)
+}
 
 internal fun proMarketplaceScreen(): AppScreenRoute? = ProRoutes.marketplaceScreen()
 internal fun proPluginSignInScreen(): AppScreenRoute? = ProRoutes.userProfileScreen()

@@ -26,7 +26,7 @@ class PluginDirectoryConsentTest {
     fun purposeIsVisibleAndEditedIdentityAndPathAreReturnedWithoutDuplicatePermissions() {
         for ((width, height) in listOf(360 to 640, 640 to 360)) for (dark in listOf(false, true)) runSkikoComposeUiTest(size = Size(width.toFloat(), height.toFloat()), testTimeout = 60.seconds) {
             val manifest = PluginManifest(1, "org.example.reports", "报表插件", "1.0.0", 1, "main.js",
-                permissions = setOf("files.read", "files.write"), files = PluginFileScope(setOf("local", "device")), licensing = PluginLicensing("standalone"))
+                permissions = setOf("files.read", "files.write"), files = PluginFileScope(setOf("local", "device")), licensing = PluginLicensing("standalone"), buildSdkVersion = "0.1.0")
             val initial = PluginDirectoryRule("device", "/data/projects/*/exports", "device-001")
             var approved: List<PluginDirectoryRule>? = null
             setContent { MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {

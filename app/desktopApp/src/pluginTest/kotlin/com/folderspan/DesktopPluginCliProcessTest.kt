@@ -238,9 +238,9 @@ private fun signedZip(manifest: PluginManifest, script: String): Pair<ByteArray,
     val signature = buildJsonObject { put("format", "folderspan-plugin-signature-v1"); put("algorithm", "ECDSA-P256-SHA256"); put("publicKey", Base64.encode(author.public.encoded)); put("signature", Base64.encode(sign(author, canonical))) }.toString().encodeToByteArray()
     return ByteArrayOutputStream().also { output -> ZipOutputStream(output).use { zip -> (files + ("signature.json" to signature)).forEach { (name, bytes) -> zip.putNextEntry(ZipEntry(name)); zip.write(bytes); zip.closeEntry() } } }.toByteArray() to author
 }
-private fun standalonePeer(): ByteArray = signedZip(PluginManifest(1, CLI_PEER, "Peer", "1.0.0", 1, "main.js", licensing = PluginLicensing("standalone")), "setInterval(() => {}, 20);").first
+private fun standalonePeer(): ByteArray = signedZip(PluginManifest(1, CLI_PEER, "Peer", "1.0.0", 1, "main.js", licensing = PluginLicensing("standalone"), buildSdkVersion = "0.1.0"), "setInterval(() => {}, 20);").first
 private fun paidPackage(script: String): PaidFixture {
-    val manifest = PluginManifest(1, CLI_PLUGIN, "CLI online", "1.0.0", 1, "main.js", permissions = setOf("storage"), runtimeModules = mapOf("@folderspan/sdk" to "1"), licensing = PluginLicensing("account-online"))
+    val manifest = PluginManifest(1, CLI_PLUGIN, "CLI online", "1.0.0", 1, "main.js", permissions = setOf("storage"), runtimeModules = mapOf("@folderspan/sdk" to "1"), licensing = PluginLicensing("account-online"), buildSdkVersion = "0.1.0")
     val (zip, author) = signedZip(manifest, script)
     val nonce = ByteArray(12).also { java.security.SecureRandom().nextBytes(it) }
     val key = ByteArray(32).also { java.security.SecureRandom().nextBytes(it) }

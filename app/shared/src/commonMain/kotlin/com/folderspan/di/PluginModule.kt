@@ -2,6 +2,7 @@ package com.folderspan.di
 
 import com.folderspan.AppBuildConfig
 import com.folderspan.pluginStorageAccount
+import com.folderspan.pluginCurrentUserProvider
 import com.folderspan.data.StatusEnum
 import com.folderspan.plugin.*
 import com.folderspan.service.mcp.file.FileGatewayTaskSubmitter
@@ -23,6 +24,7 @@ private val pluginScope = named("pluginScope")
 val pluginModule = module {
     single(pluginScope) { CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate) }
     single { PluginConsentController() }
+    single { PluginFilePickerController() }
     single {
         val devices = get<DeviceState>()
         val networks = get<NetworkState>()
@@ -69,7 +71,7 @@ val pluginModule = module {
     single {
         val language = get<SettingsState>().resolvedAppLanguage
         PluginHostApi(get(), get(), get(pluginScope), get(), log = { id, message -> get<PluginRuntimeManager>().appendLog(id, "error", message) }, endpoints = get(),
-            language = { language.value.languageTag }, storageCoordinator = get())
+            language = { language.value.languageTag }, storageCoordinator = get(), currentUser = pluginCurrentUserProvider(), filePicker = get())
     }
     single {
         val host = get<PluginHostApi>()
@@ -82,6 +84,7 @@ val pluginModule = module {
     single {
         val consent = get<PluginConsentController>()
         PluginDevelopmentManager(get(), get(), get(pluginScope), consent::confirm, endpoints = get(), directoryConsent = consent::confirmDirectories,
-            language = get<SettingsState>().resolvedAppLanguage, cloudOrigin = AppBuildConfig.PLUGIN_DEVELOPMENT_ORIGIN)
+            language = get<SettingsState>().resolvedAppLanguage, cloudOrigin = AppBuildConfig.PLUGIN_DEVELOPMENT_ORIGIN,
+            currentUser = pluginCurrentUserProvider(), filePicker = get())
     }
 }

@@ -9,10 +9,11 @@
 正式插件包 SHALL 使用当前唯一 v1 格式，扩展名为 `.fsplugin`；独立分发模式中，`none` 为完整 ZIP，默认 `embedded-key` 和 `external-key` 为 `FSPKG001` AES-256-GCM 认证封套。清单 MUST 记录作者容器的实际 `encryption.mode` 并与该层核对；在线正式包 SHALL 使用平台认证的 `platform-online` 分发封套，外层分发模式与作者容器分别表达。加密模式 MUST 在整包认证完成后才解析 ZIP；外部密钥包 MUST 先选择 `.fsplugin-key` 文件。根目录 MUST 包含 `manifest.json` 和 `signature.json`，全部正式模式 MUST 验证 ECDSA P-256/SHA-256 发布者签名。同一包 SHALL 支持跨设备安装；在线包每台设备均 MUST 独立验证当前账号购买权益，复制文件不转移许可。自带密钥可被持包者提取，不提供针对持包者的代码保密。安装仍需确认来源与权限。
 
 清单字段：
-- 必填：`manifestVersion`（当前为 1）、`id`、`name`、`version`、`apiVersion`、`runtimeModules`、`main`、`encryption`、`licensing`。
+- 必填：`manifestVersion`（当前为 1）、`id`、`name`、`version`、`apiVersion`、`runtimeModules`、`buildSdkVersion`、`main`、`encryption`、`licensing`。
 - 可选：`description`、`icon`、`permissions`、`files`、`network`、`contributes`、`i18n`。
 
 字段规则：
+- `buildSdkVersion` MUST 是生成本包的实际 SDK 元数据中的非空 semver 2.0 字符串，由构建工具写入，并包含在作者签名覆盖的原始清单中。缺失、空值或非法版本直接拒绝，不回退到宿主版本或工程配置。
 - `licensing.mode` MUST 为 `standalone` 或 `account-online`，受作者签名覆盖；缺失或未知直接拒绝。account-online 的正式安装还 MUST 验证平台发布身份、精确产物和在线授权。
 - `id` MUST 为小写反向域名格式，匹配 `^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_-]*)+$`，长度不超过 128。
 - `version` MUST 为 semver 2.0。
@@ -63,6 +64,14 @@
 #### Scenario: 在线许可材料缺少平台分发认证
 - **WHEN** 作者签名有效的 account-online 候选被直接导入但没有平台可信分发封套
 - **THEN** 正式安装拒绝，明确说明需要从商城取得受控正式包，不按独立免费包执行
+
+#### Scenario: 构建 SDK 版本缺失或非法
+- **WHEN** 包清单缺少 buildSdkVersion，或该值不是合法的非空 semver 字符串
+- **THEN** 在安装确认及作者代码执行前拒绝，并说明需要使用当前工具重新构建
+
+#### Scenario: 构建 SDK 版本受签名覆盖
+- **WHEN** 正式包签名后有人修改 buildSdkVersion
+- **THEN** 包签名校验失败，不将该包作为有效安装材料
 
 ### Requirement: 解包安全限制
 

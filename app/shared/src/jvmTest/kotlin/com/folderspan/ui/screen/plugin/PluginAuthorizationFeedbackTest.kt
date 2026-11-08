@@ -168,7 +168,7 @@ class PluginAuthorizationFeedbackTest {
     @Test
     fun managementListAndDetailsShowTheSameReasonAndKeepItAfterAnAction() = runDesktopComposeUiTest(width = 360, height = 640) {
         val plugin = InstalledPlugin(PluginManifest(1, "org.test.licensed", "Licensed plugin", "1.0.0", 1, "main.js",
-            licensing = PluginLicensing("account-online")))
+            licensing = PluginLicensing("account-online"), buildSdkVersion = "0.1.0"))
         val reason = PluginLicenseFailure.REFUNDED
         val message = pluginAuthorizationMessage(reason)
         var selected by mutableStateOf<String?>(null)
