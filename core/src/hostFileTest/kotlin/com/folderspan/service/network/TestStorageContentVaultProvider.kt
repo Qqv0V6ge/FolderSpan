@@ -2,6 +2,10 @@ package com.folderspan.service.network
 
 import kotlinx.coroutines.yield
 import okio.Buffer
+import okio.FileSystem
+import okio.Path.Companion.toPath
+import okio.buffer
+import okio.use
 
 /** Ordinary list/stream store with no CAS, rename, native version or stable-ID support. */
 internal class TestStorageContentVaultStore {
@@ -38,6 +42,13 @@ private class TestStorageContentVaultProvider(
         check(path.path !in store.files)
         store.directories.add(path.path)
         true
+    }
+
+    override suspend fun upload(localPath: String, remotePath: StoragePath, size: Long,
+        onProgress: (Long, Long) -> Unit) = FileSystem.SYSTEM.source(localPath.toPath()).buffer().use { source ->
+        uploadFromSource(remotePath, size, onProgress) {
+            if (source.exhausted()) null else source.readByteArray(minOf(64 * 1024L, source.buffer.size.takeIf { it > 0 } ?: 1))
+        }
     }
 
     override suspend fun uploadFromSource(remotePath: StoragePath, size: Long,

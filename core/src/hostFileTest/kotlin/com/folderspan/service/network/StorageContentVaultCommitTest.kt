@@ -1,0 +1,158 @@
+package com.folderspan.service.network
+
+import com.folderspan.test.createInMemorySettings
+import com.folderspan.test.runSuspendTest
+import com.russhwolf.settings.Settings
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.yield
+import okio.Buffer
+import okio.ByteString.Companion.toByteString
+import okio.FileSystem
+import okio.Path
+import okio.buffer
+import okio.use
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFails
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
+
+@OptIn(ExperimentalUuidApi::class)
+class StorageContentVaultCommitTest {
+    private val fs = FileSystem.SYSTEM
+    private class Vault(val store: TestStorageContentVaultStore, val access: StorageContentVaultAccess,
+        val unlocked: StorageContentPasswordLocation.Unlocked, val directory: Path, val settings: Settings)
+    private suspend fun withVault(afterWrite: suspend (TestStorageContentVaultStore, String) -> Unit = { _, _ -> },
+        test: suspend (Vault) -> Unit) {
+        val store = TestStorageContentVaultStore()
+        val settings = createInMemorySettings()
+        val provider = store.provider(afterWrite = { afterWrite(store, it) })
+        val access = StorageContentVaultAccess(provider, StoragePath("/"), settings, "owner")
+        val unlocked = access.initializeOrUnlock("vault-commit-password".toCharArray())
+        val directory = FileSystem.SYSTEM_TEMPORARY_DIRECTORY / ("vault-commit-test-" + Uuid.random())
+        StorageContentFileProtection.createPrivateDirectory(directory)
+        try { test(Vault(store, access, unlocked, directory, settings)) }
+        finally { unlocked.key.fill(0); fs.deleteRecursively(directory) }
+    }
+
+    private fun file(vault: Vault, name: String, text: String = "authenticated content",
+        entryId: String = Uuid.random().toString(), parents: List<String> = emptyList()): Pair<StorageContentCommit, String> {
+        val objectId = Uuid.random().toString()
+        val source = text.encodeToByteArray()
+        val path = StorageContentFileProtection.createPrivateTempFile(vault.directory, ".cipher-")
+        fs.sink(path).buffer().use {
+            StorageContentEncryptionV1.encrypt(Buffer().write(source), it, vault.unlocked.key,
+                storageContentObjectScope(vault.unlocked.vaultId, entryId, objectId))
+        }
+        val ciphertext = fs.read(path) { readByteArray() }
+        return StorageContentCommit(vaultId = vault.unlocked.vaultId, operationId = Uuid.random().toString(),
+            entryId = entryId, parentId = vault.unlocked.vaultId, name = name, parents = parents,
+            kind = StorageContentCommitKind.File, objectId = objectId, ciphertextLength = ciphertext.size.toLong(),
+            ciphertextDigest = StorageContentCrypto.sha256(ciphertext).toByteString().hex(),
+            size = source.size.toLong()) to path.toString()
+    }
+
+    @Test
+    fun independentObjectAndRecordAreVerifiedAndOrdinaryFilesAreNeverReplaced() = runSuspendTest {
+        withVault { vault ->
+            vault.store.files["/one.txt"] = "ordinary original".encodeToByteArray()
+            val (record, path) = file(vault, "one.txt")
+            vault.access.publish(record, vault.unlocked.key, path)
+            assertEquals(listOf(record), vault.access.history(record.vaultId, vault.unlocked.key).liveEntries())
+            assertEquals("ordinary original", vault.store.files.getValue("/one.txt").decodeToString())
+            assertTrue(vault.store.files.keys.any { it.endsWith(".object") })
+            assertTrue(vault.store.files.keys.any { it.endsWith(".commit") })
+        }
+    }
+
+    @Test
+    fun lostResponsesReconcileOriginalOperationWithoutReuploadingOrDeletingAnyFile() = runSuspendTest {
+        for ((suffix, cancellation) in listOf(".object" to false, ".commit" to false, ".object" to true, ".commit" to true)) {
+            var interrupted = false
+            withVault(afterWrite = { _, path ->
+                if (!interrupted && path.endsWith(suffix)) {
+                    interrupted = true
+                    if (cancellation) throw CancellationException("injected publication cancellation")
+                    error("injected response loss")
+                }
+            }) { vault ->
+                val (record, path) = file(vault, "retry")
+                assertFails { vault.access.publish(record, vault.unlocked.key, path) }
+                val before = vault.store.snapshot()
+                vault.access.publish(record, vault.unlocked.key, path)
+                before.forEach { (name, bytes) -> assertEquals(bytes, vault.store.snapshot()[name]) }
+                assertEquals(4, vault.store.writes)
+                assertEquals(listOf(record), vault.access.history(record.vaultId, vault.unlocked.key).liveEntries())
+            }
+        }
+    }
+
+    @Test
+    fun truncatedObjectsStayInvisibleAndTruncatedCommitsFailInsteadOfBecomingEmptyHistory() = runSuspendTest {
+        for (suffix in listOf(".object", ".commit")) {
+            withVault(afterWrite = { store, path ->
+                if (path.endsWith(suffix)) store.files[path] = store.files.getValue(path).dropLast(1).toByteArray()
+            }) { vault ->
+                vault.store.files["/original"] = byteArrayOf(99)
+                val (record, path) = file(vault, "damaged")
+                assertFails { vault.access.publish(record, vault.unlocked.key, path) }
+                val writes = vault.store.writes
+                if (suffix == ".object") {
+                    assertFalse(vault.store.files.keys.any { it.endsWith(".commit") })
+                    assertEquals(emptyList(), vault.access.history(record.vaultId, vault.unlocked.key).liveEntries())
+                } else assertFails { vault.access.history(record.vaultId, vault.unlocked.key) }
+                assertFails { vault.access.publish(record, vault.unlocked.key, path) }
+                assertEquals(writes, vault.store.writes)
+                assertEquals(listOf(99.toByte()), vault.store.files.getValue("/original").toList())
+            }
+        }
+    }
+
+    @Test
+    fun concurrentDifferentEntriesMergeWhileSameEntryUpdatesAndDeletionPreserveBranches() = runSuspendTest {
+        withVault(afterWrite = { _, _ -> yield() }) { vault ->
+            val a = file(vault, "a")
+            val b = file(vault, "b")
+            coroutineScope {
+                listOf(a, b).map { (record, path) ->
+                    async { vault.access.publish(record, vault.unlocked.key, path) }
+                }.awaitAll()
+            }
+            assertEquals(setOf("a", "b"), vault.access.history(a.first.vaultId, vault.unlocked.key).liveEntries().map { it.name }.toSet())
+            val updated = file(vault, "a", "new revision", a.first.entryId, listOf(a.first.operationId))
+            val deletion = a.first.copy(operationId = Uuid.random().toString(), parents = listOf(a.first.operationId),
+                kind = StorageContentCommitKind.Delete, objectId = "", ciphertextLength = 0, ciphertextDigest = "", size = 0)
+            coroutineScope {
+                listOf(
+                    async { runCatching { vault.access.publish(updated.first, vault.unlocked.key, updated.second) } },
+                    async { runCatching { vault.access.publish(deletion, vault.unlocked.key) } },
+                ).awaitAll()
+            }
+            val history = vault.access.history(a.first.vaultId, vault.unlocked.key)
+            assertEquals(setOf(updated.first.operationId, deletion.operationId), history.heads.getValue(a.first.entryId).map { it.operationId }.toSet())
+            assertFailsWith<StorageContentRevisionConflictException> { history.liveEntries() }
+        }
+    }
+
+    @Test
+    fun observedHistoryCannotRollBackButFreshHostsMakeNoClaimAboutHiddenUnknownHistory() = runSuspendTest {
+        withVault { vault ->
+            val (record, path) = file(vault, "one")
+            vault.access.publish(record, vault.unlocked.key, path)
+            val name = "/.folderspan-vault/" + record.operationId + ".commit"
+            val bytes = vault.store.files.remove(name)!!
+            assertFails { vault.access.history(record.vaultId, vault.unlocked.key) }
+            val fresh = StorageContentVaultAccess(vault.store.provider(), StoragePath("/"), createInMemorySettings(), "fresh")
+            assertEquals(emptyList(), fresh.history(record.vaultId, vault.unlocked.key).liveEntries())
+            vault.store.files[name] = bytes
+            assertEquals(listOf(record), fresh.history(record.vaultId, vault.unlocked.key).liveEntries())
+            assertEquals(listOf(record), vault.access.history(record.vaultId, vault.unlocked.key).liveEntries())
+        }
+    }
+}

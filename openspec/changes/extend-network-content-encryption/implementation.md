@@ -71,3 +71,11 @@ ANDROID_HOME=/home/webb/Android/Sdk
 - 本机已经保存主密钥也不能通过旧的无密码 unlock 自动解锁新模式。锁定/关闭清除会话内存；重新打开、目标/账号/会话改变都需要独立密码验证。关闭期间到达的初始化响应不能重新解锁，远端材料保留可供另一个执行端用密码读取。
 - 普通配置仅保留 formatVersion/enabled/root/vaultId；更新设置同步白名单及索引。损坏的敏感持久记录解析错误不携带原输入/原异常，日志回归验证无内容密码标记或明文密钥。
 - 在主开发机执行 `./gradlew --no-daemon --max-workers=4 -Pkotlin.compiler.execution.strategy=in-process :core:jvmTest --tests '*StorageContentPasswordHostContextTest' --tests '*StorageContentHostContextTest' --tests '*StorageContentVaultAccessTest'`，BUILD SUCCESSFUL，2m 14s；日志 /tmp/extend-encryption-unlock-tests.log。真实移动端密钥存储仍待第 7 组验证。
+
+## 独立发布与并发历史（任务 2.3、2.4）
+
+- 每次写入先上传独立密文对象并流式核对长度/SHA-256，再发布认证追加记录并读回确认；重试沿用原操作/对象 ID，已确认的记录不得换内容。父修订结构在任何远端对象写入前验证。
+- 无 CAS 测试覆盖对象/记录阶段取消、响应丢失、截断、已有普通文件保留、不同条目并发合并、同条目分支与删除/修改竞争；未提交对象不进入逻辑视图，损坏记录明确失败。
+- 按父修订 DAG 重放，使用稳定条目/父目录身份，名称和时钟不决定胜者；显式保留冲突头，目录重命名保持子条目身份，删除父目录不能隐藏并发子条目。
+- 主开发机执行 `./gradlew --no-daemon --max-workers=4 -Pkotlin.compiler.execution.strategy=in-process :core:jvmTest --tests '*StorageContentHistoryTest' --tests '*StorageContentVaultCommitTest' --tests '*StorageContentVaultAccessTest' --tests '*StorageContentPaginationTest' --tests '*KtorS3NetworkClientTest' --tests '*CloudStorageNetworkClientTest'`；BUILD SUCCESSFUL，2m 20s；日志 /tmp/extend-encryption-history-tests.log。
+- 此验证为执行层原语与受控协议测试；共用应用传输接入和真实服务仍在后续任务内，尚未宣称端到端可用。
