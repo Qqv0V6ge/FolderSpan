@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -735,14 +736,20 @@ internal fun FileMenuItems(
             },
             leadingIcon = {
                 Icon(Icons.Outlined.FileCopy, null)
-            })
-    }
-
-    if (permission.copy && onStorageCopy != null) {
-        DropdownMenuItem(
-            text = { Text(AppStrings.ui_storage_multi_copy) },
-            onClick = { onMenuDismiss(); onStorageCopy() },
-            leadingIcon = { Icon(Icons.Outlined.FileCopy, null) },
+            },
+            trailingIcon = onStorageCopy?.let { action ->
+                {
+                    IconButton(onClick = {
+                        onMenuDismiss()
+                        action()
+                    }) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                            contentDescription = AppStrings.ui_storage_multi_copy,
+                        )
+                    }
+                }
+            },
         )
     }
 

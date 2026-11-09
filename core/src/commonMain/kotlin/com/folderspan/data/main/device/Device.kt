@@ -315,6 +315,9 @@ data class Device(
     }
 
     inner class FileOperations {
+        suspend fun checkDirectoryWriteAccess(path: String): Result<Boolean> =
+            getFileClient().checkDirectoryWriteAccess(path)
+
         private fun getFileClient(): DeviceFileClient {
             return fileClient ?: getConnect().fileRouteClient
         }

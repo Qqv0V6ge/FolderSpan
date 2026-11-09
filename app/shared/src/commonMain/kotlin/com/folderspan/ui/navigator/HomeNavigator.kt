@@ -33,6 +33,10 @@ import com.folderspan.ui.navigation.AppRoutePayloadStore
 import com.folderspan.ui.navigation.BackStackAppNavigator
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.currentOrThrow
+import com.folderspan.FolderSpanAppTheme
+import com.folderspan.ui.screen.file.CopyDestinationScreen
+import com.folderspan.ui.state.file.CopyDestinationRequest
+import com.folderspan.ui.navigation.toAppRoute
 import com.folderspan.ui.screen.main.HomeScreen
 import com.folderspan.ui.state.main.MainState
 import org.koin.compose.koinInject
@@ -176,4 +180,14 @@ private fun MissingPayloadRouteContent(route: AppRoute.Payload) {
     LaunchedEffect(route.payloadId) {
         navigator.replaceRoot(AppRoute.Home)
     }
+}
+
+
+/** A local stack without registering another main navigator or starting application services. */
+@Composable
+fun CopyDestinationWindowContent(request: CopyDestinationRequest, onClose: () -> Unit) {
+    val backStack = remember(request) { NavBackStack(CopyDestinationScreen(request, onClose).toAppRoute()) }
+    val navigator = remember(backStack) { BackStackAppNavigator(backStack) }
+    DisposableEffect(navigator) { onDispose { AppRoutePayloadStore.release(navigator.routes) } }
+    FolderSpanAppTheme { HomeNavigatorContent(backStack, navigator) }
 }

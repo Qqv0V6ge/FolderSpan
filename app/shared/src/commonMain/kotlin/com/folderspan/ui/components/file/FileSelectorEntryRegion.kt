@@ -29,6 +29,10 @@ import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.file.PathInfo
 import com.folderspan.data.main.DiskBase
 import com.folderspan.data.main.Local
+import com.folderspan.data.file.FileProtocol
+import com.folderspan.data.main.share.Share
+import com.folderspan.service.mcp.file.normalizeEndpointPath
+import kotlinx.coroutines.CancellationException
 import com.folderspan.data.main.device.Device
 import com.folderspan.data.main.network.NetworkAccess
 import com.folderspan.db.FileFilter
@@ -80,11 +84,13 @@ internal fun createFileSelectorDataSource(deskType: DiskBase): FileSelectorDataS
             loadRootPaths = deskType.paths::getRootPaths,
             loadFiles = deskType.paths::getList,
         )
+        is Share -> createShareFileSelectorDataSource(deskType)
         is NetworkAccess -> FileSelectorDataSource(
             sessionKey = "network:${deskType.protocolId}:$pathSeparator",
             pathSeparator = pathSeparator,
             loadRootPaths = { Result.success(deskType.getRootPaths()) },
             loadFiles = deskType::getList,
+            loadDirectory = { directory -> deskType.getList(directory) },
         )
         else -> FileSelectorDataSource(
             sessionKey = "${deskType.name}:$pathSeparator",
@@ -93,6 +99,35 @@ internal fun createFileSelectorDataSource(deskType: DiskBase): FileSelectorDataS
             loadFiles = { Result.success(emptyList()) },
         )
     }
+}
+
+private fun createShareFileSelectorDataSource(share: Share): FileSelectorDataSource {
+    val session = share.session
+    return FileSelectorDataSource(
+        sessionKey = "share:${share.id}:${session.hashCode()}",
+        pathSeparator = "/",
+        loadRootPaths = {
+            runCatching {
+                check(session?.isActive == true) { AppStrings.message_task_share_session_expired }
+                session.listRoots().getOrThrow().filter { it.isDirectory }.map { PathInfo(it.path, 0L, 0L) }
+                    .also { check(session.isActive) { AppStrings.message_task_share_session_expired } }
+            }.onFailure { if (it is CancellationException) throw it }
+        },
+        loadFiles = { path ->
+            runCatching {
+                check(session?.isActive == true) { AppStrings.message_task_share_session_expired }
+                val normalized = normalizeEndpointPath(path, "/")
+                val roots = session.listRoots().getOrThrow().filter { it.isDirectory }
+                require(normalized == "/" || roots.any { root ->
+                    val rootPath = normalizeEndpointPath(root.path, "/")
+                    normalized == rootPath || normalized.startsWith(rootPath.trimEnd('/') + "/")
+                }) { AppStrings.ui_remote_path_invalid }
+                val entries = if (normalized == "/") session.listRoots().getOrThrow() else session.list(normalized).getOrThrow()
+                check(session.isActive) { AppStrings.message_task_share_session_expired }
+                entries.map { it.copy(protocol = FileProtocol.Share, protocolId = share.id) }
+            }.onFailure { if (it is CancellationException) throw it }
+        },
+    )
 }
 
 private fun splitPathSegments(path: String): List<String> {
@@ -206,6 +241,7 @@ fun FileSelectorEntryRegion(
     isSingleSelection: Boolean = false,
     displayConstraints: FileSelectorConstraints = FileSelectorConstraints.Unrestricted,
     selectionConstraints: FileSelectorConstraints = FileSelectorConstraints.Unrestricted,
+    initialDirectory: FileSimpleInfo? = null,
 ) {
     // 协程作用域
     val scope = rememberCoroutineScope()
@@ -219,7 +255,9 @@ fun FileSelectorEntryRegion(
     val pathSeparator = dataSource.pathSeparator
     val selectorSessionKey = dataSource.sessionKey
 
-    val directoryReferences = remember(selectorSessionKey) { mutableMapOf<String, FileSimpleInfo>() }
+    val directoryReferences = remember(selectorSessionKey) { mutableMapOf<String, FileSimpleInfo>().apply {
+        initialDirectory?.let { put(it.path, it.copy()) }
+    } }
     val rootFileInfos = remember { mutableStateListOf<PathInfo>() }
     var rootPath by remember { mutableStateOf("") }
     // 当前路径

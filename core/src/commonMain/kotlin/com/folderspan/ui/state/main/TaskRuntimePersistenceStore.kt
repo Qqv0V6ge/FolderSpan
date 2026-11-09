@@ -159,7 +159,16 @@ data class TaskRuntimeTransferCheckpoint(
     }
 }
 
+@Serializable
+private data class TaskCopyValidationBlob(val schemaVersion: Int = 1, val payload: ByteArray)
+
 interface TaskRuntimePersistenceStore {
+    fun loadCopyValidation(taskKey: Long): ByteArray? = null
+
+    fun saveCopyValidation(taskKey: Long, payload: ByteArray) {
+        error("This task store does not support copy validation snapshots")
+    }
+
     fun loadTaskSnapshots(): List<Task>
 
     fun loadTaskSnapshot(taskKey: Long): Task?
@@ -254,6 +263,19 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
 
     private companion object {
         val operationLock = TaskRuntimeStoreLock()
+    }
+
+    override fun loadCopyValidation(taskKey: Long): ByteArray? = withOperationLock {
+        loadProtoFile<TaskCopyValidationBlob>(buildTaskDirPath(taskKey) + PrivateFileStorage.getPathSeparator() + "copy-validation.pb64", AppStrings.ui_task_metadata, taskKey)
+            ?.also { check(it.schemaVersion == 1) { "Unsupported copy validation snapshot" } }?.payload
+    }
+
+    override fun saveCopyValidation(taskKey: Long, payload: ByteArray) = withOperationLock {
+        val path = buildTaskDirPath(taskKey) + PrivateFileStorage.getPathSeparator() + "copy-validation.pb64"
+        writeTextFile(path, encodeProtoLine(TaskCopyValidationBlob(payload = payload)), AppStrings.ui_task_metadata, taskKey)
+        check(loadProtoFile<TaskCopyValidationBlob>(path, AppStrings.ui_task_metadata, taskKey)?.payload?.contentEquals(payload) == true) {
+            "Could not persist copy validation snapshot"
+        }
     }
 
     override fun loadTaskSnapshots(): List<Task> = withOperationLock {

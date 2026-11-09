@@ -675,6 +675,9 @@ internal class DeviceSessionClients(
         }
     }
 
+    override suspend fun checkDirectoryWriteAccess(path: String): Result<Boolean> =
+        peer.rpcResult(DEVICE_SESSION_RPC_CHECK_DIRECTORY_WRITE_ACCESS, GetFileByPathRequest(path))
+
     override suspend fun getFileByPath(path: String): Result<FileSimpleInfo> {
         return peer.rpcResult(DEVICE_SESSION_RPC_GET_FILE_BY_PATH, GetFileByPathRequest(path))
     }

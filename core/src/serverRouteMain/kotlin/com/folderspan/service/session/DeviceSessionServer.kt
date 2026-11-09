@@ -401,6 +401,10 @@ internal class DeviceSessionServer(
             DEVICE_SESSION_RPC_DELETE -> batchBooleanResult(request, dispatcher.fileService.deletes(requireToken(), ProtoBufCodec.decode(request.payload)))
             DEVICE_SESSION_RPC_COPY_PATH -> handleCopy(request)
             DEVICE_SESSION_RPC_COPY_CONTROL -> result(request, dispatcher.fileCopyService.controlCopy(requireToken(), ProtoBufCodec.decode(request.payload)))
+            DEVICE_SESSION_RPC_CHECK_DIRECTORY_WRITE_ACCESS -> {
+                val query = ProtoBufCodec.decode<GetFileByPathRequest>(request.payload)
+                result(request, dispatcher.fileService.checkDirectoryWriteAccess(requireToken(), query.path))
+            }
             DEVICE_SESSION_RPC_GET_FILE_BY_PATH -> result(request, dispatcher.fileService.getFileByPath(requireToken(), ProtoBufCodec.decode(request.payload)))
             DEVICE_SESSION_RPC_GET_FILE_INFO_BY_PATH -> result(request, dispatcher.fileService.getFileInfoByPath(requireToken(), ProtoBufCodec.decode(request.payload)))
             DEVICE_SESSION_RPC_GET_FILE_BY_PATH_AND_NAME -> result(request, dispatcher.fileService.getFileByPathAndName(requireToken(), ProtoBufCodec.decode(request.payload)))

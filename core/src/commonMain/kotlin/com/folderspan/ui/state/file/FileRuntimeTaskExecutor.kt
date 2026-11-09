@@ -91,7 +91,8 @@ internal fun shouldContinueRuntimeQueueAfterFailure(
     taskType: TaskType,
     stage: TaskRuntimeStage,
     failure: Throwable?,
-): Boolean = !failure.isTaskLevelTransferFailure() &&
+    stopOnFailure: Boolean = false,
+): Boolean = !stopOnFailure && !failure.isTaskLevelTransferFailure() &&
     !(taskType == TaskType.Move && stage == TaskRuntimeStage.COPY)
 
 internal suspend fun copyLocalRangeToContinuousDevice(
@@ -169,6 +170,7 @@ internal class FileRuntimeTaskExecutor(
     private val updateFileAndFolder: suspend () -> Unit,
     private val resolveDevice: (DiskBase?, String) -> Device?,
     private val resolveNetworkAccess: (DiskBase?, String) -> NetworkAccess?,
+    private val validateCopyDestination: suspend (Task, FileSimpleInfo?) -> Unit = { _, _ -> },
 ) {
     fun continueTask(task: Task) {
         val latestTask = taskState.getTask(task.key) ?: task
@@ -409,7 +411,7 @@ internal class FileRuntimeTaskExecutor(
                 val queueEntries = queuedEntries.map { item -> item.entry }
                 val tuning = copyQueueTuning(queueEntries)
                 val operationConfig = tuning.config()
-                val canBatchDeviceDirectoryCreates = queueEntries.isNotEmpty() &&
+                val canBatchDeviceDirectoryCreates = !task.values.containsKey(COPY_DESTINATION_REQUEST_TASK_VALUE) && queueEntries.isNotEmpty() &&
                     queueEntries.all { entry ->
                         entry.kind == TaskRuntimeEntryKind.DIRECTORY_CREATE &&
                             entry.destProtocol == FileProtocol.Device
@@ -490,6 +492,7 @@ internal class FileRuntimeTaskExecutor(
                         shouldContinueRuntimeQueueAfterFailure(
                             taskType = task.taskType,
                             stage = currentQueue.stage,
+                            stopOnFailure = task.values.containsKey(COPY_DESTINATION_REQUEST_TASK_VALUE),
                             failure = failure,
                         )
                     },
@@ -599,6 +602,7 @@ internal class FileRuntimeTaskExecutor(
                         shouldContinueRuntimeQueueAfterFailure(
                             taskType = task.taskType,
                             stage = currentQueue.stage,
+                            stopOnFailure = task.values.containsKey(COPY_DESTINATION_REQUEST_TASK_VALUE),
                             failure = failure,
                         )
                     },
@@ -689,6 +693,7 @@ internal class FileRuntimeTaskExecutor(
                                     shouldContinueRuntimeQueueAfterFailure(
                                         taskType = task.taskType,
                                         stage = currentQueue.stage,
+                                        stopOnFailure = task.values.containsKey(COPY_DESTINATION_REQUEST_TASK_VALUE),
                                         failure = failure,
                                     )
                                 ) {
@@ -846,6 +851,7 @@ internal class FileRuntimeTaskExecutor(
                                 shouldContinueRuntimeQueueAfterFailure(
                                     taskType = task.taskType,
                                     stage = currentQueue.stage,
+                                    stopOnFailure = task.values.containsKey(COPY_DESTINATION_REQUEST_TASK_VALUE),
                                     failure = failure,
                                 )
                             ) {
@@ -1032,6 +1038,7 @@ internal class FileRuntimeTaskExecutor(
                         shouldContinueRuntimeQueueAfterFailure(
                             taskType = task.taskType,
                             stage = currentStage,
+                            stopOnFailure = task.values.containsKey(COPY_DESTINATION_REQUEST_TASK_VALUE),
                             failure = failure,
                         )
                     ) {
@@ -1203,6 +1210,8 @@ internal class FileRuntimeTaskExecutor(
         queuedEntries: List<TaskRuntimeQueuedEntry>,
         queueEntries: List<TaskRuntimeQueueEntry>,
     ): RuntimeSmallFileArchiveSelection? {
+        // shortcut: batch copies validate each source version individually; add batch validation before enabling archives here.
+        if (task.values.containsKey(COPY_DESTINATION_REQUEST_TASK_VALUE)) return null
         if (queuedEntries.size < 2) return null
         val sourceProtocol = queueEntries.map { entry -> entry.srcProtocol }.distinct().singleOrNull() ?: return null
         val destinationProtocol = queueEntries.map { entry -> entry.destProtocol }.distinct().singleOrNull() ?: return null
@@ -1773,6 +1782,7 @@ internal class FileRuntimeTaskExecutor(
     )
 
     suspend fun ensureQueuedTaskRunning(task: Task) {
+        validateCopyDestination(task, null)
         if (!taskState.awaitIfPaused(task.key)) {
             throw CancellationException(AppStrings.message_task_cancelled)
         }
@@ -1785,6 +1795,7 @@ internal class FileRuntimeTaskExecutor(
         task: Task,
         entry: TaskRuntimeQueueEntry,
     ): Result<Boolean> {
+        validateCopyDestination(task, entry.toSourceFileSimpleInfo())
         if (taskState.findTaskArtifact(task.key, entry.entryId) == null &&
             taskState.loadRuntimeTransferCheckpoint(task.key, entry.entryId)?.destPath == entry.destPath) {
             // A released legacy checkpoint refers to the original target; do not reinterpret it as owned.
@@ -1804,7 +1815,9 @@ internal class FileRuntimeTaskExecutor(
             else -> TaskArtifactPurpose.FILE
         }
         return taskState.withTaskArtifact(task, entry.entryId, entry.dest, purpose) { path ->
-            executeTrackedCopyQueueEntry(task, entry.copy(dest = entry.dest.copy(path = path)))
+            executeTrackedCopyQueueEntry(task, entry.copy(dest = entry.dest.copy(path = path))).also { result ->
+                if (result.getOrDefault(false)) validateCopyDestination(task, entry.toSourceFileSimpleInfo())
+            }
         }
     }
 

@@ -33,6 +33,12 @@ import com.folderspan.service.data.ConnectType
 import com.folderspan.service.data.SocketDevice
 import com.folderspan.ui.components.drawer.DeviceConnectNewDialog
 import com.folderspan.ui.navigation.matchesScreen
+import com.folderspan.ui.screen.file.CopyDestinationScreen
+import com.folderspan.ui.screen.file.LocalCopyDestinationWindow
+import com.folderspan.ui.navigator.CopyDestinationWindowContent
+import com.folderspan.ui.navigation.AppRoute
+import com.folderspan.ui.navigation.AppRoutePayloadStore
+import com.folderspan.ui.state.file.CopyDestinationRequest
 import com.folderspan.ui.screen.file.share.FileShareScreen
 import com.folderspan.ui.state.file.FileShareState
 import com.folderspan.ui.state.file.FileState
@@ -115,6 +121,13 @@ fun main(args: Array<String>) {
         var platformRuntimeReady by remember { mutableStateOf(false) }
         var isWindowVisible by remember { mutableStateOf(true) }
         var appWindow: AwtWindow? by remember { mutableStateOf(null) }
+        val copyWindows = remember { mutableStateListOf<CopyDestinationRequest>() }
+        val openCopyWindow: (CopyDestinationRequest) -> Unit = { copyWindows.add(it) }
+        fun dismissMainCopyDraft() {
+            val nav = koin.get<MainState>().navigator ?: return
+            val copyIndex = nav.routes.indexOfFirst { route -> route is AppRoute.Payload && AppRoutePayloadStore.resolve(route) is CopyDestinationScreen }
+            if (copyIndex > 0) while (nav.routes.size > copyIndex) nav.pop()
+        }
         val initialWindowScale = remember { DesktopDpiSupport.resolveWindowSizeScale(startupSystemScale) }
         var activeWindowScale by remember { mutableFloatStateOf(initialWindowScale) }
         var trayConnectDevice by remember { mutableStateOf<SocketDevice?>(null) }
@@ -153,7 +166,8 @@ fun main(args: Array<String>) {
                 height = 600.dp * minimumWindowScale,
             ),
             onCloseRequest = {
-                if (isTraySupported) {
+                dismissMainCopyDraft()
+                if (isTraySupported || copyWindows.isNotEmpty()) {
                     isWindowVisible = false
                 } else {
                     exitApplication()
@@ -176,12 +190,14 @@ fun main(args: Array<String>) {
                     appWindow = window
                 }
 
+                CompositionLocalProvider(LocalCopyDestinationWindow provides openCopyWindow) {
                 App(
                     onFirstFrameRendered = {
                         initializeDesktopNotifications()
                         platformRuntimeReady = true
                     },
                 )
+                }
 
                 if (platformRuntimeReady) {
                     val fileState = remember(koin) { koin.get<FileState>() }
@@ -221,6 +237,34 @@ fun main(args: Array<String>) {
                         },
                         onCancel = { trayConnectDevice = null },
                     )
+                }
+            }
+        }
+
+        copyWindows.toList().forEach { request ->
+            key(request.state.requestId) {
+                val copyState = rememberWindowState(initialBoundsProvider = WindowBoundsProvider(
+                    positionProvider = WindowPositionProvider.Default,
+                    sizeProvider = WindowSizeProvider.Fixed(DpSize(900.dp * initialWindowScale, 640.dp * initialWindowScale)),
+                ))
+                var copyScale by remember { mutableFloatStateOf(initialWindowScale) }
+                val closeCopyWindow = {
+                    request.close()
+                    copyWindows.remove(request)
+                    if (copyWindows.isEmpty() && !isWindowVisible && !isTraySupported) exitApplication()
+                }
+                DisposableEffect(request) { onDispose { request.close() } }
+                Window(title = AppStrings.copy_destination_title, icon = painterResource(Res.drawable.app_icon), state = copyState,
+                    minSize = DpSize(320.dp * copyScale, 360.dp * copyScale), onCloseRequest = closeCopyWindow) {
+                    val scale = rememberWindowSystemScale(window, startupSystemScale)
+                    val sizeScale = DesktopDpiSupport.resolveWindowSizeScale(scale, LocalDensity.current.density)
+                    SideEffect { copyScale = sizeScale }
+                    RecoverCopyWindowVisibility(window)
+                    ProvideDesktopDensity(scale) {
+                        CompositionLocalProvider(LocalCopyDestinationWindow provides openCopyWindow) {
+                            CopyDestinationWindowContent(request, closeCopyWindow)
+                        }
+                    }
                 }
             }
         }
