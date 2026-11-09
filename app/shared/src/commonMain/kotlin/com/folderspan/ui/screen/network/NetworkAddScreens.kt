@@ -58,8 +58,8 @@ class NetworkAddEntryScreen : AppScreenRoute {
         val protocolOptions = remember { NetworkAddProtocol.entries.map { item -> item.label } + addedStorageProtocols.map(::storageProtocolLabel) }
         var storageProtocolName by rememberSaveable { mutableStateOf<String?>(null) }
         val storageForm = storageProtocolName?.let { selected ->
-            rememberStorageFormState(selected, snackbar = snackbarHostState) { network, persist ->
-                networkState.addNetwork(network, persist)
+            rememberStorageFormState(selected, snackbar = snackbarHostState) { network ->
+                networkState.addNetwork(network, persist = true)
                 navigator.pop()
             }
         }
@@ -97,10 +97,8 @@ class NetworkAddEntryScreen : AppScreenRoute {
         var shareAddress by rememberSaveable { mutableStateOf("") }
         var sharePassword by rememberSaveable { mutableStateOf("") }
 
-        var saveToDatabase by rememberSaveable { mutableStateOf(true) }
         var isTesting by remember { mutableStateOf(false) }
 
-        val nameError = networkName.isBlank()
         val hostEmpty = networkHost.isBlank()
         val parsedShare = remember(shareAddress, protocol) {
             parseShareNetworkLink(shareAddress, protocol.port)
@@ -170,11 +168,11 @@ class NetworkAddEntryScreen : AppScreenRoute {
         }
         val canSave = when (protocol) {
             NetworkAddProtocol.Share -> !shareError && shareAddress.isNotBlank()
-            NetworkAddProtocol.FTP -> !(nameError || ftpHostError)
-            NetworkAddProtocol.SFTP -> !(nameError || sftpHostError)
-            NetworkAddProtocol.SMB -> !(nameError || smbHostError || smbShareError)
-            NetworkAddProtocol.WebDav -> !(nameError || webDavHostError)
-            NetworkAddProtocol.S3 -> !(nameError || s3HostError || s3AccessKeyError || s3SecretKeyError || s3BucketError || s3RegionError)
+            NetworkAddProtocol.FTP -> !ftpHostError
+            NetworkAddProtocol.SFTP -> !sftpHostError
+            NetworkAddProtocol.SMB -> !(smbHostError || smbShareError)
+            NetworkAddProtocol.WebDav -> !webDavHostError
+            NetworkAddProtocol.S3 -> !(s3HostError || s3AccessKeyError || s3SecretKeyError || s3BucketError || s3RegionError)
         }
         val canTest = when (protocol) {
             NetworkAddProtocol.Share -> !shareError
@@ -202,16 +200,16 @@ class NetworkAddEntryScreen : AppScreenRoute {
                         password = resolvedPassword
                     )
                     scope.launch {
-                        networkState.addNetwork(shareNetwork, saveToDatabase)
+                        networkState.addNetwork(shareNetwork, persist = true)
                         navigator.pop()
                     }
                 }
 
                 NetworkAddProtocol.FTP -> {
                     val parsedHost = ftpParsedHost ?: return@save
-                    if (nameError || ftpHostError) return@save
+                    if (ftpHostError) return@save
                     val network = Network(
-                        name = networkName.trim(),
+                        name = networkName.trim().ifBlank { defaultNetworkName(protocol.name, networkHost) },
                         pathSeparator = "/",
                         protocol = NetworkProtocol.FTP.name,
                         host = parsedHost.normalizedHost,
@@ -226,16 +224,16 @@ class NetworkAddEntryScreen : AppScreenRoute {
                         )
                     )
                     scope.launch {
-                        networkState.addNetwork(network, saveToDatabase)
+                        networkState.addNetwork(network, persist = true)
                         navigator.pop()
                     }
                 }
 
                 NetworkAddProtocol.SFTP -> {
                     val parsedHost = sftpParsedHost ?: return@save
-                    if (nameError || sftpHostError) return@save
+                    if (sftpHostError) return@save
                     val network = Network(
-                        name = networkName.trim(),
+                        name = networkName.trim().ifBlank { defaultNetworkName(protocol.name, networkHost) },
                         pathSeparator = "/",
                         protocol = NetworkProtocol.SFTP.name,
                         host = parsedHost.normalizedHost,
@@ -249,16 +247,16 @@ class NetworkAddEntryScreen : AppScreenRoute {
                         )
                     )
                     scope.launch {
-                        networkState.addNetwork(network, saveToDatabase)
+                        networkState.addNetwork(network, persist = true)
                         navigator.pop()
                     }
                 }
 
                 NetworkAddProtocol.SMB -> {
                     val parsedHost = smbParsedHost ?: return@save
-                    if (nameError || smbHostError || smbShareError) return@save
+                    if (smbHostError || smbShareError) return@save
                     val network = Network(
-                        name = networkName.trim(),
+                        name = networkName.trim().ifBlank { defaultNetworkName(protocol.name, networkHost) },
                         pathSeparator = "\\",
                         protocol = NetworkProtocol.SMB.name,
                         host = parsedHost.normalizedHost,
@@ -272,16 +270,16 @@ class NetworkAddEntryScreen : AppScreenRoute {
                         )
                     )
                     scope.launch {
-                        networkState.addNetwork(network, saveToDatabase)
+                        networkState.addNetwork(network, persist = true)
                         navigator.pop()
                     }
                 }
 
                 NetworkAddProtocol.WebDav -> {
-                    if (nameError || webDavHostError) return@save
+                    if (webDavHostError) return@save
                     val resolvedHost = webDavParsedHost.normalizedBaseUrl
                     val network = Network(
-                        name = networkName.trim(),
+                        name = networkName.trim().ifBlank { defaultNetworkName(protocol.name, networkHost) },
                         pathSeparator = "/",
                         protocol = NetworkProtocol.WebDav.name,
                         host = resolvedHost,
@@ -298,18 +296,18 @@ class NetworkAddEntryScreen : AppScreenRoute {
                         )
                     )
                     scope.launch {
-                        networkState.addNetwork(network, saveToDatabase)
+                        networkState.addNetwork(network, persist = true)
                         navigator.pop()
                     }
                 }
 
                 NetworkAddProtocol.S3 -> {
-                    if (nameError || s3HostError || s3AccessKeyError || s3SecretKeyError || s3BucketError || s3RegionError) {
+                    if (s3HostError || s3AccessKeyError || s3SecretKeyError || s3BucketError || s3RegionError) {
                         return@save
                     }
                     val resolvedEndpoint = s3ParsedEndpoint.normalizedBaseUrl
                     val network = Network(
-                        name = networkName.trim(),
+                        name = networkName.trim().ifBlank { defaultNetworkName(protocol.name, networkHost) },
                         pathSeparator = "/",
                         protocol = NetworkProtocol.S3.name,
                         host = resolvedEndpoint,
@@ -326,7 +324,7 @@ class NetworkAddEntryScreen : AppScreenRoute {
                         )
                     )
                     scope.launch {
-                        networkState.addNetwork(network, saveToDatabase)
+                        networkState.addNetwork(network, persist = true)
                         navigator.pop()
                     }
                 }
@@ -546,8 +544,6 @@ class NetworkAddEntryScreen : AppScreenRoute {
                         NetworkShareForm(
                             name = shareName,
                             onNameChange = { shareName = it },
-                            nameError = false,
-                            showNameHint = true,
                             address = shareAddress,
                             onAddressChange = { shareAddress = it },
                             addressError = shareError,
@@ -565,7 +561,6 @@ class NetworkAddEntryScreen : AppScreenRoute {
                         NetworkFtpForm(
                             name = networkName,
                             onNameChange = { networkName = it },
-                            nameError = nameError,
                             host = networkHost,
                             onHostChange = { networkHost = it },
                             hostError = ftpHostError,
@@ -589,7 +584,6 @@ class NetworkAddEntryScreen : AppScreenRoute {
                         NetworkSftpForm(
                             name = networkName,
                             onNameChange = { networkName = it },
-                            nameError = nameError,
                             host = networkHost,
                             onHostChange = { networkHost = it },
                             hostError = sftpHostError,
@@ -613,7 +607,6 @@ class NetworkAddEntryScreen : AppScreenRoute {
                         NetworkSmbForm(
                             name = networkName,
                             onNameChange = { networkName = it },
-                            nameError = nameError,
                             host = networkHost,
                             onHostChange = { networkHost = it },
                             hostError = smbHostError,
@@ -637,7 +630,6 @@ class NetworkAddEntryScreen : AppScreenRoute {
                         NetworkWebDavForm(
                             name = networkName,
                             onNameChange = { networkName = it },
-                            nameError = nameError,
                             host = networkHost,
                             onHostChange = { networkHost = it },
                             hostError = webDavHostError,
@@ -683,7 +675,6 @@ class NetworkAddEntryScreen : AppScreenRoute {
                         NetworkS3Form(
                             name = networkName,
                             onNameChange = { networkName = it },
-                            nameError = nameError,
                             endpoint = networkHost,
                             onEndpointChange = { networkHost = it },
                             endpointError = s3HostError,
@@ -709,21 +700,6 @@ class NetworkAddEntryScreen : AppScreenRoute {
                     }
                 }
 
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    ListItem(
-                        headlineContent = { Text(AppStrings.ui_save_database) },
-                        trailingContent = {
-                            Switch(
-                                checked = storageForm?.values?.persist ?: saveToDatabase,
-                                onCheckedChange = { persist ->
-                                    if (storageForm != null) storageForm.values = storageForm.values.copy(persist = persist)
-                                    else saveToDatabase = persist
-                                }
-                            )
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
             }
         }
     }

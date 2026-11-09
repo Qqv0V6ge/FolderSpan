@@ -64,10 +64,10 @@ class NetworkEditScreen(
         var password by rememberSaveable(formKey) { mutableStateOf(if (usesStorageForm) "" else network.password) }
         val protocolName = network.protocol
         val storageForm = if (usesStorageForm) {
-            rememberStorageFormState(protocolName, entry, snackbarHostState) { updated, persist ->
+            rememberStorageFormState(protocolName, entry, snackbarHostState) { updated ->
                 val current = fileState.deskType.value === entry.network
                 networkState.updateEntry(entry, updated)
-                networkState.entries.firstOrNull { it.id == entry.id }?.let { networkState.updatePersisted(it, persist) }
+                networkState.entries.firstOrNull { it.id == entry.id }?.let { networkState.updatePersisted(it, true) }
                 if (current) fileState.updateDesk(FileProtocol.Network, updated)
                 navigator.pop()
             }
@@ -105,7 +105,6 @@ class NetworkEditScreen(
         var s3Region by rememberSaveable(formKey) { mutableStateOf(currentExtras.s3.region) }
         var s3ForcePathStyle by rememberSaveable(formKey) { mutableStateOf(currentExtras.s3.forcePathStyle) }
 
-        val nameError = name.isBlank()
         val hostEmpty = host.isBlank()
         val parsedShare = remember(host) { parseShareNetworkLink(host, 1204) }
         val ftpParsedHost = remember(host, protocolName) {
@@ -181,11 +180,11 @@ class NetworkEditScreen(
             NetworkProtocol.S3.name -> s3HostError
             else -> hostEmpty
         }
-        val canSaveStandard = !nameError && !hostError &&
+        val canSaveStandard = !hostError &&
                 (!requiresSmbShare || !smbShareError) &&
                 (!requiresS3Fields || !(s3AccessKeyError || s3SecretKeyError || s3BucketError || s3RegionError))
         val canSave = when (network) {
-            is NetworkShare -> !shareError && name.isNotBlank()
+            is NetworkShare -> !shareError
             else -> canSaveStandard
         }
         val canTest = when (network) {
@@ -205,11 +204,10 @@ class NetworkEditScreen(
             val separator = network.pathSeparator.ifBlank { defaultSeparator }
             val updated = when (network) {
                 is NetworkShare -> {
-                    if (nameError) return@save
                     val link = parsedShare ?: return@save
                     val resolvedPassword = password.trim().ifBlank { link.password.orEmpty() }
                     NetworkShare(
-                        name = name.trim(),
+                        name = name.trim().ifBlank { link.hostLabel },
                         baseUrl = link.baseUrl,
                         password = resolvedPassword,
                         pathSeparator = separator,
@@ -274,7 +272,7 @@ class NetworkEditScreen(
                         else -> host.trim()
                     }
                     Network(
-                        name = name.trim(),
+                        name = name.trim().ifBlank { defaultNetworkName(protocolName, host) },
                         pathSeparator = separator,
                         protocol = network.protocol,
                         host = resolvedHost,
@@ -292,6 +290,7 @@ class NetworkEditScreen(
             val isCurrent = fileState.deskType.value === entry.network
             scope.launch {
                 networkState.updateEntry(entry, updated)
+                networkState.entries.firstOrNull { it.id == entry.id }?.let { networkState.updatePersisted(it, true) }
                 if (isCurrent) {
                     fileState.updateDesk(FileProtocol.Network, updated)
                 }
@@ -474,19 +473,12 @@ class NetworkEditScreen(
                         onInstallSeafile = storageForm::installSeafile,
                         existingNetwork = network,
                     )
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        ListItem(
-                            headlineContent = { Text(AppStrings.ui_save_database) },
-                            trailingContent = { Switch(storageForm.values.persist, { storageForm.values = storageForm.values.copy(persist = it) }) },
-                        )
-                    }
+
                 } else when (network) {
                     is NetworkShare -> {
                         NetworkShareForm(
                             name = name,
                             onNameChange = { name = it },
-                            nameError = nameError,
-                            showNameHint = false,
                             address = host,
                             onAddressChange = { host = it },
                             addressError = shareError,
@@ -505,7 +497,6 @@ class NetworkEditScreen(
                                 NetworkFtpForm(
                                     name = name,
                                     onNameChange = { name = it },
-                                    nameError = nameError,
                                     host = host,
                                     onHostChange = { host = it },
                                     hostError = hostError,
@@ -528,7 +519,6 @@ class NetworkEditScreen(
                                 NetworkSftpForm(
                                     name = name,
                                     onNameChange = { name = it },
-                                    nameError = nameError,
                                     host = host,
                                     onHostChange = { host = it },
                                     hostError = hostError,
@@ -551,7 +541,6 @@ class NetworkEditScreen(
                                 NetworkSmbForm(
                                     name = name,
                                     onNameChange = { name = it },
-                                    nameError = nameError,
                                     host = host,
                                     onHostChange = { host = it },
                                     hostError = hostError,
@@ -575,7 +564,6 @@ class NetworkEditScreen(
                                 NetworkWebDavForm(
                                     name = name,
                                     onNameChange = { name = it },
-                                    nameError = nameError,
                                     host = host,
                                     onHostChange = { host = it },
                                     hostError = hostError,
@@ -621,7 +609,6 @@ class NetworkEditScreen(
                                 NetworkS3Form(
                                     name = name,
                                     onNameChange = { name = it },
-                                    nameError = nameError,
                                     endpoint = host,
                                     onEndpointChange = { host = it },
                                     endpointError = s3HostError,
@@ -648,9 +635,9 @@ class NetworkEditScreen(
 
                             else -> {
                                 NetworkStandardForm(
+                                    protocol = protocolName,
                                     name = name,
                                     onNameChange = { name = it },
-                                    nameError = nameError,
                                     host = host,
                                     onHostChange = { host = it },
                                     hostError = hostError,

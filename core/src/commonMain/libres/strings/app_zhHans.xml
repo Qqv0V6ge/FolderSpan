@@ -4103,6 +4103,15 @@
     <string name="storage_auth_not_configured">官方云盘应用尚未配置。</string>
     <string name="storage_ambiguous_copy_names">源目录中有多个不同条目映射到同一目标路径，请先重命名再复制。</string>
     <string name="storage_http_directory">HTTP/HTTPS 目录</string>
+    <string name="storage_nfs_server_hint">必填：主机名或 IP，可附端口，例如 nas.local:2049。</string>
+    <string name="storage_http_server_hint">必填：完整的 HTTP/HTTPS 地址，例如 https://files.example.com。</string>
+    <string name="storage_nfs_export_hint">必填：以 / 开头的导出目录，例如 /export。</string>
+    <string name="storage_nfs_identity_hint">必填：0 至 2147483647 的整数。</string>
+    <string name="storage_nfs_groups_hint">可选：最多 16 个非负 GID，用逗号分隔。</string>
+    <string name="storage_nfs_mount_port_hint">必填：0 至 65535；0 表示自动发现。</string>
+    <string name="storage_http_credentials_hint">可选：仅在服务器要求身份验证时填写。</string>
+    <string name="storage_seafile_token_hint">添加账号时必填：输入 Seafile API Token，再点击授权账号。</string>
+    <string name="storage_library_hint">必填：选择资料库，或输入有效的资料库 UUID。</string>
     <string name="storage_invalid_nfs">请填写有效的导出目录、版本、UID/GID 和端口。</string>
     <string name="storage_authorize_first">请先授权账号。</string>
     <string name="storage_select_library">请选择 Seafile 资料库。</string>

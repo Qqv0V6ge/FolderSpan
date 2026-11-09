@@ -4103,6 +4103,15 @@
     <string name="storage_auth_not_configured">The official storage application is not configured.</string>
     <string name="storage_ambiguous_copy_names">The source contains distinct items with the same destination path. Rename them before copying.</string>
     <string name="storage_http_directory">HTTP/HTTPS directory</string>
+    <string name="storage_nfs_server_hint">Required: host name or IP, optionally with a port, e.g. nas.local:2049.</string>
+    <string name="storage_http_server_hint">Required: a full HTTP/HTTPS URL, e.g. https://files.example.com.</string>
+    <string name="storage_nfs_export_hint">Required: an absolute export path starting with /, e.g. /export.</string>
+    <string name="storage_nfs_identity_hint">Required: an integer from 0 to 2147483647.</string>
+    <string name="storage_nfs_groups_hint">Optional: up to 16 non-negative GIDs, separated by commas.</string>
+    <string name="storage_nfs_mount_port_hint">Required: 0 to 65535; 0 enables automatic discovery.</string>
+    <string name="storage_http_credentials_hint">Optional: only needed if the server requires authentication.</string>
+    <string name="storage_seafile_token_hint">Required when adding an account: enter a Seafile API Token, then authorize the account.</string>
+    <string name="storage_library_hint">Required: select a library or enter a valid library UUID.</string>
     <string name="storage_invalid_nfs">Enter a valid export path, version, UID/GID and port.</string>
     <string name="storage_authorize_first">Authorize an account to continue.</string>
     <string name="storage_select_library">Select a Seafile library.</string>
