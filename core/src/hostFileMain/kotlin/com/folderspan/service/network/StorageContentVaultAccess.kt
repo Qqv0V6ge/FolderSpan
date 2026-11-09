@@ -1,0 +1,200 @@
+package com.folderspan.service.network
+
+import com.russhwolf.settings.Settings
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.serialization.json.Json
+import okio.Buffer
+import okio.ByteString.Companion.toByteString
+import kotlin.io.encoding.Base64
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
+
+internal class StorageContentInitializationConflictException :
+    Exception("Multiple password locations were found; preserve all candidates and resolve initialization before writing")
+
+/** Uses existing list/stream IO only. No rename, shared manifest or conditional-write assumption. */
+@OptIn(ExperimentalUuidApi::class)
+internal class StorageContentVaultAccess(
+    private val provider: StorageProvider,
+    private val root: StoragePath,
+    private val settings: Settings,
+    owner: String,
+) {
+    private val pendingName = "auth.storage.password-location.pending." +
+        digest((owner + Json.encodeToString(StoragePath.serializer(), root)).encodeToByteArray())
+
+    private data class Scan(val directory: StoragePath?, val entries: List<NetworkFileEntry>) {
+        val candidates get() = entries.filter { it.name.endsWith(".location") }
+        val roots get() = entries.filter { it.name.endsWith(".root") }
+    }
+
+    suspend fun initializeOrUnlock(password: CharArray, knownVaultId: String = ""): StorageContentPasswordLocation.Unlocked {
+        check(provider is ChunkReadableNetworkClient) {
+            "This execution host cannot read bounded password location metadata"
+        }
+        val initial = scan()
+        val pending = settings.getStringOrNull(pendingName)?.let(Base64::decode)
+        val pendingId = pending?.let(StorageContentPasswordLocation::vaultId)
+        requireUniqueCandidate(initial, pendingId)
+        if (initial.candidates.isNotEmpty()) {
+            val unlocked = unlock(initial, password, knownVaultId)
+            if (pendingId == unlocked.vaultId) settings.remove(pendingName)
+            return unlocked
+        }
+        check(knownVaultId.isEmpty()) { "Known password location metadata is missing; do not initialize a replacement" }
+        check(initial.entries.isEmpty() || pending != null && initial.entries.all { it.name.endsWith(".root") }) {
+            "An incomplete password location already exists; preserve its initialization material"
+        }
+        val descriptor = pending ?: run {
+            check(provider.effectiveCapabilities().getOrThrow().write) { "This location is read-only" }
+            val key = StorageContentEncryptionV1.newKey()
+            try { StorageContentPasswordLocation.create(Uuid.random().toString(), key, password) }
+            finally { key.fill(0) }
+        }.also { settings.putString(pendingName, Base64.encode(it)) }
+        val unlocked = StorageContentPasswordLocation.unlock(descriptor, password)
+        var accepted = false
+        try {
+            val vaultId = unlocked.vaultId
+            requireUniqueCandidate(initial, vaultId)
+            check(provider.effectiveCapabilities().getOrThrow().write) { "This location is read-only" }
+            val directory = initial.directory ?: createDirectory()
+            val before = scan()
+            requireUniqueCandidate(before, vaultId)
+            val rootRecord = StorageContentCommit(
+                vaultId = vaultId, operationId = vaultId, entryId = vaultId, parentId = "", name = "",
+                kind = StorageContentCommitKind.Root, ciphertextDigest = digest(descriptor))
+            writeImmutable(directory, "$vaultId.root", StorageContentCommitCodec.encode(rootRecord, unlocked.key))
+            val beforePublication = scan()
+            requireUniqueCandidate(beforePublication, vaultId)
+            writeImmutable(directory, "$vaultId.location", descriptor)
+            val published = scan()
+            requireUniqueCandidate(published, vaultId)
+            check(published.candidates.size == 1) { "Password location publication is not yet visible" }
+            verifyRoot(published, descriptor, unlocked)
+            settings.remove(pendingName)
+            accepted = true
+            return unlocked
+        } finally { if (!accepted) unlocked.key.fill(0) }
+    }
+
+    suspend fun unlock(password: CharArray, knownVaultId: String): StorageContentPasswordLocation.Unlocked =
+        unlock(scan(), password, knownVaultId)
+
+    private suspend fun unlock(scan: Scan, password: CharArray, knownVaultId: String): StorageContentPasswordLocation.Unlocked {
+        requireUniqueCandidate(scan)
+        check(scan.candidates.size == 1) { "Password location descriptor is missing" }
+        val candidate = scan.candidates.single()
+        val descriptor = readBytes(scan, candidate, StorageContentPasswordLocation.ENCODED_BYTES)
+        val vaultId = StorageContentPasswordLocation.vaultId(descriptor)
+        check(candidate.name == "$vaultId.location" && (knownVaultId.isEmpty() || knownVaultId == vaultId)) {
+            "Password location identity changed"
+        }
+        val unlocked = StorageContentPasswordLocation.unlock(descriptor, password)
+        var accepted = false
+        try {
+            verifyRoot(scan, descriptor, unlocked)
+            val verified = scan()
+            requireUniqueCandidate(verified, vaultId)
+            check(verified.candidates.size == 1) { "Password location metadata disappeared during unlock" }
+            accepted = true
+            return unlocked
+        } finally { if (!accepted) unlocked.key.fill(0) }
+    }
+
+    private suspend fun verifyRoot(scan: Scan, descriptor: ByteArray, unlocked: StorageContentPasswordLocation.Unlocked) {
+        val rootRecord = scan.roots.singleOrNull { it.name == unlocked.vaultId + ".root" }
+            ?: error("Password location root is missing; do not initialize a replacement")
+        val record = StorageContentCommitCodec.decode(readBytes(scan, rootRecord, 64 * 1024 + 48),
+            unlocked.key, unlocked.vaultId)
+        check(record.kind == StorageContentCommitKind.Root && record.operationId == unlocked.vaultId &&
+            record.ciphertextDigest == digest(descriptor)) { "Password location root does not authenticate its descriptor" }
+    }
+
+    private fun requireUniqueCandidate(scan: Scan, expectedVaultId: String? = null) {
+        val identities = (scan.candidates + scan.roots).map { it.name.substringBeforeLast('.') }.toSet()
+        if (scan.candidates.size > 1 || scan.roots.size > 1 || identities.size > 1 ||
+            expectedVaultId != null && identities.any { it != expectedVaultId }) {
+            throw StorageContentInitializationConflictException()
+        }
+    }
+
+    private suspend fun scan(): Scan {
+        currentCoroutineContext().ensureActive()
+        val entries = provider.list(root).getOrThrow()
+        check(entries.none { it.name == ".folderspan-content.json" }) {
+            "Legacy encrypted content exists; use its recovery maintenance workflow"
+        }
+        val directories = entries.filter { it.name == NAMESPACE }
+        check(directories.size <= 1) { "Ambiguous password location namespace" }
+        val directory = directories.singleOrNull() ?: return Scan(null, emptyList())
+        check(directory.isDirectory && !directory.isSymbolicLink) { "Password location namespace is not a safe directory" }
+        val path = child(root, directory)
+        val children = provider.list(path).getOrThrow()
+        check(children.map { it.name }.toSet().size == children.size) { "Duplicate password location metadata names" }
+        children.forEach {
+            check(!it.isDirectory && !it.isSymbolicLink && it.name.matches(INTERNAL_NAME)) { "Unknown password location material" }
+            check(Uuid.parse(it.name.substringBeforeLast('.')).toString() == it.name.substringBeforeLast('.')) {
+                "Invalid password location material identity"
+            }
+        }
+        return Scan(path, children)
+    }
+
+    private suspend fun createDirectory(): StoragePath {
+        val path = StoragePath(root.path.trimEnd('/') + "/" + NAMESPACE,
+            root.reference?.forPath(root.path, root.path.trimEnd('/') + "/" + NAMESPACE, true))
+        val created = provider.createFolder(path)
+        val scanned = scan()
+        if (scanned.directory != null) return scanned.directory
+        created.getOrThrow()
+        error("Password location directory creation could not be verified")
+    }
+
+    private suspend fun writeImmutable(directory: StoragePath, name: String, bytes: ByteArray) {
+        val before = scan()
+        requireUniqueCandidate(before, name.substringBeforeLast('.'))
+        val existing = before.entries.singleOrNull { it.name == name }
+        if (existing != null) {
+            check(readBytes(before, existing, bytes.size).contentEquals(bytes)) {
+                "Existing initialization material differs; preserve it instead of overwriting"
+            }
+            return
+        }
+        var supplied = false
+        check(provider.uploadFromSource(StoragePath(directory.path + "/" + name,
+            directory.reference?.forPath(directory.path, directory.path + "/" + name, true)), bytes.size.toLong()) {
+            if (supplied) null else bytes.copyOf().also { supplied = true }
+        }.getOrThrow()) { "Password location material upload failed" }
+        val after = scan()
+        requireUniqueCandidate(after, name.substringBeforeLast('.'))
+        val stored = after.entries.singleOrNull { it.name == name }
+            ?: error("Password location publication is not yet visible")
+        check(readBytes(after, stored, bytes.size).contentEquals(bytes)) { "Password location publication changed or was truncated" }
+    }
+
+    private suspend fun readBytes(scan: Scan, entry: NetworkFileEntry, limit: Int): ByteArray {
+        require(entry.size in 0..limit.toLong()) { "Password location metadata exceeds its bounded format" }
+        val reader = provider as? ChunkReadableNetworkClient
+            ?: error("This execution host cannot read bounded password location metadata")
+        val output = Buffer()
+        check(reader.downloadByChunks(child(checkNotNull(scan.directory), entry), entry.size) { bytes, _ ->
+            storageResult<Unit> {
+                currentCoroutineContext().ensureActive()
+                check(bytes.size.toLong() <= limit - output.size) { "Password location metadata exceeds its bounded format" }
+                output.write(bytes)
+            }
+        }.getOrThrow()) { "Password location metadata download failed" }
+        check(output.size == entry.size) { "Password location metadata is truncated or changed" }
+        return output.readByteArray()
+    }
+
+    private fun child(parent: StoragePath, entry: NetworkFileEntry) =
+        StoragePath(parent.path.trimEnd('/') + "/" + entry.name, entry.reference)
+
+    companion object {
+        const val NAMESPACE = ".folderspan-vault"
+        private val INTERNAL_NAME = Regex("[0-9a-f-]{36}\\.(location|root|commit|object)")
+        private fun digest(bytes: ByteArray) = StorageContentCrypto.sha256(bytes).toByteString().hex()
+    }
+}

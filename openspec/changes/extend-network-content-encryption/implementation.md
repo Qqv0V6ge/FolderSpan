@@ -51,3 +51,12 @@ ANDROID_HOME=/home/webb/Android/Sdk
 ```
 
 结果：BUILD SUCCESSFUL，2m 10s。日志 /tmp/extend-encryption-foundation-tests.log。协议接入、位置初始化、会话解锁、表单和端到端验收仍按任务清单推进，不能据这些密码/格式测试宣称已支持加密上传。
+
+## 位置初始化验证（任务 2.2）
+
+- 以远端唯一 UUID 候选描述和认证根记录初始化，不使用 CAS 或重命名；发布前后重新完整列举并读回逐字节验证，根记录绑定描述摘要。
+- 本机只记录受密码包装的待确认描述，取消后重试复用原 UUID 和根记录，不覆盖已有材料。已有位置必须同时通过密码描述及根记录认证。
+- 旧清单、未知保留目录材料、孤立对象、多个候选/根、已知位置缺失材料均拒绝新建。延迟可见后发现冲突的两个执行端都停止受管访问，不删除任何候选。
+- 无 CAS 的内存协议后端执行跨本机账号/连接引用恢复、错误密码/篡改、缺失材料、旧格式、取消后重试、候选延迟可见和并发初始化六项测试，全部通过。
+- 主开发机命令：与基础验证相同的 JDK/Android 环境，执行 `./gradlew --no-daemon --max-workers=4 -Pkotlin.compiler.execution.strategy=in-process :core:jvmTest --tests '*StorageContentVaultAccessTest'`；BUILD SUCCESSFUL，2m 8s；日志 /tmp/extend-encryption-initialization-tests.log。
+- 该结果是协议原语与故障注入验证，不能替代十种真实服务验收；会话平台及传输接入仍未完成。
