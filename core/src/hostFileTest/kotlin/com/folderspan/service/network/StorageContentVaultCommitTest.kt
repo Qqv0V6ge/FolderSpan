@@ -29,10 +29,10 @@ class StorageContentVaultCommitTest {
     private class Vault(val store: TestStorageContentVaultStore, val access: StorageContentVaultAccess,
         val unlocked: StorageContentPasswordLocation.Unlocked, val directory: Path, val settings: Settings)
     private suspend fun withVault(afterWrite: suspend (TestStorageContentVaultStore, String) -> Unit = { _, _ -> },
-        test: suspend (Vault) -> Unit) {
+        beforeRead: suspend (String) -> Unit = {}, test: suspend (Vault) -> Unit) {
         val store = TestStorageContentVaultStore()
         val settings = createInMemorySettings()
-        val provider = store.provider(afterWrite = { afterWrite(store, it) })
+        val provider = store.provider(afterWrite = { afterWrite(store, it) }, beforeRead = beforeRead)
         val access = StorageContentVaultAccess(provider, StoragePath("/"), settings, "owner")
         val unlocked = access.initializeOrUnlock("vault-commit-password".toCharArray())
         val directory = FileSystem.SYSTEM_TEMPORARY_DIRECTORY / ("vault-commit-test-" + Uuid.random())
@@ -137,6 +137,47 @@ class StorageContentVaultCommitTest {
             val history = vault.access.history(a.first.vaultId, vault.unlocked.key)
             assertEquals(setOf(updated.first.operationId, deletion.operationId), history.heads.getValue(a.first.entryId).map { it.operationId }.toSet())
             assertFailsWith<StorageContentRevisionConflictException> { history.liveEntries() }
+        }
+    }
+
+    @Test
+    fun deletingTheMemoryCacheRebuildsFromRemoteAndSameLengthTamperingStillFails() = runSuspendTest {
+        withVault { vault ->
+            val (record, path) = file(vault, "cached")
+            vault.access.publish(record, vault.unlocked.key, path)
+            val name = "/.folderspan-vault/" + record.operationId + ".commit"
+            val original = vault.store.files.getValue(name)
+            vault.store.files[name] = original.copyOf().also { it[it.lastIndex] = (it.last().toInt() xor 1).toByte() }
+            assertFails { vault.access.history(record.vaultId, vault.unlocked.key) }
+            vault.store.files[name] = original
+            val rebuilt = StorageContentVaultAccess(vault.store.provider(), StoragePath("/"), vault.settings, "new-cache")
+            assertEquals(listOf(record), rebuilt.history(record.vaultId, vault.unlocked.key).liveEntries())
+            assertEquals(listOf(record), vault.access.history(record.vaultId, vault.unlocked.key).liveEntries())
+        }
+    }
+
+    @Test
+    fun aStaleConcurrentViewCannotReplaceANewerObservedCheckpoint() = runSuspendTest {
+        lateinit var observed: Vault
+        lateinit var additional: Pair<StorageContentCommit, String>
+        var active = false
+        var injected = false
+        withVault(beforeRead = { path ->
+            if (active && !injected && path.endsWith(".object")) {
+                injected = true
+                val second = StorageContentVaultAccess(observed.store.provider(), StoragePath("/"), observed.settings, "second")
+                second.publish(additional.first, observed.unlocked.key, additional.second)
+            }
+        }) { vault ->
+            observed = vault
+            val (first, path) = file(vault, "first")
+            vault.access.publish(first, vault.unlocked.key, path)
+            additional = file(vault, "second")
+            active = true
+            assertFails { vault.access.history(first.vaultId, vault.unlocked.key) }
+            assertTrue(injected)
+            assertEquals(setOf("first", "second"),
+                vault.access.history(first.vaultId, vault.unlocked.key).liveEntries().map { it.name }.toSet())
         }
     }
 

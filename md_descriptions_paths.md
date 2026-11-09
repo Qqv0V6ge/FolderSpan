@@ -24,7 +24,7 @@
 - docs/delivery / FolderSpan 主分支持续集成、私有 Pro 子模块与只读访问令牌配置、共享 Linux 虚拟显示与音频测试环境、macOS 原生安装器测试与打包、Apple 商店签名与官网公证工作流入口、X11 输入扩展运行库及分支缓存、正式网关与网页端内存/超时配置、JS/Wasm 与 Pro/普通版独立构建矩阵、应用与无界面运行时独立预览/发布工作流及标签、无界面运行时六平台三种界面组合与网页端归档复用、跨平台 Bash 打包、独立发布草稿、Android 临时签名密钥配置、私钥解密排查及源码/R8 配置、多平台产物和故障排查：docs/delivery/ci-cd-pipeline.md
 - docs/delivery / 既有 build-release 工作流内的 Apple CI/CD、统一手动与标签发布入口、商店构建版本选择、iOS 主应用及分享扩展 IPA 签名导出、Mac App Store 单架构 PKG、官网双架构 Developer ID 签名公证与票据装订、证书及描述文件 Secrets、版本构建号、渠道开关与临时钥匙串清理：docs/delivery/apple-ci-cd.md
 - app/desktopApp/installer / macOS 原生中英文安装器、复制与替换保护、路径隔离、最低系统版本同步、预览测试、Gradle 与持续集成接入和签名公证：app/desktopApp/installer/README.md
-- docs/networking / 网络协议新增/维护需求清单（含 S3 Ktor 实现、iOS/网页端与断点续传）：docs/networking/network-protocol-requirements.md
+- docs/networking / 网络协议新增/维护需求清单（含 S3 Ktor 实现、iOS/网页端与断点续传）、开发态密码位置、认证追加提交与并发/分页约束：docs/networking/network-protocol-requirements.md
 - docs/networking / iOS 原生网络依赖（FTP/SFTP/SMB）：docs/networking/ios-native-libs.md
 - docs/networking / 设备 HTTP 路由客户端 requestId、batchId 请求取消说明（远程分享使用会话，不在此范围）：docs/networking/http-client-request-cancel.md
 - docs/networking / MCP 流式 HTTP 服务（含原生生命周期与运行时客户端监听归属、令牌权限范围、本机默认监听与可选局域网、HTTP/HTTPS 端点、仅列出和连接已发现设备的工具、四数据源跨源操作、4 MiB 范围读取、512 KiB 直接写入/追加、目录创建、乐观并发条件、敏感度标记、同步任务执行设备检查与排队状态、安全说明）；含终态任务清理失败码、同 ID 重试与数据保护边界，以及同步模式、待处理状态、条件等待与确认边界：docs/networking/mcp-http-server.md

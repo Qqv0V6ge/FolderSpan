@@ -1,6 +1,7 @@
 package com.folderspan.service.network
 
 import com.russhwolf.settings.Settings
+import com.folderspan.ui.state.main.TaskRuntimeStoreLock
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.Serializable
@@ -27,6 +28,9 @@ internal class StorageContentVaultAccess(
     private val pendingName = "auth.storage.password-location.pending." +
         digest((owner + Json.encodeToString(StoragePath.serializer(), root)).encodeToByteArray())
 
+    private val decodedCache = mutableMapOf<String, Pair<String, StorageContentCommit>>()
+    private val cacheLock = TaskRuntimeStoreLock()
+
     private data class Scan(val directory: StoragePath?, val entries: List<NetworkFileEntry>) {
         val candidates get() = entries.filter { it.name.endsWith(".location") }
         val roots get() = entries.filter { it.name.endsWith(".root") }
@@ -46,6 +50,8 @@ internal class StorageContentVaultAccess(
         verifyRoot(current, descriptor, StorageContentPasswordLocation.Unlocked(vaultId, key))
         val rootEntry = current.roots.single()
         val rootBytes = readBytes(current, rootEntry, 64 * 1024 + 48)
+        val tag = StorageContentCrypto.hmacSha256(key, CACHE_DOMAIN)
+        val keyTag = try { tag.toByteString().hex() } finally { tag.fill(0) }
         val records = mutableListOf(StorageContentCommitCodec.decode(rootBytes, key, vaultId))
         val digests = mutableMapOf(vaultId to digest(rootBytes))
         val entries = current.entries.filter { it.name.endsWith(".commit") }
@@ -53,29 +59,45 @@ internal class StorageContentVaultAccess(
         for (entry in entries) {
             currentCoroutineContext().ensureActive()
             val bytes = readBytes(current, entry, 64 * 1024 + 48)
-            val record = StorageContentCommitCodec.decode(bytes, key, vaultId)
+            val hash = digest(bytes)
+            val cacheId = vaultId + ":" + entry.name
+            val stamp = keyTag + ":" + hash
+            cacheLock.lock()
+            val record = try {
+                decodedCache[cacheId]?.takeIf { it.first == stamp }?.second
+                    ?: StorageContentCommitCodec.decode(bytes, key, vaultId).also { decodedCache[cacheId] = stamp to it }
+            } finally { cacheLock.unlock() }
             check(entry.name == record.operationId + ".commit" && record.kind != StorageContentCommitKind.Root) {
                 "Content commit name or root identity changed"
             }
             records.add(record)
-            digests[record.operationId] = digest(bytes)
+            digests[record.operationId] = hash
         }
         val checkpointName = "auth.storage.password-location.checkpoint." + digest(vaultId.encodeToByteArray())
-        settings.getStringOrNull(checkpointName)?.let {
-            val previous = Json.decodeFromString<Checkpoint>(it)
-            check(previous.version == 1 && previous.records.size <= StorageContentHistory.MAX_RECORDS) {
-                "Unsupported content history checkpoint"
-            }
-            check(previous.records.all { (id, hash) -> digests[id] == hash }) {
-                "Content history is incomplete or older than this execution host has already observed"
-            }
-        }
+        checkpointLock.lock()
+        try { requireObservedHistory(checkpointName, digests) } finally { checkpointLock.unlock() }
         val history = StorageContentHistory.replay(vaultId, records)
         history.heads.values.flatten().filter { it.kind == StorageContentCommitKind.File }.forEach {
             verifyObject(current, it)
         }
-        settings.putString(checkpointName, Json.encodeToString(Checkpoint(records = digests)))
+        checkpointLock.lock()
+        try {
+            requireObservedHistory(checkpointName, digests)
+            settings.putString(checkpointName, Json.encodeToString(Checkpoint(records = digests)))
+        } finally { checkpointLock.unlock() }
         return history
+    }
+
+    private fun requireObservedHistory(name: String, current: Map<String, String>) {
+        settings.getStringOrNull(name)?.let {
+            val previous = Json.decodeFromString<Checkpoint>(it)
+            check(previous.version == 1 && previous.records.size <= StorageContentHistory.MAX_RECORDS) {
+                "Unsupported content history checkpoint"
+            }
+            check(previous.records.all { (id, hash) -> current[id] == hash }) {
+                "Content history is incomplete or older than this execution host has already observed"
+            }
+        }
     }
 
     /** Retries keep their operation/object IDs; only independent objects and append records are ever uploaded. */
@@ -315,6 +337,8 @@ internal class StorageContentVaultAccess(
 
     companion object {
         const val NAMESPACE = ".folderspan-vault"
+        private val checkpointLock = TaskRuntimeStoreLock()
+        private val CACHE_DOMAIN = "FolderSpan authenticated commit cache v1\u0000".encodeToByteArray()
         private val INTERNAL_NAME = Regex("[0-9a-f-]{36}\\.(location|root|commit|object)")
         private fun digest(bytes: ByteArray) = StorageContentCrypto.sha256(bytes).toByteString().hex()
     }

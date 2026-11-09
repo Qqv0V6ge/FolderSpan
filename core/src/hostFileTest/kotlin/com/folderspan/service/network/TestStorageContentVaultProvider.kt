@@ -15,13 +15,15 @@ internal class TestStorageContentVaultStore {
     fun snapshot() = files.mapValues { it.value.toList() }
 
     fun provider(hidden: MutableSet<String> = mutableSetOf(),
-        afterWrite: suspend (String) -> Unit = {}): StorageProvider = TestStorageContentVaultProvider(this, hidden, afterWrite)
+        afterWrite: suspend (String) -> Unit = {}, beforeRead: suspend (String) -> Unit = {}): StorageProvider =
+        TestStorageContentVaultProvider(this, hidden, afterWrite, beforeRead)
 }
 
 private class TestStorageContentVaultProvider(
     private val store: TestStorageContentVaultStore,
     private val hidden: Set<String>,
     private val afterWrite: suspend (String) -> Unit,
+    private val beforeRead: suspend (String) -> Unit,
 ) : StorageProvider by UnsupportedNetworkClient("vault-fixture"), ChunkReadableNetworkClient {
     override val capabilities = StorageCapabilities.ReadWrite
     override suspend fun effectiveCapabilities() = Result.success(capabilities)
@@ -74,6 +76,7 @@ private class TestStorageContentVaultProvider(
         onChunk: suspend (ByteArray, Long) -> Result<Unit>) = read(remotePath, onChunk)
 
     private suspend fun read(path: String, onChunk: suspend (ByteArray, Long) -> Result<Unit>) = storageResult {
+        beforeRead(path)
         val bytes = checkNotNull(store.files[path])
         var offset = 0
         while (offset < bytes.size) {

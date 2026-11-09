@@ -79,3 +79,11 @@ ANDROID_HOME=/home/webb/Android/Sdk
 - 按父修订 DAG 重放，使用稳定条目/父目录身份，名称和时钟不决定胜者；显式保留冲突头，目录重命名保持子条目身份，删除父目录不能隐藏并发子条目。
 - 主开发机执行 `./gradlew --no-daemon --max-workers=4 -Pkotlin.compiler.execution.strategy=in-process :core:jvmTest --tests '*StorageContentHistoryTest' --tests '*StorageContentVaultCommitTest' --tests '*StorageContentVaultAccessTest' --tests '*StorageContentPaginationTest' --tests '*KtorS3NetworkClientTest' --tests '*CloudStorageNetworkClientTest'`；BUILD SUCCESSFUL，2m 20s；日志 /tmp/extend-encryption-history-tests.log。
 - 此验证为执行层原语与受控协议测试；共用应用传输接入和真实服务仍在后续任务内，尚未宣称端到端可用。
+
+## 完整视图、缓存与检查点（任务 2.5、2.6）
+
+- 认证历史重放显式拒绝缺失/循环父修订、重复操作及已观察记录消失或变更；同进程检查点读取与更新串行，接受前再次校验最新观察，旧并发视图不能覆盖新记录。
+- 解码缓存仅在当前远端字节摘要、位置和密钥标识一致时复用；仍完整读取远端材料，缓存不填补缺项。丢弃缓存后可完全从远端重建，同长度篡改仍触发认证失败。
+- 复用 Google Drive/Dropbox 的有界完整分页；修复 S3 缺少/矛盾延续状态、截断响应和重复游标误判，目录及递归列举均有上界。新增分页失败回归，并通过已有 S3/Cloud 协议测试。
+- 主开发机完整过滤组同上命令通过（2m 10s，日志 /tmp/extend-encryption-history-tests.log）；随后加固检查点初次读取锁，再运行 `./gradlew --no-daemon --max-workers=4 -Pkotlin.compiler.execution.strategy=in-process :core:jvmTest --tests '*StorageContentVaultCommitTest' --tests '*StorageContentHistoryTest' --tests '*StorageContentPaginationTest'`，BUILD SUCCESSFUL，1m 50s；日志 /tmp/extend-encryption-checkpoint-tests.log。
+- 已同步 docs/networking/network-protocol-requirements.md 及索引：当前格式、安全提交、初始化冲突、未知材料拒绝、完整视图及新设备未知历史限制；文档明确应用接入和真实服务验收尚在后续组，不把基础测试视为十协议完成。
