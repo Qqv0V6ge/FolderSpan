@@ -2,6 +2,14 @@
 
 本文件用于汇总仓库中的专项 Markdown 文件及其路径；同步范围排除根目录其他通用文档和 `server/`，`openspec/` 仅登记主规范、活跃变更与已归档变更；描述按“目录名 + 文档内容”生成。
 
+- openspec/changes/extend-network-content-encryption / 十种可写网络协议的通用内容加密、同密码跨设备恢复及简化表单提案：openspec/changes/extend-network-content-encryption/proposal.md
+- openspec/changes/extend-network-content-encryption / 可移植密码位置、独立认证提交、并发冲突、Runtime 隔离与发布兼容边界设计：openspec/changes/extend-network-content-encryption/design.md
+- openspec/changes/extend-network-content-encryption / 密钥、提交记录、共享访问、Web、表单及十协议实际验收的待实施任务：openspec/changes/extend-network-content-encryption/tasks.md
+- openspec/changes/extend-network-content-encryption/specs/unified-storage/encryption / 密码恢复、跨后端认证提交、完整性与初始化保护增量规范：openspec/changes/extend-network-content-encryption/specs/unified-storage/encryption/spec.md
+- openspec/changes/extend-network-content-encryption/specs/manage-network-drives / 默认持久保存、紧凑加密控件、密码弹窗及首次保存生命周期增量规范：openspec/changes/extend-network-content-encryption/specs/manage-network-drives/spec.md
+- openspec/changes/extend-network-content-encryption/specs/access-network-drives / 十种可写协议的加密访问、稳定逻辑身份与普通文件兼容增量规范：openspec/changes/extend-network-content-encryption/specs/access-network-drives/spec.md
+- openspec/changes/extend-network-content-encryption/specs/web-management-client / Runtime 密码处理、受保护通道、上下文失效及诚实错误状态增量规范：openspec/changes/extend-network-content-encryption/specs/web-management-client/spec.md
+
 - openspec/specs/share-to-device-device-copy / 设备分享审批、设备复制传输与 BottomSheet 多设备批量发送规范：openspec/specs/share-to-device-device-copy/spec.md
 - openspec/changes/archive/2026-11-06-share-to-multiple-devices / 多设备分享与统一确认提案：openspec/changes/archive/2026-11-06-share-to-multiple-devices/proposal.md
 - openspec/changes/archive/2026-11-06-share-to-multiple-devices / Material 3 默认外观、BottomSheet 多选排版与原有单设备提交复用设计：openspec/changes/archive/2026-11-06-share-to-multiple-devices/design.md
