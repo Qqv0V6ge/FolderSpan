@@ -1,6 +1,9 @@
 package com.folderspan.service.network
 
 import com.folderspan.data.file.FileSimpleInfo
+import com.folderspan.data.main.network.StorageContentLocationReference
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -19,13 +22,34 @@ data class StorageContentStatus(
 data class StoragePreparedContentUpload(val path: String, val size: Long, val sourceVersion: String)
 
 /** Stable connection and configured directory/library identity; never OAuth secrets or display names. */
+@OptIn(ExperimentalUuidApi::class)
 internal fun storageContentScope(config: NetworkConnectionConfig): String {
+    config.extras.contentEncryption?.let {
+        require(it.root.path.startsWith('/') && it.root.path.none(Char::isISOControl)) { "Invalid password location root" }
+        requireSafeNetworkWritePath(it.root.path)
+        require(it.formatVersion == 1 && Uuid.parse(it.vaultId).toString() == it.vaultId) {
+            "Unsupported password location reference"
+        }
+        return Json.encodeToString(listOf("password-location-v1", it.vaultId))
+    }
     val cloud = config.extras.cloud
     require(cloud.connectionId.isNotBlank()) { "Content encryption requires a stable connection identity" }
     return Json.encodeToString(listOf(config.protocol, cloud.accountId, cloud.connectionId, cloud.rootId, cloud.libraryId))
 }
 
+/** Authorization ownership is separate from the portable ciphertext/key scope. */
+internal fun storageContentPasswordOwner(config: NetworkConnectionConfig, root: StoragePath): String {
+    val cloud = config.extras.cloud
+    return Json.encodeToString(listOf(config.sessionOwner, config.protocol, config.host, config.username,
+        cloud.accountId, cloud.connectionId, cloud.rootId, cloud.libraryId,
+        Json.encodeToString(StoragePath.serializer(), root)))
+}
+
 interface StorageContentOperations {
+    suspend fun setupPassword(config: NetworkConnectionConfig, password: CharArray): Result<StorageContentLocationReference> =
+        Result.failure(UnsupportedOperationException("Password locations are unavailable on this execution host"))
+    suspend fun unlockPassword(config: NetworkConnectionConfig, password: CharArray): Result<Unit> =
+        Result.failure(UnsupportedOperationException("Password locations are unavailable on this execution host"))
     suspend fun status(config: NetworkConnectionConfig): Result<StorageContentStatus>
     suspend fun create(config: NetworkConnectionConfig): Result<Unit>
     suspend fun exportRecovery(config: NetworkConnectionConfig, password: CharArray): Result<ByteArray>

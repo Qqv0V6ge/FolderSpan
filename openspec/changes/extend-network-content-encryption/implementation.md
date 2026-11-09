@@ -60,3 +60,14 @@ ANDROID_HOME=/home/webb/Android/Sdk
 - 无 CAS 的内存协议后端执行跨本机账号/连接引用恢复、错误密码/篡改、缺失材料、旧格式、取消后重试、候选延迟可见和并发初始化六项测试，全部通过。
 - 主开发机命令：与基础验证相同的 JDK/Android 环境，执行 `./gradlew --no-daemon --max-workers=4 -Pkotlin.compiler.execution.strategy=in-process :core:jvmTest --tests '*StorageContentVaultAccessTest'`；BUILD SUCCESSFUL，2m 8s；日志 /tmp/extend-encryption-initialization-tests.log。
 - 该结果是协议原语与故障注入验证，不能替代十种真实服务验收；会话平台及传输接入仍未完成。
+
+## 2026-11-09 用户范围修订
+
+用户明确确认当前处于开发阶段，不需要迁移、升级、备份或兼容。后续直接实施新密码位置，不新增恢复文件流程或旧加密格式兼容层。上文发布核对是已执行的历史记录，不再引申兼容/迁移/升级工作。普通读写、防误覆盖、当前格式认证和同密码跨设备解锁仍保留。
+
+## 密钥与会话归属、敏感记录边界（任务 1.4、1.5）
+
+- 新密码操作 setupPassword / unlockPassword 在原生执行端读取并认证远端材料，再使用现有安全 Settings 保护本机主密钥副本；不接入恢复文件备份流程。位置密钥作用域只依赖格式和 vaultId，授权所有权单独绑定账号、连接、目标根与 sessionOwner。
+- 本机已经保存主密钥也不能通过旧的无密码 unlock 自动解锁新模式。锁定/关闭清除会话内存；重新打开、目标/账号/会话改变都需要独立密码验证。关闭期间到达的初始化响应不能重新解锁，远端材料保留可供另一个执行端用密码读取。
+- 普通配置仅保留 formatVersion/enabled/root/vaultId；更新设置同步白名单及索引。损坏的敏感持久记录解析错误不携带原输入/原异常，日志回归验证无内容密码标记或明文密钥。
+- 在主开发机执行 `./gradlew --no-daemon --max-workers=4 -Pkotlin.compiler.execution.strategy=in-process :core:jvmTest --tests '*StorageContentPasswordHostContextTest' --tests '*StorageContentHostContextTest' --tests '*StorageContentVaultAccessTest'`，BUILD SUCCESSFUL，2m 14s；日志 /tmp/extend-encryption-unlock-tests.log。真实移动端密钥存储仍待第 7 组验证。

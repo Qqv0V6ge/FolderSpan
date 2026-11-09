@@ -1,6 +1,7 @@
 package com.folderspan.service.network
 
 import com.folderspan.data.file.FileSimpleInfo
+import com.folderspan.data.main.network.StorageContentLocationReference
 import com.folderspan.ui.state.main.TaskRuntimeEndpointRef
 import com.folderspan.ui.state.main.TaskRuntimeStoreLock
 import com.folderspan.utils.PathUtils
@@ -33,8 +34,63 @@ internal class StorageContentHostContext(
     private val fileSystem = FileSystem.SYSTEM
     private val json = Json { encodeDefaults = true }
 
+    override suspend fun setupPassword(config: NetworkConnectionConfig, password: CharArray): Result<StorageContentLocationReference> = storageResult {
+        withStageLock { check(!closed) { "Content context is closed" } }
+        config.extras.contentEncryption?.let {
+            require(it.formatVersion == 1) { "Unsupported password location reference" }
+            if (it.vaultId.isNotEmpty()) storageContentScope(config)
+        }
+        withProvider(config) { provider ->
+            check(provider.effectiveCapabilities().getOrThrow().write && !config.extras.cloud.readOnly) {
+                "This location is read-only"
+            }
+            val root = config.extras.contentEncryption?.root ?: provider.rootLocation
+            requireSafeNetworkWritePath(root.path)
+            require(root.path.startsWith('/')) { "Password location requires an absolute root" }
+            val owner = storageContentPasswordOwner(config, root)
+            val unlocked = StorageContentVaultAccess(provider, root, settings, owner)
+                .initializeOrUnlock(password, config.extras.contentEncryption?.vaultId.orEmpty())
+            try {
+                val reference = StorageContentLocationReference(enabled = true, root = root, vaultId = unlocked.vaultId)
+                val configured = config.copy(extras = config.extras.copy(contentEncryption = reference))
+                withStageLock {
+                    check(!closed) { "Content context is closed" }
+                    keys.unlockPasswordLocation(storageContentScope(configured),
+                        storageContentPasswordOwner(configured, root), unlocked.key)
+                }
+                reference
+            } finally { unlocked.key.fill(0) }
+        }
+    }
+
+    override suspend fun unlockPassword(config: NetworkConnectionConfig, password: CharArray): Result<Unit> = storageResult {
+        withStageLock { check(!closed) { "Content context is closed" } }
+        val reference = checkNotNull(config.extras.contentEncryption) { "Password location reference is missing" }
+        val scope = storageContentScope(config)
+        withProvider(config) { provider ->
+            val owner = storageContentPasswordOwner(config, reference.root)
+            val unlocked = StorageContentVaultAccess(provider, reference.root, settings, owner)
+                .unlock(password, reference.vaultId)
+            try {
+                withStageLock {
+                    check(!closed) { "Content context is closed" }
+                    keys.unlockPasswordLocation(scope, owner, unlocked.key)
+                }
+            } finally { unlocked.key.fill(0) }
+        }
+    }
+
     override suspend fun status(config: NetworkConnectionConfig): Result<StorageContentStatus> = storageResult {
-        if (config.extras.cloud.connectionId.isBlank()) StorageContentStatus("", available = false)
+        val reference = config.extras.contentEncryption
+        if (reference != null) withProvider(config) { provider ->
+            val scope = storageContentScope(config)
+            val state = keys.passwordLocationStatus(scope, storageContentPasswordOwner(config, reference.root))
+            val permissions = provider.effectiveCapabilities().getOrThrow()
+            StorageContentStatus(scope = scope, enabled = reference.enabled, unlocked = state.second,
+                available = provider is ChunkReadableNetworkClient && permissions.read, hasKey = state.first,
+                metadataProtectionAvailable = provider is ChunkReadableNetworkClient && permissions.write)
+        }
+        else if (config.extras.cloud.connectionId.isBlank()) StorageContentStatus("", available = false)
         else withProvider(config) { provider ->
             val scope = storageContentScope(config)
             val state = keys.status(scope)
@@ -44,6 +100,7 @@ internal class StorageContentHostContext(
     }
 
     override suspend fun create(config: NetworkConnectionConfig): Result<Unit> = storageResult {
+        check(config.extras.contentEncryption == null) { "Use a content password to initialize this location" }
         val scope = storageContentScope(config)
         creationLock(scope).withLock {
             withProvider(config) { provider ->
@@ -90,12 +147,18 @@ internal class StorageContentHostContext(
     }
 
     override suspend fun unlock(config: NetworkConnectionConfig): Result<Unit> = storageResult {
+        check(config.extras.contentEncryption == null) { "Enter the content password to unlock this location" }
         withProvider(config) { provider ->
             withManifest(config, provider) { it.read() }
             keys.unlock(storageContentScope(config))
         }
     }
-    override suspend fun lock(config: NetworkConnectionConfig): Result<Unit> = storageResult { keys.lock(storageContentScope(config)) }
+    override suspend fun lock(config: NetworkConnectionConfig): Result<Unit> = storageResult {
+        val reference = config.extras.contentEncryption
+        if (reference != null) keys.lockPasswordLocation(storageContentScope(config),
+            storageContentPasswordOwner(config, reference.root))
+        else keys.lock(storageContentScope(config))
+    }
     override suspend fun setEnabled(config: NetworkConnectionConfig, enabled: Boolean): Result<Unit> = storageResult {
         if (enabled) withProvider(config) { provider ->
             check(provider.contentManifestConditionalWrites) { "This backend cannot safely classify encrypted content" }

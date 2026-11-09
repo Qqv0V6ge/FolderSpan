@@ -4,7 +4,7 @@
 
 - openspec/changes/extend-network-content-encryption / 远程实施环境、发布边界及实际验证记录：openspec/changes/extend-network-content-encryption/implementation.md
 - openspec/changes/extend-network-content-encryption / 十种可写网络协议的通用内容加密、同密码跨设备恢复及简化表单提案：openspec/changes/extend-network-content-encryption/proposal.md
-- openspec/changes/extend-network-content-encryption / 可移植密码位置、独立认证提交、并发冲突、Runtime 隔离与发布兼容边界设计：openspec/changes/extend-network-content-encryption/design.md
+- openspec/changes/extend-network-content-encryption / 可移植密码位置、独立认证提交、并发冲突、Runtime 隔离与开发态交付边界设计：openspec/changes/extend-network-content-encryption/design.md
 - openspec/changes/extend-network-content-encryption / 密钥、提交记录、共享访问、Web、表单及十协议实际验收的实施任务：openspec/changes/extend-network-content-encryption/tasks.md
 - openspec/changes/extend-network-content-encryption/specs/unified-storage/encryption / 密码恢复、跨后端认证提交、完整性与初始化保护增量规范：openspec/changes/extend-network-content-encryption/specs/unified-storage/encryption/spec.md
 - openspec/changes/extend-network-content-encryption/specs/manage-network-drives / 默认持久保存、紧凑加密控件、密码弹窗及首次保存生命周期增量规范：openspec/changes/extend-network-content-encryption/specs/manage-network-drives/spec.md
@@ -35,7 +35,7 @@
 - docs/product / 各平台权限检查、显式申请与设置入口、Android 通知总开关及拒绝恢复、iOS/macOS 局域网、Windows/Linux 通知和防火墙引导、网页站点与文件授权说明、未知状态及可选高级权限：docs/product/permissions.md
 - docs/product / 通知开发说明、各平台权限、跨平台原生动作和前后台分发策略、账号通知 Markdown 与路由、公开公告及应用更新客户端，以及 SyncRun 任务通知的确认/详情路由、去重、级别和脱敏边界、组运行快照模式与实际目标提示：docs/product/notifications.md
 - docs/product / 本地/设备/会话分享/网络/WebRTC 任务传输与状态提示文本说明（含目录创建路径、扫描速度/并发与传输剩余时间）；含异常残留路径与占用空间提示、取消自动清理、重启核对、终态删除及清理失败重试/直接删除文案，含同步实时速度、实际文件并发和设备/接收/退避等待：docs/product/transfer-task-status-texts.md
-- docs/product / 设置与数据同步白名单（含远端覆盖、访问密钥、同步分类与凭据包装密钥、单项上传及失败补推、设备 ID 与动态名称边界，同步任务四模式、参与集合及当前对象引用、本机记录/基线/待确认/恢复/时区数据与临时产物归属隔离、版本限制，以及“自动连接我的设备”、公告已读水位线等本机排除项）、本机固定目标/源绑定与实际参与端排除、分类计数及分页回收/恢复明细均排除在快照外：docs/product/settings-sync-whitelist.md
+- docs/product / 设置与数据同步白名单（含远端覆盖、访问密钥、同步分类与凭据包装密钥、单项上传及失败补推、设备 ID 与动态名称边界，同步任务四模式、参与集合及当前对象引用、本机记录/基线/待确认/恢复/时区数据与临时产物归属隔离、版本限制，以及“自动连接我的设备”、公告已读水位线等本机排除项）、本机固定目标/源绑定与实际参与端排除、分类计数及分页回收/恢复明细均排除在快照外、内容加密位置引用与本机敏感密钥/解锁边界：docs/product/settings-sync-whitelist.md
 - docs/product / 同步任务四模式、普通及多目标参与范围、模式编辑、更新模式可选冻结预览与通知、删除阈值、回收和中断恢复路径、定时与补跑、设备连接与网络去抖事件、条件等待与本次手动覆盖、最大文件并发、字节调速、共享会话预算和可取消等待，以及元数据比较与校验边界、推荐目标本机固定、账户变化重确认、历史实际参与端、分类结果分页和回收/恢复路径、Android唯一系统排程及停止重试、Android16系统执行许可与中断重试：docs/product/sync-tasks.md
 - data/main / DiskMenuPermission：core/src/commonMain/kotlin/com/folderspan/data/main/DiskMenuPermission.md
 - ui/components/drawer / 抽屉展开/收起：app/shared/src/commonMain/kotlin/com/folderspan/ui/components/drawer/README.md
