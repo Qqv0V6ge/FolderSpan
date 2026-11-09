@@ -1,0 +1,53 @@
+# 网络内容加密扩展实施记录
+
+## 执行环境
+
+- 执行端：主开发机 `fedora`，Linux x86_64；SSH `webb@frp-leg.com:65464`。
+- 工作树：`/home/webb/FolderSpanProjects/worktrees/extend-network-content-encryption`。
+- 分支：`feat/extend-network-content-encryption`，实现基线 `a0e2199da886dbd930fbca06563e2bc81de9f615`。
+- Pro 基线：`74e68d320011a40197f6d4dd284357fc582c8c77`。
+- 2026-11-09 资源复核：20 逻辑 CPU，31 GiB 内存、18 GiB 可用，工作卷 387 GiB 可用。
+- 两端不是同一文件系统；规划及三项前置提交通过 Git bundle 导入，远端原 develop 未移动。
+
+## 发布边界（任务 1.1）
+
+发布工作流 `.github/workflows/build-release.yml` 使用 `v*` 标签。本地完整仓库的标签为：
+
+| 发布依据 | 提交 | 普通网络配置 | 当前内容加密契约 |
+| --- | --- | --- | --- |
+| v1.0.0 | a913fd455340e24e9067b155d003d913551ecf54 | 已有 FTP/SFTP/SMB/WebDAV/S3，序号 1–5 | 没有 StorageContent 格式 |
+| v1.0.1 | acbdb206b638141544d224bca7287d64cbf15c80 | 相同字段与序号 | 没有 StorageContent 格式 |
+
+读取两个标签的 `core/src/commonMain/kotlin/com/folderspan/data/main/network/NetworkDriveExtras.kt`，并逐字段比较当前文件；已发布配置定义均保留。NFS/cloud 是当前追加字段 6/7，通用加密引用只能使用后续空闲序号，不复用现有字段。
+
+远端主开发机仓库非浅克隆，但无本地发布标签；其上游为 `origin`（FileManager）。执行 `timeout 25s git ls-remote --tags origin` 返回 `Connection closed by 198.18.0.28 port 22`，退出码 128。本地另有 FolderSpan 上游，远端未配置，不能据此宣称已穷尽发布历史。因此普通配置有正向发布证据；当前加密格式是否另有发布为**未知**。
+
+| 对象 | 兼容判断 | 迁移判断 | 版本判断 |
+| --- | --- | --- | --- |
+| 普通连接及数据库 extras 容器 | 保留所有已发布字段、类型、默认值、序号和数据库读取行为，采用可选追加引用 | 沿用现有 extras 序列化容器，不重建数据库；须以旧固定夹具验证 | Android/桌面仍由 releaseVersion 注入，默认 1.0.0；不在本变更擅自选择发布版本 |
+| 旧内容加密/恢复材料 | 版本发布状态未知，保留识别与现有维护能力，禁止新位置覆盖 | 不新增自动迁移或删除旧数据 | 新位置使用独立格式版本，不联动修改应用版本 |
+
+真实格式复核：文件头 `FSPANENC` v1，恢复包 `FSPANKEY` v1（140 字节），分类恢复 `FSPANCAT` v2，密钥记录 v2；现有身份包含本地账号、连接、根及资料库，不能直接用作可移植位置身份。
+
+## 验证状态
+
+除已勾选任务外，其余任务尚未完成；尤其十种协议真实服务、浏览器、移动端及性能尚未验收。
+
+## 基础实现与自动化验证（任务 1.2、1.3、2.1）
+
+- NetworkDriveExtras 以 ProtoNumber(8) 追加可选 StorageContentLocationReference，字段仅为 formatVersion、enabled、root（现有 StoragePath）和 vaultId。NetworkState 和 Pro 快照均直接保留原有加密 extras 字节，不增加第二套存储。
+- 密码位置使用独立 FSPANVLT v1（124 字节）：版本、UUID、600,000 次 PBKDF2 参数、32 字节盐、12 字节 nonce 和 AES-GCM 包装的随机 32 字节位置主密钥。域分离的 AAD 绑定完整头部；严格长度和派生参数检查先于密码计算。创建采用 12–1024 字符策略，读取不复用创建时的最小长度策略。
+- 固定密码向量使用 Node 内置 crypto 独立生成，覆盖空格、中文、重音字符和代理对；现有 iOS 密码原语将最小长度策略留给具体格式调用方，仍保留固定盐长度/派生次数约束。iOS 实机尚未验证。
+- 独立 FSPANCMT v1 提交使用位置密钥派生的独立 HMAC 认证用途密钥，绑定位置、操作、条目、父目录、父修订、逻辑名称、对象 ID、长度和摘要。现有 FSPANENC 分块格式的 scope 绑定 vaultId/entryId/objectId，替换任一身份或损坏整个头部均不能发布明文。
+- 首轮构建期间新增文件与编译交叠，出现缺失新类；重新完整编译后修正提交记录 Long 零值类型。最终下列命令成功，未以失败的首轮结果充当通过：
+
+```bash
+JAVA_HOME=/home/webb/.jdks/corretto-17.0.20.1
+ANDROID_HOME=/home/webb/Android/Sdk
+./gradlew --no-daemon --max-workers=4 -Pkotlin.compiler.execution.strategy=in-process \
+  :core:jvmTest --tests '*UnifiedStorageCompatibilityTest' --tests '*NetworkStateTest' \
+  --tests '*StorageContentPasswordLocationTest' --tests '*StorageContentCommitTest' \
+  :proMain:jvmTest --tests '*ConfigurationSnapshotsTest'
+```
+
+结果：BUILD SUCCESSFUL，2m 10s。日志 /tmp/extend-encryption-foundation-tests.log。协议接入、位置初始化、会话解锁、表单和端到端验收仍按任务清单推进，不能据这些密码/格式测试宣称已支持加密上传。

@@ -1,5 +1,6 @@
 package com.folderspan.data.main.network
 
+import com.folderspan.service.network.StoragePath
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.protobuf.ProtoNumber
@@ -14,6 +15,7 @@ data class NetworkDriveExtras(
     @ProtoNumber(5) val s3: S3DriveExtras = S3DriveExtras(),
     @ProtoNumber(6) val nfs: NfsDriveExtras = NfsDriveExtras(),
     @ProtoNumber(7) val cloud: CloudDriveExtras = CloudDriveExtras(),
+    @ProtoNumber(8) val contentEncryption: StorageContentLocationReference? = null,
 )
 
 @Serializable
@@ -95,4 +97,14 @@ data class CloudDriveExtras(
     @ProtoNumber(6) val connectionId: String = "",
     @ProtoNumber(7) val seafileRepoToken: Boolean = false,
     @ProtoNumber(8) val readOnly: Boolean = false,
+)
+
+/** Portable remote identity only; content passwords, keys and session state never belong in configuration. */
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
+data class StorageContentLocationReference(
+    @ProtoNumber(1) val formatVersion: Int = 1,
+    @ProtoNumber(2) val enabled: Boolean = false,
+    @ProtoNumber(3) val root: StoragePath = StoragePath("/"),
+    @ProtoNumber(4) val vaultId: String = "",
 )

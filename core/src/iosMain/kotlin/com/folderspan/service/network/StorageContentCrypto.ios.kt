@@ -56,12 +56,13 @@ internal actual object StorageContentCrypto {
     }
 
     actual fun pbkdf2Sha256(password: CharArray, salt: ByteArray, iterations: Int): ByteArray {
-        require(password.size in 12..1024 && salt.size == 32 && iterations == 600_000)
+        require(password.size <= 1024 && salt.size == 32 && iterations == 600_000)
         val encoded = password.concatToString().encodeToByteArray()
+        val input = if (encoded.isEmpty()) byteArrayOf(0) else encoded
         val output = ByteArray(32)
         var accepted = false
         try {
-            val status = encoded.usePinned { secret -> salt.usePinned { seed -> output.usePinned { dst ->
+            val status = input.usePinned { secret -> salt.usePinned { seed -> output.usePinned { dst ->
                 CCKeyDerivationPBKDF(kCCPBKDF2, secret.addressOf(0), encoded.size.convert(),
                     seed.addressOf(0).reinterpret(), salt.size.convert(), kCCPRFHmacAlgSHA256,
                     iterations.convert(), dst.addressOf(0).reinterpret(), output.size.convert())
