@@ -10,7 +10,7 @@ iOS 主 App 和分享扩展分别包含隐私清单；iOS 最低版本与 CocoaP
 
 ## 独立 Mac App Store 分发
 
-`-PmacAppStore=true` 启用独立分发配置，Bundle ID 为 `com.folderspan.FolderSpan`，最低 macOS 12.0，默认营销版本 1.0、构建 2。当前 iOS 和 Mac App Store 仅提交普通版（`no-pro`）；商店构建须设置 `includeProMain=false`。普通 DMG / PKG 的分发 ID 和安装器不受此开关影响。
+`-PmacAppStore=true` 启用独立分发配置，Bundle ID 为 `com.folderspan.FolderSpan`，最低 macOS 12.0，默认营销版本 1.0、构建 2。当前 iOS 和 macOS 商店提审使用普通版（`no-pro`），下方命令按普通版打包。普通 DMG / PKG 的分发 ID 和安装器不受此开关影响。
 
 应用使用系统 `NSOpenPanel` 获取用户选择的目录，并创建应用范围的安全书签。书签仅写入本机应用私有目录下的 `mac-folder-access.json`（0600、原子替换），不进入同步设置或 API；整个应用私有目录受远程文件接口的敏感路径规则保护。启动时先完成待执行的本机清理，再恢复书签。恢复失败不删除原书签，也不将该路径作为已授权目录。清除“偏好与账号”会一并清除书签。
 

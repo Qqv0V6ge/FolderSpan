@@ -50,6 +50,7 @@ jobs:
         shell: bash
         env:
           APPLE_STORE_ENABLED: ${{ vars.APPLE_STORE_ENABLED }}
+          APPLE_STORE_EDITION: ${{ vars.APPLE_STORE_EDITION || 'pro' }}
           MACOS_STORE_ARCH: ${{ vars.MACOS_STORE_ARCH || 'arm64' }}
         run: |
           version="${ORG_GRADLE_PROJECT_releaseVersion#v}"
@@ -64,6 +65,9 @@ jobs:
             [[ "$APPLE_BUILD_NUMBER" =~ ^[1-9][0-9]{0,3}(\.[0-9]{1,2}){0,2}$ ]] || {
               echo '::error::Invalid Apple build number; use up to four digits, optionally followed by two two-digit components.'; exit 1;
             }
+            [[ "$APPLE_STORE_EDITION" == pro || "$APPLE_STORE_EDITION" == no-pro ]] || {
+              echo '::error::APPLE_STORE_EDITION must be pro or no-pro.'; exit 1;
+            }
             [[ "$MACOS_STORE_ARCH" == arm64 || "$MACOS_STORE_ARCH" == x64 ]] || {
               echo '::error::MACOS_STORE_ARCH must be arm64 or x64.'; exit 1;
             }
@@ -71,7 +75,7 @@ jobs:
           {
             echo "tag=v$version"
             echo "version=$version"
-            echo "apple_edition=no-pro"
+            echo "apple_edition=$APPLE_STORE_EDITION"
             echo "macos_store_arch=$MACOS_STORE_ARCH"
           } >> "$GITHUB_OUTPUT"
 
@@ -88,12 +92,15 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 180
     env:
-      ORG_GRADLE_PROJECT_includeProMain: "false"
+      ORG_GRADLE_PROJECT_includeProMain: ${{ needs.prepare.outputs.apple_edition == 'pro' }}
       ORG_GRADLE_PROJECT_releaseVersion: ${{ needs.prepare.outputs.version }}
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
       IOS_NATIVE_XCFRAMEWORKS_ROOT: ${{ github.workspace }}/build/ios-native-xcframeworks
     steps:
       - uses: actions/checkout@v6
+        with:
+          token: ${{ needs.prepare.outputs.apple_edition == 'pro' && secrets.PROMAIN_REPOSITORY_TOKEN || github.token }}
+          submodules: ${{ needs.prepare.outputs.apple_edition == 'pro' }}
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -171,11 +178,14 @@ jobs:
     runs-on: ${{ needs.prepare.outputs.macos_store_arch == 'x64' && 'macos-15-intel' || 'macos-26' }}
     timeout-minutes: 120
     env:
-      ORG_GRADLE_PROJECT_includeProMain: "false"
+      ORG_GRADLE_PROJECT_includeProMain: ${{ needs.prepare.outputs.apple_edition == 'pro' }}
       ORG_GRADLE_PROJECT_releaseVersion: ${{ needs.prepare.outputs.version }}
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
     steps:
       - uses: actions/checkout@v6
+        with:
+          token: ${{ needs.prepare.outputs.apple_edition == 'pro' && secrets.PROMAIN_REPOSITORY_TOKEN || github.token }}
+          submodules: ${{ needs.prepare.outputs.apple_edition == 'pro' }}
       - uses: actions/setup-java@v5
         with:
           distribution: temurin

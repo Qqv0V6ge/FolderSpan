@@ -13,7 +13,7 @@
 - docs/delivery / App Store 普通版中英文上架准备、Apple 隐私清单、Mac 商店沙盒目录书签、本机库加载适配、签名打包命令、各平台检查结果与生产验收边界：docs/delivery/appstore-preparation.md
 - docs/delivery / FolderSpan Android、桌面端（含 macOS 中英文原生安装器、签名公证、双架构 Linux 与 Windows ARM64 createReleaseDistributable 便携包及原生 WebRTC 限制）、无界面运行时专属管理监听、开发启动与 none/JS/Wasm 独立生产打包及便携归档、iOS 与网页端发布版打包命令、Apple CI 自动签名与版本覆盖、JS/Wasm 独立分发与可选兼容合包、体积优化与字体回退、网页端编译内存、签名准备及产物位置：docs/delivery/release-packaging.md
 - docs/delivery / FolderSpan 主分支持续集成、私有 Pro 子模块与只读访问令牌配置、共享 Linux 虚拟显示与音频测试环境、macOS 原生安装器测试与打包、Apple 商店签名与官网公证工作流入口、X11 输入扩展运行库及分支缓存、正式网关与网页端内存/超时配置、JS/Wasm 与 Pro/普通版独立构建矩阵、应用与无界面运行时独立预览/发布工作流及标签、无界面运行时六平台三种界面组合与网页端归档复用、跨平台 Bash 打包、独立发布草稿、Android 临时签名密钥配置、私钥解密排查及源码/R8 配置、多平台产物和故障排查：docs/delivery/ci-cd-pipeline.md
-- docs/delivery / 既有 build-release 工作流内的 Apple CI/CD、统一手动与标签发布入口、固定普通版的 iOS 主应用及分享扩展 IPA 签名导出、Mac App Store 单架构 PKG、官网双架构 Developer ID 签名公证与票据装订、证书及描述文件 Secrets、版本构建号、渠道开关与临时钥匙串清理：docs/delivery/apple-ci-cd.md
+- docs/delivery / 既有 build-release 工作流内的 Apple CI/CD、统一手动与标签发布入口、商店构建版本选择、iOS 主应用及分享扩展 IPA 签名导出、Mac App Store 单架构 PKG、官网双架构 Developer ID 签名公证与票据装订、证书及描述文件 Secrets、版本构建号、渠道开关与临时钥匙串清理：docs/delivery/apple-ci-cd.md
 - app/desktopApp/installer / macOS 原生中英文安装器、复制与替换保护、路径隔离、最低系统版本同步、预览测试、Gradle 与持续集成接入和签名公证：app/desktopApp/installer/README.md
 - docs/networking / 网络协议新增/维护需求清单（含 S3 Ktor 实现、iOS/网页端与断点续传）：docs/networking/network-protocol-requirements.md
 - docs/networking / iOS 原生网络依赖（FTP/SFTP/SMB）：docs/networking/ios-native-libs.md
