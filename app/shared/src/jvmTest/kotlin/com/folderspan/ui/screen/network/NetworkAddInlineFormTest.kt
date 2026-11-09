@@ -54,6 +54,9 @@ class NetworkAddInlineFormTest {
                 onNodeWithText(AppStrings.ui_agreement).performScrollTo().performClick()
                 onNodeWithText(label).performScrollTo().performClick()
             }
+            select(AppStrings.ui_link_sharing)
+            onNodeWithText(AppStrings.ui_read_only).assertExists()
+            onNodeWithTag("storage-content-toggle").assertDoesNotExist()
             select("NFS")
             onNodeWithText(AppStrings.storage_nfs_export).assertExists()
             onNodeWithText(AppStrings.ui_add_network).assertExists()
@@ -78,6 +81,7 @@ class NetworkAddInlineFormTest {
             runOnIdle {
                 assertEquals("NFS", networks.entries.single().network.protocol)
                 assertEquals("/", networks.entries.single().network.extras.nfs.exportPath)
+                assertEquals("", networks.entries.single().network.extras.cloud.connectionId)
                 assertTrue(networks.entries.single().isPersisted)
                 assertEquals("nfs.example.test:2049", networks.entries.single().network.name)
                 assertEquals(1, queries.selectAll().executeAsList().size)
@@ -88,12 +92,13 @@ class NetworkAddInlineFormTest {
 
     @Test
     fun editingTemporaryConnectionsPersistsThemAndKeepsAutomaticOrCustomNames() {
-        for (protocol in listOf("FTP", "SFTP", "NFS", "HttpDirectory")) withNetworks { networks, queries ->
+        for (persisted in listOf(false, true)) for (protocol in listOf("FTP", "SFTP", "NFS", "HttpDirectory")) withNetworks { networks, queries ->
             val host = if (protocol == "HttpDirectory") "https://nas.example.test/files/" else "nas.example.test"
-            runBlocking { networks.addNetwork(Network("Old", "/", protocol, host, "", ""), false) }
+            runBlocking { networks.addNetwork(Network("Old", "/", protocol, host, "", ""), persisted) }
+            val originalId = networks.entries.single().id
             val screen = NetworkEditScreen(networks.entries.single())
             val navigator = BackStackAppNavigator(mutableListOf(AppRoute.Home, screen.toAppRoute()))
-            runSkikoComposeUiTest(size = Size(390f, 844f)) {
+            runSkikoComposeUiTest(size = Size(900f, 1400f)) {
                 setContent {
                     MaterialTheme {
                         CompositionLocalProvider(LocalAppNavigator provides navigator) { screen.Content() }
@@ -107,8 +112,14 @@ class NetworkAddInlineFormTest {
                 evidence.parentFile.mkdirs()
                 ImageIO.write(image, "png", evidence)
                 onNodeWithContentDescription(AppStrings.ui_save).performClick()
-                waitUntil(timeoutMillis = 5000) { networks.entries.single().isPersisted }
+                waitUntil(timeoutMillis = 5000) {
+                    networks.entries.single().isPersisted && navigator.routes == listOf(AppRoute.Home)
+                }
                 runOnIdle {
+                    val saved = networks.entries.single()
+                    if (persisted) assertEquals(originalId, saved.id) else assertTrue(saved.id > 0 && originalId < 0)
+                    assertEquals(saved.id, queries.selectAll().executeAsOne().id)
+                    assertEquals(1, networks.entries.size)
                     assertEquals(if (protocol == "SFTP") "Custom server" else "nas.example.test", queries.selectAll().executeAsOne().name)
                     assertEquals(listOf(AppRoute.Home), navigator.routes)
                 }
@@ -153,8 +164,40 @@ class NetworkAddInlineFormTest {
                 }
                 runOnIdle {
                     assertTrue(networks.entries.single().isPersisted)
+                    assertEquals("", networks.entries.single().network.extras.cloud.connectionId)
                     assertEquals("nas.example.test", queries.selectAll().executeAsOne().name)
                 }
+            }
+        }
+    }
+
+    @Test
+    fun captureAllWritableProtocolFormsWithoutCredentials() = withNetworks { _, _ ->
+        val screen = NetworkAddEntryScreen()
+        val navigator = BackStackAppNavigator(mutableListOf(AppRoute.Home, screen.toAppRoute()))
+        runSkikoComposeUiTest(size = Size(390f, 844f)) {
+            setContent {
+                MaterialTheme {
+                    CompositionLocalProvider(LocalAppNavigator provides navigator) { screen.Content() }
+                }
+            }
+            for (protocol in listOf("FTP", "SFTP", "SMB", "WebDav", "S3", "NFS", "Google Drive", "Dropbox", "Nextcloud", "Seafile")) {
+                if (protocol != "FTP") {
+                    onNode(hasScrollToIndexAction()).performScrollToIndex(0)
+                    onNodeWithText(AppStrings.ui_agreement).performClick()
+                    onNodeWithText(protocol).performScrollTo().performClick()
+                }
+                onNodeWithText(AppStrings.ui_save_database).assertDoesNotExist()
+                onNode(hasScrollToIndexAction()).performScrollToIndex(0)
+                val evidence = File("build/network-content-ui-evidence/add-" + protocol.lowercase().replace(" ", "-") + ".png")
+                evidence.parentFile.mkdirs()
+                ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", evidence)
+                onNode(hasScrollToIndexAction()).performScrollToNode(hasTestTag("storage-content-section"))
+                onNode(hasScrollToIndexAction()).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.ScrollBy) { it(0f, 10000f) }
+                onNodeWithTag("storage-content-section").assertIsDisplayed()
+                onNodeWithTag("storage-content-toggle").assertIsOff().assertIsNotEnabled()
+                ImageIO.write(onRoot().captureToImage().toAwtImage(), "png",
+                    File("build/network-content-ui-evidence/add-" + protocol.lowercase().replace(" ", "-") + "-content.png"))
             }
         }
     }
