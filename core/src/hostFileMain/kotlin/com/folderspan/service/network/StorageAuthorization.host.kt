@@ -93,7 +93,7 @@ internal class StorageAuthorizationManager(
             record = Pending(request, expiry, server = server, pollUrl = nextcloudUrl(server, poll.storageString("endpoint")), pollToken = poll.storageString("token"))
             start = StorageAuthorizationStart(handle, nextcloudUrl(server, result.storageString("login")), expiresAt = expiry)
         } else {
-            val provider = when (kind) { StorageAccountKind.GoogleDrive -> "google"; StorageAccountKind.Dropbox -> "dropbox"; else -> error("Unsupported authorization") }
+            val provider = when (kind) { StorageAccountKind.GoogleDrive -> "google"; StorageAccountKind.Dropbox -> "dropbox" }
             val verifier = token()
             val challenge = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT).encode(verifier.encodeToByteArray().sha256().bytes)
             val response = broker("start", buildJsonObject {

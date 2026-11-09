@@ -60,7 +60,7 @@ internal class FtpNetworkClient(private val network: NetworkConnectionConfig) : 
         private val sessions = NetworkSessionCache<FTPClient>(
             // FTP 控制连接由一个操作独占，NOOP 验证服务器尚未关闭空闲连接。
             isOpen = { it.isConnected && runCatching { it.sendNoOp() }.getOrDefault(false) },
-            close = { withContext(Dispatchers.IO) { runCatching { it.disconnect() }; Unit } },
+            close = { withContext(Dispatchers.IO) { runCatching { it.disconnect() } } },
             // 中断传输可能留下未消费的完成响应，不能将这样的连接交给下一个操作。
             isConnectionFailure = { true },
             exclusive = true,

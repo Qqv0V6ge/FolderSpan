@@ -596,9 +596,9 @@ fun mergeSyncTaskSnapshot(
             else -> computeNextRun(incoming, now)
         }
         incoming.copy(
-            lastRunAt = if (sameOwner) previous!!.lastRunAt else 0,
-            lastStatus = if (sameOwner) previous!!.lastStatus else SyncRunStatus.Idle,
-            lastMessage = if (sameOwner) previous!!.lastMessage else "",
+            lastRunAt = if (sameOwner) previous.lastRunAt else 0,
+            lastStatus = if (sameOwner) previous.lastStatus else SyncRunStatus.Idle,
+            lastMessage = if (sameOwner) previous.lastMessage else "",
             nextRunAt = nextRunAt,
         )
     }

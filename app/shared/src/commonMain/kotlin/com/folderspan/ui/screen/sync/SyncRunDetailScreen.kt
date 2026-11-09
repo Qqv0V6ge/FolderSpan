@@ -78,7 +78,7 @@ class SyncRunDetailScreen(
         val task = syncState.getTask(taskId)
         val records = syncState.recordsFor(taskId)
         val ownedByCurrentDevice = task?.let(syncState::isTaskOwnedByCurrentDevice) == true
-        val runtime = rememberSyncRuntimeStatistics(taskId, ownedByCurrentDevice && task?.lastStatus == SyncRunStatus.Running) {
+        val runtime = rememberSyncRuntimeStatistics(taskId, ownedByCurrentDevice && task.lastStatus == SyncRunStatus.Running) {
             val operations = syncState.activeOperationTasks(taskId)
             syncRuntimeStatistics(operations, operations.filter { it.status == StatusEnum.LOADING }.flatMapTo(mutableSetOf()) { taskState.transferWaitReasons(it.key) })
         }

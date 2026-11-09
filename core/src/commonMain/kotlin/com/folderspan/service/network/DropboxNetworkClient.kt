@@ -330,7 +330,6 @@ internal class DropboxNetworkClient(
     override suspend fun cancelUpload(session: StorageUploadSession): Result<Unit> = storageResult {
         validateUploadSession(session, "Dropbox")
         cancelledUploads.add(session.secret)
-        Unit
     }
 
     private fun sharing(operation: String) = "https://api.dropboxapi.com/2/sharing/$operation"
@@ -384,7 +383,6 @@ internal class DropboxNetworkClient(
         val headers = api.bearerHeaders() + ("Dropbox-API-Arg" to dropboxHeader(buildJsonObject { put("path", "rev:" + version.id) }))
         api.client.readStorageFile(Url(content("download")), metadata.storageLong("size") ?: -1L,
             headers, method = HttpMethod.Post, onChunk = onChunk).getOrThrow()
-        Unit
     }
 
     override suspend fun restoreVersion(version: StorageVersion, confirmed: Boolean): Result<NetworkFileEntry> = storageResult {
@@ -502,7 +500,7 @@ internal class DropboxNetworkClient(
             val page = listShares(path, cursor).getOrThrow()
             page.entries.firstOrNull(matches)?.let { return it }
             cursor = page.nextCursor ?: return null
-            check(seen.add(cursor!!)) { "Dropbox sharing pagination cycle" }
+            check(seen.add(cursor)) { "Dropbox sharing pagination cycle" }
         }
         error("Dropbox sharing page limit exceeded")
     }

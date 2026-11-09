@@ -229,7 +229,7 @@ internal class NextcloudNetworkClient(
         val properties = successfulProperties(advancedRequest(account, HttpMethod("PROPFIND"), target, "0"))
         val id = property(properties, "fileid").orEmpty()
         require(id.matches(Regex("[0-9]+"))) { "Nextcloud instance does not expose a stable file ID" }
-        require(path.reference?.id.isNullOrEmpty() || path.reference?.id == id) { "Nextcloud file identity changed" }
+        require(path.reference?.id.isNullOrEmpty() || path.reference.id == id) { "Nextcloud file identity changed" }
         return Triple(account, id, properties)
     }
 
@@ -330,7 +330,6 @@ internal class NextcloudNetworkClient(
         advancedHttp.readStorageFile(target, version.size ?: -1L,
             mapOf(HttpHeaders.Authorization to "Basic " + kotlin.io.encoding.Base64.encode((account.username + ":" + account.accessToken).encodeToByteArray())),
             { sameStorageOrigin(it, target) }, onChunk = onChunk).getOrThrow()
-        Unit
     }
 
     override suspend fun restoreVersion(version: StorageVersion, confirmed: Boolean): Result<NetworkFileEntry> = storageResult {
@@ -412,7 +411,6 @@ internal class NextcloudNetworkClient(
         } catch (error: Throwable) {
             compensateStorageShare(error) {
                 ocs(account, HttpMethod.Delete, sharesUrl(account, createdId))
-                Unit
             }
         }
     }
@@ -426,7 +424,6 @@ internal class NextcloudNetworkClient(
         val current = share(account, share.file, selected, sharingTimeZoneForOperation(account))
         require(current.id == share.id && current.canRevoke) { "Nextcloud share belongs to another account" }
         ocs(account, HttpMethod.Delete, sharesUrl(account, share.id))
-        Unit
     }
 
     override suspend fun close() {

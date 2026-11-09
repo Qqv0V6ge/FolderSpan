@@ -211,7 +211,6 @@ internal class GoogleDriveNetworkClient(
         validateUploadSession(session, "GoogleDrive")
         checkedSessionUrl(session.secret)
         cancelledUploads.add(session.secret)
-        Unit
     }
 
     private suspend fun selected(path: StoragePath, fileOnly: Boolean = false): CloudStorageNode {
@@ -262,7 +261,6 @@ internal class GoogleDriveNetworkClient(
         }
         api.client.readStorageFile(Url(revisionUrl(file.id, version.id, mapOf("alt" to "media"))),
             metadata.storageLong("size") ?: -1L, api.bearerHeaders(), onChunk = onChunk).getOrThrow()
-        Unit
     }
 
     override suspend fun restoreVersion(version: StorageVersion, confirmed: Boolean): Result<NetworkFileEntry> = storageResult {
@@ -333,7 +331,7 @@ internal class GoogleDriveNetworkClient(
             val page = listShares(path, cursor).getOrThrow()
             shares += page.entries
             cursor = page.nextCursor ?: return shares
-            check(seen.add(cursor!!)) { "Google Drive sharing pagination cycle" }
+            check(seen.add(cursor)) { "Google Drive sharing pagination cycle" }
         }
         error("Google Drive sharing page limit exceeded")
     }

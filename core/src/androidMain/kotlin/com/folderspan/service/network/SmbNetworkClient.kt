@@ -67,7 +67,7 @@ internal class SmbNetworkClient(private val network: NetworkConnectionConfig) : 
     companion object {
         private val sessions = NetworkSessionCache<AuthenticatedSmbSession>(
             isOpen = { it.isOpen },
-            close = { withContext(Dispatchers.IO) { runCatching { it.client.close() }; Unit } },
+            close = { withContext(Dispatchers.IO) { runCatching { it.client.close() } } },
             isConnectionFailure = ::isSmbConnectionFailure,
         )
     }

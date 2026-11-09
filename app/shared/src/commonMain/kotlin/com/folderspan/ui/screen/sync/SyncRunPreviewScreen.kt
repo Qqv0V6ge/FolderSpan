@@ -28,7 +28,9 @@ import com.folderspan.utils.WindowSizeClass
 import com.folderspan.utils.calculateWindowSizeClass
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.koin.compose.koinInject
 import strings.AppStrings
@@ -55,12 +57,14 @@ class SyncRunPreviewScreen(private val taskId: Long, private val pendingDeletion
         var rowsError by remember { mutableStateOf<PageErrorState?>(null) }
         var append by remember { mutableStateOf<PageAppendState>(PageAppendState.Idle) }
 
-        val currentToken by rememberUpdatedState(preview?.token)
-        DisposableEffect(syncState) {
-            onDispose {
-                val token = currentToken
-                if (token != null) scope.launch(NonCancellable) {
-                    withTimeout(5_000) { syncState.discardSyncPreview(token) }
+        LaunchedEffect(syncState) {
+            try {
+                awaitCancellation()
+            } finally {
+                preview?.token?.let { token ->
+                    withContext(NonCancellable) {
+                        withTimeout(5_000) { syncState.discardSyncPreview(token) }
+                    }
                 }
             }
         }

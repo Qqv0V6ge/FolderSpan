@@ -512,7 +512,7 @@ class SyncState(
                     ?: return IllegalArgumentException(if (source) AppStrings.ui_source_path_does_not_exist else AppStrings.ui_target_endpoint_unavailable)
                 if (source && task.selectedSources.isNotEmpty() && !location.isDirectory &&
                     (info.name != location.name || info.isDirectory || !location.storageReference?.parentId.isNullOrEmpty() &&
-                        info.storageReference?.parentId != location.storageReference?.parentId)) {
+                        info.storageReference?.parentId != location.storageReference.parentId)) {
                     return IllegalArgumentException("Selected source identity changed; select the source again")
                 }
                 val capabilities = endpointFiles.capabilities(desk).getOrElse { return it as? Exception ?: IllegalStateException(it) }
@@ -1957,7 +1957,6 @@ class SyncState(
             localStore?.deleteTaskState(taskId)
             clearSyncNotification(taskId)
             withContext(Dispatchers.Main) { tasks.removeAll { it.id == taskId } }
-            Unit
         }
 
         private fun deleteTaskFromStoreAsync(taskId: Long) {
