@@ -48,7 +48,8 @@ internal class StorageContentKeyStore(private val settings: Settings = createSto
     }
 
     fun keyForPasswordOperation(scope: String, owner: String): ByteArray = locked {
-        checkNotNull(passwordUnlocked[scope to owner]) { "Password location is locked; enter its content password" }.copyOf()
+        (passwordUnlocked[scope to owner] ?: throw StorageContentException(StorageContentErrorCode.Locked,
+            "Password location is locked; enter its content password")).copyOf()
     }
 
     fun lockPasswordLocation(scope: String, owner: String) = locked {

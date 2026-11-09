@@ -1,193 +1,202 @@
 package com.folderspan.service.webui
 
-import com.folderspan.data.main.network.CloudDriveExtras
 import com.folderspan.data.main.network.NetworkDriveExtras
+import com.folderspan.data.main.network.StorageContentLocationReference
 import com.folderspan.service.http.server.linkshare.*
 import com.folderspan.service.network.*
 import com.russhwolf.settings.MapSettings
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToString
 import java.nio.file.Files
+import java.util.UUID
 import kotlin.test.*
 
 class WebUiStorageContentPlatformTest {
-
-    @Test
-    fun encryptionContextIsSessionOwnedAndReconnectRequiresUnlock(): Unit = runBlocking {
-        val directory = Files.createTempDirectory("content-platform-test")
+    private class Fixture {
+        val directory = Files.createTempDirectory("password-platform-test")
         val settings = MapSettings()
-        val provider = TestStorageContentProvider()
-        val first = WebUiPlatformSession("first")
-        val second = WebUiPlatformSession("second")
-        val config = NetworkConnectionConfig("GoogleDrive", "", "", "",
-            extras = NetworkDriveExtras(cloud = CloudDriveExtras(accountId = "account", connectionId = "connection", rootId = "root")))
-        suspend fun request(session: WebUiPlatformSession, operation: String, input: WebUiStorageContentRequest): LinkShareHttpResponse =
+        val store = TestStorageContentVaultStore()
+        val contexts = mutableListOf<StorageContentHostContext>()
+        val sessions = mutableListOf<WebUiPlatformSession>()
+        val config = NetworkConnectionConfig("FTP", "fixture.invalid", "alice", "protocol-login")
+        fun session(token: String, now: () -> Long = { 0 }) =
+            WebUiPlatformSession(token, now).also(sessions::add)
+        suspend fun request(session: WebUiPlatformSession, operation: String, input: WebUiStorageContentRequest,
+            scheme: String = "http", host: String = "127.0.0.1", peer: String = "127.0.0.1"): LinkShareHttpResponse =
             storageContentPlatformRequest(LinkShareHttpRequest.from("POST",
-                "$WEB_UI_PLATFORM_PATH/storage/content/$operation",
-                remoteHost = "127.0.0.1",
+                "$WEB_UI_PLATFORM_PATH/storage/content/$operation", remoteHost = peer, scheme = scheme, host = host,
                 body = LinkShareHttpRequestBody.Bytes(platformJson.encodeToString(input).encodeToByteArray())),
-                session, createContext = { StorageContentHostContext(StorageContentKeyStore(settings), settings, directory, providerFactory = { provider }) }, resolveTask = { _, reference -> reference.hashCode().toLong() })
-        fun LinkShareHttpResponse.bytes() = (body as LinkShareHttpResponseBody.Bytes).bytes
-        fun LinkShareHttpResponse.handle() = platformJson.decodeFromString<WebUiHandle>(bytes().decodeToString()).id
-        fun LinkShareHttpResponse.status() = platformJson.decodeFromString<StorageContentStatus>(bytes().decodeToString())
-        try {
-            val handle = request(first, "open", WebUiStorageContentRequest("")).handle()
-            val base = WebUiStorageContentRequest(handle, config)
-            val initial = request(first, "status", base).status()
-            assertTrue(initial.available && initial.metadataProtectionAvailable)
-            assertFalse(initial.enabled)
-            request(first, "create", base)
-            assertFails {
-                storageContentPlatformRequest(LinkShareHttpRequest.from("POST",
-                    "$WEB_UI_PLATFORM_PATH/storage/content/export", host = "untrusted.example", remoteHost = "192.0.2.1",
-                    body = LinkShareHttpRequestBody.Bytes(platformJson.encodeToString(base).encodeToByteArray())), first)
-            }
-            val backup = platformJson.decodeFromString<ByteArray>(
-                request(first, "export", base.copy(password = "recovery test password")).bytes().decodeToString())
-            assertEquals(204, backup.size)
-            assertContentEquals(byteArrayOf(0, 0, 0, 2), backup.copyOfRange(8, 12))
-            request(first, "verify", base.copy(password = "recovery test password", backup = backup))
-            assertTrue(request(first, "status", base).status().unlocked)
-            assertFails { request(second, "status", base) }
-            val encoded = request(first, "status", base).bytes().decodeToString()
-            assertFalse(encoded.contains("recovery test password"))
-            assertFalse(encoded.contains("auth.storage.content"))
-            first.close()
-            val reopened = request(second, "open", WebUiStorageContentRequest("")).handle()
-            val after = base.copy(handle = reopened)
-            assertFalse(request(second, "status", after).status().unlocked)
-            request(second, "unlock", after)
-            assertTrue(request(second, "status", after).status().unlocked)
-            assertFails { request(second, "prepare", after.copy(taskKey = 123, stagedPath = "/not-owned")) }
-            assertFails { request(second, "cleanup", after.copy(taskKey = 999)) }
-            val taskReferenceA = java.util.UUID.randomUUID().toString()
-            val taskReferenceB = java.util.UUID.randomUUID().toString()
-            val taskA = after.copy(taskKey = 123, taskReference = taskReferenceA)
-            request(second, "stage", taskA)
-            val third = WebUiPlatformSession("third")
-            try {
-                val thirdHandle = request(third, "open", WebUiStorageContentRequest("")).handle()
-                request(third, "stage", taskA.copy(handle = thirdHandle, taskReference = taskReferenceB))
-                assertFails {
-                    request(third, "cleanup", taskA.copy(handle = thirdHandle))
-                }
-            } finally { third.close() }
-
-        } finally { first.close(); second.close(); directory.toFile().deleteRecursively() }
+                session, createContext = {
+                    StorageContentHostContext(StorageContentKeyStore(settings), settings, directory,
+                        providerFactory = { store.provider() }).also(contexts::add)
+                }, resolveTask = { _, reference -> reference.hashCode().toLong() })
+        suspend fun open(session: WebUiPlatformSession): WebUiStorageContentRequest = WebUiStorageContentRequest(
+            platformJson.decodeFromString<WebUiHandle>(request(session, "open", WebUiStorageContentRequest("")).bytes().decodeToString()).id,
+            config)
+        suspend fun close() {
+            sessions.forEach { it.close() }
+            directory.toFile().deleteRecursively()
+        }
     }
+
     @Test
-    fun expiredLeaseLocksContentAndDeletesOwnedPlaintext(): Unit = runBlocking {
-        var now = 0L
-        val directory = Files.createTempDirectory("content-lease-test")
-        val settings = MapSettings()
-        val provider = TestStorageContentProvider()
-        val context = StorageContentHostContext(StorageContentKeyStore(settings), settings, directory, providerFactory = { provider })
-        val session = WebUiPlatformSession("lease", now = { now })
-        val nextSession = WebUiPlatformSession("reconnected", now = { now })
-        val config = NetworkConnectionConfig("GoogleDrive", "", "", "",
-            extras = NetworkDriveExtras(cloud = CloudDriveExtras(accountId = "account", connectionId = "connection", rootId = "root")))
-        suspend fun request(owner: WebUiPlatformSession, operation: String, input: WebUiStorageContentRequest) =
-            storageContentPlatformRequest(LinkShareHttpRequest.from("POST",
-                "$WEB_UI_PLATFORM_PATH/storage/content/$operation", remoteHost = "127.0.0.1",
-                body = LinkShareHttpRequestBody.Bytes(platformJson.encodeToString(input).encodeToByteArray())),
-                owner, createContext = {
-                    if (owner === session) context else StorageContentHostContext(StorageContentKeyStore(settings), settings, directory, providerFactory = { provider })
-                }, resolveTask = { task, _ -> task })
-        fun LinkShareHttpResponse.bytes() = (body as LinkShareHttpResponseBody.Bytes).bytes
+    fun passwordLocationIsRemotePortableButItsUnlockIsSessionOwned(): Unit = runBlocking {
+        val fixture = Fixture()
+        val first = fixture.session("first")
+        val second = fixture.session("second")
+        val password = "content password with spaces "
         try {
-            val handle = platformJson.decodeFromString<WebUiHandle>(
-                request(session, "open", WebUiStorageContentRequest("")).bytes().decodeToString()).id
-            val base = WebUiStorageContentRequest(handle, config)
-            request(session, "create", base)
-            val backup = platformJson.decodeFromString<ByteArray>(
-                request(session, "export", base.copy(password = "recovery test password")).bytes().decodeToString())
-            request(session, "verify", base.copy(password = "recovery test password", backup = backup))
-            val stage = java.nio.file.Path.of(platformJson.decodeFromString<String>(
-                request(session, "stage", base.copy(taskKey = 73, entryId = "plain",
-                    taskReference = java.util.UUID.randomUUID().toString())).bytes().decodeToString()))
-            Files.writeString(stage, "private plaintext")
-            val unrelated = Files.writeString(directory.resolve("unrelated"), "keep")
+            val firstInput = fixture.open(first)
+            val inspected = platformJson.decodeFromString<StorageContentLocationStatus>(
+                fixture.request(first, "inspect", firstInput).bytes().decodeToString())
+            assertTrue(inspected.available && inspected.writable)
+            assertNull(inspected.reference)
+            assertEquals(0, fixture.store.writes)
+            val created = fixture.request(first, "setup-password", firstInput.copy(password = password))
+            assertEquals(200, created.statusCode)
+            val reference = platformJson.decodeFromString<StorageContentLocationReference>(created.bytes().decodeToString())
+            val configured = fixture.config.copy(extras = NetworkDriveExtras(contentEncryption = reference))
+            val base = firstInput.copy(config = configured)
+            assertTrue(fixture.request(first, "status", base).status().unlocked)
+            assertFalse(created.bytes().decodeToString().contains(password))
+            assertEquals(setOf("formatVersion", "enabled", "root", "vaultId"),
+                platformJson.parseToJsonElement(created.bytes().decodeToString()).let { it as kotlinx.serialization.json.JsonObject }.keys)
+            assertFails { fixture.request(second, "status", base) }
+            val other = fixture.open(second).copy(config = configured)
+            val seen = platformJson.decodeFromString<StorageContentLocationStatus>(
+                fixture.request(second, "inspect", other).bytes().decodeToString())
+            assertEquals(reference.vaultId, seen.reference?.vaultId)
+            assertFalse(fixture.request(second, "status", other).status().unlocked)
+            val unchanged = fixture.store.snapshot()
+            val wrong = fixture.request(second, "unlock-password", other.copy(password = "wrong"))
+            assertEquals(400, wrong.statusCode)
+            val error = platformJson.decodeFromString<WebUiJsonError>(wrong.bytes().decodeToString())
+            assertEquals(STORAGE_CONTENT_ERROR_PREFIX + StorageContentErrorCode.UnlockFailed.name, error.code)
+            assertFalse(error.error.contains("wrong"))
+            assertEquals(unchanged, fixture.store.snapshot())
+            assertEquals(200, fixture.request(second, "unlock-password", other.copy(password = password)).statusCode)
+            assertTrue(fixture.request(second, "status", other).status().unlocked)
+            assertEquals(200, fixture.request(second, "lock", other).statusCode)
+            assertFalse(fixture.request(second, "status", other).status().unlocked)
+            assertEquals(400, fixture.request(second, "unlock", other).statusCode)
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun plaintextRemotePasswordOperationsAreRejectedBeforeBodyParsingAndNeverWrite(): Unit = runBlocking {
+        val fixture = Fixture()
+        val session = fixture.session("secure-channel")
+        try {
+            for (operation in listOf("setup-password", "unlock-password")) {
+                for ((host, peer) in listOf(
+                    "remote.example" to "192.0.2.10", "127.0.0.1" to "192.0.2.10",
+                    "localhost.example" to "127.0.0.1", "127.1" to "127.0.0.1",
+                )) {
+                    val failure = assertFails {
+                        storageContentPlatformRequest(LinkShareHttpRequest.from("POST",
+                            "$WEB_UI_PLATFORM_PATH/storage/content/$operation", host = host, remoteHost = peer,
+                            body = LinkShareHttpRequestBody.Bytes("{invalid private input".encodeToByteArray())), session)
+                    }
+                    assertEquals("Content passwords require HTTPS or a local Runtime", failure.message)
+                }
+            }
+            val queryFailure = assertFails {
+                storageContentPlatformRequest(LinkShareHttpRequest.from("POST",
+                    "$WEB_UI_PLATFORM_PATH/storage/content/setup-password?password=private",
+                    remoteHost = "127.0.0.1",
+                    body = LinkShareHttpRequestBody.Bytes(byteArrayOf())), session)
+            }
+            assertEquals("Content passwords must use the request body", queryFailure.message)
+            assertEquals(0, fixture.store.writes)
+            val input = fixture.open(session)
+            assertEquals(200, fixture.request(session, "setup-password", input.copy(password = "https content password"),
+                scheme = "https", host = "remote.example", peer = "192.0.2.10").statusCode)
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun malformedRequestsDoNotExposePasswordInputAndRecoveryEndpointsAreUnavailable(): Unit = runBlocking {
+        val fixture = Fixture()
+        val session = fixture.session("malformed")
+        val secret = "CONTENT_PASSWORD_MUST_NOT_APPEAR"
+        try {
+            val failure = assertFails {
+                storageContentPlatformRequest(LinkShareHttpRequest.from("POST",
+                    "$WEB_UI_PLATFORM_PATH/storage/content/setup-password", remoteHost = "127.0.0.1",
+                    body = LinkShareHttpRequestBody.Bytes(("invalid JSON: " + secret).encodeToByteArray())), session)
+            }
+            assertEquals("Invalid content encryption request", failure.message)
+            assertNull(failure.cause)
+            assertFalse(failure.toString().contains(secret))
+            val input = fixture.open(session).copy(password = secret)
+            assertFalse(input.toString().contains(secret))
+            val wrongOperation = assertFails { fixture.request(session, "status", input) }
+            assertEquals("Content password is not valid for this operation", wrongOperation.message)
+            assertFalse(wrongOperation.toString().contains(secret))
+            for (operation in listOf("create", "export", "verify", "import")) {
+                val result = fixture.request(session, operation, input)
+                assertEquals(400, result.statusCode)
+                assertFalse(result.bytes().decodeToString().contains(secret))
+            }
+            assertEquals(0, fixture.store.writes)
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun expiredLeaseDeletesOnlyOwnedPlaintextAndReconnectRequiresPasswordAgain(): Unit = runBlocking {
+        var now = 0L
+        val fixture = Fixture()
+        val session = fixture.session("lease") { now }
+        val next = fixture.session("reconnected") { now }
+        try {
+            val initial = fixture.open(session)
+            val created = fixture.request(session, "setup-password", initial.copy(password = "lease content password"))
+            val reference = platformJson.decodeFromString<StorageContentLocationReference>(created.bytes().decodeToString())
+            val configured = fixture.config.copy(extras = fixture.config.extras.copy(contentEncryption = reference))
+            val base = initial.copy(config = configured)
+            val context = fixture.contexts.last()
+            val staged = fixture.request(session, "stage", base.copy(taskKey = 73, entryId = "plain",
+                taskReference = UUID.randomUUID().toString()))
+            val stage = java.nio.file.Path.of(platformJson.decodeFromString<String>(staged.bytes().decodeToString()))
+            Files.writeString(stage, "session-owned plaintext")
+            val unrelated = Files.writeString(fixture.directory.resolve("unrelated"), "keep")
             session.touchLease()
             now += WEB_UI_RESOURCE_LEASE_MS - 1
             assertFalse(session.expired())
-            assertTrue(context.status(config).getOrThrow().unlocked)
-            assertTrue(Files.exists(stage))
             now++
             assertTrue(session.expired())
             session.close()
             assertFalse(Files.exists(stage))
             assertTrue(Files.exists(unrelated))
-            assertFalse(context.status(config).getOrThrow().unlocked)
-            assertFails { request(session, "status", base) }
-            assertFails { request(nextSession, "status", base) }
-            val newHandle = platformJson.decodeFromString<WebUiHandle>(
-                request(nextSession, "open", WebUiStorageContentRequest("")).bytes().decodeToString()).id
-            val status = platformJson.decodeFromString<StorageContentStatus>(
-                request(nextSession, "status", base.copy(handle = newHandle)).bytes().decodeToString())
-            assertTrue(status.enabled)
-            assertFalse(status.unlocked)
-        } finally { session.close(); nextSession.close(); directory.toFile().deleteRecursively() }
+            assertFalse(context.status(configured).getOrThrow().unlocked)
+            assertFails { fixture.request(session, "status", base) }
+            assertFails { fixture.request(next, "status", base) }
+            val reopened = fixture.open(next).copy(config = configured)
+            assertFalse(fixture.request(next, "status", reopened).status().unlocked)
+            assertEquals(200, fixture.request(next, "unlock-password", reopened.copy(password = "lease content password")).statusCode)
+            assertTrue(fixture.request(next, "status", reopened).status().unlocked)
+        } finally { fixture.close() }
     }
 
     @Test
-    fun recoveryV2ImportStaysDisabledAndBeginRequiresOwnedTaskAndTarget(): Unit = runBlocking {
-        val directory = Files.createTempDirectory("content-runtime-recovery-v2")
-        val originalSettings = MapSettings()
-        val restoredSettings = MapSettings()
-        val provider = TestStorageContentProvider()
-        val original = WebUiPlatformSession("original-device")
-        val restored = WebUiPlatformSession("restored-device")
-        val config = NetworkConnectionConfig("GoogleDrive", "", "", "",
-            extras = NetworkDriveExtras(cloud = CloudDriveExtras(
-                accountId = "account", connectionId = "connection", rootId = "root")))
-        suspend fun request(owner: WebUiPlatformSession, operation: String, input: WebUiStorageContentRequest) =
-            storageContentPlatformRequest(LinkShareHttpRequest.from("POST",
-                "$WEB_UI_PLATFORM_PATH/storage/content/$operation", remoteHost = "127.0.0.1",
-                body = LinkShareHttpRequestBody.Bytes(platformJson.encodeToString(input).encodeToByteArray())),
-                owner, createContext = {
-                    val settings = if (owner === original) originalSettings else restoredSettings
-                    StorageContentHostContext(StorageContentKeyStore(settings), settings, directory,
-                        providerFactory = { provider })
-                }, resolveTask = { _, reference -> reference.hashCode().toLong() })
-        fun LinkShareHttpResponse.bytes() = (body as LinkShareHttpResponseBody.Bytes).bytes
-        suspend fun open(owner: WebUiPlatformSession) = WebUiStorageContentRequest(
-            platformJson.decodeFromString<WebUiHandle>(
-                request(owner, "open", WebUiStorageContentRequest("")).bytes().decodeToString()).id, config)
-        suspend fun status(owner: WebUiPlatformSession, base: WebUiStorageContentRequest) =
-            platformJson.decodeFromString<StorageContentStatus>(request(owner, "status", base).bytes().decodeToString())
+    fun taskReferencesAndStagesCannotCrossContexts(): Unit = runBlocking {
+        val fixture = Fixture()
+        val first = fixture.session("first-tasks")
+        val second = fixture.session("second-tasks")
         try {
-            val source = open(original)
-            request(original, "create", source)
-            val backup = platformJson.decodeFromString<ByteArray>(
-                request(original, "export", source.copy(password = "recovery test password")).bytes().decodeToString())
-            assertEquals(204, backup.size)
-            assertContentEquals(byteArrayOf(0, 0, 0, 2), backup.copyOfRange(8, 12))
-            val destination = open(restored)
-            assertFalse(status(restored, destination).hasKey)
-            assertFails {
-                request(restored, "import", destination.copy(password = "wrong recovery password", backup = backup))
-            }
-            val damaged = backup.copyOf().also { it[it.lastIndex] = (it.last().toInt() xor 1).toByte() }
-            assertFails {
-                request(restored, "import", destination.copy(password = "recovery test password", backup = damaged))
-            }
-            assertFalse(status(restored, destination).hasKey)
-            request(restored, "import", destination.copy(password = "recovery test password", backup = backup))
-            val imported = status(restored, destination)
-            assertTrue(imported.available && imported.metadataProtectionAvailable && imported.hasKey && imported.backupVerified)
-            assertFalse(imported.enabled || imported.unlocked)
-            val task = destination.copy(taskKey = 73, entryId = "ordinary",
-                taskReference = java.util.UUID.randomUUID().toString(), target = StoragePath("/selected-target"))
-            // A disabled, restored scope may create a new ordinary object; it still authenticates the catalog.
-            request(restored, "begin", task)
-            assertFails { request(original, "begin", task) }
-            assertFails { request(restored, "begin", task.copy(taskReference = java.util.UUID.randomUUID().toString())) }
-            assertFails { request(restored, "begin", task.copy(taskKey = 74, target = null)) }
-            request(restored, "unlock", destination)
-            assertFalse(status(restored, destination).enabled)
-            request(restored, "enabled", destination.copy(enabled = true))
-            assertTrue(status(restored, destination).let { it.enabled && it.unlocked && it.backupVerified })
-        } finally { original.close(); restored.close(); directory.toFile().deleteRecursively() }
+            val base = fixture.open(first)
+            val task = base.copy(taskKey = 73, entryId = "entry", taskReference = UUID.randomUUID().toString())
+            fixture.request(first, "stage", task)
+            assertFails { fixture.request(first, "prepare", task.copy(stagedPath = "/not-owned")) }
+            assertFails { fixture.request(first, "cleanup", task.copy(taskReference = UUID.randomUUID().toString())) }
+            assertFails { fixture.request(second, "cleanup", task) }
+            val other = fixture.open(second)
+            fixture.request(second, "stage", task.copy(handle = other.handle, taskReference = UUID.randomUUID().toString()))
+            assertFails { fixture.request(second, "cleanup", task.copy(handle = other.handle)) }
+        } finally { fixture.close() }
     }
 
 }
+
+private fun LinkShareHttpResponse.bytes() = (body as LinkShareHttpResponseBody.Bytes).bytes
+private fun LinkShareHttpResponse.status() = platformJson.decodeFromString<StorageContentStatus>(bytes().decodeToString())

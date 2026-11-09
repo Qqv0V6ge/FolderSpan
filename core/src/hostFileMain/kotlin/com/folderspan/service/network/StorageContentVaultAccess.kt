@@ -14,8 +14,9 @@ import kotlin.io.encoding.Base64
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
-internal class StorageContentInitializationConflictException :
-    Exception("Multiple password locations were found; preserve all candidates and resolve initialization before writing")
+internal class StorageContentInitializationConflictException : StorageContentException(
+    StorageContentErrorCode.InitializationConflict,
+    "Multiple password locations were found; preserve all candidates and resolve initialization before writing")
 
 /** Uses existing list/stream IO only. No rename, shared manifest or conditional-write assumption. */
 @OptIn(ExperimentalUuidApi::class)
@@ -170,6 +171,34 @@ internal class StorageContentVaultAccess(
                 "Ciphertext object authentication digest does not match its commit"
             }
         } finally { hash.close() }
+    }
+
+    suspend fun inspect(knownVaultId: String = ""): String? {
+        val current = scan()
+        requireUniqueCandidate(current)
+        if (current.candidates.isEmpty()) {
+            if (knownVaultId.isNotEmpty()) throw StorageContentException(StorageContentErrorCode.DamagedLocation,
+                "Known password location metadata is missing")
+            if (current.entries.isNotEmpty()) {
+                val pending = settings.getStringOrNull(pendingName)?.let(Base64::decode)
+                val pendingId = pending?.let(StorageContentPasswordLocation::vaultId)
+                if (pendingId == null || current.entries.any { it.name != pendingId + ".root" }) {
+                    throw StorageContentException(StorageContentErrorCode.DamagedLocation,
+                        "Incomplete password location material is present")
+                }
+            }
+            return null
+        }
+        val candidate = current.candidates.single()
+        val descriptor = readBytes(current, candidate, StorageContentPasswordLocation.ENCODED_BYTES)
+        val id = StorageContentPasswordLocation.vaultId(descriptor)
+        val root = current.roots.singleOrNull { it.name == id + ".root" }
+        if (candidate.name != id + ".location" || knownVaultId.isNotEmpty() && knownVaultId != id ||
+            root == null || root.size !in 48..(64 * 1024L + 48)) {
+            throw StorageContentException(StorageContentErrorCode.DamagedLocation,
+                "Password location root or identity is missing or changed")
+        }
+        return id
     }
 
     suspend fun initializeOrUnlock(password: CharArray, knownVaultId: String = ""): StorageContentPasswordLocation.Unlocked {

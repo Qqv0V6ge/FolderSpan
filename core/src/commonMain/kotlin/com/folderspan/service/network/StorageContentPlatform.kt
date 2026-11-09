@@ -19,7 +19,19 @@ data class StorageContentStatus(
 )
 
 @Serializable
-data class StoragePreparedContentUpload(val path: String, val size: Long, val sourceVersion: String)
+data class StorageContentLocationStatus(
+    val available: Boolean = false,
+    val writable: Boolean = false,
+    val root: StoragePath = StoragePath("/"),
+    val reference: StorageContentLocationReference? = null,
+)
+
+@Serializable
+data class StorageContentDownload(val file: FileSimpleInfo, val target: StoragePath, val size: Long)
+
+@Serializable
+data class StoragePreparedContentUpload(val path: String, val size: Long, val sourceVersion: String,
+    val target: StoragePath? = null)
 
 /** Stable connection and configured directory/library identity; never OAuth secrets or display names. */
 @OptIn(ExperimentalUuidApi::class)
@@ -46,6 +58,24 @@ internal fun storageContentPasswordOwner(config: NetworkConnectionConfig, root: 
 }
 
 interface StorageContentOperations {
+    suspend fun inspectPasswordLocation(config: NetworkConnectionConfig): Result<StorageContentLocationStatus> =
+        Result.success(StorageContentLocationStatus())
+    suspend fun uploadEncryptionEnabled(config: NetworkConnectionConfig, taskKey: Long, entryId: String): Result<Boolean> =
+        status(config).map { it.enabled }
+    suspend fun resolveUploadTarget(config: NetworkConnectionConfig, target: StoragePath): Result<StoragePath> =
+        if (config.extras.contentEncryption == null) Result.success(target)
+        else Result.failure(StorageContentException(StorageContentErrorCode.Unavailable,
+            "Password location upload routing is unavailable on this execution host"))
+    suspend fun logicalList(config: NetworkConnectionConfig, directory: StoragePath): Result<List<NetworkFileEntry>?> =
+        unavailablePasswordOperation(config)
+    suspend fun resolveDownload(config: NetworkConnectionConfig, file: FileSimpleInfo): Result<StorageContentDownload?> =
+        unavailablePasswordOperation(config)
+    suspend fun renameLogical(config: NetworkConnectionConfig, source: StoragePath, target: StoragePath): Result<Boolean?> =
+        unavailablePasswordOperation(config)
+    suspend fun deleteLogical(config: NetworkConnectionConfig, path: StoragePath, isDirectory: Boolean): Result<Boolean?> =
+        unavailablePasswordOperation(config)
+    suspend fun createLogicalDirectory(config: NetworkConnectionConfig, path: StoragePath): Result<Boolean?> =
+        unavailablePasswordOperation(config)
     suspend fun setupPassword(config: NetworkConnectionConfig, password: CharArray): Result<StorageContentLocationReference> =
         Result.failure(UnsupportedOperationException("Password locations are unavailable on this execution host"))
     suspend fun unlockPassword(config: NetworkConnectionConfig, password: CharArray): Result<Unit> =
@@ -98,3 +128,8 @@ internal object UnsupportedStorageContentOperations : StorageContentOperations {
     override suspend fun logicalFile(config: NetworkConnectionConfig, file: FileSimpleInfo): Result<FileSimpleInfo?> = Result.success(null)
     override suspend fun cleanup(taskKey: Long) = Result.success(Unit)
 }
+
+private fun <T> unavailablePasswordOperation(config: NetworkConnectionConfig): Result<T?> =
+    if (config.extras.contentEncryption == null) Result.success(null)
+    else Result.failure(StorageContentException(StorageContentErrorCode.Unavailable,
+        "Password location operations are unavailable on this execution host"))

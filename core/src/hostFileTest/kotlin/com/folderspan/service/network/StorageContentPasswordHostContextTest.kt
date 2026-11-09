@@ -29,6 +29,54 @@ class StorageContentPasswordHostContextTest {
             FileSystem.SYSTEM_TEMPORARY_DIRECTORY / ("password-host-test-" + Uuid.random()), { store.provider() })
 
     @Test
+    fun inspectBeforeFirstSaveNeverInitializesOrUnlocksAndCorruptKnownMaterialIsNotNew() = runSuspendTest {
+        val store = TestStorageContentVaultStore()
+        val config = first.copy(extras = NetworkDriveExtras())
+        host(store).use { source ->
+            val blank = source.inspectPasswordLocation(config).getOrThrow()
+            assertTrue(blank.available)
+            assertTrue(blank.writable)
+            assertEquals(null, blank.reference)
+            assertEquals(0, store.writes)
+            val reference = source.setupPassword(config, password).getOrThrow()
+            val configured = config.copy(extras = config.extras.copy(contentEncryption = reference))
+            host(store).use { observer ->
+                val writes = store.writes
+                val found = observer.inspectPasswordLocation(config).getOrThrow()
+                assertEquals(reference.vaultId, found.reference?.vaultId)
+                assertFalse(observer.status(configured).getOrThrow().unlocked)
+                assertEquals(writes, store.writes)
+                val name = "/.folderspan-vault/" + reference.vaultId + ".root"
+                store.files.remove(name)
+                val failure = observer.inspectPasswordLocation(configured).exceptionOrNull()
+                assertTrue(failure is StorageContentException)
+                assertEquals(StorageContentErrorCode.DamagedLocation, failure.code)
+                assertEquals(writes, store.writes)
+            }
+        }
+    }
+
+    @Test
+    fun knownUnlockedLocationCanValidateEnableWithoutPasswordAndClosingIntentKeepsKeys() = runSuspendTest {
+        val store = TestStorageContentVaultStore()
+        host(store).use { source ->
+            val reference = source.setupPassword(first, password).getOrThrow()
+            val config = first.copy(extras = first.extras.copy(contentEncryption = reference))
+            val writes = store.writes
+            source.setEnabled(config, true).getOrThrow()
+            source.setEnabled(config, false).getOrThrow()
+            assertTrue(source.status(config).getOrThrow().unlocked)
+            assertTrue(source.status(config).getOrThrow().hasKey)
+            val name = "/.folderspan-vault/" + reference.vaultId + ".root"
+            store.files[name] = store.files.getValue(name).copyOf().also { it[it.lastIndex] = (it.last().toInt() xor 1).toByte() }
+            val failure = source.setEnabled(config, true).exceptionOrNull()
+            assertTrue(failure is StorageContentException)
+            assertEquals(StorageContentErrorCode.DamagedLocation, failure.code)
+            assertEquals(writes, store.writes)
+        }
+    }
+
+    @Test
     fun differentLocalAccountsAndConnectionIdsRecoverWithPasswordButNeverInheritUnlock() = runSuspendTest {
         val store = TestStorageContentVaultStore()
         host(store).use { a ->

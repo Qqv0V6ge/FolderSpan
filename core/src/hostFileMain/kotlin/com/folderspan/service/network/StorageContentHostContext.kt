@@ -34,6 +34,26 @@ internal class StorageContentHostContext(
     private val fileSystem = FileSystem.SYSTEM
     private val json = Json { encodeDefaults = true }
 
+    override suspend fun inspectPasswordLocation(config: NetworkConnectionConfig): Result<StorageContentLocationStatus> = storageResult {
+        withStageLock { check(!closed) { "Content context is closed" } }
+        config.extras.contentEncryption?.let {
+            if (it.formatVersion != 1) throw StorageContentException(StorageContentErrorCode.UnsupportedFormat,
+                "Unsupported password location reference")
+        }
+        withProvider(config) { provider ->
+            val root = config.extras.contentEncryption?.root ?: provider.rootLocation
+            requireSafeNetworkWritePath(root.path)
+            require(root.path.startsWith('/') && root.path.none(Char::isISOControl)) { "Invalid password location root" }
+            val capabilities = provider.effectiveCapabilities().getOrThrow()
+            val available = provider is ChunkReadableNetworkClient && capabilities.read
+            val id = if (available) StorageContentVaultAccess(provider, root, settings, storageContentPasswordOwner(config, root))
+                .inspect(config.extras.contentEncryption?.vaultId.orEmpty()) else null
+            StorageContentLocationStatus(available = available,
+                writable = available && capabilities.write && !config.extras.cloud.readOnly, root = root,
+                reference = id?.let { StorageContentLocationReference(root = root, vaultId = it) })
+        }
+    }
+
     override suspend fun setupPassword(config: NetworkConnectionConfig, password: CharArray): Result<StorageContentLocationReference> = storageResult {
         withStageLock { check(!closed) { "Content context is closed" } }
         config.extras.contentEncryption?.let {
@@ -41,8 +61,8 @@ internal class StorageContentHostContext(
             if (it.vaultId.isNotEmpty()) storageContentScope(config)
         }
         withProvider(config) { provider ->
-            check(provider.effectiveCapabilities().getOrThrow().write && !config.extras.cloud.readOnly) {
-                "This location is read-only"
+            if (!provider.effectiveCapabilities().getOrThrow().write || config.extras.cloud.readOnly) {
+                throw StorageContentException(StorageContentErrorCode.ReadOnly, "This location is read-only")
             }
             val root = config.extras.contentEncryption?.root ?: provider.rootLocation
             requireSafeNetworkWritePath(root.path)
@@ -160,6 +180,18 @@ internal class StorageContentHostContext(
         else keys.lock(storageContentScope(config))
     }
     override suspend fun setEnabled(config: NetworkConnectionConfig, enabled: Boolean): Result<Unit> = storageResult {
+        val reference = config.extras.contentEncryption
+        if (reference != null) {
+            if (enabled) withProvider(config) { provider ->
+                if (!provider.effectiveCapabilities().getOrThrow().write || config.extras.cloud.readOnly) {
+                    throw StorageContentException(StorageContentErrorCode.ReadOnly, "This location is read-only")
+                }
+                val key = keys.keyForPasswordOperation(storageContentScope(config), storageContentPasswordOwner(config, reference.root))
+                try { StorageContentVaultAccess(provider, reference.root, settings, storageContentPasswordOwner(config, reference.root))
+                    .history(reference.vaultId, key) } finally { key.fill(0) }
+            }
+            return@storageResult
+        }
         if (enabled) withProvider(config) { provider ->
             check(provider.contentManifestConditionalWrites) { "This backend cannot safely classify encrypted content" }
             withManifest(config, provider) { it.read() }

@@ -87,3 +87,13 @@ ANDROID_HOME=/home/webb/Android/Sdk
 - 复用 Google Drive/Dropbox 的有界完整分页；修复 S3 缺少/矛盾延续状态、截断响应和重复游标误判，目录及递归列举均有上界。新增分页失败回归，并通过已有 S3/Cloud 协议测试。
 - 主开发机完整过滤组同上命令通过（2m 10s，日志 /tmp/extend-encryption-history-tests.log）；随后加固检查点初次读取锁，再运行 `./gradlew --no-daemon --max-workers=4 -Pkotlin.compiler.execution.strategy=in-process :core:jvmTest --tests '*StorageContentVaultCommitTest' --tests '*StorageContentHistoryTest' --tests '*StorageContentPaginationTest'`，BUILD SUCCESSFUL，1m 50s；日志 /tmp/extend-encryption-checkpoint-tests.log。
 - 已同步 docs/networking/network-protocol-requirements.md 及索引：当前格式、安全提交、初始化冲突、未知材料拒绝、完整视图及新设备未知历史限制；文档明确应用接入和真实服务验收尚在后续组，不把基础测试视为十协议完成。
+
+## Web 密码 API 与真实 Runtime（任务 4.1、4.2）
+
+- 浏览器只发送内容密码到已选 Runtime 的认证 HTTPS/WSS 或严格 loopback 通道。Runtime 执行探测、创建、解锁及文件操作；返回的密码位置引用只含四个公开字段。密码不进入 URL 或浏览器持久配置；敏感请求字节发送后清零，未宣称能够物理清除 JavaScript/Kotlin String。
+- 独立内容上下文按连接资源归属；切换、退出及重连使迟到登录与密码响应失效。新增公开 sessionGeneration 供表单清理草稿，失败不能断开已换入的新连接。浏览器回归代码尚待 JS/Karma 运行，任务 4.3 未勾选。
+- 主开发机 JDK17 执行 core:jvmTest 六类过滤与 app:headlessRuntime:createDistributable，使用 --no-daemon --max-workers=4 -Pkotlin.compiler.execution.strategy=in-process -PruntimeWebUi=none；主代码和 Runtime 发行目录成功生成。测试首次有两处测试辅助导入/作用域编译错误，修复后再验证，未将首轮失败算通过。
+- 随后的 UI/Core 联合命令中 --tests 实际作用于最后的 Shared 任务，Core 因而完整运行：410 suites / 2333 tests / 0 failures / 37 skipped。其中 Web 平台 5、HTTP 8、内容安全 1、密码上下文 6 项均成功。日志 /tmp/extend-encryption-ui-regression.log；Shared 截图调用失败后单独修复重跑，不影响 Core 通过结论。
+- 真实 Runtime 使用任务独立 user.home/XDG 目录、512MiB 堆，产物 app/headlessRuntime/build/compose/binaries/main/app/FolderSpan-Runtime/bin/FolderSpan-Runtime；HEAD 5945ee49 加本阶段未提交源码。在 Nextcloud 34.0.5 的自有 UUID 根目录执行 loopback HTTP/WS 和 HTTPS/WSS 两轮：bootstrap、inspect 不创建、setup、不同会话默认锁定、错误密码 UnlockFailed、正确解锁、独立锁定与重连锁定均通过，最终退出会话并删除自有远端测试根。
+- 命令：node /tmp/folderspan-encryption-runtime-web-smoke.cjs http://127.0.0.1:12043 /tmp/folderspan-encryption-runtime-web-usz6qged/runtime.log /tmp/folderspan-encryption-acceptance-mlhq9j10/config.json；HTTPS 轮 origin 改为 https://127.0.0.1:12043 并追加 --self-signed-loopback，只信任本任务回环自签名证书，不改系统信任。真实密码与协议凭据仅从 0600 文件读取，不在记录中打印。
+- 本次真实交互尚未执行加密文件上传/下载；对应公共 IO 和第六组真实验收仍未完成。已更新 web-ui.md 的公开引用、受保护通道、上下文隔离与生命周期边界，待浏览器完整回归后核对任务 4.4。

@@ -2,12 +2,14 @@ package com.folderspan.service.webui
 
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.main.network.CloudDriveExtras
+import com.folderspan.data.main.network.StorageContentLocationReference
 import com.folderspan.data.main.network.NetworkDriveExtras
 import com.folderspan.service.network.NetworkConnectionConfig
 import com.folderspan.service.network.StorageContentHostContext
 import com.folderspan.service.network.StorageContentKeyStore
 import com.folderspan.service.network.StorageContentStatus
 import com.folderspan.service.network.TestStorageContentProvider
+import com.folderspan.service.network.TestStorageContentVaultStore
 import com.folderspan.service.http.server.linkshare.*
 import com.folderspan.service.mcp.file.FileEndpointErrorCode
 import com.folderspan.service.mcp.file.FileEndpointException
@@ -319,7 +321,7 @@ class WebUiPlatformHttpTest {
         val sessions = WebUiSessionStore(nowMillis = { now }, idleTimeoutMs = 1_000)
         val contexts = mutableListOf<StorageContentHostContext>()
         // Remote authenticated catalog persists while individual HTTP session contexts close.
-        val contentProvider = TestStorageContentProvider()
+        val contentProvider = TestStorageContentVaultStore().provider()
         val platform = object : WebUiPlatform by JvmWebUiPlatform() {
             override suspend fun hostInfo(session: WebUiPlatformSession) = WebUiHostInfo(
                 separator = "/", home = directory.toString(), cache = directory.toString(),
@@ -332,8 +334,7 @@ class WebUiPlatformHttpTest {
         }
         val handler = WebUiRequestHandler(credentials, sessions, WebUiSecurityPolicy { setOf("127.0.0.1") },
             PlaceholderWebUiDocumentRoot(), platform)
-        val config = NetworkConnectionConfig("GoogleDrive", "", "", "",
-            extras = NetworkDriveExtras(cloud = CloudDriveExtras(accountId = "account", connectionId = "connection", rootId = "root")))
+        var config = NetworkConnectionConfig("FTP", "fixture.invalid", "alice", "protocol-login")
         suspend fun command(path: String, token: String = "", bytes: ByteArray = byteArrayOf()) =
             handler.handleCommand(LinkShareHttpRequest.from("POST", path, remoteHost = "127.0.0.1",
                 headers = buildMap {
@@ -362,19 +363,19 @@ class WebUiPlatformHttpTest {
                 val opened = content(token, "open", WebUiStorageContentRequest(""))
                 assertEquals(200, opened.statusCode)
                 val handle = platformJson.decodeFromString<WebUiHandle>(opened.bytes().decodeToString()).id
-                val base = WebUiStorageContentRequest(handle, config)
+                var base = WebUiStorageContentRequest(handle, config)
                 val context = contexts.last()
                 assertFalse(context.status(config).getOrThrow().unlocked)
                 if (index == 0) {
-                    assertEquals(200, content(token, "create", base).statusCode)
-                    val exported = content(token, "export", base.copy(password = "recovery test password"))
-                    assertEquals(200, exported.statusCode)
-                    val backup = platformJson.decodeFromString<ByteArray>(exported.bytes().decodeToString())
-                    assertEquals(200, content(token, "verify", base.copy(password = "recovery test password", backup = backup)).statusCode)
-                } else assertEquals(200, content(token, "unlock", base).statusCode)
+                    val configured = content(token, "setup-password", base.copy(password = "runtime content password"))
+                    assertEquals(200, configured.statusCode)
+                    val reference = platformJson.decodeFromString<StorageContentLocationReference>(configured.bytes().decodeToString())
+                    config = config.copy(extras = config.extras.copy(contentEncryption = reference))
+                    base = base.copy(config = config)
+                } else assertEquals(200, content(token, "unlock-password", base.copy(password = "runtime content password")).statusCode)
                 val enabledStatus = context.status(config).getOrThrow()
                 assertTrue(enabledStatus.unlocked)
-                assertTrue(enabledStatus.enabled && enabledStatus.backupVerified && enabledStatus.metadataProtectionAvailable)
+                assertTrue(enabledStatus.enabled && enabledStatus.metadataProtectionAvailable)
                 val staged = content(token, "stage", base.copy(taskKey = index.toLong() + 1, entryId = "plain",
                     taskReference = java.util.UUID.randomUUID().toString()))
                 assertEquals(200, staged.statusCode)

@@ -41,19 +41,23 @@ internal object StorageContentPasswordLocation {
         return try {
             Unlocked(parsed.vaultId, StorageContentCrypto.aesGcm(false, wrappingKey, parsed.nonce,
                 domain + encoded.copyOf(PREFIX_BYTES), parsed.ciphertext))
+        } catch (_: StorageContentAuthenticationException) {
+            throw StorageContentException(StorageContentErrorCode.UnlockFailed,
+                "Unable to unlock; check the content password or location material")
         } finally { wrappingKey.fill(0) }
     }
 
     private class Parsed(val vaultId: String, val salt: ByteArray, val nonce: ByteArray, val ciphertext: ByteArray)
 
     private fun parse(encoded: ByteArray): Parsed {
-        require(encoded.size == ENCODED_BYTES) { "Invalid password location length" }
+        if (encoded.size != ENCODED_BYTES) throw StorageContentException(
+            StorageContentErrorCode.DamagedLocation, "Invalid password location length")
         val input = Buffer().write(encoded)
-        require(input.readByteArray(8).contentEquals(magic) && input.readInt() == VERSION) {
-            "Unsupported password location format"
-        }
+        if (!input.readByteArray(8).contentEquals(magic) || input.readInt() != VERSION) throw StorageContentException(
+            StorageContentErrorCode.UnsupportedFormat, "Unsupported password location format")
         val vaultId = Uuid.fromByteArray(input.readByteArray(16)).toString()
-        require(input.readInt() == ITERATIONS) { "Unsupported password location derivation" }
+        if (input.readInt() != ITERATIONS) throw StorageContentException(
+            StorageContentErrorCode.UnsupportedFormat, "Unsupported password location derivation")
         return Parsed(vaultId, input.readByteArray(32), input.readByteArray(12), input.readByteArray(48))
     }
 }

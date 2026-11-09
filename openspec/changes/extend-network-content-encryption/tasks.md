@@ -30,8 +30,8 @@
 
 ## 4. Web 与所选 Runtime
 
-- [ ] 4.1 扩展现有 `WebUiStorageContentPlatform` 与浏览器 actual 的密码创建/解锁操作，维持 Runtime 执行密码派生和文件 IO；平台测试验证明文主密钥不回传浏览器，非敏感位置引用按 Runtime 隔离。
-- [ ] 4.2 对密码操作复用已认证 HTTPS/loopback 通道和敏感参数脱敏，拒绝非 loopback 明文 HTTP；在现有 Web 平台测试中验证发送前拒绝、无 URL/日志泄露、无浏览器持久密码及明文回退。
+- [x] 4.1 扩展现有 `WebUiStorageContentPlatform` 与浏览器 actual 的密码创建/解锁操作，维持 Runtime 执行密码派生和文件 IO；平台测试验证明文主密钥不回传浏览器，非敏感位置引用按 Runtime 隔离。
+- [x] 4.2 对密码操作复用已认证 HTTPS/loopback 通道和敏感参数脱敏，拒绝非 loopback 明文 HTTP；在现有 Web 平台测试中验证发送前拒绝、无 URL/日志泄露、无浏览器持久密码及明文回退。
 - [ ] 4.3 绑定请求、密码草稿及解锁显示到 Runtime 会话和目标，处理取消、断线、刷新及迟到响应；浏览器回归测试覆盖 A 到 B 切换期间解锁响应和中断提交，验证旧结果不作用于 B、重连先核对而非重放。
 - [ ] 4.4 更新 `docs/networking/web-ui.md` 及索引中的密码处理、受保护通道、上下文隔离和浏览器生命周期说明；使用本组自动化及一次真实 Runtime 交互核对文档步骤。
 

@@ -2,6 +2,7 @@ package com.folderspan.service.network
 
 import com.folderspan.androidContext
 import com.folderspan.data.file.FileSimpleInfo
+import com.folderspan.data.main.network.StorageContentLocationReference
 import com.folderspan.security.TinkEncryption
 import kotlinx.coroutines.CancellationException
 
@@ -34,6 +35,7 @@ internal class AndroidKeystoreStorageContentOperations(
     }
 
     private suspend fun requireOrdinaryScope(config: NetworkConnectionConfig, failure: Throwable) {
+        if (config.extras.contentEncryption != null) throw failure
         // Absence must be known. A damaged settings record cannot be treated as an empty key store.
         val existing = try { hasContentKey(config) }
         catch (cancelled: CancellationException) { throw cancelled }
@@ -54,6 +56,27 @@ internal class AndroidKeystoreStorageContentOperations(
         }
         block(operations).getOrThrow()
     }
+
+    override suspend fun inspectPasswordLocation(config: NetworkConnectionConfig): Result<StorageContentLocationStatus> =
+        checked { it.inspectPasswordLocation(config) }
+    override suspend fun setupPassword(config: NetworkConnectionConfig, password: CharArray): Result<StorageContentLocationReference> =
+        checked { it.setupPassword(config, password) }
+    override suspend fun unlockPassword(config: NetworkConnectionConfig, password: CharArray): Result<Unit> =
+        checked { it.unlockPassword(config, password) }
+    override suspend fun uploadEncryptionEnabled(config: NetworkConnectionConfig, taskKey: Long, entryId: String): Result<Boolean> =
+        checked(config, allowOrdinary = true) { it.uploadEncryptionEnabled(config, taskKey, entryId) }
+    override suspend fun resolveUploadTarget(config: NetworkConnectionConfig, target: StoragePath): Result<StoragePath> =
+        checked(config, allowOrdinary = true) { it.resolveUploadTarget(config, target) }
+    override suspend fun logicalList(config: NetworkConnectionConfig, directory: StoragePath): Result<List<NetworkFileEntry>?> =
+        checked(config, allowOrdinary = true) { it.logicalList(config, directory) }
+    override suspend fun resolveDownload(config: NetworkConnectionConfig, file: FileSimpleInfo): Result<StorageContentDownload?> =
+        checked(config, allowOrdinary = true) { it.resolveDownload(config, file) }
+    override suspend fun renameLogical(config: NetworkConnectionConfig, source: StoragePath, target: StoragePath): Result<Boolean?> =
+        checked(config, allowOrdinary = true) { it.renameLogical(config, source, target) }
+    override suspend fun deleteLogical(config: NetworkConnectionConfig, path: StoragePath, isDirectory: Boolean): Result<Boolean?> =
+        checked(config, allowOrdinary = true) { it.deleteLogical(config, path, isDirectory) }
+    override suspend fun createLogicalDirectory(config: NetworkConnectionConfig, path: StoragePath): Result<Boolean?> =
+        checked(config, allowOrdinary = true) { it.createLogicalDirectory(config, path) }
 
     override suspend fun status(config: NetworkConnectionConfig): Result<StorageContentStatus> = storageResult {
         val failure = protectionFailure()

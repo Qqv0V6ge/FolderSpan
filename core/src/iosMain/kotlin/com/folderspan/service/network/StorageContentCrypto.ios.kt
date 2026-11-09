@@ -109,9 +109,9 @@ internal actual object StorageContentCrypto {
                     }
                 }
                 output.usePinned {
-                    check(EVP_CipherFinal_ex(context, it.addressOf(written).reinterpret(), length.ptr) == 1) {
-                        "Content authentication failed"
-                    }
+                    val finalized = EVP_CipherFinal_ex(context, it.addressOf(written).reinterpret(), length.ptr)
+                    if (!encrypt && finalized != 1) throw StorageContentAuthenticationException()
+                    check(finalized == 1) { "Content cipher finalization failed" }
                 }
                 written += length.value
                 check(written == inputSize) { "Unexpected content cipher length" }

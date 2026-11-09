@@ -76,10 +76,18 @@ internal object StorageContentCommitCodec {
         return prefix + authenticate(key, prefix)
     }
 
-    fun decode(encoded: ByteArray, key: ByteArray, vaultId: String): StorageContentCommit {
+    fun decode(encoded: ByteArray, key: ByteArray, vaultId: String): StorageContentCommit = try {
+        decodeRecord(encoded, key, vaultId)
+    } catch (error: StorageContentException) { throw error }
+    catch (_: Exception) {
+        throw StorageContentException(StorageContentErrorCode.DamagedLocation, "Authenticated content metadata is damaged")
+    }
+
+    private fun decodeRecord(encoded: ByteArray, key: ByteArray, vaultId: String): StorageContentCommit {
         require(encoded.size in 48..(MAX_PAYLOAD_BYTES + 48)) { "Invalid content commit length" }
         val input = Buffer().write(encoded)
-        require(input.readByteArray(8).contentEquals(magic) && input.readInt() == 1) { "Unsupported content commit format" }
+        if (!input.readByteArray(8).contentEquals(magic) || input.readInt() != 1) throw StorageContentException(
+            StorageContentErrorCode.UnsupportedFormat, "Unsupported content commit format")
         val length = input.readInt()
         require(length in 0..MAX_PAYLOAD_BYTES && encoded.size == length + 48) { "Invalid content commit payload length" }
         val payload = input.readByteArray(length.toLong())

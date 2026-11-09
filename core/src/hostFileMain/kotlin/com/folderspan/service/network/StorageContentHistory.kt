@@ -1,7 +1,8 @@
 package com.folderspan.service.network
 
 internal class StorageContentRevisionConflictException(val entryId: String, val revisions: List<String>) :
-    Exception("This entry has concurrent revisions; preserve all branches and resolve the conflict")
+    StorageContentException(StorageContentErrorCode.Conflict,
+        "This entry has concurrent revisions; preserve all branches and resolve the conflict")
 
 /** Replays authenticated append records; no clock or backend listing order chooses a winner. */
 internal class StorageContentHistory private constructor(
