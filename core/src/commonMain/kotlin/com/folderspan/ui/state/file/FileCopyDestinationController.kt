@@ -42,7 +42,6 @@ class CopyDestinationRequest internal constructor(
     val operationState: FileOperationState,
     private val submitRequest: suspend () -> CopyBatchAdmissionResult,
     private val resolveDirectoryRequest: suspend (CopyEndpointIdentity, FileSimpleInfo) -> CopyDestination,
-    private val refreshRequest: () -> Unit,
     private val releaseRequest: () -> Unit,
 ) {
     private var closed = false
@@ -54,12 +53,6 @@ class CopyDestinationRequest internal constructor(
         check(!closed) { AppStrings.ui_target_endpoint_unavailable }
         return resolveDirectoryRequest(endpoint, directory)
     }
-
-    fun refresh() {
-        check(!closed) { AppStrings.ui_target_endpoint_unavailable }
-        refreshRequest()
-    }
-
 
     fun close() {
         if (closed) return
@@ -133,7 +126,6 @@ internal class FileCopyDestinationController(private val fileState: FileState) {
             return CopyDestinationRequest(draft, discovery, context.operations,
                 submitRequest = { admission.submit(draft) },
                 resolveDirectoryRequest = { endpoint, directory -> resolveDirectory(context, endpoint, directory) },
-                refreshRequest = { requireRuntime(context); discovery.refresh(fileState.deviceState, fileState.networkState) },
                 releaseRequest = {
                     context.closed = true
                     context.lease?.let { ExternalFileResourceLeaseRegistry.releaseProducer(it.id) }

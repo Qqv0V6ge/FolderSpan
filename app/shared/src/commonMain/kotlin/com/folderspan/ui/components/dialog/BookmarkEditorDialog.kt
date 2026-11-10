@@ -154,10 +154,11 @@ fun PathSelectorDialog(
     onDismiss: () -> Unit,
     initialDirectory: FileSimpleInfo? = null,
     extraActions: @Composable RowScope.() -> Unit = {},
-    onConfirm: (FileSimpleInfo?) -> Unit,
+    onConfirmFiles: ((List<FileSimpleInfo>) -> Unit)? = null,
+    onConfirm: (FileSimpleInfo?) -> Unit = {},
 ) {
     val folders = remember { FileSelectorConstraints(allowedKinds = setOf(FileSelectorEntryKind.Directory)) }
-    var selected by remember { mutableStateOf<FileSimpleInfo?>(null) }
+    var selected by remember { mutableStateOf(emptyList<FileSimpleInfo>()) }
 
     FullSizeFileSelectorDialog(
         onDismissRequest = onDismiss,
@@ -174,7 +175,9 @@ fun PathSelectorDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(selected) }, enabled = selected != null) {
+            TextButton(onClick = {
+                if (onConfirmFiles != null) onConfirmFiles(selected.toList()) else onConfirm(selected.lastOrNull())
+            }, enabled = selected.isNotEmpty()) {
                 Text(AppStrings.ui_ok)
             }
         },
@@ -183,15 +186,15 @@ fun PathSelectorDialog(
             deskType = deskType,
             openPath = openPath,
             initialDirectory = initialDirectory,
-            isSingleSelection = true,
+            isSingleSelection = onConfirmFiles == null,
             displayConstraints = folders,
             selectionConstraints = folders,
             initialSelectionUiState = FileSelectionUiState(
-                selected?.let { item -> listOf(item) } ?: emptyList(),
+                selected,
             ),
             fileFilterTypesUiState = FileFilterTypeListUiState(listOf(FileFilterType.Folder)),
             onFilesSelected = { choices ->
-                selected = choices.lastOrNull()
+                selected = choices.toList()
             },
         )
     }

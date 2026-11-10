@@ -34,6 +34,9 @@ class CopyDestinationUiTest : ChineseLocalizationTest() {
                 setContent { MaterialTheme(colorScheme = if (index % 2 == 0) lightColorScheme() else darkColorScheme()) { CopyDestinationSample() } }
                 onNodeWithTag("copy-submit").assertIsDisplayed().assertIsEnabled()
                 onNodeWithTag("copy-target-list").assertIsDisplayed()
+                onNodeWithText(AppStrings.copy_destination_sources.format(count = "3")).assertDoesNotExist()
+                onNodeWithText("选择保存位置，默认复制到各资源的主目录。").assertDoesNotExist()
+                onNodeWithContentDescription("刷新位置").assertDoesNotExist()
                 onNodeWithTag("copy-target-list").performScrollToNode(hasTestTag("copy-add-directory:Local"))
                 onNodeWithTag("copy-add-directory:Local").assertIsDisplayed()
                 onNodeWithTag("copy-search").assertDoesNotExist()
@@ -99,6 +102,30 @@ class CopyDestinationUiTest : ChineseLocalizationTest() {
         runOnIdle { assertEquals(2, state.selected.value.size) }
         onNodeWithTag("copy-resource-select:Local").performClick()
         runOnIdle { assertTrue(state.selected.value.isEmpty()) }
+    }
+
+    @Test fun removeButtonIsLeftOfTheCheckboxAndDoesNotToggleOtherLocations() = runSkikoComposeUiTest(size = Size(1000f, 900f)) {
+        val (state, targets) = sampleCopyDestinationState()
+        setContent { MaterialTheme { TestPage(state, targets) } }
+        val path = "/mnt/Archive/Photos/2026/Travel/Originals"
+        val remove = onNodeWithTag("copy-remove-directory:Local:$path")
+        val checkbox = onNodeWithTag("copy-select-directory:Local:$path", useUnmergedTree = true)
+        assertTrue(remove.fetchSemanticsNode().boundsInRoot.right < checkbox.fetchSemanticsNode().boundsInRoot.left)
+        remove.performClick()
+        onNodeWithTag("copy-target:Local:$path").assertDoesNotExist()
+        runOnIdle { assertEquals(1, state.selected.value.size) }
+        onNodeWithTag("copy-remove-directory:Local:/home/webb").performClick()
+        onNodeWithTag("copy-target:Local:/home/webb").assertDoesNotExist()
+        onNodeWithTag("copy-add-directory:Local").assertIsEnabled()
+        runOnIdle { assertTrue(state.selected.value.isEmpty()) }
+    }
+
+    @Test fun submittedLocationsCannotBeRemovedFromTheDraft() = runSkikoComposeUiTest(size = Size(1000f, 900f)) {
+        val (state, targets) = sampleCopyDestinationState()
+        setContent { MaterialTheme { TestPage(state, targets, accepted = listOf(targets.first())) } }
+        onNodeWithTag("copy-remove-directory:Local:/home/webb").assertIsNotEnabled()
+        onNodeWithTag("copy-target:Local:/home/webb").assertIsNotEnabled()
+        runOnIdle { assertEquals(1, state.selected.value.size) }
     }
 
     @Test fun longNamesResizingAndLargerTextKeepTheSameResourceSelection() = runSkikoComposeUiTest(size = Size(1100f, 900f)) {
@@ -181,16 +208,18 @@ class CopyDestinationUiTest : ChineseLocalizationTest() {
         runOnIdle { assertEquals(1, state.selected.value.size) }
     }
 
-    @Composable private fun TestPage(state: CopyDestinationState, targets: List<CopyDestination>, loads: List<CopyDestinationLoad> = emptyList(), onRetry: (CopyEndpointIdentity) -> Unit = {}, onBrowse: (CopyDestination) -> Unit = {}, onSubmit: () -> Unit = {}) {
+    @Composable private fun TestPage(state: CopyDestinationState, targets: List<CopyDestination>, loads: List<CopyDestinationLoad> = emptyList(), onRetry: (CopyEndpointIdentity) -> Unit = {}, onBrowse: (CopyDestination) -> Unit = {}, onSubmit: () -> Unit = {}, accepted: List<CopyDestination> = emptyList()) {
+        val removed = remember { mutableStateListOf<CopyFileSnapshot>() }
         val controls by state.controls.collectAsState()
         val selected by state.selected.collectAsState()
         val resources = targets.distinctBy { it.directory.endpoint }.map { target ->
             CopyDestinationLoad(target.directory.endpoint, target.connectionName, listOf(target), false)
         }
-        CopyDestinationPage(controls, loads + resources, selected, state.visibleDestinations(targets), state.sources, false, emptyList(), null,
+        CopyDestinationPage(controls, loads + resources, selected, state.visibleDestinations(targets).filterNot { target -> removed.any { it.sameLocation(target.directory) } }, state.sources, false, accepted, null,
             onBack = {}, onScroll = state::rememberScroll,
             onToggle = { target -> if (selected.any { it.directory.sameLocation(target.directory) }) state.remove(target.directory) else state.select(target) },
             onToggleResource = { group -> if (group.all { target -> selected.any { it.directory.sameLocation(target.directory) } }) group.forEach { state.remove(it.directory) } else state.selectAll(group) },
-            onBrowse = onBrowse, onRetry = onRetry, onRefresh = {}, onSubmit = onSubmit)
+            onRemove = { target -> state.remove(target.directory); removed.add(target.directory) },
+            onBrowse = onBrowse, onRetry = onRetry, onSubmit = onSubmit)
     }
 }

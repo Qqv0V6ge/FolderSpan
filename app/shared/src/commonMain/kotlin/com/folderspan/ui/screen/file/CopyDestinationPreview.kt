@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.ui.tooling.preview.Preview
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
@@ -52,14 +53,16 @@ internal fun sampleCopyDestinationState(): Pair<CopyDestinationState, List<CopyD
 @Composable
 internal fun CopyDestinationSample() {
     val (state, targets) = remember { sampleCopyDestinationState() }
+    val removed = remember { mutableStateListOf<CopyFileSnapshot>() }
     val controls by state.controls.collectAsState()
     val selected by state.selected.collectAsState()
     CopyDestinationPage(controls, targets.distinctBy { it.directory.endpoint }.map { CopyDestinationLoad(it.directory.endpoint, it.connectionName, listOf(it), false) },
-        selected, state.visibleDestinations(targets), state.sources, false, emptyList(), null,
+        selected, state.visibleDestinations(targets).filterNot { target -> removed.any { it.sameLocation(target.directory) } }, state.sources, false, emptyList(), null,
         onBack = {}, onScroll = state::rememberScroll,
         onToggle = { target -> if (selected.any { it.directory.sameLocation(target.directory) }) state.remove(target.directory) else state.select(target) },
         onToggleResource = { group -> if (group.all { target -> selected.any { it.directory.sameLocation(target.directory) } }) group.forEach { state.remove(it.directory) } else state.selectAll(group) },
-        onBrowse = {}, onRetry = {}, onRefresh = {}, onSubmit = {})
+        onRemove = { target -> state.remove(target.directory); removed.add(target.directory) },
+        onBrowse = {}, onRetry = {}, onSubmit = {})
 }
 
 @Preview(name = "Compact", widthDp = 360, heightDp = 800)

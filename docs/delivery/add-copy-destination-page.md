@@ -1,24 +1,24 @@
 # 复制目标页交付与验证记录
 
-日期：2026-11-10。变更：`add-copy-destination-page`。本记录对应用户明确的资源聚合卡片、剩余空间和目录 Dialog 布局，保留来源文件清单及旧设备复制兼容修复。
+日期：2026-11-10。变更：`add-copy-destination-page`。本记录对应资源卡片、目录批量选择与位置移除，主体已移除来源说明与手动刷新，保留来源文件清单及旧设备复制兼容修复。
 
 ## 交付行为
 
 文件单项和批量菜单的复制箭头进入当前窗口的“复制到”页面。本机、每台设备和每个网络连接各占一张 Column 卡片；顶行按图标、名称、剩余空间、添加按钮和资源选择排列，下方列出默认主目录和追加的保存位置。卡片按目录数量自然形成瀑布网格，最小列宽 320 dp、间距 16 dp、左右边距 24 dp。资源复选框批量选择该卡片的位置，单个位置也可取消；批量选择失败恢复原选择。
 
-卡片加号直接使用已有 PathSelectorDialog，目录约束和网络初始对象引用保留；取消或确认后仍处于同一复制路由。本机“选择其他本机目录”也改为 Dialog，沿用平台原有授权，不添加没有实际位置的目标。CopyDirectoryScreen 和 CopyMoreLocationsScreen 已删除，不再新增目录导航路由。
+卡片加号直接使用已有 PathSelectorDialog，复制流程启用多目录选择，逐项核验后统一追加；任一项失败不追加且保留原选择。其他四处原有调用继续单选。目录约束和网络初始对象引用保留；取消或确认后仍处于同一复制路由。本机“选择其他本机目录”也改为 Dialog，沿用平台原有授权，不添加没有实际位置的目标。CopyDirectoryScreen 和 CopyMoreLocationsScreen 已删除，不再新增目录导航路由。
 
 剩余空间来自本机主目录所在卷或既有 PathInfo。设备服务保留根列表中同路径的已知容量，并为主目录补充可用的本机容量；失败回退未知，远程 Apple 容量隐藏规则保留。没有有效总容量、旧端没有数据或网络未提供容量时显示“剩余空间未知”；已知剩余零显示零。容量仅作提示，不排序或拒绝选择，不新增容量 RPC。
 
-页面沿用 Material 3 动态主题、顶栏、复选框、Dialog 和固定复制底栏，选中资源为 secondaryContainer。来源按钮继续带数量并打开只读 BottomSheet，不访问全局分享选择。没有搜索、类型筛选、折叠、已选侧栏或独立复制窗口。原生分享只作可读来源；旧设备缺少可选写权限预检仍沿用现有写入链路。
+页面沿用 Material 3 动态主题、顶栏、复选框、Dialog 和固定复制底栏，选中资源为 secondaryContainer。主体直接展示资源卡片，不重复显示来源数量/说明，也不提供手动刷新按钮。每条保存位置的 Checkbox 左侧提供删除 IconButton，仅移除草稿目标，已提交位置禁用。默认目录移除后使用路由级快照过滤发现结果，保留卡片和添加入口，显式重新添加可恢复；实际磁盘目录不删除。来源按钮继续带数量并打开只读 BottomSheet，不访问全局分享选择。没有搜索、类型筛选、折叠、已选侧栏或独立复制窗口。原生分享只作可读来源；旧设备缺少可选写权限预检仍沿用现有写入链路。
 
 整批预检、来源版本、准确连接与对象引用、自复制和父子冲突、幂等及部分受理、位置预留、后台任务租约、暂停、取消、失败重试、持久化恢复和任务产物清理保留。受理成功反馈“已提交”，不是“已复制完成”。
 
 ## 工作副本
 
-- Linux：`fedora`，x86_64；`/home/webb/FolderSpanProjects/worktrees/add-copy-destination-page`，分支 `feat/add-copy-destination-page`；本轮基于 `914f86c1`。
+- Linux：`fedora`，x86_64；`/home/webb/FolderSpanProjects/worktrees/add-copy-destination-page`，分支 `feat/add-copy-destination-page`；本轮基于 `f5fe663f`。
 - macOS：`Mac.lan`，Darwin arm64；`/Users/webb/FolderSpanProjects/worktrees/add-copy-destination-page`；编译前同步本次源码。
-- 文档：Linux `/home/webb/FolderSpanProjects/worktrees/add-copy-destination-page-docs`，分支 `docs/add-copy-destination-page`；本轮基于 `0e1da1f`。
+- 文档：Linux `/home/webb/FolderSpanProjects/worktrees/add-copy-destination-page-docs`，分支 `docs/add-copy-destination-page`；本轮基于 `d46e99c`。
 - 本地客户端与文档最终同步远端提交，保留分享历史、法律文档及其索引的本地改动；不推送或归档变更。
 
 ## 页面简化阶段验证（4ff307c6）
@@ -103,3 +103,23 @@ Gradle 公共参数为 `--no-daemon --max-workers=2 -PincludeProMain=false -Pkot
 本轮测试中的中间失败分别来自跨模块 nullable 属性的 smart cast、测试对合并语义树和完整容量文本的错误匹配，以及目录面包屑主动缩略了较长临时目录名。已读取实际语义树并修正断言，最终全量 JVM 包含这些用例且全部通过；未通过改生产行为迎合测试。
 
 未做 Redmi 真机传输、Android/iOS 真机、Windows 构建或 iOS 链接/签名。容量未知不禁用复制，但这不是实际可写或空间充足的保证；真实写入继续由现有任务和设备权限检查处理。
+
+## 精简说明、目录多选与位置移除
+
+本轮删除主体来源说明和手动刷新按钮/请求回调，来源仍通过顶栏数量按钮查看；初始发现及失败连接的局部重试保留。复制目录 Dialog 的多选回调仅用于此流程，原有四处单目录调用继续使用原回调；全部目录先 resolveDirectory，再 selectAll，成功后才更新追加列表和移除记录。
+
+位置行新增左侧删除图标，按“位置内容、删除、Checkbox”排列。默认和追加位置均可移除；删除只更新草稿与路由内移除记录，保持物理目录和已提交任务不变。默认路径不会被后续渲染恢复，卡片和添加按钮仍可用。既有 resolveFileSelectorConfirmSelection 已支持确认当前目录及保留对象引用，直接复用其行为进行恢复。
+
+专项包含批量追加多个目录、其中一项在确认前失效时零追加、旧调用维持单选、按钮位置、移除不误触选择、不删除磁盘目录、默认移除/取消/重新添加，以及已提交位置不可移除。目录导航夹具原先取消了整个 FileState.mainScope，导致默认发现无法运行；现仅取消启动子任务，并在 finally 取消根 scope。没有通过新增生产兜底满足该测试。
+
+最终专项 `/tmp/copy-batch-verified-ui.log`：CopyDestinationUiTest 10 项与 CopyDestinationNavigationTest 6 项全部通过，覆盖批量追加、其中一项失效时零追加、单选兼容、按钮位置、移除不误触选择/不删磁盘目录、已提交位置锁定，以及默认位置移除后不重现、取消不恢复、显式添加可恢复。
+
+最终命令沿用普通版、JDK 17、`--no-daemon --max-workers=2` 及 `--continue`，执行 `:app:shared:check :app:shared:compileAndroidMain :app:shared:compileKotlinJs :app:shared:compileKotlinWasmJs :app:desktopApp:compileKotlin :core:jvmTest`；core 的选择器沿用上一阶段十组专项。日志 `/tmp/copy-batch-required-check.log`。
+
+- core 123/123、shared 全量 JVM 439/439、JS 275/275、Wasm 275/275 通过；JVM/桌面、Android、JS、Wasm 共享代码编译通过。
+- 完整 shared:check 仍因 Android Host 272 项中的 42 项失败而失败：38 项 Build.FINGERPRINT 空值、2 项缩略图结果为空、2 项缩略图协程超时。未在干净基线复测，不将其称为完整检查通过或已证明无关的基线失败。
+- macOS iOS Simulator arm64 共享编译通过，日志 `/tmp/copy-batch-final-ios.log`；六个修改的生产源码/资源文件 SHA256 与 Linux 一致，未执行链接或签名。
+- wrapper 1915068、daemon 1915110、driver 1914839、临时 Xvfb 1915064 均已确认退出；macOS 构建正常退出。未替换现有生产应用进程。
+- 双语教程 frontmatter、图片、本地链接和差异检查通过；页面、目录多选与来源清单截图已更新。纯教程未执行站点完整构建。
+
+未做 Redmi/Android/iOS 真机验收或 Windows 构建。目录只从草稿移除；已提交任务仍由后台拥有，不把草稿移除当作取消任务。
