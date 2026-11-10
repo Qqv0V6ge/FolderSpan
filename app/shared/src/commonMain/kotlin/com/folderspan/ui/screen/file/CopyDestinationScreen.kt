@@ -317,7 +317,7 @@ internal fun CopyDestinationPage(
                 val color = if (checkedCount > 0) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow
                 Surface(shape = MaterialTheme.shapes.large, color = color,
                     modifier = Modifier.fillMaxWidth().testTag("copy-resource:${endpoint.connectionBinding}")) {
-                    Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(Modifier.fillMaxWidth().testTag("copy-resource-header:${endpoint.connectionBinding}"),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Icon(endpoint.endpoint.protocol.copyDestinationIcon(), null, Modifier.size(24.dp))

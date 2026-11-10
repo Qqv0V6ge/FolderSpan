@@ -165,3 +165,11 @@ Gradle 公共参数为 `--no-daemon --max-workers=2 -PincludeProMain=false -Pkot
 - 本轮最终 driver 2038007、wrapper 2038239、Xvfb 2038233 及跟踪子进程 [2038279] 已退出；之前专项与 macOS 构建子进程也已确认退出。首轮专项只修复测试导入同名冲突，次轮补齐旧行点击断言到独立 Checkbox 的迁移，没有为测试改变生产行为。
 
 未做 Android/iOS 真机、跨物理设备传输或 Windows 构建。现有运行应用需重新加载代码后使用新版页面。
+
+## 卡片内部留白补充
+
+按反馈将资源卡片内部四周 padding 从 8 dp 增加为 16 dp，页面网格四周和卡片之间仍为 8 dp，条目间距仍为 8 dp。按钮交互与实时资源订阅保持原行为。
+
+在 Linux 工作树 `d5338401` 加本轮修改执行 `:app:shared:check --continue`，沿用普通版、JDK17、`--no-daemon --max-workers=2` 与临时 Xvfb；共享 JVM 444/444、JS 275/275、Wasm 275/275 通过，包括六尺寸亮暗、大字体及原有交互回归。完整 check 仍因 Android Host 272 项中 42 项失败而失败，未在干净基线复测或声称完整检查通过。日志 `/tmp/copy-padding-required.log`。最终 wrapper 2052882、Xvfb 2052878、driver 2052652 及跟踪子进程已退出。
+
+macOS 同步后 `:app:shared:compileKotlinIosSimulatorArm64` 通过，日志 `/tmp/copy-padding-ios.log`；本次子进程已退出。教程共用的页面、来源清单和目录选择三张截图已更新，差异检查通过。未重复 core 专项、桌面入口编译、真机或 Windows 验收；本轮只修改共享界面的一处 padding，不改业务逻辑。
