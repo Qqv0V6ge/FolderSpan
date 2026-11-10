@@ -18,6 +18,9 @@ import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.PathUtils
 import com.folderspan.utils.isDropDirectoryWritable
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -65,6 +68,19 @@ class CopyDestinationDiscovery(val runtimeId: String, parentScope: CoroutineScop
 
     fun refresh(deviceState: DeviceState, networkState: NetworkState) {
         refresh(captureSources(deviceState, networkState))
+    }
+
+    internal fun observe(deviceState: DeviceState, networkState: NetworkState) {
+        refresh(deviceState, networkState)
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            snapshotFlow {
+                Triple(
+                    deviceState.devices.map { it to it.host.toMap() },
+                    deviceState.shares.map { it to (it.session to it.session?.isActive) },
+                    networkState.entries.map { it.network to it.network.connectionConfig() },
+                )
+            }.drop(1).collect { refresh(deviceState, networkState) }
+        }
     }
 
     fun snapshotSources(

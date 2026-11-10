@@ -1,5 +1,6 @@
 package com.folderspan.ui.state.file
 
+import androidx.compose.runtime.snapshots.Snapshot
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.folderspan.createSettings
 import com.folderspan.utils.DataEncryptionKey
@@ -143,6 +144,40 @@ class CopyDestinationMixedJvmTest {
         }
         suspend fun await(result: CopyBatchAdmissionResult) {
             withTimeout(30_000) { while (result.accepted.flatMap { it.taskKeys }.any { tasks.getTask(it)?.status in listOf(StatusEnum.LOADING, StatusEnum.PAUSE) }) delay(20) }
+        }
+    }
+
+    @Test fun discoveryObservesDeviceAndNetworkChangesUntilClosed() = runBlocking {
+        fixture {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            val discovery = CopyDestinationDiscovery("live", scope)
+            suspend fun waitFor(condition: () -> Boolean) {
+                Snapshot.sendApplyNotifications()
+                withTimeout(10_000) { while (!condition()) delay(10) }
+            }
+            try {
+                discovery.observe(state.deviceState, state.networkState)
+                val original = state.deviceState.devices.single()
+                waitFor { discovery.loads.value.any { it.endpoint.endpoint.sourceId == original.id && !it.loading } }
+                val added = original.copy(id = "new-device", name = "New device")
+                state.deviceState.devices.add(added)
+                waitFor { discovery.loads.value.any { it.connectionName == "New device" } }
+                state.deviceState.devices.remove(original)
+                waitFor { discovery.loads.value.none { it.endpoint.endpoint.sourceId == original.id } }
+                state.deviceState.devices[0] = added.copy(name = "Renamed device")
+                waitFor { discovery.loads.value.any { it.connectionName == "Renamed device" } }
+                val entry = state.networkState.entries.single()
+                state.networkState.entries.clear()
+                waitFor { discovery.loads.value.none { it.endpoint.endpoint.protocol == FileProtocol.Network } }
+                state.networkState.entries.add(entry)
+                waitFor { discovery.loads.value.any { it.endpoint.endpoint.protocol == FileProtocol.Network } }
+                discovery.close()
+                val closed = discovery.loads.value
+                state.deviceState.devices.clear()
+                Snapshot.sendApplyNotifications()
+                delay(50)
+                assertEquals(closed, discovery.loads.value)
+            } finally { discovery.close(); scope.cancel() }
         }
     }
 

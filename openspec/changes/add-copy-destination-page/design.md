@@ -2,11 +2,11 @@
 
 ## 用户操作与视觉
 
-本次按用户反馈替换复杂的目标浏览器。使用现有 AppScaffold、MaterialTheme、TopAppBar、Card、Checkbox、Dialog 与 Button，沿用应用动态色和字体。资源使用 Computer、Smartphone、Cloud 图标，路径作为次级信息；资源卡片沿用设备管理页的零阴影 Card，选中使用 secondaryContainer，可用连接使用 primaryContainer 透明度 0.34，其余使用 surface；图标使用 secondaryContainer 透明度 0.55、14 dp 圆角底板和 10 dp 内边距，标题用 titleMedium，卡片内边距 8 dp。使用 Compose 自带 LazyVerticalStaggeredGrid，列宽最小 320 dp，左右 24 dp 内边距，间距 16 dp。每个资源只占一张 Column 卡片，顶行按图标、名称、添加、选择排列，下方显示全部保存位置。卡片自然高度随目录数量、名称、路径和状态变化，宽屏使用完整可用宽度，手机自动单列；矮窗口滚动网格而保留底栏。GridList 当前基于普通 LazyVerticalGrid，因此此处直接使用标准瀑布网格，不为单页改动扩展公共组件。
+本次按用户反馈替换复杂的目标浏览器。使用现有 AppScaffold、MaterialTheme、TopAppBar、Card、Checkbox、Dialog 与 Button，沿用应用动态色和字体。资源使用 Computer、Smartphone、Cloud 图标，路径作为次级信息；资源卡片使用普通 Surface，选中为 secondaryContainer，其余为 surfaceContainerLow；取消连接底色及图标底板，直接显示 24 dp 图标和 titleSmall 标题。卡片内边距 8 dp、内部间距 8 dp；网格四周边距和卡片间距均为 8 dp，底栏水平 12 dp、垂直 8 dp。头部和位置内容区域只布局，不提供点击、悬停、焦点或多选语义；各复选框单独提供有名称的多选操作，加号与删除按钮独立处理，保留 48 dp 触摸区域。使用 Compose 自带 LazyVerticalStaggeredGrid，列宽最小 320 dp。每个资源只占一张 Column 卡片，顶行按图标、名称、添加、选择排列，下方显示全部保存位置。卡片自然高度随目录数量、名称、路径和状态变化，宽屏使用完整可用宽度，手机自动单列；矮窗口滚动网格而保留底栏。GridList 当前基于普通 LazyVerticalGrid，因此此处直接使用标准瀑布网格，不为单页改动扩展公共组件。
 
 用户只需勾选资源，再点击“复制”。底部数量反映全部选择。每张卡片的添加按钮直接打开既有 PathSelectorDialog，使用目录约束并保留网络对象引用，支持一次选择多个文件夹；全部 resolveDirectory 完成并通过 selectAll 后才追加，失败保持原选择与位置列表，不增加目录路由。PathSelectorDialog 的原有单目录回调保留，只有提供 onConfirmFiles 的复制页启用多选。本机的“选择其他本机目录”在 Dialog 内接平台已有授权入口。Dialog 取消不修改已有选择，底层页面保留滚动位置；追加路径按准确位置去重并拒绝父子重叠。
 
-主体直接展示资源卡片，删除来源数量/说明区与手动刷新按钮及其未发布的请求刷新回调；来源快照仍由顶栏数量按钮查看，初始加载和失败连接的局部重试保留。
+主体直接展示资源卡片，删除来源数量/说明区与手动刷新按钮及其未发布的请求刷新回调；来源快照仍由顶栏数量按钮查看，初始加载和失败连接的局部重试保留。请求作用域中的发现器通过 snapshotFlow 订阅设备列表及 host、分享 Session、网络连接配置变化；变化时复用既有刷新代次和取消机制重新发现，关闭请求取消订阅。未选且不再发现的缓存位置不进入页面，已选或已受理位置保持准确端点，失效已选项显示不可用并允许取消。
 
 每条保存位置按“名称和路径、移除 IconButton、Checkbox”排列；移除只修改草稿，不删除磁盘内容。路由保存 removedDirectories 快照，用于过滤默认发现项并移除选择/追加项，避免重新渲染恢复默认路径。保留资源卡片与添加入口；显式添加同一位置时清除移除记录，已提交目标不允许移除。添加入口在默认目录已移除时从既有默认目录开始浏览，复用选择器已有的当前目录确认与对象引用，不另造确认模式。
 

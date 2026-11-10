@@ -8,9 +8,6 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.selection.triStateToggleable
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
@@ -26,10 +23,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.state.ToggleableState
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.folderspan.data.file.FileProtocol
@@ -116,7 +113,9 @@ class CopyDestinationScreen(
             controls = controls, loads = loads, selected = selected,
             candidates = state.visibleDestinations((selected + loads.flatMap { it.destinations } + addedDirectories).fold(emptyList()) { known, target ->
                 if (known.any { it.directory.sameLocation(target.directory) }) known else known + target
-            }).filterNot { target -> removedDirectories.any { it.sameLocation(target.directory) } },
+            }).filterNot { target -> removedDirectories.any { it.sameLocation(target.directory) } }
+                .filter { target -> loads.any { it.endpoint == target.directory.endpoint } ||
+                    selected.any { it.directory.sameLocation(target.directory) } || accepted.any { it.destination.directory.sameLocation(target.directory) } },
             sources = sources, busy = submitting || resolvingDirectory, accepted = accepted.map { it.destination }, message = message,
             snackbar = snackbar, onBack = closePage,
             onScroll = state::rememberScroll,
@@ -276,7 +275,7 @@ internal fun CopyDestinationPage(
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
             Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     Text(AppStrings.copy_destination_selected.format(count = selected.size.toString()),
                         modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
@@ -296,9 +295,9 @@ internal fun CopyDestinationPage(
             columns = StaggeredGridCells.Adaptive(320.dp),
             state = gridState,
             modifier = Modifier.fillMaxSize().padding(padding).testTag("copy-target-list"),
-            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 24.dp),
-            verticalItemSpacing = 16.dp,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            contentPadding = PaddingValues(8.dp),
+            verticalItemSpacing = 8.dp,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             items(resourceEndpoints, key = { "resource:${it.connectionBinding}" }) { endpoint ->
                 val load = resources.firstOrNull { it.endpoint == endpoint }
@@ -315,28 +314,20 @@ internal fun CopyDestinationPage(
                 val browseTarget = defaultDirectory?.takeIf { root -> targets.none { it.directory.sameLocation(root.directory) } }
                     ?: targets.firstOrNull { target -> selected.any { it.directory.sameLocation(target.directory) } } ?: targets.firstOrNull()
                 val name = load?.connectionName ?: targets.first().connectionName
-                val color = when {
-                    checkedCount > 0 -> MaterialTheme.colorScheme.secondaryContainer
-                    load?.loading == false && load.error == null -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.34f)
-                    else -> MaterialTheme.colorScheme.surface
-                }
-                Card(colors = CardDefaults.cardColors(containerColor = color), elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                val color = if (checkedCount > 0) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow
+                Surface(shape = MaterialTheme.shapes.large, color = color,
                     modifier = Modifier.fillMaxWidth().testTag("copy-resource:${endpoint.connectionBinding}")) {
-                    Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Row(Modifier.fillMaxWidth().testTag("copy-resource-select:${endpoint.connectionBinding}")
-                            .triStateToggleable(selection, enabled = canSelect, role = Role.Checkbox, onClick = { onToggleResource(editable) }),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Surface(color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f), shape = RoundedCornerShape(14.dp)) {
-                                Box(Modifier.padding(10.dp), contentAlignment = Alignment.Center) {
-                                    Icon(endpoint.endpoint.protocol.copyDestinationIcon(), null, Modifier.size(24.dp))
-                                }
-                            }
-                            Text(name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(Modifier.fillMaxWidth().testTag("copy-resource-header:${endpoint.connectionBinding}"),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(endpoint.endpoint.protocol.copyDestinationIcon(), null, Modifier.size(24.dp))
+                            Text(name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             IconButton({ browseTarget?.let(onBrowse) }, enabled = !busy && browseTarget != null,
-                                modifier = Modifier.size(40.dp).testTag("copy-add-directory:${endpoint.connectionBinding}")) {
+                                modifier = Modifier.size(48.dp).testTag("copy-add-directory:${endpoint.connectionBinding}")) {
                                 Icon(Icons.Default.Add, AppStrings.copy_destination_add_directory)
                             }
-                            TriStateCheckbox(selection, null, enabled = canSelect, modifier = Modifier.size(40.dp))
+                            TriStateCheckbox(selection, { onToggleResource(editable) }, enabled = canSelect,
+                                modifier = Modifier.size(48.dp).semantics { contentDescription = name }.testTag("copy-resource-select:${endpoint.connectionBinding}"))
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         Text(AppStrings.copy_destination_save_locations, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -349,10 +340,8 @@ internal fun CopyDestinationPage(
                             val isDefault = load?.destinations?.any { it.directory.sameLocation(target.directory) } == true
                             val reason = target.unavailableReason ?: load?.error
                             val canToggle = !busy && !submitted && (checked || reason == null)
-                            Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small)
-                                .testTag("copy-target:${endpoint.connectionBinding}:${target.directory.location.path}")
-                                .toggleable(checked, enabled = canToggle, role = Role.Checkbox, onValueChange = { onToggle(target) })
-                                .padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically,
+                            Row(Modifier.fillMaxWidth()
+                                .testTag("copy-target:${endpoint.connectionBinding}:${target.directory.location.path}"), verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(if (isDefault) AppStrings.copy_destination_home_directory else target.name.ifBlank { target.directory.location.path },
@@ -362,10 +351,11 @@ internal fun CopyDestinationPage(
                                     else reason?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
                                 }
                                 IconButton({ onRemove(target) }, enabled = !busy && !submitted,
-                                    modifier = Modifier.size(40.dp).testTag("copy-remove-directory:${endpoint.connectionBinding}:${target.directory.location.path}")) {
+                                    modifier = Modifier.size(48.dp).testTag("copy-remove-directory:${endpoint.connectionBinding}:${target.directory.location.path}")) {
                                     Icon(Icons.Default.Delete, AppStrings.copy_destination_remove)
                                 }
-                                Checkbox(checked, null, enabled = canToggle, modifier = Modifier.size(40.dp)
+                                Checkbox(checked, { onToggle(target) }, enabled = canToggle, modifier = Modifier.size(48.dp)
+                                    .semantics { contentDescription = target.directory.location.path }
                                     .testTag("copy-select-directory:${endpoint.connectionBinding}:${target.directory.location.path}"))
                             }
                         }

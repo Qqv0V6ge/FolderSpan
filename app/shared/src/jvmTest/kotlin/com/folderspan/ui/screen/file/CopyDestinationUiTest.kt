@@ -64,7 +64,7 @@ class CopyDestinationUiTest : ChineseLocalizationTest() {
         onNodeWithTag("copy-resource-select:Local").performKeyInput { pressKey(Key.Spacebar) }
         onNodeWithTag("copy-submit").assertIsNotEnabled()
         onNodeWithTag("copy-target-list").performScrollToNode(hasTestTag("copy-target:Device:/storage/emulated/0"))
-        onNodeWithTag("copy-target:Device:/storage/emulated/0").performClick()
+        onNodeWithTag("copy-select-directory:Device:/storage/emulated/0").performClick()
         onNodeWithTag("copy-submit").performClick()
         runOnIdle {
             assertEquals(1, submitted)
@@ -80,8 +80,8 @@ class CopyDestinationUiTest : ChineseLocalizationTest() {
         state.updateAvailability(targets.first().directory, "Permission revoked")
         setContent { MaterialTheme { TestPage(state, listOf(unavailable) + targets.drop(1) + extra) } }
         onNodeWithTag("copy-submit").assertIsNotEnabled()
-        onNodeWithTag("copy-target:Local:/home/webb").performClick()
-        onNodeWithText("照片", substring = false).performClick()
+        onNodeWithTag("copy-select-directory:Local:/home/webb").performClick()
+        onNodeWithTag("copy-select-directory:Local:/home/webb/Pictures").performClick()
         onNodeWithTag("copy-submit").assertIsEnabled()
         runOnIdle { assertEquals("/home/webb/Pictures", state.selected.value.single().directory.file.path) }
     }
@@ -106,6 +106,28 @@ class CopyDestinationUiTest : ChineseLocalizationTest() {
         runOnIdle { assertTrue(state.selected.value.isEmpty()) }
     }
 
+    @Test fun compactCardsOnlyRespondToTheirButtonsAndHaveNoHeaderHover() = runSkikoComposeUiTest(size = Size(540f, 800f)) {
+        val (state, targets) = sampleCopyDestinationState()
+        state.remove(state.selected.value.single().directory)
+        setContent { MaterialTheme { TestPage(state, targets) } }
+        val header = onNodeWithTag("copy-resource-header:Local")
+        header.assertHasNoClickAction()
+        onNodeWithTag("copy-target:Local:/home/webb").assertHasNoClickAction()
+        val before = header.captureToImage().toAwtImage()
+        header.performMouseInput { moveTo(center) }
+        val after = header.captureToImage().toAwtImage()
+        kotlin.test.assertContentEquals(before.getRGB(0, 0, before.width, before.height, null, 0, before.width),
+            after.getRGB(0, 0, after.width, after.height, null, 0, after.width))
+        header.performMouseInput { click(androidx.compose.ui.geometry.Offset(40f, center.y)) }
+        runOnIdle { assertTrue(state.selected.value.isEmpty()) }
+        val grid = onNodeWithTag("copy-target-list").fetchSemanticsNode().boundsInRoot
+        val card = onNodeWithTag("copy-resource:Local").fetchSemanticsNode().boundsInRoot
+        assertEquals(8f, card.left - grid.left)
+        assertEquals(8f, card.top - grid.top)
+        onNodeWithTag("copy-resource-select:Local").performClick()
+        runOnIdle { assertEquals(2, state.selected.value.size) }
+    }
+
     @Test fun removeButtonIsLeftOfTheCheckboxAndDoesNotToggleOtherLocations() = runSkikoComposeUiTest(size = Size(1000f, 900f)) {
         val (state, targets) = sampleCopyDestinationState()
         setContent { MaterialTheme { TestPage(state, targets) } }
@@ -126,7 +148,7 @@ class CopyDestinationUiTest : ChineseLocalizationTest() {
         val (state, targets) = sampleCopyDestinationState()
         setContent { MaterialTheme { TestPage(state, targets, accepted = listOf(targets.first())) } }
         onNodeWithTag("copy-remove-directory:Local:/home/webb").assertIsNotEnabled()
-        onNodeWithTag("copy-target:Local:/home/webb").assertIsNotEnabled()
+        onNodeWithTag("copy-select-directory:Local:/home/webb").assertIsNotEnabled()
         runOnIdle { assertEquals(1, state.selected.value.size) }
     }
 

@@ -12,6 +12,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import com.folderspan.data.file.FileSimpleInfo
+import com.folderspan.data.main.device.Device as ConnectedDevice
+import com.folderspan.data.main.device.DeviceType
 import com.folderspan.data.main.Local
 import com.folderspan.ui.components.dialog.PathSelectorDialog
 import com.folderspan.data.file.FileProtocol
@@ -88,9 +90,9 @@ class CopyDestinationNavigationTest : ChineseLocalizationTest() {
                     assertTrue(Files.isDirectory(root.resolve("two")))
                     assertTrue(Files.isDirectory(root.resolve("three")))
                 }
-                onNode(hasText(destination.name) and isToggleable()).performScrollTo().performClick()
+                onNodeWithTag("copy-select-directory:local:${destination.directory.location.path}").performScrollTo().performClick()
                 runOnIdle { assertTrue(request.state.selected.value.isEmpty()) }
-                onNode(hasText(destination.name) and isToggleable()).assertIsDisplayed().performClick()
+                onNodeWithTag("copy-select-directory:local:${destination.directory.location.path}").assertIsDisplayed().performClick()
                 onNodeWithTag("copy-submit").performClick()
                 waitUntil(timeoutMillis = 20_000) { stack.size == 1 && Files.exists(root.resolve("one/input.txt")) }
                 onNodeWithText("Source page").assertIsDisplayed()
@@ -134,6 +136,43 @@ class CopyDestinationNavigationTest : ChineseLocalizationTest() {
                 runOnIdle { assertEquals(listOf(destination), request.state.selected.value); assertTrue(tasks.tasks.isEmpty()); assertEquals(2, stack.size) }
                 onNodeWithTag("copy-target:local:${root.resolve("two")}").assertDoesNotExist()
                 onNodeWithTag("copy-target:local:${root.resolve("three")}").assertDoesNotExist()
+            }
+            AppRoutePayloadStore.release(navigator.routes)
+        }
+    }
+
+    @Test fun deviceChangesUpdateCardsAndDiscardUnselectedCachedLocations() {
+        fixture { fileState, _, root ->
+            val device = ConnectedDevice("live-device", "Live device", "/", mutableMapOf(), DeviceType.JVM, "fixture-token")
+            fileState.deviceState.devices.add(device)
+            val request = fileState.createCopyDestinationRequest(listOf(runBlocking {
+                FileUtils.getFile(FileAccessPermission.Allowed, root.resolve("input.txt").toString()).getOrThrow()
+            }))
+            val endpoint = request.discovery.loads.value.single { it.endpoint.endpoint.sourceId == device.id }.endpoint
+            val target = CopyDestination(CopyFileSnapshot(endpoint,
+                FileSimpleInfo.pathFileSimpleInfo("/saved").copy(protocol = FileProtocol.Device, protocolId = device.id)), "Saved", device.name)
+            request.state.select(target)
+            val stack = mutableStateListOf<AppRoute>(object : AppScreenRoute { @Composable override fun Content() { Text("Source page") } }.toAppRoute())
+            val navigator = BackStackAppNavigator(stack)
+            navigator.push(CopyDestinationScreen(request))
+            runSkikoComposeUiTest(size = Size(1000f, 800f)) {
+                setContent { MaterialTheme { CompositionLocalProvider(LocalAppNavigator provides navigator) {
+                    (stack.last() as AppRoute.Payload).let(AppRoutePayloadStore::resolve)?.Content()
+                } } }
+                val cardTag = "copy-resource:${endpoint.connectionBinding}"
+                onNodeWithTag(cardTag).assertIsDisplayed()
+                runOnIdle { fileState.deviceState.devices.clear() }
+                waitUntil(timeoutMillis = 10_000) { request.discovery.loads.value.none { it.endpoint == endpoint } && request.state.selected.value.single().unavailableReason != null }
+                onNodeWithTag(cardTag).assertIsDisplayed()
+                onNodeWithTag("copy-submit").assertIsNotEnabled()
+                onNodeWithTag("copy-resource-select:${endpoint.connectionBinding}").performClick()
+                onNodeWithTag(cardTag).assertDoesNotExist()
+                runOnIdle { fileState.deviceState.devices.add(device.copy(id = "new-device", name = "New live device")) }
+                waitUntilAtLeastOneExists(hasText("New live device"), timeoutMillis = 10_000)
+                onNodeWithText("New live device").assertIsDisplayed()
+                runOnIdle { fileState.deviceState.devices.clear() }
+                waitUntilDoesNotExist(hasText("New live device"), timeoutMillis = 10_000)
+                runOnIdle { assertTrue(request.state.selected.value.isEmpty()) }
             }
             AppRoutePayloadStore.release(navigator.routes)
         }

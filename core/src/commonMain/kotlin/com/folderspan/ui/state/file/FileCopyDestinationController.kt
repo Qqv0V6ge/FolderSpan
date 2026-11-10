@@ -133,7 +133,7 @@ internal class FileCopyDestinationController(private val fileState: FileState) {
         val discovery = CopyDestinationDiscovery(runtimeId, fileState.mainScope)
         try {
             val draft = CopyDestinationState(runtimeId, discovery.snapshotSources(files, fileState.deviceState, fileState.networkState, sourceDesk))
-            discovery.refresh(fileState.deviceState, fileState.networkState)
+            discovery.observe(fileState.deviceState, fileState.networkState)
             val bindings = draft.sources.mapNotNull { snapshot -> discovery.source(snapshot.endpoint) }.distinct()
             val context = Context(draft, discovery, FileOperationState(), bindings, retainFileDropResources(files))
             contexts.update { it + (draft.requestId to context) }
