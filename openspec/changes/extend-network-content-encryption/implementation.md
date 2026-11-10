@@ -31,7 +31,7 @@
 
 ## 验证状态
 
-当前任务 40/42；Google Drive/Dropbox 正式服务验收依用户指示保留未验证，其余已勾选任务完成。实际范围及最新性能、平台证据以末尾“2026-11-10 小文件性能继续修复（最终批量版本）”为准。以下各阶段记录保留当时的基线、失败及未验证状态，不将历史状态当作当前待办。
+当前任务 42/42；Google Drive 与 Dropbox 已在指定测试账号、桌面 JVM 及 Web→Runtime 测试环境完成公共验收。公网 EdgeOne、Google 应用正式审核、iOS 真机和 iOS 真实网络服务仍不在本轮范围。最新结果与失败实验边界见末尾“2026-11-11 Google Drive／Dropbox 最终测试环境验收”；历史阶段记录保留原始基线，不覆盖最终结果。
 
 ## 基础实现与自动化验证（任务 1.2、1.3、2.1）
 
@@ -499,3 +499,39 @@ Nextcloud 16 文件请求上传 3232→944、下载 2432→320；对象 GET 为�
 
 - 最终 Android 3m51s 成功：主开发机 API35/x86_64 专用只读 AVD，Host9、Device2 均 0 失败/错误/跳过，命令 bash /tmp/folderspan-encryption-acceptance-mlhq9j10/run-android-small-file-batch.sh；内部 --no-daemon、单 worker、in-process、精确设备类过滤。证据 evidence/small-file-batch-android，退出 trap 已停止本次模拟器。
 - 最终 Core JS/Wasm 编译 1m45s 成功：--no-daemon --no-configuration-cache --no-parallel --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process :core:compileKotlinJs :core:compileKotlinWasmJs。现存两处浏览器编译警告保留，未将编译结果描述为本轮真实浏览器全协议重跑。
+
+
+## 2026-11-11 Google Drive／Dropbox 最终测试环境验收
+
+### 范围与通过条件
+
+本轮真实服务使用指定测试账号，通过本机 hosts 与已有 SSH 通道把 api.folderspan.com 指向 Ubuntu HTTPS 测试后端；OAuth、桌面 JVM 和 Web→Runtime 均使用该环境。公网 EdgeOne 不在验收范围。Google 应用仍处测试模式，指定测试账号通过不等于面向所有账号开放或 Google 正式审核通过。
+
+6.7/6.8 按第六组公共条件分别完成：首次设置、两本机连接引用/独立会话同密码解锁、受管上传下载内容比对、普通文件共存、重命名、删除、错误密码不改远端、进度中断后的完整修订核对、锁定拒写及 UUID 根清理。Google 另保留根目录/分页/同名稳定 ID 自动化回归；Dropbox 另保留通用提交路径和旧格式/未知保留材料不静默重建回归。
+
+### 传输修复及历史失败
+
+StorageHttpApi 增加 owned clientFactory，只有 Google Drive/Dropbox 使用 createCloudStorageHttpClient。JVM actual 使用 Ktor Java engine 的系统 CA/JDK TLS 连接池、显式 NO_PROXY、连接超时 30 秒和请求超时 300 秒；未关闭证书/主机名校验，没有新增依赖。Android、iOS、browser actual 委托既有 no-proxy client，其他协议保留原工厂。外部 overrideClient 仍由调用方所有，响应取消、令牌读取和写请求不重试。
+
+首轮失败保留作诊断：Google JVM 约 634 秒 TLS EOF；Dropbox JVM 约 515 秒在取消前无进度；旧 Web Google 约 900 秒在中断阶段超时，Dropbox 约 405 秒在重命名阶段 StorageContentException/Runtime EOF。它们阶段不同，不能统称为 TLS，也不能把延长超时视作修复。
+
+HTTP/1.1 仅 Dropbox 的实验仍失败（约 88.815 秒，content.dropboxapi.com 只读下载 POST 的 SSLHandshakeException），其第九个实验根 /encryption-f5702306-0d0d-4c61-931e-7318edafed40 保留并明确不属于生产验收。此前八个失败根已由原清理 helper 逐 UUID 删除并 stat 确认不存在；清理结果 cleanup-result.json 为 8/8、失败 0、进程已退出。
+
+### 最终真实结果
+
+| 协议 | Linux JVM | Web→Runtime | 结果 |
+| --- | --- | --- | --- |
+| Google Drive | 609.699 秒，1/0/0/0 | 648625 ms，1/0/0/0 | 通过；测试根自动递归清理 |
+| Dropbox | 501.538 秒，1/0/0/0；JDK Java HTTP/2 + 只读 Dropbox 重试 | 445694 ms，1/0/0/0；默认 HTTP/2 + Runtime readRetry | 通过；测试根自动递归清理 |
+
+JVM 结果：/tmp/folderspan-cloud-jvm-local-20261111/acceptance-java-engine-result.json、acceptance-dropbox-read-retry-result.json 及对应 XML。Web 结果：/tmp/folderspan-cloud-web-20261111/java-http2-browser-evidence 与 final-dropbox-web-evidence；两项只有在公共流程完成并递归删除本次 UUID 根后才记录 passed。Web 运行共使用独立 Runtime，非跳过结果。
+
+JVM 本地连接回归最终 5 项 CloudStorageHttpClientJvmTest 全部通过，覆盖 owned client 生命周期、连接复用、外部 client 所有权、HTTP 503 内容首响应重试、首 chunk 后不重放和写入只执行一次。早期 3 项/11 项 XML 仍保留作中间快照，最终结果以最终 5 项回归证据为准。
+
+### 平台编译与未验证项
+
+最终云工厂源码快照的 Android :core:compileAndroidMain 以 121.306 秒成功，iOS arm64 模拟器 :core:compileKotlinIosSimulatorArm64 以 33.401 秒成功；证据 /tmp/folderspan-cloud-platform-20261111/final-android-result.json、final-ios-result.json。两项均未重复原 85 项 iOS XCTest；iOS 真机、iOS 真实网络服务和 Android 设备功能验收不因本轮编译增加范围。
+
+前轮 iOS 85/0/0 归档位于当前本地主机 /tmp/folderspan-encryption-acceptance-mlhq9j10/ios-batch-final-evidence.tar.gz，SHA256 6e94f93f267a9f6ce3444104a168876722a49bf5f3f75cb4e4c1568bd61cb81d；218 个文件摘要已复核一致。此前将其称为已回传 Fedora 是主机标注错误，不能据此声称远端存在该归档。
+
+所有本轮 JVM、Runtime、fixture、SSH 转发和清理进程均已退出。代码、OpenSpec 与文档站分别提交；6.7/6.8 勾选后本变更达到 42/42，但不归档 Google 应用正式审核、公网 EdgeOne、iOS 真机或 iOS 真实网络服务范围。

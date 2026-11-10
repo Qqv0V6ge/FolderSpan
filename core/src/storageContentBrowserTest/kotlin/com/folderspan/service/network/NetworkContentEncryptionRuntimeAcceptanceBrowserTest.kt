@@ -62,7 +62,8 @@ class NetworkContentEncryptionRuntimeAcceptanceBrowserTest {
             val password = "browser content password " + unique()
             val forbidden = mutableListOf(runtimeSecret, password, "incorrect browser content password")
             try {
-                withTimeout(160_000) {
+                // Six complete cloud snapshots preserve byte-level safety checks and need a real-service budget.
+                withTimeout(900_000) {
                     suspend fun login() {
                         WebUiAttachment.mode = WebUiMode.Attached
                         WebUiAttachment.target = runtime
@@ -87,6 +88,7 @@ class NetworkContentEncryptionRuntimeAcceptanceBrowserTest {
                     stage = "isolate"
                     val parent = fixture["root"]?.jsonPrimitive?.content ?: "/"
                     val directory = parent.trimEnd('/') + "/browser-" + case.name + "-" + unique()
+                    println("RUNTIME_ENCRYPTION owned-root case=" + case.name + " name=" + directory.substringAfterLast('/'))
                     withRaw(config) { provider ->
                         assertTrue(provider.createFolder(directory).getOrThrow())
                         val entry = provider.stat(StoragePath(directory)).getOrThrow()
@@ -166,7 +168,11 @@ class NetworkContentEncryptionRuntimeAcceptanceBrowserTest {
                                 replacement.copyOfRange(offset, end).also { offset = end }
                             }
                         }
-                    } catch (_: CancellationException) { Result.failure(CancellationException("acceptance interruption")) }
+                    } catch (_: CancellationException) {
+                        // Preserve the method timeout; the deliberate progress interruption leaves this job active.
+                        currentCoroutineContext().ensureActive()
+                        Result.failure(CancellationException("acceptance interruption"))
+                    }
                     assertTrue(interrupted && (result.isFailure || result.getOrNull() == false))
                     val reconciled = second.getList(directory, null, null).getOrThrow()
                     assertEquals(setOf("ordinary.txt", "renamed.bin"), reconciled.map { it.name }.toSet())
@@ -198,9 +204,19 @@ class NetworkContentEncryptionRuntimeAcceptanceBrowserTest {
                 record(resultsUrl, case.name, "passed", now() - started, "")
                 println("RUNTIME_ENCRYPTION passed case=" + case.name)
             } catch (error: Throwable) {
-                record(resultsUrl, case.name, "failed", now() - started, stage + ":" + (error::class.simpleName ?: "Error"))
-                // Do not let provider/serializer diagnostics echo private fixture values to Karma logs.
-                throw AssertionError("Real Runtime case=" + case.name + " stage=" + stage + " failed")
+                val reason = buildString {
+                    append(stage)
+                    remoteRoot?.path?.trimEnd('/')?.substringAfterLast('/')?.takeIf {
+                        it.startsWith("browser-" + case.name + "-") && it.all { char -> char.isLetterOrDigit() || char == '-' }
+                    }?.let { append(":root:").append(it) }
+                    generateSequence(error) { it.cause }.take(6).forEach { cause ->
+                        append(':').append(cause::class.simpleName ?: "Error")
+                        if (cause is StorageContentException) append(':').append(cause.code.name)
+                    }
+                }.take(200)
+                record(resultsUrl, case.name, "failed", now() - started, reason)
+                // Exception classes and enum codes are safe; arbitrary provider messages can contain secrets.
+                throw AssertionError("Real Runtime case=" + case.name + " failure=" + reason)
             } finally {
                 try {
                     for (network in networks) runCatching { network.close() }

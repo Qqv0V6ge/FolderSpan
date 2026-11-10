@@ -6,6 +6,8 @@ import com.folderspan.data.main.network.StorageContentLocationReference
 import com.folderspan.ui.state.main.TaskState
 import com.folderspan.ui.state.main.TestTaskRuntimePersistenceStore
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
@@ -59,7 +61,8 @@ class NetworkContentEncryptionAcceptanceTest {
                 .also { account -> installedAccounts += account.id } }
             val accountB = credential?.let { StorageAccounts.install(it.copy(id = UUID.randomUUID().toString()))
                 .also { account -> installedAccounts += account.id } }
-            withTimeout(240_000) {
+            // Six full cloud snapshots require many real network round trips.
+            withTimeout(15 * 60_000L) {
                 var base = transform(decodeFixture<NetworkConnectionConfig>(fixture.getValue("config")))
                 base = base.copy(extras = base.extras.copy(contentEncryption = null,
                     cloud = if (accountA == null) base.extras.cloud else base.extras.cloud.copy(
@@ -153,8 +156,13 @@ class NetworkContentEncryptionAcceptanceTest {
                             replacement.copyOfRange(offset, end).also { offset = end }
                         }
                     }
-                } catch (_: CancellationException) { Result.failure(CancellationException("acceptance interruption")) }
-                assertTrue(interruptionObserved, "The transfer must reach a progress callback before cancellation")
+                } catch (error: CancellationException) {
+                    currentCoroutineContext().ensureActive()
+                    Result.failure(error)
+                }
+                if (!interruptionObserved) {
+                    throw AssertionError("The transfer must reach a progress callback before cancellation", interrupted.exceptionOrNull())
+                }
                 assertTrue(interrupted.isFailure || interrupted.getOrNull() == false)
                 val reconciled = a.getList(directory, null, null).getOrThrow()
                 assertEquals(setOf("ordinary.txt", "renamed.bin"), reconciled.map { it.name }.toSet())

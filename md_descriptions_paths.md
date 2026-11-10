@@ -2,7 +2,7 @@
 
 本文件用于汇总仓库中的专项 Markdown 文件及其路径；同步范围排除根目录其他通用文档和 `server/`，`openspec/` 仅登记主规范、活跃变更与已归档变更；描述按“目录名 + 文档内容”生成。
 
-- extend-network-content-encryption 实施记录 / 通用密码位置、协议验收、小文件元数据分层与 DAV 批量优化及最终平台证据：openspec/changes/extend-network-content-encryption/implementation.md
+- extend-network-content-encryption 实施记录 / 通用密码位置、协议验收、小文件 DAV 批量优化、平台证据与 Google Drive／Dropbox 最终测试环境验收：openspec/changes/extend-network-content-encryption/implementation.md
 - openspec/changes/extend-network-content-encryption / 十种可写网络协议的通用内容加密、同密码跨设备恢复及简化表单提案：openspec/changes/extend-network-content-encryption/proposal.md
 - openspec/changes/extend-network-content-encryption / 可移植密码位置、独立认证提交、元数据与对象验证分层、有界批量读取、并发冲突、Runtime 隔离与开发态交付边界设计：openspec/changes/extend-network-content-encryption/design.md
 - openspec/changes/extend-network-content-encryption / 密钥、提交记录、共享访问、Web、表单及十协议与移动端实际验收的实施任务：openspec/changes/extend-network-content-encryption/tasks.md
