@@ -97,7 +97,7 @@ internal class StorageContentLogicalAccess(
         val path = logicalPath(target, view)
         val existing = resolve(StoragePath(path), view)
         if (existing?.raw != null || existing?.directory == true) conflict("An ordinary file or directory already occupies the encrypted target")
-        val parent = authenticatedDirectory(parent(path))
+        val parent = authenticatedDirectory(parent(path), view)
         view = readView()
         val currentPath = logicalPath(target, view)
         if (currentPath != path || resolve(StoragePath(parent(path)), view)?.record?.entryId != parent.entryId) {
@@ -246,8 +246,8 @@ internal class StorageContentLogicalAccess(
             expected.raw?.reference?.id != actual.raw?.reference?.id) changed("An ordinary deletion entry changed")
     }
 
-    private suspend fun authenticatedDirectory(path: String): StorageContentCommit {
-        var view = readView()
+    private suspend fun authenticatedDirectory(path: String, observed: View? = null): StorageContentCommit {
+        var view = observed ?: readView()
         val node = resolve(StoragePath(path), view) ?: throw StorageEntryNotFoundException()
         if (!node.directory || node.raw?.isSymbolicLink == true) conflict("The parent is not a safe directory")
         node.record?.let { return it }

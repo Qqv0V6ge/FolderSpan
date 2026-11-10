@@ -72,6 +72,73 @@ class StorageContentVaultCommitTest {
     }
 
     @Test
+    fun historyReadsRootOnceAndBoundsConcurrentFreshVerification() = runSuspendTest {
+        var measuring = false
+        var active = 0
+        var peak = 0
+        val reads = mutableMapOf<String, Int>()
+        withVault(beforeRead = { path ->
+            if (measuring) {
+                reads[path] = (reads[path] ?: 0) + 1
+                active++
+                peak = maxOf(peak, active)
+                try { yield() } finally { active-- }
+            }
+        }) { vault ->
+            repeat(5) { index ->
+                val (record, path) = file(vault, "file-$index")
+                vault.access.publish(record, vault.unlocked.key, path)
+            }
+            measuring = true
+            assertEquals(5, vault.access.history(vault.unlocked.vaultId, vault.unlocked.key).liveEntries().size)
+            assertEquals(1, reads.filterKeys { it.endsWith(".root") }.values.sum())
+            assertEquals(5, reads.filterKeys { it.endsWith(".commit") }.values.sum())
+            assertEquals(5, reads.filterKeys { it.endsWith(".object") }.values.sum())
+            assertEquals(4, peak)
+            assertEquals(0, active)
+
+            val checkpoint = vault.settings.getString("auth.storage.password-location.checkpoint." +
+                StorageContentCrypto.sha256(vault.unlocked.vaultId.encodeToByteArray()).toByteString().hex(), "")
+            val objectPath = vault.store.files.keys.first { it.endsWith(".object") }
+            val original = vault.store.files.getValue(objectPath)
+            vault.store.files[objectPath] = original.copyOf().also { it[it.lastIndex] = (it.last().toInt() xor 1).toByte() }
+            assertFails { vault.access.history(vault.unlocked.vaultId, vault.unlocked.key) }
+            assertEquals(checkpoint, vault.settings.getString("auth.storage.password-location.checkpoint." +
+                StorageContentCrypto.sha256(vault.unlocked.vaultId.encodeToByteArray()).toByteString().hex(), ""))
+            assertEquals(0, active)
+        }
+    }
+
+    @Test
+    fun cancelledParallelVerificationJoinsReadersWithoutAdvancingCheckpoint() = runSuspendTest {
+        var interrupt = false
+        var active = 0
+        withVault(beforeRead = { path ->
+            if (interrupt && path.endsWith(".commit")) {
+                active++
+                try {
+                    yield()
+                    throw CancellationException("injected concurrent verification cancellation")
+                } finally { active-- }
+            }
+        }) { vault ->
+            repeat(5) { index ->
+                val (record, path) = file(vault, "file-$index")
+                vault.access.publish(record, vault.unlocked.key, path)
+            }
+            val checkpointName = "auth.storage.password-location.checkpoint." +
+                StorageContentCrypto.sha256(vault.unlocked.vaultId.encodeToByteArray()).toByteString().hex()
+            val checkpoint = vault.settings.getString(checkpointName, "")
+            interrupt = true
+            assertFailsWith<CancellationException> { vault.access.history(vault.unlocked.vaultId, vault.unlocked.key) }
+            assertEquals(0, active)
+            assertEquals(checkpoint, vault.settings.getString(checkpointName, ""))
+            interrupt = false
+            assertEquals(5, vault.access.history(vault.unlocked.vaultId, vault.unlocked.key).liveEntries().size)
+        }
+    }
+
+    @Test
     fun lostResponsesReconcileOriginalOperationWithoutReuploadingOrDeletingAnyFile() = runSuspendTest {
         for ((suffix, cancellation) in listOf(".object" to false, ".commit" to false, ".object" to true, ".commit" to true)) {
             var interrupted = false

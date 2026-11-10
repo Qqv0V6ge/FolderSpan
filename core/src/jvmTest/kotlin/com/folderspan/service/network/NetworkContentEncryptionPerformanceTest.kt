@@ -26,11 +26,12 @@ import kotlin.test.*
 class NetworkContentEncryptionPerformanceTest {
     @Test fun pathProtocol() = profile("SFTP")
     @Test fun cloudProtocol() = profile("Nextcloud")
+    @Test fun nextcloudRequestProfile() = profile("Nextcloud", requestProfile = true)
 
-    private fun profile(case: String) = runBlocking {
+    private fun profile(case: String, requestProfile: Boolean = false) = runBlocking {
         val phase = System.getenv("FOLDERSPAN_ENCRYPTION_PERFORMANCE_PHASE")
         assumeTrue("Opt-in performance profile", phase == "write" || phase == "cold")
-        val repetitions = System.getenv("FOLDERSPAN_ENCRYPTION_PERFORMANCE_SAMPLES")?.toInt() ?: 3
+        val repetitions = if (requestProfile) 1 else System.getenv("FOLDERSPAN_ENCRYPTION_PERFORMANCE_SAMPLES")?.toInt() ?: 3
         require(repetitions in 1..3) { "Performance sample count must be 1..3" }
         val directory = Path.of(System.getenv("FOLDERSPAN_ENCRYPTION_PERFORMANCE_DIR") ?: error("Missing private performance directory")).toRealPath()
         val home = Path.of(System.getProperty("user.home")).toRealPath()
@@ -61,10 +62,11 @@ class NetworkContentEncryptionPerformanceTest {
                     val root = parent.trimEnd('/') + "/performance-" + UUID.randomUUID()
                     assertTrue(raw.createFolder(root).getOrThrow())
                     val scenarios = buildJsonObject {
-                        for ((scenario, payload, fileCount) in listOf(
+                        for ((scenario, payload, scenarioFileCount) in listOf(
                             Triple("large", ByteArray(32 * 1024 * 1024) { ((it * 31 + 7) % 251).toByte() }, 1),
                             Triple("small", ByteArray(4 * 1024) { ((it * 17 + 13) % 239).toByte() }, 16),
-                        )) {
+                        ).filter { !requestProfile || it.first == "small" }) {
+                            val fileCount = if (requestProfile) 4 else scenarioFileCount
                             val plainPath = "$root/plain-$scenario"
                             val encryptedPath = "$root/encrypted-$scenario"
                             assertTrue(raw.createFolder(plainPath).getOrThrow())
@@ -115,6 +117,7 @@ class NetworkContentEncryptionPerformanceTest {
                         put("parentRoot", root); put("scenarios", scenarios); put("inventories", inventories)
                     })
                     writePrivate(directory.resolve("$case-write.json"), report(case, fixture, home, cache, samples, inventories))
+                    if (requestProfile) deleteNetworkContentEncryptionFixture(raw, StoragePath(root))
                 } else {
                     val sample = (System.getenv("FOLDERSPAN_ENCRYPTION_PERFORMANCE_COLD_SAMPLE") ?: error("Missing cold sample index")).toInt()
                     require(sample in 0..2)
@@ -191,6 +194,7 @@ class NetworkContentEncryptionPerformanceTest {
         }, "encryption-performance-sampler").apply { isDaemon = true; start() }
         val cpu = ManagementFactory.getOperatingSystemMXBean() as com.sun.management.OperatingSystemMXBean
         val cpuStart = cpu.processCpuTime
+        val startedEpochMs = System.currentTimeMillis()
         val started = System.nanoTime()
         var ended = started
         var cpuEnd = cpuStart
@@ -206,6 +210,7 @@ class NetworkContentEncryptionPerformanceTest {
         val cpuElapsed = cpuEnd - cpuStart
         return buildJsonObject {
             put("operation", operation); put("sample", sample); put("fileCount", files); put("payloadBytes", bytes)
+            put("startedEpochMs", startedEpochMs); put("endedEpochMs", startedEpochMs + elapsed / 1_000_000)
             put("elapsedMs", elapsed / 1_000_000.0); put("processCpuMs", cpuElapsed / 1_000_000.0)
             put("baselineRssBytes", startRss); put("sampledPeakRssBytes", peakRss.get())
             put("baselineTempBytes", startTemp); put("sampledPeakTempBytes", peakTemp.get())

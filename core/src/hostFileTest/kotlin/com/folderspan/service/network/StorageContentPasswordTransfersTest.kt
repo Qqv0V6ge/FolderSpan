@@ -20,8 +20,9 @@ class StorageContentPasswordTransfersTest {
         val settings = createInMemorySettings()
         val cache = FileSystem.SYSTEM_TEMPORARY_DIRECTORY / ("password-transfer-test-" + Uuid.random())
         var loseCommitResponse = false
+        var beforeRead: suspend (String) -> Unit = {}
         fun host() = StorageContentHostContext(StorageContentKeyStore(settings), settings, cache) {
-            store.provider(afterWrite = { name ->
+            store.provider(beforeRead = { beforeRead(it) }, afterWrite = { name ->
                 if (name.endsWith(".commit") && loseCommitResponse) {
                     loseCommitResponse = false
                     throw CancellationException("injected lost publication response")
@@ -53,6 +54,99 @@ class StorageContentPasswordTransfersTest {
     }
     private fun uploaded(prepared: StoragePreparedContentUpload) = NetworkFileEntry(
         checkNotNull(prepared.target).path.substringAfterLast('/'), prepared.target.path, false, prepared.size)
+
+    @Test
+    fun damagedDescriptorOrRootRejectsPreparationWithoutCreatingASpoolOrWritingRemotely() = runSuspendTest {
+        for (suffix in listOf(".location", ".root")) withFixture { f, host, config ->
+            val path = f.store.files.keys.single { it.endsWith(suffix) }
+            f.store.files[path] = f.store.files.getValue(path).copyOf().also {
+                it[it.lastIndex] = (it.last().toInt() xor 1).toByte()
+            }
+            val remote = f.store.snapshot()
+            val writes = f.store.writes
+            val spools = f.settings.keys.filter { it.startsWith("auth.storage.password-location.spool.") }
+            val stage = host.createStage(41, "entry").getOrThrow()
+            val bytes = "keep private source".encodeToByteArray()
+            fs.write(stage.toPath()) { write(bytes) }
+            assertTrue(host.prepareUpload(config, 41, "entry", source(bytes), stage).isFailure, suffix)
+            assertEquals(remote, f.store.snapshot(), suffix)
+            assertEquals(writes, f.store.writes, suffix)
+            assertEquals(spools, f.settings.keys.filter { it.startsWith("auth.storage.password-location.spool.") }, suffix)
+            assertFalse(fs.exists(stage.toPath()), suffix)
+            assertTrue(fs.listRecursively(f.cache).none { it.name.startsWith(".cipher-") }, suffix)
+        }
+    }
+
+    @Test
+    fun freshSpoolAuthenticatesOnlyDescriptorAndRootBeforeBeginChecksFullHistory() = runSuspendTest {
+        withFixture { f, host, config ->
+            val existing = prepare(host, config, "existing managed file".encodeToByteArray())
+            host.beginUpload(config, 41, "entry", StoragePath("/existing.txt")).getOrThrow()
+            f.store.provider().upload(existing.path, checkNotNull(existing.target), existing.size).getOrThrow()
+            host.recordUploaded(config, 41, "entry", uploaded(existing)).getOrThrow()
+            host.cleanup(41).getOrThrow()
+            assertEquals(1, f.store.files.keys.count { it.endsWith(".object") })
+            val remote = f.store.snapshot()
+            val writes = f.store.writes
+            val reads = mutableListOf<String>()
+            f.beforeRead = { reads += it }
+            prepare(host, config, "new private spool".encodeToByteArray(), task = 42)
+            f.beforeRead = {}
+            assertEquals(1, reads.count { it.endsWith(".location") })
+            assertEquals(1, reads.count { it.endsWith(".root") })
+            assertEquals(2, reads.size)
+            assertEquals(remote, f.store.snapshot())
+            assertEquals(writes, f.store.writes)
+            host.cleanup(42).getOrThrow()
+        }
+    }
+
+    @Test
+    fun sameLengthObjectDamageAfterPreparationRejectsBeginBeforeAnyRemoteWrite() = runSuspendTest {
+        withFixture { f, host, config ->
+            val existing = prepare(host, config, "existing managed file".encodeToByteArray())
+            host.beginUpload(config, 41, "entry", StoragePath("/existing.txt")).getOrThrow()
+            f.store.provider().upload(existing.path, checkNotNull(existing.target), existing.size).getOrThrow()
+            host.recordUploaded(config, 41, "entry", uploaded(existing)).getOrThrow()
+            host.cleanup(41).getOrThrow()
+            val prepared = prepare(host, config, "new private spool".encodeToByteArray(), task = 42)
+            val objectPath = checkNotNull(existing.target).path
+            f.store.files[objectPath] = f.store.files.getValue(objectPath).copyOf().also {
+                it[it.lastIndex] = (it.last().toInt() xor 1).toByte()
+            }
+            val remote = f.store.snapshot()
+            val writes = f.store.writes
+            assertTrue(host.beginUpload(config, 42, "entry", StoragePath("/new.txt")).isFailure)
+            assertEquals(remote, f.store.snapshot())
+            assertEquals(writes, f.store.writes)
+            assertFalse(checkNotNull(prepared.target).path in f.store.files)
+            assertTrue(fs.exists(prepared.path.toPath()))
+            host.cleanup(42).getOrThrow()
+        }
+    }
+
+    @Test
+    fun observedHistoryRollbackAfterPreparationRejectsBeginWithoutAdvancingCheckpoint() = runSuspendTest {
+        withFixture { f, host, config ->
+            val existing = prepare(host, config, "existing managed file".encodeToByteArray())
+            host.beginUpload(config, 41, "entry", StoragePath("/existing.txt")).getOrThrow()
+            f.store.provider().upload(existing.path, checkNotNull(existing.target), existing.size).getOrThrow()
+            host.recordUploaded(config, 41, "entry", uploaded(existing)).getOrThrow()
+            host.cleanup(41).getOrThrow()
+            val checkpointName = f.settings.keys.single { it.startsWith("auth.storage.password-location.checkpoint.") }
+            val checkpoint = f.settings.getString(checkpointName, "")
+            val prepared = prepare(host, config, "new private spool".encodeToByteArray(), task = 42)
+            f.store.files.remove(f.store.files.keys.single { it.endsWith(".commit") })
+            val remote = f.store.snapshot()
+            val writes = f.store.writes
+            assertTrue(host.beginUpload(config, 42, "entry", StoragePath("/new.txt")).isFailure)
+            assertEquals(remote, f.store.snapshot())
+            assertEquals(writes, f.store.writes)
+            assertEquals(checkpoint, f.settings.getString(checkpointName, ""))
+            assertFalse(checkNotNull(prepared.target).path in f.store.files)
+            host.cleanup(42).getOrThrow()
+        }
+    }
 
     @Test
     fun pathProtocolWithoutCloudIdentityRoundTripsAcrossIndependentOwnersAndPreservesOrdinaryMagic() = runSuspendTest {

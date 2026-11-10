@@ -2,10 +2,10 @@
 
 本文件用于汇总仓库中的专项 Markdown 文件及其路径；同步范围排除根目录其他通用文档和 `server/`，`openspec/` 仅登记主规范、活跃变更与已归档变更；描述按“目录名 + 文档内容”生成。
 
-- openspec/changes/extend-network-content-encryption / 远程实施环境、开发态边界、跨平台与协议验收、性能实测及规格证据映射：openspec/changes/extend-network-content-encryption/implementation.md
+- openspec/changes/extend-network-content-encryption / 远程实施环境、开发态边界、跨平台与协议验收、性能修复实测、iOS XCTest及规格证据映射：openspec/changes/extend-network-content-encryption/implementation.md
 - openspec/changes/extend-network-content-encryption / 十种可写网络协议的通用内容加密、同密码跨设备恢复及简化表单提案：openspec/changes/extend-network-content-encryption/proposal.md
 - openspec/changes/extend-network-content-encryption / 可移植密码位置、独立认证提交、并发冲突、Runtime 隔离与开发态交付边界设计：openspec/changes/extend-network-content-encryption/design.md
-- openspec/changes/extend-network-content-encryption / 密钥、提交记录、共享访问、Web、表单及十协议实际验收的实施任务：openspec/changes/extend-network-content-encryption/tasks.md
+- openspec/changes/extend-network-content-encryption / 密钥、提交记录、共享访问、Web、表单及十协议与移动端实际验收的实施任务：openspec/changes/extend-network-content-encryption/tasks.md
 - openspec/changes/extend-network-content-encryption/specs/unified-storage/encryption / 密码恢复、跨后端认证提交、完整性与初始化保护增量规范：openspec/changes/extend-network-content-encryption/specs/unified-storage/encryption/spec.md
 - openspec/changes/extend-network-content-encryption/specs/manage-network-drives / 默认持久保存、紧凑加密控件、密码弹窗及首次保存生命周期增量规范：openspec/changes/extend-network-content-encryption/specs/manage-network-drives/spec.md
 - openspec/changes/extend-network-content-encryption/specs/access-network-drives / 十种可写协议的加密访问、稳定逻辑身份与普通文件兼容增量规范：openspec/changes/extend-network-content-encryption/specs/access-network-drives/spec.md
@@ -55,7 +55,7 @@
 - third-party/native/licenses/webrtc-android / Android WebRTC 上游第三方许可原文：third-party/native/licenses/webrtc-android/WEBRTC.md
 - third-party/native/licenses/webrtc-desktop-branch7977/third_party/libjpeg_turbo / 桌面 WebRTC 所用 libjpeg-turbo 上游许可原文：third-party/native/licenses/webrtc-desktop-branch7977/third_party/libjpeg_turbo/LICENSE.md
 
-- tools/storage-test-services / NFS、HTTP、自托管云盘和无界面运行时的 Podman 验证服务与运行说明：tools/storage-test-services/README.md
+- tools/storage-test-services / NFS、HTTP、自托管云盘和无界面运行时的 Podman 验证服务、性能与请求计数复现说明：tools/storage-test-services/README.md
 - openspec/changes/archive/2026-11-06-enhance-sync-task-capabilities / 普通同步及多目标备份组四模式、删除保护、预览、触发条件与复制调速优化提案：openspec/changes/archive/2026-11-06-enhance-sync-task-capabilities/proposal.md
 - openspec/changes/archive/2026-11-06-enhance-sync-task-capabilities / 普通与多目标组可校验基线、选中根保护、回收恢复与组索引、更新模式有序冻结计划和回执、预览按需汇总、到期去重、设备反馈时间、共享预算、平台条件监听、无界面事件与探测去抖、私有中转归属核验、MCP模式与本机待处理响应和后台调度、Android16执行许可停止设计及发布依据、推荐目标本机固定与账户变更重确认、分类明细第五张表和失败优先分页：openspec/changes/archive/2026-11-06-enhance-sync-task-capabilities/design.md
 - openspec/changes/archive/2026-11-06-enhance-sync-task-capabilities / 同步能力优化的 63 项实施与验证清单，当前 63/63；全部任务完成，保留未覆盖平台环境说明：openspec/changes/archive/2026-11-06-enhance-sync-task-capabilities/tasks.md

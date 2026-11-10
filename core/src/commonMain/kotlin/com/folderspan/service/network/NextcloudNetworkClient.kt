@@ -17,6 +17,7 @@ import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlin.io.encoding.Base64
 
 internal fun nextcloudExpiryDate(deadline: Long, timeZone: TimeZone, now: Long): String {
     var date = kotlin.time.Instant.fromEpochMilliseconds(deadline).toLocalDateTime(timeZone).date
@@ -50,9 +51,13 @@ internal class NextcloudNetworkClient(
             root.trim('/').split('/').filter { it.isNotEmpty() })
         val delegate = WebDavNetworkClient(config.copy(
             protocol = "WebDav", host = host, username = account.username, password = account.accessToken,
-            extras = config.extras.copy(webdav = WebDavDriveExtras()),
-        ))
-        try { block(delegate).getOrThrow() } finally { delegate.close() }
+            extras = config.extras.copy(webdav = WebDavDriveExtras(headers = mapOf(
+                HttpHeaders.Authorization to "Basic " + Base64.encode(
+                    (account.username + ":" + account.accessToken).encodeToByteArray()),
+            ))),
+        ), advancedHttp)
+        // The provider owns the shared transport; this wrapper only supplies the current credentials.
+        block(delegate).getOrThrow()
     }
 
     override suspend fun list(path: String, requestId: String?, batchId: String?) = use { delegate ->

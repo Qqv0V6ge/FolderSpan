@@ -2,6 +2,9 @@ package com.folderspan.service.network
 
 import com.russhwolf.settings.Settings
 import com.folderspan.ui.state.main.TaskRuntimeStoreLock
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.Serializable
@@ -53,20 +56,14 @@ internal class StorageContentVaultAccess(
     /** A cache can be rebuilt; this protected observed-history checkpoint must never silently move backwards. */
     suspend fun history(vaultId: String, key: ByteArray): StorageContentHistory {
         val current = scan()
-        requireUniqueCandidate(current, vaultId)
-        check(current.candidates.size == 1) { "Known password location descriptor is missing" }
-        val descriptor = readBytes(current, current.candidates.single(), StorageContentPasswordLocation.ENCODED_BYTES)
-        check(StorageContentPasswordLocation.vaultId(descriptor) == vaultId) { "Password location identity changed" }
-        verifyRoot(current, descriptor, StorageContentPasswordLocation.Unlocked(vaultId, key))
-        val rootEntry = current.roots.single()
-        val rootBytes = readBytes(current, rootEntry, 64 * 1024 + 48)
+        val rootBytes = authenticatedRoot(current, vaultId, key)
         val tag = StorageContentCrypto.hmacSha256(key, CACHE_DOMAIN)
         val keyTag = try { tag.toByteString().hex() } finally { tag.fill(0) }
         val records = mutableListOf(StorageContentCommitCodec.decode(rootBytes, key, vaultId))
         val digests = mutableMapOf(vaultId to digest(rootBytes))
         val entries = current.entries.filter { it.name.endsWith(".commit") }
         check(entries.size < StorageContentHistory.MAX_RECORDS) { "Content history exceeds the replay limit" }
-        for (entry in entries) {
+        val commits = entries.readInBatches { entry ->
             currentCoroutineContext().ensureActive()
             val bytes = readBytes(current, entry, 64 * 1024 + 48)
             val hash = digest(bytes)
@@ -80,6 +77,9 @@ internal class StorageContentVaultAccess(
             check(entry.name == record.operationId + ".commit" && record.kind != StorageContentCommitKind.Root) {
                 "Content commit name or root identity changed"
             }
+            record to hash
+        }
+        commits.forEach { (record, hash) ->
             records.add(record)
             digests[record.operationId] = hash
         }
@@ -87,7 +87,7 @@ internal class StorageContentVaultAccess(
         checkpointLock.lock()
         try { requireObservedHistory(checkpointName, digests) } finally { checkpointLock.unlock() }
         val history = StorageContentHistory.replay(vaultId, records)
-        history.heads.values.flatten().filter { it.kind == StorageContentCommitKind.File }.forEach {
+        history.heads.values.flatten().filter { it.kind == StorageContentCommitKind.File }.readInBatches {
             verifyObject(current, it)
         }
         checkpointLock.lock()
@@ -96,6 +96,18 @@ internal class StorageContentVaultAccess(
             settings.putString(checkpointName, Json.encodeToString(Checkpoint(records = digests)))
         } finally { checkpointLock.unlock() }
         return history
+    }
+
+    suspend fun authenticateLocation(vaultId: String, key: ByteArray) {
+        authenticatedRoot(scan(), vaultId, key)
+    }
+
+    private suspend fun authenticatedRoot(current: Scan, vaultId: String, key: ByteArray): ByteArray {
+        requireUniqueCandidate(current, vaultId)
+        check(current.candidates.size == 1) { "Known password location descriptor is missing" }
+        val descriptor = readBytes(current, current.candidates.single(), StorageContentPasswordLocation.ENCODED_BYTES)
+        check(StorageContentPasswordLocation.vaultId(descriptor) == vaultId) { "Password location identity changed" }
+        return verifyRoot(current, descriptor, StorageContentPasswordLocation.Unlocked(vaultId, key))
     }
 
     suspend fun objectPath(objectId: String): StoragePath {
@@ -297,13 +309,19 @@ internal class StorageContentVaultAccess(
         } finally { if (!accepted) unlocked.key.fill(0) }
     }
 
-    private suspend fun verifyRoot(scan: Scan, descriptor: ByteArray, unlocked: StorageContentPasswordLocation.Unlocked) {
+    private suspend fun verifyRoot(scan: Scan, descriptor: ByteArray, unlocked: StorageContentPasswordLocation.Unlocked): ByteArray {
         val rootRecord = scan.roots.singleOrNull { it.name == unlocked.vaultId + ".root" }
             ?: error("Password location root is missing; do not initialize a replacement")
-        val record = StorageContentCommitCodec.decode(readBytes(scan, rootRecord, 64 * 1024 + 48),
-            unlocked.key, unlocked.vaultId)
+        val bytes = readBytes(scan, rootRecord, 64 * 1024 + 48)
+        val record = StorageContentCommitCodec.decode(bytes, unlocked.key, unlocked.vaultId)
         check(record.kind == StorageContentCommitKind.Root && record.operationId == unlocked.vaultId &&
             record.ciphertextDigest == digest(descriptor)) { "Password location root does not authenticate its descriptor" }
+        return bytes
+    }
+
+    private suspend fun <T, R> List<T>.readInBatches(read: suspend (T) -> R): List<R> = coroutineScope {
+        // Bound active streams and child jobs even when the authenticated history is large.
+        chunked(4).flatMap { batch -> batch.map { async { read(it) } }.awaitAll() }
     }
 
     private fun requireUniqueCandidate(scan: Scan, expectedVaultId: String? = null) {

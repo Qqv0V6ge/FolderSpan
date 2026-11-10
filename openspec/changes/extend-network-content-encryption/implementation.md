@@ -173,7 +173,7 @@ ANDROID_HOME=/home/webb/Android/Sdk
 - 主开发机在性能runner首轮同一JVM命令运行，三项全通过；XML在私有 `performance-dgljdb6y/SFTP-write-test-results/TEST-com.folderspan.service.network.NetworkContentEncryptionCapabilitiesTest.xml`。同轮性能因隔离目录前置检查失败未开始远端写入，不能表述整体构建成功。
 - 结合完整JVM、当前协议配置夹具和普通文件共存真实验收，完成3.5，未增加生产接口或分享能力。
 
-## 2026-11-10 iOS 部分实测与未验边界（任务7.2未勾）
+## 2026-11-10 前轮 iOS 裸 runner 部分实测（历史失败记录）
 
 - Mac.lan / Darwin arm64，10核16GiB，执行前33GiB空余；Xcode27.2/27B52、iOS27.2 iPhone18Pro模拟器、Corretto17.0.21。原树 `/Users/webb/FolderSpanProjects/FolderSpan` 的5处既有修改完整保留。
 - 独立副本基于client `96ce33de`，同步Fedora工作树binary patch和15个必要未跟踪Kotlin源码，Pro为实际gitlink `8e813582`。patch SHA256 `3cd581f3f5e377dff743a85cd225ce794a22065063c0a03d8548f49dabb732de`；完整bundle/tar指纹与命令在私有 `evidence/resume-ios/identity.json`、`README.md`。未复制凭据或构建产物。
@@ -206,7 +206,7 @@ ANDROID_HOME=/home/webb/Android/Sdk
 | **Writable network protocols share content encryption** | NetworkContentEncryptionAcceptanceTest；native-round3 与 targeted-round4；Chrome JS13项和最终JS1/Wasm2项XML | 原生八协议已有证据；Chrome JS经新版发行Runtime13组合全通过；Google Drive/Dropbox缺正式授权 |
 | Use existing path-based protocols | NetworkContentEncryptionAcceptanceTest；native-round3 与 targeted-round4；Chrome JS13项和最终JS1/Wasm2项XML | 原生八协议已有证据；Chrome JS经新版发行Runtime13组合全通过；Google Drive/Dropbox缺正式授权 |
 | Use newly added writable protocols | NetworkContentEncryptionAcceptanceTest；native-round3 与 targeted-round4；Chrome JS13项和最终JS1/Wasm2项XML | 原生八协议已有证据；Chrome JS经新版发行Runtime13组合全通过；Google Drive/Dropbox缺正式授权 |
-| Verify through desktop and Runtime | 文档站 content-encryption 双语协议/平台矩阵；真实服务版本；Android host9/device2 | Google Drive/Dropbox正式授权缺失；iOS密码/IO25项通过，真实Keychain4项权限失败，整体未验证；Web按本轮结果 |
+| Verify through desktop and Runtime | 文档站 content-encryption 双语协议/平台矩阵；真实服务版本；Android host9/device2 | Google Drive/Dropbox正式授权缺失；iOS正规XCTest宿主45项通过（含真实Keychain），真机与iOS真实网络服务未验；Web按本轮结果 |
 | Keep read-only sources read-only | NetworkContentEncryptionReadOnlySourceAcceptanceTest：HTTP目录、LinkShare至SFTP加密目标，反向上传拒绝，2项PASS；HttpDirectoryNetworkClientTest HTTPS只读配置；StorageContentSectionTest只读/能力限制 | HTTPS目录源未单独实测；不将HTTP当HTTPS证据 |
 | **Managed entries retain stable logical identities** | StorageContentLogicalAccessTest、StorageContentPasswordTransfersTest、StorageContentIoRoutingTest；cross-vault-round2；VaultCommit/History/Pagination | 原生单测、跨位置SFTP/Nextcloud真实服务证据；Chrome JS13协议与Wasm SFTP真实入口通过 |
 | Rename or move a managed entry | StorageContentLogicalAccessTest、StorageContentPasswordTransfersTest、StorageContentIoRoutingTest；cross-vault-round2；VaultCommit/History/Pagination | 原生单测、跨位置SFTP/Nextcloud真实服务证据；Chrome JS13协议与Wasm SFTP真实入口通过 |
@@ -253,11 +253,11 @@ ANDROID_HOME=/home/webb/Android/Sdk
 | Backend cannot safely update the classification manifest | StorageContentPasswordTransfersTest、StorageContentIoRoutingTest、StorageContentLogicalAccessTest；各协议原生共存验收 | 已记录通过；仅影响后续写入并保留在途策略 |
 | Existing plaintext is encountered | StorageContentPasswordTransfersTest、StorageContentIoRoutingTest、StorageContentLogicalAccessTest；各协议原生共存验收 | 已记录通过；仅影响后续写入并保留在途策略 |
 | Disable encryption after writing managed files | StorageContentPasswordTransfersTest、StorageContentIoRoutingTest、StorageContentLogicalAccessTest；各协议原生共存验收 | 已记录通过；仅影响后续写入并保留在途策略 |
-| **Encryption keys remain under user control** | StorageContentPasswordLocationTest、StorageContentPasswordHostContextTest、StorageAccountStoreTest；Android host9/device2；WebUiStorageContentPlatformTest | 原生/Android已记录；iOS密码/IO25项通过，真实Keychain4项权限失败，整体未验证；Web浏览器按本轮结果填写 |
-| Recover on a different trusted execution host | StorageContentPasswordLocationTest、StorageContentPasswordHostContextTest、StorageAccountStoreTest；Android host9/device2；WebUiStorageContentPlatformTest | 原生/Android已记录；iOS密码/IO25项通过，真实Keychain4项权限失败，整体未验证；Web浏览器按本轮结果填写 |
-| Account is disconnected | StorageContentPasswordLocationTest、StorageContentPasswordHostContextTest、StorageAccountStoreTest；Android host9/device2；WebUiStorageContentPlatformTest | 原生/Android已记录；iOS密码/IO25项通过，真实Keychain4项权限失败，整体未验证；Web浏览器按本轮结果填写 |
-| Password is wrong or the description is damaged | StorageContentPasswordLocationTest、StorageContentPasswordHostContextTest、StorageAccountStoreTest；Android host9/device2；WebUiStorageContentPlatformTest | 原生/Android已记录；iOS密码/IO25项通过，真实Keychain4项权限失败，整体未验证；Web浏览器按本轮结果填写 |
-| Save or synchronize a configured connection | StorageContentPasswordLocationTest、StorageContentPasswordHostContextTest、StorageAccountStoreTest；Android host9/device2；WebUiStorageContentPlatformTest | 原生/Android已记录；iOS密码/IO25项通过，真实Keychain4项权限失败，整体未验证；Web浏览器按本轮结果填写 |
+| **Encryption keys remain under user control** | StorageContentPasswordLocationTest、StorageContentPasswordHostContextTest、StorageAccountStoreTest；Android host9/device2；WebUiStorageContentPlatformTest | 原生/Android已记录；iOS正规XCTest宿主45项通过（含真实Keychain），真机与iOS真实网络服务未验；Web浏览器按本轮结果填写 |
+| Recover on a different trusted execution host | StorageContentPasswordLocationTest、StorageContentPasswordHostContextTest、StorageAccountStoreTest；Android host9/device2；WebUiStorageContentPlatformTest | 原生/Android已记录；iOS正规XCTest宿主45项通过（含真实Keychain），真机与iOS真实网络服务未验；Web浏览器按本轮结果填写 |
+| Account is disconnected | StorageContentPasswordLocationTest、StorageContentPasswordHostContextTest、StorageAccountStoreTest；Android host9/device2；WebUiStorageContentPlatformTest | 原生/Android已记录；iOS正规XCTest宿主45项通过（含真实Keychain），真机与iOS真实网络服务未验；Web浏览器按本轮结果填写 |
+| Password is wrong or the description is damaged | StorageContentPasswordLocationTest、StorageContentPasswordHostContextTest、StorageAccountStoreTest；Android host9/device2；WebUiStorageContentPlatformTest | 原生/Android已记录；iOS正规XCTest宿主45项通过（含真实Keychain），真机与iOS真实网络服务未验；Web浏览器按本轮结果填写 |
+| Save or synchronize a configured connection | StorageContentPasswordLocationTest、StorageContentPasswordHostContextTest、StorageAccountStoreTest；Android host9/device2；WebUiStorageContentPlatformTest | 原生/Android已记录；iOS正规XCTest宿主45项通过（含真实Keychain），真机与iOS真实网络服务未验；Web浏览器按本轮结果填写 |
 | **Encrypted data is authenticated and recoverable** | StorageContentVaultCommitTest、StorageContentPasswordTransfersTest、StorageContentIoRoutingTest；cross-vault-round2；disk-space-round2 | 已记录故障/取消/真实ENOSPC及提交失败保源；完整JVM Core2387/Shared548均无失败 |
 | Ciphertext is truncated or altered | StorageContentVaultCommitTest、StorageContentPasswordTransfersTest、StorageContentIoRoutingTest；cross-vault-round2；disk-space-round2 | 已记录故障/取消/真实ENOSPC及提交失败保源；完整JVM Core2387/Shared548均无失败 |
 | Resume an encrypted upload | StorageContentVaultCommitTest、StorageContentPasswordTransfersTest、StorageContentIoRoutingTest；cross-vault-round2；disk-space-round2 | 已记录故障/取消/真实ENOSPC及提交失败保源；完整JVM Core2387/Shared548均无失败 |
@@ -389,9 +389,67 @@ python3 /tmp/folderspan-encryption-acceptance-mlhq9j10/run-performance-phase.py 
 - 32MiB加密上传采样暂存增加约64MiB（明文与密文暂存并存），解密发布约32MiB；需按文件大小预留空间。更大文件/更多条目未在本轮测量。
 - 未为指标减少认证、完整历史校验或临时文件保护。GoogleDrive/Dropbox、iOS、公网跨机性能未测。
 
-## 最终清理与交付核对
+## 前轮清理与交付核对（3ad9824b 基线）
 
 - 主开发机的7个 `fsp-encryption-3c9e77f2` 测试容器均为exited，未删除数据卷；本工作树Gradle、Test JVM、Runtime、fixture和Chrome均无残留。SFTP、Nextcloud成功轮次及原超时轮次的自有远端根已按UUID范围清理，私有报告和原始日志保留。清理快照 `performance-resume-1dn8e46t/cleanup-confirmation.json`。
 - Mac专用模拟器/App已删除，GradleDaemon为0，原工作树5处修改保留；没有用本机结果冒充Mac/iOS或真机验收。
 - 完整JVM与Android验证后生产实现没有新增改动；后续只添加能力保护测试、修复浏览器测试基线与Wasm桥接、调整性能样本数并同步文档。只读核对受管分类/锁定/普通同名保护/原生分享拒绝及跨位置COPY后删源链，未发现可证实的新问题，未扩大为全仓审计。
 - 跨仓库文档提交 `82ee488b` 已验证且工作树干净；客户端执行严格OpenSpec校验和diff检查。Google Drive/Dropbox正式授权、iOS Keychain仍未验，保留6.7/6.8/7.2未勾并不归档本变更；Wasm仅实测SFTP子集，真机与公网性能未测。
+
+
+## 2026-11-10 性能修复与正规 iOS XCTest 验收
+
+### 代码范围与安全边界
+
+本轮基于客户端 `3ad9824b`，继续在同一 Fedora 隔离工作树修改，Pro 保持 `8e813582`；不改变远端格式、密码算法或原有开发阶段交付边界。
+
+- Nextcloud 在一个 provider 生命周期内复用 HTTP transport，每次操作仍读取、验证并使用当前账号凭据；外部注入客户端的所有权不变。
+- 每次完整历史验证只下载一次根记录，并复用该次已认证的字节；提交记录与密文对象采用每批最多4个结构化并发读取。所有读取完成后才更新检查点，失败或取消先等待子任务退出，再释放 provider 与操作密钥。
+- 上传准备复用同一次观察的已认证父目录，末次新鲜视图仍检查目标路径、父目录和原修订。新 spool 生成只认证新鲜位置描述与根记录；实际上传前的 begin 仍完整验证历史、全部存活密文与已观察检查点，重试分支原有完整核对保留。
+- 新增真实凭据更新/transport生命周期、根记录读取次数/并发上限、同长度篡改/检查点、取消收尾及新 spool 预检/实际上传前拒绝篡改和回滚测试。原竞态测试改为在原对象读取时注入并发提交，避免依赖已删除的“根记录第二次GET”；SourceChanged 与最终并发修订断言保持。
+
+### 真实性能复测
+
+同一 Fedora 与隔离 SFTP/Nextcloud 服务，32MiB单文件及16×4KiB一批。主表before/after均取同16文件首批单次样本；SFTP旧n3按批次累积到16/32/48文件，不能用旧n3中位数冒充同规模前后对比。Nextcloud传输before/after均n1。最终每协议8条传输+6条全新JVM/home冷应用缓存测量，共28条；另有4条4文件请求profile。cold并未清除操作系统/服务页缓存，且SFTP旧cold为48文件、最终cold为16文件，不作相同规模提速结论。
+
+| 加密操作 | before 秒 | 最终 秒 | before/最终 | 最终CPU毫秒 | 最终RSS峰MiB | 暂存增加峰MiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| SFTP 32MiB上传 | 1.957 | 1.182 | 1.66 | 2120 | 472.68 | 64.001 |
+| SFTP 32MiB下载 | 1.062 | 1.085 | 0.98 | 1500 | 478.40 | 32.001 |
+| SFTP 16文件上传 | 5.371 | 3.681 | 1.46 | 5710 | 493.76 | 0.008 |
+| SFTP 16文件下载 | 3.005 | 2.094 | 1.44 | 2790 | 439.39 | 0.004 |
+| Nextcloud 32MiB上传 | 9.307 | 3.550 | 2.62 | 2920 | 425.03 | 64.001 |
+| Nextcloud 32MiB下载 | 3.314 | 1.727 | 1.92 | 1580 | 509.49 | 32.001 |
+| Nextcloud 16文件上传 | 264.323 | 93.983 | 2.81 | 17820 | 559.68 | 0.008 |
+| Nextcloud 16文件下载 | 152.213 | 40.832 | 3.73 | 8780 | 564.95 | 0.004 |
+
+CPU/RSS仅测试JVM，50ms采样的RSS为绝对驻留量，包含采样线程、不含Gradle与容器。暂存仅采样content-transfers，瞬时峰可能遗漏。原始before、首轮after和最终样本全部保留；n1及本机服务不能推导公网吞吐或稳定统计显著性，SFTP大文件下载没有改善。
+
+同4×4KiB计数：Nextcloud加密上传552→424请求、20.155→13.681秒；下载240→224请求、8.822→4.729秒。最终16文件仍有上传3232/下载2432请求；完整历史和存活对象校验仍随条目增长，未宣称消除累计O(N²)开销。32MiB下载仍3次对象GET（约96MiB响应），上传2次（约64MiB）；32MiB加密上传仍需约64MiB暂存。远端格式及元数据数量不变：large共4对象/33,556,323字节，small共34对象/77,380字节。
+
+完整计时、CPU/RSS/暂存、冷缓存和远端对象表见私有 `performance-final-noagrhjm/report.md`、`performance-comparison.{md,json}` 与 `request-profile-summary.json`。源码身份见 `source-identities-final.json`，4生产文件与最终关键回归逐SHA256一致。基线与中间after均保留，未挑选中间更快样本替换最终结果。复现使用原 `run-performance-phase.py` 和 `tools/storage-test-services/README.md`；新增opt-in `nextcloudRequestProfile` 提供4文件请求统计，Apache私有日志仅含方法、无query路径、状态、响应长度与耗时，无认证头/密码。
+
+### 安全回归与真实协议
+
+- 关键JVM回归55项全通过，0失败/错误/跳过；6类包括Nextcloud transport2、身份6、逻辑访问17、密码Host9、密码传输12、Commit9。完整命令、4生产SHA256、逐case及立即快照XML在 `preflight-regression-ouy0ksjz`。
+- 当前最终源码的真实JVM协议13组合全部通过，0失败/错误/跳过；FTP/FTPS主动被动4、SFTP密码/私钥2、SMB1、NFSv3/v4 2、WebDAV/S3/Nextcloud/Seafile各1。13个UUID自有远端根全部清理，无保留/清理失败，运行前后4生产SHA相同。证据 `jvm-protocol-after-zz9mn6l5`，实际命令 `python3 /tmp/folderspan-encryption-acceptance-mlhq9j10/run-protocol-after.py`，Gradle1m52s。Google Drive/Dropbox仍按用户指示保留未验证。
+
+### iOS 阻塞原因与最终结果
+
+Mac.lan / macOS27.2 arm64、Xcode27.2(27B52)、iOS27.2(24B8117) iPhone18Pro模拟器，使用隔离Xcode App与Unit Testing Bundle加载原Kotlin测试framework。最终44项Kotlin与1项真实SecItemAdd/CopyMatching/Delete探针，共45项通过、0失败/0跳过；包含新增4项预检安全测试、原4项Keychain失败测试、固定Unicode密码向量、关闭/重启锁定、真实文件加解密、并发/取消/篡改和Nextcloud transport复用。4最终生产文件与7测试源码逐SHA一致，未修改原Mac工作树。
+
+旧 `-34018` 是测试宿主缺少Keychain所需entitlement。正规Xcode模拟器宿主通过simulated xcent与链接时 `__TEXT __entitlements` 提供application-identifier，真实SecItem现返回0；不需要登录钥匙串解锁、私钥导出或ACL修改。所用为Sign to Run Locally，不能据此声称真机签名已验。[Apple错误定义](https://developer.apple.com/documentation/security/errsecmissingentitlement)、[Xcode测试宿主说明](https://developer.apple.com/documentation/xcode/adding-tests-to-your-xcode-project)。
+
+最终可复现脚本 `run-ios-hosted-tests.sh` 已完整实跑：`:core:linkHostedTestsDebugFrameworkIosSimulatorArm64` 编译成功，`xcodebuild ... -scheme KeychainHarness -parallel-testing-enabled NO test` 成功55.592秒。Fedora私有 `evidence/resume-ios-xctest-final` 保留README、实际脚本、final-summary.json、原始xcresult、JUnit和身份/清理证明。141文件逐SHA校验，归档SHA256 `b4497a68fc5356170124dda543ba942c6b409ddefb907a5ca1ee4107fb35e856`。专用模拟器已删除，Mac原5处修改逐字保留，Gradle/xcodebuild无残留；真机及iOS真实远程协议未验。
+
+文档站最终提交 `8a49e2ea09359318ec0dbfcf5c6c816c3675148c`，更新双语45项XCTest状态与索引；typecheck、双语build、i18n（376教程/632文案）、35,338个链接锚点及diff检查均通过，工作树干净；证据 `evidence/resume-docs-ios-final`。
+
+
+### 最终 Android 与清理复验
+
+- 最终4生产文件冻结后，Fedora API35/x86_64专用只读AVD再次运行 `/tmp/folderspan-encryption-acceptance-mlhq9j10/run-android-performance-final.sh`：JDK17、单worker/in-process、driver6GiB、`:core:testAndroidHostTest`两类与精确 `StorageContentPasswordAndroidTest` 的 `:core:connectedAndroidDeviceTest`；3m46s成功，Host9/Device2均0失败/0跳过。证据 `evidence/performance-final-android`，退出trap停止本次模拟器。结合最终iOS45项，完成7.2；不扩大为移动端全协议/真机验收。
+- 真实协议结束后，Apache仅移除本轮2条profile配置，configtest Syntax OK并graceful成功；准确7个本任务容器全exited，数据卷保留，日志0600。before/中间after/最终测量进程均0，不触碰其他工作树构建。快照 `performance-final-noagrhjm/cleanup-result.json`。
+
+- 最终完整JVM回归5m12s成功：Core2399项/0失败/0错误/48跳过，Shared548项/0失败/0错误/0跳过；48跳过为未启用的opt-in真实服务/性能入口，另行13真实协议已在上文实跑。命令 `python3 /tmp/folderspan-encryption-acceptance-mlhq9j10/run-full-jvm-performance-final.py`，内部JDK17、独立Xvfb、`--no-daemon --no-configuration-cache --continue :core:jvmTest --rerun :app:shared:jvmTest --rerun`，XML立即快照 `evidence/performance-final-full-jvm`；本次Xvfb退出。
+
+- 最终受影响Core JS/Wasm编译 `./gradlew --no-daemon --no-parallel --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process :core:compileKotlinJs :core:compileKotlinWasmJs` 成功1m42s；当前修改后的浏览器真实工作流未再重跑，前轮JS13协议/Wasm SFTP证据按历史提交范围保留。最终4生产SHA仍与55项/13协议/iOS45/性能测量一致，Gradle/Test/Xvfb/本次Android模拟器无残留，7容器全exited，核对 `final-delivery-cleanup.json`。Google Drive/Dropbox保持6.7/6.8未勾，OpenSpec40/42，不归档。

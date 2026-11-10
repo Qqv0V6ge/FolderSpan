@@ -308,9 +308,12 @@ class StorageContentLogicalAccessTest {
         val replacement = original.copy(operationId = Uuid.random().toString(), parents = listOf(original.operationId),
             objectId = Uuid.random().toString(), ciphertextDigest = hash(replacementBytes), size = 9)
         f.store.files["/.folderspan-vault/${replacement.objectId}.object"] = replacementBytes
-        var reads = 0
+        var replaced = false
         val racing = f.store.provider(beforeRead = { path ->
-            if (path == "/.folderspan-vault/$VAULT.root" && ++reads == 2) f.access.publish(replacement, KEY)
+            if (!replaced && path == "/.folderspan-vault/${original.objectId}.object") {
+                replaced = true
+                f.access.publish(replacement, KEY)
+            }
         })
         val failure = assertFailsWith<StorageContentException> {
             f.logical(racing).prepareFile(StoragePath("/target.txt"), Uuid.random().toString(), Uuid.random().toString(),

@@ -350,7 +350,8 @@ internal class StorageContentHostContext(
                     }
                     fileSystem.delete(checkedCipherPath(taskKey, saved.path))
                 }
-                access.history(ref.vaultId, key)
+                // Preparing only writes a private spool; beginUpload verifies fresh history before remote IO.
+                access.authenticateLocation(ref.vaultId, key)
                 val objectId = Uuid.random().toString()
                 val cipher = StorageContentFileProtection.createPrivateTempFile(taskDirectory(taskKey), ".cipher-")
                 var saved = false

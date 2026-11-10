@@ -167,6 +167,11 @@ LinkShare 使用生产 RawHttpServer、RouteDispatcher 和本地文件响应器�
 ```
 
 使用 Test 任务的 `--rerun` 确保环境变量变化后实际执行，避免误把 up-to-date 当成新样本。
+
+低成本请求诊断可改选 `NetworkContentEncryptionPerformanceTest.nextcloudRequestProfile`，
+使用同样的私有配置、隔离目录及 `write` 阶段，只测一批 4×4 KiB 的明文/加密上传下载，
+成功后清理本次 UUID 根。报告的操作起止时间可关联隔离服务的请求计数；
+服务日志仅记录方法、无查询参数的路径、状态、响应字节及耗时，不能记录认证头或密码。
 各 JSON 报告记录 50 ms 采样的测试 JVM RSS/暂存空间，CPU 包含同进程采样开销，
 不含采样线程结束等待时间；首次解锁与随后首次历史列举分别记录，
 冷重建开销可能分布在这两步。远端清单将 `.folderspan-vault` 下非 `.object`
