@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Computer
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material3.*
@@ -25,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
@@ -35,6 +37,7 @@ import com.folderspan.ui.components.file.FileIcon
 import com.folderspan.ui.components.dialog.PathSelectorDialog
 import com.folderspan.ui.components.dialog.FileWarningOperationDialog
 import com.folderspan.ui.components.scaffold.AppScaffold
+import com.folderspan.ui.components.grid.GridListFabPadding
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.currentOrThrow
@@ -74,7 +77,6 @@ class CopyDestinationScreen(
         var resolvingDirectory by remember { mutableStateOf(false) }
         var editingSources by remember { mutableStateOf(false) }
         var browsing by remember { mutableStateOf<CopyDestination?>(null) }
-        var showingLocalLocations by remember { mutableStateOf(false) }
         val notifications = koinInject<NotificationState>()
         LaunchedEffect(loads) {
             selected.forEach { target ->
@@ -198,9 +200,6 @@ class CopyDestinationScreen(
             if (desk != null) PathSelectorDialog(
                 deskType = desk, openPath = target.directory.location.path, initialDirectory = target.directory.file,
                 onDismiss = { browsing = null },
-                extraActions = {
-                    if (target.directory.endpoint.endpoint.protocol == FileProtocol.Local) TextButton({ browsing = null; showingLocalLocations = true }) { Text(AppStrings.copy_destination_more) }
-                },
                 onConfirmFiles = { files ->
                     browsing = null
                     resolvingDirectory = true
@@ -222,7 +221,6 @@ class CopyDestinationScreen(
                 },
             )
         }
-        if (showingLocalLocations) CopyLocalLocationsDialog(request, select, onDismiss = { showingLocalLocations = false })
     }
 }
 
@@ -250,6 +248,7 @@ internal fun CopyDestinationPage(
     onRemoveSource: (CopyFileSnapshot) -> Unit,
 ) {
     val pending = selected.filterNot { target -> accepted.any { it.directory.sameLocation(target.directory) } }
+    val canSubmit = !busy && sources.isNotEmpty() && pending.isNotEmpty() && pending.none { it.unavailableReason != null }
     val resources = loads.filter { it.endpoint.endpoint.protocol != FileProtocol.Share }
         .distinctBy { it.endpoint }.sortedBy { it.endpoint.endpoint.protocol.ordinal }
     val gridState = rememberLazyStaggeredGridState(controls.firstVisibleItemIndex, controls.firstVisibleItemOffset)
@@ -273,29 +272,29 @@ internal fun CopyDestinationPage(
             },
         ) },
         snackbarHost = { SnackbarHost(snackbar) },
-        bottomBar = {
-            Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Text(AppStrings.copy_destination_selected.format(count = selected.size.toString()),
-                        modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                    Button(onSubmit, enabled = !busy && sources.isNotEmpty() && pending.isNotEmpty() && pending.none { it.unavailableReason != null },
-                        modifier = Modifier.heightIn(min = 48.dp).testTag("copy-submit")) {
-                        if (busy) {
-                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                            Spacer(Modifier.width(8.dp))
-                        }
-                        Text(AppStrings.ui_copy)
-                    }
-                }
-            }
+        floatingActionButton = {
+            // Material 3 EFAB 没有 enabled 参数，提交守卫与禁用语义保持一致。
+            ExtendedFloatingActionButton(
+                onClick = { if (canSubmit) onSubmit() },
+                modifier = Modifier.testTag("copy-submit").semantics {
+                    contentDescription = "${AppStrings.ui_copy}, ${AppStrings.copy_destination_selected.format(count = selected.size.toString())}"
+                    if (!canSubmit) disabled()
+                },
+                containerColor = if (canSubmit) FloatingActionButtonDefaults.containerColor else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
+                contentColor = if (canSubmit) contentColorFor(FloatingActionButtonDefaults.containerColor) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                icon = {
+                    if (busy) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                    else Icon(Icons.Default.ContentCopy, contentDescription = null)
+                },
+                text = { Text("${AppStrings.ui_copy} (${selected.size})") },
+            )
         },
     ) { padding ->
         LazyVerticalStaggeredGrid(
             columns = StaggeredGridCells.Adaptive(320.dp),
             state = gridState,
             modifier = Modifier.fillMaxSize().padding(padding).testTag("copy-target-list"),
-            contentPadding = PaddingValues(8.dp),
+            contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = GridListFabPadding),
             verticalItemSpacing = 8.dp,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {

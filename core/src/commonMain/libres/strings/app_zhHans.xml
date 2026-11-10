@@ -4420,8 +4420,6 @@
     <string name="copy_destination_device">设备</string>
     <string name="copy_destination_network">网络</string>
     <string name="copy_destination_selected">已选 ${count} 个位置</string>
-    <string name="copy_destination_directory">选择目录</string>
-    <string name="copy_destination_more">选择其他本机目录</string>
     <string name="copy_destination_no_targets">暂无保存位置，可通过添加按钮选择目录</string>
     <string name="copy_destination_invalid_selection">该位置不可选：与已选目录重叠、来源相同或已失效</string>
     <string name="copy_destination_submitted">已提交 ${count} 个位置，可在任务列表查看进度</string>

@@ -6,11 +6,11 @@
 
 文件单项和批量菜单的复制箭头进入当前窗口的“复制到”页面。本机、每台设备和每个网络连接各占一张 Column 卡片；顶行按图标、名称、添加按钮和资源选择排列，下方列出默认主目录和追加的保存位置。卡片按目录数量自然形成瀑布网格，最小列宽 320 dp、间距及四周边距 8 dp。资源复选框批量选择该卡片的位置，单个位置也可取消；批量选择失败恢复原选择。
 
-卡片加号直接使用已有 PathSelectorDialog，复制流程启用多目录选择，逐项核验后统一追加；任一项失败不追加且保留原选择。其他四处原有调用继续单选。目录约束和网络初始对象引用保留；取消或确认后仍处于同一复制路由。本机“选择其他本机目录”也改为 Dialog，沿用平台原有授权，不添加没有实际位置的目标。CopyDirectoryScreen 和 CopyMoreLocationsScreen 已删除，不再新增目录导航路由。
+卡片加号直接使用已有 PathSelectorDialog，复制流程启用多目录选择，逐项核验后统一追加；任一项失败不追加且保留原选择。其他四处原有调用继续单选。目录约束和网络初始对象引用保留；取消或确认后仍处于同一复制路由。复制路径 Dialog 不显示“选择其他本机目录”；专用授权位置 Dialog 已删除，其他流程的平台授权能力保留。CopyDirectoryScreen 和 CopyMoreLocationsScreen 已删除，不再新增目录导航路由。
 
 资源卡片使用普通主题底色、选中色、无底板图标及 titleSmall 标题，不显示剩余空间和未知容量文案；头部和路径内容无点击或悬停效果，操作只由各按钮处理。既有权限与实际磁盘写入保护保持不变。
 
-页面沿用 Material 3 动态主题、顶栏、复选框、Dialog 和固定复制底栏，选中资源为 secondaryContainer。主体直接展示资源卡片，不重复显示来源数量/说明，也不提供手动刷新按钮。每条保存位置的 Checkbox 左侧提供删除 IconButton，仅移除草稿目标，已提交位置禁用。默认目录移除后使用路由级快照过滤发现结果，保留卡片和添加入口，显式重新添加可恢复；实际磁盘目录不删除。来源按钮继续带数量并打开 BottomSheet，可批量添加文件和目录、逐项移除，数量及真实复制内容同步更新，不访问全局分享选择；类型仅用图标表达。空清单禁用复制；受理中或已有位置受理后锁定来源。没有搜索、类型筛选、折叠、已选侧栏或独立复制窗口。原生分享只作可读来源；旧设备缺少可选写权限预检仍沿用现有写入链路。
+页面沿用 Material 3 动态主题、顶栏、复选框、Dialog 和右下角复制 EFAB；按钮显示已选位置数量，保留禁用语义及提交守卫。首张卡片紧接 AppBar，卡片内部 16 dp、左右和卡片间距 8 dp，列表底部预留 EFAB 滚动空间，选中资源为 secondaryContainer。主体直接展示资源卡片，不重复显示来源数量/说明，也不提供手动刷新按钮。每条保存位置的 Checkbox 左侧提供删除 IconButton，仅移除草稿目标，已提交位置禁用。默认目录移除后使用路由级快照过滤发现结果，保留卡片和添加入口，显式重新添加可恢复；实际磁盘目录不删除。来源按钮继续带数量并打开 BottomSheet，可批量添加文件和目录、逐项移除，数量及真实复制内容同步更新，不访问全局分享选择；类型仅用图标表达。空清单禁用复制；受理中或已有位置受理后锁定来源。没有搜索、类型筛选、折叠、已选侧栏或独立复制窗口。原生分享只作可读来源；旧设备缺少可选写权限预检仍沿用现有写入链路。
 
 整批预检、来源版本、准确连接与对象引用、自复制和父子冲突、幂等及部分受理、位置预留、后台任务租约、暂停、取消、失败重试、持久化恢复和任务产物清理保留。受理成功反馈“已提交”，不是“已复制完成”。
 
@@ -173,3 +173,14 @@ Gradle 公共参数为 `--no-daemon --max-workers=2 -PincludeProMain=false -Pkot
 在 Linux 工作树 `d5338401` 加本轮修改执行 `:app:shared:check --continue`，沿用普通版、JDK17、`--no-daemon --max-workers=2` 与临时 Xvfb；共享 JVM 444/444、JS 275/275、Wasm 275/275 通过，包括六尺寸亮暗、大字体及原有交互回归。完整 check 仍因 Android Host 272 项中 42 项失败而失败，未在干净基线复测或声称完整检查通过。日志 `/tmp/copy-padding-required.log`。最终 wrapper 2052882、Xvfb 2052878、driver 2052652 及跟踪子进程已退出。
 
 macOS 同步后 `:app:shared:compileKotlinIosSimulatorArm64` 通过，日志 `/tmp/copy-padding-ios.log`；本次子进程已退出。教程共用的页面、来源清单和目录选择三张截图已更新，差异检查通过。未重复 core 专项、桌面入口编译、真机或 Windows 验收；本轮只修改共享界面的一处 padding，不改业务逻辑。
+
+
+## 追加反馈：顶栏间距与复制 EFAB
+
+基于客户端 `638cd946`、教程 `7e740f05`，去掉 AppBar 到首张卡片的额外顶部间距，保留内部 16 dp、左右与卡片间 8 dp。底部固定栏替换为右下角 ExtendedFloatingActionButton，显示“复制 (N)”及复制图标；忙碌时显示进度，无选择、空来源或不可用目标时保留禁用外观、语义和点击守卫。列表复用 88 dp 的 GridListFabPadding，最后位置可以滚动到按钮上方。复制路径 Dialog 移除“选择其他本机目录”，清理专用 Dialog、未用字符串及其旧测试；保留平台授权能力、其他路径选择调用与来源增删后的真实复制回归。
+
+Linux 在普通版、JDK17、临时 Xvfb 下执行 `:app:shared:check --continue`，使用 `--no-daemon --max-workers=2 -PincludeProMain=false -Pkotlin.compiler.execution.strategy=in-process -Dorg.gradle.jvmargs="-Xmx4096m -Dfile.encoding=UTF-8"`。共享 JVM 443/443、JS 275/275、Wasm 275/275 通过；复制页 UI 13 项、导航 7 项通过，包括 EFAB 禁用点击、零顶部边距、目录多选、实时设备状态和来源编辑后的实际复制；删除的 1 项为已移除授权位置 Dialog 的专用测试。六尺寸亮暗与大字体截图重新生成，人工查看手机、矮窗口和路径 Dialog，三张教程共用 PNG 已同步。日志 `/tmp/copy-efab-required.log`。
+
+完整 check 因 Android Host 272 项中 42 项失败而失败，未在干净基线复测，不声称完整检查通过或已证明失败无关。macOS 同步 3 个本轮生产文件、删除专用 Dialog 后，`:app:shared:compileKotlinIosSimulatorArm64` 通过，日志 `/tmp/copy-efab-ios.log`；源码 SHA256 与 Linux 一致。macOS 保留原有工作副本变更，未执行 Xcode 链接、签名或真机操作。
+
+本次 Linux driver 2082042、wrapper 2082271、Xvfb 2082267 及跟踪子进程已退出，macOS wrapper 13610 及跟踪子进程已退出。双语教程 frontmatter、本地链接、图片引用、差异及 OpenSpec 严格检查完成。未重复 core 专项、桌面启动、Windows 或真机验收；纯教程不运行站点完整构建。远端新连接曾出现关闭/握手超时，已使用任务专用 SSH 复用连接完成验证与同步。

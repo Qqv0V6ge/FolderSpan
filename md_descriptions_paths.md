@@ -2,12 +2,12 @@
 
 本文件用于汇总仓库中的专项 Markdown 文件及其路径；同步范围排除根目录其他通用文档和 `server/`，`openspec/` 仅登记主规范、活跃变更与已归档变更；描述按“目录名 + 文档内容”生成。
 
-- docs/delivery / 复制目标资源聚合卡片内边距、来源增删、目录批量 Dialog、位置移除、来源清单、旧设备兼容、跨平台验证证据及检查限制：docs/delivery/add-copy-destination-page.md
+- docs/delivery / EFAB、顶栏紧接首卡片、移除其他本机目录入口，复制目标资源聚合卡片内边距、来源增删、目录批量 Dialog、位置移除、来源清单、旧设备兼容、跨平台验证证据及检查限制：docs/delivery/add-copy-destination-page.md
 
-- openspec/changes/add-copy-destination-page / Material 3 资源聚合卡片、来源增删、目录批量 Dialog、位置移除、来源清单、主目录多选、追加目录与普通后台任务提案：openspec/changes/add-copy-destination-page/proposal.md
-- openspec/changes/add-copy-destination-page / 主目录默认值、紧凑卡片内边距与实时资源状态、来源增删、目录批量 Dialog、位置移除与 Material 3 瀑布网格、来源 BottomSheet、目录追加、准确任务及发布兼容设计：openspec/changes/add-copy-destination-page/design.md
-- openspec/changes/add-copy-destination-page / 资源默认目录、资源聚合卡片、来源增删、目录批量 Dialog、位置移除、来源清单、目录批量选择、位置移除、空清单与提交锁定、窗口移除、旧设备协议兼容与分层验收实施任务：openspec/changes/add-copy-destination-page/tasks.md
-- openspec/changes/add-copy-destination-page/specs/copy-destination-selection / 资源主目录、紧凑卡片与实时资源状态、来源增删、目录 Dialog、瀑布网格、来源文件清单、追加目录、Material 3 交互、失效移除与后台任务增量规范：openspec/changes/add-copy-destination-page/specs/copy-destination-selection/spec.md
+- openspec/changes/add-copy-destination-page / EFAB、顶栏紧接首卡片、移除其他本机目录入口，Material 3 资源聚合卡片、来源增删、目录批量 Dialog、位置移除、来源清单、主目录多选、追加目录与普通后台任务提案：openspec/changes/add-copy-destination-page/proposal.md
+- openspec/changes/add-copy-destination-page / EFAB、顶栏紧接首卡片、移除其他本机目录入口，主目录默认值、紧凑卡片内边距与实时资源状态、来源增删、目录批量 Dialog、位置移除与 Material 3 瀑布网格、来源 BottomSheet、目录追加、准确任务及发布兼容设计：openspec/changes/add-copy-destination-page/design.md
+- openspec/changes/add-copy-destination-page / EFAB、顶栏紧接首卡片、移除其他本机目录入口，资源默认目录、资源聚合卡片、来源增删、目录批量 Dialog、位置移除、来源清单、目录批量选择、位置移除、空清单与提交锁定、窗口移除、旧设备协议兼容与分层验收实施任务：openspec/changes/add-copy-destination-page/tasks.md
+- openspec/changes/add-copy-destination-page/specs/copy-destination-selection / EFAB、顶栏紧接首卡片、移除其他本机目录入口，资源主目录、紧凑卡片与实时资源状态、来源增删、目录 Dialog、瀑布网格、来源文件清单、追加目录、Material 3 交互、失效移除与后台任务增量规范：openspec/changes/add-copy-destination-page/specs/copy-destination-selection/spec.md
 - openspec/changes/add-copy-destination-page/specs/unified-storage/multi-storage / 跨类型目标快照、一次性受理、重复提交保护及读写授权分离增量规范：openspec/changes/add-copy-destination-page/specs/unified-storage/multi-storage/spec.md
 
 - openspec/changes/extend-network-content-encryption / 十种可写网络协议的通用内容加密、同密码跨设备恢复及简化表单提案：openspec/changes/extend-network-content-encryption/proposal.md

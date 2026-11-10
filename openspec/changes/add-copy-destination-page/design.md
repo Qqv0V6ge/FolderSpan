@@ -2,9 +2,9 @@
 
 ## 用户操作与视觉
 
-本次按用户反馈替换复杂的目标浏览器。使用现有 AppScaffold、MaterialTheme、TopAppBar、Card、Checkbox、Dialog 与 Button，沿用应用动态色和字体。资源使用 Computer、Smartphone、Cloud 图标，路径作为次级信息；资源卡片使用普通 Surface，选中为 secondaryContainer，其余为 surfaceContainerLow；取消连接底色及图标底板，直接显示 24 dp 图标和 titleSmall 标题。卡片内边距 16 dp、内部间距 8 dp；网格四周边距和卡片间距均为 8 dp，底栏水平 12 dp、垂直 8 dp。头部和位置内容区域只布局，不提供点击、悬停、焦点或多选语义；各复选框单独提供有名称的多选操作，加号与删除按钮独立处理，保留 48 dp 触摸区域。使用 Compose 自带 LazyVerticalStaggeredGrid，列宽最小 320 dp。每个资源只占一张 Column 卡片，顶行按图标、名称、添加、选择排列，下方显示全部保存位置。卡片自然高度随目录数量、名称、路径和状态变化，宽屏使用完整可用宽度，手机自动单列；矮窗口滚动网格而保留底栏。GridList 当前基于普通 LazyVerticalGrid，因此此处直接使用标准瀑布网格，不为单页改动扩展公共组件。
+本次按用户反馈替换复杂的目标浏览器。使用现有 AppScaffold、MaterialTheme、TopAppBar、Surface、Checkbox、Dialog 与 ExtendedFloatingActionButton，沿用应用动态色和字体。资源使用 Computer、Smartphone、Cloud 图标，路径作为次级信息；资源卡片使用普通 Surface，选中为 secondaryContainer，其余为 surfaceContainerLow；取消连接底色及图标底板，直接显示 24 dp 图标和 titleSmall 标题。卡片内边距 16 dp、内部间距 8 dp；网格左右和卡片间距为 8 dp，顶部额外间距为 0；AppBar 后直接开始首张卡片。底部使用应用既有 EFAB 槽位，显示复制图标与“复制 (N)”，以已选位置数量同步更新；列表预留 GridListFabPadding，保证末项滚动后不被按钮遮挡。EFAB 的点击守卫、禁用语义和外观使用相同提交条件，受理中显示进度。头部和位置内容区域只布局，不提供点击、悬停、焦点或多选语义；各复选框单独提供有名称的多选操作，加号与删除按钮独立处理，保留 48 dp 触摸区域。使用 Compose 自带 LazyVerticalStaggeredGrid，列宽最小 320 dp。每个资源只占一张 Column 卡片，顶行按图标、名称、添加、选择排列，下方显示全部保存位置。卡片自然高度随目录数量、名称、路径和状态变化，宽屏使用完整可用宽度，手机自动单列；矮窗口滚动网格，EFAB 保持可达。GridList 当前基于普通 LazyVerticalGrid，因此此处直接使用标准瀑布网格，不为单页改动扩展公共组件。
 
-用户只需勾选资源，再点击“复制”。底部数量反映全部选择。每张卡片的添加按钮直接打开既有 PathSelectorDialog，使用目录约束并保留网络对象引用，支持一次选择多个文件夹；全部 resolveDirectory 完成并通过 selectAll 后才追加，失败保持原选择与位置列表，不增加目录路由。PathSelectorDialog 的原有单目录回调保留，只有提供 onConfirmFiles 的复制页启用多选。本机的“选择其他本机目录”在 Dialog 内接平台已有授权入口。Dialog 取消不修改已有选择，底层页面保留滚动位置；追加路径按准确位置去重并拒绝父子重叠。
+用户只需勾选资源，再点击“复制”。EFAB 的数量反映全部选择，无选择、来源为空、失效目标或提交中时不允许提交。每张卡片的添加按钮直接打开既有 PathSelectorDialog，使用目录约束并保留网络对象引用，支持一次选择多个文件夹；全部 resolveDirectory 完成并通过 selectAll 后才追加，失败保持原选择与位置列表，不增加目录路由。PathSelectorDialog 的原有单目录回调保留，只有提供 onConfirmFiles 的复制页启用多选。复制路径 Dialog 不显示“选择其他本机目录”；专用授权位置 Dialog 及其字符串已删除，平台既有授权组件和其他调用保持原行为。Dialog 取消不修改已有选择，底层页面保留滚动位置；追加路径按准确位置去重并拒绝父子重叠。
 
 主体直接展示资源卡片，删除来源数量/说明区与手动刷新按钮及其未发布的请求刷新回调；来源快照仍由顶栏数量按钮查看，初始加载和失败连接的局部重试保留。请求作用域中的发现器通过 snapshotFlow 订阅设备列表及 host、分享 Session、网络连接配置变化；变化时复用既有刷新代次和取消机制重新发现，关闭请求取消订阅。未选且不再发现的缓存位置不进入页面，已选或已受理位置保持准确端点，失效已选项显示不可用并允许取消。
 

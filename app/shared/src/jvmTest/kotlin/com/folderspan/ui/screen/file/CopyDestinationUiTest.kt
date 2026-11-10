@@ -57,7 +57,8 @@ class CopyDestinationUiTest : ChineseLocalizationTest() {
         state.remove(state.selected.value.single().directory)
         var submitted = 0
         setContent { MaterialTheme { TestPage(state, targets, onSubmit = { submitted++ }) } }
-        onNodeWithTag("copy-submit").assertIsNotEnabled()
+        onNodeWithTag("copy-submit").assertIsNotEnabled().performTouchInput { click() }
+        runOnIdle { assertEquals(0, submitted) }
         onNodeWithTag("copy-resource-select:Local").performTouchInput { click() }
         onNodeWithTag("copy-submit").assertIsEnabled()
         onNodeWithTag("copy-resource-select:Local").performSemanticsAction(SemanticsActions.RequestFocus) { it() }
@@ -123,7 +124,7 @@ class CopyDestinationUiTest : ChineseLocalizationTest() {
         val grid = onNodeWithTag("copy-target-list").fetchSemanticsNode().boundsInRoot
         val card = onNodeWithTag("copy-resource:Local").fetchSemanticsNode().boundsInRoot
         assertEquals(8f, card.left - grid.left)
-        assertEquals(8f, card.top - grid.top)
+        assertEquals(0f, card.top - grid.top)
         onNodeWithTag("copy-resource-select:Local").performClick()
         runOnIdle { assertEquals(2, state.selected.value.size) }
     }

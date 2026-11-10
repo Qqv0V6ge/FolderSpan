@@ -4420,8 +4420,6 @@
     <string name="copy_destination_device">Devices</string>
     <string name="copy_destination_network">Network</string>
     <string name="copy_destination_selected">${count} locations selected</string>
-    <string name="copy_destination_directory">Choose directory</string>
-    <string name="copy_destination_more">Choose another local folder</string>
     <string name="copy_destination_no_targets">No save locations. Use Add folder to choose a directory.</string>
     <string name="copy_destination_invalid_selection">Cannot select this location: it overlaps a selected directory, contains the source or is unavailable.</string>
     <string name="copy_destination_submitted">Submitted ${count} locations. View progress in Tasks.</string>

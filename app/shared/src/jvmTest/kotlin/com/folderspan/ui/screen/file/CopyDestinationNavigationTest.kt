@@ -23,7 +23,6 @@ import com.folderspan.test.ChineseLocalizationTest
 import com.folderspan.ui.navigation.*
 import com.folderspan.ui.state.file.*
 import com.folderspan.ui.state.main.*
-import com.folderspan.utils.PlatformDirectoryItem
 import com.folderspan.utils.DatabaseReady
 import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
@@ -55,6 +54,7 @@ class CopyDestinationNavigationTest : ChineseLocalizationTest() {
                 } } }
                 onNodeWithTag("copy-add-directory:local").performClick()
                 onNodeWithText(AppStrings.ui_select_path).assertIsDisplayed()
+                onNodeWithText("选择其他本机目录").assertDoesNotExist()
                 runOnIdle { assertEquals(2, stack.size) }
                 onNodeWithText(AppStrings.ui_cancel).performClick()
                 runOnIdle {
@@ -253,43 +253,6 @@ class CopyDestinationNavigationTest : ChineseLocalizationTest() {
             assertFailsWith<IllegalStateException> { runBlocking { request.submit() } }
             assertTrue(other.state.selected.value.isEmpty())
             other.close()
-            AppRoutePayloadStore.release(navigator.routes)
-        }
-    }
-
-    @Test fun moreLocationsUsesRealGrantsAndCancellationDenialAndAliasesKeepSelectionsSafe() {
-        fixture { state, tasks, root ->
-            val request = state.createCopyDestinationRequest(listOf(runBlocking { FileUtils.getFile(FileAccessPermission.Allowed, root.resolve("input.txt").toString()).getOrThrow() }))
-            val alias = Files.createSymbolicLink(root.resolve("alias"), root.resolve("one"))
-            val stack = mutableStateListOf<AppRoute>(object : AppScreenRoute { @Composable override fun Content() { Text("Source page") } }.toAppRoute())
-            val navigator = BackStackAppNavigator(stack)
-            navigator.push(CopyDestinationScreen(request))
-            var showMore by mutableStateOf(true)
-            val directories = {
-                listOf(PlatformDirectoryItem("Cancel", "Cancel grant", "grant:cancel") { Result.success(null) },
-                    PlatformDirectoryItem("Deny", "Deny grant", "grant:deny") { Result.failure(IllegalStateException("Permission denied")) },
-                    PlatformDirectoryItem("Missing", "Missing directory", "grant:missing") { Result.success(root.resolve("missing").toString()) },
-                    PlatformDirectoryItem("Grant", "Authorize directory", "grant:real") { Result.success(root.resolve("one").toString()) },
-                    PlatformDirectoryItem("Alias", "Authorize alias", "grant:alias") { Result.success(alias.toString()) })
-            }
-            runSkikoComposeUiTest(size = Size(1000f, 900f)) {
-                setContent { MaterialTheme { CompositionLocalProvider(LocalAppNavigator provides navigator) {
-                    (stack.last() as AppRoute.Payload).let(AppRoutePayloadStore::resolve)?.Content()
-                    if (showMore) CopyLocalLocationsDialog(request, { request.state.select(it) }, onDismiss = { showMore = false }, directoryProvider = directories)
-                } } }
-                onAllNodesWithText(AppStrings.copy_destination_directory)[0].performClick()
-                runOnIdle { assertTrue(request.state.selected.value.isEmpty()); assertEquals(2, stack.size) }
-                onAllNodesWithText(AppStrings.copy_destination_directory)[1].performClick()
-                onNodeWithText("Permission denied").assertIsDisplayed()
-                onAllNodesWithText(AppStrings.copy_destination_directory)[2].performClick()
-                runOnIdle { assertTrue(request.state.selected.value.isEmpty()) }
-                onAllNodesWithText(AppStrings.copy_destination_directory)[3].performClick()
-                waitUntil(timeoutMillis = 10_000) { !showMore && stack.size == 2 }
-                runOnIdle { assertEquals(root.resolve("one").toString(), request.state.selected.value.single().directory.file.path); showMore = true }
-                onAllNodesWithText(AppStrings.copy_destination_directory)[4].performClick()
-                waitUntil(timeoutMillis = 10_000) { !showMore && stack.size == 2 }
-                runOnIdle { assertEquals(1, request.state.selected.value.size); assertTrue(tasks.tasks.isEmpty()) }
-            }
             AppRoutePayloadStore.release(navigator.routes)
         }
     }
