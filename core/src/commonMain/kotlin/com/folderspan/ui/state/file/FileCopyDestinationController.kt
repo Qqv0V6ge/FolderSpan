@@ -233,7 +233,7 @@ internal class FileCopyDestinationController(private val fileState: FileState) {
         check(file.isDirectory) { AppStrings.ui_target_unavailable }
         val writable = when (desk) {
             is Local -> isDropDirectoryWritable(file.path)
-            is Device -> desk.files.checkDirectoryWriteAccess(file.path).getOrThrow()
+            is Device -> desk.files.checkDirectoryWriteAccess(file.path).getOrThrow() != false
             is Network -> desk.syncCapabilities().getOrThrow().write
             else -> desk.menuPermission?.paste == true
         }
@@ -296,7 +296,7 @@ internal class FileCopyDestinationController(private val fileState: FileState) {
             check(target.directory.sameLocation(currentTarget)) { AppStrings.ui_target_endpoint_unavailable }
             check(canonicalSources.none { it.isCopyIntoSelf(currentTarget) }) { AppStrings.ui_drop_copy_self_path }
             if (targetDesk is Local) check(isDropDirectoryWritable(directory.path)) { AppStrings.ui_read_only }
-            if (targetDesk is Device) check(targetDesk.files.checkDirectoryWriteAccess(directory.path).getOrThrow()) { AppStrings.ui_read_only }
+            if (targetDesk is Device) check(targetDesk.files.checkDirectoryWriteAccess(directory.path).getOrThrow() != false) { AppStrings.ui_read_only }
             if (targetDesk is Network) check(targetDesk.syncCapabilities().getOrThrow().write) { AppStrings.ui_read_only }
             val children = when (targetDesk) {
                 is Local -> PathUtils.getFileAndFolder(FileAccessPermission.Allowed, directory.path).getOrThrow()
@@ -348,7 +348,15 @@ internal class FileCopyDestinationController(private val fileState: FileState) {
                 validateTask(task, src)
                 fileState.executeCopyTask(task, src, dest).also { validateTask(task, src) }
             }, lease = lease, prepareTask = { task, source, destination -> persistValidation(context, plan, task, source, destination) },
-            beforeOperation = { task, source, _ -> validateTask(task, source) }, extraTaskValues = mapOf(COPY_DESTINATION_REQUEST_TASK_VALUE to plan.requestId, "copyDestinationBinding" to plan.destination.directory.endpoint.connectionBinding, "copyDestinationPlan" to plan.planId),
+            beforeOperation = { task, source, destination ->
+                validateTask(task, source)
+                if (destination.protocol == FileProtocol.Device && plan.operations.any { it.dest == destination && it.replaceTarget != null }) {
+                    val device = desk(context, destination) as Device
+                    check(device.files.checkDirectoryWriteAccess(plan.destination.directory.file.path).getOrThrow() == true) {
+                        AppStrings.copy_destination_replace_type_requires_check
+                    }
+                }
+            }, extraTaskValues = mapOf(COPY_DESTINATION_REQUEST_TASK_VALUE to plan.requestId, "copyDestinationBinding" to plan.destination.directory.endpoint.connectionBinding, "copyDestinationPlan" to plan.planId),
         ).also { keys ->
             context.taskKeys += keys
             context.taskOwners.update { owners -> owners + keys.associateWith { planOwner(plan) } }
@@ -468,7 +476,7 @@ internal class FileCopyDestinationController(private val fileState: FileState) {
         check(plan.destination.directory.sameLocation(CopyFileSnapshot(binding.endpoint, directory, canonical))) { AppStrings.ui_target_endpoint_unavailable }
         when (targetDesk) {
             is Local -> check(isDropDirectoryWritable(directory.path)) { AppStrings.ui_read_only }
-            is Device -> check(targetDesk.files.checkDirectoryWriteAccess(directory.path).getOrThrow()) { AppStrings.ui_read_only }
+            is Device -> check(targetDesk.files.checkDirectoryWriteAccess(directory.path).getOrThrow() != false) { AppStrings.ui_read_only }
             is Network -> check(targetDesk.syncCapabilities().getOrThrow().write) { AppStrings.ui_read_only }
         }
         if (file != null) validateVersion(context, file)

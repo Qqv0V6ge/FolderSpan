@@ -6,7 +6,7 @@
 
 - openspec/changes/add-copy-destination-page / Material 3 单页资源主目录多选、追加目录与普通后台任务提案：openspec/changes/add-copy-destination-page/proposal.md
 - openspec/changes/add-copy-destination-page / 主目录默认值、单栏 Material 3 页面、目录追加、准确任务及发布兼容设计：openspec/changes/add-copy-destination-page/design.md
-- openspec/changes/add-copy-destination-page / 资源默认目录、共享单页、窗口移除、旧设备提示与分层验收实施任务：openspec/changes/add-copy-destination-page/tasks.md
+- openspec/changes/add-copy-destination-page / 资源默认目录、共享单页、窗口移除、旧设备协议兼容与分层验收实施任务：openspec/changes/add-copy-destination-page/tasks.md
 - openspec/changes/add-copy-destination-page/specs/copy-destination-selection / 单页资源主目录、追加目录、Material 3 交互、失效移除与后台任务增量规范：openspec/changes/add-copy-destination-page/specs/copy-destination-selection/spec.md
 - openspec/changes/add-copy-destination-page/specs/unified-storage/multi-storage / 跨类型目标快照、一次性受理、重复提交保护及读写授权分离增量规范：openspec/changes/add-copy-destination-page/specs/unified-storage/multi-storage/spec.md
 
@@ -44,7 +44,7 @@
 - docs/product / 本地/设备/会话分享/网络/WebRTC 任务传输与状态提示文本说明（含目录创建路径、扫描速度/并发与传输剩余时间）；含异常残留路径与占用空间提示、取消自动清理、重启核对、终态删除及清理失败重试/直接删除文案，含同步实时速度、实际文件并发和设备/接收/退避等待、一次性多目标受理、部分失败及版本化恢复校验：docs/product/transfer-task-status-texts.md
 - docs/product / 设置与数据同步白名单（含远端覆盖、访问密钥、同步分类与凭据包装密钥、单项上传及失败补推、设备 ID 与动态名称边界，同步任务四模式、参与集合及当前对象引用、本机记录/基线/待确认/恢复/时区数据与临时产物归属隔离、版本限制，以及“自动连接我的设备”、公告已读水位线等本机排除项）、本机固定目标/源绑定与实际参与端排除、分类计数及分页回收/恢复明细均排除在快照外：docs/product/settings-sync-whitelist.md
 - docs/product / 同步任务四模式、普通及多目标参与范围、模式编辑、更新模式可选冻结预览与通知、删除阈值、回收和中断恢复路径、定时与补跑、设备连接与网络去抖事件、条件等待与本次手动覆盖、最大文件并发、字节调速、共享会话预算和可取消等待，以及元数据比较与校验边界、推荐目标本机固定、账户变化重确认、历史实际参与端、分类结果分页和回收/恢复路径、Android唯一系统排程及停止重试、Android16系统执行许可与中断重试：docs/product/sync-tasks.md
-- core/data/main / 磁盘粘贴权限、原生分享只读来源、设备可选写权限查询、目录授权边界及链接分享独立上传契约：core/src/commonMain/kotlin/com/folderspan/data/main/DiskMenuPermission.md
+- core/data/main / 磁盘粘贴权限、原生分享只读来源、设备可选写权限预检、旧协议兼容、目录授权边界及链接分享独立上传契约：core/src/commonMain/kotlin/com/folderspan/data/main/DiskMenuPermission.md
 - ui/components/drawer / 抽屉展开/收起：app/shared/src/commonMain/kotlin/com/folderspan/ui/components/drawer/README.md
 - service/http / 代理指南（HTTP 客户端、原始 HTTP 路由及无兼容回退的独立设备分享审批 TLS 端点规范）：core/src/commonMain/kotlin/com/folderspan/service/http/AGENTS.md
 - service/operation / 代理指南（通用操作遍历/文件执行并发与端点策略组件）：core/src/commonMain/kotlin/com/folderspan/service/operation/AGENTS.md

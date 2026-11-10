@@ -8,7 +8,7 @@
 
 页面使用现有 Material 3 顶栏、ListItem、类型图标、Checkbox、DropdownMenu 和 Button，选中状态使用 secondaryContainer，普通行使用 surfaceContainerLow。单栏内容最大宽度 760 dp，底部固定数量与主操作，矮窗口内容滚动。没有搜索、类型筛选、折叠、已选侧栏或独立复制窗口，相关宿主、窗口导航、边界辅助及 fork API 已删除。
 
-分享只作为可读来源，目标列表不展示分享；不增加容量功能或专门容量探测。每个资源独立加载和重试，失效选择可取消；不将旧设备未识别的 RPC 方法名直接呈现给用户，而是显示“请更新目标设备后重试”。
+分享只作为可读来源，目标列表不展示分享；不增加容量功能或专门容量探测。每个资源独立加载和重试，失效选择可取消；缺少可选写权限预检的旧设备仍可使用已有复制协议，不以此禁用目标或要求更新手机。
 
 整批预检、来源版本、准确连接与对象引用、自复制和父子冲突、幂等及部分受理、位置预留、后台任务租约、暂停、取消、失败重试、持久化恢复和任务产物清理保留。受理成功反馈“已提交”，不是“已复制完成”。
 
@@ -19,7 +19,7 @@
 - 文档：Linux `/home/webb/FolderSpanProjects/worktrees/add-copy-destination-page-docs`，分支 `docs/add-copy-destination-page`；本轮基于 `ca96b18`。
 - 本地客户端与文档最终同步远端提交，保留分享历史、法律文档及其索引的本地改动；不推送或归档变更。
 
-## 验证
+## 页面简化阶段验证（4ff307c6）
 
 Gradle 公共参数为 `--no-daemon --max-workers=2 -PincludeProMain=false -Pkotlin.compiler.execution.strategy=in-process -Dorg.gradle.jvmargs="-Xmx4096m -Dfile.encoding=UTF-8"`。Linux 使用 `/home/webb/.jdks/corretto-17.0.20.1` 和 `/home/webb/Android/Sdk`。构建前核对资源余量。
 
@@ -39,16 +39,28 @@ Gradle 公共参数为 `--no-daemon --max-workers=2 -PincludeProMain=false -Pkot
 
 本地 tag 与上游 tag 查询确认发布 `v1.0.0`、`v1.0.1`；`v1.0.1` 的 PathInfo 仍是三个原有 ProtoBuf 字段。本轮仅在已有设备根列表中优先返回经授权的用户主目录，不增加协议字段，旧客户端仍能解码；原生分享虚拟根仍为“/”。复制页和独立窗口接口未出现在这些发布 tag，删除它们不要求旧草稿迁移。应用版本与数据库格式未变。
 
-旧设备仍需更新 FolderSpan 以提供可选的当前写权限核验，不能只依据菜单布尔值将其视为可写。现有应用运行实例需要加载更新后的代码后才显示新页面。
+设备预检返回真、假、未知三种状态；只有接口缺失转为未知，实际操作继续由设备端鉴权。明确拒绝授权不回退，未知也不被当作已确认的写入授权。现有应用运行实例需要加载更新后的代码后才显示新页面。
 
 私有恢复清单仍为 schemaVersion=1，不保存明文连接凭据，使用既有数据加密密钥的 HMAC-SHA256 证明。恢复核对准确运行时地址、连接、权限与源内容，丢失或变化时明确失败。降级前应完成或取消新增复制批次；旧版不能提供这些新批次的恢复校验。
 
 未做 Windows 构建、Android/iOS 真机、跨物理设备传输或生产应用全程手工验收。用户已取消独立复制窗口功能，双屏/拔插不再是本次功能验收项。站点完整构建和依赖不齐的 check:i18n 不作为本次纯文档验证通过项。
 
-## 最终验证补记
+## 页面简化阶段最终验证（4ff307c6）
 
 - 扩展 core JVM 回归 155/155 通过，包含当前复制、设备路径/文件权限、连续 Session 兼容提示、普通复制计划、AppNavigator、同步存储与网络内容加密。日志 `/tmp/simplify-copy-required-check.log`。
 - 在临时 Xvfb 显示下，shared 全量 JVM 431/431 通过，包含最新的每资源单行、长名称/大字体、目录菜单和导航回归。日志 `/tmp/simplify-copy-final-check.log`。虚拟显示只用于测试，PID 1847926 已在 finally 中正常退出。
 - 同次最终命令编译 `:app:shared:compileAndroidMain :app:shared:compileKotlinJs :app:shared:compileKotlinWasmJs :app:desktopApp:compileKotlin`，均通过；macOS 最终 iOS 模拟器共享编译通过，日志 `/tmp/simplify-copy-ios-final.log`。
 - JS 与 Wasm 的 shared 浏览器测试分别 275/275 通过。Android Host 仍为 272 项中的 42 项失败：38 项 Build.FINGERPRINT 为空、2 项缩略图结果为空、2 项缩略图协程超时。未在干净基线重复这些用例，不将它们认定为已实证的基线结果，也不称完整 check 通过。
 - 最终教程引用与三张 PNG 检查通过；新增“添加目录”截图在连接恢复后截取，不包含旧窗口入口或重复资源。代码与规划通过 diff 检查及 OpenSpec 严格校验。
+
+## 旧设备复制兼容修复
+
+根因是新页面把新增 CheckDirectoryWriteAccess 预检当作既有复制协议的硬性前置条件，导致能够创建目录和拖拽复制的旧设备被禁用。此前改为更新提示只修了文案，没有修复兼容性。现已在发现、目录解析、受理和后台恢复校验四处统一允许预检能力未知，沿用已有创建/写入鉴权；只有确切的未支持异常可回退，拒绝授权、只读、失联和目录错误继续失败。同一会话不按文件重复请求不支持的方法。
+
+类型不一致的覆盖若要先删旧目标，在未知写权限下保留原目标并提示保留两者，避免先删后写遭拒造成内容丢失。普通文件复制及同类型文件覆盖仍使用既有协议。
+
+回归先在修改前复现旧设备目录被禁用，再验证无新 RPC 的设备实际复制、服务器拒写后原文件保留、类型替换前保留旧目录，以及连续 Session 的能力缓存和动态权限。验证结果见本轮日志 `/tmp/copy-legacy-reproduce.log`、`/tmp/copy-legacy-fix-tests.log`，最终统计在交付前补齐。
+
+本次修复最终验证：扩展 core JVM 148 项与 shared JVM 14 项通过，Linux 的 JVM/桌面、Android、JS、Wasm 编译通过，macOS 的 iOS Simulator arm64 共享编译通过。命令使用普通版、JDK 17、`--no-daemon --max-workers=2`，日志 `/tmp/copy-legacy-final-check.log` 和 `/tmp/copy-legacy-ios.log`。
+
+覆盖保护用例另外断言真实设备服务收到写入并返回权限拒绝，或删除前保护明确触发，不以任意失败代替正确失败；本轮只修改核心兼容逻辑，未重复上轮完整 shared:check，保留此前 Android Host 42 项失败记录。未安装或更新手机 APK，也未将模拟旧协议的测试描述为 Redmi 真机验收。

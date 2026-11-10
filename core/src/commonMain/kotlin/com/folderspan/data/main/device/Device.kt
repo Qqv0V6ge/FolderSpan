@@ -315,8 +315,14 @@ data class Device(
     }
 
     inner class FileOperations {
-        suspend fun checkDirectoryWriteAccess(path: String): Result<Boolean> =
-            getFileClient().checkDirectoryWriteAccess(path)
+        // Missing preflight is unknown; the existing create/write RPCs still enforce authorization.
+        suspend fun checkDirectoryWriteAccess(path: String): Result<Boolean?> =
+            getFileClient().checkDirectoryWriteAccess(path).fold(
+                onSuccess = { Result.success(it) },
+                onFailure = { error ->
+                    if (error is UnsupportedOperationException) Result.success(null) else Result.failure(error)
+                },
+            )
 
         private fun getFileClient(): DeviceFileClient {
             return fileClient ?: getConnect().fileRouteClient

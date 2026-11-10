@@ -4411,9 +4411,10 @@
     <string name="ui_authorize_folder">Authorize a folder</string>
     <string name="ui_authorize_folder_description">Choose a folder in the system dialog. FolderSpan will remember your permission on this Mac.</string>
     <string name="ui_authorize_folder_failed">Unable to authorize the folder. Please select it again.</string>
-    <string name="copy_destination_write_check_unsupported">Update the destination device and try again</string>
+    <string name="copy_destination_write_check_unsupported">The device does not provide directory write preflight</string>
     <string name="copy_destination_hint">Choose where to save. Each resource uses its home folder by default.</string>
     <string name="copy_destination_add_directory">Add folder</string>
+    <string name="copy_destination_replace_type_requires_check">Replacing a file with a folder or a folder with a file cannot be preflighted safely on this device; choose Keep both</string>
     <string name="copy_destination_title">Copy to</string>
     <string name="copy_destination_sources">${count} source items</string>
     <string name="copy_destination_local">Local</string>

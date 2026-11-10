@@ -85,14 +85,17 @@ class CopyDestinationMixedJvmTest {
         override suspend fun uploadFromSource(remotePath: StoragePath, size: Long, onProgress: (Long, Long) -> Unit, readChunk: suspend () -> ByteArray?) = uploadFromSource(remotePath.path, size, onProgress, readChunk)
     }
 
-    private class Client(private val service: DeviceFileService, private val token: String) : DeviceFileClient {
-        override suspend fun checkDirectoryWriteAccess(path: String) = service.checkDirectoryWriteAccess(token, path)
+    private class Client(private val service: DeviceFileService, private val token: String, private val supportsWriteCheck: Boolean = true, private val beforeWrite: () -> Unit = {}) : DeviceFileClient {
+        override suspend fun checkDirectoryWriteAccess(path: String): Result<Boolean> = if (supportsWriteCheck) service.checkDirectoryWriteAccess(token, path)
+            else Result.failure(UnsupportedOperationException("legacy endpoint"))
         override suspend fun renames(renameInfos: List<RenameInfo>) = service.renames(token, RenameRequest(renameInfos))
         override suspend fun createFolders(paths: List<String>) = service.createFolders(token, CreateFolderRequest(paths))
-        override suspend fun createFiles(paths: List<String>) = service.createFiles(token, CreateFileRequest(paths))
+        override suspend fun createFiles(paths: List<String>): Result<List<Result<Boolean>>> { beforeWrite(); return service.createFiles(token, CreateFileRequest(paths)) }
         override suspend fun deletes(paths: List<String>) = service.deletes(token, DeleteRequest(paths))
-        override suspend fun writeBytes(fileSize: Long, blockIndex: Long, blockLength: Long, path: String, byteArray: ByteArray, startOffset: Long) =
-            service.writeBytes(token, WriteBytesRequest(fileSize, blockIndex, blockLength, path, byteArray, blockStartOffset = startOffset))
+        override suspend fun writeBytes(fileSize: Long, blockIndex: Long, blockLength: Long, path: String, byteArray: ByteArray, startOffset: Long): Result<Boolean> {
+            beforeWrite()
+            return service.writeBytes(token, WriteBytesRequest(fileSize, blockIndex, blockLength, path, byteArray, blockStartOffset = startOffset))
+        }
         override suspend fun readBytes(path: String, startOffset: Long, endOffset: Long) = service.readBytes(token, ReadBytesRequest(path, startOffset, endOffset))
         override suspend fun getFileByPath(path: String) = service.getFileByPath(token, GetFileByPathRequest(path))
         override suspend fun getFileByPathAndName(path: String, name: String) = getFileByPath("$path/$name")
@@ -107,14 +110,17 @@ class CopyDestinationMixedJvmTest {
 
     private class Paths(private val root: Path) : DevicePathClient {
         override suspend fun getRootPaths(requestId: String?, batchId: String?) = Result.success(listOf(PathInfo(root.toString(), 0, 0)))
-        override suspend fun listPath(request: ListRequest, requestId: String?, batchId: String?) = PathUtils.getFileAndFolder(FileAccessPermission.Allowed, request.path)
+        override suspend fun listPath(request: ListRequest, requestId: String?, batchId: String?) =
+            PathUtils.getFileAndFolder(FileAccessPermission.Allowed, request.path).map { files ->
+                files.map { it.copy(protocol = FileProtocol.Device, protocolId = "device") }
+            }
         override fun traversePath(path: String, requestId: String?, batchId: String?) = flowOf(Result.success(emptyList<FileSimpleInfo>()))
         override suspend fun exists(path: String) = Result.success(Files.exists(Path.of(path)))
         override suspend fun createDirectory(path: String) = runCatching { Files.createDirectories(Path.of(path)); true }
         override suspend fun deleteDirectory(path: String) = runCatching { Files.deleteIfExists(Path.of(path)) }
     }
 
-    private class Fixture(val state: FileState, val tasks: TaskState, val root: Path, val provider: Provider, val certificate: DeviceCertificateState) {
+    private class Fixture(val state: FileState, val tasks: TaskState, val root: Path, val provider: Provider, val certificate: DeviceCertificateState, val writeAttempts: java.util.concurrent.atomic.AtomicInteger) {
         suspend fun request(includeShare: Boolean = false): CopyDestinationRequest {
             val files = mutableListOf(FileUtils.getFile(FileAccessPermission.Allowed, root.resolve("input.txt").toString()).getOrThrow())
             if (includeShare) files += FileUtils.getFile(FileAccessPermission.Allowed, root.resolve("shared/from-share.txt").toString()).getOrThrow().copy(protocol = FileProtocol.Share, protocolId = "share")
@@ -125,6 +131,15 @@ class CopyDestinationMixedJvmTest {
                     assertEquals(CopyDestinationSelectionResult.Added, request.state.select(request.resolveDirectory(endpoint, selected)))
                 }
             }
+        }
+        suspend fun submitReplacing(request: CopyDestinationRequest): CopyBatchAdmissionResult = coroutineScope {
+            val submission = async { request.submit() }
+            withTimeout(20_000) { while (!request.operationState.isWarningOperationDialog.value) delay(10) }
+            request.operationState.files.indices.forEach { i ->
+                request.operationState.files[i] = request.operationState.files[i].copy(type = FileOperationType.Replace)
+            }
+            request.operationState.updateWarningOperationDialog(false)
+            submission.await()
         }
         suspend fun await(result: CopyBatchAdmissionResult) {
             withTimeout(30_000) { while (result.accepted.flatMap { it.taskKeys }.any { tasks.getTask(it)?.status in listOf(StatusEnum.LOADING, StatusEnum.PAUSE) }) delay(20) }
@@ -149,6 +164,59 @@ class CopyDestinationMixedJvmTest {
                 assertEquals("/", loads[2].destinations.single().directory.file.path)
                 assertTrue(loads.all { it.destinations.single().name == it.connectionName })
             } finally { discovery.close(); scope.cancel() }
+        }
+    }
+
+    @Test fun olderDeviceWithoutWritePreflightStillDiscoversAndCopiesThroughTheExistingQueue() = runBlocking {
+        fixture(supportsWriteCheck = false) {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val discovery = CopyDestinationDiscovery("legacy", scope)
+            try {
+                discovery.refresh(state.deviceState, state.networkState)
+                withTimeout(20_000) { while (discovery.loads.value.any { it.loading }) delay(20) }
+                val device = discovery.loads.value.single { it.endpoint.endpoint.protocol == FileProtocol.Device }.destinations.single()
+                assertNull(device.unavailableReason)
+                val request = request(includeShare = true)
+                val result = request.submit()
+                assertTrue(result.fullyAccepted, result.error)
+                request.close(); await(result)
+                assertEquals("local content", Files.readString(root.resolve("device/input.txt")))
+                assertEquals("shared content", Files.readString(root.resolve("device/from-share.txt")))
+            } finally { discovery.close(); scope.cancel() }
+        }
+    }
+
+    @Test fun legacyDeviceStillRejectsActualWriteDenialAndPreservesAnExistingFile() = runBlocking {
+        fixture(supportsWriteCheck = false, revokeBeforeWrite = true) {
+            val existing = Files.writeString(root.resolve("device/input.txt"), "keep original")
+            val request = request()
+            val result = submitReplacing(request)
+            assertTrue(result.fullyAccepted, result.error)
+            request.close(); await(result)
+            val deviceTask = result.accepted.single { it.destination.directory.endpoint.endpoint.protocol == FileProtocol.Device }.taskKeys.single()
+            assertEquals(StatusEnum.FAILURE, tasks.getTask(deviceTask)?.status)
+            assertTrue(writeAttempts.get() > 0, "The write must reach the authoritative device service")
+            val failure = tasks.getTask(deviceTask)!!.result.toString()
+            assertTrue(listOf(strings.AppStrings.message_task_permission_denied, strings.AppStrings.ui_no_permission_to_write_to_that_path).any { it in failure }, failure)
+            assertEquals("keep original", Files.readString(existing))
+        }
+    }
+
+    @Test fun legacyDeviceCannotDeleteAnExistingDirectoryBeforeReplacingItWithAFile() = runBlocking {
+        fixture(supportsWriteCheck = false) {
+            val existing = Files.createDirectory(root.resolve("device/input.txt"))
+            Files.writeString(existing.resolve("keep.txt"), "keep original")
+            val request = request()
+            val result = submitReplacing(request)
+            assertTrue(result.fullyAccepted, result.error)
+            request.close(); await(result)
+            val deviceTask = result.accepted.single { it.destination.directory.endpoint.endpoint.protocol == FileProtocol.Device }.taskKeys.single()
+            assertEquals(StatusEnum.FAILURE, tasks.getTask(deviceTask)?.status)
+            val failure = tasks.getTask(deviceTask)!!.result.toString()
+            assertTrue(strings.AppStrings.copy_destination_replace_type_requires_check in failure, failure)
+            assertEquals(0, writeAttempts.get())
+            assertTrue(Files.isDirectory(existing))
+            assertEquals("keep original", Files.readString(existing.resolve("keep.txt")))
         }
     }
 
@@ -406,7 +474,7 @@ class CopyDestinationMixedJvmTest {
         }
     }
 
-    private suspend fun fixture(block: suspend Fixture.() -> Unit) {
+    private suspend fun fixture(supportsWriteCheck: Boolean = true, revokeBeforeWrite: Boolean = false, block: suspend Fixture.() -> Unit) {
         val root = Files.createTempDirectory("copy-mixed").toRealPath()
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
         val database = createMcpHttpTestDatabase(driver)
@@ -435,6 +503,7 @@ class CopyDestinationMixedJvmTest {
         Files.createDirectory(root.resolve("local")); Files.createDirectory(root.resolve("device"))
         val tasks = TaskState(TestTaskFailureResultStore(), TestTaskRuntimePersistenceStore(), TempTaskCleanupStore(root.resolve("cleanup").toString()))
         val provider = Provider()
+        val writeAttempts = java.util.concurrent.atomic.AtomicInteger()
         stopKoin()
         val application = startKoin { modules(module {
             single { database }; single { tasks }; single<ShareHistoryStore> { TempShareHistoryStore(root.resolve("share-history").toString()) }; single { NetworkState(database) }; single { DeviceState() }; single { MainState() }; single { FileRecentState() }
@@ -443,11 +512,14 @@ class CopyDestinationMixedJvmTest {
         try {
             val devices = application.koin.get<DeviceState>()
             devices.socketDevices.add(SocketDevice("device", "Device", "/", type = DeviceType.JVM, connectType = ConnectType.Connect, transportType = DeviceTransportType.WebRtc))
-            devices.devices.add(Device("device", "Device", "/", mutableMapOf(), DeviceType.JVM, "device-token", pathClient = paths, fileClient = Client(service, "device-token")))
+            devices.devices.add(Device("device", "Device", "/", mutableMapOf(), DeviceType.JVM, "device-token", pathClient = paths, fileClient = Client(service, "device-token", supportsWriteCheck) {
+                writeAttempts.incrementAndGet()
+                if (revokeBeforeWrite) certificate.setDeviceSharePathScope("device-token", DeviceSharePathScope(listOf(DeviceSharePathGrant(root.toString(), true))))
+            }))
             devices.shares.add(Share("share", "Read-only share", "/", session, type = DeviceType.JVM))
             val network = object : Network("Network", "/", "FTP", "copy-fixture.invalid", "", "fixture") { override val client = provider; override val taskState = tasks }
             application.koin.get<NetworkState>().entries.add(NetworkEntry(1, network, true))
-            Fixture(application.koin.get(), tasks, root, provider, certificate).block()
+            Fixture(application.koin.get(), tasks, root, provider, certificate, writeAttempts).block()
         } finally { tasks.stop(); stopKoin(); driver.close(); root.toFile().deleteRecursively() }
     }
 }

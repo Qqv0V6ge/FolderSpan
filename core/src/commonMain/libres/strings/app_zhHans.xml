@@ -4411,9 +4411,10 @@
     <string name="ui_authorize_folder">授权文件夹</string>
     <string name="ui_authorize_folder_description">在系统对话框中选择文件夹，FolderSpan 会在这台 Mac 上保留访问授权。</string>
     <string name="ui_authorize_folder_failed">无法授权此文件夹，请重新选择。</string>
-    <string name="copy_destination_write_check_unsupported">请更新目标设备后重试</string>
+    <string name="copy_destination_write_check_unsupported">设备未提供目录写权限预检</string>
     <string name="copy_destination_hint">选择保存位置，默认复制到各资源的主目录。</string>
     <string name="copy_destination_add_directory">添加目录</string>
+    <string name="copy_destination_replace_type_requires_check">当前设备无法安全预检文件与目录互相替换，请选择保留两者</string>
     <string name="copy_destination_title">复制到</string>
     <string name="copy_destination_sources">${count} 项来源</string>
     <string name="copy_destination_local">本机</string>

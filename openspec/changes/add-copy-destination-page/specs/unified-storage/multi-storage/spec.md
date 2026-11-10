@@ -28,7 +28,7 @@
 ## ADDED Requirements
 
 ### Requirement: One-time destination copies are admitted independently of sync schedules
-目标页面发起的复制 SHALL 创建一次性复制任务并在任务系统中显示各目标结果，不创建或修改用户的同步计划。受理前 SHALL 对完整来源和目标快照执行读取、目录写入、授权范围、重复位置及自复制校验；任何预检失败 SHALL 返回明确原因，且不启动本次新任务。受理成功后任务 SHALL 独立于页面生命周期运行。
+目标页面发起的复制 SHALL 创建一次性复制任务并在任务系统中显示各目标结果，不创建或修改用户的同步计划。受理前 SHALL 对完整来源和目标快照执行读取、目录写入、授权范围、重复位置及自复制校验；任何已确认的预检失败 SHALL 返回明确原因，且不启动本次新任务。设备缺少可选写权限预检接口不构成拒绝理由，此时沿用现有创建/写入协议在设备端鉴权，并将实际失败归属该目标。受理成功后任务 SHALL 独立于页面生命周期运行。
 
 #### Scenario: Validation fails before admission
 - **WHEN** 一个选中目标缺少写权限或位于被禁止的自身路径

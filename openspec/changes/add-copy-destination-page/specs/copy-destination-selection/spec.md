@@ -47,11 +47,16 @@
 - **THEN** 路径可辨认、长列表可滚动、复制操作可达，重排不丢选择
 
 ### Requirement: Invalid targets retain a clear recovery action
-系统 SHALL 保留当前写权限、连接和目录核验，拒绝已知只读、失联或失权的目标。已选目标失效 SHALL 保留并允许取消勾选。旧设备不支持写权限检查 SHALL 显示本地化更新提示，不暴露 RPC 方法名，不放宽授权。每个连接失败 SHALL 可局部重试。
+系统 SHALL 保留当前写权限、连接和目录核验，拒绝已知只读、失联或失权的目标。已选目标失效 SHALL 保留并允许取消勾选。写权限预检 SHALL 是可选能力；旧设备缺少该 RPC SHALL 保留能力未知并继续已有复制链路，实际创建和写入仍由设备端鉴权。明确只读、拒绝授权、连接或目录错误 SHALL 保持失败。每个连接失败 SHALL 可局部重试。
 
-#### Scenario: Unsupported older device
-- **WHEN** 旧设备返回未识别可选写权限 RPC
-- **THEN** 页面显示“请更新目标设备后重试”等可操作提示且不误报可写
+#### Scenario: Existing device has no write preflight RPC
+- **WHEN** 旧设备支持现有文件创建和写入，但没有新增的写权限预检 RPC
+- **THEN** 用户仍可选择其目录并通过普通任务复制，不因缺少可选接口要求升级手机
+- **AND** 同一 Session 的缺失能力不逐文件重复探测，实际拒绝写入仍报告该目标失败
+
+#### Scenario: Replacing different object types needs safe authorization
+- **WHEN** 覆盖需要先删除旧文件或目录，而设备无法确认写权限
+- **THEN** 不先删旧目标，保留其内容并提示选择保留两者
 
 #### Scenario: Revoke an already selected destination
 - **WHEN** 已选目标失去权限或连接

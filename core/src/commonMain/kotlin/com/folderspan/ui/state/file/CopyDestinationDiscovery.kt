@@ -201,7 +201,7 @@ class CopyDestinationDiscovery(val runtimeId: String, parentScope: CoroutineScop
                             val file = desk.files.get(home).getOrThrow().copy(protocol = FileProtocol.Device, protocolId = desk.id)
                             desk.paths.getList(home).getOrThrow()
                             CopyDestination(CopyFileSnapshot(endpoint, file), desk.name, desk.name,
-                                if (desk.files.checkDirectoryWriteAccess(home).getOrThrow()) null else AppStrings.ui_read_only)
+                                if (desk.files.checkDirectoryWriteAccess(home).getOrThrow() == false) AppStrings.ui_read_only else null)
                         })
                     }
                     is Network -> {
