@@ -1,5 +1,6 @@
 package com.folderspan.ui.state.file
 
+import com.folderspan.data.file.PathInfo
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.service.mcp.file.FileEndpointRef
@@ -15,6 +16,8 @@ import kotlinx.coroutines.withContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -145,6 +148,18 @@ class CopyDestinationDiscoveryTest {
         assertTrue(discovery.loads.value.isEmpty())
         assertEquals(1, draft.selected.value.size)
         discovery.close()
+    }
+
+    @Test fun capacityIsOptionalAndZeroFreeSpaceIsDifferentFromUnknown() = runTest {
+        assertEquals(24L, optionalCopyDestinationFreeSpace { PathInfo("/", 100, 24) })
+        assertEquals(0L, optionalCopyDestinationFreeSpace { PathInfo("/", 100, 0) })
+        assertNull(optionalCopyDestinationFreeSpace { PathInfo("/", 0, 0) })
+        assertNull(optionalCopyDestinationFreeSpace { PathInfo("/", 100, -1) })
+        assertNull(optionalCopyDestinationFreeSpace { PathInfo("/", 100, 101) })
+        assertNull(optionalCopyDestinationFreeSpace { error("Capacity unsupported") })
+        assertFailsWith<kotlinx.coroutines.CancellationException> {
+            optionalCopyDestinationFreeSpace { throw kotlinx.coroutines.CancellationException("closed") }
+        }
     }
 
     private fun endpoint(id: String) = CopyEndpointIdentity(

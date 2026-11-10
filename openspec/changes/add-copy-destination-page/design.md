@@ -2,13 +2,15 @@
 
 ## 用户操作与视觉
 
-本次按用户反馈替换复杂的目标浏览器。使用现有 AppScaffold、MaterialTheme、TopAppBar、Surface、Checkbox、DropdownMenu 与 Button，沿用应用动态色和字体。资源使用 Computer、Smartphone、Cloud 图标，路径作为次级信息；选中卡片使用 secondaryContainer，其余使用 surfaceContainerLow。使用 Compose 自带 LazyVerticalStaggeredGrid，列宽最小 280 dp，左右 24 dp 内边距，间距 16 dp。卡片自然高度随名称、路径和状态变化，宽屏使用完整可用宽度，手机自动单列；矮窗口滚动网格而保留底栏。GridList 当前基于普通 LazyVerticalGrid，因此此处直接使用标准瀑布网格，不为单页改动扩展公共组件。
+本次按用户反馈替换复杂的目标浏览器。使用现有 AppScaffold、MaterialTheme、TopAppBar、Surface、Checkbox、Dialog 与 Button，沿用应用动态色和字体。资源使用 Computer、Smartphone、Cloud 图标，路径作为次级信息；选中卡片使用 secondaryContainer，其余使用 surfaceContainerLow。使用 Compose 自带 LazyVerticalStaggeredGrid，列宽最小 320 dp，左右 24 dp 内边距，间距 16 dp。每个资源只占一张 Column 卡片，顶行按图标、名称、剩余空间、添加、选择排列，下方显示全部保存位置。卡片自然高度随目录数量、名称、路径和状态变化，宽屏使用完整可用宽度，手机自动单列；矮窗口滚动网格而保留底栏。GridList 当前基于普通 LazyVerticalGrid，因此此处直接使用标准瀑布网格，不为单页改动扩展公共组件。
 
-用户只需勾选资源，再点击“复制”。底部数量反映全部选择。追加路径通过唯一“添加目录”菜单选择本机、设备或网络资源，再进入独立目录子页；“选择其他本机目录”接平台已有授权入口。取消不修改已有选择，返回保留滚动位置；追加路径按准确位置去重并拒绝父子重叠。
+用户只需勾选资源，再点击“复制”。底部数量反映全部选择。每张卡片的添加按钮直接打开既有 PathSelectorDialog，使用目录约束并保留网络对象引用；不增加目录路由。本机的“选择其他本机目录”在 Dialog 内接平台已有授权入口。Dialog 取消不修改已有选择，底层页面保留滚动位置；追加路径按准确位置去重并拒绝父子重叠。
 
 不再提供搜索、类型过滤、折叠、已选侧栏和独立复制窗口。移除相应宿主、窗口导航、DPI/边界辅助实现及草稿 fork API，仍使用主导航栈。应用已有通用 DPI、托盘和服务启动流程不变。
 
 顶栏沿用分享页面的 Description 图标、数量 Badge 和 ModalBottomSheet，展示本次请求捕获的来源文件名称、路径、协议及已知大小；目录不把 size 当作已扫描子项数。清单只读，不启动分享、不访问全局分享选择，关闭后保留目标与滚动。
+
+资源复选框批量勾选该资源的保存位置，批量选择出现不可用或父子冲突时回滚到原选择；每个位置仍可独立取消，失效及已提交状态保持明确。剩余空间复用设备根 PathInfo，本机通过 FileUtils 获取主目录所在卷；设备服务保留同路径的已知根容量并为主目录补充可用容量，失败仍回退未知；没有有效总容量、未提供字段或获取失败时显示未知。容量仅作提示，不排序、不拦截选择或受理，也不新增网络容量协议；远程 Apple 平台的容量隐藏规则保持不变。
 
 ## 默认保存位置
 

@@ -3,6 +3,7 @@ package com.folderspan.ui.components.dialog
 import strings.AppStrings
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
@@ -15,6 +16,8 @@ import com.folderspan.data.file.FileFilterType
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.main.DiskBase
 import com.folderspan.ui.components.menu.EditableExposedDropdownMenu
+import com.folderspan.ui.components.file.FileSelectorConstraints
+import com.folderspan.ui.components.file.FileSelectorEntryKind
 import com.folderspan.ui.components.file.FileSelectorEntryRegion
 import com.folderspan.ui.components.model.FileFilterTypeListUiState
 import com.folderspan.ui.components.model.FileSelectionUiState
@@ -149,8 +152,11 @@ fun PathSelectorDialog(
     deskType: DiskBase,
     openPath: String,
     onDismiss: () -> Unit,
-    onConfirm: (FileSimpleInfo?) -> Unit
+    initialDirectory: FileSimpleInfo? = null,
+    extraActions: @Composable RowScope.() -> Unit = {},
+    onConfirm: (FileSimpleInfo?) -> Unit,
 ) {
+    val folders = remember { FileSelectorConstraints(allowedKinds = setOf(FileSelectorEntryKind.Directory)) }
     var selected by remember { mutableStateOf<FileSimpleInfo?>(null) }
 
     FullSizeFileSelectorDialog(
@@ -162,6 +168,7 @@ fun PathSelectorDialog(
             )
         },
         dismissButton = {
+            extraActions()
             TextButton(onClick = onDismiss) {
                 Text(AppStrings.ui_cancel)
             }
@@ -175,6 +182,10 @@ fun PathSelectorDialog(
         FileSelectorEntryRegion(
             deskType = deskType,
             openPath = openPath,
+            initialDirectory = initialDirectory,
+            isSingleSelection = true,
+            displayConstraints = folders,
+            selectionConstraints = folders,
             initialSelectionUiState = FileSelectionUiState(
                 selected?.let { item -> listOf(item) } ?: emptyList(),
             ),

@@ -1,22 +1,24 @@
 # 复制目标页交付与验证记录
 
-日期：2026-11-10。变更：`add-copy-destination-page`。本记录对应用户要求的 Material 3 瀑布网格与来源文件清单，并保留旧设备复制兼容修复。
+日期：2026-11-10。变更：`add-copy-destination-page`。本记录对应用户明确的资源聚合卡片、剩余空间和目录 Dialog 布局，保留来源文件清单及旧设备复制兼容修复。
 
 ## 交付行为
 
-文件单项和批量菜单的复制箭头进入当前窗口的“复制到”页面。每个本机、设备和网络资源显示一张默认目录卡片，勾选后点击“复制”。本机为用户主目录，设备为现有接口返回的首个授权默认目录，网络为配置的逻辑根。通过“添加目录”菜单选择资源，进入目录子页追加更多位置；平台本机目录授权仍可使用。
+文件单项和批量菜单的复制箭头进入当前窗口的“复制到”页面。本机、每台设备和每个网络连接各占一张 Column 卡片；顶行按图标、名称、剩余空间、添加按钮和资源选择排列，下方列出默认主目录和追加的保存位置。卡片按目录数量自然形成瀑布网格，最小列宽 320 dp、间距 16 dp、左右边距 24 dp。资源复选框批量选择该卡片的位置，单个位置也可取消；批量选择失败恢复原选择。
 
-页面使用现有 Material 3 顶栏、Surface、类型图标、Checkbox、DropdownMenu 和 Button，选中卡片使用 secondaryContainer，普通卡片使用 surfaceContainerLow。Compose 自适应瀑布网格以 280 dp 为最小列宽，间距 16 dp、左右边距 24 dp；宽屏使用完整可用宽度，卡片按名称、路径和状态自然调整高度。底部固定数量与主操作，矮窗口内容滚动。顶栏文件图标带来源数量，使用与分享页一致的 BottomSheet 查看本次来源名称、路径、类型及已知大小；不读取或修改全局分享列表，关闭保留目标选择。没有搜索、类型筛选、折叠、已选侧栏或独立复制窗口，相关宿主、窗口导航、边界辅助及 fork API 已删除。
+卡片加号直接使用已有 PathSelectorDialog，目录约束和网络初始对象引用保留；取消或确认后仍处于同一复制路由。本机“选择其他本机目录”也改为 Dialog，沿用平台原有授权，不添加没有实际位置的目标。CopyDirectoryScreen 和 CopyMoreLocationsScreen 已删除，不再新增目录导航路由。
 
-分享只作为可读来源，目标列表不展示分享；不增加容量功能或专门容量探测。每个资源独立加载和重试，失效选择可取消；缺少可选写权限预检的旧设备仍可使用已有复制协议，不以此禁用目标或要求更新手机。
+剩余空间来自本机主目录所在卷或既有 PathInfo。设备服务保留根列表中同路径的已知容量，并为主目录补充可用的本机容量；失败回退未知，远程 Apple 容量隐藏规则保留。没有有效总容量、旧端没有数据或网络未提供容量时显示“剩余空间未知”；已知剩余零显示零。容量仅作提示，不排序或拒绝选择，不新增容量 RPC。
+
+页面沿用 Material 3 动态主题、顶栏、复选框、Dialog 和固定复制底栏，选中资源为 secondaryContainer。来源按钮继续带数量并打开只读 BottomSheet，不访问全局分享选择。没有搜索、类型筛选、折叠、已选侧栏或独立复制窗口。原生分享只作可读来源；旧设备缺少可选写权限预检仍沿用现有写入链路。
 
 整批预检、来源版本、准确连接与对象引用、自复制和父子冲突、幂等及部分受理、位置预留、后台任务租约、暂停、取消、失败重试、持久化恢复和任务产物清理保留。受理成功反馈“已提交”，不是“已复制完成”。
 
 ## 工作副本
 
-- Linux：`fedora`，x86_64；`/home/webb/FolderSpanProjects/worktrees/add-copy-destination-page`，分支 `feat/add-copy-destination-page`；本轮基于 `1619ea51`。
+- Linux：`fedora`，x86_64；`/home/webb/FolderSpanProjects/worktrees/add-copy-destination-page`，分支 `feat/add-copy-destination-page`；本轮基于 `914f86c1`。
 - macOS：`Mac.lan`，Darwin arm64；`/Users/webb/FolderSpanProjects/worktrees/add-copy-destination-page`；编译前同步本次源码。
-- 文档：Linux `/home/webb/FolderSpanProjects/worktrees/add-copy-destination-page-docs`，分支 `docs/add-copy-destination-page`；本轮基于 `34dedcd2`。
+- 文档：Linux `/home/webb/FolderSpanProjects/worktrees/add-copy-destination-page-docs`，分支 `docs/add-copy-destination-page`；本轮基于 `0e1da1f`。
 - 本地客户端与文档最终同步远端提交，保留分享历史、法律文档及其索引的本地改动；不推送或归档变更。
 
 ## 页面简化阶段验证（4ff307c6）
@@ -83,3 +85,21 @@ Gradle 公共参数为 `--no-daemon --max-workers=2 -PincludeProMain=false -Pkot
 - 纯教程修改的双语 frontmatter、各 20 张图片引用、本地链接、4 张共用 PNG、差异及索引检查通过；未安装站点依赖或执行完整站点构建。
 
 未做 Redmi 真机复制、Android/iOS 真机、Windows 构建或 iOS 链接/签名。
+
+## 资源卡片与目录 Dialog 验证
+
+本轮根据明确的 Column(Row(图标、名称、剩余空间、添加、选择), 保存位置…) 结构，将同一端点的目录收拢到一张卡片；保留准确位置、来源快照、只读边界及任务执行流程。复用 PathSelectorDialog 和 FullSizeFileSelectorDialog，不新增 UI 依赖或远程协议。
+
+专项验证包括按资源分组、批量勾选失败回滚、失败连接局部重试、加号不误触资源复选框、六尺寸亮暗和大字体、真实目录 Dialog 的取消/追加及返回来源、平台授权取消/拒绝/别名去重，以及容量未知/为零/异常/取消。路径 Dialog 的四处原有调用均为目录选择，继续保持目录用途；新增的可选 initialDirectory 和操作槽仅用于保留网络对象引用和已有本机授权。
+
+最终验证：专项日志 `/tmp/copy-resource-interaction.log` 中 UI/导航 11 项及核心状态/发现/设备路径 37 项通过。最终全量命令使用前述公共参数及 `--continue`，执行 `:app:shared:check :app:shared:compileAndroidMain :app:shared:compileKotlinJs :app:shared:compileKotlinWasmJs :app:desktopApp:compileKotlin :core:jvmTest`，core 选择器为 CopyDestination*、CopyBatchAdmissionTest、CopyTargetReservationsTest、CopyValidationPersistenceJvmTest、NativeShareCopyPolicyTest、DeviceSessionPermissionTransportJvmTest、DeviceFileServiceTest、DevicePathServiceTest、FilePasteOperationPlannerTest、AppNavigatorTest。日志 `/tmp/copy-resource-required-check.log`。
+
+- core 专项 123/123、shared 全量 JVM 434/434、JS 275/275、Wasm 275/275 通过，包含最新资源顶行的触摸和键盘批量选择、真实 Dialog 取消/追加与提交来源页面、局部失败重试及六尺寸亮暗截图。
+- JVM/桌面、Android、JS、Wasm 共享代码编译通过。macOS `:app:shared:compileKotlinIosSimulatorArm64` 通过，日志 `/tmp/copy-resource-final-ios.log`；Linux 与 macOS 的 9 个生产源码/资源文件 SHA256 一致，旧目录路由文件均已删除。
+- 完整 shared:check 仍失败：Android Host 的 272 项中 42 项失败，仍为 38 项 Build.FINGERPRINT 空值、2 项缩略图结果为空、2 项缩略图协程超时。未在干净基线复测，不将完整检查称为通过，也不将环境归因视作基线证据。
+- 临时 Xvfb :2 的 PID 1895864 已在 finally 中退出；本轮 driver 1895639、wrapper 1895868、daemon 1895909 均已确认退出。macOS 构建正常退出，没有启动或替换生产应用实例。
+- 教程两语 frontmatter、各 20 张图片、本地链接、4 张共用 PNG 与文档索引检查通过，未执行站点完整构建。截图取自最新 Compose 测试，目录选择图为复用的现有 Dialog。
+
+本轮测试中的中间失败分别来自跨模块 nullable 属性的 smart cast、测试对合并语义树和完整容量文本的错误匹配，以及目录面包屑主动缩略了较长临时目录名。已读取实际语义树并修正断言，最终全量 JVM 包含这些用例且全部通过；未通过改生产行为迎合测试。
+
+未做 Redmi 真机传输、Android/iOS 真机、Windows 构建或 iOS 链接/签名。容量未知不禁用复制，但这不是实际可写或空间充足的保证；真实写入继续由现有任务和设备权限检查处理。

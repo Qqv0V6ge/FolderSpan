@@ -90,6 +90,7 @@ data class CopyDestination(
     val name: String,
     val connectionName: String,
     val unavailableReason: String? = null,
+    val freeSpaceBytes: Long? = null,
 )
 
 enum class CopyDestinationSelectionResult {
@@ -146,6 +147,18 @@ class CopyDestinationState(
         }
         mutableSelected.value += destination
         return CopyDestinationSelectionResult.Added
+    }
+
+    fun selectAll(destinations: List<CopyDestination>): CopyDestinationSelectionResult {
+        val previous = selected.value
+        destinations.forEach { destination ->
+            val result = select(destination)
+            if (result != CopyDestinationSelectionResult.Added && result != CopyDestinationSelectionResult.AlreadySelected) {
+                mutableSelected.value = previous
+                return result
+            }
+        }
+        return if (selected.value == previous) CopyDestinationSelectionResult.AlreadySelected else CopyDestinationSelectionResult.Added
     }
 
     fun remove(directory: CopyFileSnapshot) {

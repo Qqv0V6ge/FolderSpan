@@ -182,6 +182,23 @@ class CopyDestinationStateTest {
         CopyFileSnapshot(local, file("/source.txt", local, directory = false)),
     ))
 
+    @Test fun selectingAResourceAddsAllItsFoldersAndRollsBackInvalidBatches() {
+        val draft = draft()
+        val other = destination("/other", local)
+        draft.select(other)
+        val group = listOf(destination("/one"), destination("/two"))
+        assertEquals(CopyDestinationSelectionResult.Added, draft.selectAll(group))
+        assertEquals(listOf(other) + group, draft.selected.value)
+        assertEquals(CopyDestinationSelectionResult.AlreadySelected, draft.selectAll(group))
+        val previous = draft.selected.value
+        assertEquals(CopyDestinationSelectionResult.Unavailable,
+            draft.selectAll(listOf(destination("/three"), destination("/four").copy(unavailableReason = "Read only"))))
+        assertEquals(previous, draft.selected.value)
+        assertEquals(CopyDestinationSelectionResult.OverlappingDirectory,
+            draft.selectAll(listOf(destination("/new"), destination("/new/child"))))
+        assertEquals(previous, draft.selected.value)
+    }
+
     private fun endpoint(protocol: FileProtocol, id: String, separator: String = "/") = CopyEndpointIdentity(
         "runtime", FileEndpointRef(protocol, id), "binding-$id", separator,
     )

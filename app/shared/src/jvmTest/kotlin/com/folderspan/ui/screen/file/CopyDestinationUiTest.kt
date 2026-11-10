@@ -34,11 +34,11 @@ class CopyDestinationUiTest : ChineseLocalizationTest() {
                 setContent { MaterialTheme(colorScheme = if (index % 2 == 0) lightColorScheme() else darkColorScheme()) { CopyDestinationSample() } }
                 onNodeWithTag("copy-submit").assertIsDisplayed().assertIsEnabled()
                 onNodeWithTag("copy-target-list").assertIsDisplayed()
-                onNodeWithTag("copy-target-list").performScrollToNode(hasTestTag("copy-add-directory"))
-                onNodeWithTag("copy-add-directory").assertIsDisplayed()
+                onNodeWithTag("copy-target-list").performScrollToNode(hasTestTag("copy-add-directory:Local"))
+                onNodeWithTag("copy-add-directory:Local").assertIsDisplayed()
                 onNodeWithTag("copy-search").assertDoesNotExist()
                 onNodeWithTag("copy-selected-list").assertDoesNotExist()
-                onNodeWithText("GB", substring = true).assertDoesNotExist()
+                onNodeWithTag("copy-capacity:Local", useUnmergedTree = true).assertTextContains("128", substring = true)
                 onNodeWithTag("copy-target-list").performScrollToIndex(0)
                 val file = File("build/reports/copy-destination/${size.first}x${size.second}.png")
                 file.parentFile.mkdirs()
@@ -53,11 +53,12 @@ class CopyDestinationUiTest : ChineseLocalizationTest() {
         var submitted = 0
         setContent { MaterialTheme { TestPage(state, targets, onSubmit = { submitted++ }) } }
         onNodeWithTag("copy-submit").assertIsNotEnabled()
-        onNodeWithTag("copy-target:Local:/home/webb").performTouchInput { click() }
+        onNodeWithTag("copy-resource-select:Local").performTouchInput { click() }
         onNodeWithTag("copy-submit").assertIsEnabled()
-        onNodeWithTag("copy-target:Local:/home/webb").performSemanticsAction(SemanticsActions.RequestFocus) { it() }
-        onNodeWithTag("copy-target:Local:/home/webb").performKeyInput { pressKey(Key.Spacebar) }
+        onNodeWithTag("copy-resource-select:Local").performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        onNodeWithTag("copy-resource-select:Local").performKeyInput { pressKey(Key.Spacebar) }
         onNodeWithTag("copy-submit").assertIsNotEnabled()
+        onNodeWithTag("copy-target-list").performScrollToNode(hasTestTag("copy-target:Device:/storage/emulated/0"))
         onNodeWithTag("copy-target:Device:/storage/emulated/0").performClick()
         onNodeWithTag("copy-submit").performClick()
         runOnIdle {
@@ -80,22 +81,24 @@ class CopyDestinationUiTest : ChineseLocalizationTest() {
         runOnIdle { assertEquals("/home/webb/Pictures", state.selected.value.single().directory.file.path) }
     }
 
-    @Test fun addFolderUsesOneMenuAndFailedConnectionsHaveLocalRetry() = runSkikoComposeUiTest(size = Size(1000f, 900f)) {
+    @Test fun resourceCardsGroupFoldersAndAddDoesNotToggleTheResource() = runSkikoComposeUiTest(size = Size(1366f, 900f)) {
         val (state, targets) = sampleCopyDestinationState()
         var retries = 0
         var browsing = ""
         var showFailure by mutableStateOf(true)
-        val failed = CopyDestinationLoad(targets[1].directory.endpoint, "Offline laptop", loading = false, error = "Connection failed")
+        val failed = CopyDestinationLoad(targets[1].directory.endpoint, "Redmi K30 Pro", loading = false, error = "Connection failed")
         setContent { MaterialTheme { TestPage(state, targets, loads = if (showFailure) listOf(failed) else emptyList(), onRetry = { retries++ }, onBrowse = { browsing = it.connectionName }) } }
         onAllNodesWithText(AppStrings.copy_destination_retry).onFirst().performClick()
         runOnIdle { assertEquals(1, retries); showFailure = false }
-        onNodeWithTag("copy-target-list").performScrollToNode(hasTestTag("copy-add-directory"))
-        onNodeWithTag("copy-add-directory").performClick()
-        val file = File("build/reports/copy-destination/add-folder.png")
-        file.parentFile.mkdirs()
-        ImageIO.write(onNode(isPopup()).captureToImage().toAwtImage(), "png", file)
-        onNodeWithTag("copy-browse-Local").performClick()
-        runOnIdle { assertEquals(1, retries); assertEquals("本机", browsing); assertEquals(1, state.selected.value.size) }
+        val localCard = onNodeWithTag("copy-resource:Local")
+        localCard.onChildren().filterToOne(hasTestTag("copy-target:Local:/home/webb")).assertExists()
+        onNode(hasTestTag("copy-target:Local:/mnt/Archive/Photos/2026/Travel/Originals") and hasAnyAncestor(hasTestTag("copy-resource:Local"))).assertExists()
+        onNodeWithTag("copy-add-directory:Local").performClick()
+        runOnIdle { assertEquals("本机", browsing); assertEquals(1, state.selected.value.size) }
+        onNodeWithTag("copy-resource-select:Local").performClick()
+        runOnIdle { assertEquals(2, state.selected.value.size) }
+        onNodeWithTag("copy-resource-select:Local").performClick()
+        runOnIdle { assertTrue(state.selected.value.isEmpty()) }
     }
 
     @Test fun longNamesResizingAndLargerTextKeepTheSameResourceSelection() = runSkikoComposeUiTest(size = Size(1100f, 900f)) {
@@ -111,8 +114,8 @@ class CopyDestinationUiTest : ChineseLocalizationTest() {
         onNodeWithTag("copy-submit").assertIsDisplayed().assertIsEnabled()
         runOnIdle { width = 360.dp }
         onNodeWithTag("copy-submit").assertIsDisplayed().assertIsEnabled()
-        onNodeWithTag("copy-target-list").performScrollToNode(hasTestTag("copy-add-directory"))
-        onNodeWithTag("copy-add-directory").assertIsDisplayed()
+        onNodeWithTag("copy-target-list").performScrollToNode(hasTestTag("copy-add-directory:Local"))
+        onNodeWithTag("copy-add-directory:Local").assertIsDisplayed()
         runOnIdle { assertEquals(1, state.selected.value.size) }
     }
 
@@ -122,8 +125,8 @@ class CopyDestinationUiTest : ChineseLocalizationTest() {
         val varyingTargets = listOf(targets.first().copy(unavailableReason = reason)) + targets.drop(1)
         state.updateAvailability(targets.first().directory, reason)
         setContent { MaterialTheme { TestPage(state, varyingTargets) } }
-        fun bounds(target: CopyDestination) = onNodeWithTag("copy-target:${target.directory.endpoint.connectionBinding}:${target.directory.location.path}").fetchSemanticsNode().boundsInRoot
-        val ordered = state.visibleDestinations(varyingTargets)
+        fun bounds(target: CopyDestination) = onNodeWithTag("copy-resource:${target.directory.endpoint.connectionBinding}").fetchSemanticsNode().boundsInRoot
+        val ordered = targets.distinctBy { it.directory.endpoint }.sortedBy { it.directory.endpoint.endpoint.protocol.ordinal }
         val first = bounds(ordered[0])
         val second = bounds(ordered[1])
         val third = bounds(ordered[2])
@@ -132,7 +135,7 @@ class CopyDestinationUiTest : ChineseLocalizationTest() {
         assertEquals(first.top, third.top)
         assertTrue(first.left < second.left && second.left < third.left)
         assertTrue(first.height > second.height)
-        assertTrue(next.top >= second.bottom && next.top < first.bottom)
+        assertTrue(next.top >= minOf(second.bottom, third.bottom) && next.top < first.bottom)
         val file = File("build/reports/copy-destination/waterfall.png")
         file.parentFile.mkdirs()
         ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", file)
@@ -187,6 +190,7 @@ class CopyDestinationUiTest : ChineseLocalizationTest() {
         CopyDestinationPage(controls, loads + resources, selected, state.visibleDestinations(targets), state.sources, false, emptyList(), null,
             onBack = {}, onScroll = state::rememberScroll,
             onToggle = { target -> if (selected.any { it.directory.sameLocation(target.directory) }) state.remove(target.directory) else state.select(target) },
-            onBrowse = onBrowse, onMore = {}, onRetry = onRetry, onRefresh = {}, onSubmit = onSubmit)
+            onToggleResource = { group -> if (group.all { target -> selected.any { it.directory.sameLocation(target.directory) } }) group.forEach { state.remove(it.directory) } else state.selectAll(group) },
+            onBrowse = onBrowse, onRetry = onRetry, onRefresh = {}, onSubmit = onSubmit)
     }
 }

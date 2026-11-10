@@ -34,7 +34,16 @@ internal fun sampleCopyDestinationState(): Pair<CopyDestinationState, List<CopyD
             FileProtocol.Local -> "本机"
             FileProtocol.Device -> "Redmi K30 Pro"
             else -> "家庭文件库"
+        }, freeSpaceBytes = when (path) {
+            "/home/webb" -> 128L * 1024 * 1024 * 1024
+            "/storage/emulated/0" -> 24L * 1024 * 1024 * 1024
+            else -> null
         })
+    } + listOf("office-device" to "办公室电脑", "cloud" to "云端备份").map { (id, name) ->
+        val type = if (id == "cloud") FileProtocol.Network else FileProtocol.Device
+        val identity = CopyEndpointIdentity("preview", FileEndpointRef(type, id), id, "/")
+        val path = if (type == FileProtocol.Device) "/home/user" else "/Backups"
+        CopyDestination(CopyFileSnapshot(identity, FileSimpleInfo.pathFileSimpleInfo(path).copy(protocol = type, protocolId = id)), name, name)
     }
     state.select(targets.first())
     return state to targets
@@ -49,7 +58,8 @@ internal fun CopyDestinationSample() {
         selected, state.visibleDestinations(targets), state.sources, false, emptyList(), null,
         onBack = {}, onScroll = state::rememberScroll,
         onToggle = { target -> if (selected.any { it.directory.sameLocation(target.directory) }) state.remove(target.directory) else state.select(target) },
-        onBrowse = {}, onMore = {}, onRetry = {}, onRefresh = {}, onSubmit = {})
+        onToggleResource = { group -> if (group.all { target -> selected.any { it.directory.sameLocation(target.directory) } }) group.forEach { state.remove(it.directory) } else state.selectAll(group) },
+        onBrowse = {}, onRetry = {}, onRefresh = {}, onSubmit = {})
 }
 
 @Preview(name = "Compact", widthDp = 360, heightDp = 800)

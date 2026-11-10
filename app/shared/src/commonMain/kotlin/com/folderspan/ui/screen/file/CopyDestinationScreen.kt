@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
+import androidx.compose.foundation.selection.triStateToggleable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -26,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -33,6 +35,7 @@ import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.toIcon
 import com.folderspan.extensions.formatFileSize
 import com.folderspan.ui.components.file.FileIcon
+import com.folderspan.ui.components.dialog.PathSelectorDialog
 import com.folderspan.ui.components.dialog.FileWarningOperationDialog
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.navigation.AppScreenRoute
@@ -68,6 +71,9 @@ class CopyDestinationScreen(
         val scope = rememberCoroutineScope()
         val snackbar = remember { SnackbarHostState() }
         var submitting by remember { mutableStateOf(false) }
+        var resolvingDirectory by remember { mutableStateOf(false) }
+        var browsing by remember { mutableStateOf<CopyDestination?>(null) }
+        var showingLocalLocations by remember { mutableStateOf(false) }
         val notifications = koinInject<NotificationState>()
         LaunchedEffect(loads) {
             selected.forEach { target ->
@@ -106,15 +112,23 @@ class CopyDestinationScreen(
             candidates = state.visibleDestinations((selected + loads.flatMap { it.destinations } + addedDirectories).fold(emptyList()) { known, target ->
                 if (known.any { it.directory.sameLocation(target.directory) }) known else known + target
             }),
-            sources = state.sources, busy = submitting, accepted = accepted.map { it.destination }, message = message,
+            sources = state.sources, busy = submitting || resolvingDirectory, accepted = accepted.map { it.destination }, message = message,
             snackbar = snackbar, onBack = closePage,
             onScroll = state::rememberScroll,
             onToggle = { target ->
                 if (selected.any { it.directory.sameLocation(target.directory) }) state.remove(target.directory)
                 else runCatching { select(target) }.onFailure { notify(it.message ?: AppStrings.copy_destination_invalid_selection) }
             },
-            onBrowse = { target -> navigator.push(CopyDirectoryScreen(request, target.directory.endpoint, target.directory.file, select)) },
-            onMore = { navigator.push(CopyMoreLocationsScreen(request, select)) },
+            onToggleResource = { targets ->
+                if (targets.all { target -> selected.any { it.directory.sameLocation(target.directory) } } ||
+                    targets.any { target -> target.unavailableReason != null && selected.any { it.directory.sameLocation(target.directory) } }) {
+                    targets.forEach { state.remove(it.directory) }
+                } else {
+                    val result = state.selectAll(targets)
+                    if (result != CopyDestinationSelectionResult.Added && result != CopyDestinationSelectionResult.AlreadySelected) notify(AppStrings.copy_destination_invalid_selection)
+                }
+            },
+            onBrowse = { browsing = it },
             onRetry = request.discovery::retry,
             onRefresh = { runCatching { request.refresh() }.onFailure { notify(it.message ?: AppStrings.ui_target_unavailable) }; Unit },
             onSubmit = {
@@ -145,6 +159,29 @@ class CopyDestinationScreen(
                 }
             },
         )
+        browsing?.let { target ->
+            val desk = request.discovery.destinationDesk(target.directory.endpoint)
+            if (desk != null) PathSelectorDialog(
+                deskType = desk, openPath = target.directory.location.path, initialDirectory = target.directory.file,
+                onDismiss = { browsing = null },
+                extraActions = {
+                    if (target.directory.endpoint.endpoint.protocol == FileProtocol.Local) TextButton({ browsing = null; showingLocalLocations = true }) { Text(AppStrings.copy_destination_more) }
+                },
+                onConfirm = { file ->
+                    if (file != null) {
+                        browsing = null
+                        resolvingDirectory = true
+                        scope.launch {
+                            try { select(request.resolveDirectory(target.directory.endpoint, file)) }
+                            catch (cancelled: CancellationException) { throw cancelled }
+                            catch (error: Exception) { notify(error.message ?: AppStrings.ui_target_unavailable) }
+                            finally { resolvingDirectory = false }
+                        }
+                    }
+                },
+            )
+        }
+        if (showingLocalLocations) CopyLocalLocationsDialog(request, select, onDismiss = { showingLocalLocations = false })
     }
 }
 
@@ -163,8 +200,8 @@ internal fun CopyDestinationPage(
     onBack: () -> Unit,
     onScroll: (Int, Int) -> Unit,
     onToggle: (CopyDestination) -> Unit,
+    onToggleResource: (List<CopyDestination>) -> Unit,
     onBrowse: (CopyDestination) -> Unit,
-    onMore: () -> Unit,
     onRetry: (CopyEndpointIdentity) -> Unit,
     onRefresh: () -> Unit,
     onSubmit: () -> Unit,
@@ -173,7 +210,8 @@ internal fun CopyDestinationPage(
     val resources = loads.filter { it.endpoint.endpoint.protocol != FileProtocol.Share }
         .distinctBy { it.endpoint }.sortedBy { it.endpoint.endpoint.protocol.ordinal }
     val gridState = rememberLazyStaggeredGridState(controls.firstVisibleItemIndex, controls.firstVisibleItemOffset)
-    var addingDirectory by remember { mutableStateOf(false) }
+    val resourceEndpoints = (resources.map { it.endpoint } + candidates.map { it.directory.endpoint })
+        .filter { it.endpoint.protocol != FileProtocol.Share }.distinct()
     var showingSources by remember { mutableStateOf(false) }
     LaunchedEffect(gridState) {
         snapshotFlow { gridState.firstVisibleItemIndex to gridState.firstVisibleItemScrollOffset }
@@ -212,7 +250,7 @@ internal fun CopyDestinationPage(
         },
     ) { padding ->
         LazyVerticalStaggeredGrid(
-            columns = StaggeredGridCells.Adaptive(280.dp),
+            columns = StaggeredGridCells.Adaptive(320.dp),
             state = gridState,
             modifier = Modifier.fillMaxSize().padding(padding).testTag("copy-target-list"),
             contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 24.dp),
@@ -220,86 +258,75 @@ internal fun CopyDestinationPage(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item("intro", span = StaggeredGridItemSpan.FullLine) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(AppStrings.copy_destination_sources.format(count = sources.size.toString()), style = MaterialTheme.typography.titleMedium)
-                        Text(AppStrings.copy_destination_hint, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Box {
-                        TextButton({ addingDirectory = true }, enabled = !busy, modifier = Modifier.testTag("copy-add-directory")) {
-                            Icon(Icons.Default.Add, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(AppStrings.copy_destination_add_directory)
-                        }
-                        DropdownMenu(addingDirectory, { addingDirectory = false }) {
-                            resources.mapNotNull { load -> load.destinations.firstOrNull()
-                                ?: candidates.firstOrNull { it.directory.endpoint == load.endpoint } }.forEach { target ->
-                                DropdownMenuItem(text = { Text(target.connectionName) },
-                                    leadingIcon = { Icon(target.directory.endpoint.endpoint.protocol.copyDestinationIcon(), null) },
-                                    modifier = Modifier.testTag("copy-browse-${target.directory.endpoint.connectionBinding}"),
-                                    onClick = { addingDirectory = false; onBrowse(target) })
-                            }
-                            HorizontalDivider()
-                            DropdownMenuItem(text = { Text(AppStrings.copy_destination_more) },
-                                leadingIcon = { Icon(Icons.Default.FolderOpen, null) },
-                                onClick = { addingDirectory = false; onMore() })
-                        }
-                    }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(AppStrings.copy_destination_sources.format(count = sources.size.toString()), style = MaterialTheme.typography.titleMedium)
+                    Text(AppStrings.copy_destination_hint, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            items(resources.filter { load -> (load.loading || load.error != null) && candidates.none { it.directory.endpoint == load.endpoint } }, key = { "load:${it.endpoint.connectionBinding}" }) { load ->
-                Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Icon(load.endpoint.endpoint.protocol.copyDestinationIcon(), null)
-                        Text(load.connectionName, style = MaterialTheme.typography.titleMedium)
-                        Text(load.error ?: AppStrings.ui_loading, style = MaterialTheme.typography.bodyMedium,
-                            color = if (load.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (load.loading) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-                        else TextButton({ onRetry(load.endpoint) }, enabled = !busy) { Text(AppStrings.copy_destination_retry) }
-                    }
+            items(resourceEndpoints, key = { "resource:${it.connectionBinding}" }) { endpoint ->
+                val load = resources.firstOrNull { it.endpoint == endpoint }
+                val targets = candidates.filter { it.directory.endpoint == endpoint }
+                val checkedCount = targets.count { target -> selected.any { it.directory.sameLocation(target.directory) } }
+                val editable = targets.filterNot { target -> accepted.any { it.directory.sameLocation(target.directory) } }
+                val canSelect = !busy && editable.isNotEmpty() && (checkedCount > 0 || (load?.error == null && editable.any { it.unavailableReason == null }))
+                val selection = when {
+                    checkedCount == 0 -> ToggleableState.Off
+                    checkedCount == targets.size -> ToggleableState.On
+                    else -> ToggleableState.Indeterminate
                 }
-            }
-            items(candidates.filter { it.directory.endpoint.endpoint.protocol != FileProtocol.Share },
-                key = { "${it.directory.endpoint.connectionBinding}:${it.directory.location.path}:${it.directory.location.storageReference?.id}" }) { target ->
-                val checked = selected.any { it.directory.sameLocation(target.directory) }
-                val submitted = accepted.any { it.directory.sameLocation(target.directory) }
-                val isDefault = resources.any { load -> load.destinations.any { it.directory.sameLocation(target.directory) } }
-                val load = resources.firstOrNull { it.endpoint == target.directory.endpoint }
-                val reason = target.unavailableReason ?: load?.error
-                val canToggle = !busy && !submitted && (checked || reason == null)
-                val protocol = target.directory.endpoint.endpoint.protocol
-                val color = if (checked) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow
+                val name = load?.connectionName ?: targets.first().connectionName
+                val freeSpace = load?.destinations?.firstOrNull()?.freeSpaceBytes
+                val color = if (checkedCount > 0) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow
                 Surface(shape = MaterialTheme.shapes.large, color = color,
-                    modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large)
-                        .testTag("copy-target:${target.directory.endpoint.connectionBinding}:${target.directory.location.path}")
-                        .toggleable(checked, enabled = canToggle, role = Role.Checkbox, onValueChange = { onToggle(target) })) {
-                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Icon(protocol.copyDestinationIcon(), null, Modifier.padding(top = 4.dp))
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(when (protocol) {
-                                    FileProtocol.Local -> AppStrings.copy_destination_local
-                                    FileProtocol.Device -> AppStrings.copy_destination_device
-                                    FileProtocol.Network -> AppStrings.copy_destination_network
-                                    FileProtocol.Share -> error("Share is not a copy destination")
-                                }, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(if (isDefault) target.connectionName else target.name.ifBlank { target.connectionName },
-                                    style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    modifier = Modifier.fillMaxWidth().testTag("copy-resource:${endpoint.connectionBinding}")) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(Modifier.fillMaxWidth().testTag("copy-resource-select:${endpoint.connectionBinding}")
+                            .triStateToggleable(selection, enabled = canSelect, role = Role.Checkbox, onClick = { onToggleResource(editable) }),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(endpoint.endpoint.protocol.copyDestinationIcon(), null, Modifier.size(24.dp))
+                            Text(name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Column(Modifier.widthIn(max = 64.dp)) {
+                                Text(AppStrings.copy_destination_free_space, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(freeSpace?.formatFileSize() ?: AppStrings.copy_destination_space_unknown,
+                                    Modifier.testTag("copy-capacity:${endpoint.connectionBinding}"),
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            Checkbox(checked, null, enabled = canToggle, modifier = Modifier.sizeIn(minWidth = 24.dp, minHeight = 24.dp))
+                            IconButton({ (targets.firstOrNull { target -> selected.any { it.directory.sameLocation(target.directory) } } ?: targets.firstOrNull())?.let(onBrowse) }, enabled = !busy && targets.isNotEmpty(),
+                                modifier = Modifier.size(40.dp).testTag("copy-add-directory:${endpoint.connectionBinding}")) {
+                                Icon(Icons.Default.Add, AppStrings.copy_destination_add_directory)
+                            }
+                            TriStateCheckbox(selection, null, enabled = canSelect, modifier = Modifier.size(40.dp))
                         }
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(if (isDefault) AppStrings.copy_destination_home_directory else target.connectionName,
-                                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(target.directory.location.path, style = MaterialTheme.typography.bodyMedium,
-                                maxLines = 5, overflow = TextOverflow.Ellipsis)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Text(AppStrings.copy_destination_save_locations, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        targets.forEach { target ->
+                            val checked = selected.any { it.directory.sameLocation(target.directory) }
+                            val submitted = accepted.any { it.directory.sameLocation(target.directory) }
+                            val isDefault = load?.destinations?.any { it.directory.sameLocation(target.directory) } == true
+                            val reason = target.unavailableReason ?: load?.error
+                            val canToggle = !busy && !submitted && (checked || reason == null)
+                            Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small)
+                                .testTag("copy-target:${endpoint.connectionBinding}:${target.directory.location.path}")
+                                .toggleable(checked, enabled = canToggle, role = Role.Checkbox, onValueChange = { onToggle(target) })
+                                .padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(if (isDefault) AppStrings.copy_destination_home_directory else target.name.ifBlank { target.directory.location.path },
+                                        style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text(target.directory.location.path, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                                    if (submitted) Text(AppStrings.copy_destination_submitted_target, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                    else reason?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+                                }
+                                if (targets.size > 1) Checkbox(checked, null, enabled = canToggle, modifier = Modifier.size(40.dp))
+                            }
                         }
-                        if (submitted) Text(AppStrings.copy_destination_submitted_target, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                        else if (reason != null) Text(reason, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                         if (load?.loading == true) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                             Text(AppStrings.ui_loading, style = MaterialTheme.typography.bodySmall)
-                        } else if (load?.error != null) TextButton({ onRetry(load.endpoint) }, enabled = !busy) { Text(AppStrings.copy_destination_retry) }
+                        } else if (load?.error != null) {
+                            if (targets.isEmpty()) Text(load.error.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                            TextButton({ onRetry(endpoint) }, enabled = !busy) { Text(AppStrings.copy_destination_retry) }
+                        }
                     }
                 }
             }

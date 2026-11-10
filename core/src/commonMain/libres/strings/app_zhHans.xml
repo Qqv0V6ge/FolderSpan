@@ -4437,4 +4437,7 @@
     <string name="copy_destination_view_sources">查看来源文件</string>
     <string name="copy_destination_source_files">待复制的文件</string>
     <string name="copy_destination_home_directory">默认主目录</string>
+    <string name="copy_destination_free_space">剩余空间</string>
+    <string name="copy_destination_space_unknown">未知</string>
+    <string name="copy_destination_save_locations">保存位置</string>
 </resources>

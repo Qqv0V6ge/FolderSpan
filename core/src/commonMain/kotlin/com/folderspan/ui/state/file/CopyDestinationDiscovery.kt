@@ -1,5 +1,6 @@
 package com.folderspan.ui.state.file
 
+import com.folderspan.data.file.PathInfo
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.main.DiskBase
@@ -185,23 +186,28 @@ class CopyDestinationDiscovery(val runtimeId: String, parentScope: CoroutineScop
                 when (desk) {
                     is Local -> withContext(Dispatchers.Default) {
                         val home = PathUtils.getHomePath()
+                        val freeSpace = optionalCopyDestinationFreeSpace {
+                            PathInfo(home, FileUtils.totalSpace(FileAccessPermission.Allowed, home), FileUtils.freeSpace(FileAccessPermission.Allowed, home))
+                        }
                         listOf(directory(endpoint, desk.name, home) {
                             val file = FileUtils.getFile(FileAccessPermission.Allowed, home).getOrThrow()
                             val canonical = PathUtils.resolveCanonicalPath(FileAccessPermission.Allowed, home)
                                 ?: error(AppStrings.ui_target_unavailable)
                             PathUtils.getFileAndFolder(FileAccessPermission.Allowed, home).getOrThrow()
                             CopyDestination(CopyFileSnapshot(endpoint, file, canonical), desk.name, desk.name,
-                                if (isDropDirectoryWritable(home)) null else AppStrings.ui_read_only)
+                                if (isDropDirectoryWritable(home)) null else AppStrings.ui_read_only, freeSpaceBytes = freeSpace)
                         })
                     }
                     is Device -> {
-                        val home = desk.paths.getRootPaths().getOrThrow().firstOrNull()?.path
+                        val root = desk.paths.getRootPaths().getOrThrow().firstOrNull()
                             ?: error(AppStrings.ui_target_unavailable)
+                        val home = root.path
                         listOf(directory(endpoint, desk.name, home) {
                             val file = desk.files.get(home).getOrThrow().copy(protocol = FileProtocol.Device, protocolId = desk.id)
                             desk.paths.getList(home).getOrThrow()
                             CopyDestination(CopyFileSnapshot(endpoint, file), desk.name, desk.name,
-                                if (desk.files.checkDirectoryWriteAccess(home).getOrThrow() == false) AppStrings.ui_read_only else null)
+                                if (desk.files.checkDirectoryWriteAccess(home).getOrThrow() == false) AppStrings.ui_read_only else null,
+                                freeSpaceBytes = root.copyDestinationFreeSpace())
                         })
                     }
                     is Network -> {
@@ -234,4 +240,14 @@ class CopyDestinationDiscovery(val runtimeId: String, parentScope: CoroutineScop
         val file = FileSimpleInfo.pathFileSimpleInfo(path).copy(protocol = endpoint.endpoint.protocol, protocolId = endpoint.endpoint.sourceId)
         CopyDestination(CopyFileSnapshot(endpoint, file), connectionName, connectionName, error.message ?: AppStrings.ui_target_unavailable)
     }
+}
+
+internal fun PathInfo.copyDestinationFreeSpace(): Long? = freeSpace.takeIf { totalSpace > 0 && it in 0..totalSpace }
+
+internal suspend fun optionalCopyDestinationFreeSpace(load: suspend () -> PathInfo): Long? = try {
+    load().copyDestinationFreeSpace()
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (_: Exception) {
+    null
 }

@@ -25,22 +25,22 @@
 - **THEN** 用户主目录优先返回并继续经过原有读取授权过滤，分享虚拟根不泄露物理主目录
 
 ### Requirement: Add folders without replacing existing destinations
-页面 SHALL 提供唯一“添加目录”入口，允许选择资源后浏览具体目录，并通过平台既有入口授权其他本机目录。新增目录 SHALL 追加到现有选择，保持滚动、来源与其他勾选。相同位置的别名 SHALL 去重，父子重叠 SHALL 被拒绝。
+页面 SHALL 在每张资源卡片顶行提供“添加目录”按钮，直接复用现有 PathSelectorDialog 浏览目录，并在 Dialog 内通过平台既有入口授权其他本机目录，不新增目录路由。新增目录 SHALL 追加到现有选择，保持滚动、来源与其他勾选。相同位置的别名 SHALL 去重，父子重叠 SHALL 被拒绝。
 
 #### Scenario: Add another folder on one resource
 - **WHEN** 用户已勾选一个资源，又添加另一个不重叠的目录
-- **THEN** 两个位置保持独立可选，完成目录选择后返回同一页面
+- **THEN** 两个位置保持独立可选，完成目录选择后关闭 Dialog，新增位置列在同一张资源卡片内
 
 #### Scenario: Cancel folder selection or authorization
 - **WHEN** 用户取消目录浏览或拒绝平台目录授权
 - **THEN** 不添加虚假路径，不清空原有选择
 
 ### Requirement: Material 3 presents one clear selection flow
-页面 SHALL 使用现有 Material 3 主题、顶栏、图标、资源名称、路径和多选状态；选中资源具有明确的色调状态。页面 SHALL 使用随窗口宽度变化的自适应瀑布网格，卡片根据名称、路径与状态自然调整高度，展示资源类型、名称、默认主目录或自选目录，底部固定显示数量和“复制”，不显示搜索、类型筛选、分组折叠、已选侧栏或独立已选视图。
+页面 SHALL 使用现有 Material 3 主题、顶栏、图标、资源名称、路径和多选状态；选中资源具有明确的色调状态。页面 SHALL 使用随窗口宽度变化的自适应瀑布网格，每个资源只显示一张 Column 卡片，顶行按图标、名称、剩余空间、添加按钮和资源复选框排列，下方纵向展示该资源的所有保存位置；卡片根据目录数量、名称、路径与状态自然调整高度，底部固定显示数量和“复制”，不显示搜索、类型筛选、分组折叠、已选侧栏或独立已选视图。
 
 #### Scenario: Select with mouse touch or keyboard
 - **WHEN** 用户以鼠标、触摸或键盘操作资源行
-- **THEN** 整卡和复选框具有一致的多选语义，无需打开目录页即可选择默认目录
+- **THEN** 顶行和资源复选框具有一致的多选语义，可批量选择该资源的保存位置；单个位置可独立取消，不要求打开目录 Dialog 即可选择默认目录，批量选择失败回滚到原选择
 
 #### Scenario: Resize or enlarge text
 - **WHEN** 页面处于六种推荐尺寸、矮窗口、亮暗主题或较大字体
@@ -73,8 +73,8 @@
 - **WHEN** 已选目标失去权限或连接
 - **THEN** 页面阻止提交，但允许用户取消该目标的勾选，其他选择保持不变
 
-### Requirement: Copy selection has no capacity feature
-页面及目录选择 SHALL NOT 显示或专门探测剩余空间，不按容量过滤或排序；实际传输错误和磁盘保护 SHALL 保留。
+### Requirement: Resource header shows optional free space
+资源卡片顶行 SHALL 显示已有的剩余空间数据，本机可以读取主目录所在卷的容量；未提供、隐藏或查询失败 SHALL 显示未知，不能伪装为零。容量 SHALL NOT 改变排序、勾选或受理规则，不新增远程容量协议；实际传输错误和磁盘保护 SHALL 保留。
 
 #### Scenario: Capacity is unavailable
 - **WHEN** 可写资源无法报告容量
