@@ -4434,4 +4434,7 @@
     <string name="copy_destination_remove">Remove location</string>
     <string name="copy_destination_source_changed">The copy source changed. Create a new copy request.</string>
     <string name="copy_destination_snapshot_unavailable">The original copy validation snapshot is unavailable or incompatible. Create a new copy request.</string>
+    <string name="copy_destination_view_sources">View source files</string>
+    <string name="copy_destination_source_files">Files to copy</string>
+    <string name="copy_destination_home_directory">Default home folder</string>
 </resources>

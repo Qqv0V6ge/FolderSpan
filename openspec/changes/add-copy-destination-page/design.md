@@ -2,11 +2,13 @@
 
 ## 用户操作与视觉
 
-本次按用户反馈替换复杂的目标浏览器。使用现有 AppScaffold、MaterialTheme、TopAppBar、ListItem、Checkbox、DropdownMenu 与 Button，沿用应用动态色和字体。资源使用 Computer、Smartphone、Cloud 图标，路径作为次级信息；选中行使用 secondaryContainer，其余使用 surfaceContainerLow。列表最大宽度 760 dp，居中排布，底栏与内容对齐；手机使用完整可用宽度，矮窗口滚动列表而保留底栏。
+本次按用户反馈替换复杂的目标浏览器。使用现有 AppScaffold、MaterialTheme、TopAppBar、Surface、Checkbox、DropdownMenu 与 Button，沿用应用动态色和字体。资源使用 Computer、Smartphone、Cloud 图标，路径作为次级信息；选中卡片使用 secondaryContainer，其余使用 surfaceContainerLow。使用 Compose 自带 LazyVerticalStaggeredGrid，列宽最小 280 dp，左右 24 dp 内边距，间距 16 dp。卡片自然高度随名称、路径和状态变化，宽屏使用完整可用宽度，手机自动单列；矮窗口滚动网格而保留底栏。GridList 当前基于普通 LazyVerticalGrid，因此此处直接使用标准瀑布网格，不为单页改动扩展公共组件。
 
 用户只需勾选资源，再点击“复制”。底部数量反映全部选择。追加路径通过唯一“添加目录”菜单选择本机、设备或网络资源，再进入独立目录子页；“选择其他本机目录”接平台已有授权入口。取消不修改已有选择，返回保留滚动位置；追加路径按准确位置去重并拒绝父子重叠。
 
 不再提供搜索、类型过滤、折叠、已选侧栏和独立复制窗口。移除相应宿主、窗口导航、DPI/边界辅助实现及草稿 fork API，仍使用主导航栈。应用已有通用 DPI、托盘和服务启动流程不变。
+
+顶栏沿用分享页面的 Description 图标、数量 Badge 和 ModalBottomSheet，展示本次请求捕获的来源文件名称、路径、协议及已知大小；目录不把 size 当作已扫描子项数。清单只读，不启动分享、不访问全局分享选择，关闭后保留目标与滚动。
 
 ## 默认保存位置
 
@@ -33,4 +35,4 @@ CopyDestinationState 仅管理本次来源快照、选择和列表滚动；不�
 
 ## 验证
 
-状态与混合复制回归覆盖准确身份、主目录、追加目录、别名去重、整批拒绝和后台恢复。Compose 测试覆盖一击勾选默认目录、鼠标/触摸/键盘、目录往返、未提交返回、撤权后取消选择、六尺寸和大字体亮暗截图。设备服务验证主目录在首位且授权过滤不回退；连续 Session 验证未知能力缓存与动态授权，旧设备实际复制及拒绝写入均有回归。按仓库要求执行 shared:check 并分别记录专项通过、Android Host 失败和平台编译结果，不把检查失败记成通过。
+状态与混合复制回归覆盖准确身份、主目录、追加目录、别名去重、整批拒绝和后台恢复。Compose 测试覆盖一击勾选默认目录、宽屏多列和自然高度瀑布排列、来源 BottomSheet 与请求隔离、鼠标/触摸/键盘、目录往返、未提交返回、撤权后取消选择、六尺寸和大字体亮暗截图。设备服务验证主目录在首位且授权过滤不回退；连续 Session 验证未知能力缓存与动态授权，旧设备实际复制及拒绝写入均有回归。按仓库要求执行 shared:check 并分别记录专项通过、Android Host 失败和平台编译结果，不把检查失败记成通过。

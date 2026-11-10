@@ -4434,4 +4434,7 @@
     <string name="copy_destination_remove">移除位置</string>
     <string name="copy_destination_source_changed">复制来源已改变，请重新创建复制任务</string>
     <string name="copy_destination_snapshot_unavailable">原复制校验清单不可用或不兼容，请重新创建复制任务</string>
+    <string name="copy_destination_view_sources">查看来源文件</string>
+    <string name="copy_destination_source_files">待复制的文件</string>
+    <string name="copy_destination_home_directory">默认主目录</string>
 </resources>

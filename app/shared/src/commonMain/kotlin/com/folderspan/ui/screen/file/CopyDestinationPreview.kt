@@ -14,16 +14,27 @@ import com.folderspan.ui.state.file.*
 internal fun sampleCopyDestinationState(): Pair<CopyDestinationState, List<CopyDestination>> {
     fun endpoint(type: FileProtocol) = CopyEndpointIdentity("preview", FileEndpointRef(type, if (type == FileProtocol.Local) "" else type.name), type.name, "/")
     val local = endpoint(FileProtocol.Local)
-    val source = FileSimpleInfo.pathFileSimpleInfo("/Pictures/photo.jpg").copy(isDirectory = false)
-    val state = CopyDestinationState("preview", listOf(CopyFileSnapshot(local, source)))
+    val sources = listOf(
+        FileSimpleInfo.pathFileSimpleInfo("/Pictures/photo.jpg").copy(name = "photo.jpg", isDirectory = false, size = 3_200_000),
+        FileSimpleInfo.pathFileSimpleInfo("/Documents/项目说明.pdf").copy(name = "项目说明.pdf", isDirectory = false, size = 240_000),
+        FileSimpleInfo.pathFileSimpleInfo("/Pictures/旅行照片").copy(name = "旅行照片"),
+    )
+    val state = CopyDestinationState("preview", sources.map { CopyFileSnapshot(local, it) })
     val targets = listOf(
         Triple(FileProtocol.Local, "本机", "/home/webb"),
         Triple(FileProtocol.Device, "Redmi K30 Pro", "/storage/emulated/0"),
         Triple(FileProtocol.Network, "家庭文件库", "/Archive"),
+        Triple(FileProtocol.Local, "照片归档", "/mnt/Archive/Photos/2026/Travel/Originals"),
+        Triple(FileProtocol.Device, "存储卡备份", "/storage/1234-5678/Backups"),
+        Triple(FileProtocol.Network, "项目资料", "/Projects/FolderSpan/Design/References/Material3"),
     ).map { (type, name, path) ->
         val identity = endpoint(type)
         val file = FileSimpleInfo.pathFileSimpleInfo(path).copy(protocol = type, protocolId = identity.endpoint.sourceId)
-        CopyDestination(CopyFileSnapshot(identity, file), name, name)
+        CopyDestination(CopyFileSnapshot(identity, file), name, when (type) {
+            FileProtocol.Local -> "本机"
+            FileProtocol.Device -> "Redmi K30 Pro"
+            else -> "家庭文件库"
+        })
     }
     state.select(targets.first())
     return state to targets
@@ -34,8 +45,8 @@ internal fun CopyDestinationSample() {
     val (state, targets) = remember { sampleCopyDestinationState() }
     val controls by state.controls.collectAsState()
     val selected by state.selected.collectAsState()
-    CopyDestinationPage(controls, targets.map { CopyDestinationLoad(it.directory.endpoint, it.connectionName, listOf(it), false) },
-        selected, state.visibleDestinations(targets), 1, false, emptyList(), null,
+    CopyDestinationPage(controls, targets.distinctBy { it.directory.endpoint }.map { CopyDestinationLoad(it.directory.endpoint, it.connectionName, listOf(it), false) },
+        selected, state.visibleDestinations(targets), state.sources, false, emptyList(), null,
         onBack = {}, onScroll = state::rememberScroll,
         onToggle = { target -> if (selected.any { it.directory.sameLocation(target.directory) }) state.remove(target.directory) else state.select(target) },
         onBrowse = {}, onMore = {}, onRetry = {}, onRefresh = {}, onSubmit = {})

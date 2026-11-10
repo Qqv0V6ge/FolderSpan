@@ -2,7 +2,7 @@
 
 ## Purpose
 
-以 Material 3 单页列表将同一批来源复制到所选本机、设备和网络资源的主目录，按需追加更多目录，保留准确授权与后台任务归属。
+以 Material 3 单页网格将同一批来源复制到所选本机、设备和网络资源的主目录，按需追加更多目录，保留准确授权与后台任务归属。
 
 ## ADDED Requirements
 
@@ -36,15 +36,26 @@
 - **THEN** 不添加虚假路径，不清空原有选择
 
 ### Requirement: Material 3 presents one clear selection flow
-页面 SHALL 使用现有 Material 3 主题、顶栏、图标、资源名称、路径和多选状态；选中资源具有明确的色调状态。页面 SHALL 使用单栏限宽列表，底部固定显示数量和“复制”，不显示搜索、类型筛选、分组折叠、已选侧栏或独立已选视图。
+页面 SHALL 使用现有 Material 3 主题、顶栏、图标、资源名称、路径和多选状态；选中资源具有明确的色调状态。页面 SHALL 使用随窗口宽度变化的自适应瀑布网格，卡片根据名称、路径与状态自然调整高度，展示资源类型、名称、默认主目录或自选目录，底部固定显示数量和“复制”，不显示搜索、类型筛选、分组折叠、已选侧栏或独立已选视图。
 
 #### Scenario: Select with mouse touch or keyboard
 - **WHEN** 用户以鼠标、触摸或键盘操作资源行
-- **THEN** 整行和复选框具有一致的多选语义，无需打开目录页即可选择默认目录
+- **THEN** 整卡和复选框具有一致的多选语义，无需打开目录页即可选择默认目录
 
 #### Scenario: Resize or enlarge text
 - **WHEN** 页面处于六种推荐尺寸、矮窗口、亮暗主题或较大字体
 - **THEN** 路径可辨认、长列表可滚动、复制操作可达，重排不丢选择
+
+### Requirement: Source files are visible from app bar
+页面 SHALL 在顶栏显示带数量的来源文件按钮，点击使用与分享页面一致的 BottomSheet 展示本次复制请求的来源名称、路径、文件或目录类型及已知大小。清单 SHALL 只读并支持滚动，不读取或修改全局分享列表，不改变已捕获来源或目标选择。
+
+#### Scenario: Inspect and close the source sheet
+- **WHEN** 用户查看来源文件后关闭 BottomSheet
+- **THEN** 页面保留全部目标选择和滚动，未提交前不创建复制任务或分享服务
+
+#### Scenario: Independent requests keep separate source lists
+- **WHEN** 两个复制请求具有不同的来源文件
+- **THEN** 各自的 BottomSheet 仅显示对应请求进入时捕获的来源
 
 ### Requirement: Invalid targets retain a clear recovery action
 系统 SHALL 保留当前写权限、连接和目录核验，拒绝已知只读、失联或失权的目标。已选目标失效 SHALL 保留并允许取消勾选。写权限预检 SHALL 是可选能力；旧设备缺少该 RPC SHALL 保留能力未知并继续已有复制链路，实际创建和写入仍由设备端鉴权。明确只读、拒绝授权、连接或目录错误 SHALL 保持失败。每个连接失败 SHALL 可局部重试。

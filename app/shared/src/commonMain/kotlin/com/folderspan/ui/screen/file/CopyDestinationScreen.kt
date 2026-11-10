@@ -3,10 +3,16 @@ package com.folderspan.ui.screen.file
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Computer
@@ -24,6 +30,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.folderspan.data.file.FileProtocol
+import com.folderspan.data.file.toIcon
+import com.folderspan.extensions.formatFileSize
+import com.folderspan.ui.components.file.FileIcon
 import com.folderspan.ui.components.dialog.FileWarningOperationDialog
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.navigation.AppScreenRoute
@@ -97,7 +106,7 @@ class CopyDestinationScreen(
             candidates = state.visibleDestinations((selected + loads.flatMap { it.destinations } + addedDirectories).fold(emptyList()) { known, target ->
                 if (known.any { it.directory.sameLocation(target.directory) }) known else known + target
             }),
-            sourceCount = state.sources.size, busy = submitting, accepted = accepted.map { it.destination }, message = message,
+            sources = state.sources, busy = submitting, accepted = accepted.map { it.destination }, message = message,
             snackbar = snackbar, onBack = closePage,
             onScroll = state::rememberScroll,
             onToggle = { target ->
@@ -146,7 +155,7 @@ internal fun CopyDestinationPage(
     loads: List<CopyDestinationLoad>,
     selected: List<CopyDestination>,
     candidates: List<CopyDestination>,
-    sourceCount: Int,
+    sources: List<CopyFileSnapshot>,
     busy: Boolean,
     accepted: List<CopyDestination>,
     message: String?,
@@ -163,95 +172,59 @@ internal fun CopyDestinationPage(
     val pending = selected.filterNot { target -> accepted.any { it.directory.sameLocation(target.directory) } }
     val resources = loads.filter { it.endpoint.endpoint.protocol != FileProtocol.Share }
         .distinctBy { it.endpoint }.sortedBy { it.endpoint.endpoint.protocol.ordinal }
-    val listState = rememberLazyListState(controls.firstVisibleItemIndex, controls.firstVisibleItemOffset)
+    val gridState = rememberLazyStaggeredGridState(controls.firstVisibleItemIndex, controls.firstVisibleItemOffset)
     var addingDirectory by remember { mutableStateOf(false) }
-    LaunchedEffect(listState) {
-        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+    var showingSources by remember { mutableStateOf(false) }
+    LaunchedEffect(gridState) {
+        snapshotFlow { gridState.firstVisibleItemIndex to gridState.firstVisibleItemScrollOffset }
             .distinctUntilChanged().collect { onScroll(it.first, it.second) }
     }
     AppScaffold(
         topBar = { TopAppBar(
             title = { Text(AppStrings.copy_destination_title) },
             navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, AppStrings.copy_destination_back) } },
-            actions = { IconButton(onRefresh, enabled = !busy) { Icon(Icons.Default.Refresh, AppStrings.copy_destination_refresh) } },
+            actions = {
+                BadgedBox(badge = { if (!showingSources) Badge { Text(if (sources.size > 99) "99+" else sources.size.toString()) } }) {
+                    IconButton({ showingSources = !showingSources }, modifier = Modifier.testTag("copy-view-sources")) {
+                        Icon(if (showingSources) Icons.Default.Close else Icons.Default.Description, AppStrings.copy_destination_view_sources)
+                    }
+                }
+                IconButton(onRefresh, enabled = !busy) { Icon(Icons.Default.Refresh, AppStrings.copy_destination_refresh) }
+            },
         ) },
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
             Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Row(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Text(AppStrings.copy_destination_selected.format(count = selected.size.toString()),
-                            modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                        Button(onSubmit, enabled = !busy && pending.isNotEmpty() && pending.none { it.unavailableReason != null },
-                            modifier = Modifier.heightIn(min = 48.dp).testTag("copy-submit")) {
-                            if (busy) {
-                                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                                Spacer(Modifier.width(8.dp))
-                            }
-                            Text(AppStrings.ui_copy)
+                Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Text(AppStrings.copy_destination_selected.format(count = selected.size.toString()),
+                        modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    Button(onSubmit, enabled = !busy && pending.isNotEmpty() && pending.none { it.unavailableReason != null },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("copy-submit")) {
+                        if (busy) {
+                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(8.dp))
                         }
+                        Text(AppStrings.ui_copy)
                     }
                 }
             }
         },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
-            LazyColumn(state = listState, modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth().testTag("copy-target-list"),
-                contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                item("intro") {
-                    Text(AppStrings.copy_destination_sources.format(count = sourceCount.toString()),
-                        style = MaterialTheme.typography.titleMedium)
-                    Text(AppStrings.copy_destination_hint, Modifier.padding(top = 8.dp, bottom = 16.dp),
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                items(resources.filter { load -> (load.loading || load.error != null) && candidates.none { it.directory.endpoint == load.endpoint } }, key = { "load:${it.endpoint.connectionBinding}" }) { load ->
-                    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                        ListItem(headlineContent = { Text(load.connectionName) },
-                            leadingContent = { Icon(load.endpoint.endpoint.protocol.copyDestinationIcon(), null) },
-                            supportingContent = { Text(load.error ?: AppStrings.ui_loading, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-                            trailingContent = {
-                                if (load.loading) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-                                else TextButton({ onRetry(load.endpoint) }, enabled = !busy) { Text(AppStrings.copy_destination_retry) }
-                            }, colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow))
+        LazyVerticalStaggeredGrid(
+            columns = StaggeredGridCells.Adaptive(280.dp),
+            state = gridState,
+            modifier = Modifier.fillMaxSize().padding(padding).testTag("copy-target-list"),
+            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 24.dp),
+            verticalItemSpacing = 16.dp,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            item("intro", span = StaggeredGridItemSpan.FullLine) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(AppStrings.copy_destination_sources.format(count = sources.size.toString()), style = MaterialTheme.typography.titleMedium)
+                        Text(AppStrings.copy_destination_hint, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                }
-                items(candidates.filter { it.directory.endpoint.endpoint.protocol != FileProtocol.Share },
-                    key = { "${it.directory.endpoint.connectionBinding}:${it.directory.location.path}:${it.directory.location.storageReference?.id}" }) { target ->
-                    val checked = selected.any { it.directory.sameLocation(target.directory) }
-                    val submitted = accepted.any { it.directory.sameLocation(target.directory) }
-                    val isDefault = resources.any { load -> load.destinations.any { it.directory.sameLocation(target.directory) } }
-                    val load = resources.firstOrNull { it.endpoint == target.directory.endpoint }
-                    val reason = target.unavailableReason ?: load?.error
-                    val canToggle = !busy && !submitted && (checked || reason == null)
-                    val color = if (checked) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow
-                    ListItem(
-                        headlineContent = { Text(if (isDefault) target.connectionName else target.name.ifBlank { target.connectionName }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        supportingContent = { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(if (isDefault) target.directory.location.path else target.connectionName + " · " + target.directory.location.path,
-                                maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            if (submitted) Text(AppStrings.copy_destination_submitted_target, color = MaterialTheme.colorScheme.primary)
-                            else reason?.let { Text(it, color = MaterialTheme.colorScheme.error, maxLines = 2, overflow = TextOverflow.Ellipsis) }
-                        } },
-                        leadingContent = { Icon(if (isDefault) target.directory.endpoint.endpoint.protocol.copyDestinationIcon() else Icons.Default.FolderOpen, null) },
-                        trailingContent = { Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (load?.loading == true) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                            else if (load?.error != null) IconButton({ onRetry(load.endpoint) }, enabled = !busy) {
-                                Icon(Icons.Default.Refresh, AppStrings.copy_destination_retry)
-                            }
-                            Checkbox(checked, null, enabled = canToggle)
-                        } },
-                        colors = ListItemDefaults.colors(containerColor = color),
-                        modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large)
-                            .toggleable(checked, enabled = canToggle, role = Role.Checkbox, onValueChange = { onToggle(target) }),
-                    )
-                }
-                if (candidates.isEmpty() && resources.none { it.loading || it.error != null }) item("empty") {
-                    Text(AppStrings.copy_destination_no_targets, Modifier.padding(vertical = 16.dp),
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                item("add-directory") {
                     Box {
                         TextButton({ addingDirectory = true }, enabled = !busy, modifier = Modifier.testTag("copy-add-directory")) {
                             Icon(Icons.Default.Add, null, Modifier.size(18.dp))
@@ -273,10 +246,99 @@ internal fun CopyDestinationPage(
                         }
                     }
                 }
-                message?.let { error -> item("admission-error") {
-                    Text(error, Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-                } }
+            }
+            items(resources.filter { load -> (load.loading || load.error != null) && candidates.none { it.directory.endpoint == load.endpoint } }, key = { "load:${it.endpoint.connectionBinding}" }) { load ->
+                Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Icon(load.endpoint.endpoint.protocol.copyDestinationIcon(), null)
+                        Text(load.connectionName, style = MaterialTheme.typography.titleMedium)
+                        Text(load.error ?: AppStrings.ui_loading, style = MaterialTheme.typography.bodyMedium,
+                            color = if (load.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (load.loading) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                        else TextButton({ onRetry(load.endpoint) }, enabled = !busy) { Text(AppStrings.copy_destination_retry) }
+                    }
+                }
+            }
+            items(candidates.filter { it.directory.endpoint.endpoint.protocol != FileProtocol.Share },
+                key = { "${it.directory.endpoint.connectionBinding}:${it.directory.location.path}:${it.directory.location.storageReference?.id}" }) { target ->
+                val checked = selected.any { it.directory.sameLocation(target.directory) }
+                val submitted = accepted.any { it.directory.sameLocation(target.directory) }
+                val isDefault = resources.any { load -> load.destinations.any { it.directory.sameLocation(target.directory) } }
+                val load = resources.firstOrNull { it.endpoint == target.directory.endpoint }
+                val reason = target.unavailableReason ?: load?.error
+                val canToggle = !busy && !submitted && (checked || reason == null)
+                val protocol = target.directory.endpoint.endpoint.protocol
+                val color = if (checked) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow
+                Surface(shape = MaterialTheme.shapes.large, color = color,
+                    modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large)
+                        .testTag("copy-target:${target.directory.endpoint.connectionBinding}:${target.directory.location.path}")
+                        .toggleable(checked, enabled = canToggle, role = Role.Checkbox, onValueChange = { onToggle(target) })) {
+                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Icon(protocol.copyDestinationIcon(), null, Modifier.padding(top = 4.dp))
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(when (protocol) {
+                                    FileProtocol.Local -> AppStrings.copy_destination_local
+                                    FileProtocol.Device -> AppStrings.copy_destination_device
+                                    FileProtocol.Network -> AppStrings.copy_destination_network
+                                    FileProtocol.Share -> error("Share is not a copy destination")
+                                }, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(if (isDefault) target.connectionName else target.name.ifBlank { target.connectionName },
+                                    style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                            }
+                            Checkbox(checked, null, enabled = canToggle, modifier = Modifier.sizeIn(minWidth = 24.dp, minHeight = 24.dp))
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(if (isDefault) AppStrings.copy_destination_home_directory else target.connectionName,
+                                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(target.directory.location.path, style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 5, overflow = TextOverflow.Ellipsis)
+                        }
+                        if (submitted) Text(AppStrings.copy_destination_submitted_target, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                        else if (reason != null) Text(reason, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                        if (load?.loading == true) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                            Text(AppStrings.ui_loading, style = MaterialTheme.typography.bodySmall)
+                        } else if (load?.error != null) TextButton({ onRetry(load.endpoint) }, enabled = !busy) { Text(AppStrings.copy_destination_retry) }
+                    }
+                }
+            }
+            if (candidates.isEmpty() && resources.none { it.loading || it.error != null }) item("empty", span = StaggeredGridItemSpan.FullLine) {
+                Text(AppStrings.copy_destination_no_targets, Modifier.padding(vertical = 16.dp),
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            message?.let { error -> item("admission-error", span = StaggeredGridItemSpan.FullLine) {
+                Text(error, Modifier.fillMaxWidth().padding(vertical = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+            } }
+        }
+    }
+    if (showingSources) {
+        val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden,
+            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
+        val files = remember(sources) { sources.map { it.file } }
+        ModalBottomSheet(onDismissRequest = { showingSources = false }, sheetState = sheetState) {
+            Column(Modifier.fillMaxWidth().testTag("copy-source-sheet")) {
+                Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(AppStrings.copy_destination_source_files, style = MaterialTheme.typography.titleLarge)
+                        Text(AppStrings.copy_destination_sources.format(count = files.size.toString()), style = MaterialTheme.typography.bodyMedium)
+                    }
+                    IconButton({ showingSources = false }, modifier = Modifier.testTag("copy-close-sources")) { Icon(Icons.Default.Close, AppStrings.ui_close) }
+                }
+                HorizontalDivider()
+                LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false).testTag("copy-source-list"), contentPadding = PaddingValues(bottom = 24.dp)) {
+                    items(files) { file ->
+                        ListItem(headlineContent = { Text(file.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                            leadingContent = { FileIcon(file) },
+                            supportingContent = { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(file.path, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    file.protocol.toIcon()
+                                    Text(if (file.isDirectory) AppStrings.ui_folder else file.size.formatFileSize(), style = MaterialTheme.typography.bodySmall)
+                                }
+                            } })
+                    }
+                }
             }
         }
     }

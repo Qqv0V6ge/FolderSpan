@@ -1,12 +1,12 @@
 # 复制目标页交付与验证记录
 
-日期：2026-11-10。变更：`add-copy-destination-page`。本记录对应用户要求的 Material 3 简化版，替代首轮窗口/筛选方案。
+日期：2026-11-10。变更：`add-copy-destination-page`。本记录对应用户要求的 Material 3 瀑布网格与来源文件清单，并保留旧设备复制兼容修复。
 
 ## 交付行为
 
-文件单项和批量菜单的复制箭头进入当前窗口的“复制到”页面。每个本机、设备和网络资源只显示一个默认目录，勾选后点击“复制”。本机为用户主目录，设备为现有接口返回的首个授权默认目录，网络为配置的逻辑根。通过“添加目录”菜单选择资源，进入目录子页追加更多位置；平台本机目录授权仍可使用。
+文件单项和批量菜单的复制箭头进入当前窗口的“复制到”页面。每个本机、设备和网络资源显示一张默认目录卡片，勾选后点击“复制”。本机为用户主目录，设备为现有接口返回的首个授权默认目录，网络为配置的逻辑根。通过“添加目录”菜单选择资源，进入目录子页追加更多位置；平台本机目录授权仍可使用。
 
-页面使用现有 Material 3 顶栏、ListItem、类型图标、Checkbox、DropdownMenu 和 Button，选中状态使用 secondaryContainer，普通行使用 surfaceContainerLow。单栏内容最大宽度 760 dp，底部固定数量与主操作，矮窗口内容滚动。没有搜索、类型筛选、折叠、已选侧栏或独立复制窗口，相关宿主、窗口导航、边界辅助及 fork API 已删除。
+页面使用现有 Material 3 顶栏、Surface、类型图标、Checkbox、DropdownMenu 和 Button，选中卡片使用 secondaryContainer，普通卡片使用 surfaceContainerLow。Compose 自适应瀑布网格以 280 dp 为最小列宽，间距 16 dp、左右边距 24 dp；宽屏使用完整可用宽度，卡片按名称、路径和状态自然调整高度。底部固定数量与主操作，矮窗口内容滚动。顶栏文件图标带来源数量，使用与分享页一致的 BottomSheet 查看本次来源名称、路径、类型及已知大小；不读取或修改全局分享列表，关闭保留目标选择。没有搜索、类型筛选、折叠、已选侧栏或独立复制窗口，相关宿主、窗口导航、边界辅助及 fork API 已删除。
 
 分享只作为可读来源，目标列表不展示分享；不增加容量功能或专门容量探测。每个资源独立加载和重试，失效选择可取消；缺少可选写权限预检的旧设备仍可使用已有复制协议，不以此禁用目标或要求更新手机。
 
@@ -14,9 +14,9 @@
 
 ## 工作副本
 
-- Linux：`fedora`，x86_64；`/home/webb/FolderSpanProjects/worktrees/add-copy-destination-page`，分支 `feat/add-copy-destination-page`；本轮基于 `34d4d58c`。
+- Linux：`fedora`，x86_64；`/home/webb/FolderSpanProjects/worktrees/add-copy-destination-page`，分支 `feat/add-copy-destination-page`；本轮基于 `1619ea51`。
 - macOS：`Mac.lan`，Darwin arm64；`/Users/webb/FolderSpanProjects/worktrees/add-copy-destination-page`；编译前同步本次源码。
-- 文档：Linux `/home/webb/FolderSpanProjects/worktrees/add-copy-destination-page-docs`，分支 `docs/add-copy-destination-page`；本轮基于 `ca96b18`。
+- 文档：Linux `/home/webb/FolderSpanProjects/worktrees/add-copy-destination-page-docs`，分支 `docs/add-copy-destination-page`；本轮基于 `34dedcd2`。
 - 本地客户端与文档最终同步远端提交，保留分享历史、法律文档及其索引的本地改动；不推送或归档变更。
 
 ## 页面简化阶段验证（4ff307c6）
@@ -64,3 +64,22 @@ Gradle 公共参数为 `--no-daemon --max-workers=2 -PincludeProMain=false -Pkot
 本次修复最终验证：扩展 core JVM 148 项与 shared JVM 14 项通过，Linux 的 JVM/桌面、Android、JS、Wasm 编译通过，macOS 的 iOS Simulator arm64 共享编译通过。命令使用普通版、JDK 17、`--no-daemon --max-workers=2`，日志 `/tmp/copy-legacy-final-check.log` 和 `/tmp/copy-legacy-ios.log`。
 
 覆盖保护用例另外断言真实设备服务收到写入并返回权限拒绝，或删除前保护明确触发，不以任意失败代替正确失败；本轮只修改核心兼容逻辑，未重复上轮完整 shared:check，保留此前 Android Host 42 项失败记录。未安装或更新手机 APK，也未将模拟旧协议的测试描述为 Redmi 真机验收。
+
+## 瀑布网格与来源文件清单验证
+
+本轮变更仅涉及选择页面、来源清单、预览、字符串、UI 回归及规划/教程；保留前一提交的旧设备兼容修复。默认资源仍每个一个主目录，按需添加独立目录；预览的额外路径仅用于检验布局，不会注入生产资源。
+
+- 专项 JVM：CopyDestinationUiTest 8 项、CopyDestinationNavigationTest 3 项通过，日志 `/tmp/copy-grid-ui-final.log`。覆盖六尺寸亮暗截图、鼠标/触摸/键盘、失效移除、目录菜单/重试、长名称和 1.4 倍字体、实际多列与短卡下方填充、来源清单的请求隔离，以及 640×360 窗口中 40 个来源滚动/关闭。
+- 首次专项的瀑布断言把样例原始顺序当成页面排序，修正为 CopyDestinationState.visibleDestinations 的真实排序后通过；生产代码未为迎合断言改变排序。来源/选择与原有受理链路保持准确身份。
+- macOS 同步本轮源码后 `:app:shared:compileKotlinIosSimulatorArm64` 通过，日志 `/tmp/copy-grid-ios.log`；这是共享代码编译，不包含链接、签名或真机操作。
+- 六尺寸、来源清单与目录菜单截图来自真实 Compose 测试，已更新教程共用截图；未修改生产应用现有运行实例。
+
+本轮最终执行 `:app:shared:check :app:shared:compileAndroidMain :app:shared:compileKotlinJs :app:shared:compileKotlinWasmJs :app:desktopApp:compileKotlin :core:jvmTest`，使用 `--continue` 收集失败后的其他检查；core 的选择器为 CopyDestination*、CopyBatchAdmissionTest、CopyTargetReservationsTest、CopyValidationPersistenceJvmTest、NativeShareCopyPolicyTest、DeviceSessionPermissionTransportJvmTest、DeviceFileServiceTest、DevicePathServiceTest、FilePasteOperationPlannerTest、AppNavigatorTest、NetworkContentEncryption*、SyncStorage*（通配无匹配项不计入覆盖）。日志 `/tmp/copy-grid-required-check.log`。
+
+- shared 全量 JVM 434/434、JS 浏览器 275/275、Wasm 浏览器 275/275 通过；本轮 core 专项 128/128 通过。未重新执行的加密/同步回归仍以前述兼容修复与页面简化阶段记录为证据，不把未匹配的选择器当作执行成功。
+- JVM/桌面、Android、JS、Wasm 共享代码编译通过；macOS iOS Simulator arm64 共享代码编译通过。Linux 与 macOS 的页面、预览和中英文字符串 SHA256 一致。
+- 完整 shared:check 失败：allTests 汇总 Android Host 的 272 项中 42 项失败，细分仍为 38 项 Build.FINGERPRINT 空值、2 项缩略图结果为空、2 项缩略图协程超时。未在干净基线复测，不声称完整检查通过或已证明与本变更无关。
+- 在临时 Xvfb :2 下执行 JVM 检查，server PID 1872020 已在 finally 中退出；本次 wrapper 1872024、Gradle daemon 1872065、driver 1871795 均已确认退出。macOS 本次构建也已退出，没有启动生产应用或修改其现有实例。
+- 纯教程修改的双语 frontmatter、各 20 张图片引用、本地链接、4 张共用 PNG、差异及索引检查通过；未安装站点依赖或执行完整站点构建。
+
+未做 Redmi 真机复制、Android/iOS 真机、Windows 构建或 iOS 链接/签名。
