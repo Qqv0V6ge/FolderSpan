@@ -2,9 +2,9 @@
 
 本文件用于汇总仓库中的专项 Markdown 文件及其路径；同步范围排除根目录其他通用文档和 `server/`，`openspec/` 仅登记主规范、活跃变更与已归档变更；描述按“目录名 + 文档内容”生成。
 
-- openspec/changes/extend-network-content-encryption / 远程实施环境、开发态边界、跨平台与协议验收、性能修复实测、iOS XCTest及规格证据映射：openspec/changes/extend-network-content-encryption/implementation.md
+- extend-network-content-encryption 实施记录 / 通用密码位置、协议验收、小文件元数据分层与 DAV 批量优化及最终平台证据：openspec/changes/extend-network-content-encryption/implementation.md
 - openspec/changes/extend-network-content-encryption / 十种可写网络协议的通用内容加密、同密码跨设备恢复及简化表单提案：openspec/changes/extend-network-content-encryption/proposal.md
-- openspec/changes/extend-network-content-encryption / 可移植密码位置、独立认证提交、并发冲突、Runtime 隔离与开发态交付边界设计：openspec/changes/extend-network-content-encryption/design.md
+- openspec/changes/extend-network-content-encryption / 可移植密码位置、独立认证提交、元数据与对象验证分层、有界批量读取、并发冲突、Runtime 隔离与开发态交付边界设计：openspec/changes/extend-network-content-encryption/design.md
 - openspec/changes/extend-network-content-encryption / 密钥、提交记录、共享访问、Web、表单及十协议与移动端实际验收的实施任务：openspec/changes/extend-network-content-encryption/tasks.md
 - openspec/changes/extend-network-content-encryption/specs/unified-storage/encryption / 密码恢复、跨后端认证提交、完整性与初始化保护增量规范：openspec/changes/extend-network-content-encryption/specs/unified-storage/encryption/spec.md
 - openspec/changes/extend-network-content-encryption/specs/manage-network-drives / 默认持久保存、紧凑加密控件、密码弹窗及首次保存生命周期增量规范：openspec/changes/extend-network-content-encryption/specs/manage-network-drives/spec.md
@@ -24,7 +24,7 @@
 - docs/delivery / FolderSpan 主分支持续集成、私有 Pro 子模块与只读访问令牌配置、共享 Linux 虚拟显示与音频测试环境、macOS 原生安装器测试与打包、Apple 商店签名与官网公证工作流入口、X11 输入扩展运行库及分支缓存、正式网关与网页端内存/超时配置、JS/Wasm 与 Pro/普通版独立构建矩阵、应用与无界面运行时独立预览/发布工作流及标签、无界面运行时六平台三种界面组合与网页端归档复用、跨平台 Bash 打包、独立发布草稿、Android 临时签名密钥配置、私钥解密排查及源码/R8 配置、多平台产物和故障排查：docs/delivery/ci-cd-pipeline.md
 - docs/delivery / 既有 build-release 工作流内的 Apple CI/CD、统一手动与标签发布入口、商店构建版本选择、iOS 主应用及分享扩展 IPA 签名导出、Mac App Store 单架构 PKG、官网双架构 Developer ID 签名公证与票据装订、证书及描述文件 Secrets、版本构建号、渠道开关与临时钥匙串清理：docs/delivery/apple-ci-cd.md
 - app/desktopApp/installer / macOS 原生中英文安装器、复制与替换保护、路径隔离、最低系统版本同步、预览测试、Gradle 与持续集成接入和签名公证：app/desktopApp/installer/README.md
-- docs/networking / 网络协议新增/维护需求清单（含 S3 Ktor 实现、iOS/网页端与断点续传）、开发态密码位置、认证追加提交、逻辑文件/目录操作矩阵、普通文件混用、临时空间及原生能力限制：docs/networking/network-protocol-requirements.md
+- docs/networking / 网络协议新增/维护需求清单（含 S3 Ktor 实现、iOS/网页端与断点续传）、开发态密码位置、认证追加提交、目录元数据与对象完整验证边界、有界批量读取、逻辑文件/目录操作矩阵、普通文件混用、临时空间及原生能力限制：docs/networking/network-protocol-requirements.md
 - docs/networking / iOS 原生网络依赖（FTP/SFTP/SMB）：docs/networking/ios-native-libs.md
 - docs/networking / 设备 HTTP 路由客户端 requestId、batchId 请求取消说明（远程分享使用会话，不在此范围）：docs/networking/http-client-request-cancel.md
 - docs/networking / MCP 流式 HTTP 服务（含原生生命周期与运行时客户端监听归属、令牌权限范围、本机默认监听与可选局域网、HTTP/HTTPS 端点、仅列出和连接已发现设备的工具、四数据源跨源操作、4 MiB 范围读取、512 KiB 直接写入/追加、目录创建、乐观并发条件、敏感度标记、同步任务执行设备检查与排队状态、安全说明）；含终态任务清理失败码、同 ID 重试与数据保护边界，以及同步模式、待处理状态、条件等待与确认边界：docs/networking/mcp-http-server.md
@@ -55,7 +55,7 @@
 - third-party/native/licenses/webrtc-android / Android WebRTC 上游第三方许可原文：third-party/native/licenses/webrtc-android/WEBRTC.md
 - third-party/native/licenses/webrtc-desktop-branch7977/third_party/libjpeg_turbo / 桌面 WebRTC 所用 libjpeg-turbo 上游许可原文：third-party/native/licenses/webrtc-desktop-branch7977/third_party/libjpeg_turbo/LICENSE.md
 
-- tools/storage-test-services / NFS、HTTP、自托管云盘和无界面运行时的 Podman 验证服务、性能与请求计数复现说明：tools/storage-test-services/README.md
+- tools/storage-test-services / NFS、HTTP、自托管云盘和无界面运行时的 Podman 验证服务、性能与请求计数、跨位置故障恢复复现说明：tools/storage-test-services/README.md
 - openspec/changes/archive/2026-11-06-enhance-sync-task-capabilities / 普通同步及多目标备份组四模式、删除保护、预览、触发条件与复制调速优化提案：openspec/changes/archive/2026-11-06-enhance-sync-task-capabilities/proposal.md
 - openspec/changes/archive/2026-11-06-enhance-sync-task-capabilities / 普通与多目标组可校验基线、选中根保护、回收恢复与组索引、更新模式有序冻结计划和回执、预览按需汇总、到期去重、设备反馈时间、共享预算、平台条件监听、无界面事件与探测去抖、私有中转归属核验、MCP模式与本机待处理响应和后台调度、Android16执行许可停止设计及发布依据、推荐目标本机固定与账户变更重确认、分类明细第五张表和失败优先分页：openspec/changes/archive/2026-11-06-enhance-sync-task-capabilities/design.md
 - openspec/changes/archive/2026-11-06-enhance-sync-task-capabilities / 同步能力优化的 63 项实施与验证清单，当前 63/63；全部任务完成，保留未覆盖平台环境说明：openspec/changes/archive/2026-11-06-enhance-sync-task-capabilities/tasks.md

@@ -102,7 +102,7 @@ class StorageContentPasswordTransfersTest {
     }
 
     @Test
-    fun sameLengthObjectDamageAfterPreparationRejectsBeginBeforeAnyRemoteWrite() = runSuspendTest {
+    fun sameLengthTargetDamageAfterPreparationRejectsOverwriteBeforeAnyRemoteWrite() = runSuspendTest {
         withFixture { f, host, config ->
             val existing = prepare(host, config, "existing managed file".encodeToByteArray())
             host.beginUpload(config, 41, "entry", StoragePath("/existing.txt")).getOrThrow()
@@ -116,12 +116,34 @@ class StorageContentPasswordTransfersTest {
             }
             val remote = f.store.snapshot()
             val writes = f.store.writes
-            assertTrue(host.beginUpload(config, 42, "entry", StoragePath("/new.txt")).isFailure)
+            assertTrue(host.beginUpload(config, 42, "entry", StoragePath("/existing.txt")).isFailure)
             assertEquals(remote, f.store.snapshot())
             assertEquals(writes, f.store.writes)
             assertFalse(checkNotNull(prepared.target).path in f.store.files)
             assertTrue(fs.exists(prepared.path.toPath()))
             host.cleanup(42).getOrThrow()
+        }
+    }
+
+    @Test
+    fun completedUploadRetryVerifiesItsObjectBeforeReportingSuccess() = runSuspendTest {
+        withFixture { f, host, config ->
+            val plain = "completed upload bytes".encodeToByteArray()
+            val prepared = prepare(host, config, plain)
+            host.beginUpload(config, 41, "entry", StoragePath("/existing.txt")).getOrThrow()
+            f.store.provider().upload(prepared.path, checkNotNull(prepared.target), prepared.size).getOrThrow()
+            host.recordUploaded(config, 41, "entry", uploaded(prepared)).getOrThrow()
+            val path = checkNotNull(prepared.target).path
+            f.store.files[path] = f.store.files.getValue(path).copyOf().also {
+                it[it.lastIndex] = (it.last().toInt() xor 1).toByte()
+            }
+            val remote = f.store.snapshot()
+            val writes = f.store.writes
+            assertFails { prepare(host, config, plain) }
+            assertTrue(host.beginUpload(config, 41, "entry", StoragePath("/existing.txt")).isFailure)
+            assertTrue(host.recordUploaded(config, 41, "entry", uploaded(prepared)).isFailure)
+            assertEquals(remote, f.store.snapshot())
+            assertEquals(writes, f.store.writes)
         }
     }
 
@@ -371,7 +393,9 @@ class StorageContentPasswordTransfersTest {
             assertTrue(host.publishDownload(config, 92, download.file, stage, destination.toString()).isFailure)
             assertEquals("existing destination", fs.read(destination) { readUtf8() })
             assertFalse(fs.exists(stage.toPath()))
-            assertTrue(host.resolveDownload(config, file).isFailure)
+            val stillManaged = checkNotNull(host.resolveDownload(config, file).getOrThrow())
+            assertEquals(download.file.storageReference?.content, stillManaged.file.storageReference?.content)
+            assertEquals(download.target, stillManaged.target)
             host.cleanup(41).getOrThrow()
         }
     }

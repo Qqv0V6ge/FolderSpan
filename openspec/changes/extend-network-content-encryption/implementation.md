@@ -1,6 +1,6 @@
 # 网络内容加密扩展实施记录
 
-## 执行环境
+## 执行环境（最初基线）
 
 - 执行端：主开发机 `fedora`，Linux x86_64；SSH `webb@frp-leg.com:65464`。
 - 工作树：`/home/webb/FolderSpanProjects/worktrees/extend-network-content-encryption`。
@@ -31,7 +31,7 @@
 
 ## 验证状态
 
-除已勾选任务外，其余任务尚未完成；尤其十种协议真实服务、浏览器、移动端及性能尚未验收。
+当前任务 40/42；Google Drive/Dropbox 正式服务验收依用户指示保留未验证，其余已勾选任务完成。实际范围及最新性能、平台证据以末尾“2026-11-10 小文件性能继续修复（最终批量版本）”为准。以下各阶段记录保留当时的基线、失败及未验证状态，不将历史状态当作当前待办。
 
 ## 基础实现与自动化验证（任务 1.2、1.3、2.1）
 
@@ -453,3 +453,49 @@ Mac.lan / macOS27.2 arm64、Xcode27.2(27B52)、iOS27.2(24B8117) iPhone18Pro模�
 - 最终完整JVM回归5m12s成功：Core2399项/0失败/0错误/48跳过，Shared548项/0失败/0错误/0跳过；48跳过为未启用的opt-in真实服务/性能入口，另行13真实协议已在上文实跑。命令 `python3 /tmp/folderspan-encryption-acceptance-mlhq9j10/run-full-jvm-performance-final.py`，内部JDK17、独立Xvfb、`--no-daemon --no-configuration-cache --continue :core:jvmTest --rerun :app:shared:jvmTest --rerun`，XML立即快照 `evidence/performance-final-full-jvm`；本次Xvfb退出。
 
 - 最终受影响Core JS/Wasm编译 `./gradlew --no-daemon --no-parallel --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process :core:compileKotlinJs :core:compileKotlinWasmJs` 成功1m42s；当前修改后的浏览器真实工作流未再重跑，前轮JS13协议/Wasm SFTP证据按历史提交范围保留。最终4生产SHA仍与55项/13协议/iOS45/性能测量一致，Gradle/Test/Xvfb/本次Android模拟器无残留，7容器全exited，核对 `final-delivery-cleanup.json`。Google Drive/Dropbox保持6.7/6.8未勾，OpenSpec40/42，不归档。
+
+
+## 2026-11-10 小文件性能继续修复（最终批量版本）
+
+以下结果基于客户端提交 0b0ef63b 加本轮改动；本节取代上节对当前热路径及最终性能的描述，旧阶段与失败证据保留。Pro 仍为 8e813582；不改变远端格式，不新增迁移、升级、备份或旧格式兼容。
+
+### 实现及认证边界
+
+- 将元数据视图与全位置内容健康检查分开。每个正常文件操作仍重新列举全部材料、认证 location/root 与当前全部 commit、重放历史并检查已观察检查点；所有存活对象仍检查存在、长度、类型。目录列举无需反复下载无关文件的全部密文。显式完整 history 仍读取并校验全部存活对象。
+- 上传新对象在提交前、提交后验证同一目标的长度与摘要；已有提交的完成重试仍重新核对目标对象。覆盖、重命名、删除验证选中条目或子树，下载以实际暂存的同一份字节完成长度、摘要和 AEAD 认证后才发布。损坏头部不会降级成普通文件。
+- 复用同一次已认证视图携带的 scan，避免紧邻的重复列举；writeImmutable 前后新鲜列举及读回、末次修订/父目录/路径核对、检查点前后两次加锁检查均保留。
+- Nextcloud 仅供加密材料认证的读取保留容器/祖先身份检查，跳过每个内部文件的原生 ID 自查；当前字节的认证位置、记录、对象摘要承担加密材料身份验证。普通文件下载继续使用原有文件 ID 检查。没有依赖 GET 不提供的 OC-FileId 或把 ETag 当作身份。
+- Nextcloud 正式 DAV 目录 GET 使用 Accept: application/x-tar 与 files JSON 查询，一次最多读取 32 个 UUID 元数据材料，首批合并 location/root。每条最多 65584 字节，响应按 USTAR 头、块填充与两个终块严格限长，最坏 2130944 字节；只接受预期集合内的普通元数据文件，不解压、不落盘。校验 USTAR/checksum/精确路径/长度/零填充/结束块，未知、重复、缺失、链接、PAX、截断与超限均失败。每份字节仍独立认证，不缓存历史响应。
+- 不支持批量读取的 provider 默认逐份有界读取；Nextcloud 只有明确不支持的状态或显式非 TAR 响应才回退。认证错误、服务器错误、畸形 TAR、超限和取消不吞掉；批次失败不推进已观察检查点。
+
+### 同参数性能与实际限制
+
+同一 Fedora 主开发机及任务隔离服务，32MiB 单文件和 16×4KiB 一批。下表 before 为本轮起点 0b0ef63b 的同参数首批 n1；每协议最终 8 条传输与 6 条新 JVM/home 应用冷缓存操作，共 28 条，另有 4 条 4 文件 profile。未清 OS/服务缓存，n1 不代表公网吞吐或统计显著性。
+
+| 加密操作 | before 秒 | 最终秒 | 最终 CPU 毫秒 | RSS 峰 MiB | 暂存增加峰 MiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| SFTP 32MiB 上传 | 1.182 | 1.232 | 2300 | 464.08 | 63.000 |
+| SFTP 32MiB 下载 | 1.085 | 0.673 | 810 | 467.77 | 32.001 |
+| SFTP 16 文件上传 | 3.681 | 2.211 | 4110 | 476.47 | 0.008 |
+| SFTP 16 文件下载 | 2.094 | 0.941 | 1550 | 440.66 | 0.004 |
+| Nextcloud 32MiB 上传 | 3.550 | 2.975 | 2420 | 423.18 | 64.001 |
+| Nextcloud 32MiB 下载 | 1.727 | 1.319 | 1330 | 496.04 | 32.001 |
+| Nextcloud 16 文件上传 | 93.983 | 38.610 | 7570 | 520.61 | 0.008 |
+| Nextcloud 16 文件下载 | 40.832 | 14.368 | 2300 | 525.17 | 0.004 |
+
+SFTP 大文件上传本样本没有改善。RSS/CPU 只含测试 JVM，50ms 采样可能漏瞬时峰；SFTP 上传捕获 63MiB 不代表设计空间需求降低，32MiB 上传仍按约 64MiB 暂存预算。远端格式/数量不变：32MiB 加密材料总 33556323 字节/4 对象，16 小文件 77380 字节/34 对象。
+
+Nextcloud 16 文件请求上传 3232→944、下载 2432→320；对象 GET 为上传 32、下载 16，即 2n/n。4→16 文件全请求 236→944/80→320，archive GET 16→64/8→32。该范围全部历史少于每批 32 条，不能据此宣称任意规模为线性；超过上限增加批次。全响应字节上传 413182→3199006、下载 216780→2094576，全部当前历史仍重读/HMAC，逐文件操作的历史字节、重放和目录 XML 成本仍存在二次增长风险。普通明文 16 文件最终 2.875/1.820 秒，加密仍明显更慢，不把此次改进描述为完全消除小文件开销。未实测 32/64 文件规模性能。
+
+中间元数据分层 86.364/51.843 秒、逐文件内部认证 47.173/20.418 秒及最终批量 38.610/14.368 秒均保留；不丢弃变慢样本。最终 cold 小文件 Nextcloud 首次解锁 566.59ms、历史列举 439.92ms、认证下载 927.79ms；SFTP 对应 161.52/35.16/144.65ms。完整 28 行、全部中间样本与请求增长见私有 performance-batch-final-12iwhh5k/report.md、final-versus-0b0ef63b.{md,json}、request-growth.json；最终 45 个 network 生产文件测量前后逐 SHA 一致。
+
+### 最终安全回归和实际故障
+
+- 关键 JVM 78 项全通过，0 失败/错误/跳过，含批次 32 边界、当前字节同长度篡改、缺失/多余/截断/取消不推进检查点、严格 TAR 5 项与 HTTP 6 项。证据 metadata-batch-regression-_erbk5hp。真实 3 成员 TAR 与逐份新鲜 GET 的 SHA 一致，独立解析器重放成功，坏头/截断拒绝，real-tar-helper-check-7rcg4zvl。
+- 真实 JVM 13 协议组合全通过；跨位置 Nextcloud/SFTP 两项和真实 ENOSPC 一项均通过。Nextcloud 故障恢复需要对本次 UUID 根 scoped OCC scan 刷新权限缓存；SFTP 测试 fixture 以真实 chroot 为物理基准。早先 fixture 清理/路径失败保留，不称一次全绿。最终有效 16 项/0 失败/0 跳过，6 个变更生产文件三次快照与当前完全相同，汇总 real-regression-batch-final.json。
+- 完整 JVM 4m19s 成功：Core 2422/0 失败/0 错误/48 opt-in 跳过，Shared 548/0/0/0。实际命令 python3 /tmp/folderspan-encryption-acceptance-mlhq9j10/run-full-jvm-small-file-batch.py；内部 JDK17、独立 Xvfb、--no-daemon --no-configuration-cache --continue :core:jvmTest --rerun :app:shared:jvmTest --rerun。XML 立即快照 evidence/small-file-batch-full-jvm，Xvfb 已退出。
+- 最终 7 个本任务服务容器准确停止，卷和 Mounts 保持，Apache vhost 逐字恢复启用 profile 前备份且 configtest 成功；性能及故障自有 UUID 根和进程已清理。cleanup-result.json 不覆盖之后的 Android/完整 JVM 进程，最终总核对另记。
+- Google Drive/Dropbox 依用户指示保持未验证，6.7/6.8 不勾，OpenSpec 40/42，不归档。iOS 按用户已有模拟器范围执行，不将缺少真机列为待完成条件。
+
+- 最终 Android 3m51s 成功：主开发机 API35/x86_64 专用只读 AVD，Host9、Device2 均 0 失败/错误/跳过，命令 bash /tmp/folderspan-encryption-acceptance-mlhq9j10/run-android-small-file-batch.sh；内部 --no-daemon、单 worker、in-process、精确设备类过滤。证据 evidence/small-file-batch-android，退出 trap 已停止本次模拟器。
+- 最终 Core JS/Wasm 编译 1m45s 成功：--no-daemon --no-configuration-cache --no-parallel --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process :core:compileKotlinJs :core:compileKotlinWasmJs。现存两处浏览器编译警告保留，未将编译结果描述为本轮真实浏览器全协议重跑。

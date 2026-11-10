@@ -62,6 +62,98 @@ class StorageContentLogicalAccessTest {
     }
 
     @Test
+    fun metadataListingsAndDownloadResolutionNeverReadCiphertextObjects() = runSuspendTest {
+        val f = Fixture()
+        f.managed("/first.txt")
+        f.managed("/second.txt")
+        val reads = mutableListOf<String>()
+        val logical = f.logical(f.store.provider(beforeRead = { path ->
+            reads += path
+            if (path.endsWith(".object")) fail("Metadata reads must not download ciphertext")
+        }))
+        val listed = logical.list(StoragePath("/"))
+        assertEquals(setOf("first.txt", "second.txt"), listed.map { it.name }.toSet())
+        val selected = listed.single { it.name == "first.txt" }
+        assertEquals(selected, logical.stat(StoragePath(selected.path, selected.reference)))
+        assertEquals(selected.reference?.content?.revisionId,
+            logical.resolveDownload(info(selected)).file.storageReference?.content?.revisionId)
+        assertTrue(reads.any { it.endsWith(".commit") })
+        assertFalse(reads.any { it.endsWith(".object") })
+    }
+
+    @Test
+    fun unrelatedSameLengthDamageDoesNotBlockNewFilesOrSelectedRenameAndDelete() = runSuspendTest {
+        val f = Fixture()
+        val selected = f.managed("/selected.txt")
+        val unrelated = f.managed("/unrelated.txt")
+        val unrelatedPath = "/.folderspan-vault/${unrelated.objectId}.object"
+        f.store.files[unrelatedPath] = f.store.files.getValue(unrelatedPath).copyOf().also {
+            it[it.lastIndex] = (it.last().toInt() xor 1).toByte()
+        }
+        val reads = mutableListOf<String>()
+        val logical = f.logical(f.store.provider(beforeRead = { reads += it }))
+        val writes = f.store.writes
+        val prepared = logical.prepareFile(StoragePath("/new.txt"), Uuid.random().toString(), Uuid.random().toString(),
+            160, hash(ByteArray(160)), 10, 456)
+        assertTrue(prepared.parents.isEmpty())
+        assertEquals(writes, f.store.writes)
+        assertFalse(reads.any { it.endsWith(".object") })
+        assertTrue(logical.rename(StoragePath("/selected.txt"), StoragePath("/renamed.txt")))
+        assertTrue(logical.delete(StoragePath("/renamed.txt"), false))
+        assertTrue(reads.any { it == "/.folderspan-vault/${selected.objectId}.object" })
+        assertFalse(unrelatedPath in reads)
+        assertEquals(listOf("unrelated.txt"), logical.list(StoragePath("/")).map { it.name })
+        assertTrue(unrelatedPath in f.store.files)
+    }
+
+    @Test
+    fun overwritesRenamesAndDeletesRejectDamagedSelectedObjectsWithoutWrites() = runSuspendTest {
+        for (operation in listOf("overwrite", "rename", "delete")) {
+            val f = Fixture()
+            val selected = f.managed("/selected.txt")
+            val path = "/.folderspan-vault/${selected.objectId}.object"
+            f.store.files[path] = f.store.files.getValue(path).copyOf().also {
+                it[it.lastIndex] = (it.last().toInt() xor 1).toByte()
+            }
+            val before = f.store.snapshot()
+            val writes = f.store.writes
+            assertFails(operation) {
+                when (operation) {
+                    "overwrite" -> f.logical.prepareFile(StoragePath("/selected.txt"), Uuid.random().toString(),
+                        Uuid.random().toString(), 160, hash(ByteArray(160)), 10, 456)
+                    "rename" -> f.logical.rename(StoragePath("/selected.txt"), StoragePath("/renamed.txt"))
+                    else -> f.logical.delete(StoragePath("/selected.txt"), false)
+                }
+            }
+            assertEquals(before, f.store.snapshot(), operation)
+            assertEquals(writes, f.store.writes, operation)
+        }
+    }
+
+    @Test
+    fun directoryRenameAndDeleteVerifySelectedSubtreeBeforeAnyOrdinaryDataIsRemoved() = runSuspendTest {
+        for (operation in listOf("rename", "delete")) {
+            val f = Fixture()
+            f.directory("/parent")
+            f.file("/parent/ordinary.txt", "preserve ordinary sibling")
+            val child = f.managed("/parent/child.txt")
+            val path = "/.folderspan-vault/${child.objectId}.object"
+            f.store.files[path] = f.store.files.getValue(path).copyOf().also {
+                it[it.lastIndex] = (it.last().toInt() xor 1).toByte()
+            }
+            val before = f.store.snapshot()
+            val writes = f.store.writes
+            assertFails(operation) {
+                if (operation == "rename") f.logical.rename(StoragePath("/parent"), StoragePath("/renamed"))
+                else f.logical.delete(StoragePath("/parent"), true)
+            }
+            assertEquals(before, f.store.snapshot(), operation)
+            assertEquals(writes, f.store.writes, operation)
+            assertTrue("/parent" in f.store.directories, operation)
+        }
+    }
+
+    @Test
     fun directoryRenameCarriesOrdinaryChildrenWithoutPhysicalRenameOrLocalIdentity() = runSuspendTest {
         val f = Fixture()
         f.directory("/old")

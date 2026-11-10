@@ -327,7 +327,7 @@ internal class StorageContentHostContext(
                 val identity = json.encodeToString(TaskRuntimeEndpointRef(source.protocol, source.protocolId, source.path, source.storageReference))
                 val name = passwordSpoolName(config, taskKey, entryId)
                 previous?.let { saved ->
-                    val history = access.history(ref.vaultId, key)
+                    val history = access.metadataHistory(ref.vaultId, key)
                     val remote = history.records[saved.operationId]
                     if (remote != null) check(remote == saved.record) { "Content upload operation identity changed" }
                     if (saved.sourceIdentity != identity || saved.sourceDigest != sourceHash) {
@@ -335,8 +335,8 @@ internal class StorageContentHostContext(
                             "The source changed during an interrupted write; preserve it and verify the original operation")
                     } else {
                         val complete = remote != null
-                        val uploaded = complete || access.objectMatches(saved.objectId, saved.size, saved.cipherDigest)
-                        if (saved.publicationStarted && !uploaded) throw StorageContentException(StorageContentErrorCode.DamagedLocation,
+                        val uploaded = access.objectMatches(saved.objectId, saved.size, saved.cipherDigest)
+                        if ((complete || saved.publicationStarted) && !uploaded) throw StorageContentException(StorageContentErrorCode.DamagedLocation,
                             "An object whose commit was published is missing or changed; preserve the original operation")
                         if (complete) settings.putString(name, json.encodeToString(saved.copy(completed = true)))
                         else if (!uploaded) {
@@ -391,9 +391,10 @@ internal class StorageContentHostContext(
             }
             check(saved.target == null || saved.target == target) { "Encrypted upload destination changed" }
             saved.record?.let { record ->
-                val current = access.history(saved.vaultId, key)
+                val current = access.metadataHistory(saved.vaultId, key)
                 current.records[record.operationId]?.let {
                     check(it == record) { "Content upload operation identity changed" }
+                    access.verifyObject(record)
                     settings.putString(passwordSpoolName(config, taskKey, entryId), json.encodeToString(saved.copy(completed = true)))
                 }
                 return@withPasswordLocation
@@ -438,7 +439,7 @@ internal class StorageContentHostContext(
                 val managed = identity != null && identity.vaultId == ref.vaultId && identity.ordinaryPath.isEmpty()
                 val destination = StorageContentFileProtection.normalizedAbsolutePath(destinationPath)
                 if (managed) {
-                    val history = access.history(ref.vaultId, key)
+                    val history = access.metadataHistory(ref.vaultId, key)
                     val record = history.records[identity!!.revisionId]
                         ?: throw StorageContentException(StorageContentErrorCode.DamagedLocation, "The authenticated content revision is missing")
                     check(record.entryId == identity.entryId && record.kind == StorageContentCommitKind.File &&

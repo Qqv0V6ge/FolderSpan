@@ -234,6 +234,7 @@ Seafile 使用正式 Token 安装入口。夹具中的 `runtimeAccountId` 仅为
 export FOLDERSPAN_ENCRYPTION_ACCEPTANCE_CONFIG=/private/test-run/acceptance-fixtures.json
 export FOLDERSPAN_ENCRYPTION_SFTP_FAULT_CONTAINER='fsp-encryption-YOUR_RUN_ID-protocols'
 export FOLDERSPAN_ENCRYPTION_NEXTCLOUD_FAULT_VOLUME='fsp-encryption-YOUR_RUN_ID-nextcloud'
+export FOLDERSPAN_ENCRYPTION_NEXTCLOUD_FAULT_CONTAINER='fsp-encryption-YOUR_RUN_ID-nextcloud'
 export FOLDERSPAN_ENCRYPTION_FAULT_PODMAN_GRAPH_ROOT="$(podman info --format '{{.Store.GraphRoot}}')"
 export FOLDERSPAN_ENCRYPTION_FAULT_PODMAN_RUN_ROOT="$(podman info --format '{{.Store.RunRoot}}')"
 export FOLDERSPAN_ENCRYPTION_FAULT_PODMAN_DRIVER="$(podman info --format '{{.Store.GraphDriverName}}')"
@@ -246,6 +247,7 @@ export FOLDERSPAN_ENCRYPTION_FAULT_PODMAN_DRIVER="$(podman info --format '{{.Sto
 两个方法可分别过滤为 `sftpIndependentPasswordLocations`、
 `nextcloudIndependentPasswordLocations`。缺少服务或上述环境会跳过，跳过不代表通过。
 权限故障必须实际观察到对象事件；只在准备阶段失败不能作为“提交失败保源”的证据。
+Nextcloud 恢复目录权限后仅扫描本次 UUID 根以刷新删除权限缓存；SFTP 故障路径以容器 chroot 为基准。
 监视器日志与权限恢复状态只保留在任务私有临时目录，不能对共享或生产服务运行此测试。
 
 ### 真实本地磁盘空间耗尽

@@ -110,6 +110,152 @@ class StorageContentVaultCommitTest {
     }
 
     @Test
+    fun metadataAuthenticatesRecordsWithoutReadingUnrelatedContentAndFullVerificationStillFailsDamage() = runSuspendTest {
+        val reads = mutableListOf<String>()
+        withVault(beforeRead = { reads += it }) { vault ->
+            val (record, path) = file(vault, "file")
+            vault.access.publish(record, vault.unlocked.key, path)
+            val objectPath = vault.store.files.keys.single { it.endsWith(".object") }
+            val bytes = vault.store.files.getValue(objectPath)
+            vault.store.files[objectPath] = bytes.copyOf().also { it[it.lastIndex] = (it.last().toInt() xor 1).toByte() }
+            reads.clear()
+            assertEquals(listOf(record), vault.access.metadataHistory(record.vaultId, vault.unlocked.key).liveEntries())
+            assertEquals(0, reads.count { it.endsWith(".object") })
+            assertEquals(1, reads.count { it.endsWith(".commit") })
+            assertFails { vault.access.history(record.vaultId, vault.unlocked.key) }
+            assertFails { vault.access.verifyObject(record) }
+            assertFails { vault.access.publish(record, vault.unlocked.key, path) }
+
+            vault.store.files[objectPath] = bytes.dropLast(1).toByteArray()
+            assertFails { vault.access.metadataHistory(record.vaultId, vault.unlocked.key) }
+            vault.store.files.remove(objectPath)
+            assertFails { vault.access.metadataHistory(record.vaultId, vault.unlocked.key) }
+            vault.store.files[objectPath] = bytes
+            assertEquals(listOf(record), vault.access.history(record.vaultId, vault.unlocked.key).liveEntries())
+
+            val commitPath = vault.store.files.keys.single { it.endsWith(".commit") }
+            val commit = vault.store.files.getValue(commitPath)
+            vault.store.files[commitPath] = commit.copyOf().also { it[it.lastIndex] = (it.last().toInt() xor 1).toByte() }
+            assertFails { vault.access.metadataHistory(record.vaultId, vault.unlocked.key) }
+            vault.store.files[commitPath] = commit
+            vault.store.files.remove(commitPath)
+            assertFails { vault.access.metadataHistory(record.vaultId, vault.unlocked.key) }
+        }
+    }
+
+    @Test
+    fun publicationReusesItsVerifiedScanAndStillChecksTheObjectAfterTheCommit() = runSuspendTest {
+        withVault { vault ->
+            val (record, path) = file(vault, "selected")
+            vault.store.provider().upload(path, StoragePath("/.folderspan-vault/" + record.objectId + ".object"),
+                record.ciphertextLength).getOrThrow()
+            val provider = vault.store.provider()
+            var lists = 0
+            val counted = object : StorageProvider by provider,
+                ChunkReadableNetworkClient by (provider as ChunkReadableNetworkClient) {
+                override suspend fun list(path: StoragePath, requestId: String?, batchId: String?): Result<List<NetworkFileEntry>> {
+                    lists++
+                    return provider.list(path, requestId, batchId)
+                }
+            }
+            val access = StorageContentVaultAccess(counted, StoragePath("/"), vault.settings, "counted")
+            access.publish(record, vault.unlocked.key)
+            assertTrue(lists <= 8, "Publication should not rescan between a verified view and its synchronous checks: $lists")
+            assertEquals(listOf(record), access.history(record.vaultId, vault.unlocked.key).liveEntries())
+        }
+        withVault(afterWrite = { store, path ->
+            if (path.endsWith(".commit")) {
+                val name = store.files.keys.single { it.endsWith(".object") }
+                store.files[name] = store.files.getValue(name).copyOf().also {
+                    it[it.lastIndex] = (it.last().toInt() xor 1).toByte()
+                }
+            }
+        }) { vault ->
+            val (record, path) = file(vault, "changed-during-publication")
+            assertFails { vault.access.publish(record, vault.unlocked.key, path) }
+            assertTrue(vault.store.files.keys.any { it.endsWith(".commit") })
+            assertFails { vault.access.publish(record, vault.unlocked.key, path) }
+            assertFails { vault.access.history(record.vaultId, vault.unlocked.key) }
+        }
+    }
+
+    private fun addDirectoryRecord(vault: Vault, name: String) {
+        val record = StorageContentCommit(vaultId = vault.unlocked.vaultId,
+            operationId = Uuid.random().toString(), entryId = Uuid.random().toString(),
+            parentId = vault.unlocked.vaultId, name = name, kind = StorageContentCommitKind.Directory)
+        vault.store.files["/.folderspan-vault/" + record.operationId + ".commit"] =
+            StorageContentCommitCodec.encode(record, vault.unlocked.key)
+    }
+
+    @Test
+    fun metadataBatchesAreBoundedAndAuthenticateEveryCurrentRecordAcrossTheBoundary() = runSuspendTest {
+        withVault { vault ->
+            repeat(33) { addDirectoryRecord(vault, "directory-$it") }
+            val provider = vault.store.provider()
+            val batches = mutableListOf<List<String>>()
+            val batched = object : StorageProvider by provider,
+                ChunkReadableNetworkClient by (provider as ChunkReadableNetworkClient) {
+                override suspend fun downloadContentMetadata(directory: StoragePath, entries: List<NetworkFileEntry>,
+                    maxEntryBytes: Int): Result<Map<String, ByteArray>?> = storageResult {
+                    assertEquals("/.folderspan-vault", directory.path)
+                    assertEquals(65584, maxEntryBytes)
+                    batches += entries.map { it.name }
+                    entries.associate { it.name to vault.store.files.getValue(it.path).copyOf() }
+                }
+            }
+            val access = StorageContentVaultAccess(batched, StoragePath("/"), vault.settings, "batch")
+            assertEquals(33, access.metadataHistory(vault.unlocked.vaultId, vault.unlocked.key).liveEntries().size)
+            assertEquals(listOf(32, 3), batches.map { it.size })
+            assertEquals(35, batches.flatten().toSet().size)
+            val last = vault.store.files.keys.last { it.endsWith(".commit") }
+            vault.store.files[last] = vault.store.files.getValue(last).copyOf().also {
+                it[it.lastIndex] = (it.last().toInt() xor 1).toByte()
+            }
+            assertFails { access.metadataHistory(vault.unlocked.vaultId, vault.unlocked.key) }
+        }
+    }
+
+    @Test
+    fun invalidOrCancelledMetadataBatchesNeverFallBackOrAdvanceTheCheckpoint() = runSuspendTest {
+        withVault { vault ->
+            addDirectoryRecord(vault, "observed")
+            vault.access.metadataHistory(vault.unlocked.vaultId, vault.unlocked.key)
+            val checkpointName = "auth.storage.password-location.checkpoint." +
+                StorageContentCrypto.sha256(vault.unlocked.vaultId.encodeToByteArray()).toByteString().hex()
+            val checkpoint = vault.settings.getString(checkpointName, "")
+            addDirectoryRecord(vault, "new")
+            val provider = vault.store.provider(beforeRead = { error("Batch errors must not fall back to individual reads") })
+            var fault = ""
+            val batched = object : StorageProvider by provider,
+                ChunkReadableNetworkClient by (provider as ChunkReadableNetworkClient) {
+                override suspend fun downloadContentMetadata(directory: StoragePath, entries: List<NetworkFileEntry>,
+                    maxEntryBytes: Int): Result<Map<String, ByteArray>?> = storageResult {
+                    if (fault == "cancel") throw CancellationException("injected batch cancellation")
+                    if (fault == "error") error("injected batch error")
+                    val bodies = entries.associate { it.name to vault.store.files.getValue(it.path).copyOf() }.toMutableMap()
+                    val target = bodies.keys.first { it.endsWith(if (fault == "descriptor") ".location" else
+                        if (fault == "root") ".root" else ".commit") }
+                    when (fault) {
+                        "missing" -> bodies.remove(target)
+                        "unexpected" -> bodies["unexpected"] = byteArrayOf()
+                        "truncated" -> bodies[target] = bodies.getValue(target).dropLast(1).toByteArray()
+                        else -> bodies.getValue(target).let { it[it.lastIndex] = (it.last().toInt() xor 1).toByte() }
+                    }
+                    bodies
+                }
+            }
+            val access = StorageContentVaultAccess(batched, StoragePath("/"), vault.settings, "batch-fault")
+            for (injected in listOf("missing", "unexpected", "truncated", "descriptor", "root", "commit", "error", "cancel")) {
+                fault = injected
+                if (fault == "cancel") assertFailsWith<CancellationException> {
+                    access.metadataHistory(vault.unlocked.vaultId, vault.unlocked.key)
+                } else assertFails { access.metadataHistory(vault.unlocked.vaultId, vault.unlocked.key) }
+                assertEquals(checkpoint, vault.settings.getString(checkpointName, ""), fault)
+            }
+        }
+    }
+
+    @Test
     fun cancelledParallelVerificationJoinsReadersWithoutAdvancingCheckpoint() = runSuspendTest {
         var interrupt = false
         var active = 0

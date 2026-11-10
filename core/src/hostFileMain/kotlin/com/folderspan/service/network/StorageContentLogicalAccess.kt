@@ -43,7 +43,7 @@ internal class StorageContentLogicalAccess(
     }
 
     private suspend fun readView(): View {
-        val history = access.history(reference.vaultId, key)
+        val history = access.metadataHistory(reference.vaultId, key)
         val live = try { history.liveEntries() }
         catch (error: StorageContentException) { throw error }
         catch (_: Exception) { conflict("The authenticated hierarchy has conflicting names or parents") }
@@ -97,6 +97,7 @@ internal class StorageContentLogicalAccess(
         val path = logicalPath(target, view)
         val existing = resolve(StoragePath(path), view)
         if (existing?.raw != null || existing?.directory == true) conflict("An ordinary file or directory already occupies the encrypted target")
+        existing?.record?.let { access.verifyObject(it) }
         val parent = authenticatedDirectory(parent(path), view)
         view = readView()
         val currentPath = logicalPath(target, view)
@@ -152,6 +153,7 @@ internal class StorageContentLogicalAccess(
             conflict("A directory cannot move into itself or replace the location root")
         }
         if (resolve(StoragePath(destination), view) != null) conflict("The rename target already exists")
+        verifyManagedObjects(selected, view)
         if (selected.directory && selected.record == null) {
             authenticatedDirectory(selected.path)
             view = readView()
@@ -160,8 +162,10 @@ internal class StorageContentLogicalAccess(
         val record = selected.record
         if (record != null) {
             val parent = authenticatedDirectory(parent(destination))
-            val current = readView().history.head(record.entryId)
+            val currentView = readView()
+            val current = currentView.history.head(record.entryId)
             if (current != record) changed("The rename source changed")
+            if (selected.directory) verifyManagedObjects(managed(record, currentView), currentView)
             access.publish(record.copy(operationId = Uuid.random().toString(), parentId = parent.entryId,
                 name = name(destination), parents = listOf(record.operationId), updatedDate = now()), key)
         } else {
@@ -184,6 +188,7 @@ internal class StorageContentLogicalAccess(
                 conflict("The deletion subtree exceeds its bounded traversal limit")
             }
             if (plan.put(node.path, node) != null || node.raw?.isSymbolicLink == true) conflict("Unsafe or repeated deletion entry")
+            node.record?.takeIf { it.kind == StorageContentCommitKind.File }?.let { access.verifyObject(it) }
             if (node.directory) children(node, view).forEach { collect(it) }
         }
         collect(selected)
@@ -230,7 +235,19 @@ internal class StorageContentLogicalAccess(
         return true
     }
 
+    private suspend fun verifyManagedObjects(selected: Node, view: View) {
+        for (record in view.live) {
+            currentCoroutineContext().ensureActive()
+            if (record.kind != StorageContentCommitKind.File) continue
+            val path = managed(record, view).path
+            if (path == selected.path || selected.directory && path.startsWith(prefix(selected.path))) {
+                access.verifyObject(record)
+            }
+        }
+    }
+
     private suspend fun tombstone(record: StorageContentCommit) {
+        if (record.kind == StorageContentCommitKind.File) access.verifyObject(record)
         val latest = readView().history.head(record.entryId)
         if (latest != record) changed("An authenticated entry changed before deletion")
         access.publish(StorageContentCommit(vaultId = reference.vaultId, operationId = Uuid.random().toString(),

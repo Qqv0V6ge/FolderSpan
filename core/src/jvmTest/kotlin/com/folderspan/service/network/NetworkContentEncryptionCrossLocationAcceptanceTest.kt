@@ -37,7 +37,10 @@ class NetworkContentEncryptionCrossLocationAcceptanceTest : ChineseLocalizationT
         val fixture = readNetworkContentEncryptionFixture(case)
         val resource = System.getenv(if (case == "SFTP") "FOLDERSPAN_ENCRYPTION_SFTP_FAULT_CONTAINER"
             else "FOLDERSPAN_ENCRYPTION_NEXTCLOUD_FAULT_VOLUME").orEmpty()
+        val nextcloudContainer = System.getenv("FOLDERSPAN_ENCRYPTION_NEXTCLOUD_FAULT_CONTAINER").orEmpty()
         assumeTrue("Set the disposable backend identifier for a real post-object commit permission fault", resource.isNotBlank())
+        assumeTrue("Set the disposable Nextcloud container for scoped permission-cache restoration",
+            case != "Nextcloud" || nextcloudContainer.isNotBlank())
         assumeTrue("Set the real disposable Podman storage identity before Test home isolation",
             listOf("FOLDERSPAN_ENCRYPTION_FAULT_PODMAN_GRAPH_ROOT", "FOLDERSPAN_ENCRYPTION_FAULT_PODMAN_RUN_ROOT",
                 "FOLDERSPAN_ENCRYPTION_FAULT_PODMAN_DRIVER").all { !System.getenv(it).isNullOrBlank() })
@@ -151,8 +154,9 @@ class NetworkContentEncryptionCrossLocationAcceptanceTest : ChineseLocalizationT
                 val failureTarget = failureSource.withCopy(name = "failed-commit.bin", path = dstRoot + "/failed-commit.bin",
                     protocolId = dst.protocolId, storageReference = null)
                 val beforeFailureObjects = objects(provider, dstConfig.extras.contentEncryption!!.root).map { it.name }.toSet()
-                blocker = ObjectCommitPermissionFault.start(case, resource, name + "/target/.folderspan-vault",
-                    credential?.username?.takeIf(String::isNotBlank) ?: credential?.providerAccountId.orEmpty(), local.resolve("fault"))
+                blocker = ObjectCommitPermissionFault.start(case, resource, directory.trim('/') + "/target/.folderspan-vault",
+                    credential?.username?.takeIf(String::isNotBlank) ?: credential?.providerAccountId.orEmpty(),
+                    nextcloudContainer, local.resolve("fault"))
                 val failedMove = executor.executeMoveTask(task(state, TaskType.Move, src), failureSource, failureTarget)
                 blocker!!.awaitBlocked()
                 assertTrue(failedMove.isFailure || !failedMove.getOrDefault(false),
@@ -288,7 +292,7 @@ class NetworkContentEncryptionCrossLocationAcceptanceTest : ChineseLocalizationT
             }
             val restore = faultCommand(arguments + "--restore").redirectErrorStream(true)
                 .redirectOutput(control.resolve("restore.log").toFile()).start()
-            if (!restore.waitFor(10, TimeUnit.SECONDS)) {
+            if (!restore.waitFor(30, TimeUnit.SECONDS)) {
                 restore.destroyForcibly()
                 restore.waitFor(5, TimeUnit.SECONDS)
                 error("Permission restore timed out; retained mode.json identifies only this fixture")
@@ -308,12 +312,13 @@ class NetworkContentEncryptionCrossLocationAcceptanceTest : ChineseLocalizationT
                 return ProcessBuilder(podman + arguments)
             }
 
-            suspend fun start(case: String, resource: String, relative: String, user: String, control: Path): ObjectCommitPermissionFault {
+            suspend fun start(case: String, resource: String, relative: String, user: String, container: String, control: Path): ObjectCommitPermissionFault {
                 Files.createDirectories(control)
                 val script = control.resolve("permission-fault.py")
                 Files.writeString(script, PYTHON)
                 val arguments = listOf("unshare", "python3", script.toString(), "--case", case,
-                    "--resource", resource, "--relative", relative, "--user", user, "--control", control.toString())
+                    "--resource", resource, "--relative", relative, "--user", user, "--container", container,
+                    "--control", control.toString())
                 val process = faultCommand(arguments).redirectErrorStream(true).redirectOutput(control.resolve("watcher.log").toFile()).start()
                 val fault = ObjectCommitPermissionFault(process, arguments, control)
                 try { fault.await("armed"); return fault }
@@ -331,10 +336,14 @@ p.add_argument('--case', required=True)
 p.add_argument('--resource', required=True)
 p.add_argument('--relative', required=True)
 p.add_argument('--user', default='')
+p.add_argument('--container', default='')
 p.add_argument('--control', required=True)
 p.add_argument('--restore', action='store_true')
 a = p.parse_args()
-if not re.fullmatch(r'cross-vault-[a-z0-9-]+/target/\.folderspan-vault', a.relative):
+parts = a.relative.split('/')
+if (len(parts) < 3 or any(part in ('', '.', '..') or '\\' in part for part in parts)
+        or not re.fullmatch(r'cross-vault-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}', parts[-3])
+        or parts[-2:] != ['target', '.folderspan-vault']):
     raise RuntimeError('Refusing a permission fault outside its random acceptance namespace')
 control = Path(a.control)
 podman = ['podman',
@@ -343,9 +352,9 @@ podman = ['podman',
     '--storage-driver', os.environ['FOLDERSPAN_ENCRYPTION_FAULT_PODMAN_DRIVER']]
 if a.case == 'SFTP':
     merged = subprocess.check_output(podman + ['inspect', '--format', '{{.GraphDriver.Data.MergedDir}}', a.resource], text=True).strip()
-    base = Path(merged) / 'srv/sftp/data'
+    base = Path(merged) / 'srv/sftp'
 elif a.case == 'Nextcloud':
-    if not re.fullmatch(r'[A-Za-z0-9_-]+', a.user):
+    if not re.fullmatch(r'[A-Za-z0-9_-]+', a.user) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]+', a.container):
         raise RuntimeError('Invalid disposable Nextcloud data user')
     volume = subprocess.check_output(podman + ['volume', 'inspect', '--format', '{{.Mountpoint}}', a.resource], text=True).strip()
     base = Path(volume) / 'data' / a.user / 'files'
@@ -359,6 +368,11 @@ if a.restore:
         if saved['target'] != str(target):
             raise RuntimeError('Permission restore target changed')
         os.chmod(target, saved['mode'])
+        if a.case == 'Nextcloud':
+            # chmod alone leaves the failed object's cached DELETE permission stale.
+            scope = a.user + '/files/' + '/'.join(parts[:-2])
+            subprocess.run(podman + ['exec', '--user', 'www-data', a.container, 'php', 'occ',
+                'files:scan', '--path=' + scope, '--no-interaction'], check=True, timeout=25)
     raise SystemExit(0)
 original = target.stat().st_mode & 0o7777
 state.write_text(json.dumps({'target': str(target), 'mode': original}))
