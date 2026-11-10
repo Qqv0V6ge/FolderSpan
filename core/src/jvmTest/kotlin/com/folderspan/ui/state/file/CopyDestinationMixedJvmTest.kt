@@ -146,6 +146,27 @@ class CopyDestinationMixedJvmTest {
         }
     }
 
+    @Test fun appendedDeviceSourceKeepsItsAuthorityAfterTheOriginalSourceIsRemoved() = runBlocking {
+        fixture {
+            val source = Files.writeString(root.resolve("from-device.txt"), "device source")
+            val request = request()
+            request.state.selected.value.filter { it.directory.endpoint.endpoint.protocol != FileProtocol.Local }
+                .forEach { request.state.remove(it.directory) }
+            val endpoint = request.discovery.loads.value.single { it.endpoint.endpoint.protocol == FileProtocol.Device }.endpoint
+            val file = FileUtils.getFile(FileAccessPermission.Allowed, source.toString()).getOrThrow()
+                .copy(protocol = FileProtocol.Device, protocolId = "device")
+            request.addSources(endpoint, listOf(file))
+            request.removeSource(request.state.sources.first())
+            assertEquals(endpoint, request.state.sources.single().endpoint)
+            val result = request.submit()
+            assertTrue(result.fullyAccepted, result.error)
+            request.close(); await(result)
+            assertEquals("device source", Files.readString(root.resolve("local/from-device.txt")))
+            assertFalse(Files.exists(root.resolve("local/input.txt")))
+            assertEquals("device source", Files.readString(source))
+        }
+    }
+
     @Test fun discoveryListsOneHomePerResourceAndNeverLoadsNativeShareTargets() = runBlocking {
         fixture {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

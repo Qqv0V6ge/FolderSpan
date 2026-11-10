@@ -56,13 +56,14 @@ internal fun CopyDestinationSample() {
     val removed = remember { mutableStateListOf<CopyFileSnapshot>() }
     val controls by state.controls.collectAsState()
     val selected by state.selected.collectAsState()
+    val sources by state.sourceSnapshots.collectAsState()
     CopyDestinationPage(controls, targets.distinctBy { it.directory.endpoint }.map { CopyDestinationLoad(it.directory.endpoint, it.connectionName, listOf(it), false) },
-        selected, state.visibleDestinations(targets).filterNot { target -> removed.any { it.sameLocation(target.directory) } }, state.sources, false, emptyList(), null,
+        selected, state.visibleDestinations(targets).filterNot { target -> removed.any { it.sameLocation(target.directory) } }, sources, false, emptyList(), null,
         onBack = {}, onScroll = state::rememberScroll,
         onToggle = { target -> if (selected.any { it.directory.sameLocation(target.directory) }) state.remove(target.directory) else state.select(target) },
         onToggleResource = { group -> if (group.all { target -> selected.any { it.directory.sameLocation(target.directory) } }) group.forEach { state.remove(it.directory) } else state.selectAll(group) },
         onRemove = { target -> state.remove(target.directory); removed.add(target.directory) },
-        onBrowse = {}, onRetry = {}, onSubmit = {})
+        onBrowse = {}, onRetry = {}, onSubmit = {}, onAddSources = {}, onRemoveSource = {})
 }
 
 @Preview(name = "Compact", widthDp = 360, heightDp = 800)

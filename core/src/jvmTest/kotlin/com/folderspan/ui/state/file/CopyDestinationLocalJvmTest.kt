@@ -232,6 +232,97 @@ class CopyDestinationLocalJvmTest {
         }
     }
 
+    @Test
+    fun editedSourcesAreDeduplicatedAndOnlyTheRemainingItemsAreCopied() = runBlocking {
+        fixture { state, tasks, root ->
+            val original = Files.writeString(root.resolve("original.txt"), "original")
+            val added = Files.writeString(root.resolve("added.txt"), "added")
+            val tree = Files.createDirectory(root.resolve("source-tree"))
+            Files.writeString(tree.resolve("child.txt"), "child")
+            suspend fun info(path: Path) = FileUtils.getFile(FileAccessPermission.Allowed, path.toString()).getOrThrow()
+            val request = state.createCopyDestinationRequest(listOf(info(original)))
+            val endpoint = request.state.sources.single().endpoint
+            val target = Files.createDirectory(root.resolve("target"))
+            select(request, target)
+            ShareListDropResourceRegistry.register(listOf(added.toString())) { Files.deleteIfExists(added) }
+            request.addSources(endpoint, listOf(info(added), info(tree), info(added)))
+            ShareListDropResourceRegistry.releaseAll()
+            assertTrue(Files.exists(added))
+            assertEquals(3, request.state.sources.size)
+            request.removeSource(request.state.sources.first())
+            assertTrue(Files.exists(original))
+            assertEquals(2, request.state.sources.size)
+            val result = request.submit()
+            assertTrue(result.fullyAccepted, result.error)
+            assertFailsWith<IllegalStateException> { request.addSources(endpoint, listOf(info(original))) }
+            assertFailsWith<IllegalStateException> { request.removeSource(request.state.sources.first()) }
+            request.close()
+            withTimeout(20_000) {
+                while (result.accepted.flatMap { it.taskKeys }.any { tasks.getTask(it)?.status == StatusEnum.LOADING }) delay(20)
+            }
+            assertEquals("added", Files.readString(target.resolve("added.txt")))
+            assertEquals("child", Files.readString(target.resolve("source-tree/child.txt")))
+            assertFalse(Files.exists(target.resolve("original.txt")))
+        }
+    }
+
+    @Test
+    fun invalidSourceBatchesAndSelfCopiesLeaveTheDraftUntouchedAndEmptyDraftsCanBeRefilled() = runBlocking {
+        fixture { state, tasks, root ->
+            val original = Files.writeString(root.resolve("original.txt"), "original")
+            val added = Files.writeString(root.resolve("added.txt"), "added")
+            suspend fun info(path: Path) = FileUtils.getFile(FileAccessPermission.Allowed, path.toString()).getOrThrow()
+            val request = state.createCopyDestinationRequest(listOf(info(original)))
+            val endpoint = request.state.sources.single().endpoint
+            val target = Files.createDirectory(root.resolve("target"))
+            select(request, target)
+            val before = request.state.sources
+            assertFailsWith<IllegalStateException> {
+                request.addSources(endpoint.copy(connectionBinding = "replaced-connection"), listOf(info(added)))
+            }
+            assertEquals(before, request.state.sources)
+            assertFailsWith<Exception> { request.addSources(endpoint, listOf(info(added), info(added).copy(path = root.resolve("missing.txt").toString()))) }
+            assertEquals(before, request.state.sources)
+            assertFailsWith<IllegalStateException> { request.addSources(endpoint, listOf(info(root))) }
+            assertEquals(before, request.state.sources)
+            request.removeSource(before.single())
+            assertFalse(request.submit().fullyAccepted)
+            assertTrue(tasks.tasks.isEmpty())
+            request.addSources(endpoint, listOf(info(added)))
+            assertEquals(1, request.state.sources.size)
+            assertTrue(request.submit().fullyAccepted)
+            request.close()
+        }
+    }
+
+    @Test
+    fun changingSourcesAfterFailedPreflightDropsTheOldValidationCache() = runBlocking {
+        fixture { state, tasks, root ->
+            val original = Files.writeString(root.resolve("original.txt"), "original")
+            val added = Files.writeString(root.resolve("added.txt"), "added")
+            suspend fun info(path: Path) = FileUtils.getFile(FileAccessPermission.Allowed, path.toString()).getOrThrow()
+            val request = state.createCopyDestinationRequest(listOf(info(original)))
+            val endpoint = request.state.sources.single().endpoint
+            val target = Files.createDirectory(root.resolve("target"))
+            select(request, target)
+            Files.delete(target)
+            assertFalse(request.submit().fullyAccepted)
+            assertFalse(request.state.sourcesLocked.value)
+            request.removeSource(request.state.sources.single())
+            Files.delete(original)
+            request.addSources(endpoint, listOf(info(added)))
+            Files.createDirectory(target)
+            request.state.updateAvailability(request.state.selected.value.single().directory, null)
+            val result = request.submit()
+            assertTrue(result.fullyAccepted, result.error)
+            request.close()
+            withTimeout(20_000) {
+                while (result.accepted.flatMap { it.taskKeys }.any { tasks.getTask(it)?.status == StatusEnum.LOADING }) delay(20)
+            }
+            assertEquals("added", Files.readString(target.resolve("added.txt")))
+        }
+    }
+
     private suspend fun select(request: CopyDestinationRequest, path: Path) {
         val endpoint = request.state.sources.first().endpoint
         val directory = FileUtils.getFile(FileAccessPermission.Allowed, path.toString()).getOrThrow()

@@ -41,7 +41,9 @@ class CopyDestinationUiTest : ChineseLocalizationTest() {
                 onNodeWithTag("copy-add-directory:Local").assertIsDisplayed()
                 onNodeWithTag("copy-search").assertDoesNotExist()
                 onNodeWithTag("copy-selected-list").assertDoesNotExist()
-                onNodeWithTag("copy-capacity:Local", useUnmergedTree = true).assertTextContains("128", substring = true)
+                onNodeWithTag("copy-capacity:Local", useUnmergedTree = true).assertDoesNotExist()
+                onNodeWithText("剩余空间").assertDoesNotExist()
+                onNodeWithText("未知").assertDoesNotExist()
                 onNodeWithTag("copy-target-list").performScrollToIndex(0)
                 val file = File("build/reports/copy-destination/${size.first}x${size.second}.png")
                 file.parentFile.mkdirs()
@@ -208,18 +210,50 @@ class CopyDestinationUiTest : ChineseLocalizationTest() {
         runOnIdle { assertEquals(1, state.selected.value.size) }
     }
 
-    @Composable private fun TestPage(state: CopyDestinationState, targets: List<CopyDestination>, loads: List<CopyDestinationLoad> = emptyList(), onRetry: (CopyEndpointIdentity) -> Unit = {}, onBrowse: (CopyDestination) -> Unit = {}, onSubmit: () -> Unit = {}, accepted: List<CopyDestination> = emptyList()) {
+    @Test fun sourceSheetAddsAndRemovesItemsWithoutTypeLabelsAndDisablesEmptyCopies() = runSkikoComposeUiTest(size = Size(720f, 900f)) {
+        val (state, targets) = sampleCopyDestinationState()
+        var adds = 0
+        setContent { MaterialTheme { TestPage(state, targets, onAddSources = { adds++ }) } }
+        onNodeWithTag("copy-view-sources").performClick()
+        onNodeWithText(AppStrings.ui_folder).assertDoesNotExist()
+        onNodeWithText(AppStrings.ui_file).assertDoesNotExist()
+        onNodeWithTag("copy-add-sources").performClick()
+        runOnIdle { assertEquals(1, adds) }
+        state.sources.forEach { source ->
+            onNodeWithTag("copy-remove-source:${source.endpoint.connectionBinding}:${source.file.path}").performClick()
+        }
+        onNodeWithText(AppStrings.copy_destination_sources.format(count = "0")).assertIsDisplayed()
+        onNodeWithText(AppStrings.ui_no_files).assertIsDisplayed()
+        onNodeWithTag("copy-add-sources").assertIsEnabled()
+        onNodeWithTag("copy-close-sources").performClick()
+        onNodeWithTag("copy-submit").assertIsNotEnabled()
+        onNodeWithTag("copy-view-sources").performClick()
+        onNodeWithText("0").assertDoesNotExist()
+    }
+
+    @Test fun acceptedBatchesKeepSourceActionsLocked() = runSkikoComposeUiTest(size = Size(720f, 900f)) {
+        val (state, targets) = sampleCopyDestinationState()
+        setContent { MaterialTheme { TestPage(state, targets, accepted = listOf(targets.first())) } }
+        onNodeWithTag("copy-view-sources").performClick()
+        onNodeWithTag("copy-add-sources").assertIsNotEnabled()
+        onNodeWithTag("copy-remove-source:Local:/Pictures/photo.jpg").assertIsNotEnabled()
+        onNodeWithText(AppStrings.copy_destination_sources_locked).assertIsDisplayed()
+    }
+
+    @Composable private fun TestPage(state: CopyDestinationState, targets: List<CopyDestination>, loads: List<CopyDestinationLoad> = emptyList(), onRetry: (CopyEndpointIdentity) -> Unit = {}, onBrowse: (CopyDestination) -> Unit = {}, onSubmit: () -> Unit = {}, accepted: List<CopyDestination> = emptyList(), onAddSources: () -> Unit = {}) {
         val removed = remember { mutableStateListOf<CopyFileSnapshot>() }
         val controls by state.controls.collectAsState()
         val selected by state.selected.collectAsState()
+        var sources by remember(state.requestId) { mutableStateOf(state.sources) }
         val resources = targets.distinctBy { it.directory.endpoint }.map { target ->
             CopyDestinationLoad(target.directory.endpoint, target.connectionName, listOf(target), false)
         }
-        CopyDestinationPage(controls, loads + resources, selected, state.visibleDestinations(targets).filterNot { target -> removed.any { it.sameLocation(target.directory) } }, state.sources, false, accepted, null,
+        CopyDestinationPage(controls, loads + resources, selected, state.visibleDestinations(targets).filterNot { target -> removed.any { it.sameLocation(target.directory) } }, sources, false, accepted, null,
             onBack = {}, onScroll = state::rememberScroll,
             onToggle = { target -> if (selected.any { it.directory.sameLocation(target.directory) }) state.remove(target.directory) else state.select(target) },
             onToggleResource = { group -> if (group.all { target -> selected.any { it.directory.sameLocation(target.directory) } }) group.forEach { state.remove(it.directory) } else state.selectAll(group) },
             onRemove = { target -> state.remove(target.directory); removed.add(target.directory) },
-            onBrowse = onBrowse, onRetry = onRetry, onSubmit = onSubmit)
+            onBrowse = onBrowse, onRetry = onRetry, onSubmit = onSubmit,
+            onAddSources = onAddSources, onRemoveSource = { source -> sources = sources.filterNot { it.sameLocation(source) } })
     }
 }

@@ -255,6 +255,65 @@ class CopyDestinationNavigationTest : ChineseLocalizationTest() {
         }
     }
 
+    @Test fun sourceDialogAppendsFilesAndFoldersAndRemovalChangesTheRealCopy() {
+        fixture { fileState, tasks, root ->
+            val added = Files.writeString(root.resolve("added.txt"), "added content")
+            val vanishing = Files.writeString(root.resolve("vanishing.txt"), "temporary")
+            val tree = Files.createDirectory(root.resolve("source-tree"))
+            Files.writeString(tree.resolve("child.txt"), "child content")
+            val request = fileState.createCopyDestinationRequest(listOf(runBlocking {
+                FileUtils.getFile(FileAccessPermission.Allowed, root.resolve("input.txt").toString()).getOrThrow()
+            }))
+            val endpoint = request.state.sources.single().endpoint
+            val destination = runBlocking { request.resolveDirectory(endpoint,
+                FileUtils.getFile(FileAccessPermission.Allowed, root.resolve("one").toString()).getOrThrow()) }
+            request.state.select(destination)
+            val stack = mutableStateListOf<AppRoute>(object : AppScreenRoute {
+                @Composable override fun Content() { Text("Source page") }
+            }.toAppRoute())
+            val navigator = BackStackAppNavigator(stack)
+            navigator.push(CopyDestinationScreen(request))
+            runSkikoComposeUiTest(size = Size(1000f, 900f)) {
+                setContent { MaterialTheme { CompositionLocalProvider(LocalAppNavigator provides navigator) {
+                    (stack.last() as? AppRoute.Payload)?.let(AppRoutePayloadStore::resolve)?.Content()
+                } } }
+                onNodeWithTag("copy-view-sources").performClick()
+                onNodeWithTag("copy-add-sources").performClick()
+                onNodeWithText(AppStrings.ui_cancel).performClick()
+                runOnIdle { assertEquals(1, request.state.sources.size); assertEquals(2, stack.size) }
+                onNodeWithTag("copy-add-sources").performClick()
+                val vanishedEntry = hasTestTag("file-selector-entry:$vanishing")
+                waitUntilAtLeastOneExists(vanishedEntry, timeoutMillis = 10_000)
+                onNode(hasContentDescription(AppStrings.ui_select_file) and hasAnyAncestor(vanishedEntry)).performClick()
+                runOnIdle { Files.delete(vanishing) }
+                onNodeWithTag("copy-confirm-sources").performClick()
+                waitUntilAtLeastOneExists(hasTestTag("copy-source-error"), timeoutMillis = 10_000)
+                onNodeWithTag("copy-source-error").assertIsDisplayed()
+                runOnIdle { assertEquals(1, request.state.sources.size); assertTrue(tasks.tasks.isEmpty()) }
+                onNodeWithTag("copy-add-sources").performClick()
+                listOf(added, tree, root.resolve("input.txt")).forEach { path ->
+                    val entry = hasTestTag("file-selector-entry:$path")
+                    waitUntilAtLeastOneExists(entry, timeoutMillis = 10_000)
+                    onNode(hasContentDescription(AppStrings.ui_select_file) and hasAnyAncestor(entry)).performClick()
+                }
+                onNodeWithTag("copy-confirm-sources").performClick()
+                waitUntil(timeoutMillis = 10_000) { request.state.sources.size == 3 }
+                onNodeWithTag("copy-source-sheet").assertIsDisplayed()
+                onNodeWithTag("copy-remove-source:local:${root.resolve("input.txt")}").performClick()
+                waitUntil(timeoutMillis = 10_000) { request.state.sources.size == 2 }
+                onNodeWithText(AppStrings.copy_destination_sources.format(count = "2")).assertIsDisplayed()
+                runOnIdle { assertTrue(Files.exists(root.resolve("input.txt"))); assertTrue(tasks.tasks.isEmpty()) }
+                onNodeWithTag("copy-close-sources").performClick()
+                onNodeWithTag("copy-submit").performClick()
+                waitUntil(timeoutMillis = 20_000) { stack.size == 1 && Files.exists(root.resolve("one/source-tree/child.txt")) }
+                assertEquals("added content", Files.readString(root.resolve("one/added.txt")))
+                assertEquals("child content", Files.readString(root.resolve("one/source-tree/child.txt")))
+                assertFalse(Files.exists(root.resolve("one/input.txt")))
+            }
+            AppRoutePayloadStore.release(navigator.routes)
+        }
+    }
+
     private fun fixture(block: (FileState, TaskState, java.nio.file.Path) -> Unit) {
         val root = Files.createTempDirectory("copy-navigation")
         Files.writeString(root.resolve("input.txt"), "source content")

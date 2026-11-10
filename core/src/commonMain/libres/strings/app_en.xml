@@ -4435,7 +4435,8 @@
     <string name="copy_destination_view_sources">View source files</string>
     <string name="copy_destination_source_files">Files to copy</string>
     <string name="copy_destination_home_directory">Default home folder</string>
-    <string name="copy_destination_free_space">Free space</string>
-    <string name="copy_destination_space_unknown">Unknown</string>
     <string name="copy_destination_save_locations">Save locations</string>
+    <string name="copy_destination_add_sources">Add files</string>
+    <string name="copy_destination_remove_source">Remove copy source</string>
+    <string name="copy_destination_sources_locked">Files are locked because a destination has already been submitted.</string>
 </resources>

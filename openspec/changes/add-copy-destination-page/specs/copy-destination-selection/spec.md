@@ -7,7 +7,7 @@
 ## ADDED Requirements
 
 ### Requirement: Copy arrows open one resource selection page
-系统 SHALL 从单项和批量菜单的复制箭头进入“复制到”页面，固定进入时的来源；复制文字 SHALL 保留待粘贴流程。页面 SHALL 不提供独立复制窗口功能，返回未提交页面 SHALL 不创建任务。
+系统 SHALL 从单项和批量菜单的复制箭头进入“复制到”页面，捕获进入时的来源并允许在提交前显式编辑清单；复制文字 SHALL 保留待粘贴流程。页面 SHALL 不提供独立复制窗口功能，返回未提交页面 SHALL 不创建任务。
 
 #### Scenario: Open and return without submitting
 - **WHEN** 用户从单项或批量复制箭头进入页面后返回
@@ -43,7 +43,7 @@
 - **THEN** 该位置与选择被移除，其他位置和磁盘内容保持不变，仍可添加新的位置
 
 ### Requirement: Material 3 presents one clear selection flow
-页面主体 SHALL 不显示重复来源说明或手动刷新入口，来源清单只通过顶栏文件按钮查看。页面 SHALL 使用现有 Material 3 主题、顶栏、图标、资源名称、路径和多选状态；选中资源具有明确的色调状态。页面 SHALL 使用随窗口宽度变化的自适应瀑布网格，每个资源只显示一张 Column 卡片，顶行按图标、名称、剩余空间、添加按钮和资源复选框排列，下方纵向展示该资源的所有保存位置；卡片根据目录数量、名称、路径与状态自然调整高度，底部固定显示数量和“复制”，不显示搜索、类型筛选、分组折叠、已选侧栏或独立已选视图。
+页面主体 SHALL 不显示重复来源说明或手动刷新入口，来源清单只通过顶栏文件按钮查看。页面 SHALL 使用现有 Material 3 主题、顶栏、图标、资源名称、路径和多选状态；卡片 SHALL 与设备管理页保持一致，使用零阴影 Card、主题底色、选中底色及带圆角底板的类型图标；选中资源具有明确的色调状态。页面 SHALL 使用随窗口宽度变化的自适应瀑布网格，每个资源只显示一张 Column 卡片，顶行按图标、名称、添加按钮和资源复选框排列，下方纵向展示该资源的所有保存位置；卡片根据目录数量、名称、路径与状态自然调整高度，底部固定显示数量和“复制”，不显示搜索、类型筛选、分组折叠、已选侧栏或独立已选视图。
 
 #### Scenario: Select with mouse touch or keyboard
 - **WHEN** 用户以鼠标、触摸或键盘操作资源行
@@ -54,7 +54,7 @@
 - **THEN** 路径可辨认、长列表可滚动、复制操作可达，重排不丢选择
 
 ### Requirement: Source files are visible from app bar
-页面 SHALL 在顶栏显示带数量的来源文件按钮，点击使用与分享页面一致的 BottomSheet 展示本次复制请求的来源名称、路径、文件或目录类型及已知大小。清单 SHALL 只读并支持滚动，不读取或修改全局分享列表，不改变已捕获来源或目标选择。
+页面 SHALL 在顶栏显示带数量的来源文件按钮，点击使用与分享页面一致的 BottomSheet 展示本次复制请求的来源名称、路径与文件大小，类型 SHALL 仅由图标表达，不重复显示“文件/文件夹”文字。清单 SHALL 支持滚动、批量添加文件和目录及逐项移除，数量与实际提交来源同步更新；不读取或修改全局分享列表，不删除源文件，不改变目标选择。来源为空 SHALL 禁用复制但保留添加入口。任何目标已受理后 SHALL 禁用来源编辑，补交使用同一批来源。
 
 #### Scenario: Inspect and close the source sheet
 - **WHEN** 用户查看来源文件后关闭 BottomSheet
@@ -62,7 +62,7 @@
 
 #### Scenario: Independent requests keep separate source lists
 - **WHEN** 两个复制请求具有不同的来源文件
-- **THEN** 各自的 BottomSheet 仅显示对应请求进入时捕获的来源
+- **THEN** 各自的 BottomSheet 仅显示和修改对应请求的来源
 
 ### Requirement: Invalid targets retain a clear recovery action
 系统 SHALL 保留当前写权限、连接和目录核验，拒绝已知只读、失联或失权的目标。已选目标失效 SHALL 保留并允许取消勾选。写权限预检 SHALL 是可选能力；旧设备缺少该 RPC SHALL 保留能力未知并继续已有复制链路，实际创建和写入仍由设备端鉴权。明确只读、拒绝授权、连接或目录错误 SHALL 保持失败。每个连接失败 SHALL 可局部重试。
@@ -80,12 +80,12 @@
 - **WHEN** 已选目标失去权限或连接
 - **THEN** 页面阻止提交，但允许用户取消该目标的勾选，其他选择保持不变
 
-### Requirement: Resource header shows optional free space
-资源卡片顶行 SHALL 显示已有的剩余空间数据，本机可以读取主目录所在卷的容量；未提供、隐藏或查询失败 SHALL 显示未知，不能伪装为零。容量 SHALL NOT 改变排序、勾选或受理规则，不新增远程容量协议；实际传输错误和磁盘保护 SHALL 保留。
+### Requirement: Resource cards omit free space
+资源卡片 SHALL 不显示剩余空间、未知容量或其他容量占位；实际写入权限检查、磁盘保护与任务错误处理 SHALL 保留。
 
-#### Scenario: Capacity is unavailable
-- **WHEN** 可写资源无法报告容量
-- **THEN** 仍可选择其主目录，实际写入失败由任务系统报告
+#### Scenario: Choose a destination without capacity information
+- **WHEN** 用户查看本机、设备或网络资源卡片
+- **THEN** 顶行只显示图标、名称、添加按钮和选择框，容量不影响选择与受理
 
 ### Requirement: Admission and background execution remain explicit
 系统 SHALL 对完整来源和目标执行预检后受理，失败保留选择；成功 SHALL 返回来源页面并说明“已提交”。部分受理 SHALL 只补交未受理目标。已受理任务 SHALL 独立于页面继续运行，保留暂停、取消、重试、恢复和清理，不创建同步计划。
@@ -93,3 +93,18 @@
 #### Scenario: Submit to mixed resources
 - **WHEN** 用户向本机、设备和网络主目录提交同一批来源
 - **THEN** 每个目标进入普通复制任务并保留独立结果，关闭页面不取消它们
+
+### Requirement: Draft source edits preserve exact copy boundaries
+新增来源 SHALL 从现有文件选择器捕获准确端点和对象引用，验证读取连接仍有效，按位置去重并拒绝与已选目标的自复制冲突；整批新增失败 SHALL 保持原清单。来源增删 SHALL 清理旧版本缓存并保留临时资源租约，不改变其他请求或已选目标。受理中与已有目标受理后 SHALL 冻结来源；零受理失败后 SHALL 可继续编辑。
+
+#### Scenario: Add and remove source files before submission
+- **WHEN** 用户批量添加文件及目录，再移除其中一个来源
+- **THEN** 数量和实际任务仅包含剩余的去重来源，被移除的物理文件保持原样
+
+#### Scenario: Clear and refill the source list
+- **WHEN** 用户移除全部来源后再次添加文件
+- **THEN** 空清单时不能受理，重新添加后可以向原有目标提交
+
+#### Scenario: Retry after a failed preflight with edited sources
+- **WHEN** 预检失败且没有目标受理，用户移除旧来源并添加新来源
+- **THEN** 补交只验证当前来源，不复用已移除来源的校验缓存

@@ -43,37 +43,43 @@ internal class CopyBatchAdmission(
             }
         }
         return request.mutex.withLock {
-            val pending = draft.selected.value.filter { target ->
-                request.accepted.none { it.destination.directory.sameLocation(target.directory) }
-            }
-            fun result(error: String? = null) = CopyBatchAdmissionResult(
-                accepted = request.accepted.toList(),
-                remaining = draft.selected.value.filter { target ->
+            draft.sourceMutationMutex.withLock { draft.lockSources(true) }
+            try {
+                val pending = draft.selected.value.filter { target ->
                     request.accepted.none { it.destination.directory.sameLocation(target.directory) }
-                },
-                error = error,
-            )
-            if (pending.isEmpty()) return@withLock result()
-            val prepared = try {
-                require(pending.all { it.unavailableReason == null }) { AppStrings.ui_target_unavailable }
-                pending.forEach { requireWritableCopyDestination(it.directory.endpoint.endpoint.protocol) }
-                prepare(draft, pending).also { plans ->
-                    require(plans.size == pending.size && pending.all { target ->
-                        plans.count { it.destination.directory.sameLocation(target.directory) } == 1
-                    }) { AppStrings.ui_target_unavailable }
-                    plans.forEach { it.validate() }
                 }
-            } catch (cancelled: CancellationException) { throw cancelled }
-            catch (error: Exception) { return@withLock result(error.message ?: AppStrings.ui_file_copy_failed) }
-            for (plan in prepared) {
-                try {
-                    val keys = enqueue(plan)
-                    check(keys.isNotEmpty()) { AppStrings.ui_file_copy_failed }
-                    request.accepted += CopyDestinationReceipt(plan.destination, keys)
+                fun result(error: String? = null) = CopyBatchAdmissionResult(
+                    accepted = request.accepted.toList(),
+                    remaining = draft.selected.value.filter { target ->
+                        request.accepted.none { it.destination.directory.sameLocation(target.directory) }
+                    },
+                    error = error,
+                )
+                if (pending.isEmpty()) return@withLock result()
+                val prepared = try {
+                    require(draft.sources.isNotEmpty()) { AppStrings.ui_no_files_process }
+                    require(pending.all { it.unavailableReason == null }) { AppStrings.ui_target_unavailable }
+                    pending.forEach { requireWritableCopyDestination(it.directory.endpoint.endpoint.protocol) }
+                    prepare(draft, pending).also { plans ->
+                        require(plans.size == pending.size && pending.all { target ->
+                            plans.count { it.destination.directory.sameLocation(target.directory) } == 1
+                        }) { AppStrings.ui_target_unavailable }
+                        plans.forEach { it.validate() }
+                    }
                 } catch (cancelled: CancellationException) { throw cancelled }
                 catch (error: Exception) { return@withLock result(error.message ?: AppStrings.ui_file_copy_failed) }
+                for (plan in prepared) {
+                    try {
+                        val keys = enqueue(plan)
+                        check(keys.isNotEmpty()) { AppStrings.ui_file_copy_failed }
+                        request.accepted += CopyDestinationReceipt(plan.destination, keys)
+                    } catch (cancelled: CancellationException) { throw cancelled }
+                    catch (error: Exception) { return@withLock result(error.message ?: AppStrings.ui_file_copy_failed) }
+                }
+                result()
+            } finally {
+                draft.lockSources(request.accepted.isNotEmpty())
             }
-            result()
         }
     }
 

@@ -5,9 +5,11 @@ import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.service.mcp.file.FileEndpointRef
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -27,6 +29,8 @@ class CopyBatchAdmissionTest {
         assertEquals(2, result.remaining.size)
         assertTrue(result.accepted.isEmpty())
         assertEquals("Permission revoked", result.error)
+        assertFalse(draft.sourcesLocked.value)
+        draft.replaceSources(emptyList())
     }
 
     @Test
@@ -42,6 +46,8 @@ class CopyBatchAdmissionTest {
         }, { listOf((++calls).toLong()) })
         val first = async { coordinator.submit(draft) }
         started.await()
+        assertTrue(draft.sourcesLocked.value)
+        assertFailsWith<IllegalStateException> { draft.replaceSources(emptyList()) }
         val second = async { coordinator.submit(draft) }
         release.complete(Unit)
         val firstResult = first.await()
@@ -69,6 +75,8 @@ class CopyBatchAdmissionTest {
         assertEquals(listOf(1L), first.accepted.single().taskKeys)
         assertEquals(listOf("/two"), first.remaining.map { it.name })
         assertNotNull(first.error)
+        assertTrue(draft.sourcesLocked.value)
+        assertFailsWith<IllegalStateException> { draft.replaceSources(emptyList()) }
         failSecond = false
         val second = coordinator.submit(draft)
         assertTrue(second.fullyAccepted)
@@ -99,6 +107,40 @@ class CopyBatchAdmissionTest {
         assertFalse(prepared)
         assertEquals(2, result.remaining.size)
         assertTrue(result.accepted.isEmpty())
+    }
+
+    @Test
+    fun anEmptySourceListCannotCreateTasksAndRemainsEditable() = runTest {
+        val draft = draft()
+        val original = draft.sources
+        draft.replaceSources(emptyList())
+        var enqueued = 0
+        val coordinator = CopyBatchAdmission("runtime", { _, targets ->
+            targets.map { PreparedCopyDestination(it, emptyList()) {} }
+        }, { enqueued++; listOf(1L) })
+        val result = coordinator.submit(draft)
+        assertTrue(result.accepted.isEmpty())
+        assertNotNull(result.error)
+        assertEquals(0, enqueued)
+        assertFalse(draft.sourcesLocked.value)
+        draft.replaceSources(original)
+        assertEquals(original, draft.sources)
+    }
+
+    @Test
+    fun cancellingAnUnacceptedSubmissionUnlocksTheSourceList() = runTest {
+        val draft = draft()
+        val started = CompletableDeferred<Unit>()
+        val coordinator = CopyBatchAdmission("runtime", { _, _ ->
+            started.complete(Unit)
+            CompletableDeferred<List<PreparedCopyDestination>>().await()
+        }, { listOf(1L) })
+        val submission = async { coordinator.submit(draft) }
+        started.await()
+        assertTrue(draft.sourcesLocked.value)
+        submission.cancelAndJoin()
+        assertFalse(draft.sourcesLocked.value)
+        draft.replaceSources(emptyList())
     }
 
     private fun draft(): CopyDestinationState {

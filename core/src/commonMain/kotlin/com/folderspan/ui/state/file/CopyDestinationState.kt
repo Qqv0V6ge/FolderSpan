@@ -8,6 +8,8 @@ import com.folderspan.ui.state.main.TaskRuntimeEndpointRef
 import kotlinx.serialization.Serializable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import strings.AppStrings
 
 /** A binding identifies the captured connection, independently of its display name. */
 @Serializable
@@ -108,7 +110,12 @@ class CopyDestinationState(
     sources: List<CopyFileSnapshot>,
     val requestId: String = newExternalFileLeaseId(),
 ) {
-    val sources = sources.toList()
+    private val mutableSources = MutableStateFlow(sources.toList())
+    val sourceSnapshots = mutableSources.asStateFlow()
+    val sources: List<CopyFileSnapshot> get() = sourceSnapshots.value
+    internal val sourceMutationMutex = Mutex()
+    private val mutableSourcesLocked = MutableStateFlow(false)
+    val sourcesLocked = mutableSourcesLocked.asStateFlow()
     private val mutableSelected = MutableStateFlow<List<CopyDestination>>(emptyList())
     val selected = mutableSelected.asStateFlow()
     private val mutableControls = MutableStateFlow(CopyDestinationControls())
@@ -117,6 +124,17 @@ class CopyDestinationState(
     init {
         require(runtimeId.isNotBlank() && requestId.isNotBlank() && sources.isNotEmpty())
         require(sources.all { it.endpoint.runtimeId == runtimeId })
+    }
+
+    internal fun lockSources(locked: Boolean) { mutableSourcesLocked.value = locked }
+
+    internal fun replaceSources(sources: List<CopyFileSnapshot>) {
+        check(!sourcesLocked.value) { AppStrings.copy_destination_sources_locked }
+        require(sources.all { it.endpoint.runtimeId == runtimeId })
+        check(sources.none { source -> selected.value.any { source.isCopyIntoSelf(it.directory) } }) {
+            AppStrings.ui_drop_copy_self_path
+        }
+        mutableSources.value = sources.toList()
     }
 
     fun belongsToRuntime(currentRuntimeId: String): Boolean = runtimeId == currentRuntimeId

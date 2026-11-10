@@ -32,6 +32,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.withLock
 import strings.AppStrings
 
 internal const val COPY_DESTINATION_REQUEST_TASK_VALUE = "copyDestinationRequestId"
@@ -42,6 +43,8 @@ class CopyDestinationRequest internal constructor(
     val operationState: FileOperationState,
     private val submitRequest: suspend () -> CopyBatchAdmissionResult,
     private val resolveDirectoryRequest: suspend (CopyEndpointIdentity, FileSimpleInfo) -> CopyDestination,
+    private val addSourcesRequest: suspend (CopyEndpointIdentity, List<FileSimpleInfo>) -> Unit,
+    private val removeSourceRequest: suspend (CopyFileSnapshot) -> Unit,
     private val releaseRequest: () -> Unit,
 ) {
     private var closed = false
@@ -52,6 +55,16 @@ class CopyDestinationRequest internal constructor(
     suspend fun resolveDirectory(endpoint: CopyEndpointIdentity, directory: FileSimpleInfo): CopyDestination {
         check(!closed) { AppStrings.ui_target_endpoint_unavailable }
         return resolveDirectoryRequest(endpoint, directory)
+    }
+
+    suspend fun addSources(endpoint: CopyEndpointIdentity, files: List<FileSimpleInfo>) {
+        check(!closed) { AppStrings.ui_source_endpoint_unavailable }
+        addSourcesRequest(endpoint, files)
+    }
+
+    suspend fun removeSource(source: CopyFileSnapshot) {
+        check(!closed) { AppStrings.ui_source_endpoint_unavailable }
+        removeSourceRequest(source)
     }
 
     fun close() {
@@ -69,11 +82,12 @@ internal class FileCopyDestinationController(private val fileState: FileState) {
         val discovery: CopyDestinationDiscovery,
         val operations: FileOperationState,
         bindings: List<CopyDestinationSource>,
-        val lease: ExternalFileResourceLease?,
+        lease: ExternalFileResourceLease?,
     ) {
         val runtimeTarget = WebUiAttachment.target
         val runtimeToken = WebUiAttachment.sessionToken
-        val sourceIdentities = bindings.map { it.endpoint }.toSet()
+        val sourceIdentities get() = draft.sources.map { it.endpoint }.toSet()
+        val leases = mutableListOf<ExternalFileResourceLease>().apply { lease?.let { add(it) } }
         var bindings = bindings.toList()
         var closed = false
         val versions = mutableMapOf<String, Version>()
@@ -126,9 +140,16 @@ internal class FileCopyDestinationController(private val fileState: FileState) {
             return CopyDestinationRequest(draft, discovery, context.operations,
                 submitRequest = { admission.submit(draft) },
                 resolveDirectoryRequest = { endpoint, directory -> resolveDirectory(context, endpoint, directory) },
+                addSourcesRequest = { endpoint, files -> addSources(context, endpoint, files) },
+                removeSourceRequest = { source -> context.draft.sourceMutationMutex.withLock {
+                    requireEditableSources(context)
+                    draft.replaceSources(draft.sources.filterNot { it.sameLocation(source) })
+                    context.versions.clear()
+                    context.plans.value = emptyMap()
+                } },
                 releaseRequest = {
                     context.closed = true
-                    context.lease?.let { ExternalFileResourceLeaseRegistry.releaseProducer(it.id) }
+                    context.leases.forEach { ExternalFileResourceLeaseRegistry.releaseProducer(it.id) }
                     if (context.taskKeys.isEmpty()) {
                         contexts.update { it - draft.requestId }
                         fileState.mainScope.launch { admission.release(draft.requestId) }
@@ -137,6 +158,45 @@ internal class FileCopyDestinationController(private val fileState: FileState) {
         } catch (error: Throwable) {
             discovery.close()
             throw error
+        }
+    }
+
+    private fun requireEditableSources(context: Context) {
+        check(!context.closed) { AppStrings.ui_source_endpoint_unavailable }
+        requireRuntime(context)
+        check(!context.draft.sourcesLocked.value) { AppStrings.copy_destination_sources_locked }
+    }
+
+    private suspend fun addSources(context: Context, endpoint: CopyEndpointIdentity, files: List<FileSimpleInfo>) {
+        context.draft.sourceMutationMutex.withLock {
+            requireEditableSources(context)
+            val binding = context.discovery.source(endpoint) ?: error(AppStrings.ui_source_endpoint_unavailable)
+            check(bindingIsCurrent(binding)) { AppStrings.ui_source_endpoint_unavailable }
+            val sourceDesk = checkNotNull(binding.desk)
+            val snapshots = files.map { selected ->
+                require(selected.protocol == endpoint.endpoint.protocol && selected.protocolId == endpoint.endpoint.sourceId)
+                val file = stat(sourceDesk, selected)
+                check(!file.isSymbolicLink) { AppStrings.file_symbolic_link_copy_not_supported }
+                val canonical = if (sourceDesk is Local) PathUtils.resolveCanonicalPath(FileAccessPermission.Allowed, file.path)
+                    ?: error(AppStrings.ui_source_endpoint_unavailable) else file.path
+                CopyFileSnapshot(endpoint, file, canonical)
+            }
+            check(!context.closed && bindingIsCurrent(binding)) { AppStrings.ui_source_endpoint_unavailable }
+            val additions = snapshots.fold(emptyList<CopyFileSnapshot>()) { known, snapshot ->
+                if ((context.draft.sources + known).any { it.sameLocation(snapshot) }) known else known + snapshot
+            }
+            if (additions.isEmpty()) return@withLock
+            val lease = retainFileDropResources(additions.map { it.file })
+            try {
+                context.draft.replaceSources(context.draft.sources + additions)
+            } catch (error: Throwable) {
+                lease?.let { ExternalFileResourceLeaseRegistry.releaseProducer(it.id) }
+                throw error
+            }
+            lease?.let { context.leases.add(it) }
+            context.bindings = (context.bindings + binding).distinctBy { it.endpoint }
+            context.versions.clear()
+            context.plans.value = emptyMap()
         }
     }
 
