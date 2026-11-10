@@ -184,3 +184,12 @@ Linux 在普通版、JDK17、临时 Xvfb 下执行 `:app:shared:check --continue
 完整 check 因 Android Host 272 项中 42 项失败而失败，未在干净基线复测，不声称完整检查通过或已证明失败无关。macOS 同步 3 个本轮生产文件、删除专用 Dialog 后，`:app:shared:compileKotlinIosSimulatorArm64` 通过，日志 `/tmp/copy-efab-ios.log`；源码 SHA256 与 Linux 一致。macOS 保留原有工作副本变更，未执行 Xcode 链接、签名或真机操作。
 
 本次 Linux driver 2082042、wrapper 2082271、Xvfb 2082267 及跟踪子进程已退出，macOS wrapper 13610 及跟踪子进程已退出。双语教程 frontmatter、本地链接、图片引用、差异及 OpenSpec 严格检查完成。未重复 core 专项、桌面启动、Windows 或真机验收；纯教程不运行站点完整构建。远端新连接曾出现关闭/握手超时，已使用任务专用 SSH 复用连接完成验证与同步。
+
+
+## 归档与分支收尾
+
+2026-11-10，33/33 任务完成后将增量规范同步到 `openspec/specs/copy-destination-selection/spec.md` 与 `openspec/specs/unified-storage/multi-storage/spec.md`；后者保留原有部分成功与按目标重试要求及既有 Purpose。两份主规范通过严格校验。变更归档至 `openspec/changes/archive/2026-11-10-add-copy-destination-page/`，文档索引同步更新；实现及本次归档收尾提交在本地 `develop`。
+
+本轮只修改规范、归档路径和文档，复用上一轮 JVM 443/443、JS 275/275、Wasm 275/275 及共享 iOS 编译结果，不重复启动构建。完整 shared check 的 42 项 Android Host 失败仍保留为检查限制。远端主开发机清理范围限定为本任务两个工作树、对应任务分支及任务临时文件，验证证据先保存至本地；其他项目、其他工作树和原有未提交内容不在清理范围。
+
+全仓主规范校验 98/98 通过；本次归档项的任务校验通过。全仓归档检查仍有 6 个其他历史归档含未完成任务，本轮没有修改这些归档；未将全仓归档检查记为通过。
