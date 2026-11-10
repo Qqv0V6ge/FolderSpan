@@ -52,18 +52,22 @@ class CopyDestinationUiTest : ChineseLocalizationTest() {
         }
     }
 
-    @Test fun touchAndKeyboardSelectTheResourceWithoutOpeningDirectoryNavigation() = runSkikoComposeUiTest(size = Size(540f, 800f)) {
+    @Test fun touchAndKeyboardShowTheCopyActionOnlyForSelectedDestinations() = runSkikoComposeUiTest(size = Size(540f, 800f)) {
         val (state, targets) = sampleCopyDestinationState()
         state.remove(state.selected.value.single().directory)
         var submitted = 0
         setContent { MaterialTheme { TestPage(state, targets, onSubmit = { submitted++ }) } }
-        onNodeWithTag("copy-submit").assertIsNotEnabled().performTouchInput { click() }
+        onNodeWithTag("copy-submit").assertDoesNotExist()
+        val file = File("build/reports/copy-destination/no-selection.png")
+        file.parentFile.mkdirs()
+        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", file)
         runOnIdle { assertEquals(0, submitted) }
         onNodeWithTag("copy-resource-select:Local").performTouchInput { click() }
         onNodeWithTag("copy-submit").assertIsEnabled()
+        onNodeWithText("${AppStrings.ui_copy} (2)", useUnmergedTree = true).assertIsDisplayed()
         onNodeWithTag("copy-resource-select:Local").performSemanticsAction(SemanticsActions.RequestFocus) { it() }
         onNodeWithTag("copy-resource-select:Local").performKeyInput { pressKey(Key.Spacebar) }
-        onNodeWithTag("copy-submit").assertIsNotEnabled()
+        onNodeWithTag("copy-submit").assertDoesNotExist()
         onNodeWithTag("copy-target-list").performScrollToNode(hasTestTag("copy-target:Device:/storage/emulated/0"))
         onNodeWithTag("copy-select-directory:Device:/storage/emulated/0").performClick()
         onNodeWithTag("copy-submit").performClick()
@@ -143,6 +147,7 @@ class CopyDestinationUiTest : ChineseLocalizationTest() {
         onNodeWithTag("copy-target:Local:/home/webb").assertDoesNotExist()
         onNodeWithTag("copy-add-directory:Local").assertIsEnabled()
         runOnIdle { assertTrue(state.selected.value.isEmpty()) }
+        onNodeWithTag("copy-submit").assertDoesNotExist()
     }
 
     @Test fun submittedLocationsCannotBeRemovedFromTheDraft() = runSkikoComposeUiTest(size = Size(1000f, 900f)) {

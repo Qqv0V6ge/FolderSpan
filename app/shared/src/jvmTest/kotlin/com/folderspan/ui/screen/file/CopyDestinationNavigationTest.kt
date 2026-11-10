@@ -197,7 +197,7 @@ class CopyDestinationNavigationTest : ChineseLocalizationTest() {
                 onNodeWithTag("copy-remove-directory:local:${home.directory.location.path}").performClick()
                 onNodeWithTag("copy-target:local:${home.directory.location.path}").assertDoesNotExist()
                 onNodeWithTag("copy-resource:local").assertIsDisplayed()
-                onNodeWithTag("copy-submit").assertIsNotEnabled()
+                onNodeWithTag("copy-submit").assertDoesNotExist()
                 onNodeWithTag("copy-add-directory:local").assertIsEnabled().performClick()
                 onNodeWithText(AppStrings.ui_select_path).assertIsDisplayed()
                 onNodeWithText(AppStrings.ui_cancel).performClick()
@@ -207,6 +207,7 @@ class CopyDestinationNavigationTest : ChineseLocalizationTest() {
                 onNodeWithText(AppStrings.ui_ok).assertIsEnabled().performClick()
                 waitUntil(timeoutMillis = 10_000) { request.state.selected.value.size == 1 }
                 onNodeWithTag("copy-target:local:${home.directory.location.path}").assertIsDisplayed()
+                onNodeWithTag("copy-submit").assertIsEnabled()
                 runOnIdle { assertTrue(request.state.selected.value.single().directory.sameLocation(home.directory)) }
             }
             AppRoutePayloadStore.release(navigator.routes)

@@ -274,7 +274,7 @@ internal fun CopyDestinationPage(
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
             // Material 3 EFAB 没有 enabled 参数，提交守卫与禁用语义保持一致。
-            ExtendedFloatingActionButton(
+            if (selected.isNotEmpty()) ExtendedFloatingActionButton(
                 onClick = { if (canSubmit) onSubmit() },
                 modifier = Modifier.testTag("copy-submit").semantics {
                     contentDescription = "${AppStrings.ui_copy}, ${AppStrings.copy_destination_selected.format(count = selected.size.toString())}"
