@@ -39,6 +39,57 @@ private class TestStorageContentVaultProvider(
         }
     }
 
+    override suspend fun list(path: String, requestId: String?, batchId: String?) =
+        list(StoragePath(path), requestId, batchId)
+
+    override suspend fun stat(path: StoragePath): Result<NetworkFileEntry> = storageResult {
+        when {
+            path.path in store.directories -> NetworkFileEntry(path.path.substringAfterLast('/'), path.path, true)
+            path.path in store.files -> NetworkFileEntry(path.path.substringAfterLast('/'), path.path, false,
+                store.files.getValue(path.path).size.toLong())
+            else -> throw StorageEntryNotFoundException()
+        }
+    }
+
+    override suspend fun rename(path: StoragePath, newPath: String): Result<Boolean> = storageResult {
+        check(path.path in store.files && newPath !in store.files && newPath !in store.directories)
+        check(newPath.substringBeforeLast('/', "/").ifEmpty { "/" } in store.directories)
+        store.files[newPath] = store.files.remove(path.path)!!
+        store.writes++
+        true
+    }
+    override suspend fun rename(path: String, newPath: String) = rename(StoragePath(path), newPath)
+    override suspend fun move(from: StoragePath, to: StoragePath) = rename(from, to.path)
+
+    override suspend fun delete(path: StoragePath, isDirectory: Boolean): Result<Boolean> = storageResult {
+        check(!isDirectory) { "Recursive directory deletion is forbidden in this fixture" }
+        check(store.files.remove(path.path) != null)
+        store.writes++
+        true
+    }
+    override suspend fun delete(path: String, isDirectory: Boolean) = delete(StoragePath(path), isDirectory)
+    override suspend fun deleteEmptyDirectory(path: StoragePath): Result<Boolean> = storageResult {
+        check(path.path != "/" && path.path in store.directories)
+        val prefix = path.path.trimEnd('/') + "/"
+        check(store.files.keys.none { it.startsWith(prefix) } &&
+            store.directories.none { it != path.path && it.startsWith(prefix) })
+        store.directories.remove(path.path)
+        store.writes++
+        true
+    }
+    override suspend fun deleteEmptyDirectory(path: String) = deleteEmptyDirectory(StoragePath(path))
+
+    override suspend fun download(remotePath: StoragePath, localPath: String, size: Long,
+        onProgress: (Long, Long) -> Unit): Result<Boolean> = storageResult {
+        val bytes = store.files[remotePath.path] ?: throw StorageEntryNotFoundException()
+        check(bytes.size.toLong() == size)
+        FileSystem.SYSTEM.write(localPath.toPath()) { write(bytes) }
+        onProgress(size, size)
+        true
+    }
+    override suspend fun download(remotePath: String, localPath: String, size: Long,
+        onProgress: (Long, Long) -> Unit) = download(StoragePath(remotePath), localPath, size, onProgress)
+
     override suspend fun createFolder(path: StoragePath) = storageResult {
         yield()
         check(path.path !in store.files)

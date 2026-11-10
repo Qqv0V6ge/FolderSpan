@@ -10,6 +10,12 @@ import kotlin.uuid.Uuid
 internal enum class StorageContentCommitKind { Root, File, Directory, Delete }
 
 @Serializable
+internal data class StorageContentDirectoryBinding(
+    val relativePath: String,
+    val reference: StorageReference? = null,
+)
+
+@Serializable
 @OptIn(ExperimentalUuidApi::class)
 internal data class StorageContentCommit(
     val version: Int = 1,
@@ -25,6 +31,7 @@ internal data class StorageContentCommit(
     val ciphertextDigest: String = "",
     val size: Long = 0,
     val updatedDate: Long = 0,
+    val ordinaryDirectory: StorageContentDirectoryBinding? = null,
 ) {
     fun requireValid() {
         require(version == 1) { "Unsupported content commit version" }
@@ -34,6 +41,14 @@ internal data class StorageContentCommit(
         }
         parents.forEach(::requireContentUuid)
         require(size >= 0 && updatedDate >= 0) { "Invalid content metadata" }
+        ordinaryDirectory?.let {
+            require(kind == StorageContentCommitKind.Directory || kind == StorageContentCommitKind.Delete) { "Invalid directory binding" }
+            require(it.relativePath.isNotBlank() && !it.relativePath.startsWith('/') &&
+                it.relativePath.split('/').none { name -> name.isBlank() || name == StorageContentVaultAccess.NAMESPACE } &&
+                it.relativePath.none(Char::isISOControl)) { "Invalid ordinary directory binding" }
+            requireSafeNetworkWritePath("/" + it.relativePath)
+            require(it.reference?.content == null && it.reference?.ancestorPath.isNullOrEmpty()) { "Directory binding contains a local context" }
+        }
         if (kind == StorageContentCommitKind.Root) {
             require(entryId == vaultId && parentId.isEmpty() && name.isEmpty() && parents.isEmpty() &&
                 objectId.isEmpty() && ciphertextLength == 0L && size == 0L) { "Invalid content root record" }
@@ -109,8 +124,8 @@ internal object StorageContentCommitCodec {
     }
 }
 
-/** Bind the existing chunk format to its authenticated logical entry and independent object. */
-internal fun storageContentObjectScope(vaultId: String, entryId: String, objectId: String): String {
-    listOf(vaultId, entryId, objectId).forEach(::requireContentUuid)
-    return "FolderSpan vault object v1\u0000" + Json.encodeToString(listOf(vaultId, entryId, objectId))
+/** The commit authenticates the entry-to-object binding; ciphertext is portable across logical renames. */
+internal fun storageContentObjectScope(vaultId: String, objectId: String): String {
+    listOf(vaultId, objectId).forEach(::requireContentUuid)
+    return "FolderSpan vault object v1\u0000" + Json.encodeToString(listOf(vaultId, objectId))
 }

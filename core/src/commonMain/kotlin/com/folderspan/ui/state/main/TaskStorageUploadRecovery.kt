@@ -19,6 +19,8 @@ internal class TaskUploadSourceIdentity(
     internal val privateStagePath: String? = null,
     internal val privateStageIdentity: String = "",
     internal val privateStageTaskKey: Long? = null,
+    internal val privateStageOperations: StorageContentOperations? = null,
+    internal val privateStageWritable: Boolean = true,
 ) :
     AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<TaskUploadSourceIdentity>
@@ -37,15 +39,18 @@ internal suspend fun uploadTaskFileWithCheckpoint(
     readRange: suspend (Long, Long) -> Result<ByteArray>,
     onProgress: (Long, Long) -> Unit,
 ): Result<Boolean>? {
+    storageContentIdentityError(config, target.storagePath)?.let { return Result.failure(it) }
+    if (storageContentAncestor(config, target.storagePath)) return Result.failure(StorageContentException(
+        StorageContentErrorCode.Conflict, "A password location parent cannot be overwritten by an ordinary upload"))
     val identity = currentCoroutineContext()[TaskUploadSourceIdentity]?.source ?: source
     val sourceRef = TaskRuntimeEndpointRef(identity.protocol, identity.protocolId, identity.path, identity.storageReference)
-    val targetRef = TaskRuntimeEndpointRef(target.protocol, target.protocolId, target.path, target.storageReference)
     val entryId = buildCopyRetryEntry(task.taskType, identity, target).entryKey
     var prepared: StoragePreparedContentUpload? = null
     try {
-        val content = StorageContentPlatform.status(config).getOrThrow()
-        if (content.enabled) {
-            check(content.unlocked) { "Content encryption is locked; unlock or recover it" }
+        val scoped = config.extras.contentEncryption == null || storageContentContains(config, target.storagePath)
+        if (scoped && StorageContentPlatform.uploadEncryptionEnabled(config, task.key, entryId).getOrThrow()) {
+            val content = StorageContentPlatform.status(config).getOrThrow()
+            check(content.unlocked) { "Content encryption is locked; enter the content password" }
             require(source.size >= 0) { "Encrypted upload requires a known source size" }
             val stage = StorageContentPlatform.createStage(task.key, entryId).getOrThrow()
             try {
@@ -77,18 +82,47 @@ internal suspend fun uploadTaskFileWithCheckpoint(
     catch (cancelled: CancellationException) { throw cancelled }
     catch (error: Throwable) { return Result.failure(error) }
     val upload = prepared
+    suspend fun forgetConfirmedContentCheckpoint() {
+        val checkpoint = taskState.loadRuntimeTransferCheckpoint(task.key, entryId)
+        checkpoint?.uploadSession?.let { provider.deleteUploadSession(task.key, it).getOrThrow() }
+        taskState.deleteRuntimeTransferCheckpoint(task.key, entryId)
+    }
+    if (upload?.committed == true) {
+        try { forgetConfirmedContentCheckpoint() }
+        catch (cancelled: CancellationException) { throw cancelled }
+        catch (error: Throwable) { return Result.failure(error) }
+        onProgress(upload.size, upload.size)
+        return Result.success(true)
+    }
+    val actualTarget = try {
+        upload?.target ?: StorageContentPlatform.resolveUploadTarget(config, target.storagePath).getOrThrow()
+    } catch (cancelled: CancellationException) { throw cancelled }
+    catch (error: Throwable) { return Result.failure(error) }
+    if (upload?.uploaded == true) {
+        return try {
+            StorageContentPlatform.recordUploaded(config, task.key, entryId, provider.stat(actualTarget).getOrThrow()).getOrThrow()
+            forgetConfirmedContentCheckpoint()
+            onProgress(upload.size, upload.size)
+            Result.success(true)
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (error: Throwable) { Result.failure(error) }
+    }
+    val targetRef = TaskRuntimeEndpointRef(target.protocol, target.protocolId, actualTarget.path, actualTarget.reference)
     val fileSize = upload?.size ?: source.size
     val uploadRead: suspend (Long, Long) -> Result<ByteArray> = if (upload == null) readRange
         else { start, end -> FileUtils.readFileRange(FileAccessPermission.Allowed, upload.path, start, end) }
     if (fileSize < 0) return null
-    val capabilities = provider.advancedCapabilities(target.storagePath).getOrElse { return Result.failure(it) }
+    val capabilities = provider.advancedCapabilities(actualTarget).getOrElse { return Result.failure(it) }
     when (capabilities.availability(StorageAdvancedFeature.RESUMABLE_UPLOAD)) {
         StorageFeatureAvailability.UNSUPPORTED -> {
             if (upload == null) return null
             return try {
-                val result = provider.upload(upload.path, target.storagePath, upload.size, onProgress)
+                val sourceIdentity = StorageContentPlatform.stageIdentity(task.key, upload.path).getOrThrow()
+                val result = withContext(TaskUploadSourceIdentity(identity, upload.path, sourceIdentity, task.key, StorageContentPlatform, false)) {
+                    provider.upload(upload.path, actualTarget, upload.size, onProgress)
+                }
                 if (result.getOrDefault(false)) {
-                    StorageContentPlatform.recordUploaded(config, task.key, entryId, provider.stat(target.storagePath).getOrThrow()).getOrThrow()
+                    StorageContentPlatform.recordUploaded(config, task.key, entryId, provider.stat(actualTarget).getOrThrow()).getOrThrow()
                 }
                 result
             } catch (cancelled: CancellationException) { throw cancelled }

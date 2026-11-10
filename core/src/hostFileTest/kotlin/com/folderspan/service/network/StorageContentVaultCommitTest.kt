@@ -48,7 +48,7 @@ class StorageContentVaultCommitTest {
         val path = StorageContentFileProtection.createPrivateTempFile(vault.directory, ".cipher-")
         fs.sink(path).buffer().use {
             StorageContentEncryptionV1.encrypt(Buffer().write(source), it, vault.unlocked.key,
-                storageContentObjectScope(vault.unlocked.vaultId, entryId, objectId))
+                storageContentObjectScope(vault.unlocked.vaultId, objectId))
         }
         val ciphertext = fs.read(path) { readByteArray() }
         return StorageContentCommit(vaultId = vault.unlocked.vaultId, operationId = Uuid.random().toString(),

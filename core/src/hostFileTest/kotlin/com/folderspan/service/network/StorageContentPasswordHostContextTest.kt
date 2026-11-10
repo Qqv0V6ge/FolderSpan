@@ -57,6 +57,38 @@ class StorageContentPasswordHostContextTest {
     }
 
     @Test
+    fun reservedRootAndAnOpaqueRootExposingVaultMaterialNeverCreateNestedLocations() = runSuspendTest {
+        val store = TestStorageContentVaultStore()
+        host(store).use { ordinary ->
+            val ref = ordinary.setupPassword(first, password).getOrThrow()
+            val snapshot = store.snapshot()
+            val writes = store.writes
+            val nested = first.copy(extras = first.extras.copy(contentEncryption = ref.copy(
+                root = StoragePath("/.folderspan-vault"))))
+            assertTrue(ordinary.setupPassword(nested, password).isFailure)
+            assertTrue(ordinary.inspectPasswordLocation(nested).isFailure)
+            assertEquals(snapshot, store.snapshot())
+            assertEquals(writes, store.writes)
+            val raw = store.provider()
+            val alias = object : StorageProvider by raw, ChunkReadableNetworkClient {
+                override suspend fun list(path: StoragePath, requestId: String?, batchId: String?) =
+                    raw.list(StoragePath("/.folderspan-vault"), requestId, batchId)
+                override suspend fun downloadByChunks(remotePath: String, size: Long,
+                    onChunk: suspend (ByteArray, Long) -> Result<Unit>): Result<Boolean> =
+                    error("An internal root must be rejected before any nested data read")
+            }
+            val settings = createInMemorySettings()
+            StorageContentHostContext(StorageContentKeyStore(settings), settings,
+                FileSystem.SYSTEM_TEMPORARY_DIRECTORY / ("password-root-test-" + Uuid.random()), { alias }).use {
+                assertTrue(it.setupPassword(first, password).isFailure)
+                assertTrue(it.inspectPasswordLocation(first).isFailure)
+            }
+            assertEquals(snapshot, store.snapshot())
+            assertEquals(writes, store.writes)
+        }
+    }
+
+    @Test
     fun knownUnlockedLocationCanValidateEnableWithoutPasswordAndClosingIntentKeepsKeys() = runSuspendTest {
         val store = TestStorageContentVaultStore()
         host(store).use { source ->
@@ -126,6 +158,78 @@ class StorageContentPasswordHostContextTest {
             assertTrue(restarted.unlock(configured).isFailure)
             restarted.unlockPassword(configured, password).getOrThrow()
             assertTrue(restarted.status(configured).getOrThrow().unlocked)
+        }
+    }
+
+    @Test
+    fun reauthorizingOrRemovingTheSameLocalAccountCannotInheritContentUnlock() = runSuspendTest {
+        val accountId = Uuid.random().toString()
+        val credential = StorageCredential(accountId, StorageAccountKind.Nextcloud, "fixture-provider-user",
+            "Disposable content authorization fixture", server = "https://fixture.invalid", username = "fixture",
+            accessToken = "disposable-fixture-token")
+        val config = NetworkConnectionConfig("Nextcloud", credential.server, "", "",
+            extras = NetworkDriveExtras(cloud = CloudDriveExtras(accountId = accountId, connectionId = Uuid.random().toString())))
+        val store = TestStorageContentVaultStore()
+        try {
+            StorageAccounts.install(credential)
+            val settings = createInMemorySettings()
+            val keys = StorageContentKeyStore(settings)
+            StorageContentHostContext(keys, settings,
+                FileSystem.SYSTEM_TEMPORARY_DIRECTORY / ("password-lock-test-" + Uuid.random()),
+                { store.provider() }).use { context ->
+                val ref = context.setupPassword(config, password).getOrThrow()
+                val configured = config.copy(extras = config.extras.copy(contentEncryption = ref))
+                assertTrue(context.status(configured).getOrThrow().unlocked)
+                val originalOwner = storageContentPasswordOwner(configured, ref.root) + "|" +
+                    StorageAccounts.authorizationGeneration(configured)
+                StorageAccounts.install(credential.copy(accessToken = "reauthorized-fixture-token"), accountId)
+                assertFalse(context.status(configured).getOrThrow().unlocked)
+                context.lock(configured).getOrThrow()
+                assertFails { keys.keyForPasswordOperation(storageContentScope(configured), originalOwner) }
+                assertTrue(context.resolveDownload(configured,
+                    com.folderspan.data.file.FileSimpleInfo.nullFileSimpleInfo().copy(path = "/file")).isFailure)
+                context.unlockPassword(configured, password).getOrThrow()
+                assertTrue(context.status(configured).getOrThrow().unlocked)
+                val previousOwner = storageContentPasswordOwner(configured, ref.root) + "|" +
+                    StorageAccounts.authorizationGeneration(configured)
+                StorageAccounts.install(credential, accountId)
+                context.unlockPassword(configured, password).getOrThrow()
+                assertFails { keys.keyForPasswordOperation(storageContentScope(configured), previousOwner) }
+                StorageAccounts.store.remove(accountId)
+                assertFalse(context.status(configured).getOrThrow().unlocked)
+                StorageAccounts.install(credential)
+                assertFalse(context.status(configured).getOrThrow().unlocked)
+            }
+        } finally {
+            runCatching { StorageAccounts.store.remove(accountId) }
+            com.folderspan.createSettings().remove("auth.storage.account-generation." + accountId)
+        }
+    }
+
+    @Test
+    fun reauthorizationDuringInitializationRejectsItsLateUnlock() = runSuspendTest {
+        val accountId = Uuid.random().toString()
+        val credential = StorageCredential(accountId, StorageAccountKind.Nextcloud, "fixture-provider-user",
+            "Disposable late authorization fixture", server = "https://fixture.invalid", accessToken = "fixture-token")
+        val config = NetworkConnectionConfig("Nextcloud", credential.server, "", "",
+            extras = NetworkDriveExtras(cloud = CloudDriveExtras(accountId = accountId)))
+        val store = TestStorageContentVaultStore()
+        val settings = createInMemorySettings()
+        try {
+            StorageAccounts.install(credential)
+            val context = StorageContentHostContext(StorageContentKeyStore(settings), settings,
+                FileSystem.SYSTEM_TEMPORARY_DIRECTORY / ("password-host-test-" + Uuid.random()),
+                { store.provider(afterWrite = { name ->
+                    if (name.endsWith(".location")) StorageAccounts.install(credential, accountId)
+                }) })
+            context.use {
+                assertTrue(it.setupPassword(config, password).isFailure)
+                assertFalse(settings.keys.any { key -> key.startsWith("auth.storage.password-location.key.") })
+                assertEquals(2, store.files.size)
+            }
+        } finally {
+            runCatching { StorageAccounts.store.remove(accountId) }
+            com.folderspan.createSettings().remove("auth.storage.account-generation." + accountId)
         }
     }
 

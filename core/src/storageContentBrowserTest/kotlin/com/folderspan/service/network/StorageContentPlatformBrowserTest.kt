@@ -1,5 +1,6 @@
 package com.folderspan.service.network
 
+import com.folderspan.createSettings
 import com.folderspan.data.main.network.CloudDriveExtras
 import com.folderspan.data.main.network.NetworkDriveExtras
 import com.folderspan.service.webui.*
@@ -17,7 +18,7 @@ class StorageContentPlatformBrowserTest {
     @Test
     fun runtimeSessionsPasswordsAndUncertainWritesKeepTheirOriginalContext() = runSuspendTest {
         coroutineScope {
-            val fixtureUrl = js("globalThis.__karma__ && globalThis.__karma__.config.storageContentTestUrl") as? String
+            val fixtureUrl = storageContentFixtureUrl(runtime = false)
                 ?: error("Start storage-content-browser-fixture.cjs and set FOLDERSPAN_STORAGE_CONTENT_TEST_URL")
             val first = WebUiRuntimeAddress.parse(fixtureUrl)
             val taskKey = Random.nextInt(1, Int.MAX_VALUE).toLong()
@@ -33,6 +34,7 @@ class StorageContentPlatformBrowserTest {
                 WebUiAttachment.sessionToken = token
                 if (stores.keys.none { it.origin == target.origin }) {
                     val settings = RuntimeScopedSettings(StorageSettings(), target.origin)
+                    createSettings()
                     stores[target] = settings to settings.keys.associateWith { settings.getStringOrNull(it) }
                 }
                 WebUiPlatformClient.connection = WebUiManagementConnection.connect(
@@ -70,10 +72,13 @@ class StorageContentPlatformBrowserTest {
 
                 attach(first, "test-session-renewed")
                 val renewed = stage("renewed-session")
+                val staleStage = StorageContentPlatform.createStage(taskKey, "old-runtime-private-stage").getOrThrow()
                 assertNotEquals(initial["handle"], renewed["handle"])
                 assertEquals(initial["taskReference"], renewed["taskReference"])
                 val second = WebUiRuntimeAddress.parse(initial.getValue("otherRuntime").jsonPrimitive.content)
                 attach(second, "test-session-second")
+                assertEquals("Runtime encryption context changed", StorageContentPlatform.stageIdentity(taskKey, staleStage).exceptionOrNull()?.message)
+                assertEquals("Runtime encryption context changed", StorageContentPlatform.completeStageWrite(taskKey, staleStage, "old-identity").exceptionOrNull()?.message)
                 assertFalse(StorageContentPlatform.status(config).getOrThrow().metadataProtectionAvailable)
                 val switched = stage("second-runtime")
                 assertNotEquals(renewed["handle"], switched["handle"])

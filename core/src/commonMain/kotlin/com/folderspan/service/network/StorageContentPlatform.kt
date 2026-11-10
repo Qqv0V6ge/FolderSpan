@@ -31,7 +31,7 @@ data class StorageContentDownload(val file: FileSimpleInfo, val target: StorageP
 
 @Serializable
 data class StoragePreparedContentUpload(val path: String, val size: Long, val sourceVersion: String,
-    val target: StoragePath? = null)
+    val target: StoragePath? = null, val uploaded: Boolean = false, val committed: Boolean = false)
 
 /** Stable connection and configured directory/library identity; never OAuth secrets or display names. */
 @OptIn(ExperimentalUuidApi::class)
@@ -92,6 +92,9 @@ interface StorageContentOperations {
     /** Returns an identity only for a registered staging file owned by this task and execution session. */
     suspend fun stageIdentity(taskKey: Long, path: String): Result<String> =
         Result.failure(UnsupportedOperationException("Staging identity is unavailable on this execution host"))
+    /** Finish an admitted provider write that may have replaced its registered private file. */
+    suspend fun completeStageWrite(taskKey: Long, path: String, expectedIdentity: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("Staging writes are unavailable on this execution host"))
     suspend fun prepareUpload(config: NetworkConnectionConfig, taskKey: Long, entryId: String,
         source: FileSimpleInfo, stagedPath: String): Result<StoragePreparedContentUpload?>
     suspend fun beforeMutation(config: NetworkConnectionConfig, path: StoragePath): Result<Unit> = Result.success(Unit)

@@ -30,10 +30,58 @@ actual object StorageContentPlatform : StorageContentOperations {
     private val mutex = Mutex()
     private var contextHandle: String? = null
     private var owner: Context? = null
+    private data class PrivatePath(val context: Context, val handle: String, val taskKey: Long,
+        val entryId: String, val writable: Boolean)
+    private val privatePaths = mutableMapOf<String, PrivatePath>()
+
+    private fun rememberPrivatePath(path: String, taskKey: Long, entryId: String, writable: Boolean) {
+        val current = checkNotNull(owner)
+        current.requireCurrent()
+        privatePaths[path] = PrivatePath(current, checkNotNull(contextHandle), taskKey, entryId, writable)
+    }
+
+    internal fun ownsPrivatePath(path: String): Boolean = path in privatePaths
+
+    private fun privatePath(path: String, taskKey: Long? = null, writing: Boolean = false): PrivatePath {
+        val access = checkNotNull(privatePaths[path]) { "Unknown private content path" }
+        access.context.requireCurrent()
+        check(taskKey == null || access.taskKey == taskKey) { "Private content task changed" }
+        check(!writing || access.writable) { "Encrypted upload sources are read-only" }
+        return access
+    }
+
+    private suspend fun privateFile(method: String, path: String, arguments: String = "", body: ByteArray? = null): WebUiHttpExchange {
+        val access = privatePath(path, writing = method != "GET")
+        val query = "?handle=" + encodeWebUiQuery(access.handle) + "&taskKey=" + access.taskKey +
+            "&taskReference=" + encodeWebUiQuery(taskReference(access.taskKey)) + "&path=" + encodeWebUiQuery(path) + arguments
+        val response = WebUiPlatformClient.exchange(method, "$WEB_UI_PLATFORM_PATH/storage/content/private-file$query",
+            body, if (body != null) "application/octet-stream" else null)
+        access.context.requireCurrent()
+        return response
+    }
+
+    internal suspend fun privateFileInfo(path: String): FileSimpleInfo =
+        WebUiPlatformClient.json.decodeFromString(privateFile("GET", path, "&metadata=true").body.decodeToString())
+
+    internal suspend fun readPrivateRange(path: String, start: Long, end: Long): ByteArray {
+        require(start >= 0 && end >= start && end - start <= WEB_UI_FILE_STREAM_CHUNK_BYTES)
+        return privateFile("GET", path, "&offset=$start&length=" + (end - start)).body
+    }
+
+    internal suspend fun writePrivateRange(path: String, size: Long, bytes: ByteArray, offset: Long) {
+        require(bytes.size <= WEB_UI_FILE_STREAM_CHUNK_BYTES)
+        privateFile("PUT", path, "&offset=$offset&size=$size", bytes)
+    }
+
+    internal suspend fun deletePrivateFile(path: String): Boolean {
+        val deleted = WebUiPlatformClient.json.decodeFromString<Boolean>(privateFile("DELETE", path).body.decodeToString())
+        privatePaths.remove(path)
+        return deleted
+    }
 
     private suspend fun handle(expected: Context): String = mutex.withLock {
         expected.requireCurrent()
-        if (owner != expected) { contextHandle = null; owner = expected }
+        if (owner != expected) { contextHandle = null; owner = expected; privatePaths.clear() }
         contextHandle ?: WebUiPlatformClient.post<WebUiHandle, WebUiHandle>(
             "/storage/content/open", WebUiHandle("")).id.also {
                 expected.requireCurrent()
@@ -114,11 +162,29 @@ actual object StorageContentPlatform : StorageContentOperations {
         check(request<Boolean>("enabled") { WebUiStorageContentRequest(it, config, enabled = enabled) })
     }
     override suspend fun createStage(taskKey: Long, entryId: String): Result<String> = platformResult {
-        request("stage") { WebUiStorageContentRequest(it, taskKey = taskKey, entryId = entryId, taskReference = taskReference(taskKey)) }
+        request<String>("stage") { WebUiStorageContentRequest(it, taskKey = taskKey, entryId = entryId, taskReference = taskReference(taskKey)) }
+            .also { rememberPrivatePath(it, taskKey, entryId, true) }
+    }
+    override suspend fun stageIdentity(taskKey: Long, path: String): Result<String> = platformResult {
+        privatePath(path, taskKey)
+        request("stage-identity") { WebUiStorageContentRequest(it, taskKey = taskKey, stagedPath = path, taskReference = taskReference(taskKey)) }
+    }
+    override suspend fun completeStageWrite(taskKey: Long, path: String, expectedIdentity: String): Result<Unit> = platformResult {
+        privatePath(path, taskKey, writing = true)
+        check(request<Boolean>("stage-complete") { WebUiStorageContentRequest(it, taskKey = taskKey,
+            stagedPath = path, taskReference = taskReference(taskKey), expectedIdentity = expectedIdentity) })
     }
     override suspend fun prepareUpload(config: NetworkConnectionConfig, taskKey: Long, entryId: String,
         source: FileSimpleInfo, stagedPath: String): Result<StoragePreparedContentUpload?> = platformResult {
-        request("prepare") { WebUiStorageContentRequest(it, config, taskKey, entryId, source, stagedPath, taskReference = taskReference(taskKey)) }
+        privatePath(stagedPath, taskKey, writing = true)
+        val prepared = request<StoragePreparedContentUpload?>("prepare") {
+            WebUiStorageContentRequest(it, config, taskKey, entryId, source, stagedPath, taskReference = taskReference(taskKey))
+        }
+        privatePaths.entries.removeAll { it.value.taskKey == taskKey && it.value.entryId == entryId && !it.value.writable }
+        if (prepared != null && !prepared.uploaded && !prepared.committed && prepared.path.isNotBlank()) {
+            rememberPrivatePath(prepared.path, taskKey, entryId, false)
+        }
+        prepared
     }
     override suspend fun beforeMutation(config: NetworkConnectionConfig, path: StoragePath): Result<Unit> = platformResult {
         check(request<Boolean>("mutation") { WebUiStorageContentRequest(it, config, target = path) })
@@ -135,6 +201,8 @@ actual object StorageContentPlatform : StorageContentOperations {
     }
     override suspend fun publishDownload(config: NetworkConnectionConfig, taskKey: Long, file: FileSimpleInfo,
         stagedPath: String, destinationPath: String): Result<Boolean> = platformResult {
+        privatePath(stagedPath, taskKey, writing = true)
+        if (ownsPrivatePath(destinationPath)) privatePath(destinationPath, taskKey, writing = true)
         request("publish") { WebUiStorageContentRequest(it, config, taskKey, file = file,
             stagedPath = stagedPath, destinationPath = destinationPath, taskReference = taskReference(taskKey)) }
     }
@@ -161,5 +229,6 @@ actual object StorageContentPlatform : StorageContentOperations {
     }
     override suspend fun cleanup(taskKey: Long): Result<Unit> = platformResult {
         check(request<Boolean>("cleanup") { WebUiStorageContentRequest(it, taskKey = taskKey, taskReference = taskReference(taskKey)) })
+        privatePaths.entries.removeAll { it.value.taskKey == taskKey }
     }
 }

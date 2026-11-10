@@ -23,7 +23,7 @@ internal class StorageContentKeyStore(private val settings: Settings = createSto
     private val json = Json { encodeDefaults = true }
     private val stateLock = TaskRuntimeStoreLock()
 
-    fun unlockPasswordLocation(scope: String, owner: String, key: ByteArray) = locked {
+    fun unlockPasswordLocation(scope: String, owner: String, key: ByteArray, authorizationOwner: String? = null) = locked {
         require(key.size == 32 && owner.isNotBlank()) { "Invalid password location key ownership" }
         val name = passwordKeyName(scope)
         settings.getStringOrNull(name)?.let {
@@ -39,7 +39,10 @@ internal class StorageContentKeyStore(private val settings: Settings = createSto
             } finally { existing.fill(0) }
         }
         settings.putString(name, json.encodeToString(PasswordLocationRecord(key = Base64.encode(key))))
-        passwordUnlocked.remove(scope to owner)?.fill(0)
+        if (authorizationOwner != null) {
+            require(owner == authorizationOwner || owner.startsWith(authorizationOwner + "|")) { "Invalid password authorization owner" }
+            retirePasswordAuthorization(scope, authorizationOwner)
+        } else passwordUnlocked.remove(scope to owner)?.fill(0)
         passwordUnlocked[scope to owner] = key.copyOf()
     }
 
@@ -55,6 +58,16 @@ internal class StorageContentKeyStore(private val settings: Settings = createSto
     fun lockPasswordLocation(scope: String, owner: String) = locked {
         passwordUnlocked.remove(scope to owner)?.fill(0)
         Unit
+    }
+
+    fun lockPasswordAuthorization(scope: String, owner: String) = locked {
+        retirePasswordAuthorization(scope, owner)
+    }
+
+    private fun retirePasswordAuthorization(scope: String, owner: String) {
+        passwordUnlocked.keys.filter { (vault, value) ->
+            vault == scope && (value == owner || value.startsWith(owner + "|"))
+        }.forEach { passwordUnlocked.remove(it)?.fill(0) }
     }
 
     private fun passwordKeyName(scope: String) =

@@ -16,7 +16,7 @@ class StorageContentCommitTest {
     private val entryId = Uuid.random().toString()
     private val objectId = Uuid.random().toString()
     private val key = ByteArray(32) { it.toByte() }
-    private val scope = storageContentObjectScope(vaultId, entryId, objectId)
+    private val scope = storageContentObjectScope(vaultId, objectId)
     private val record = StorageContentCommit(vaultId = vaultId, operationId = Uuid.random().toString(),
         entryId = entryId, parentId = vaultId, name = "普通名称.txt", kind = StorageContentCommitKind.File,
         objectId = objectId, ciphertextLength = 160, ciphertextDigest = "ab".repeat(32))
@@ -69,9 +69,8 @@ class StorageContentCommitTest {
         try {
             FileSystem.SYSTEM.write(destination) { write(previous) }
             val scopes = listOf(
-                storageContentObjectScope(Uuid.random().toString(), entryId, objectId),
-                storageContentObjectScope(vaultId, Uuid.random().toString(), objectId),
-                storageContentObjectScope(vaultId, entryId, Uuid.random().toString()),
+                storageContentObjectScope(Uuid.random().toString(), objectId),
+                storageContentObjectScope(vaultId, Uuid.random().toString()),
             )
             for (other in scopes) {
                 assertFails { StorageContentEncryptionV1.decryptAndPublish(Buffer().write(bytes), destination, key, other) }

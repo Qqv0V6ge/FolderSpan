@@ -148,7 +148,7 @@ compose.desktop {
                 licenseFile.set(rootProject.file("LICENSE"))
                 appResourcesRootDir.set(rootProject.layout.buildDirectory.dir("generated/desktop-license-resources"))
             }
-            modules("java.sql", "java.net.http")
+            modules("java.sql", "java.net.http", "java.security.jgss", "java.rmi", "java.management")
         }
         buildTypes {
             release {

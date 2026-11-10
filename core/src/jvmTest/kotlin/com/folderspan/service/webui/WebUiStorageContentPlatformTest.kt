@@ -13,7 +13,8 @@ import kotlin.test.*
 
 class WebUiStorageContentPlatformTest {
     private class Fixture {
-        val directory = Files.createTempDirectory("password-platform-test")
+        val directory = Files.createTempDirectory(Files.createDirectories(java.nio.file.Path.of(
+            com.folderspan.utils.PathUtils.getCachePath())), "password-platform-test")
         val settings = MapSettings()
         val store = TestStorageContentVaultStore()
         val contexts = mutableListOf<StorageContentHostContext>()
@@ -30,6 +31,15 @@ class WebUiStorageContentPlatformTest {
                     StorageContentHostContext(StorageContentKeyStore(settings), settings, directory,
                         providerFactory = { store.provider() }).also(contexts::add)
                 }, resolveTask = { _, reference -> reference.hashCode().toLong() })
+        suspend fun privateFile(session: WebUiPlatformSession, input: WebUiStorageContentRequest, method: String,
+            arguments: String = "", body: ByteArray = byteArrayOf()): LinkShareHttpResponse {
+            fun encode(value: String) = java.net.URLEncoder.encode(value, java.nio.charset.StandardCharsets.UTF_8)
+            val query = "?handle=" + encode(input.handle) + "&taskKey=" + input.taskKey +
+                "&taskReference=" + encode(input.taskReference) + "&path=" + encode(input.stagedPath) + arguments
+            return storageContentPlatformRequest(LinkShareHttpRequest.from(method,
+                "$WEB_UI_PLATFORM_PATH/storage/content/private-file$query",
+                body = LinkShareHttpRequestBody.Bytes(body)), session)
+        }
         suspend fun open(session: WebUiPlatformSession): WebUiStorageContentRequest = WebUiStorageContentRequest(
             platformJson.decodeFromString<WebUiHandle>(request(session, "open", WebUiStorageContentRequest("")).bytes().decodeToString()).id,
             config)
@@ -193,6 +203,97 @@ class WebUiStorageContentPlatformTest {
             val other = fixture.open(second)
             fixture.request(second, "stage", task.copy(handle = other.handle, taskReference = UUID.randomUUID().toString()))
             assertFails { fixture.request(second, "cleanup", task.copy(handle = other.handle)) }
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun privateStageIoIsBoundedAndCannotCrossItsHandleTaskOrRegisteredIdentity(): Unit = runBlocking {
+        val fixture = Fixture()
+        val session = fixture.session("private-stage")
+        val other = fixture.session("other-stage")
+        try {
+            val base = fixture.open(session).copy(taskKey = 99, entryId = "plain", taskReference = UUID.randomUUID().toString())
+            val path = platformJson.decodeFromString<String>(fixture.request(session, "stage", base).bytes().decodeToString())
+            val stage = base.copy(stagedPath = path)
+            assertFails { checkedPlatformPath(path) }
+            fixture.privateFile(session, stage, "PUT", "&size=5&offset=0", byteArrayOf(1, 2))
+            fixture.privateFile(session, stage, "PUT", "&size=5&offset=2", byteArrayOf(3, 4, 5))
+            val info = platformJson.decodeFromString<com.folderspan.data.file.FileSimpleInfo>(
+                fixture.privateFile(session, stage, "GET", "&metadata=true").bytes().decodeToString())
+            assertEquals(5L, info.size)
+            assertContentEquals(byteArrayOf(1, 2, 3, 4, 5),
+                fixture.privateFile(session, stage, "GET", "&offset=0&length=5").bytes())
+            assertFails { fixture.privateFile(session, stage, "GET", "&offset=4&length=2") }
+            assertFails { fixture.privateFile(session, stage, "PUT", "&size=1048577&offset=0", ByteArray(1048577)) }
+            assertFails { fixture.privateFile(session, stage.copy(taskKey = 100), "GET", "&metadata=true") }
+            assertFails { fixture.privateFile(session, stage.copy(taskReference = UUID.randomUUID().toString()), "DELETE") }
+            assertFails { fixture.privateFile(other, stage, "GET", "&metadata=true") }
+            val unrelated = Files.write(fixture.directory.resolve("not-registered"), byteArrayOf(9))
+            assertFails { fixture.privateFile(session, stage.copy(stagedPath = unrelated.toString()), "DELETE") }
+            assertContentEquals(byteArrayOf(9), Files.readAllBytes(unrelated))
+            val identity = platformJson.decodeFromString<String>(fixture.request(session, "stage-identity", stage).bytes().decodeToString())
+            assertEquals(200, fixture.request(session, "stage-complete", stage.copy(expectedIdentity = identity)).statusCode)
+            assertFails { fixture.request(session, "stage-complete", stage.copy(expectedIdentity = "wrong-identity")) }
+            val original = java.nio.file.Path.of(path)
+            val moved = original.resolveSibling(original.fileName.toString() + ".moved")
+            Files.move(original, moved)
+            Files.write(original, byteArrayOf(7))
+            assertFails { fixture.privateFile(session, stage, "GET", "&metadata=true") }
+            Files.delete(original)
+            Files.move(moved, original)
+            assertEquals(200, fixture.privateFile(session, stage, "DELETE").statusCode)
+            assertEquals(200, fixture.privateFile(session, stage, "DELETE").statusCode)
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun preparedCipherIsReadOnlyAndPublicationCanTargetAnotherOwnedStage(): Unit = runBlocking {
+        val fixture = Fixture()
+        val session = fixture.session("private-pipeline")
+        try {
+            val initial = fixture.open(session)
+            val reference = platformJson.decodeFromString<StorageContentLocationReference>(
+                fixture.request(session, "setup-password", initial.copy(password = "private pipeline password")).bytes().decodeToString())
+            val config = initial.config!!.copy(extras = NetworkDriveExtras(contentEncryption = reference))
+            val base = initial.copy(config = config, taskKey = 110, entryId = "file", taskReference = UUID.randomUUID().toString())
+            val plain = byteArrayOf(3, 1, 4, 1, 5)
+            suspend fun stage(entry: String): String = platformJson.decodeFromString<String>(
+                fixture.request(session, "stage", base.copy(entryId = entry)).bytes().decodeToString())
+            val source = com.folderspan.data.file.FileSimpleInfo.pathFileSimpleInfo("/original.txt").copy(isDirectory = false, size = plain.size.toLong())
+            val input = base.copy(stagedPath = stage("upload"), file = source)
+            fixture.privateFile(session, input, "PUT", "&size=5&offset=0", plain.copyOf())
+            val prepared = platformJson.decodeFromString<StoragePreparedContentUpload>(
+                fixture.request(session, "prepare", input).bytes().decodeToString())
+            assertFalse(prepared.uploaded || prepared.committed)
+            val cipher = base.copy(stagedPath = prepared.path)
+            val bytes = fixture.privateFile(session, cipher, "GET", "&offset=0&length=" + prepared.size).bytes()
+            assertTrue(bytes.size > plain.size)
+            assertFails { fixture.privateFile(session, cipher, "PUT", "&size=0&offset=0") }
+            assertFails { fixture.privateFile(session, cipher, "DELETE") }
+            assertFails { fixture.request(session, "stage-complete", cipher.copy(expectedIdentity = "anything")) }
+            assertEquals(200, fixture.privateFile(session, input, "DELETE").statusCode)
+            val target = StoragePath("/logical.txt")
+            fixture.request(session, "begin", base.copy(target = target))
+            val rawTarget = requireNotNull(prepared.target)
+            fixture.store.files[rawTarget.path] = bytes.copyOf()
+            fixture.request(session, "record", base.copy(entry = fixture.store.provider().stat(rawTarget).getOrThrow()))
+            val logical = source.copy(path = target.path)
+            val resolved = platformJson.decodeFromString<StorageContentDownload>(
+                fixture.request(session, "resolve-download", base.copy(file = logical)).bytes().decodeToString())
+            val download = base.copy(stagedPath = stage("download"), file = resolved.file)
+            fixture.privateFile(session, download, "PUT", "&size=" + bytes.size + "&offset=0", bytes.copyOf())
+            val destination = stage("published")
+            assertTrue(platformJson.decodeFromString<Boolean>(fixture.request(session, "publish",
+                download.copy(destinationPath = destination)).bytes().decodeToString()))
+            assertContentEquals(plain, fixture.privateFile(session, base.copy(stagedPath = destination),
+                "GET", "&offset=0&length=5").bytes())
+            Files.deleteIfExists(java.nio.file.Path.of(prepared.path))
+            val retry = base.copy(stagedPath = stage("retry"), file = source)
+            fixture.privateFile(session, retry, "PUT", "&size=5&offset=0", plain.copyOf())
+            val confirmed = platformJson.decodeFromString<StoragePreparedContentUpload>(
+                fixture.request(session, "prepare", retry).bytes().decodeToString())
+            assertTrue(confirmed.committed && confirmed.uploaded)
+            assertEquals("", confirmed.path)
         } finally { fixture.close() }
     }
 

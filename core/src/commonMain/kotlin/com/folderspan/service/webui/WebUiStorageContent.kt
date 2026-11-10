@@ -22,6 +22,7 @@ internal data class WebUiStorageContentRequest(
     val target: StoragePath? = null,
     val destination: StoragePath? = null,
     val isDirectory: Boolean = false,
+    val expectedIdentity: String = "",
 ) {
     override fun toString() = "WebUiStorageContentRequest()"
 }

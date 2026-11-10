@@ -29,6 +29,7 @@ internal class StorageContentHostContext(
     private val providerFactory: (NetworkConnectionConfig) -> StorageProvider = NetworkClientFactory::create,
 ) : StorageContentOperations, AutoCloseable {
     private val stages = mutableMapOf<Path, Pair<Long, String>>()
+    private val cipherSources = mutableMapOf<Path, Pair<Long, String>>()
     private val stageLock = TaskRuntimeStoreLock()
     private var closed = false
     private val fileSystem = FileSystem.SYSTEM
@@ -46,7 +47,7 @@ internal class StorageContentHostContext(
             require(root.path.startsWith('/') && root.path.none(Char::isISOControl)) { "Invalid password location root" }
             val capabilities = provider.effectiveCapabilities().getOrThrow()
             val available = provider is ChunkReadableNetworkClient && capabilities.read
-            val id = if (available) StorageContentVaultAccess(provider, root, settings, storageContentPasswordOwner(config, root))
+            val id = if (available) StorageContentVaultAccess(provider, root, settings, passwordOwner(config, root))
                 .inspect(config.extras.contentEncryption?.vaultId.orEmpty()) else null
             StorageContentLocationStatus(available = available,
                 writable = available && capabilities.write && !config.extras.cloud.readOnly, root = root,
@@ -67,7 +68,7 @@ internal class StorageContentHostContext(
             val root = config.extras.contentEncryption?.root ?: provider.rootLocation
             requireSafeNetworkWritePath(root.path)
             require(root.path.startsWith('/')) { "Password location requires an absolute root" }
-            val owner = storageContentPasswordOwner(config, root)
+            val owner = passwordOwner(config, root)
             val unlocked = StorageContentVaultAccess(provider, root, settings, owner)
                 .initializeOrUnlock(password, config.extras.contentEncryption?.vaultId.orEmpty())
             try {
@@ -75,8 +76,9 @@ internal class StorageContentHostContext(
                 val configured = config.copy(extras = config.extras.copy(contentEncryption = reference))
                 withStageLock {
                     check(!closed) { "Content context is closed" }
-                    keys.unlockPasswordLocation(storageContentScope(configured),
-                        storageContentPasswordOwner(configured, root), unlocked.key)
+                    check(owner == passwordOwner(configured, root)) { "Storage authorization changed while setting the content password" }
+                    keys.unlockPasswordLocation(storageContentScope(configured), owner, unlocked.key,
+                        authorizationOwner = storageContentPasswordOwner(configured, root))
                 }
                 reference
             } finally { unlocked.key.fill(0) }
@@ -88,13 +90,15 @@ internal class StorageContentHostContext(
         val reference = checkNotNull(config.extras.contentEncryption) { "Password location reference is missing" }
         val scope = storageContentScope(config)
         withProvider(config) { provider ->
-            val owner = storageContentPasswordOwner(config, reference.root)
+            val owner = passwordOwner(config, reference.root)
             val unlocked = StorageContentVaultAccess(provider, reference.root, settings, owner)
                 .unlock(password, reference.vaultId)
             try {
                 withStageLock {
                     check(!closed) { "Content context is closed" }
-                    keys.unlockPasswordLocation(scope, owner, unlocked.key)
+                    check(owner == passwordOwner(config, reference.root)) { "Storage authorization changed while unlocking content" }
+                    keys.unlockPasswordLocation(scope, owner, unlocked.key,
+                        authorizationOwner = storageContentPasswordOwner(config, reference.root))
                 }
             } finally { unlocked.key.fill(0) }
         }
@@ -104,7 +108,7 @@ internal class StorageContentHostContext(
         val reference = config.extras.contentEncryption
         if (reference != null) withProvider(config) { provider ->
             val scope = storageContentScope(config)
-            val state = keys.passwordLocationStatus(scope, storageContentPasswordOwner(config, reference.root))
+            val state = keys.passwordLocationStatus(scope, passwordOwner(config, reference.root))
             val permissions = provider.effectiveCapabilities().getOrThrow()
             StorageContentStatus(scope = scope, enabled = reference.enabled, unlocked = state.second,
                 available = provider is ChunkReadableNetworkClient && permissions.read, hasKey = state.first,
@@ -175,7 +179,7 @@ internal class StorageContentHostContext(
     }
     override suspend fun lock(config: NetworkConnectionConfig): Result<Unit> = storageResult {
         val reference = config.extras.contentEncryption
-        if (reference != null) keys.lockPasswordLocation(storageContentScope(config),
+        if (reference != null) keys.lockPasswordAuthorization(storageContentScope(config),
             storageContentPasswordOwner(config, reference.root))
         else keys.lock(storageContentScope(config))
     }
@@ -186,8 +190,8 @@ internal class StorageContentHostContext(
                 if (!provider.effectiveCapabilities().getOrThrow().write || config.extras.cloud.readOnly) {
                     throw StorageContentException(StorageContentErrorCode.ReadOnly, "This location is read-only")
                 }
-                val key = keys.keyForPasswordOperation(storageContentScope(config), storageContentPasswordOwner(config, reference.root))
-                try { StorageContentVaultAccess(provider, reference.root, settings, storageContentPasswordOwner(config, reference.root))
+                val key = keys.keyForPasswordOperation(storageContentScope(config), passwordOwner(config, reference.root))
+                try { StorageContentVaultAccess(provider, reference.root, settings, passwordOwner(config, reference.root))
                     .history(reference.vaultId, key) } finally { key.fill(0) }
             }
             return@storageResult
@@ -213,6 +217,286 @@ internal class StorageContentHostContext(
         finally { key.fill(0) }
     }
 
+
+    private fun passwordOwner(config: NetworkConnectionConfig, root: StoragePath): String =
+        storageContentPasswordOwner(config, root) + "|" + StorageAccounts.authorizationGeneration(config)
+
+    private fun inPasswordLocation(config: NetworkConnectionConfig, path: StoragePath): Boolean {
+        val ref = config.extras.contentEncryption ?: return false
+        storageContentScope(config)
+        return path.reference?.content?.vaultId == ref.vaultId ||
+            path.path == ref.root.path.trimEnd('/').ifEmpty { "/" } ||
+            path.path.startsWith(ref.root.path.trimEnd('/') + "/")
+    }
+
+    private suspend fun <T> withPasswordLocation(config: NetworkConnectionConfig, write: Boolean = false,
+        block: suspend (StorageContentLogicalAccess, StorageContentVaultAccess, ByteArray) -> T): T {
+        withStageLock { check(!closed) { "Content context is closed" } }
+        val ref = checkNotNull(config.extras.contentEncryption)
+        val scope = storageContentScope(config)
+        return withProvider(config) { provider ->
+            if (write && (!provider.effectiveCapabilities().getOrThrow().write || config.extras.cloud.readOnly)) {
+                throw StorageContentException(StorageContentErrorCode.ReadOnly, "This location is read-only")
+            }
+            val owner = passwordOwner(config, ref.root)
+            val key = keys.keyForPasswordOperation(scope, owner)
+            try {
+                val access = StorageContentVaultAccess(provider, ref.root, settings, owner)
+                block(StorageContentLogicalAccess(provider, ref, access, key), access, key)
+            } finally { key.fill(0) }
+        }
+    }
+
+    override suspend fun logicalList(config: NetworkConnectionConfig, directory: StoragePath): Result<List<NetworkFileEntry>?> =
+        storageResult {
+            if (!inPasswordLocation(config, directory)) null
+            else withPasswordLocation(config) { logical, _, _ -> logical.list(directory) }
+        }
+
+    override suspend fun resolveDownload(config: NetworkConnectionConfig, file: FileSimpleInfo): Result<StorageContentDownload?> =
+        storageResult {
+            if (!inPasswordLocation(config, file.storagePath)) null
+            else withPasswordLocation(config) { logical, _, _ -> logical.resolveDownload(file) }
+        }
+
+    override suspend fun renameLogical(config: NetworkConnectionConfig, source: StoragePath, target: StoragePath): Result<Boolean?> =
+        storageResult {
+            if (!inPasswordLocation(config, source) && !inPasswordLocation(config, target)) null
+            else {
+                check(inPasswordLocation(config, source) && inPasswordLocation(config, target)) {
+                    "Moves across password location boundaries require a verified content copy"
+                }
+                withPasswordLocation(config, true) { logical, _, _ -> logical.rename(source, target) }
+            }
+        }
+
+    override suspend fun deleteLogical(config: NetworkConnectionConfig, path: StoragePath, isDirectory: Boolean): Result<Boolean?> =
+        storageResult {
+            if (!inPasswordLocation(config, path)) null
+            else withPasswordLocation(config, true) { logical, _, _ -> logical.delete(path, isDirectory) }
+        }
+
+    override suspend fun createLogicalDirectory(config: NetworkConnectionConfig, path: StoragePath): Result<Boolean?> =
+        storageResult {
+            if (!inPasswordLocation(config, path)) null
+            else withPasswordLocation(config, true) { logical, _, _ ->
+                logical.createDirectory(path, checkNotNull(config.extras.contentEncryption).enabled)
+            }
+        }
+
+    override suspend fun resolveUploadTarget(config: NetworkConnectionConfig, target: StoragePath): Result<StoragePath> =
+        storageResult {
+            if (!inPasswordLocation(config, target)) target
+            else withPasswordLocation(config, true) { logical, _, _ -> logical.resolveOrdinaryUpload(target) }
+        }
+
+    private fun passwordSpoolName(config: NetworkConnectionConfig, taskKey: Long, entryId: String): String {
+        val ref = checkNotNull(config.extras.contentEncryption)
+        // Authorization changes retire the unlock, while an explicit new unlock can still reconcile the original task.
+        return PASSWORD_SPOOL_PREFIX + hash(storageContentPasswordOwner(config, ref.root) +
+            json.encodeToString(listOf(taskKey.toString(), entryId, storageContentScope(config))))
+    }
+
+    private fun passwordSpool(config: NetworkConnectionConfig, taskKey: Long, entryId: String): PasswordSpool? =
+        settings.getStringOrNull(passwordSpoolName(config, taskKey, entryId))?.let {
+            try {
+                json.decodeFromString<PasswordSpool>(it).also { value ->
+                    check(value.version == 1 && value.taskKey == taskKey && value.entryId == entryId &&
+                        value.vaultId == config.extras.contentEncryption?.vaultId)
+                }
+            } catch (_: Exception) { throw StorageContentException(StorageContentErrorCode.DamagedLocation,
+                "Protected content upload recovery data is invalid") }
+        }
+
+    override suspend fun uploadEncryptionEnabled(config: NetworkConnectionConfig, taskKey: Long, entryId: String): Result<Boolean> =
+        storageResult {
+            if (config.extras.contentEncryption == null) status(config).getOrThrow().enabled
+            else passwordSpool(config, taskKey, entryId) != null || checkNotNull(config.extras.contentEncryption).enabled
+        }
+
+    private suspend fun preparePasswordUpload(config: NetworkConnectionConfig, taskKey: Long, entryId: String,
+        source: FileSimpleInfo, stagedPath: String): StoragePreparedContentUpload? = withContext(Dispatchers.IO) {
+        val stage = checkedStage(taskKey, stagedPath)
+        try {
+            val previous = passwordSpool(config, taskKey, entryId)
+            val ref = checkNotNull(config.extras.contentEncryption)
+            if (!ref.enabled && previous == null) return@withContext null
+            withPasswordLocation(config, true) { _, access, key ->
+                val context = currentCoroutineContext()
+                val sourceHash = digest(stage) { context.ensureActive() }
+                val identity = json.encodeToString(TaskRuntimeEndpointRef(source.protocol, source.protocolId, source.path, source.storageReference))
+                val name = passwordSpoolName(config, taskKey, entryId)
+                previous?.let { saved ->
+                    val history = access.history(ref.vaultId, key)
+                    val remote = history.records[saved.operationId]
+                    if (remote != null) check(remote == saved.record) { "Content upload operation identity changed" }
+                    if (saved.sourceIdentity != identity || saved.sourceDigest != sourceHash) {
+                        if (saved.record != null || remote != null) throw StorageContentException(StorageContentErrorCode.SourceChanged,
+                            "The source changed during an interrupted write; preserve it and verify the original operation")
+                    } else {
+                        val complete = remote != null
+                        val uploaded = complete || access.objectMatches(saved.objectId, saved.size, saved.cipherDigest)
+                        if (saved.publicationStarted && !uploaded) throw StorageContentException(StorageContentErrorCode.DamagedLocation,
+                            "An object whose commit was published is missing or changed; preserve the original operation")
+                        if (complete) settings.putString(name, json.encodeToString(saved.copy(completed = true)))
+                        else if (!uploaded) {
+                            val cipher = checkedCipherPath(taskKey, saved.path)
+                            check(fileSystem.metadata(cipher).size == saved.size &&
+                                digest(cipher) { context.ensureActive() } == saved.cipherDigest) { "Encrypted upload spool changed" }
+                            rememberCipherSource(taskKey, cipher)
+                        }
+                        return@withPasswordLocation StoragePreparedContentUpload(saved.path, saved.size, sourceHash,
+                            access.objectPath(saved.objectId), uploaded = uploaded, committed = complete)
+                    }
+                    fileSystem.delete(checkedCipherPath(taskKey, saved.path))
+                }
+                access.history(ref.vaultId, key)
+                val objectId = Uuid.random().toString()
+                val cipher = StorageContentFileProtection.createPrivateTempFile(taskDirectory(taskKey), ".cipher-")
+                var saved = false
+                try {
+                    fileSystem.source(stage).buffer().use { input ->
+                        fileSystem.sink(cipher).buffer().use { output ->
+                            StorageContentEncryptionV1.encrypt(input, output, key,
+                                storageContentObjectScope(ref.vaultId, objectId)) { context.ensureActive() }
+                        }
+                    }
+                    val value = PasswordSpool(taskKey = taskKey, entryId = entryId, vaultId = ref.vaultId,
+                        sourceIdentity = identity, sourceDigest = sourceHash, path = cipher.toString(),
+                        size = checkNotNull(fileSystem.metadata(cipher).size), sourceSize = checkNotNull(fileSystem.metadata(stage).size),
+                        sourceUpdatedDate = maxOf(0, source.updatedDate), cipherDigest = digest(cipher) { context.ensureActive() },
+                        objectId = objectId)
+                    settings.putString(name, json.encodeToString(value))
+                    saved = true
+                    rememberCipherSource(taskKey, cipher)
+                    StoragePreparedContentUpload(value.path, value.size, sourceHash, access.objectPath(objectId))
+                } finally { if (!saved) fileSystem.delete(cipher) }
+            }
+        } finally { removeStage(stage) }
+    }
+
+    private suspend fun beginPasswordUpload(config: NetworkConnectionConfig, taskKey: Long, entryId: String,
+        target: StoragePath) {
+        if (!inPasswordLocation(config, target)) {
+            check(passwordSpool(config, taskKey, entryId) == null) { "Prepared content cannot leave its password location" }
+            return
+        }
+        withPasswordLocation(config, true) { logical, access, key ->
+            val saved = passwordSpool(config, taskKey, entryId)
+            if (saved == null) {
+                check(!checkNotNull(config.extras.contentEncryption).enabled) { "Encrypted upload spool is missing" }
+                logical.resolveOrdinaryUpload(target)
+                return@withPasswordLocation
+            }
+            check(saved.target == null || saved.target == target) { "Encrypted upload destination changed" }
+            saved.record?.let { record ->
+                val current = access.history(saved.vaultId, key)
+                current.records[record.operationId]?.let {
+                    check(it == record) { "Content upload operation identity changed" }
+                    settings.putString(passwordSpoolName(config, taskKey, entryId), json.encodeToString(saved.copy(completed = true)))
+                }
+                return@withPasswordLocation
+            }
+            val context = currentCoroutineContext()
+            check(digest(checkedCipherPath(taskKey, saved.path)) { context.ensureActive() } == saved.cipherDigest) {
+                "Encrypted upload spool changed"
+            }
+            val record = logical.prepareFile(target, saved.operationId, saved.objectId, saved.size,
+                saved.cipherDigest, saved.sourceSize, saved.sourceUpdatedDate)
+            settings.putString(passwordSpoolName(config, taskKey, entryId), json.encodeToString(saved.copy(target = target, record = record)))
+        }
+    }
+
+    private suspend fun recordPasswordUpload(config: NetworkConnectionConfig, taskKey: Long, entryId: String,
+        entry: NetworkFileEntry) {
+        withPasswordLocation(config, true) { _, access, key ->
+            val saved = checkNotNull(passwordSpool(config, taskKey, entryId)) { "Encrypted upload recovery data is missing" }
+            val record = checkNotNull(saved.record) { "Encrypted upload has no registered logical destination" }
+            val target = access.objectPath(saved.objectId)
+            check(entry.path == target.path && entry.size == saved.size && !entry.isDirectory && !entry.isSymbolicLink) {
+                "Encrypted upload result does not match its immutable object"
+            }
+            settings.putString(passwordSpoolName(config, taskKey, entryId), json.encodeToString(saved.copy(publicationStarted = true)))
+            access.publish(record, key)
+            settings.putString(passwordSpoolName(config, taskKey, entryId), json.encodeToString(saved.copy(completed = true, publicationStarted = true)))
+        }
+    }
+
+    private suspend fun publishPasswordDownload(config: NetworkConnectionConfig, taskKey: Long, file: FileSimpleInfo,
+        stagedPath: String, destinationPath: String): Boolean = withContext(Dispatchers.IO) {
+        val stage = checkedStage(taskKey, stagedPath)
+        try {
+            if (!inPasswordLocation(config, file.storagePath)) {
+                publishPlainStage(stage, StorageContentFileProtection.normalizedAbsolutePath(destinationPath))
+                return@withContext true
+            }
+            withPasswordLocation(config) { logical, access, key ->
+                val context = currentCoroutineContext()
+                val identity = file.storageReference?.content
+                val ref = checkNotNull(config.extras.contentEncryption)
+                val managed = identity != null && identity.vaultId == ref.vaultId && identity.ordinaryPath.isEmpty()
+                val destination = StorageContentFileProtection.normalizedAbsolutePath(destinationPath)
+                if (managed) {
+                    val history = access.history(ref.vaultId, key)
+                    val record = history.records[identity!!.revisionId]
+                        ?: throw StorageContentException(StorageContentErrorCode.DamagedLocation, "The authenticated content revision is missing")
+                    check(record.entryId == identity.entryId && record.kind == StorageContentCommitKind.File &&
+                        record.size == file.size && record.ciphertextLength == fileSystem.metadata(stage).size &&
+                        digest(stage) { context.ensureActive() } == record.ciphertextDigest) { "Managed content is damaged or changed" }
+                    fileSystem.source(stage).buffer().use { input ->
+                        StorageContentEncryptionV1.decryptAndPublish(input, destination, key,
+                            storageContentObjectScope(ref.vaultId, record.objectId)) { context.ensureActive() }
+                    }
+                } else {
+                    // Classification comes from authenticated metadata, never a guessed ciphertext magic prefix.
+                    val classified = logical.resolveDownload(file)
+                    check(classified.file.storageReference?.content?.ordinaryPath?.isNotEmpty() == true) {
+                        "An ordinary file requires an authenticated directory classification"
+                    }
+                    publishPlainStage(stage, destination)
+                }
+                withStageLock {
+                    stages[destination]?.let { stages[destination] = it.first to checkNotNull(StorageContentFileProtection.fileIdentity(destination)) }
+                }
+                true
+            }
+        } finally { removeStage(stage) }
+    }
+
+    @Serializable
+    private data class PasswordSpool(
+        val version: Int = 1, val taskKey: Long, val entryId: String, val vaultId: String,
+        val sourceIdentity: String, val sourceDigest: String, val path: String, val size: Long,
+        val sourceSize: Long, val sourceUpdatedDate: Long, val cipherDigest: String, val objectId: String,
+        val operationId: String = Uuid.random().toString(), val target: StoragePath? = null,
+        val record: StorageContentCommit? = null, val completed: Boolean = false, val publicationStarted: Boolean = false,
+    )
+
+
+    private suspend fun publishPlainStage(stage: Path, destination: Path) {
+        val temporary = StorageContentFileProtection.createPrivateTempFile(checkNotNull(destination.parent), ".folderspan-plain-")
+        try {
+            fileSystem.source(stage).buffer().use { input ->
+                fileSystem.sink(temporary).buffer().use { output ->
+                    val bytes = ByteArray(1024 * 1024)
+                    try {
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            val count = input.read(bytes)
+                            if (count < 0) break
+                            output.write(bytes, 0, count)
+                        }
+                    } finally { bytes.fill(0) }
+                }
+            }
+            currentCoroutineContext().ensureActive()
+            StorageContentFileProtection.atomicMove(temporary, destination)
+            withStageLock {
+                stages[destination]?.let { stages[destination] = it.first to checkNotNull(StorageContentFileProtection.fileIdentity(destination)) }
+            }
+        } finally { fileSystem.delete(temporary) }
+    }
+
     override suspend fun createStage(taskKey: Long, entryId: String): Result<String> = storageResult {
         withContext(Dispatchers.IO) {
             val stage = StorageContentFileProtection.createPrivateTempFile(taskDirectory(taskKey), ".input-")
@@ -231,7 +515,38 @@ internal class StorageContentHostContext(
 
     override suspend fun stageIdentity(taskKey: Long, path: String): Result<String> = storageResult {
         withContext(Dispatchers.IO) {
-            checkNotNull(StorageContentFileProtection.fileIdentity(checkedStage(taskKey, path)))
+            val value = StorageContentFileProtection.normalizedAbsolutePath(path)
+            val cipher = withStageLock { check(!closed) { "Content context is closed" }; cipherSources[value] }
+            if (cipher == null) checkNotNull(StorageContentFileProtection.fileIdentity(checkedStage(taskKey, path)))
+            else {
+                check(cipher.first == taskKey && value.parent == taskDirectory(taskKey) &&
+                    StorageContentFileProtection.fileIdentity(value) == cipher.second) { "Encrypted staging ownership changed" }
+                cipher.second
+            }
+        }
+    }
+
+    override suspend fun completeStageWrite(taskKey: Long, path: String, expectedIdentity: String): Result<Unit> = storageResult {
+        withContext(Dispatchers.IO) {
+            withStageLock { check(!closed) { "Content context is closed" } }
+            val value = StorageContentFileProtection.normalizedAbsolutePath(path)
+            check(value.parent == taskDirectory(taskKey)) { "Content stage is outside this task" }
+            withStageLock {
+                check(!closed && stages[value] == (taskKey to expectedIdentity)) { "Content stage write ownership changed" }
+                val current = checkNotNull(StorageContentFileProtection.fileIdentity(value)) {
+                    "Content stage is no longer a regular private file"
+                }
+                stages[value] = taskKey to current
+            }
+        }
+    }
+
+    private fun rememberCipherSource(taskKey: Long, path: Path) {
+        val identity = checkNotNull(StorageContentFileProtection.fileIdentity(path)) { "Encrypted spool is unavailable" }
+        check(path.parent == taskDirectory(taskKey) && path.name.startsWith(".cipher-")) { "Invalid encrypted staging path" }
+        withStageLock {
+            check(!closed) { "Content context is closed" }
+            cipherSources[path] = taskKey to identity
         }
     }
 
@@ -239,6 +554,7 @@ internal class StorageContentHostContext(
         config: NetworkConnectionConfig, taskKey: Long, entryId: String,
         source: FileSimpleInfo, stagedPath: String,
     ): Result<StoragePreparedContentUpload?> = storageResult {
+        if (config.extras.contentEncryption != null) return@storageResult preparePasswordUpload(config, taskKey, entryId, source, stagedPath)
         withContext(Dispatchers.IO) {
             val stage = checkedStage(taskKey, stagedPath)
             try {
@@ -260,6 +576,7 @@ internal class StorageContentHostContext(
                         val ciphertext = checkedCipherPath(taskKey, record.path)
                         check(fileSystem.metadata(ciphertext).size == record.size &&
                             digest(ciphertext) { context.ensureActive() } == record.cipherDigest) { "Encrypted spool changed" }
+                        rememberCipherSource(taskKey, ciphertext)
                         return@withContext StoragePreparedContentUpload(record.path, record.size, sourceDigest)
                     }
                 }
@@ -284,6 +601,7 @@ internal class StorageContentHostContext(
                     )
                     settings.putString(name, json.encodeToString(record))
                     saved = true
+                    rememberCipherSource(taskKey, ciphertext)
                     StoragePreparedContentUpload(record.path, record.size, sourceDigest)
                 } finally {
                     key.fill(0)
@@ -294,6 +612,12 @@ internal class StorageContentHostContext(
     }
 
     override suspend fun beforeMutation(config: NetworkConnectionConfig, path: StoragePath): Result<Unit> = storageResult {
+        if (config.extras.contentEncryption != null) {
+            if (inPasswordLocation(config, path)) withPasswordLocation(config, true) { _, access, key ->
+                access.history(checkNotNull(config.extras.contentEncryption).vaultId, key)
+            }
+            return@storageResult
+        }
         if (config.extras.cloud.connectionId.isBlank()) return@storageResult
         val scope = storageContentScope(config)
         if (!keys.hasKey(scope)) {
@@ -318,6 +642,10 @@ internal class StorageContentHostContext(
 
     override suspend fun beginUpload(config: NetworkConnectionConfig, taskKey: Long, entryId: String,
         target: StoragePath): Result<Unit> = storageResult {
+        if (config.extras.contentEncryption != null) {
+            beginPasswordUpload(config, taskKey, entryId, target)
+            return@storageResult
+        }
         if (config.extras.cloud.connectionId.isBlank()) return@storageResult
         withProvider(config) { provider ->
             val scope = storageContentScope(config)
@@ -397,6 +725,7 @@ internal class StorageContentHostContext(
         config: NetworkConnectionConfig, taskKey: Long, file: FileSimpleInfo,
         stagedPath: String, destinationPath: String,
     ): Result<Boolean> = storageResult {
+        if (config.extras.contentEncryption != null) return@storageResult publishPasswordDownload(config, taskKey, file, stagedPath, destinationPath)
         withContext(Dispatchers.IO) {
             val stage = checkedStage(taskKey, stagedPath)
             val context = currentCoroutineContext()
@@ -517,6 +846,10 @@ internal class StorageContentHostContext(
     override suspend fun recordUploaded(
         config: NetworkConnectionConfig, taskKey: Long, entryId: String, entry: NetworkFileEntry,
     ): Result<Unit> = storageResult {
+        if (config.extras.contentEncryption != null) {
+            recordPasswordUpload(config, taskKey, entryId, entry)
+            return@storageResult
+        }
         withProvider(config) { provider ->
             val scope = storageContentScope(config)
             val spool = loadSpool(scope, taskKey, entryId)
@@ -551,6 +884,16 @@ internal class StorageContentHostContext(
     override suspend fun logicalFile(
         config: NetworkConnectionConfig, file: FileSimpleInfo,
     ): Result<FileSimpleInfo?> = storageResult {
+        if (config.extras.contentEncryption != null) {
+            if (!inPasswordLocation(config, file.storagePath)) return@storageResult null
+            return@storageResult withPasswordLocation(config) { logical, _, _ ->
+                val entry = logical.stat(file.storagePath) ?: throw StorageEntryNotFoundException()
+                file.copy(name = entry.name, path = entry.path, isDirectory = entry.isDirectory,
+                    isHidden = entry.isHidden, size = entry.size, createdDate = entry.createdDate,
+                    updatedDate = entry.updatedDate, isSymbolicLink = entry.isSymbolicLink,
+                    isSymbolicLinkKnown = entry.isSymbolicLinkKnown, storageReference = entry.reference)
+            }
+        }
         if (config.extras.cloud.connectionId.isBlank() || file.updatedDate <= 0 || file.storageReference?.id.isNullOrBlank()) null
         else {
             val scope = storageContentScope(config)
@@ -567,6 +910,12 @@ internal class StorageContentHostContext(
 
     override suspend fun cleanup(taskKey: Long): Result<Unit> = storageResult {
         withContext(Dispatchers.IO) {
+            val passwordSpools = settings.keys.filter { it.startsWith(PASSWORD_SPOOL_PREFIX) }.mapNotNull { name ->
+                settings.getStringOrNull(name)?.let { name to json.decodeFromString<PasswordSpool>(it) }
+            }.filter { it.second.taskKey == taskKey }
+            check(passwordSpools.none { it.second.record != null && !it.second.completed }) {
+                "Verify the original content operation before cleaning its recovery data"
+            }
             check(!StorageUploadSessionStore(settings).hasUncertainTask(taskKey)) {
                 "Verify uncertain upload completion before cleaning encrypted recovery data"
             }
@@ -592,12 +941,15 @@ internal class StorageContentHostContext(
                     settings.remove("auth.storage.content-completed." + record.operationId)
                 }
             }
+            passwordSpools.forEach { settings.remove(it.first) }
+            withStageLock { cipherSources.entries.removeAll { it.value.first == taskKey } }
         }
     }
 
     override fun close() {
         val owned = withStageLock {
             closed = true
+            cipherSources.clear()
             stages.toMap().also { stages.clear() }
         }
         keys.close()
@@ -684,6 +1036,7 @@ internal class StorageContentHostContext(
         }
         const val META_PREFIX = "auth.storage.content-metadata."
         const val SPOOL_PREFIX = "auth.storage.content-spool."
+        const val PASSWORD_SPOOL_PREFIX = "auth.storage.password-location.spool."
         val MAGIC = "FSPANENC".encodeToByteArray()
     }
 }

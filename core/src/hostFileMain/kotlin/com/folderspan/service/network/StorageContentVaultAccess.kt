@@ -26,6 +26,15 @@ internal class StorageContentVaultAccess(
     private val settings: Settings,
     owner: String,
 ) {
+    init {
+        requireSafeNetworkWritePath(root.path)
+        if (!root.path.startsWith('/') || root.path.split('/').any { it == NAMESPACE || it == ".folderspan-content.json" } ||
+            root.reference?.content != null) {
+            throw StorageContentException(StorageContentErrorCode.DamagedLocation,
+                "Reserved password location material cannot be used as a location root")
+        }
+    }
+
     private val pendingName = "auth.storage.password-location.pending." +
         digest((owner + Json.encodeToString(StoragePath.serializer(), root)).encodeToByteArray())
 
@@ -87,6 +96,14 @@ internal class StorageContentVaultAccess(
             settings.putString(checkpointName, Json.encodeToString(Checkpoint(records = digests)))
         } finally { checkpointLock.unlock() }
         return history
+    }
+
+    suspend fun objectPath(objectId: String): StoragePath {
+        require(Uuid.parse(objectId).toString() == objectId) { "Invalid ciphertext object identity" }
+        val current = scan()
+        val directory = checkNotNull(current.directory) { "Password location directory is missing" }
+        val path = directory.path.trimEnd('/') + "/" + objectId + ".object"
+        return StoragePath(path, directory.reference?.forPath(directory.path, path, true))
     }
 
     private fun requireObservedHistory(name: String, current: Map<String, String>) {
@@ -151,25 +168,31 @@ internal class StorageContentVaultAccess(
     }
 
     private suspend fun verifyObject(scan: Scan, record: StorageContentCommit) {
-        val entry = scan.entries.singleOrNull { it.name == record.objectId + ".object" }
-            ?: error("Committed ciphertext object is missing or not yet visible")
-        check(entry.size == record.ciphertextLength) { "Committed ciphertext object is truncated or changed" }
+        check(matchesObject(scan, record.objectId, record.ciphertextLength, record.ciphertextDigest)) {
+            "Committed ciphertext object is missing, damaged or changed"
+        }
+    }
+
+    suspend fun objectMatches(objectId: String, length: Long, digest: String): Boolean =
+        matchesObject(scan(), objectId, length, digest)
+
+    private suspend fun matchesObject(scan: Scan, objectId: String, length: Long, digest: String): Boolean {
+        val entry = scan.entries.singleOrNull { it.name == objectId + ".object" } ?: return false
+        if (entry.size != length) return false
         val reader = provider as? ChunkReadableNetworkClient
             ?: error("This execution host cannot verify ciphertext objects")
         val hash = HashingSink.sha256(blackholeSink())
         var size = 0L
         try {
-            check(reader.downloadByChunks(child(checkNotNull(scan.directory), entry), record.ciphertextLength) { bytes, _ ->
+            check(reader.downloadByChunks(child(checkNotNull(scan.directory), entry), length) { bytes, _ ->
                 storageResult<Unit> {
                     currentCoroutineContext().ensureActive()
-                    check(bytes.size.toLong() <= record.ciphertextLength - size) { "Ciphertext object length changed" }
+                    check(bytes.size.toLong() <= length - size) { "Ciphertext object length changed" }
                     hash.write(Buffer().write(bytes), bytes.size.toLong())
                     size += bytes.size
                 }
             }.getOrThrow()) { "Ciphertext object verification failed" }
-            check(size == record.ciphertextLength && hash.hash.hex() == record.ciphertextDigest) {
-                "Ciphertext object authentication digest does not match its commit"
-            }
+            return size == length && hash.hash.hex() == digest
         } finally { hash.close() }
     }
 
@@ -294,8 +317,14 @@ internal class StorageContentVaultAccess(
     private suspend fun scan(): Scan {
         currentCoroutineContext().ensureActive()
         val entries = provider.list(root).getOrThrow()
+        val rootNames = entries.map { it.name }.toSet()
+        if (entries.any { it.name.matches(INTERNAL_NAME) && it.name.endsWith(".location") &&
+                it.name.removeSuffix(".location") + ".root" in rootNames }) {
+            throw StorageContentException(StorageContentErrorCode.DamagedLocation,
+                "This root exposes password location internals; do not initialize a nested location")
+        }
         check(entries.none { it.name == ".folderspan-content.json" }) {
-            "Legacy encrypted content exists; use its recovery maintenance workflow"
+            "Unsupported previous encrypted content metadata is present"
         }
         val directories = entries.filter { it.name == NAMESPACE }
         check(directories.size <= 1) { "Ambiguous password location namespace" }
