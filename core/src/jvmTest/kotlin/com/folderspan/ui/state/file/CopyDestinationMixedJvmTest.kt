@@ -131,6 +131,27 @@ class CopyDestinationMixedJvmTest {
         }
     }
 
+    @Test fun discoveryListsOneHomePerResourceAndNeverLoadsNativeShareTargets() = runBlocking {
+        fixture {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val discovery = CopyDestinationDiscovery("home-resources", scope)
+            try {
+                val devices = org.koin.core.context.GlobalContext.get().get<DeviceState>()
+                val networks = org.koin.core.context.GlobalContext.get().get<NetworkState>()
+                discovery.refresh(devices, networks)
+                withTimeout(20_000) { while (discovery.loads.value.any { it.loading }) delay(20) }
+                val loads = discovery.loads.value
+                assertEquals(listOf(FileProtocol.Local, FileProtocol.Device, FileProtocol.Network), loads.map { it.endpoint.endpoint.protocol })
+                assertTrue(loads.all { it.error == null }, loads.toString())
+                assertTrue(loads.all { it.destinations.size == 1 })
+                assertEquals(PathUtils.getHomePath(), loads[0].destinations.single().directory.file.path)
+                assertEquals(root.toString(), loads[1].destinations.single().directory.file.path)
+                assertEquals("/", loads[2].destinations.single().directory.file.path)
+                assertTrue(loads.all { it.destinations.single().name == it.connectionName })
+            } finally { discovery.close(); scope.cancel() }
+        }
+    }
+
     @Test fun localAndReadonlyNativeShareSourcesReachMixedOrdinaryTargetsAfterClosing() = runBlocking {
         fixture {
             val request = request(includeShare = true)

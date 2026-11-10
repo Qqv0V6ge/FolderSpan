@@ -88,6 +88,24 @@ class DeviceSessionPermissionTransportJvmTest {
         verifyPermissionMatrix(PermissionTestCarrier.FakeWebRtcDataChannel)
     }
 
+    @Test fun unsupportedWriteCheckShowsAnUpdateHintWithoutWeakeningPermissionErrors() = runBlocking {
+        for (status in listOf(DEVICE_SESSION_RPC_NOT_FOUND, DEVICE_SESSION_RPC_FORBIDDEN)) {
+            withPermissionSession(PermissionTestCarrier.ContinuousBytes, DeviceSessionRequestHandler { request ->
+                DeviceSessionControlResponse(request.requestId, status, errorMessage = "CheckDirectoryWriteAccess")
+            }) { peer ->
+                val clients = createDeviceSessionClients(peer, com.folderspan.service.operation.HttpTransferStatus.default(),
+                    com.folderspan.service.http.archive.FolderSpanArchiveStreamCapabilities.unsupported())
+                try {
+                    val error = clients.checkDirectoryWriteAccess("/home/test").exceptionOrNull()
+                    if (status == DEVICE_SESSION_RPC_NOT_FOUND) {
+                        assertIs<UnsupportedOperationException>(error)
+                        assertEquals(strings.AppStrings.copy_destination_write_check_unsupported, error.message)
+                    } else assertIs<AuthorityException>(error)
+                } finally { clients.transferBudget.close() }
+            }
+        }
+    }
+
     private suspend fun verifyPermissionMatrix(carrier: PermissionTestCarrier) {
         PermissionFixture().use { fixture ->
             assertFalse(

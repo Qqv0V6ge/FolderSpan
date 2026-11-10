@@ -210,7 +210,8 @@ class DevicePathServiceTest {
 
             assertTrue(result.isSuccess)
             assertTrue(rootPathsResult.isSuccess)
-            assertTrue(rootPathsResult.getOrThrow().isNotEmpty())
+            assertEquals(com.folderspan.utils.PathUtils.getHomePath(), rootPathsResult.getOrThrow().first().path)
+            assertEquals(rootPathsResult.getOrThrow().size, rootPathsResult.getOrThrow().map { it.path }.distinct().size)
         } finally {
             directory.toFile().deleteRecursively()
         }

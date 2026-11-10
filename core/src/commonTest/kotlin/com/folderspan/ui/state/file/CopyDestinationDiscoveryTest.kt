@@ -128,20 +128,18 @@ class CopyDestinationDiscoveryTest {
     }
 
     @Test
-    fun aFailedConnectionDoesNotClearSearchSelectionOrOtherConnectionResults() = runTest {
+    fun aFailedConnectionDoesNotClearSelectionOrOtherConnectionResults() = runTest {
         val discovery = CopyDestinationDiscovery("runtime", this)
         val target = destination("one", "/selected")
         val local = CopyEndpointIdentity("runtime", FileEndpointRef(FileProtocol.Local), "local", "/")
         val draft = CopyDestinationState("runtime", listOf(CopyFileSnapshot(local,
             FileSimpleInfo.pathFileSimpleInfo("/source").copy(isDirectory = false))))
         draft.select(target)
-        draft.setQuery("keep query")
         discovery.refresh(listOf(source("one") { error("Disconnected") },
             source("two") { listOf(destination("two", "/available")) }))
         advanceUntilIdle()
         assertEquals("Disconnected", discovery.loads.value[0].error)
         assertEquals(1, discovery.loads.value[1].destinations.size)
-        assertEquals("keep query", draft.controls.value.query)
         assertEquals(listOf(target), draft.selected.value)
         discovery.refresh(emptyList())
         assertTrue(discovery.loads.value.isEmpty())

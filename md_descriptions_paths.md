@@ -4,10 +4,10 @@
 
 - docs/delivery / 独立复制目标页的远端实现、跨平台验证证据、检查限制及恢复兼容说明：docs/delivery/add-copy-destination-page.md
 
-- openspec/changes/add-copy-destination-page / 独立复制目标页面、全类型多选、搜索过滤与多屏多窗口提案，不提供剩余空间功能：openspec/changes/add-copy-destination-page/proposal.md
-- openspec/changes/add-copy-destination-page / 目标身份、目录导航、原生分享只读、一次性任务、窗口隔离及发布兼容设计：openspec/changes/add-copy-destination-page/design.md
-- openspec/changes/add-copy-destination-page / 草稿状态、跨端任务、共享页面、多显示器窗口与分层验收实施任务：openspec/changes/add-copy-destination-page/tasks.md
-- openspec/changes/add-copy-destination-page/specs/copy-destination-selection / 独立页面、无容量过滤、分组折叠、目录多选及双屏和独立窗口行为增量规范：openspec/changes/add-copy-destination-page/specs/copy-destination-selection/spec.md
+- openspec/changes/add-copy-destination-page / Material 3 单页资源主目录多选、追加目录与普通后台任务提案：openspec/changes/add-copy-destination-page/proposal.md
+- openspec/changes/add-copy-destination-page / 主目录默认值、单栏 Material 3 页面、目录追加、准确任务及发布兼容设计：openspec/changes/add-copy-destination-page/design.md
+- openspec/changes/add-copy-destination-page / 资源默认目录、共享单页、窗口移除、旧设备提示与分层验收实施任务：openspec/changes/add-copy-destination-page/tasks.md
+- openspec/changes/add-copy-destination-page/specs/copy-destination-selection / 单页资源主目录、追加目录、Material 3 交互、失效移除与后台任务增量规范：openspec/changes/add-copy-destination-page/specs/copy-destination-selection/spec.md
 - openspec/changes/add-copy-destination-page/specs/unified-storage/multi-storage / 跨类型目标快照、一次性受理、重复提交保护及读写授权分离增量规范：openspec/changes/add-copy-destination-page/specs/unified-storage/multi-storage/spec.md
 
 - openspec/changes/extend-network-content-encryption / 十种可写网络协议的通用内容加密、同密码跨设备恢复及简化表单提案：openspec/changes/extend-network-content-encryption/proposal.md

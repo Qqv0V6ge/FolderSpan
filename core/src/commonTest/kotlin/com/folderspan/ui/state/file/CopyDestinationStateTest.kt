@@ -120,7 +120,7 @@ class CopyDestinationStateTest {
     }
 
     @Test
-    fun windowsOwnDifferentRequestsAndSelections() {
+    fun routesOwnDifferentRequestsAndSelections() {
         val first = draft()
         val second = draft()
         first.select(destination("/one"))
@@ -156,88 +156,26 @@ class CopyDestinationStateTest {
     }
 
     @Test
-    fun searchCombinesNameConnectionAndPathWithTypeFiltersIgnoringCase() {
+    fun resourceListExcludesShareDestinationsAndKeepsAdditionalDirectories() {
         val draft = draft()
-        val device = endpoint(FileProtocol.Device, "device-one")
-        val candidates = listOf(
-            destination("/photos", device).copy(name = "Camera", connectionName = "Laptop"),
-            destination("/backup", network).copy(name = "Photos", connectionName = "Cloud"),
-            destination("/photos", local),
-        )
-        draft.setQuery(" PHOTOS ")
-        draft.toggleType(FileProtocol.Device)
-        draft.toggleType(FileProtocol.Network)
-        assertEquals(listOf(FileProtocol.Device, FileProtocol.Network),
-            draft.visibleDestinations(candidates).map { it.directory.endpoint.endpoint.protocol })
-        draft.setQuery("LAPTOP")
-        assertEquals("Camera", draft.visibleDestinations(candidates).single().name)
-        draft.toggleType(FileProtocol.Device)
-        draft.toggleType(FileProtocol.Network)
-        draft.setQuery("photos")
-        assertEquals(3, draft.visibleDestinations(candidates).size)
-        assertTrue(draft.controls.value.types.isEmpty())
+        val targets = listOf(destination("/home", local), destination("/archive", network),
+            destination("/extra", network), destination("/shared", endpoint(FileProtocol.Share, "share")))
+        assertEquals(3, draft.visibleDestinations(targets).size)
+        assertEquals(listOf(FileProtocol.Local, FileProtocol.Network, FileProtocol.Network),
+            draft.visibleDestinations(targets).map { it.directory.endpoint.endpoint.protocol })
     }
 
     @Test
-    fun filtersAndCollapsedGroupsNeverDropSelectedDestinationsOrScroll() {
-        val draft = draft()
-        val target = destination("/backup")
-        draft.select(target)
-        draft.rememberScroll(12, 34)
-        draft.showSelected(true)
-        draft.setGroupExpanded(FileProtocol.Network, false)
-        draft.setQuery("no match")
-        draft.toggleType(FileProtocol.Local)
-        assertTrue(draft.visibleDestinations(listOf(target)).isEmpty())
-        assertEquals(1, draft.selected.value.size)
-        assertFalse(FileProtocol.Network in draft.controls.value.expandedGroups)
-        assertEquals(12, draft.controls.value.firstVisibleItemIndex)
-        assertEquals(34, draft.controls.value.firstVisibleItemOffset)
-        assertTrue(draft.controls.value.showSelected)
-        draft.setQuery("")
-        draft.toggleType(FileProtocol.Local)
-        assertEquals(listOf(target), draft.visibleDestinations(listOf(target)))
-        assertFalse(FileProtocol.Network in draft.controls.value.expandedGroups)
-    }
-
-    @Test
-    fun expandAllAndCollapseAllOnlyChangeGroupVisibility() {
-        val draft = draft()
-        draft.select(destination("/backup"))
-        draft.setAllExpanded(false)
-        assertTrue(draft.controls.value.expandedGroups.isEmpty())
-        assertEquals(1, draft.selected.value.size)
-        draft.setAllExpanded(true)
-        assertEquals(FileProtocol.entries.toSet(), draft.controls.value.expandedGroups)
-    }
-
-    @Test
-    fun emptyStatesSeparateLoadingNoTargetsFilteringReadOnlyAndErrors() {
-        val draft = draft()
-        val target = destination("/backup")
-        assertEquals(CopyDestinationView.NoTargets, draft.view(emptyList()))
-        assertEquals(CopyDestinationView.Loading, draft.view(emptyList(), loading = true))
-        assertEquals(CopyDestinationView.Error, draft.view(emptyList(), failed = true))
-        assertEquals(CopyDestinationView.NoWritableTargets, draft.view(listOf(target.copy(unavailableReason = "Read only"))))
-        assertEquals(CopyDestinationView.Content, draft.view(listOf(target), loading = true, failed = true))
-        draft.setQuery("missing")
-        assertEquals(CopyDestinationView.NoMatches, draft.view(listOf(target)))
-    }
-
-    @Test
-    fun controlsAndInvalidSelectionsRemainIsolatedBetweenWindows() {
+    fun returningToTheResourceListPreservesSelectionAndScrollWithoutSharingOtherRequests() {
         val first = draft()
         val second = draft()
-        val target = destination("/backup")
-        first.select(target)
-        first.setQuery("first window")
-        first.toggleType(FileProtocol.Network)
-        first.setAllExpanded(false)
-        first.updateAvailability(target.directory, "Authorization revoked")
+        first.select(destination("/backup"))
+        first.rememberScroll(4, 32)
+        assertEquals(4, first.controls.value.firstVisibleItemIndex)
+        assertEquals(32, first.controls.value.firstVisibleItemOffset)
+        assertEquals(1, first.selected.value.size)
         assertEquals(CopyDestinationControls(), second.controls.value)
         assertTrue(second.selected.value.isEmpty())
-        assertEquals("Authorization revoked", first.selected.value.single().unavailableReason)
-        assertEquals(1, first.selected.value.size)
     }
 
     private fun draft() = CopyDestinationState("runtime", listOf(

@@ -42,7 +42,6 @@ class CopyDestinationRequest internal constructor(
     val operationState: FileOperationState,
     private val submitRequest: suspend () -> CopyBatchAdmissionResult,
     private val resolveDirectoryRequest: suspend (CopyEndpointIdentity, FileSimpleInfo) -> CopyDestination,
-    private val forkRequest: () -> CopyDestinationRequest,
     private val refreshRequest: () -> Unit,
     private val releaseRequest: () -> Unit,
 ) {
@@ -61,10 +60,6 @@ class CopyDestinationRequest internal constructor(
         refreshRequest()
     }
 
-    fun fork(): CopyDestinationRequest {
-        check(!closed) { AppStrings.ui_target_endpoint_unavailable }
-        return forkRequest()
-    }
 
     fun close() {
         if (closed) return
@@ -111,9 +106,7 @@ internal class FileCopyDestinationController(private val fileState: FileState) {
     private val collector = FileStateDirectoryCollector({ Local() }, fileState.deviceState, fileState.networkState)
     private val admissions = mutableMapOf<String, CopyBatchAdmission>()
 
-    fun create(files: List<FileSimpleInfo>, sourceDesk: DiskBase? = null): CopyDestinationRequest = create(files, sourceDesk, null)
-
-    private fun create(files: List<FileSimpleInfo>, sourceDesk: DiskBase?, original: Context?): CopyDestinationRequest {
+    fun create(files: List<FileSimpleInfo>, sourceDesk: DiskBase? = null): CopyDestinationRequest {
         recoveredContexts.update { saved -> saved.filterKeys { key ->
             fileState.taskState.getTask(key)?.let { it.status != StatusEnum.SUCCESS && !fileState.taskState.isTaskCancelled(key) } == true
         } }
@@ -132,18 +125,14 @@ internal class FileCopyDestinationController(private val fileState: FileState) {
         val admission = admissions.getOrPut(runtimeId) { CopyBatchAdmission(runtimeId, ::prepare, ::enqueue) }
         val discovery = CopyDestinationDiscovery(runtimeId, fileState.mainScope)
         try {
-            original?.let { validateBindings(it) }
-            val draft = CopyDestinationState(runtimeId, original?.draft?.sources
-                ?: discovery.snapshotSources(files, fileState.deviceState, fileState.networkState, sourceDesk))
+            val draft = CopyDestinationState(runtimeId, discovery.snapshotSources(files, fileState.deviceState, fileState.networkState, sourceDesk))
             discovery.refresh(fileState.deviceState, fileState.networkState)
-            val bindings = original?.bindings?.filter { it.endpoint in original.sourceIdentities }
-                ?: draft.sources.mapNotNull { snapshot -> discovery.source(snapshot.endpoint) }.distinct()
+            val bindings = draft.sources.mapNotNull { snapshot -> discovery.source(snapshot.endpoint) }.distinct()
             val context = Context(draft, discovery, FileOperationState(), bindings, retainFileDropResources(files))
             contexts.update { it + (draft.requestId to context) }
             return CopyDestinationRequest(draft, discovery, context.operations,
                 submitRequest = { admission.submit(draft) },
                 resolveDirectoryRequest = { endpoint, directory -> resolveDirectory(context, endpoint, directory) },
-                forkRequest = { create(draft.sources.map { it.file }, null, context) },
                 refreshRequest = { requireRuntime(context); discovery.refresh(fileState.deviceState, fileState.networkState) },
                 releaseRequest = {
                     context.closed = true

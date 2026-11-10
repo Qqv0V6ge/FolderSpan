@@ -112,15 +112,13 @@ class CopyDestinationLocalJvmTest {
     }
 
     @Test
-    fun anotherWindowKeepsTheCapturedSourcesButHasAnIndependentEmptyDraft() = runBlocking {
+    fun anotherRequestKeepsItsOwnSourcesAndSelection() = runBlocking {
         fixture { state, tasks, root ->
             val source = Files.writeString(root.resolve("input.txt"), "original")
             val request = state.createCopyDestinationRequest(listOf(FileUtils.getFile(FileAccessPermission.Allowed, source.toString()).getOrThrow()))
             select(request, Files.createDirectory(root.resolve("one")))
-            request.state.setQuery("one")
-            val second = request.fork()
+            val second = state.createCopyDestinationRequest(request.state.sources.map { it.file })
             assertTrue(second.state.selected.value.isEmpty())
-            assertEquals("", second.state.controls.value.query)
             assertEquals(request.state.sources.single().file, second.state.sources.single().file)
             assertTrue(request.state.requestId != second.state.requestId)
             request.close()
@@ -173,7 +171,7 @@ class CopyDestinationLocalJvmTest {
     }
 
     @Test
-    fun changingRuntimeSessionRejectsOldDraftsAndForksWithoutRetargeting() = runBlocking {
+    fun changingRuntimeSessionRejectsOldDraftsWithoutRetargeting() = runBlocking {
         fixture { state, tasks, root ->
             val token = WebUiAttachment.sessionToken
             val source = FileUtils.getFile(FileAccessPermission.Allowed, Files.writeString(root.resolve("input.txt"), "original").toString()).getOrThrow()
@@ -184,7 +182,6 @@ class CopyDestinationLocalJvmTest {
                 val result = request.submit()
                 assertFalse(result.fullyAccepted)
                 assertTrue(tasks.tasks.isEmpty())
-                assertFailsWith<IllegalStateException> { request.fork() }
                 val current = state.createCopyDestinationRequest(listOf(source))
                 assertTrue(request.state.runtimeId != current.state.runtimeId)
                 current.close()
@@ -193,7 +190,7 @@ class CopyDestinationLocalJvmTest {
     }
 
     @Test
-    fun twoConcurrentWindowsSubmitOnlyTheirOwnSourcesAndDestinations() = runBlocking {
+    fun twoConcurrentRequestsSubmitOnlyTheirOwnSourcesAndDestinations() = runBlocking {
         fixture { state, tasks, root -> coroutineScope {
             val a = Files.writeString(root.resolve("a.txt"), "window A")
             val b = Files.writeString(root.resolve("b.txt"), "window B")
@@ -201,9 +198,6 @@ class CopyDestinationLocalJvmTest {
             val second = state.createCopyDestinationRequest(listOf(FileUtils.getFile(FileAccessPermission.Allowed, b.toString()).getOrThrow()))
             select(first, Files.createDirectory(root.resolve("one")))
             select(second, Files.createDirectory(root.resolve("two")))
-            first.state.setQuery("one")
-            first.state.setAllExpanded(false)
-            assertEquals("", second.state.controls.value.query)
             val pendingA = async { first.submit() }
             val pendingB = async { second.submit() }
             val accepted = listOf(pendingA.await(), pendingB.await())

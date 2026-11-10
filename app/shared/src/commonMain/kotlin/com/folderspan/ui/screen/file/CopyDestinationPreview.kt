@@ -16,30 +16,29 @@ internal fun sampleCopyDestinationState(): Pair<CopyDestinationState, List<CopyD
     val local = endpoint(FileProtocol.Local)
     val source = FileSimpleInfo.pathFileSimpleInfo("/Pictures/photo.jpg").copy(isDirectory = false)
     val state = CopyDestinationState("preview", listOf(CopyFileSnapshot(local, source)))
-    val targets = FileProtocol.entries.map { type ->
+    val targets = listOf(
+        Triple(FileProtocol.Local, "本机", "/home/webb"),
+        Triple(FileProtocol.Device, "Redmi K30 Pro", "/storage/emulated/0"),
+        Triple(FileProtocol.Network, "家庭文件库", "/Archive"),
+    ).map { (type, name, path) ->
         val identity = endpoint(type)
-        val file = FileSimpleInfo.pathFileSimpleInfo("/Archive/Photos").copy(protocol = type, protocolId = identity.endpoint.sourceId)
-        CopyDestination(CopyFileSnapshot(identity, file), when (type) {
-            FileProtocol.Local -> "Documents"
-            FileProtocol.Device -> "Laptop backup"
-            FileProtocol.Share -> "Shared folder"
-            FileProtocol.Network -> "Archive · long directory name for family photographs"
-        }, type.name, if (type == FileProtocol.Share) "Read-only" else null)
+        val file = FileSimpleInfo.pathFileSimpleInfo(path).copy(protocol = type, protocolId = identity.endpoint.sourceId)
+        CopyDestination(CopyFileSnapshot(identity, file), name, name)
     }
     state.select(targets.first())
     return state to targets
 }
 
 @Composable
-internal fun CopyDestinationSample(onNewWindow: (() -> Unit)? = null) {
+internal fun CopyDestinationSample() {
     val (state, targets) = remember { sampleCopyDestinationState() }
     val controls by state.controls.collectAsState()
     val selected by state.selected.collectAsState()
-    CopyDestinationPage(controls, emptyList(), selected, state.visibleDestinations(targets), 3, false, emptyList(), null,
-        onBack = {}, onQuery = state::setQuery, onType = state::toggleType, onGroup = state::setGroupExpanded,
-        onAllExpanded = state::setAllExpanded, onShowSelected = state::showSelected, onScroll = state::rememberScroll,
+    CopyDestinationPage(controls, targets.map { CopyDestinationLoad(it.directory.endpoint, it.connectionName, listOf(it), false) },
+        selected, state.visibleDestinations(targets), 1, false, emptyList(), null,
+        onBack = {}, onScroll = state::rememberScroll,
         onToggle = { target -> if (selected.any { it.directory.sameLocation(target.directory) }) state.remove(target.directory) else state.select(target) },
-        onRemove = { state.remove(it.directory) }, onBrowse = {}, onMore = {}, onRetry = {}, onRefresh = {}, onNewWindow = onNewWindow, onSubmit = {})
+        onBrowse = {}, onMore = {}, onRetry = {}, onRefresh = {}, onSubmit = {})
 }
 
 @Preview(name = "Compact", widthDp = 360, heightDp = 800)

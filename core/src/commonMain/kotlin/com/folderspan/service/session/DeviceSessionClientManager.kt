@@ -676,7 +676,13 @@ internal class DeviceSessionClients(
     }
 
     override suspend fun checkDirectoryWriteAccess(path: String): Result<Boolean> =
-        peer.rpcResult(DEVICE_SESSION_RPC_CHECK_DIRECTORY_WRITE_ACCESS, GetFileByPathRequest(path))
+        peer.rpcResult<GetFileByPathRequest, Boolean>(DEVICE_SESSION_RPC_CHECK_DIRECTORY_WRITE_ACCESS, GetFileByPathRequest(path))
+            .recoverCatching { error ->
+                if (error is DeviceSessionRpcException && error.status == DEVICE_SESSION_RPC_NOT_FOUND) {
+                    throw UnsupportedOperationException(AppStrings.copy_destination_write_check_unsupported)
+                }
+                throw error
+            }
 
     override suspend fun getFileByPath(path: String): Result<FileSimpleInfo> {
         return peer.rpcResult(DEVICE_SESSION_RPC_GET_FILE_BY_PATH, GetFileByPathRequest(path))

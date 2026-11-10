@@ -97,19 +97,11 @@ enum class CopyDestinationSelectionResult {
 }
 
 data class CopyDestinationControls(
-    val query: String = "",
-    val types: Set<FileProtocol> = emptySet(),
-    val expandedGroups: Set<FileProtocol> = FileProtocol.entries.toSet(),
-    val showSelected: Boolean = false,
     val firstVisibleItemIndex: Int = 0,
     val firstVisibleItemOffset: Int = 0,
 )
 
-enum class CopyDestinationView {
-    Loading, NoTargets, NoMatches, NoWritableTargets, Error, Content,
-}
-
-/** Owned by one route/window; accepted tasks will be owned by the task runtime. */
+/** Owned by one route; accepted tasks will be owned by the task runtime. */
 class CopyDestinationState(
     val runtimeId: String,
     sources: List<CopyFileSnapshot>,
@@ -128,57 +120,14 @@ class CopyDestinationState(
 
     fun belongsToRuntime(currentRuntimeId: String): Boolean = runtimeId == currentRuntimeId
 
-    fun setQuery(query: String) {
-        mutableControls.value = controls.value.copy(query = query)
-    }
-
-    fun toggleType(type: FileProtocol) {
-        val types = controls.value.types
-        mutableControls.value = controls.value.copy(types = if (type in types) types - type else types + type)
-    }
-
-    fun setGroupExpanded(type: FileProtocol, expanded: Boolean) {
-        val groups = controls.value.expandedGroups
-        mutableControls.value = controls.value.copy(expandedGroups = if (expanded) groups + type else groups - type)
-    }
-
-    fun setAllExpanded(expanded: Boolean) {
-        mutableControls.value = controls.value.copy(expandedGroups = if (expanded) FileProtocol.entries.toSet() else emptySet())
-    }
-
-    fun showSelected(show: Boolean) {
-        mutableControls.value = controls.value.copy(showSelected = show)
-    }
-
     fun rememberScroll(index: Int, offset: Int) {
         mutableControls.value = controls.value.copy(firstVisibleItemIndex = index, firstVisibleItemOffset = offset)
     }
 
-    fun visibleDestinations(candidates: List<CopyDestination>): List<CopyDestination> {
-        val filter = controls.value
-        val query = filter.query.trim()
-        return candidates.filter { candidate ->
-            (filter.types.isEmpty() || candidate.directory.endpoint.endpoint.protocol in filter.types) &&
-                (query.isEmpty() || listOf(candidate.name, candidate.connectionName, candidate.directory.location.path)
-                    .any { it.contains(query, ignoreCase = true) })
-        }.sortedWith(compareBy<CopyDestination> { it.directory.endpoint.endpoint.protocol.ordinal }
-            .thenBy { it.name.lowercase() }.thenBy { it.connectionName.lowercase() }
-            .thenBy { it.directory.pathKey })
-    }
-
-    fun view(candidates: List<CopyDestination>, loading: Boolean = false, failed: Boolean = false): CopyDestinationView {
-        if (candidates.isEmpty()) return when {
-            loading -> CopyDestinationView.Loading
-            failed -> CopyDestinationView.Error
-            else -> CopyDestinationView.NoTargets
-        }
-        val visible = visibleDestinations(candidates)
-        return when {
-            visible.isEmpty() -> CopyDestinationView.NoMatches
-            visible.none { it.directory.isDirectory && it.unavailableReason == null } -> CopyDestinationView.NoWritableTargets
-            else -> CopyDestinationView.Content
-        }
-    }
+    fun visibleDestinations(candidates: List<CopyDestination>): List<CopyDestination> =
+        candidates.filter { it.directory.endpoint.endpoint.protocol != FileProtocol.Share }
+            .sortedWith(compareBy<CopyDestination> { it.directory.endpoint.endpoint.protocol.ordinal }
+                .thenBy { it.connectionName.lowercase() }.thenBy { it.directory.pathKey })
 
     fun select(destination: CopyDestination): CopyDestinationSelectionResult {
         val target = destination.directory

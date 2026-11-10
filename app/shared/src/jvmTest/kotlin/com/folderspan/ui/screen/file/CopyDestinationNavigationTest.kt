@@ -35,9 +35,6 @@ class CopyDestinationNavigationTest : ChineseLocalizationTest() {
             val endpoint = request.discovery.loads.value.single { it.endpoint.endpoint.protocol == FileProtocol.Local }.endpoint
             val destination = runBlocking { request.resolveDirectory(endpoint, FileUtils.getFile(FileAccessPermission.Allowed, root.resolve("one").toString()).getOrThrow()) }
             request.state.select(destination)
-            request.state.setQuery("one")
-            request.state.toggleType(FileProtocol.Local)
-            request.state.setGroupExpanded(FileProtocol.Network, false)
             val originalControls = request.state.controls.value
             val stack = mutableStateListOf<AppRoute>(object : AppScreenRoute { @Composable override fun Content() { Text("Source page") } }.toAppRoute())
             val navigator = BackStackAppNavigator(stack)
@@ -46,7 +43,9 @@ class CopyDestinationNavigationTest : ChineseLocalizationTest() {
                 setContent { MaterialTheme { CompositionLocalProvider(LocalAppNavigator provides navigator) {
                     (stack.last() as? AppRoute.Payload)?.let(AppRoutePayloadStore::resolve)?.Content()
                 } } }
-                onNodeWithContentDescription(AppStrings.copy_destination_directory).performClick()
+                onNodeWithTag("copy-target-list").performScrollToNode(hasTestTag("copy-add-directory"))
+                onNodeWithTag("copy-add-directory").performClick()
+                onNodeWithTag("copy-browse-local").performClick()
                 waitUntil { stack.size == 3 }
                 onNodeWithContentDescription(AppStrings.copy_destination_back).performClick()
                 waitUntil(timeoutMillis = 10_000) { stack.size == 2 }
@@ -55,7 +54,7 @@ class CopyDestinationNavigationTest : ChineseLocalizationTest() {
                     assertEquals(1, request.state.selected.value.size)
                     assertTrue(tasks.tasks.isEmpty())
                 }
-                onNode(hasText(destination.name) and isToggleable()).performClick()
+                onNode(hasText(destination.name) and isToggleable()).performScrollTo().performClick()
                 runOnIdle { assertTrue(request.state.selected.value.isEmpty()) }
                 onNode(hasText(destination.name) and isToggleable()).assertIsDisplayed().performClick()
                 onNodeWithTag("copy-submit").performClick()
@@ -67,31 +66,25 @@ class CopyDestinationNavigationTest : ChineseLocalizationTest() {
         }
     }
 
-    @Test fun returningWithoutSubmittingClosesTheDraftAndNewWindowStartsEmpty() {
+    @Test fun returningWithoutSubmittingClosesOnlyTheCurrentDraft() {
         fixture { fileState, tasks, root ->
-            val request = fileState.createCopyDestinationRequest(listOf(runBlocking { FileUtils.getFile(FileAccessPermission.Allowed, root.resolve("input.txt").toString()).getOrThrow() }))
+            val sources = listOf(runBlocking { FileUtils.getFile(FileAccessPermission.Allowed, root.resolve("input.txt").toString()).getOrThrow() })
+            val request = fileState.createCopyDestinationRequest(sources)
+            val other = fileState.createCopyDestinationRequest(sources)
             val stack = mutableStateListOf<AppRoute>(object : AppScreenRoute { @Composable override fun Content() { Text("Source page") } }.toAppRoute())
             val navigator = BackStackAppNavigator(stack)
             navigator.push(CopyDestinationScreen(request))
-            var other: CopyDestinationRequest? = null
             runSkikoComposeUiTest(size = Size(1000f, 800f)) {
-                setContent { MaterialTheme { CompositionLocalProvider(LocalAppNavigator provides navigator, LocalCopyDestinationWindow provides { fork -> other = fork }) {
-                    (stack.last() as AppRoute.Payload).let(AppRoutePayloadStore::resolve)?.Content()
+                setContent { MaterialTheme { CompositionLocalProvider(LocalAppNavigator provides navigator) {
+                    (stack.last() as? AppRoute.Payload)?.let(AppRoutePayloadStore::resolve)?.Content()
                 } } }
-                onNodeWithContentDescription(AppStrings.copy_destination_new_window).performClick()
-                runOnIdle {
-                    assertNotNull(other)
-                    assertTrue(other!!.state.selected.value.isEmpty())
-                    assertNotEquals(request.state.requestId, other!!.state.requestId)
-                    assertEquals(request.state.sources.single().file, other!!.state.sources.single().file)
-                }
                 onNodeWithContentDescription(AppStrings.copy_destination_back).performClick()
                 onNodeWithText("Source page").assertIsDisplayed()
                 runOnIdle { assertTrue(tasks.tasks.isEmpty()) }
             }
-            assertFailsWith<IllegalStateException> { request.fork() }
-            assertTrue(other!!.state.selected.value.isEmpty())
-            other!!.close()
+            assertFailsWith<IllegalStateException> { runBlocking { request.submit() } }
+            assertTrue(other.state.selected.value.isEmpty())
+            other.close()
             AppRoutePayloadStore.release(navigator.routes)
         }
     }

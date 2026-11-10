@@ -96,8 +96,9 @@ class CopyDestinationDiscovery(val runtimeId: String, parentScope: CoroutineScop
         attempts.clear()
         sources.clear()
         sources.putAll(captured.associateBy { it.endpoint })
-        mutableLoads.value = captured.map { CopyDestinationLoad(it.endpoint, it.name) }
-        captured.forEach { retry(it.endpoint) }
+        val destinations = captured.filter { it.endpoint.endpoint.protocol != FileProtocol.Share }
+        mutableLoads.value = destinations.map { CopyDestinationLoad(it.endpoint, it.name) }
+        destinations.forEach { retry(it.endpoint) }
     }
 
     fun retry(endpoint: CopyEndpointIdentity) {
@@ -174,7 +175,7 @@ class CopyDestinationDiscovery(val runtimeId: String, parentScope: CoroutineScop
             val isCurrent = {
                 when (desk) {
                     is Local -> true
-                    is Device -> deviceState.devices.any { it === desk } && desk.host.size == deviceHosts?.size && desk.host.all { (key, client) -> deviceHosts?.get(key) === client }
+                    is Device -> deviceState.devices.any { it === desk } && desk.host.size == deviceHosts?.size && desk.host.all { (key, client) -> deviceHosts.get(key) === client }
                     is Share -> deviceState.shares.any { it === desk } && desk.session?.isActive == true
                     is Network -> networkState.entries.any { it.network === desk } && desk.connectionConfig() == networkConfig
                     else -> false
@@ -183,43 +184,36 @@ class CopyDestinationDiscovery(val runtimeId: String, parentScope: CoroutineScop
             CopyDestinationSource(endpoint, desk.name, desk, isCurrent) {
                 when (desk) {
                     is Local -> withContext(Dispatchers.Default) {
-                        PathUtils.getRootPaths(FileAccessPermission.Allowed).getOrThrow().map { root ->
-                            directory(endpoint, desk.name, root.path) {
-                                val file = FileUtils.getFile(FileAccessPermission.Allowed, root.path).getOrThrow()
-                                val canonical = PathUtils.resolveCanonicalPath(FileAccessPermission.Allowed, root.path)
-                                    ?: error(AppStrings.ui_target_unavailable)
-                                PathUtils.getFileAndFolder(FileAccessPermission.Allowed, root.path).getOrThrow()
-                                val reason = if (isDropDirectoryWritable(root.path)) null else AppStrings.ui_read_only
-                                CopyDestination(CopyFileSnapshot(endpoint, file, canonical), file.name, desk.name, reason)
-                            }
-                        }
+                        val home = PathUtils.getHomePath()
+                        listOf(directory(endpoint, desk.name, home) {
+                            val file = FileUtils.getFile(FileAccessPermission.Allowed, home).getOrThrow()
+                            val canonical = PathUtils.resolveCanonicalPath(FileAccessPermission.Allowed, home)
+                                ?: error(AppStrings.ui_target_unavailable)
+                            PathUtils.getFileAndFolder(FileAccessPermission.Allowed, home).getOrThrow()
+                            CopyDestination(CopyFileSnapshot(endpoint, file, canonical), desk.name, desk.name,
+                                if (isDropDirectoryWritable(home)) null else AppStrings.ui_read_only)
+                        })
                     }
-                    is Device -> desk.paths.getRootPaths().getOrThrow().map { root ->
-                        directory(endpoint, desk.name, root.path) {
-                            val file = desk.files.get(root.path).getOrThrow().copy(protocol = FileProtocol.Device, protocolId = desk.id)
-                            desk.paths.getList(root.path).getOrThrow()
-                            CopyDestination(CopyFileSnapshot(endpoint, file), file.name, desk.name,
-                                if (desk.files.checkDirectoryWriteAccess(root.path).getOrThrow()) null else AppStrings.ui_read_only)
-                        }
-                    }
-                    is Share -> {
-                        val session = checkNotNull(desk.session)
-                        session.listRoots().getOrThrow().filter { it.isDirectory }.map { file ->
-                            CopyDestination(CopyFileSnapshot(endpoint, file.copy(protocol = FileProtocol.Share, protocolId = desk.id)),
-                                file.name, desk.name, AppStrings.ui_read_only)
-                        }
+                    is Device -> {
+                        val home = desk.paths.getRootPaths().getOrThrow().firstOrNull()?.path
+                            ?: error(AppStrings.ui_target_unavailable)
+                        listOf(directory(endpoint, desk.name, home) {
+                            val file = desk.files.get(home).getOrThrow().copy(protocol = FileProtocol.Device, protocolId = desk.id)
+                            desk.paths.getList(home).getOrThrow()
+                            CopyDestination(CopyFileSnapshot(endpoint, file), desk.name, desk.name,
+                                if (desk.files.checkDirectoryWriteAccess(home).getOrThrow()) null else AppStrings.ui_read_only)
+                        })
                     }
                     is Network -> {
                         val writable = desk.syncCapabilities().getOrThrow().write
-                        desk.getRootPaths().map { root ->
-                            directory(endpoint, desk.name, root.path) {
-                                val logicalRoot = desk.getFile(root.path).getOrThrow()
-                                val file = desk.getFile(logicalRoot).getOrThrow()
-                                desk.getList(file).getOrThrow()
-                                CopyDestination(CopyFileSnapshot(endpoint, file), file.name, desk.name,
-                                    if (writable) null else AppStrings.ui_read_only)
-                            }
-                        }
+                        val home = desk.getRootPaths().firstOrNull()?.path ?: error(AppStrings.ui_target_unavailable)
+                        listOf(directory(endpoint, desk.name, home) {
+                            val logicalRoot = desk.getFile(home).getOrThrow()
+                            val file = desk.getFile(logicalRoot).getOrThrow()
+                            desk.getList(file).getOrThrow()
+                            CopyDestination(CopyFileSnapshot(endpoint, file), desk.name, desk.name,
+                                if (writable) null else AppStrings.ui_read_only)
+                        })
                     }
                     else -> emptyList()
                 }
@@ -238,6 +232,6 @@ class CopyDestinationDiscovery(val runtimeId: String, parentScope: CoroutineScop
         throw cancelled
     } catch (error: Exception) {
         val file = FileSimpleInfo.pathFileSimpleInfo(path).copy(protocol = endpoint.endpoint.protocol, protocolId = endpoint.endpoint.sourceId)
-        CopyDestination(CopyFileSnapshot(endpoint, file), path, connectionName, error.message ?: AppStrings.ui_target_unavailable)
+        CopyDestination(CopyFileSnapshot(endpoint, file), connectionName, connectionName, error.message ?: AppStrings.ui_target_unavailable)
     }
 }

@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Multi-target copies snapshot exact endpoints
-用户 SHALL 能将同一批来源复制到一个或多个不同的有效写入目标，目标可混合本机、设备和网络目录。原生分享 SHALL 只作为可读来源，不能作为写入目标；链接分享沿用已有行为。提交时 SHALL 固定每个源条目身份、来源版本或校验信息、目标连接和目标位置，拒绝重复的有效目标及既有同位置或嵌套禁用配置。运行中的任务 SHALL 不因推荐、默认目标、连接显示名称、窗口选择或活动运行时变化而改投其他位置。
+用户 SHALL 能将同一批来源复制到一个或多个不同的有效写入目标，目标可混合本机、设备和网络目录。原生分享 SHALL 只作为可读来源，不能作为写入目标；链接分享沿用已有行为。提交时 SHALL 固定每个源条目身份、来源版本或校验信息、目标连接和目标位置，拒绝重复的有效目标及既有同位置或嵌套禁用配置。运行中的任务 SHALL 不因推荐、默认目标、连接显示名称、页面选择或活动运行时变化而改投其他位置。
 
 #### Scenario: Upload one selection to two accounts
 - **WHEN** 用户提交同一批文件到两个有效云盘账号
@@ -28,14 +28,14 @@
 ## ADDED Requirements
 
 ### Requirement: One-time destination copies are admitted independently of sync schedules
-目标页面发起的复制 SHALL 创建一次性复制任务并在任务系统中显示各目标结果，不创建或修改用户的同步计划。受理前 SHALL 对完整来源和目标快照执行读取、目录写入、授权范围、重复位置及自复制校验；任何预检失败 SHALL 返回明确原因，且不启动本次新任务。受理成功后任务 SHALL 独立于页面和窗口生命周期运行。
+目标页面发起的复制 SHALL 创建一次性复制任务并在任务系统中显示各目标结果，不创建或修改用户的同步计划。受理前 SHALL 对完整来源和目标快照执行读取、目录写入、授权范围、重复位置及自复制校验；任何预检失败 SHALL 返回明确原因，且不启动本次新任务。受理成功后任务 SHALL 独立于页面生命周期运行。
 
 #### Scenario: Validation fails before admission
 - **WHEN** 一个选中目标缺少写权限或位于被禁止的自身路径
 - **THEN** 本次预检返回具体目标与原因，其他目标不被静默提前启动
 
 #### Scenario: Page closes after successful admission
-- **WHEN** 任务已受理而来源页面或复制窗口关闭，应用运行时仍在运行
+- **WHEN** 任务已受理而来源页面关闭，应用运行时仍在运行
 - **THEN** 已受理任务继续执行，进度、暂停、取消与重试仍可通过任务系统操作
 
 #### Scenario: Existing sync plans remain unchanged
@@ -43,7 +43,7 @@
 - **THEN** 不新增定时计划，不更改已有同步任务的模式、触发条件或推荐目标
 
 ### Requirement: Admission identities prevent accidental duplicate work
-同一复制草稿的重复点击或重复受理回调 SHALL 不创建第二套相同任务；不同窗口显式发起的独立复制 SHALL 使用不同请求身份。任务登记部分失败时 SHALL 返回已受理任务身份和未受理目标，后续操作只补交未受理项，不重新提交已成功受理目标。
+同一复制草稿的重复点击或重复受理回调 SHALL 不创建第二套相同任务；不同请求显式发起的独立复制 SHALL 使用不同请求身份。任务登记部分失败时 SHALL 返回已受理任务身份和未受理目标，后续操作只补交未受理项，不重新提交已成功受理目标。
 
 #### Scenario: Double click the submit action
 - **WHEN** 同一窗口在同一草稿受理期间重复触发提交
@@ -53,8 +53,8 @@
 - **WHEN** 第一个目标已受理而第二个目标登记失败
 - **THEN** 已受理结果被保留，重试只登记第二个目标，不撤销或重复第一个目标
 
-#### Scenario: Two windows submit separate drafts
-- **WHEN** 两个窗口各自明确提交一次复制
+#### Scenario: Two requests submit separate drafts
+- **WHEN** 两个独立请求各自明确提交一次复制
 - **THEN** 两次操作拥有独立身份、来源和选择，即使来源相同也不错误合并；目标写入冲突按既有任务规则处理
 
 ### Requirement: Copy validation respects source and destination authority separately

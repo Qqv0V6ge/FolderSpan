@@ -128,7 +128,9 @@ class DevicePathService internal constructor(
             return Result.success(listOf(PathInfo("/", 0L, 0L)))
         }
         val rootPaths = withContext(Dispatchers.Default) {
-            PathUtils.getRootPaths(FileAccessPermission.Allowed)
+            PathUtils.getRootPaths(FileAccessPermission.Allowed).map { roots ->
+                (listOf(PathInfo(PathUtils.getHomePath(), 0L, 0L)) + roots).distinctBy { it.path }
+            }
         }
         return rootPaths.map { paths ->
             paths.filter { root ->
