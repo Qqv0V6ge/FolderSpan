@@ -2,6 +2,7 @@ package com.folderspan.service.network
 
 import com.folderspan.data.main.network.CloudDriveExtras
 import com.folderspan.data.main.network.NetworkDriveExtras
+import com.folderspan.data.main.network.StorageContentLocationReference
 import com.folderspan.utils.LogCapture
 import io.github.aakira.napier.LogLevel
 import kotlin.test.assertFails
@@ -27,6 +28,34 @@ class StorageContentPasswordHostContextTest {
     private fun host(store: TestStorageContentVaultStore, settings: Settings = createInMemorySettings()) =
         StorageContentHostContext(StorageContentKeyStore(settings), settings,
             FileSystem.SYSTEM_TEMPORARY_DIRECTORY / ("password-host-test-" + Uuid.random()), { store.provider() })
+
+    @Test
+    fun offlineIntentBlocksPlaintextUploadsUntilTheLocationIsVerified() = runSuspendTest {
+        val store = TestStorageContentVaultStore()
+        val pending = first.copy(extras = first.extras.copy(
+            contentEncryption = StorageContentLocationReference(enabled = true)))
+        host(store).use { source ->
+            val statusFailure = source.status(pending).exceptionOrNull()
+            assertTrue(statusFailure is StorageContentException)
+            assertEquals(StorageContentErrorCode.Locked, statusFailure.code)
+            var read = false
+            val upload = uploadManagedStorageContent(store.provider(), pending, StoragePath("/file.txt"), 5,
+                onProgress = { _, _ -> }, readChunk = { read = true; byteArrayOf(1, 2, 3, 4, 5) },
+                content = source, settings = createInMemorySettings())
+            assertTrue(upload?.isFailure == true)
+            assertFalse(read)
+            assertEquals(0, store.writes)
+            assertTrue(source.logicalList(pending, StoragePath("/")).isFailure)
+            val inspected = source.inspectPasswordLocation(pending.copy(extras = pending.extras.copy(
+                contentEncryption = pending.extras.contentEncryption?.copy(root = StoragePath("/unverified"))))).getOrThrow()
+            assertEquals(StoragePath("/"), inspected.root)
+            assertEquals(null, inspected.reference)
+            assertEquals(0, store.writes)
+            val reference = source.setupPassword(pending, password).getOrThrow()
+            assertTrue(reference.vaultId.isNotEmpty())
+            assertTrue(source.status(pending.copy(extras = pending.extras.copy(contentEncryption = reference))).getOrThrow().unlocked)
+        }
+    }
 
     @Test
     fun inspectBeforeFirstSaveNeverInitializesOrUnlocksAndCorruptKnownMaterialIsNotNew() = runSuspendTest {

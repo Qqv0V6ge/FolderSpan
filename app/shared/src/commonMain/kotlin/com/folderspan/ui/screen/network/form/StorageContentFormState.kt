@@ -6,6 +6,7 @@ import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 import com.folderspan.data.main.network.Network
 import com.folderspan.data.main.network.StorageContentLocationReference
+import com.folderspan.extensions.randomString
 import com.folderspan.service.network.*
 import com.folderspan.service.webui.WebUiAttachment
 import kotlinx.coroutines.CancellationException
@@ -69,12 +70,14 @@ internal fun storageContentFailureMessage(failure: Throwable): String = when ((f
 @Stable
 internal class StorageContentFormState(
     val protocol: String,
-    val config: NetworkConnectionConfig?,
+    config: NetworkConnectionConfig?,
     private val enabledState: MutableState<Boolean>,
     private val operations: StorageContentOperations = StorageContentPlatform,
     private val runtime: String = storageContentRuntimeKey(),
     private val onInvalidate: () -> Unit = {},
 ) {
+    var config by mutableStateOf(config)
+        private set
     var enabled: Boolean
         get() = enabledState.value
         private set(value) { enabledState.value = value }
@@ -86,168 +89,151 @@ internal class StorageContentFormState(
         private set
     var password by mutableStateOf("")
         private set
-    var confirmation by mutableStateOf("")
-        private set
-    var dialogVisible by mutableStateOf(false)
-        private set
     var message by mutableStateOf<String?>(null)
         private set
     var validationMessage by mutableStateOf<String?>(null)
         private set
     var busy by mutableStateOf(false)
         private set
-    private var pendingPassword = ""
+    var inspecting by mutableStateOf(false)
+        private set
+    private var inspectionFailure: Throwable? = null
     private var active = true
     private var saved = false
-    private var enableAfterDialog = false
-    private var previousEnabled = enabled
     private var saveJob: Job? = null
     private var pendingLock: NetworkConnectionConfig? = null
 
     val supportedProtocol get() = protocol in contentEncryptionProtocols
-    val existingLocation get() = reference != null
-    val canConfigure get() = location?.available == true && location?.writable == true
-    val canUnlock get() = location?.available == true && reference != null
-    val passwordReady get() = pendingPassword.isNotEmpty()
+    val existingLocation get() = !reference?.vaultId.isNullOrEmpty()
+    private val locationReady get() = location?.available == true && location?.writable == true
+    private val offline get() = location == null && inspectionFailure !is StorageContentException
+    val canConfigure get() = supportedProtocol && (locationReady || offline)
+    val passwordReady get() = password.isNotEmpty()
 
-    private fun current() {
+    fun updateConfig(value: NetworkConnectionConfig?) {
+        if (config == value) return
+        saveJob?.cancel()
+        config = value
+        location = null
+        reference = value?.extras?.contentEncryption
+        status = null
+        inspectionFailure = null
+        inspecting = false
+        message = null
+        saved = false
+    }
+
+    private fun current(target: NetworkConnectionConfig? = config) {
         if (!active || runtime != storageContentRuntimeKey()) {
             invalidate(notify = false)
             throw CancellationException(AppStrings.storage_content_target_changed)
         }
+        if (target != config) throw CancellationException(AppStrings.storage_content_target_changed)
     }
 
-    private fun configured(reference: StorageContentLocationReference): NetworkConnectionConfig =
-        checkNotNull(config).copy(extras = config.extras.copy(contentEncryption = reference))
+    private fun configured(reference: StorageContentLocationReference, target: NetworkConnectionConfig = checkNotNull(config)) =
+        target.copy(extras = target.extras.copy(contentEncryption = reference))
 
     suspend fun inspect() {
-        if (config == null || !supportedProtocol) return
-        current()
-        busy = true
+        val target = config ?: return
+        if (!supportedProtocol || inspecting) return
+        current(target)
+        inspecting = true
+        inspectionFailure = null
         message = null
         try {
-            val result = operations.inspectPasswordLocation(config).getOrThrow()
-            current()
+            val result = operations.inspectPasswordLocation(target).getOrThrow()
+            current(target)
+            val inspectedReference = result.reference ?: reference
+            val inspectedStatus = inspectedReference?.takeIf { it.vaultId.isNotEmpty() }
+                ?.let { operations.status(configured(it, target)).getOrThrow() }
+            current(target)
             location = result
-            reference = result.reference ?: reference
-            status = reference?.let { operations.status(configured(it)).getOrThrow() }
-            current()
+            reference = inspectedReference
+            status = inspectedStatus
         } catch (cancelled: CancellationException) { throw cancelled }
-        catch (failure: Throwable) { if (active) message = storageContentFailureMessage(failure) }
-        finally { busy = false }
+        catch (failure: Throwable) {
+            if (active && config == target) {
+                location = null
+                status = null
+                inspectionFailure = failure
+                message = storageContentFailureMessage(failure).takeIf { failure is StorageContentException }
+            }
+        }
+        finally { if (config == target) inspecting = false }
     }
 
     fun changeEnabled(value: Boolean) {
         if (!active || busy) return
-        if (!value) {
-            enabled = false
-            clearPasswords()
-            return
-        }
-        if (!canConfigure) return
-        if (status?.unlocked == true && reference != null || pendingPassword.isNotEmpty()) enabled = true
-        else openPassword(enable = true)
-    }
-
-    fun openPassword(enable: Boolean = reference == null || enabled) {
-        if (!active || busy || !(canConfigure || canUnlock)) return
-        previousEnabled = enabled
-        enableAfterDialog = enable
-        password = ""
-        confirmation = ""
+        if (value && !canConfigure) return
+        enabled = value
+        if (!value) clearPasswords()
         validationMessage = null
-        message = null
-        dialogVisible = true
     }
 
     fun editPassword(value: String) { if (!busy && active) { password = value; validationMessage = null } }
-    fun editConfirmation(value: String) { if (!busy && active) { confirmation = value; validationMessage = null } }
 
-    fun cancelPassword() {
-        if (busy) return
-        dialogVisible = false
-        enabled = previousEnabled && reference != null
-        clearPasswords()
-        validationMessage = null
+    fun generatePassword() {
+        if (!busy && active) try { editPassword(1024.randomString()) }
+        catch (failure: Exception) { validationMessage = AppStrings.storage_content_password_generation_failed }
     }
 
-    suspend fun confirmPassword() {
-        current()
-        if (busy || !dialogVisible) return
-        val error = when {
+    private fun validatePassword() {
+        if (!enabled || password.isEmpty() && existingLocation && status?.unlocked == true) return
+        validationMessage = when {
             password.isEmpty() -> AppStrings.storage_content_password_required
             password.length > 1024 || !existingLocation && password.length < 12 -> AppStrings.storage_content_password_length
-            !existingLocation && password != confirmation -> AppStrings.storage_content_password_mismatch
             else -> null
         }
-        if (error != null) { validationMessage = error; return }
-        if (!existingLocation) {
-            pendingPassword = password
-            enabled = enableAfterDialog
-            password = ""
-            confirmation = ""
-            dialogVisible = false
-            return
-        }
-        busy = true
-        val pass = password.toCharArray()
-        val selected = checkNotNull(reference)
-        try {
-            operations.unlockPassword(configured(selected), pass).getOrThrow()
-            current()
-            status = operations.status(configured(selected)).getOrThrow()
-            current()
-            enabled = enableAfterDialog
-            dialogVisible = false
-        } catch (cancelled: CancellationException) { throw cancelled }
-        catch (failure: Throwable) { if (active) validationMessage = storageContentFailureMessage(failure) }
-        finally {
-            pass.fill('\u0000')
-            if (!active && runtime == storageContentRuntimeKey()) withContext(NonCancellable) {
-                withTimeoutOrNull(3500) { operations.lock(configured(selected)) }
-            }
-            password = ""
-            confirmation = ""
-            busy = false
-        }
+        validationMessage?.let { error(it) }
     }
 
     suspend fun save(network: Network, persist: suspend (Network) -> Unit) {
         current()
+        val target = checkNotNull(config)
+        validatePassword()
         val connection = if (network.extras.cloud.connectionId.isEmpty())
-            network.withConnectionId(config?.extras?.cloud?.connectionId.orEmpty()) else network
-        check(connection.connectionConfig().withoutContentReference() == config?.withoutContentReference()) {
+            network.withConnectionId(target.extras.cloud.connectionId) else network
+        check(connection.connectionConfig().withoutContentReference() == target.withoutContentReference()) {
             AppStrings.storage_content_target_changed
         }
         saveJob = currentCoroutineContext().job
         busy = true
         message = null
         try {
-            var selected = reference
-            if (enabled) {
-                check(canConfigure) { AppStrings.storage_content_unavailable }
-                if (pendingPassword.isNotEmpty()) {
-                    val pass = pendingPassword.toCharArray()
+            if (enabled && location == null && !inspecting) inspect()
+            current(target)
+            validatePassword()
+            var selected = reference?.takeIf { it.vaultId.isNotEmpty() }
+            if (enabled && !locationReady) {
+                check(offline && canConfigure) { message ?: AppStrings.storage_content_unavailable }
+                selected = selected ?: StorageContentLocationReference()
+            } else if (enabled) {
+                if (password.isNotEmpty()) {
+                    val pass = password.toCharArray()
                     try {
                         val root = selected?.root ?: checkNotNull(location).root
                         val candidate = selected ?: StorageContentLocationReference(root = root)
-                        selected = operations.setupPassword(configured(candidate), pass).getOrThrow()
-                        current()
+                        selected = if (selected == null) operations.setupPassword(configured(candidate, target), pass).getOrThrow()
+                        else selected.also { operations.unlockPassword(configured(it, target), pass).getOrThrow() }
+                        current(target)
                         reference = selected
-                        status = operations.status(configured(checkNotNull(selected))).getOrThrow()
+                        val updatedStatus = operations.status(configured(checkNotNull(selected), target)).getOrThrow()
+                        current(target)
+                        status = updatedStatus
                     } catch (cancelled: CancellationException) { throw cancelled }
                     catch (failure: Throwable) {
                         message = storageContentFailureMessage(failure)
                         error(checkNotNull(message))
                     } finally {
                         pass.fill('\u0000')
-                        if (!active && selected != null && runtime == storageContentRuntimeKey()) withContext(NonCancellable) {
-                            withTimeoutOrNull(3500) { operations.lock(configured(selected)) }
+                        if ((!active || config != target) && selected != null && runtime == storageContentRuntimeKey()) withContext(NonCancellable) {
+                            withTimeoutOrNull(3500) { operations.lock(configured(selected, target)) }
                         }
                     }
                 } else {
                     check(selected != null && status?.unlocked == true) { AppStrings.storage_content_password_required }
-                    try { operations.setEnabled(configured(checkNotNull(selected).copy(enabled = true)), true).getOrThrow() }
+                    try { operations.setEnabled(configured(checkNotNull(selected).copy(enabled = true), target), true).getOrThrow() }
                     catch (cancelled: CancellationException) { throw cancelled }
                     catch (failure: Throwable) {
                         message = storageContentFailureMessage(failure)
@@ -255,14 +241,14 @@ internal class StorageContentFormState(
                     }
                 }
             }
-            current()
+            current(target)
             val selectedReference = selected?.copy(enabled = enabled)
             val persistedConnection = if (selectedReference == null) network else connection
             persist(persistedConnection.withContentReference(selectedReference))
-            current()
+            current(target)
             saved = true
         } finally {
-            clearPasswords()
+            if (config == target) clearPasswords()
             saveJob = null
             busy = false
         }
@@ -272,11 +258,10 @@ internal class StorageContentFormState(
 
     private fun invalidate(notify: Boolean) {
         if (!active) return
-        pendingLock = if (!saved) reference?.let(::configured) else null
+        pendingLock = if (!saved) reference?.takeIf { it.vaultId.isNotEmpty() }?.let(::configured) else null
         active = false
         saveJob?.cancel()
         status = null
-        dialogVisible = false
         clearPasswords()
         if (notify) onInvalidate()
     }
@@ -288,8 +273,6 @@ internal class StorageContentFormState(
 
     private fun clearPasswords() {
         password = ""
-        confirmation = ""
-        pendingPassword = ""
     }
 }
 
@@ -305,11 +288,12 @@ internal fun rememberStorageContentFormState(
     val config = storageContentConfigForForm(network, existing, localConnectionId)
     val runtime = storageContentRuntimeKey()
     var revision by remember(protocol) { mutableIntStateOf(0) }
-    val enabled = remember(protocol, config, runtime, revision) { mutableStateOf(config?.extras?.contentEncryption?.enabled == true) }
-    val state = remember(protocol, config, runtime, operations, revision) {
+    val enabled = remember(protocol, existing, runtime, revision) { mutableStateOf(existing?.extras?.contentEncryption?.enabled == true) }
+    val state = remember(protocol, existing, runtime, operations, revision) {
         StorageContentFormState(protocol, config, enabled, operations, runtime) { revision++ }
     }
-    LaunchedEffect(state) { state.inspect() }
+    SideEffect { state.updateConfig(config) }
+    LaunchedEffect(state, config) { state.inspect() }
     DisposableEffect(state) {
         onDispose {
             val previous = state.detach()

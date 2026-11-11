@@ -117,6 +117,14 @@
 
 `NetworkDriveExtras.contentEncryption`（ProtoNumber 8）仅包含 `formatVersion`、`enabled`、`root`（已有 `StoragePath`）和 `vaultId`。数据库和 Pro 网络快照沿用现有加密 extras，不另存密码或明文内容密钥。账号、连接编号用于当前执行端的授权归属，不进入远端密码位置的密钥作用域。
 
+新增和编辑网络支持离线填写并保存内容加密意图。尚未验证的位置以空 `vaultId` 保存并显示“待验证”；已有位置保留原引用。离线保存不保留内容密码，也不创建远端资料。联网后需重新进入编辑页，输入密码并保存，完成远端检查、初始化或解锁后才允许访问加密位置；验证失败不得退回明文上传。只读、能力不支持或已知损坏的位置仍不能启用加密。
+
+开启内容加密后，开关下方直接显示一个密码框和生成密码按钮，无弹窗和确认密码。输入草稿独立于连接地址、账号和协议登录密码，修改这些字段保留输入；生成按钮使用全部字符组生成 1024 字符安全随机密码并直接更新输入框。输入草稿不进入数据库或同步快照。
+
+Network add/edit forms support saving encryption intent offline. An unverified location has an empty `vaultId` and remains pending; existing location identities are preserved. Content passwords are never persisted. Reopen the form when connected, enter the password and save to inspect and initialize or unlock the location. Pending locations block content access rather than falling back to plaintext uploads. Known read-only, unsupported or damaged locations cannot enable encryption.
+
+Enabling content encryption reveals one inline password field and a generate-password button, with no dialog or confirmation field. Editing the address, account or protocol login password preserves the independent content-password draft. Generate directly replaces the input with a 1024-character cryptographically random password using the full supported character pool. Password drafts are excluded from the database and sync snapshots.
+
 远端密码描述仅包含公开派生参数及受密码认证加密保护的位置主密钥；新设备从同一位置读取材料并输入密码后独立解锁。原生执行端通过现有私有安全存储保护本机主密钥副本，`auth.storage.password-location.*` 属于本机数据，不能加入普通设置白名单、配置快照或凭据包装密钥快照。该命名空间也包含初始化核对状态，不属于用户配置。
 
 内容密码、派生密钥、明文主密钥、暂存文件、已观察修订及会话解锁状态均不同步。持久密钥记录存在不等于已解锁；锁定、退出、切换账号/目标/会话后必须重新解锁。错误和日志不得附带密码或持久密钥记录原文，解析敏感记录失败使用不包含原始输入的错误。

@@ -135,13 +135,11 @@ internal class StorageFormState(
     var values: StorageFormValues
         get() = formState.value
         set(value) {
-            if (value.copy(name = values.name) != values) content?.invalidate()
             formState.value = value
         }
     var password: String
         get() = passwordState.value
         set(value) {
-            if (value != passwordState.value) content?.invalidate()
             passwordState.value = value
         }
     var token by mutableStateOf("")
@@ -218,7 +216,6 @@ internal class StorageFormState(
             if (values.repoToken) values.validationErrors(protocol)["library"]?.let { error(it) }
             token = ""
             val account = StorageAccountPlatform.installSeafile(SeafileAuthorizationRequest(values.server, supplied, values.repoToken, values.library))
-            content?.invalidate()
             accounts = StorageAccountPlatform.accounts()
             values = values.copy(account = account.id, library = account.libraryId.ifEmpty { values.library }, repoToken = account.libraryId.isNotEmpty())
         }
@@ -280,7 +277,6 @@ internal fun rememberStorageFormState(
                 val result = StorageAccountPlatform.poll(started.handle)
                 if (result.status == "authorized") {
                     val account = checkNotNull(result.account)
-                    state.content?.invalidate()
                     state.accounts = StorageAccountPlatform.accounts()
                     state.values = state.values.copy(account = account.id, repoToken = account.libraryId.isNotEmpty(),
                         library = account.libraryId.ifEmpty { state.values.library }, readOnly = account.readOnly)

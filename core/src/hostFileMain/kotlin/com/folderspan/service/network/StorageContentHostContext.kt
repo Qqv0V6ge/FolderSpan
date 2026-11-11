@@ -42,7 +42,7 @@ internal class StorageContentHostContext(
                 "Unsupported password location reference")
         }
         withProvider(config) { provider ->
-            val root = config.extras.contentEncryption?.root ?: provider.rootLocation
+            val root = config.extras.contentEncryption?.takeIf { it.vaultId.isNotEmpty() }?.root ?: provider.rootLocation
             requireSafeNetworkWritePath(root.path)
             require(root.path.startsWith('/') && root.path.none(Char::isISOControl)) { "Invalid password location root" }
             val capabilities = provider.effectiveCapabilities().getOrThrow()

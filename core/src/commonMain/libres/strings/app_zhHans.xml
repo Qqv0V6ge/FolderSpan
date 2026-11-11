@@ -4446,9 +4446,14 @@
     <string name="storage_content_location_conflict">此位置的加密资料已变化，请重新检查后再试。</string>
     <string name="storage_content_target_changed">连接目标已改变，请重新设置内容密码。</string>
     <string name="storage_content_password_length">新密码须为 12～1024 个字符，空格会保留。</string>
+    <string name="storage_content_generate_password">生成密码</string>
+    <string name="storage_content_password_generation_failed">无法生成安全密码，请重试或手动输入。</string>
+    <string name="storage_content_existing_password_hint">输入已有内容密码；留空保留当前已解锁状态。</string>
     <string name="storage_content_password_mismatch">两次密码不一致。</string>
     <string name="storage_content_complete_connection">填写有效连接后可设置内容密码。</string>
-    <string name="storage_content_password_ready">已设置 · 保存后启用</string>
+    <string name="storage_content_password_ready">已填写 · 待验证启用</string>
+    <string name="storage_content_offline_hint">支持离线填写和保存；离线保存不保留内容密码，联网后需重新输入并验证。</string>
+    <string name="storage_content_pending_verification">内容加密待验证。请联网后编辑此连接，输入内容密码并保存；验证前不会写入文件。</string>
     <string name="storage_content_password_unlocked">已解锁</string>
     <string name="storage_content_password_locked">已锁定</string>
     <string name="storage_content_set_password">设置密码</string>

@@ -69,7 +69,7 @@ class NetworkContentDocumentationTest {
                 }
                 onNodeWithTag("storage-content-section").assertIsDisplayed()
                 onNodeWithTag("storage-content-toggle").assertIsOff().assertIsEnabled()
-                onNodeWithTag("storage-content-password-entry").assertIsDisplayed().assertIsEnabled()
+                onNodeWithTag("storage-content-password-input").assertDoesNotExist()
                 val name = if (protocol == "GoogleDrive") "google-drive" else protocol.lowercase()
                 val target = File("build/network-content-ui-evidence/add-" + name + "-documentation.png")
                 target.parentFile.mkdirs()

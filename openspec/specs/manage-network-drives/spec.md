@@ -195,33 +195,51 @@ Add and edit forms SHALL persist a valid saved entry and update NetworkState wit
 - **THEN** the port field is prefilled with 21
 
 ### Requirement: Encryption settings remain compact on shared forms
-FTP、SFTP、SMB、NFS、WebDAV、S3、Google Drive、Dropbox、Nextcloud、Seafile 的新增与编辑表单 SHALL 共用默认关闭的内容加密开关和设置密码入口，按执行端真实能力开放。常驻区域 SHALL 仅展示这两类控件及简短状态，详细说明按需展开，不提供备份和旧格式维护操作；所有控件 SHALL 与其他表单字段使用统一左右内边距。
+FTP、SFTP、SMB、NFS、WebDAV、S3、Google Drive、Dropbox、Nextcloud、Seafile 的新增与编辑表单 SHALL 共用默认关闭的内容加密开关。开启后 SHALL 在开关下方直接显示一个内容密码框和生成密码按钮，不使用密码弹窗或确认密码框。控件 SHALL 与其他表单字段使用统一左右内边距，加密区域不使用分隔线，不提供备份和旧格式维护操作。
+
+Enabling content encryption SHALL reveal one inline password field and a generate-password button below the switch, without a dialog, confirmation field or section divider.
 
 #### Scenario: Open an add or edit form
 - **WHEN** 用户打开任一目标协议的新增或编辑页面
-- **THEN** 加密区只常驻显示开关和密码设置/已设置/已锁定状态入口，左右边界与其他字段一致
-- **AND** 主表单不直接铺开恢复文件导出、导入、验证和多段说明
+- **THEN** 加密区默认只显示开关，开启后显示一个密码框、生成按钮和简短说明，左右边界与其他字段一致
+- **AND** 即使连接地址等字段尚未填写或目标离线，也可开启并输入内容密码
 
 #### Scenario: Open a read-only or unsupported protocol
 - **WHEN** 用户选择 HTTP/HTTPS 目录、LinkShare，或当前执行端缺少该协议基础读写及安全加密能力
 - **THEN** 表单不提供可启用的加密上传开关，并明确展示对应只读或能力限制
 - **AND** 不将无法安全启用的状态显示为已经支持
 
-### Requirement: Password setup and unlock use one contextual dialog
-首次设置 SHALL 弹出加密密码与确认密码输入，要求新建密码至少 12 个字符且一致；已有密码位置 SHALL 通过同一入口输入原密码解锁，不要求确认新密码或恢复文件。系统 SHALL 区分协议登录密码与内容加密密码，说明密码遗忘及元数据可见限制，且不得裁剪或隐式规范化密码。
+### Requirement: Password setup and unlock use one inline field
+首次设置 SHALL 使用开关下方的内容密码框，保存时校验新建密码至少 12 个字符且不超过 1024 个字符；已有密码位置 SHALL 使用同一密码框输入原密码解锁，不要求确认密码。系统 SHALL 区分协议登录密码与内容加密密码，说明密码遗忘及元数据可见限制，且不得裁剪或隐式规范化密码。内容密码草稿 SHALL 独立于连接地址、账号和协议登录密码，修改这些字段不得清除输入或关闭内容加密开关。
+
+The content-password draft SHALL remain independent of connection fields. Editing the address, account or protocol login password SHALL preserve the content password and switch state. Password validation SHALL run on save.
 
 #### Scenario: Validate a new password
-- **WHEN** 用户未输入密码、密码短于新建要求或两次输入不一致
-- **THEN** 对话框显示对应提示并阻止提交，保留可修改输入
+- **WHEN** 用户保存时未输入密码，或新建密码长度不符合要求
+- **THEN** 密码框下方显示对应提示并阻止提交，保留可修改输入
 - **AND** 不创建远端加密位置或显示设置成功
 
 #### Scenario: Unlock a position on another device
 - **WHEN** 用户在新设备选择已有位置并输入其正确密码
-- **THEN** 入口显示已解锁状态，不要求原设备、本机恢复文件或重新设置密码
+- **THEN** 保存时使用原密码解锁，不要求原设备、本机恢复文件或重新设置密码
 - **AND** 错误密码保留原远端材料并提供可重试错误提示
 
+#### Scenario: Generate a strong password
+- **WHEN** 用户点击生成密码按钮
+- **THEN** 系统使用现有安全随机源和全部字符组生成 1024 字符密码，直接替换密码框内容并清除输入校验错误
+- **AND** 不需要选择强度、不打开额外弹窗、不修改连接字段或远端位置
+
+Generating a password SHALL directly replace the field with a 1024-character cryptographically random password using the full supported character pool, without changing connection fields or remote data.
+
 ### Requirement: Encryption setup participates in the existing save lifecycle
-新连接 SHALL 能在首次保存前设置内容加密，不要求先保存再重进页面。保存 SHALL 先验证表单与密码，再确认执行端完成位置创建或解锁及远端材料验证，最后持久保存连接引用和启用状态。测试连接 SHALL 不初始化或改变加密位置；失败 SHALL 不回退为明文写入或虚假的已启用状态。
+新连接 SHALL 能在首次保存前设置内容加密，不要求先保存再重进页面。在线启用 SHALL 先验证表单与密码，再确认执行端完成位置创建或解锁及远端材料验证，最后持久保存连接引用和启用状态。离线 SHALL 允许填写并保存待验证的加密意图；未验证位置用空 `vaultId` 表示，已有位置保留原身份，内容密码不得持久化。测试连接 SHALL 不初始化或改变加密位置；失败 SHALL 不回退为明文写入或虚假的已启用状态。
+
+Offline forms SHALL allow saving pending encryption intent without persisting the content password or writing remote metadata. Pending locations SHALL block content access until the user reconnects, re-enters the password and saves successfully. Known read-only, unsupported or damaged locations SHALL retain their existing restrictions.
+
+#### Scenario: Save encryption settings while offline
+- **WHEN** 目标暂时无法访问，用户填写加密设置并保存新增或编辑的网络
+- **THEN** 系统保存待验证意图并清除临时内容密码，不进行远端初始化、不允许明文回退
+- **AND** 联网后重新编辑并输入密码，验证真实位置、完成初始化或解锁后才允许访问加密位置
 
 #### Scenario: Save a newly configured encrypted connection
 - **WHEN** 用户完成有效连接字段和加密密码设置并首次保存
@@ -236,6 +254,11 @@ FTP、SFTP、SMB、NFS、WebDAV、S3、Google Drive、Dropbox、Nextcloud、Seaf
 - **THEN** 页面显示具体失败并保留可修正的表单，不标记已启用或回退为明文上传
 - **AND** 已经产生的远端位置材料不被盲目删除；重试核实并复用原初始化结果
 
-#### Scenario: Change the target or cancel editing
-- **WHEN** 用户取消编辑，或切换协议、账号、目标目录、资料库或执行上下文
-- **THEN** 旧目标的临时密码和解锁显示失效，不沿用到新目标，也不更改既有远端数据
+#### Scenario: Change connection fields while editing
+- **WHEN** 用户修改连接地址、账号、协议登录密码、目标目录或资料库
+- **THEN** 内容密码输入和开关状态保持不变，旧位置引用及解锁显示重新验证
+- **AND** 不把旧目标的引用用于新目标，不更改既有远端数据
+
+#### Scenario: Cancel editing or change execution context
+- **WHEN** 用户取消编辑、关闭内容加密、切换协议或执行上下文
+- **THEN** 临时密码被清除，旧执行上下文的结果不能提交到新上下文

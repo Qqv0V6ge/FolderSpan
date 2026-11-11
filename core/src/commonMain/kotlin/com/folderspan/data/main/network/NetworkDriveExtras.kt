@@ -106,5 +106,5 @@ data class StorageContentLocationReference(
     @ProtoNumber(1) val formatVersion: Int = 1,
     @ProtoNumber(2) val enabled: Boolean = false,
     @ProtoNumber(3) val root: StoragePath = StoragePath("/"),
-    @ProtoNumber(4) val vaultId: String = "",
+    @ProtoNumber(4) val vaultId: String = "", // Empty means an offline draft; remote content access stays locked.
 )

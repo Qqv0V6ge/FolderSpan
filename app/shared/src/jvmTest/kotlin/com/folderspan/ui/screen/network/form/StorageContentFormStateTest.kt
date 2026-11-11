@@ -10,7 +10,9 @@ import com.folderspan.data.main.network.StorageContentLocationReference
 import com.folderspan.service.network.*
 import com.folderspan.service.webui.WebUiAttachment
 import kotlinx.coroutines.*
+import kotlinx.serialization.json.Json
 import strings.AppStrings
+import java.io.IOException
 import kotlin.test.*
 
 internal class PasswordContentOperations(
@@ -24,15 +26,20 @@ internal class PasswordContentOperations(
     var setupFailure: Throwable? = null
     var unlockFailure: Throwable? = null
     var inspectFailure: Throwable? = null
+    var inspectAction: (suspend () -> Unit)? = null
     var setupAction: (suspend () -> Unit)? = null
+    var statusAction: (suspend () -> Unit)? = null
 
     override suspend fun inspectPasswordLocation(config: NetworkConnectionConfig): Result<StorageContentLocationStatus> {
         events += "inspect"
+        inspectAction?.invoke()
         return inspectFailure?.let { Result.failure(it) } ?: Result.success(location)
     }
-    override suspend fun status(config: NetworkConnectionConfig) = Result.success(
-        StorageContentStatus("test", enabled = config.extras.contentEncryption?.enabled == true,
+    override suspend fun status(config: NetworkConnectionConfig): Result<StorageContentStatus> {
+        statusAction?.invoke()
+        return Result.success(StorageContentStatus("test", enabled = config.extras.contentEncryption?.enabled == true,
             unlocked = unlocked, hasKey = true, available = true, metadataProtectionAvailable = true))
+    }
     override suspend fun setupPassword(config: NetworkConnectionConfig, password: CharArray): Result<StorageContentLocationReference> {
         events += "setup"
         setupConnectionId = config.extras.cloud.connectionId
@@ -67,35 +74,151 @@ internal fun passwordTestState(operations: PasswordContentOperations, existing: 
 
 class StorageContentFormStateTest {
     @Test
-    fun newPasswordIsValidatedAndInitializedOnlyWhenSaving() = runBlocking {
+    fun passwordCanBeEnteredBeforeAnyConnectionFieldsAndSurvivesTheirChanges() {
+        val state = StorageContentFormState("FTP", null, mutableStateOf(false), PasswordContentOperations())
+        state.changeEnabled(true)
+        state.editPassword("independent content password")
+        for (network in listOf(passwordTestNetwork(),
+            Network("Other", "/", "FTP", "other.example.test", "other-user", "other-login"))) {
+            state.updateConfig(network.connectionConfig())
+            assertTrue(state.enabled)
+            assertEquals("independent content password", state.password)
+            assertNull(state.status)
+        }
+        state.updateConfig(null)
+        assertTrue(state.enabled)
+        assertEquals("independent content password", state.password)
+    }
+
+    @Test
+    fun generatedPasswordReplacesTheInputWithTheMaximumLengthAndSavesWithoutTruncation() = runBlocking {
+        val operations = PasswordContentOperations()
+        val state = passwordTestState(operations)
+        state.changeEnabled(true)
+        state.editPassword("old")
+        val generated = mutableSetOf<String>()
+        repeat(20) {
+            state.generatePassword()
+            assertEquals(1024, state.password.length)
+            assertTrue(state.password.all { it in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#${'$'}%^&*()-_=+" })
+            generated += state.password
+        }
+        assertEquals(20, generated.size)
+        assertNull(state.validationMessage)
+        val password = state.password
+        state.save(passwordTestNetwork()) {}
+        assertEquals(password, operations.receivedPassword)
+    }
+
+    @Test
+    fun slowInspectionDoesNotBlockOfflineInputOrSave() = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val operations = PasswordContentOperations().apply {
+            inspectAction = { entered.complete(Unit); release.await() }
+        }
+        val state = passwordTestState(operations)
+        val inspection = launch { state.inspect() }
+        try {
+            entered.await()
+            assertTrue(state.inspecting)
+            assertFalse(state.busy)
+            state.changeEnabled(true)
+            state.editPassword("offline content password")
+            state.save(passwordTestNetwork()) {
+                val reference = assertNotNull(it.extras.contentEncryption)
+                assertTrue(reference.enabled)
+                assertEquals("", reference.vaultId)
+            }
+            assertEquals(listOf("inspect"), operations.events)
+            assertFalse(state.passwordReady)
+        } finally {
+            release.complete(Unit)
+            inspection.join()
+        }
+    }
+
+    @Test
+    fun offlineSaveKeepsOnlyPendingIntentAndNeverPersistsTheContentPassword() = runBlocking {
+        val operations = PasswordContentOperations().apply { inspectFailure = IOException("offline") }
+        val state = passwordTestState(operations)
+        state.changeEnabled(true)
+        state.editPassword("offline content password")
+        state.save(passwordTestNetwork()) { saved ->
+            operations.events += "persist"
+            val reference = assertNotNull(saved.extras.contentEncryption)
+            assertTrue(reference.enabled)
+            assertEquals("", reference.vaultId)
+            assertFalse(Json.encodeToString(NetworkDriveExtras.serializer(), saved.extras).contains("offline content password"))
+            assertEquals("connection-password", saved.password)
+        }
+        assertEquals(listOf("inspect", "persist"), operations.events)
+        assertFalse(state.passwordReady)
+        assertEquals("", operations.receivedPassword)
+    }
+
+    @Test
+    fun newPasswordIsValidatedOnlyOnSaveWithoutConfirmationOrNormalization() = runBlocking {
         val operations = PasswordContentOperations()
         val state = passwordTestState(operations)
         state.inspect()
         state.changeEnabled(true)
-        state.confirmPassword()
+        assertFailsWith<IllegalStateException> { state.save(passwordTestNetwork()) { fail("Invalid password") } }
         assertEquals(AppStrings.storage_content_password_required, state.validationMessage)
         state.editPassword("too short")
-        state.editConfirmation("too short")
-        state.confirmPassword()
+        assertFailsWith<IllegalStateException> { state.save(passwordTestNetwork()) { fail("Invalid password") } }
         assertEquals(AppStrings.storage_content_password_length, state.validationMessage)
+        assertEquals("too short", state.password)
         state.editPassword("  content password  ")
-        state.editConfirmation("different content")
-        state.confirmPassword()
-        assertEquals(AppStrings.storage_content_password_mismatch, state.validationMessage)
-        state.editConfirmation("  content password  ")
-        state.confirmPassword()
-        assertTrue(state.enabled)
-        assertTrue(state.passwordReady)
-        assertEquals("", state.password)
         assertEquals(listOf("inspect"), operations.events)
         state.save(passwordTestNetwork()) {
             operations.events += "persist"
             assertEquals(operations.locationReference.copy(enabled = true), it.extras.contentEncryption)
-            assertEquals("connection-password", it.password)
         }
         assertEquals("  content password  ", operations.receivedPassword)
         assertEquals(listOf("inspect", "setup", "persist"), operations.events)
+        assertEquals("", state.password)
+    }
+
+    @Test
+    fun savedOfflineDraftRequiresPasswordAgainAndUnlocksTheDiscoveredExistingLocation() = runBlocking {
+        val operations = PasswordContentOperations().apply { location = location.copy(reference = locationReference) }
+        val network = passwordTestNetwork(StorageContentLocationReference(enabled = true))
+        val state = StorageContentFormState("FTP", network.connectionConfig(), mutableStateOf(true), operations)
+        state.inspect()
+        assertTrue(state.existingLocation)
+        assertFailsWith<IllegalStateException> { state.save(network) { fail("Unverified draft must stay locked") } }
+        state.editPassword("old")
+        state.save(network) { assertEquals(operations.locationReference.copy(enabled = true), it.extras.contentEncryption) }
+        assertEquals("old", operations.receivedPassword)
+        assertEquals(listOf("inspect", "unlock"), operations.events)
+    }
+
+    @Test
+    fun existingLocationCanBeSavedOfflineWithoutUnlockingOrLosingItsIdentity() = runBlocking {
+        val operations = PasswordContentOperations().apply { inspectFailure = IOException("offline") }
+        val state = passwordTestState(operations, existing = true)
+        state.inspect()
+        state.changeEnabled(true)
+        state.editPassword("old")
+        state.save(passwordTestNetwork()) {
+            assertEquals(operations.locationReference.copy(enabled = true), it.extras.contentEncryption)
+        }
+        assertEquals(listOf("inspect", "inspect"), operations.events)
         assertFalse(state.passwordReady)
+        assertEquals("", operations.receivedPassword)
+    }
+
+    @Test
+    fun reconnectingAnOfflineDraftInitializesOnlyAfterPasswordIsEnteredAgain() = runBlocking {
+        val operations = PasswordContentOperations()
+        val network = passwordTestNetwork(StorageContentLocationReference(enabled = true))
+        val state = StorageContentFormState("FTP", network.connectionConfig(), mutableStateOf(true), operations)
+        state.inspect()
+        assertFailsWith<IllegalStateException> { state.save(network) { fail("Password is not retained") } }
+        state.editPassword("fresh content password")
+        state.save(network) { assertEquals(operations.locationReference.copy(enabled = true), it.extras.contentEncryption) }
+        assertEquals(listOf("inspect", "setup"), operations.events)
     }
 
     @Test
@@ -107,11 +230,8 @@ class StorageContentFormStateTest {
         state.inspect()
         state.changeEnabled(true)
         state.editPassword("content password")
-        state.editConfirmation("content password")
-        state.confirmPassword()
         assertFailsWith<IllegalStateException> { state.save(passwordTestNetwork()) { fail("Must not persist") } }
         assertEquals(AppStrings.storage_content_result_uncertain, state.message)
-        assertFalse(state.passwordReady)
         assertEquals("", state.password)
     }
 
@@ -122,82 +242,58 @@ class StorageContentFormStateTest {
         state.inspect()
         state.changeEnabled(true)
         state.editPassword("content password")
-        state.editConfirmation("content password")
-        state.confirmPassword()
         assertFailsWith<IllegalStateException> { state.save(passwordTestNetwork()) { error("database failed") } }
         assertEquals(operations.locationReference, state.reference)
         state.save(passwordTestNetwork()) { operations.events += "persist" }
         assertEquals(listOf("inspect", "setup", "enabled:true", "persist"), operations.events)
-        assertFalse(state.passwordReady)
     }
 
     @Test
-    fun existingLocationAcceptsItsOriginalShortPasswordAndClearsSubmittedInputs() = runBlocking {
-        val operations = PasswordContentOperations()
-        operations.location = operations.location.copy(reference = operations.locationReference)
+    fun existingLocationAcceptsItsOriginalShortPasswordOnSave() = runBlocking {
+        val operations = PasswordContentOperations().apply { location = location.copy(reference = locationReference) }
         val state = passwordTestState(operations, existing = true)
         state.inspect()
         state.changeEnabled(true)
         state.editPassword(" x ")
-        state.confirmPassword()
+        assertEquals("", operations.receivedPassword)
+        state.save(passwordTestNetwork()) { operations.events += "persist" }
         assertEquals(" x ", operations.receivedPassword)
         assertEquals("", state.password)
-        assertFalse(state.dialogVisible)
-        assertTrue(state.enabled)
-        assertFalse(state.passwordReady)
-        state.save(passwordTestNetwork()) { operations.events += "persist" }
-        assertEquals(listOf("inspect", "unlock", "enabled:true", "persist"), operations.events)
+        assertEquals(listOf("inspect", "unlock", "persist"), operations.events)
     }
 
     @Test
-    fun failedUnlockUsesLocalizedHonestErrorAndClearsPassword() = runBlocking {
+    fun failedUnlockUsesLocalizedErrorAndNeverPersists() = runBlocking {
         val operations = PasswordContentOperations().apply {
             location = location.copy(reference = locationReference)
-            unlockFailure = StorageContentException(StorageContentErrorCode.UnlockFailed, "english secret backend error")
+            unlockFailure = StorageContentException(StorageContentErrorCode.UnlockFailed, "private backend detail")
         }
         val state = passwordTestState(operations, existing = true)
         state.inspect()
         state.changeEnabled(true)
         state.editPassword("wrong")
-        state.confirmPassword()
-        assertEquals(AppStrings.storage_content_password_unlock_failed, state.validationMessage)
+        assertFailsWith<IllegalStateException> { state.save(passwordTestNetwork()) { fail("Wrong password") } }
+        assertEquals(AppStrings.storage_content_password_unlock_failed, state.message)
         assertEquals("", state.password)
-        assertTrue(state.dialogVisible)
-        assertFalse(state.enabled)
     }
 
     @Test
-    fun cancellingOrChangingTargetDestroysTheDraftWithoutWriting() = runBlocking {
-        val operations = PasswordContentOperations()
-        val state = passwordTestState(operations)
-        state.inspect()
+    fun switchingOffOrLeavingThePageDestroysThePasswordDraft() = runBlocking<Unit> {
+        val state = passwordTestState(PasswordContentOperations())
         state.changeEnabled(true)
-        state.editPassword("content password")
-        state.editConfirmation("content password")
-        state.cancelPassword()
+        state.editPassword("temporary password")
+        state.changeEnabled(false)
         assertFalse(state.enabled)
         assertEquals("", state.password)
-        assertEquals("", state.confirmation)
         state.changeEnabled(true)
-        state.editPassword("content password")
-        state.editConfirmation("content password")
-        state.confirmPassword()
-        state.openPassword()
-        state.cancelPassword()
-        assertFalse(state.enabled)
-        assertFalse(state.passwordReady)
-        state.changeEnabled(true)
-        state.editPassword("content password")
-        state.editConfirmation("content password")
-        state.confirmPassword()
+        state.editPassword("temporary password")
         state.invalidate()
-        assertFalse(state.passwordReady)
-        assertFailsWith<CancellationException> { state.save(passwordTestNetwork()) { fail("Stale target") } }
-        assertEquals(listOf("inspect"), operations.events)
+        assertEquals("", state.password)
+        assertFailsWith<CancellationException> { state.save(passwordTestNetwork()) { fail("Stale form") } }
     }
 
     @Test
-    fun lateSetupAfterTargetChangeLocksItsOldReferenceAndDoesNotPersist() = runBlocking {
+    fun lateSetupAfterTargetChangeLocksOldReferenceWithoutPersistingOrClearingNewInput() = runBlocking {
         val entered = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
         val operations = PasswordContentOperations().apply {
@@ -207,50 +303,65 @@ class StorageContentFormStateTest {
         state.inspect()
         state.changeEnabled(true)
         state.editPassword("content password")
-        state.editConfirmation("content password")
-        state.confirmPassword()
         val save = launch { state.save(passwordTestNetwork()) { fail("Stale target must not persist") } }
         entered.await()
-        state.invalidate()
+        state.updateConfig(Network("Other", "/", "FTP", "other.example.test", "user", "login").connectionConfig())
         release.complete(Unit)
         save.join()
         assertTrue(save.isCancelled)
+        assertEquals("content password", state.password)
         assertEquals(listOf("inspect", "setup", "lock"), operations.events)
-        assertFalse(state.passwordReady)
     }
 
     @Test
-    fun readOnlyUnavailableAndDamagedLocationsCannotEnableNewWrites() = runBlocking {
-        for (location in listOf(
-            StorageContentLocationStatus(available = false),
-            StorageContentLocationStatus(available = true, writable = false),
-        )) {
-            val state = passwordTestState(PasswordContentOperations(location))
-            state.inspect()
-            state.changeEnabled(true)
-            assertFalse(state.enabled)
-            assertFalse(state.dialogVisible)
-        }
+    fun lateStatusFromTheOldAddressCannotReplaceTheNewTargetsState() = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
         val operations = PasswordContentOperations().apply {
-            inspectFailure = StorageContentException(StorageContentErrorCode.DamagedLocation, "damaged")
+            location = location.copy(reference = locationReference)
+            statusAction = { entered.complete(Unit); release.await() }
         }
-        val state = passwordTestState(operations)
-        state.inspect()
+        val state = passwordTestState(operations, existing = true)
         state.changeEnabled(true)
-        assertFalse(state.dialogVisible)
-        assertEquals(AppStrings.storage_content_location_damaged, state.message)
-        assertEquals(listOf("inspect"), operations.events)
+        state.editPassword("independent password")
+        val inspection = launch { state.inspect() }
+        entered.await()
+        state.updateConfig(Network("Other", "/", "FTP", "other.example.test", "user", "login").connectionConfig())
+        release.complete(Unit)
+        inspection.join()
+        assertTrue(inspection.isCancelled)
+        assertNull(state.location)
+        assertNull(state.reference)
+        assertNull(state.status)
+        assertEquals("independent password", state.password)
     }
 
     @Test
-    fun testingConnectionOnlyReadsAndInspectsWithoutInitializingOrPersistingDraft() = runBlocking {
+    fun readOnlyUnavailableAndDamagedLocationsCannotBeSavedAsEnabled() = runBlocking {
+        val operations = listOf(
+            PasswordContentOperations(StorageContentLocationStatus(available = false)),
+            PasswordContentOperations(StorageContentLocationStatus(available = true, writable = false)),
+            PasswordContentOperations().apply {
+                inspectFailure = StorageContentException(StorageContentErrorCode.DamagedLocation, "damaged")
+            },
+        )
+        for (operation in operations) {
+            val state = passwordTestState(operation)
+            state.changeEnabled(true)
+            state.editPassword("content password")
+            state.inspect()
+            assertFailsWith<IllegalStateException> { state.save(passwordTestNetwork()) { fail("Must not persist") } }
+            assertFalse(operation.events.contains("setup"))
+        }
+    }
+
+    @Test
+    fun testingConnectionOnlyReadsWithoutInitializingOrClearingPassword() = runBlocking {
         val operations = PasswordContentOperations()
         val draft = passwordTestState(operations)
         draft.inspect()
         draft.changeEnabled(true)
         draft.editPassword("content password")
-        draft.editConfirmation("content password")
-        draft.confirmPassword()
         val fake = object : Network("Server", "/", "FTP", "nas.example.test", "demo", "connection-password") {
             override suspend fun getList(path: String, requestId: String?, batchId: String?): Result<List<FileSimpleInfo>> {
                 operations.events += "connection-read"
@@ -261,7 +372,7 @@ class StorageContentFormStateTest {
         val snackbar = SnackbarHostState()
         val form = StorageFormState("FTP", mutableStateOf(StorageFormValues(server = "nas.example.test", username = "demo")),
             mutableStateOf("connection-password"), false, this, snackbar, networkFactory = { _, _, _ -> fake }) {
-            fail("Testing must never persist a connection")
+            fail("Testing must never persist")
         }
         form.content = draft
         form.testConnection()
@@ -269,28 +380,23 @@ class StorageContentFormStateTest {
         snackbar.currentSnackbarData?.dismiss()
         withTimeout(5000) { while (form.busy) yield() }
         assertEquals(listOf("inspect", "connection-read", "inspect", "connection-close"), operations.events)
-        assertTrue(draft.passwordReady)
-        assertTrue(draft.enabled)
+        assertEquals("content password", draft.password)
     }
 
     @Test
-    fun runtimeReconnectDiscardsPendingPasswordBeforeAnyWrite() = runBlocking {
+    fun runtimeReconnectDiscardsPasswordBeforeAnyWrite() = runBlocking {
         val operations = PasswordContentOperations()
         val state = passwordTestState(operations)
-        state.inspect()
         state.changeEnabled(true)
         state.editPassword("content password")
-        state.editConfirmation("content password")
-        state.confirmPassword()
         WebUiAttachment.reset()
         assertFailsWith<CancellationException> { state.save(passwordTestNetwork()) { fail("Stale Runtime") } }
-        assertFalse(state.passwordReady)
         assertEquals("", state.password)
-        assertEquals(listOf("inspect"), operations.events)
+        assertTrue(operations.events.isEmpty())
     }
 
     @Test
-    fun displayNameKeepsReferenceButTargetAndAccountChangesDiscardIt() {
+    fun remoteReferencesFollowTheirLocationsWithoutBindingThePasswordDraft() {
         val reference = PasswordContentOperations().locationReference
         val old = passwordTestNetwork(reference)
         val renamed = Network("New name", old.pathSeparator, old.protocol, old.host, old.username, old.password)
@@ -303,6 +409,5 @@ class StorageContentFormStateTest {
         val otherAccount = Network("Drive", "/", "GoogleDrive", "", "", "",
             extras = NetworkDriveExtras(cloud = cloud.copy(accountId = "new-account")))
         assertNull(storageContentConfigForForm(otherAccount, oldCloud)?.extras?.contentEncryption)
-        assertNull(storageContentConfigForForm(Network("HTTP", "/", "HttpDirectory", "https://example.test", "", "")))
     }
 }

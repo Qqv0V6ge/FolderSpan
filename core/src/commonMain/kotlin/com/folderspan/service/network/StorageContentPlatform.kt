@@ -6,6 +6,7 @@ import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import strings.AppStrings
 
 @Serializable
 data class StorageContentStatus(
@@ -39,6 +40,8 @@ internal fun storageContentScope(config: NetworkConnectionConfig): String {
     config.extras.contentEncryption?.let {
         require(it.root.path.startsWith('/') && it.root.path.none(Char::isISOControl)) { "Invalid password location root" }
         requireSafeNetworkWritePath(it.root.path)
+        if (it.vaultId.isEmpty()) throw StorageContentException(StorageContentErrorCode.Locked,
+            AppStrings.storage_content_pending_verification)
         require(it.formatVersion == 1 && Uuid.parse(it.vaultId).toString() == it.vaultId) {
             "Unsupported password location reference"
         }

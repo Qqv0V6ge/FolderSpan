@@ -2,6 +2,9 @@
 
 本文件用于汇总仓库中的专项 Markdown 文件及其路径；同步范围排除根目录其他通用文档和 `server/`，`openspec/` 仅登记主规范、活跃变更与已归档变更；描述按“目录名 + 文档内容”生成。
 
+- openspec/specs/manage-network-drives / 网络新增编辑、内容加密无分隔线的单密码框与1024字符安全密码生成、独立于连接字段的草稿、离线预设保存和联网验证主规范：openspec/specs/manage-network-drives/spec.md
+
+
 
 - docs/delivery / EFAB、顶栏紧接首卡片、移除其他本机目录入口，复制目标资源聚合卡片内边距、来源增删、目录批量 Dialog、位置移除、来源清单、旧设备兼容、跨平台验证证据及检查限制：docs/delivery/add-copy-destination-page.md
 - openspec/specs/copy-destination-selection / 复制目标页主规范：资源与保存位置多选、EFAB、来源编辑、失效恢复和实时发现：openspec/specs/copy-destination-selection/spec.md
@@ -100,6 +103,6 @@
 - docs/networking / 无界面运行时网页界面与桌面端原有服务隔离（run 与 IDEA hotRun 开发版资源快速启动、none/JS/Wasm 独立发行与 JAR 资源读取、访问密钥离线重置与存储位置、端口 12043、统一运行时登录与内联目标切换、移除 standalone、显式会话令牌、默认跨域访问与可选来源白名单、明文 HTTP 风险、WebSocket 平台协议与 HTTP 正文、宿主设备/FSAR 正文直接传输与分享范围响应、原生目录数量与不可读回退同步、轻量递归统计、完整文件名与冲突原因、受限目录计数边界、符号链接拒绝、有界事件推送、浏览器目标隔离与资源回收、内容密码经受保护通道送当前 Runtime、公开位置引用与解锁上下文隔离、目标切换迟到失效及断线提交核对）：docs/networking/web-ui.md
 - docs/networking / 唯一 FSAR2 小文件流格式、编解码器能力协商、会话/WebRTC/链接分享映射、设备分享会话边界与跨平台回滚说明：docs/networking/fsar-stream-transfer.md
 - docs/product / 本地/设备/会话分享/网络/WebRTC 任务传输与状态提示文本说明（含目录创建路径、扫描速度/并发与传输剩余时间）；含异常残留路径与占用空间提示、取消自动清理、重启核对、终态删除及清理失败重试/直接删除文案，含同步实时速度、实际文件并发和设备/接收/退避等待：docs/product/transfer-task-status-texts.md
-- docs/product / 设置与数据同步白名单（含远端覆盖、访问密钥、同步分类与凭据包装密钥、单项上传及失败补推、设备 ID 与动态名称边界，同步任务四模式、参与集合及当前对象引用、本机记录/基线/待确认/恢复/时区数据与临时产物归属隔离、版本限制，以及“自动连接我的设备”、公告已读水位线等本机排除项）、本机固定目标/源绑定与实际参与端排除、分类计数及分页回收/恢复明细均排除在快照外、内容加密位置引用与本机敏感密钥/解锁边界：docs/product/settings-sync-whitelist.md
+- docs/product / 设置与数据同步白名单（含远端覆盖、访问密钥、同步分类与凭据包装密钥、单项上传及失败补推、设备 ID 与动态名称边界，同步任务四模式、参与集合及当前对象引用、本机记录/基线/待确认/恢复/时区数据与临时产物归属隔离、版本限制，以及“自动连接我的设备”、公告已读水位线等本机排除项）、本机固定目标/源绑定与实际参与端排除、分类计数及分页回收/恢复明细均排除在快照外、内容加密单密码框及1024字符生成密码的独立草稿不持久化、离线待验证意图与本机密钥边界：docs/product/settings-sync-whitelist.md
 - data/main / DiskMenuPermission：core/src/commonMain/kotlin/com/folderspan/data/main/DiskMenuPermission.md
 - tools/storage-test-services / NFS、HTTP、自托管云盘和无界面运行时的 Podman 验证服务、性能与请求计数、跨位置故障恢复复现说明：tools/storage-test-services/README.md

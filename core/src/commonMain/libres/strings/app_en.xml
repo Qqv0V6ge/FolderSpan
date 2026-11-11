@@ -4446,9 +4446,14 @@
     <string name="storage_content_location_conflict">The encryption data at this location has changed. Check it again and retry.</string>
     <string name="storage_content_target_changed">The connection target changed. Set the content password again.</string>
     <string name="storage_content_password_length">Use 12–1024 characters for a new password. Spaces are preserved.</string>
+    <string name="storage_content_generate_password">Generate password</string>
+    <string name="storage_content_password_generation_failed">Unable to generate a secure password. Try again or enter one yourself.</string>
+    <string name="storage_content_existing_password_hint">Enter the existing content password, or leave blank to keep the current unlocked state.</string>
     <string name="storage_content_password_mismatch">The passwords do not match.</string>
     <string name="storage_content_complete_connection">Complete the connection details to set a content password.</string>
-    <string name="storage_content_password_ready">Password set · enable on save</string>
+    <string name="storage_content_password_ready">Password entered · verification pending</string>
+    <string name="storage_content_offline_hint">You can configure and save offline. Offline saves do not retain the content password; enter it again to verify when connected.</string>
+    <string name="storage_content_pending_verification">Content encryption is pending verification. When connected, edit this connection, enter the content password and save. File writes are blocked until verification.</string>
     <string name="storage_content_password_unlocked">Unlocked</string>
     <string name="storage_content_password_locked">Locked</string>
     <string name="storage_content_set_password">Set password</string>
