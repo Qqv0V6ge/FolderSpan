@@ -4,29 +4,75 @@ import com.folderspan.service.http.client.createNoProxyHttpClient
 import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
 import io.ktor.client.HttpClient
+import io.ktor.client.HttpClientConfig
 import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.ktor.http.content.OutgoingContent
 import io.ktor.utils.io.ByteWriteChannel
 import io.ktor.utils.io.writeFully
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.*
 import kotlinx.serialization.SerializationException
 
 internal class StorageApiException(val status: Int) : Exception("Storage service request failed (HTTP $status)")
 
+private const val STORAGE_READ_ATTEMPTS = 3
+private val STORAGE_READ_BACKOFF_MS = longArrayOf(250L, 500L)
+private val STORAGE_READ_TRANSPORT_FAILURES = setOf(
+    "EOFException", "IOException", "SSLException", "SSLHandshakeException", "SocketException",
+    "ConnectException", "ConnectTimeoutException", "HttpRequestTimeoutException",
+)
+private val STORAGE_DOWNLOAD_HTTP_FAILURE = Regex("""Storage download failed \(HTTP (\d+)\)""")
+
+private fun Throwable.isRetryableStorageReadFailure(): Boolean = generateSequence(this) { it.cause }.any { error ->
+    when {
+        error is StorageApiException -> error.status == 429 || error.status in 500..599
+        error::class.simpleName in STORAGE_READ_TRANSPORT_FAILURES -> true
+        else -> STORAGE_DOWNLOAD_HTTP_FAILURE.find(error.message.orEmpty())?.groupValues?.getOrNull(1)?.toIntOrNull()
+            ?.let { it == 429 || it in 500..599 } == true
+    }
+}
+
 internal class StorageHttpApi(
     private val token: suspend () -> String,
     overrideClient: HttpClient? = null,
     val capabilities: () -> StorageCapabilities = { StorageCapabilities.ReadWrite },
+    clientFactory: (HttpClientConfig<*>.() -> Unit) -> HttpClient = ::createNoProxyHttpClient,
 ) {
-    val client = overrideClient ?: createNoProxyHttpClient { expectSuccess = false; followRedirects = false }
+    val client = overrideClient ?: clientFactory { expectSuccess = false; followRedirects = false }
     private val ownsClient = overrideClient == null
     private val json = Json { ignoreUnknownKeys = true }
     suspend fun bearerHeaders(): Map<String, String> = mapOf(HttpHeaders.Authorization to "Bearer ${token()}")
     fun close() { if (ownsClient) client.close() }
+
+    /** Bounded retry for idempotent cloud reads; write APIs continue to use [request] directly. */
+    internal suspend fun <T> retryStorageRead(
+        retryIf: () -> Boolean = { true },
+        block: suspend () -> T,
+    ): T {
+        var failure: Exception? = null
+        repeat(STORAGE_READ_ATTEMPTS) { attempt ->
+            try { return block() }
+            catch (cancel: CancellationException) { throw cancel }
+            catch (error: Exception) {
+                if (!retryIf() || !error.isRetryableStorageReadFailure() || attempt == STORAGE_READ_ATTEMPTS - 1) throw error
+                failure = error
+                delay(STORAGE_READ_BACKOFF_MS[attempt])
+            }
+        }
+        throw checkNotNull(failure)
+    }
+
+    internal suspend fun readJson(
+        method: HttpMethod,
+        url: String,
+        body: JsonElement? = null,
+        headers: Map<String, String> = emptyMap(),
+    ): JsonElement = retryStorageRead { json(method, url, body, headers) }
 
     suspend fun <T> request(
         method: HttpMethod,
@@ -162,6 +208,11 @@ internal suspend fun uploadLocalStorageFile(
 internal fun storageHttpApi(config: NetworkConnectionConfig): StorageHttpApi = StorageHttpApi(
     token = { StorageAccounts.token(config) },
     capabilities = { StorageAccounts.capabilities(config) },
+    clientFactory = if (config.protocol == "GoogleDrive" || config.protocol == "Dropbox") {
+        { clientConfig -> createCloudStorageHttpClient(clientConfig) }
+    } else {
+        ::createNoProxyHttpClient
+    },
 )
 
 internal class StorageUploadChunks(

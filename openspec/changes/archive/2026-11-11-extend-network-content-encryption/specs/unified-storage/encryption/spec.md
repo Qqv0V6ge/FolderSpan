@@ -103,7 +103,7 @@
 
 #### Scenario: An existing legacy location is selected
 - **WHEN** 目标包含既有旧格式加密描述或认证清单
-- **THEN** 系统明确识别旧格式，使用已有维护能力或提示当前不支持转换
+- **THEN** 系统明确识别旧格式，提示当前不支持读取或转换，不提供旧格式兼容和备份
 - **AND** 不创建新空位置替代，不自动转换或删除旧密文和恢复材料
 
 #### Scenario: Known password location metadata disappears

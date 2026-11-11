@@ -77,6 +77,7 @@ internal fun checkedStorageBrokerUrl(value: String): String {
     return value.trimEnd('/')
 }
 
+@OptIn(kotlin.uuid.ExperimentalUuidApi::class)
 internal class StorageAccountStore(
     private val settings: Settings,
     private val refresh: suspend (StorageCredential) -> StorageCredential,
@@ -98,6 +99,15 @@ internal class StorageAccountStore(
 
     fun metadata(id: String): StorageAccount = load(id).metadata()
 
+    fun authorizationGeneration(id: String): String {
+        key(id)
+        return settings.getStringOrNull("auth.storage.account-generation." + id).orEmpty()
+    }
+
+    private fun retireUnlocks(id: String) {
+        settings.putString("auth.storage.account-generation." + id, kotlin.uuid.Uuid.random().toString())
+    }
+
     fun accounts(): List<StorageAccount> = settings.keys
         .filter { it.startsWith("auth.storage.account.") }
         .map { load(it.removePrefix("auth.storage.account.")).metadata() }
@@ -115,6 +125,7 @@ internal class StorageAccountStore(
                 }
             }
             val stored = value.copy(id = id)
+            retireUnlocks(id)
             save(stored)
             stored.metadata()
         }
@@ -133,6 +144,7 @@ internal class StorageAccountStore(
             if (value.expiresAt <= now() + 60_000L) {
                 check(value.brokerGrant.isNotEmpty()) { "Storage account requires authorization" }
                 val updated = try { refresh(value) } catch (error: StorageAuthorizationRequiredException) {
+                    retireUnlocks(id)
                     save(value.copy(requiresAuthorization = true))
                     throw error
                 }
@@ -149,7 +161,7 @@ internal class StorageAccountStore(
     }
 
     suspend fun remove(id: String): StorageCredential = accountMutex(id).withLock {
-        load(id).also { settings.remove(key(id)) }
+        load(id).also { retireUnlocks(id); settings.remove(key(id)) }
     }
 }
 
@@ -161,6 +173,12 @@ internal object StorageAccounts {
         StorageAccountStore(createSettings(), ::refresh)
     }
     fun accounts() = store.accounts()
+    fun authorizationGeneration(config: NetworkConnectionConfig): String {
+        if (config.protocol !in setOf("GoogleDrive", "Dropbox", "Nextcloud", "Seafile")) return ""
+        val id = config.extras.cloud.accountId
+        if (!id.matches(Regex("[A-Za-z0-9_-]{16,64}"))) return ""
+        return store.authorizationGeneration(id)
+    }
     fun capabilities(config: NetworkConnectionConfig): StorageCapabilities {
         val account = runCatching { store.metadata(config.extras.cloud.accountId) }.getOrNull() ?: return StorageCapabilities.Unavailable
         if (account.kind != storageAccountKind(config.protocol) || account.needsAuthorization) return StorageCapabilities.Unavailable

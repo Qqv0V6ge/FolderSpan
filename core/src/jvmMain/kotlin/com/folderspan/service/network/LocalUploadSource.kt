@@ -24,10 +24,11 @@ private suspend fun openLocalNoFollow(
     val stage = currentCoroutineContext()[TaskUploadSourceIdentity]?.takeIf {
         it.privateStagePath == path && it.privateStageIdentity.isNotEmpty()
     }
+    check(!writing || stage == null || stage.privateStageWritable) { "Private upload source is read-only" }
     suspend fun validate(target: String) {
         if (stage == null) nativeSensitivePathDeniedException(target)?.let { throw it }
         else {
-            val identity = stage.privateStageTaskKey?.let { StorageContentPlatform.stageIdentity(it, target).getOrThrow() }
+            val identity = stage.privateStageTaskKey?.let { (stage.privateStageOperations ?: StorageContentPlatform).stageIdentity(it, target).getOrThrow() }
                 ?: LocalTaskArtifacts.describe(target, cacheArtifact = true)?.identity
             check(identity == stage.privateStageIdentity) { "Private staging ownership changed" }
         }

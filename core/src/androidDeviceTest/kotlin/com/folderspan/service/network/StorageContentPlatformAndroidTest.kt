@@ -21,6 +21,7 @@ import com.folderspan.data.main.network.CloudDriveExtras
 import com.folderspan.data.main.network.NetworkDriveExtras
 import java.nio.file.Files
 import java.nio.file.Paths
+import okio.Path.Companion.toPath
 import java.io.ByteArrayInputStream
 import java.nio.file.attribute.PosixFilePermission
 import java.security.KeyStore
@@ -113,7 +114,7 @@ class StorageContentPlatformAndroidTest {
             updatedDate = 100, protocol = FileProtocol.Local,
         )
         try {
-            StorageContentHostContext(StorageContentKeyStore(settings), settings, root, { provider }).use { host ->
+            StorageContentHostContext(StorageContentKeyStore(settings), settings, root.toString().toPath(), { provider }).use { host ->
                 host.create(config).getOrThrow()
                 val backup = host.exportRecovery(config, password).getOrThrow()
                 host.verifyBackupAndEnable(config, backup, password).getOrThrow()

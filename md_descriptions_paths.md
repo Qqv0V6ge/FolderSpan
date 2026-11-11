@@ -2,17 +2,15 @@
 
 本文件用于汇总仓库中的专项 Markdown 文件及其路径；同步范围排除根目录其他通用文档和 `server/`，`openspec/` 仅登记主规范、活跃变更与已归档变更；描述按“目录名 + 文档内容”生成。
 
-- docs/delivery / EFAB、顶栏紧接首卡片、移除其他本机目录入口，复制目标资源聚合卡片内边距、来源增删、目录批量 Dialog、位置移除、来源清单、旧设备兼容、跨平台验证证据及检查限制：docs/delivery/add-copy-destination-page.md
 
+- docs/delivery / EFAB、顶栏紧接首卡片、移除其他本机目录入口，复制目标资源聚合卡片内边距、来源增删、目录批量 Dialog、位置移除、来源清单、旧设备兼容、跨平台验证证据及检查限制：docs/delivery/add-copy-destination-page.md
 - openspec/specs/copy-destination-selection / 复制目标页主规范：资源与保存位置多选、EFAB、来源编辑、失效恢复和实时发现：openspec/specs/copy-destination-selection/spec.md
 - openspec/specs/unified-storage/multi-storage / 多目标复制身份、一次性受理、独立重试、部分失败与读写授权边界主规范：openspec/specs/unified-storage/multi-storage/spec.md
-
 - openspec/changes/archive/2026-11-10-add-copy-destination-page / EFAB、顶栏紧接首卡片、移除其他本机目录入口，Material 3 资源聚合卡片、来源增删、目录批量 Dialog、位置移除、来源清单、主目录多选、追加目录与普通后台任务提案：openspec/changes/archive/2026-11-10-add-copy-destination-page/proposal.md
 - openspec/changes/archive/2026-11-10-add-copy-destination-page / EFAB、顶栏紧接首卡片、移除其他本机目录入口，主目录默认值、紧凑卡片内边距与实时资源状态、来源增删、目录批量 Dialog、位置移除与 Material 3 瀑布网格、来源 BottomSheet、目录追加、准确任务及发布兼容设计：openspec/changes/archive/2026-11-10-add-copy-destination-page/design.md
 - openspec/changes/archive/2026-11-10-add-copy-destination-page / EFAB、顶栏紧接首卡片、移除其他本机目录入口，资源默认目录、资源聚合卡片、来源增删、目录批量 Dialog、位置移除、来源清单、目录批量选择、位置移除、空清单与提交锁定、窗口移除、旧设备协议兼容与分层验收实施任务：openspec/changes/archive/2026-11-10-add-copy-destination-page/tasks.md
 - openspec/changes/archive/2026-11-10-add-copy-destination-page/specs/copy-destination-selection / EFAB、顶栏紧接首卡片、移除其他本机目录入口，资源主目录、紧凑卡片与实时资源状态、来源增删、目录 Dialog、瀑布网格、来源文件清单、追加目录、Material 3 交互、失效移除与后台任务增量规范：openspec/changes/archive/2026-11-10-add-copy-destination-page/specs/copy-destination-selection/spec.md
 - openspec/changes/archive/2026-11-10-add-copy-destination-page/specs/unified-storage/multi-storage / 跨类型目标快照、一次性受理、重复提交保护及读写授权分离增量规范：openspec/changes/archive/2026-11-10-add-copy-destination-page/specs/unified-storage/multi-storage/spec.md
-
 - openspec/changes/extend-network-content-encryption / 十种可写网络协议的通用内容加密、同密码跨设备恢复及简化表单提案：openspec/changes/extend-network-content-encryption/proposal.md
 - openspec/changes/extend-network-content-encryption / 可移植密码位置、独立认证提交、并发冲突、Runtime 隔离与发布兼容边界设计：openspec/changes/extend-network-content-encryption/design.md
 - openspec/changes/extend-network-content-encryption / 密钥、提交记录、共享访问、Web、表单及十协议实际验收的待实施任务：openspec/changes/extend-network-content-encryption/tasks.md
@@ -20,14 +18,12 @@
 - openspec/changes/extend-network-content-encryption/specs/manage-network-drives / 默认持久保存、紧凑加密控件、密码弹窗及首次保存生命周期增量规范：openspec/changes/extend-network-content-encryption/specs/manage-network-drives/spec.md
 - openspec/changes/extend-network-content-encryption/specs/access-network-drives / 十种可写协议的加密访问、稳定逻辑身份与普通文件兼容增量规范：openspec/changes/extend-network-content-encryption/specs/access-network-drives/spec.md
 - openspec/changes/extend-network-content-encryption/specs/web-management-client / Runtime 密码处理、受保护通道、上下文失效及诚实错误状态增量规范：openspec/changes/extend-network-content-encryption/specs/web-management-client/spec.md
-
 - openspec/specs/share-to-device-device-copy / 设备分享审批、设备复制传输与 BottomSheet 多设备批量发送规范：openspec/specs/share-to-device-device-copy/spec.md
 - openspec/changes/archive/2026-11-06-share-to-multiple-devices / 多设备分享与统一确认提案：openspec/changes/archive/2026-11-06-share-to-multiple-devices/proposal.md
 - openspec/changes/archive/2026-11-06-share-to-multiple-devices / Material 3 默认外观、BottomSheet 多选排版与原有单设备提交复用设计：openspec/changes/archive/2026-11-06-share-to-multiple-devices/design.md
 - openspec/changes/archive/2026-11-06-share-to-multiple-devices / 多设备分享实现和验证任务：openspec/changes/archive/2026-11-06-share-to-multiple-devices/tasks.md
 - openspec/changes/archive/2026-11-06-share-to-multiple-devices / 多设备分享、Material 3 默认外观与 BottomSheet 排版测试、窗口截图及完整检查限制：openspec/changes/archive/2026-11-06-share-to-multiple-devices/verification.md
 - openspec/changes/archive/2026-11-06-share-to-multiple-devices/specs/share-to-device-device-copy / BottomSheet 多选发送、确认返回与原有单设备行为一致性规范：openspec/changes/archive/2026-11-06-share-to-multiple-devices/specs/share-to-device-device-copy/spec.md
-
 - docs / 跨模块文档分类、主题索引与维护约定：docs/README.md
 - docs/delivery / App Store 普通版中英文上架准备、Apple 隐私清单、Mac 商店沙盒目录书签、本机库加载适配、签名打包命令、各平台检查结果与生产验收边界：docs/delivery/appstore-preparation.md
 - docs/delivery / FolderSpan Android、桌面端（含 macOS 中英文原生安装器、签名公证、双架构 Linux 与 Windows ARM64 createReleaseDistributable 便携包及原生 WebRTC 限制）、无界面运行时专属管理监听、开发启动与 none/JS/Wasm 独立生产打包及便携归档、iOS 与网页端发布版打包命令、Apple CI 自动签名与版本覆盖、JS/Wasm 独立分发与可选兼容合包、体积优化与字体回退、网页端编译内存、签名准备及产物位置：docs/delivery/release-packaging.md
@@ -64,7 +60,6 @@
 - third-party/native/licenses/skia-external/libjpeg-turbo / libjpeg-turbo 上游许可原文：third-party/native/licenses/skia-external/libjpeg-turbo/LICENSE.md
 - third-party/native/licenses/webrtc-android / Android WebRTC 上游第三方许可原文：third-party/native/licenses/webrtc-android/WEBRTC.md
 - third-party/native/licenses/webrtc-desktop-branch7977/third_party/libjpeg_turbo / 桌面 WebRTC 所用 libjpeg-turbo 上游许可原文：third-party/native/licenses/webrtc-desktop-branch7977/third_party/libjpeg_turbo/LICENSE.md
-
 - tools/storage-test-services / NFS、HTTP、自托管云盘和无界面运行时的 Podman 验证服务与运行说明：tools/storage-test-services/README.md
 - openspec/changes/archive/2026-11-06-enhance-sync-task-capabilities / 普通同步及多目标备份组四模式、删除保护、预览、触发条件与复制调速优化提案：openspec/changes/archive/2026-11-06-enhance-sync-task-capabilities/proposal.md
 - openspec/changes/archive/2026-11-06-enhance-sync-task-capabilities / 普通与多目标组可校验基线、选中根保护、回收恢复与组索引、更新模式有序冻结计划和回执、预览按需汇总、到期去重、设备反馈时间、共享预算、平台条件监听、无界面事件与探测去抖、私有中转归属核验、MCP模式与本机待处理响应和后台调度、Android16执行许可停止设计及发布依据、推荐目标本机固定与账户变更重确认、分类明细第五张表和失败优先分页：openspec/changes/archive/2026-11-06-enhance-sync-task-capabilities/design.md
@@ -98,3 +93,13 @@
 - openspec/changes/archive/2026-08-08-simplify-account-device-lan-auto-connect / 同账号设备局域网自动连接设计及迁移后后端契约基线路径：openspec/changes/archive/2026-08-08-simplify-account-device-lan-auto-connect/design.md
 - openspec/changes/archive/2026-08-11-add-feedback-ticket / 反馈工单提案与迁移后的后端 Swagger 契约位置：openspec/changes/archive/2026-08-11-add-feedback-ticket/proposal.md
 - docs/product / 中国区付费转化评估、引导与购买准备度、公开竞品参照、候选定价、持续成本边界和实施验收方案：docs/product/2026-09-13-monetization-assessment.md
+- extend-network-content-encryption 实施记录 / 通用密码位置、协议验收、小文件 DAV 批量优化、平台证据与 Google Drive／Dropbox 最终测试环境验收：openspec/changes/extend-network-content-encryption/implementation.md
+- openspec/changes/extend-network-content-encryption / 可移植密码位置、独立认证提交、元数据与对象验证分层、有界批量读取、并发冲突、Runtime 隔离与开发态交付边界设计：openspec/changes/extend-network-content-encryption/design.md
+- openspec/changes/extend-network-content-encryption / 密钥、提交记录、共享访问、Web、表单及十协议与移动端实际验收的实施任务：openspec/changes/extend-network-content-encryption/tasks.md
+- docs/networking / 网络协议新增/维护需求清单（含 S3 Ktor 实现、iOS/网页端与断点续传）、开发态密码位置、认证追加提交、目录元数据与对象完整验证边界、有界批量读取、逻辑文件/目录操作矩阵、普通文件混用、临时空间及原生能力限制：docs/networking/network-protocol-requirements.md
+- docs/networking / 无界面运行时网页界面与桌面端原有服务隔离（run 与 IDEA hotRun 开发版资源快速启动、none/JS/Wasm 独立发行与 JAR 资源读取、访问密钥离线重置与存储位置、端口 12043、统一运行时登录与内联目标切换、移除 standalone、显式会话令牌、默认跨域访问与可选来源白名单、明文 HTTP 风险、WebSocket 平台协议与 HTTP 正文、宿主设备/FSAR 正文直接传输与分享范围响应、原生目录数量与不可读回退同步、轻量递归统计、完整文件名与冲突原因、受限目录计数边界、符号链接拒绝、有界事件推送、浏览器目标隔离与资源回收、内容密码经受保护通道送当前 Runtime、公开位置引用与解锁上下文隔离、目标切换迟到失效及断线提交核对）：docs/networking/web-ui.md
+- docs/networking / 唯一 FSAR2 小文件流格式、编解码器能力协商、会话/WebRTC/链接分享映射、设备分享会话边界与跨平台回滚说明：docs/networking/fsar-stream-transfer.md
+- docs/product / 本地/设备/会话分享/网络/WebRTC 任务传输与状态提示文本说明（含目录创建路径、扫描速度/并发与传输剩余时间）；含异常残留路径与占用空间提示、取消自动清理、重启核对、终态删除及清理失败重试/直接删除文案，含同步实时速度、实际文件并发和设备/接收/退避等待：docs/product/transfer-task-status-texts.md
+- docs/product / 设置与数据同步白名单（含远端覆盖、访问密钥、同步分类与凭据包装密钥、单项上传及失败补推、设备 ID 与动态名称边界，同步任务四模式、参与集合及当前对象引用、本机记录/基线/待确认/恢复/时区数据与临时产物归属隔离、版本限制，以及“自动连接我的设备”、公告已读水位线等本机排除项）、本机固定目标/源绑定与实际参与端排除、分类计数及分页回收/恢复明细均排除在快照外、内容加密位置引用与本机敏感密钥/解锁边界：docs/product/settings-sync-whitelist.md
+- data/main / DiskMenuPermission：core/src/commonMain/kotlin/com/folderspan/data/main/DiskMenuPermission.md
+- tools/storage-test-services / NFS、HTTP、自托管云盘和无界面运行时的 Podman 验证服务、性能与请求计数、跨位置故障恢复复现说明：tools/storage-test-services/README.md

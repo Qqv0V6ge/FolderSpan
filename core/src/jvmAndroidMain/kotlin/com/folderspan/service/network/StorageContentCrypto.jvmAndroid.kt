@@ -2,6 +2,7 @@ package com.folderspan.service.network
 
 import java.security.MessageDigest
 import java.security.SecureRandom
+import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.Mac
 import javax.crypto.SecretKeyFactory
@@ -26,6 +27,7 @@ internal actual object StorageContentCrypto {
         Cipher.getInstance("AES/GCM/NoPadding").run {
             init(if (encrypt) Cipher.ENCRYPT_MODE else Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, nonce))
             updateAAD(aad)
-            doFinal(data)
+            try { doFinal(data) }
+            catch (_: AEADBadTagException) { throw StorageContentAuthenticationException() }
         }
 }

@@ -145,10 +145,18 @@ internal class FtpNetworkClient(private val network: NetworkConnectionConfig) : 
         return openLocalSourceNoFollow(localPath).use { channel ->
             withClient { client ->
                 java.nio.channels.Channels.newInputStream(channel).use { input ->
-                    val progressInput = ProgressInputStream(input, size, onProgress)
-                    val success = client.storeFile(normalizePath(remotePath), progressInput)
-                    if (!success) {
-                        throw IllegalStateException(AppStrings.ui_ftp_upload_failed_arg0.format(arg0 = (client.replyString).toString()))
+                    // FTPClient.storeFile only closes its data socket for IOException.
+                    // A progress callback may throw CancellationException, so own the stream here.
+                    val output = client.storeFileStream(normalizePath(remotePath))
+                        ?: error(AppStrings.ui_ftp_upload_failed_arg0.format(arg0 = client.replyString))
+                    output.use {
+                        withNetworkStreamCancellation(output) {
+                            copyStreamWithProgress(input, output, size, onProgress)
+                            output.flush()
+                        }
+                    }
+                    check(client.completePendingCommand()) {
+                        AppStrings.ui_ftp_upload_failed_arg0.format(arg0 = client.replyString)
                     }
                 }
                 true
@@ -246,10 +254,13 @@ internal class FtpNetworkClient(private val network: NetworkConnectionConfig) : 
 }
 
 internal fun createFtpTransportClient(ftpsEnabled: Boolean): FTPClient {
-    return if (ftpsEnabled) {
+    return (if (ftpsEnabled) {
         FTPSClient().apply { isEndpointCheckingEnabled = true }
     } else {
         FTPClient()
+    }).apply {
+        // Provider listings are complete; the file-list layer controls hidden-file visibility.
+        listHiddenFiles = true
     }
 }
 
@@ -291,32 +302,6 @@ private fun throwFtpServerCopyFailure(command: String, replyCode: Int, reply: St
 
 private fun isFtpServerCopyUnsupportedReply(replyCode: Int): Boolean =
     replyCode == 202 || replyCode == 500 || replyCode == 502 || replyCode == 504
-
-private class ProgressInputStream(
-    input: InputStream,
-    private val totalBytes: Long,
-    private val onProgress: (Long, Long) -> Unit
-) : FilterInputStream(input) {
-    private var doneBytes = 0L
-
-    override fun read(): Int {
-        val result = super.read()
-        if (result >= 0) {
-            doneBytes++
-            onProgress(doneBytes, totalBytes)
-        }
-        return result
-    }
-
-    override fun read(b: ByteArray, off: Int, len: Int): Int {
-        val read = super.read(b, off, len)
-        if (read > 0) {
-            doneBytes += read
-            onProgress(doneBytes, totalBytes)
-        }
-        return read
-    }
-}
 
 private class ProgressOutputStream(
     output: OutputStream,

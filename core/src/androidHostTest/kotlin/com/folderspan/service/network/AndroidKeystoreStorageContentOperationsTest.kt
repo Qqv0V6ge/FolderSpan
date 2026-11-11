@@ -29,6 +29,24 @@ class AndroidKeystoreStorageContentOperationsTest {
     }
 
     @Test
+    fun unavailableKeystoreNeverFallsBackToRawPasswordLocationOperations() = runBlocking {
+        var initialized = 0
+        val passwordLocation = config.copy(protocol = "FTP", extras = NetworkDriveExtras(
+            contentEncryption = com.folderspan.data.main.network.StorageContentLocationReference(
+                enabled = true, vaultId = "00112233-4455-6677-8899-aabbccddeeff")))
+        val operations = AndroidKeystoreStorageContentOperations(
+            requireProtection = { error("Keystore unavailable") }, hasContentKey = { false },
+            requireNoRemoteCatalog = { error("Password locations must fail before an ordinary probe") },
+            operationsFactory = { initialized++; UnsupportedStorageContentOperations })
+        assertTrue(operations.setupPassword(passwordLocation, "content-password".toCharArray()).isFailure)
+        assertTrue(operations.unlockPassword(passwordLocation, "content-password".toCharArray()).isFailure)
+        assertTrue(operations.logicalList(passwordLocation, StoragePath("/")).isFailure)
+        assertTrue(operations.resolveUploadTarget(passwordLocation, StoragePath("/file")).isFailure)
+        assertTrue(operations.beginUpload(passwordLocation, 1, "entry", StoragePath("/file")).isFailure)
+        assertEquals(0, initialized)
+    }
+
+    @Test
     fun ordinaryScopeStillRequiresSuccessfulRemoteCatalogProbe() = runBlocking {
         var probes = 0
         val operations = AndroidKeystoreStorageContentOperations(

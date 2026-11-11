@@ -193,6 +193,23 @@ interface StorageProvider : StorageUploadPersistence, StorageContentManifestStor
 }
 
 internal interface ChunkReadableNetworkClient {
+    /** Optional bounded metadata batch; callers authenticate every selected member before using it. */
+    suspend fun downloadContentMetadata(
+        directory: StoragePath,
+        entries: List<NetworkFileEntry>,
+        maxEntryBytes: Int,
+    ): Result<Map<String, ByteArray>?> = Result.success(null)
+
+    /**
+     * The caller must buffer or hash every byte and authenticate the complete body before using it.
+     * Authenticated content identity may replace the file's native ID; container identity still applies.
+     */
+    suspend fun downloadForContentVerification(
+        remotePath: StoragePath,
+        size: Long,
+        onChunk: suspend (chunk: ByteArray, totalBytes: Long) -> Result<Unit>,
+    ): Result<Boolean> = downloadByChunks(remotePath, size, onChunk)
+
     suspend fun downloadByChunks(
         remotePath: StoragePath,
         size: Long,

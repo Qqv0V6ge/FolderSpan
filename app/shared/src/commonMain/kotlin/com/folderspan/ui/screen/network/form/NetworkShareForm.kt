@@ -70,4 +70,8 @@ internal fun LazyGridScope.NetworkShareForm(
             modifier = Modifier.fillMaxWidth()
         )
     }
+    item(span = { GridItemSpan(maxLineSpan) }) {
+        Text(AppStrings.ui_read_only, style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }

@@ -1,5 +1,7 @@
 package com.folderspan.ui.state.main
 
+import com.folderspan.data.main.network.StorageContentLocationReference
+import com.folderspan.service.network.StoragePath
 import com.folderspan.data.main.network.NetworkDriveExtras
 import com.folderspan.service.network.NetworkConnectionConfig
 import com.folderspan.utils.ProtoBufCodec
@@ -23,6 +25,25 @@ class UnifiedStorageCompatibilityTest {
             assertEquals("fixture-only", config.password)
             assertEquals("/", config.pathSeparator)
             assertEquals(NetworkDriveExtras(), config.extras)
+        }
+    }
+
+    @OptIn(ExperimentalSerializationApi::class)
+    @Test
+    fun portableLocationReferenceRoundTripsWithoutLocalIdentityOrSecrets() {
+        val fields = StorageContentLocationReference.serializer().descriptor
+        assertEquals(listOf("formatVersion", "enabled", "root", "vaultId"),
+            (0 until fields.elementsCount).map(fields::getElementName))
+        legacyConnections.forEach { (_, payload) ->
+            val ordinary = ProtoBufCodec.decode<NetworkConnectionConfig>(Base64.decode(payload))
+            assertNull(ordinary.extras.contentEncryption)
+            assertEquals(payload, Base64.encode(ProtoBufCodec.encode(ordinary)))
+            val encrypted = ordinary.copy(extras = ordinary.extras.copy(
+                contentEncryption = StorageContentLocationReference(
+                    enabled = true, root = StoragePath("/backup"), vaultId = "vault-fixture")))
+            val restored = ProtoBufCodec.decode<NetworkConnectionConfig>(ProtoBufCodec.encode(encrypted))
+            assertEquals(encrypted, restored)
+            assertEquals(ordinary, restored.copy(extras = restored.extras.copy(contentEncryption = null)))
         }
     }
 

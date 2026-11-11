@@ -121,15 +121,29 @@ private val storageFormSaver = Saver<StorageFormValues, String>(
 @Stable
 internal class StorageFormState(
     val protocol: String,
-    formState: MutableState<StorageFormValues>,
-    passwordState: MutableState<String>,
+    private val formState: MutableState<StorageFormValues>,
+    private val passwordState: MutableState<String>,
     private val pinned: Boolean,
     private val scope: CoroutineScope,
     private val snackbar: SnackbarHostState,
+    private val networkFactory: (StorageFormValues, String, Boolean) -> Network = { values, password, pinned ->
+        values.network(protocol, password, pinned)
+    },
     private val onSave: suspend (Network) -> Unit,
 ) {
-    var values by formState
-    var password by passwordState
+    var content: StorageContentFormState? = null
+    var values: StorageFormValues
+        get() = formState.value
+        set(value) {
+            if (value.copy(name = values.name) != values) content?.invalidate()
+            formState.value = value
+        }
+    var password: String
+        get() = passwordState.value
+        set(value) {
+            if (value != passwordState.value) content?.invalidate()
+            passwordState.value = value
+        }
     var token by mutableStateOf("")
     var accounts by mutableStateOf(emptyList<StorageAccount>())
     var libraries by mutableStateOf(emptyList<StorageLibrary>())
@@ -153,13 +167,18 @@ internal class StorageFormState(
         }
     }
 
-    fun save() = launchAction { onSave(values.network(protocol, password, pinned)) }
+    fun save() = launchAction {
+        val network = networkFactory(values, password, pinned)
+        val draft = content
+        if (draft?.supportedProtocol == true) draft.save(network, onSave) else onSave(network)
+    }
 
     fun testConnection() = launchAction {
-        val network = values.network(protocol, password, pinned)
+        val network = networkFactory(values, password, pinned)
         testing = true
         try {
             withContext(Dispatchers.Default) { network.getList("/").getOrThrow() }
+            content?.inspect()
             snackbar.showLatestSnackbar(AppStrings.ui_connection_successful)
         } finally {
             network.close()
@@ -199,6 +218,7 @@ internal class StorageFormState(
             if (values.repoToken) values.validationErrors(protocol)["library"]?.let { error(it) }
             token = ""
             val account = StorageAccountPlatform.installSeafile(SeafileAuthorizationRequest(values.server, supplied, values.repoToken, values.library))
+            content?.invalidate()
             accounts = StorageAccountPlatform.accounts()
             values = values.copy(account = account.id, library = account.libraryId.ifEmpty { values.library }, repoToken = account.libraryId.isNotEmpty())
         }
@@ -234,6 +254,8 @@ internal fun rememberStorageFormState(
             currentOnSave.value(network)
         }
     }
+    state.content = rememberStorageContentFormState(protocol,
+        runCatching { state.values.network(protocol, state.password, old?.pinned ?: false) }.getOrNull(), old)
     val runtimeSession = WebUiAttachment.target?.httpUrl("/").orEmpty() + "|" + WebUiAttachment.sessionToken
     LaunchedEffect(runtimeSession) {
         state.authorization = null
@@ -258,6 +280,7 @@ internal fun rememberStorageFormState(
                 val result = StorageAccountPlatform.poll(started.handle)
                 if (result.status == "authorized") {
                     val account = checkNotNull(result.account)
+                    state.content?.invalidate()
                     state.accounts = StorageAccountPlatform.accounts()
                     state.values = state.values.copy(account = account.id, repoToken = account.libraryId.isNotEmpty(),
                         library = account.libraryId.ifEmpty { state.values.library }, readOnly = account.readOnly)
@@ -622,9 +645,6 @@ internal fun LazyGridScope.NetworkStorageForm(
             OutlinedTextField(values.root, { onChange(values.copy(root = it)) }, label = { Text(AppStrings.storage_root_path) }, singleLine = true, modifier = Modifier.fillMaxWidth())
         }
         if (values.readOnly) item(span = { GridItemSpan(maxLineSpan) }) { Text(AppStrings.ui_read_only) }
-    if (kind != null) item(span = { GridItemSpan(maxLineSpan) }) {
-        StorageContentSection(storageContentConfigForForm(protocol, values, existingNetwork))
-    }
     if (busy) item(span = { GridItemSpan(maxLineSpan) }) { LinearProgressIndicator(Modifier.fillMaxWidth()) }
     error?.let { message ->
         item(span = { GridItemSpan(maxLineSpan) }) {

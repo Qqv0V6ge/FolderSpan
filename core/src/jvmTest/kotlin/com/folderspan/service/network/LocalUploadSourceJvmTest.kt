@@ -11,6 +11,7 @@ import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.ui.state.main.LocalTaskArtifacts
 import com.folderspan.ui.state.main.TaskUploadSourceIdentity
 import com.folderspan.utils.PathUtils
+import com.russhwolf.settings.MapSettings
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlin.test.assertFailsWith
@@ -51,6 +52,34 @@ class LocalUploadSourceJvmTest {
             withContext(grant) { assertFailsWith<IllegalStateException> { openLocalSourceNoFollow(stage) } }
         } finally { StorageContentPlatform.cleanup(taskKey).getOrThrow() }
     }
+    @Test fun privateStageGrantUsesItsTrustedSessionContextInsteadOfTheGlobalHost(): Unit = runBlocking {
+        val root = Files.createDirectories(Path.of(PathUtils.getCachePath(), "content-session-source"))
+        val directory = Files.createTempDirectory(root, "session-")
+        val settings = MapSettings()
+        val context = StorageContentHostContext(StorageContentKeyStore(settings), settings, directory)
+        val task = 777_903L
+        try {
+            val stage = context.createStage(task, "owned").getOrThrow()
+            Files.write(Path.of(stage), byteArrayOf(3, 4, 5))
+            val identity = context.stageIdentity(task, stage).getOrThrow()
+            val source = FileSimpleInfo.pathFileSimpleInfo("/original")
+            withContext(TaskUploadSourceIdentity(source, stage, identity, task)) {
+                assertFailsWith<IllegalStateException> { openLocalSourceNoFollow(stage) }
+            }
+            withContext(TaskUploadSourceIdentity(source, stage, identity, task, context, false)) {
+                assertFailsWith<IllegalStateException> { openLocalSinkNoFollow(stage) }
+                openLocalSourceNoFollow(stage).use { channel ->
+                    val bytes = ByteBuffer.allocate(3)
+                    assertTrue(channel.read(bytes) == 3)
+                    assertContentEquals(byteArrayOf(3, 4, 5), bytes.array())
+                }
+            }
+        } finally {
+            context.close()
+            directory.toFile().deleteRecursively()
+        }
+    }
+
     @Test fun privateStageGrantIsBoundToOneOwnedFileAndCannotReadOrTruncateOtherFiles() = runBlocking {
         val root = Files.createDirectories(Path.of(PathUtils.getCachePath(), "sync-stage"))
         val directory = Files.createTempDirectory(root, "stage-access-test-")

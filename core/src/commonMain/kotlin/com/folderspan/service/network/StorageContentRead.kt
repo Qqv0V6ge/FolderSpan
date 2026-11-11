@@ -1,6 +1,7 @@
 package com.folderspan.service.network
 
 import com.folderspan.data.file.FileSimpleInfo
+import com.folderspan.ui.state.main.TaskUploadSourceIdentity
 import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
 import kotlinx.coroutines.CancellationException
@@ -21,11 +22,29 @@ internal suspend fun downloadVerifiedStorageChunks(
     var plaintext: String? = null
     return try {
         ensureRunning()
+        storageContentIdentityError(config, file.storagePath)?.let { throw it }
+        val resolved = content.resolveDownload(config, file).getOrThrow()
+        if (resolved == null && storageContentContains(config, file.storagePath)) throw StorageEntryNotFoundException()
+        val frozen = resolved?.file ?: file
         ciphertext = content.createStage(taskKey, "download-input:" + file.path).getOrThrow()
         plaintext = content.createStage(taskKey, "verified-output:" + file.path).getOrThrow()
-        check(provider.download(file.storagePath, ciphertext, file.size).getOrThrow()) { "Content download failed" }
+        val expectedIdentity = content.stageIdentity(taskKey, ciphertext).getOrThrow()
+        var downloadFailure: Throwable? = null
+        try {
+            val grant = TaskUploadSourceIdentity(frozen, ciphertext, expectedIdentity, taskKey, content, true)
+            val downloaded = withContext(grant) {
+                provider.download(resolved?.target ?: file.storagePath, ciphertext, resolved?.size ?: file.size)
+            }
+            downloadFailure = downloaded.exceptionOrNull()
+            check(downloaded.getOrThrow()) { "Content download failed" }
+        } catch (error: Throwable) {
+            downloadFailure = error
+            throw error
+        } finally {
+            finishStorageContentStageWrite(content, taskKey, ciphertext, expectedIdentity, downloadFailure)
+        }
         ensureRunning()
-        check(content.publishDownload(config, taskKey, file, ciphertext, plaintext).getOrThrow()) { "Content verification failed" }
+        check(content.publishDownload(config, taskKey, frozen, ciphertext, plaintext).getOrThrow()) { "Content verification failed" }
         val size = FileUtils.getFile(FileAccessPermission.Allowed, plaintext).getOrThrow().size
         var offset = 0L
         while (offset < size) {
@@ -46,5 +65,18 @@ internal suspend fun downloadVerifiedStorageChunks(
             ciphertext?.let { FileUtils.deleteFile(FileAccessPermission.Allowed, it) }
             plaintext?.let { FileUtils.deleteFile(FileAccessPermission.Allowed, it) }
         }
+    }
+}
+
+
+/** Adopt a legitimate atomic download replacement without replacing the original transfer failure. */
+internal suspend fun finishStorageContentStageWrite(content: StorageContentOperations, taskKey: Long,
+    path: String, identity: String, originalFailure: Throwable?) {
+    val finalized = withContext(NonCancellable) {
+        runCatching { content.completeStageWrite(taskKey, path, identity).getOrThrow() }
+    }
+    finalized.exceptionOrNull()?.let { failure ->
+        if (originalFailure == null) throw failure
+        if (failure !== originalFailure) originalFailure.addSuppressed(failure)
     }
 }

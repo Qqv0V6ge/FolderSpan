@@ -58,7 +58,7 @@ Add and edit forms SHALL persist a valid saved entry and update NetworkState wit
 ## ADDED Requirements
 
 ### Requirement: Encryption settings remain compact on shared forms
-FTP、SFTP、SMB、NFS、WebDAV、S3、Google Drive、Dropbox、Nextcloud、Seafile 的新增与编辑表单 SHALL 共用默认关闭的内容加密开关和设置密码入口，按执行端真实能力开放。常驻区域 SHALL 仅展示这两类控件及简短状态，详细说明和已有恢复维护操作按需展开；所有控件 SHALL 与其他表单字段使用统一左右内边距。
+FTP、SFTP、SMB、NFS、WebDAV、S3、Google Drive、Dropbox、Nextcloud、Seafile 的新增与编辑表单 SHALL 共用默认关闭的内容加密开关和设置密码入口，按执行端真实能力开放。常驻区域 SHALL 仅展示这两类控件及简短状态，详细说明按需展开，不提供备份和旧格式维护操作；所有控件 SHALL 与其他表单字段使用统一左右内边距。
 
 #### Scenario: Open an add or edit form
 - **WHEN** 用户打开任一目标协议的新增或编辑页面

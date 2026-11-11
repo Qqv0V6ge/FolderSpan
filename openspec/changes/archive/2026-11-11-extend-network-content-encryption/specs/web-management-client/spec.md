@@ -3,11 +3,11 @@
 ## MODIFIED Requirements
 
 ### Requirement: Advanced actions report availability and lifecycle honestly
-Web SHALL 明确区分能力不支持、尚未授权、权限不足、密钥未解锁、密码错误、数据损坏和结果不确定。断线、刷新或关闭页面 SHALL 保持既有任务生命周期约束，不保证浏览器拥有的调度继续，也不得将失败写入回退为浏览器本地成功。新密码位置 SHALL 使用紧凑的密码解锁入口，旧格式恢复操作仅在相应维护流程按需显示。
+Web SHALL 明确区分能力不支持、尚未授权、权限不足、密钥未解锁、密码错误、数据损坏和结果不确定。断线、刷新或关闭页面 SHALL 保持既有任务生命周期约束，不保证浏览器拥有的调度继续，也不得将失败写入回退为浏览器本地成功。新密码位置 SHALL 使用紧凑的密码解锁入口，不提供旧格式恢复或备份操作。
 
 #### Scenario: Encrypted storage is locked
 - **WHEN** 当前 Runtime 没有可用的解密密钥
-- **THEN** 新密码位置通过设置密码入口输入该位置密码解锁，旧格式按需提供已有恢复维护入口
+- **THEN** 新密码位置通过设置密码入口输入该位置密码解锁，旧开发态加密格式报告不支持，不提供备份或兼容入口
 - **AND** 不以空文件、空列表或密文内容冒充正常读取，不要求新模式先在 Runtime 本地选择恢复文件
 
 #### Scenario: Browser closes during a scheduled sync
