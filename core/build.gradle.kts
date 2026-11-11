@@ -852,7 +852,7 @@ libres {
 
 val validateAppStringCatalogs = tasks.register("validateAppStringCatalogs") {
     group = "verification"
-    description = "Validates that English and Simplified Chinese string catalogs have matching keys and arguments."
+    description = "Validates that English and Simplified Chinese string catalogs have unique, matching keys and arguments."
 
     val englishCatalog = layout.projectDirectory.file("src/commonMain/libres/strings/app_en.xml")
     val simplifiedChineseCatalog = layout.projectDirectory.file("src/commonMain/libres/strings/app_zhHans.xml")
@@ -864,15 +864,17 @@ val validateAppStringCatalogs = tasks.register("validateAppStringCatalogs") {
         val simplifiedChineseCharacterPattern = Regex("""[\u3400-\u9fff]""")
         val englishCatalogText = englishCatalog.asFile.readText()
 
-        fun readCatalog(file: File): Map<String, Set<String>> =
+        fun readCatalog(file: File): Map<String, Set<String>> = buildMap {
             stringPattern.findAll(file.readText())
-                .associate { match ->
+                .forEach { match ->
                     val key = match.groupValues[1]
+                    check(key !in this) { "Duplicate localization key '$key' in ${file.name}" }
                     val arguments = argumentPattern.findAll(match.groupValues[2])
                         .map { item -> item.groupValues[1] }
                         .toSet()
-                    key to arguments
+                    put(key, arguments)
                 }
+        }
 
         val english = readCatalog(englishCatalog.asFile)
         val simplifiedChinese = readCatalog(simplifiedChineseCatalog.asFile)
