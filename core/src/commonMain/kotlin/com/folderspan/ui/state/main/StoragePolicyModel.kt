@@ -32,11 +32,6 @@ internal fun StorageDestination.matches(entry: NetworkEntry): Boolean =
     networkEntryId == entry.id && ref == entry.network.buildProtocolId() &&
         connectionBinding == storageConnectionBinding(entry.network.connectionConfig())
 
-@Serializable
-data class StoragePolicyDefault(val version: Int = 1, val destination: StorageDestination) {
-    init { require(version == 1) { AppStrings.ui_storage_default_format } }
-}
-
 enum class StorageGroupControl { Pause, Resume, Cancel }
 
 enum class StorageRecommendationReason {

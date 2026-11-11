@@ -3,29 +3,119 @@ package com.folderspan.ui.screen.sync
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import com.folderspan.db.FolderSpanDatabase
+import com.folderspan.data.main.network.Network
+import com.folderspan.data.main.network.NetworkEntry
+import com.folderspan.data.main.network.buildProtocolId
+import com.folderspan.service.network.NetworkFileEntry
+import com.folderspan.service.network.StorageCapabilities
+import com.folderspan.service.network.StoragePath
+import com.folderspan.service.network.StorageProvider
+import com.folderspan.service.network.UnsupportedNetworkClient
 import com.folderspan.ui.navigation.AppRoute
 import com.folderspan.ui.navigation.BackStackAppNavigator
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.toAppRoute
 import com.folderspan.ui.state.main.*
 import com.folderspan.test.ChineseLocalizationTest
+import kotlinx.coroutines.runBlocking
+import org.jetbrains.skia.Image
 import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
 import org.koin.dsl.module
 import strings.AppStrings
 import java.lang.reflect.Proxy
 import java.nio.file.Files
+import java.nio.file.Path
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class SyncEditIntegrationTest : ChineseLocalizationTest() {
+    @Test
+    fun backupTargetsAreSelectedManuallyAndLegacyRecommendationChangesRequireConfirmation() {
+        val root = Files.createTempDirectory("sync-manual-targets")
+        val store = TempSyncTaskStore(root.resolve("store").toString())
+        val database = Proxy.newProxyInstance(FolderSpanDatabase::class.java.classLoader, arrayOf(FolderSpanDatabase::class.java)) {
+                _, _, _ -> error("Network backup editing must not query the device database")
+        } as FolderSpanDatabase
+        val provider = object : StorageProvider by UnsupportedNetworkClient("test") {
+            override val capabilities = StorageCapabilities.ReadWrite
+            override suspend fun effectiveCapabilities() = Result.success(capabilities)
+            override suspend fun list(path: String, requestId: String?, batchId: String?) =
+                Result.success(if (path == "/") listOf(NetworkFileEntry("backup", "/backup", true, isSymbolicLinkKnown = true)) else emptyList())
+            override suspend fun list(path: StoragePath, requestId: String?, batchId: String?) =
+                list(path.path, requestId, batchId)
+        }
+        val entry = NetworkEntry(1, object : Network("Backup server", "/", "FTP", "test.invalid", "", "") {
+            override val client = provider
+        }, true)
+        val destination = entry.storageDestination("/backup")
+        val task = store.saveTask(SyncTask(1, "Photos", enabled = false,
+            sourceType = SyncEndpointType.Local, sourcePath = Files.createDirectories(root.resolve("source")).toString(),
+            targetType = SyncEndpointType.Network, targetRef = entry.network.buildProtocolId(), targetPath = destination.path,
+            ownerDeviceId = "this-device", backup = true, destinations = listOf(destination),
+            selectRecommended = true, preferredEntryIds = listOf(entry.id)))
+        val sync = SyncState(store, deviceIdentity = { SyncDeviceIdentity("this-device", "This computer") })
+        sync.tasks.add(task)
+        val networks = NetworkState(database).also { it.entries.add(entry) }
+        val screen = SyncEditScreen(task.id)
+        val navigator = BackStackAppNavigator(mutableListOf(AppRoute.Home, screen.toAppRoute()))
+        startKoin { modules(module { single { sync }; single { database }; single { DeviceState() }; single { networks } }) }
+        try {
+            runSkikoComposeUiTest(size = Size(900f, 3600f)) {
+                setContent { MaterialTheme { CompositionLocalProvider(LocalAppNavigator provides navigator) { screen.Content() } } }
+                onNodeWithText("推荐目标").assertDoesNotExist()
+                onNodeWithText("每次运行选择排名最高的合格候选目标").assertDoesNotExist()
+                onNodeWithText("设为首个目标").assertExists()
+                val evidence = Path.of("build/target-selection-evidence")
+                Files.createDirectories(evidence)
+                Files.write(evidence.resolve("manual-backup-targets.png"),
+                    Image.makeFromBitmap(onRoot().captureToImage().asSkiaBitmap()).encodeToData()!!.bytes)
+                onNodeWithTag("sync-add-backup-target").performClick()
+                onAllNodesWithText(entry.network.name).assertCountEquals(2)
+                onNodeWithTag("sync-task-name").performClick()
+                onNode(isPopup()).assertDoesNotExist()
+                runOnIdle { assertEquals(task, store.loadTasks().single()) }
+                onNodeWithText(AppStrings.ui_save, useUnmergedTree = true).performClick()
+                waitUntil(timeoutMillis = 5_000) {
+                    onAllNodesWithText(AppStrings.sync_definition_change_title).fetchSemanticsNodes().isNotEmpty()
+                }
+                onNodeWithText(AppStrings.sync_definition_change_title).assertIsDisplayed()
+                onNodeWithText(AppStrings.ui_cancel).performClick()
+                runOnIdle { assertTrue(store.loadTasks().single().selectRecommended) }
+                onNodeWithText(AppStrings.ui_save, useUnmergedTree = true).performClick()
+                waitUntil(timeoutMillis = 5_000) {
+                    onAllNodesWithText(AppStrings.sync_definition_change_title).fetchSemanticsNodes().isNotEmpty()
+                }
+                onNode(hasText(AppStrings.ui_save) and hasAnyAncestor(isDialog()), useUnmergedTree = true).performClick()
+                try {
+                    waitUntil(timeoutMillis = 5_000) { navigator.routes.size == 1 }
+                } catch (failure: ComposeTimeoutException) {
+                    throw AssertionError("Saving manual backup targets failed: recommended=${store.loadTasks().single().selectRecommended}\n" +
+                        onRoot().printToString(), failure)
+                }
+                runOnIdle {
+                    val saved = store.loadTasks().single()
+                    assertEquals(listOf(destination), saved.destinations)
+                    assertFalse(saved.selectRecommended)
+                    assertTrue(saved.preferredEntryIds.isEmpty())
+                }
+            }
+        } finally {
+            runBlocking { sync.stop() }
+            stopKoin()
+            root.toFile().deleteRecursively()
+        }
+    }
+
     @Test
     fun modeAndProtectionChangesRequireConfirmationAndKeepInputsWhenCancelled() {
         val root = Files.createTempDirectory("sync-mode-edit")

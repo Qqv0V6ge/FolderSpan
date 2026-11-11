@@ -1,7 +1,6 @@
 package com.folderspan.ui.state.main
 
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
-import com.folderspan.createSettings
 import com.folderspan.extensions.fileOperationKey
 import com.folderspan.data.main.network.Network
 import com.folderspan.data.main.network.NetworkEntry
@@ -175,7 +174,6 @@ class StorageGroupExecutionTest {
             stopKoin()
             driver.close()
             root.toFile().deleteRecursively()
-            createSettings().remove("storage.default.v1")
         }
     }
 
@@ -791,22 +789,17 @@ class StorageGroupExecutionTest {
         }
     }
 
-    @Test fun defaultsPersistOnlySavedConnectionsAndAreRevalidated() = runBlocking {
+    @Test fun destinationsAreRevalidatedAfterPermissionsOrConnectionsChange() = runBlocking {
         fixture { _, networks, _, providers, _ ->
             val destination = networks.entries[0].storageDestination("/backup")
-            networks.setDefaultDestination(destination)
-            val raw = createSettings().getString("storage.default.v1", "")
-            assertFalse(raw.contains("fixture-password"))
-            assertEquals(destination, networks.defaultDestination)
+            assertTrue(networks.validateStorageDestination(destination).isSuccess)
             providers[0].writable = false
             assertTrue(networks.validateStorageDestination(destination).isFailure)
             networks.entries.removeAt(0)
             assertTrue(networks.validateStorageDestination(destination).isFailure)
             val session = networks.entries[0].copy(id = -1, isPersisted = false)
             networks.entries[0] = session
-            networks.setDefaultDestination(session.storageDestination("/backup"))
-            assertFalse(createSettings().hasKey("storage.default.v1"))
-            assertEquals(-1L, networks.defaultDestination?.networkEntryId)
+            assertTrue(networks.validateStorageDestination(session.storageDestination("/backup")).isSuccess)
         }
     }
 }

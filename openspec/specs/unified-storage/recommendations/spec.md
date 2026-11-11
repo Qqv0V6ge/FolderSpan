@@ -2,28 +2,35 @@
 
 ## Purpose
 
-为上传和备份提供可解释的目标推荐，利用用户规则与已经取得的容量、权限和文件限制减少重复选择，同时保留手动决定，并真实呈现缺失或过期的信息。
+移除推荐目标界面与全局默认上传目标，备份使用用户手动选择的连接和目录；保留已有推荐任务的执行配置，避免界面移除时自动改变写入范围。
 
 ## Requirements
 
-### Requirement: Recommendations use known eligible storage information
-系统 SHALL 根据用户偏好、文件大小、可写能力、授权状态、已知文件限制及可获得的容量推荐目标，并展示原因。已知不可用或不能容纳当前文件的目标 SHALL 排除；未知或过期信息 SHALL 明确标记，不得伪造容量、速度、价格或可用性。
+### Requirement: Backup destinations are selected manually
+备份编辑页 SHALL 允许用户先选择网络连接，再选择其中的目录，并维护可移除和调整顺序的目标列表。新建及编辑保存的任务 SHALL 使用全部手动选定的目标，不再启用自动推荐选择。
 
-#### Scenario: Large file exceeds one provider's known limit
-- **WHEN** 上传文件超过某候选目标已知的单文件限制
-- **THEN** 该目标不作为可执行推荐，界面说明排除原因并展示其他合格候选
+#### Scenario: User adds a backup destination
+- **WHEN** 用户点击“添加目标”，选择连接并确认目录
+- **THEN** 该目录加入目标列表，不自动选择或替换其他目标
 
-#### Scenario: Quota is unavailable
-- **WHEN** 后端没有提供容量信息
-- **THEN** 推荐结果将容量标记为未知，不声称该目标肯定有足够空间
+#### Scenario: No connection is configured
+- **WHEN** 用户打开目标连接列表但尚未添加网络连接
+- **THEN** 列表提示目标网络磁盘不存在，不显示推荐目标弹窗
 
-### Requirement: Users retain control of the target decision
-推荐 SHALL 不自动上传或更改默认目标，用户 SHALL 能手动选择其他有效目标。提交任务前 SHALL 重新校验选择并固定目标快照；推荐计算 SHALL NOT 为排名而上传用户文件或将文件内容发送到外部推荐服务。
+### Requirement: Recommendation controls are removed
+网络管理页 SHALL NOT 提供默认上传目标入口或默认目标摘要。备份编辑页 SHALL NOT 提供推荐目标弹窗、排名展示、刷新推荐信息或自动选择推荐目标的开关。
 
-#### Scenario: User chooses another destination
-- **WHEN** 用户选择了有效但未排首位的目标
-- **THEN** 新任务使用用户选择，不在后台替换成推荐首位
+#### Scenario: User opens network management or backup editing
+- **WHEN** 用户打开网络管理或备份编辑页
+- **THEN** 页面不提供默认上传目标与推荐选择入口，备份目标通过连接和目录手动添加
 
-#### Scenario: Recommendation becomes stale
-- **WHEN** 用户提交前被推荐账号已失权或目标变为只读
-- **THEN** 提交被阻止并显示当前原因，不自动改投其他账号
+### Requirement: Existing task execution and destination validation are preserved
+移除界面 SHALL NOT 自动修改已有任务的目标或推荐配置。用户编辑保存旧推荐任务时 SHALL 改为手动目标配置，并遵守现有定义变更确认。保存任务前 SHALL 继续核对目标连接身份、读写权限和目录，执行前 SHALL 继续检查已知文件限制，不自动改投其他账号。
+
+#### Scenario: User cancels a legacy task edit
+- **WHEN** 用户取消旧推荐任务的定义变更确认
+- **THEN** 原任务的推荐配置与目标保持不变
+
+#### Scenario: Destination loses write access
+- **WHEN** 保存或执行任务前目标账号失权或目录变为只读
+- **THEN** 该目标的写入被阻止并显示原因，不自动改投其他账号

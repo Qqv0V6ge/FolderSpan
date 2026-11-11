@@ -4,7 +4,6 @@ import strings.AppStrings
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -96,24 +95,6 @@ class NetworkManageScreen : AppScreenRoute {
         var sortOption by rememberSaveable { mutableStateOf(NetworkSortOption.Name) }
         var sortAscending by rememberSaveable { mutableStateOf(true) }
         var pendingConnect by remember { mutableStateOf<NetworkEntry?>(null) }
-        var chooseDefault by remember { mutableStateOf(false) }
-        var defaultValid by remember { mutableStateOf(true) }
-        val defaultDestination = networkState.defaultDestination
-        LaunchedEffect(defaultDestination, networkState.entries.toList()) {
-            defaultValid = defaultDestination?.let { networkState.validateStorageDestination(it).isSuccess } ?: true
-        }
-
-        if (chooseDefault) {
-            StorageDestinationDialogContainer(
-                allowMultiple = false,
-                onDismiss = { chooseDefault = false },
-                onConfirm = { destinations ->
-                    networkState.setDefaultDestination(destinations.single())
-                    chooseDefault = false
-                },
-            )
-        }
-
         var pendingBatchConnect by rememberSaveable { mutableStateOf(false) }
         var pendingBatchPin by rememberSaveable { mutableStateOf(false) }
         val normalizedQuery = remember(filterQuery) { filterQuery.trim() }
@@ -226,10 +207,6 @@ class NetworkManageScreen : AppScreenRoute {
                     },
                     actions = {
                         if (!selectionMode) {
-
-                            IconButton(onClick = { chooseDefault = true }) {
-                                Icon(Icons.Default.Star, contentDescription = AppStrings.ui_storage_default)
-                            }
                             if (hasActiveFilter) {
                                 FilledTonalIconButton(onClick = {
                                     filterQueryDraft = filterQuery
@@ -374,25 +351,6 @@ class NetworkManageScreen : AppScreenRoute {
                 isEmpty = entries.isEmpty(),
                 floatingActionButtonPadding = if (showBatchActions || showAddAction) GridListFabPadding else 0.dp
             ) {
-                if (networkState.defaultDestination != null || networkState.defaultDestinationError != null) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        ListItem(
-                            headlineContent = { Text(AppStrings.ui_storage_default) },
-                            supportingContent = {
-                                val destination = networkState.defaultDestination
-                                val entry = entries.firstOrNull { it.id == destination?.networkEntryId }
-                                Text(if (entry != null && destination != null && defaultValid)
-                                    entry.network.name + ": " + destination.path else AppStrings.ui_storage_default_invalid)
-                            },
-                            trailingContent = {
-                                IconButton(onClick = { scope.launch { networkState.setDefaultDestination(null) } }) {
-                                    Icon(Icons.Default.Close, contentDescription = AppStrings.ui_storage_default_clear)
-                                }
-                            },
-                            modifier = Modifier.clickable { chooseDefault = true },
-                        )
-                    }
-                }
                 items(
                     items = entries,
                     key = { entry -> entry.id }

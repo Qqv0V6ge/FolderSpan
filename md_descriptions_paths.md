@@ -106,3 +106,5 @@
 - docs/product / 设置与数据同步白名单（含远端覆盖、访问密钥、同步分类与凭据包装密钥、单项上传及失败补推、设备 ID 与动态名称边界，同步任务四模式、参与集合及当前对象引用、本机记录/基线/待确认/恢复/时区数据与临时产物归属隔离、版本限制，以及“自动连接我的设备”、公告已读水位线等本机排除项）、本机固定目标/源绑定与实际参与端排除、分类计数及分页回收/恢复明细均排除在快照外、内容加密单密码框及1024字符生成密码的独立草稿不持久化、离线待验证意图与本机密钥边界：docs/product/settings-sync-whitelist.md
 - data/main / DiskMenuPermission：core/src/commonMain/kotlin/com/folderspan/data/main/DiskMenuPermission.md
 - tools/storage-test-services / NFS、HTTP、自托管云盘和无界面运行时的 Podman 验证服务、性能与请求计数、跨位置故障恢复复现说明：tools/storage-test-services/README.md
+- openspec/specs/unified-storage/recommendations / 移除推荐目标与默认上传目标界面、手动选择备份连接和目录、旧推荐任务执行及目标校验保留规范：openspec/specs/unified-storage/recommendations/spec.md
+- docs/product / 同步任务四模式、普通及多目标参与范围、手动添加备份目录与移除推荐入口、旧推荐任务保留执行和编辑确认、模式编辑、更新模式可选冻结预览与通知、删除阈值、回收和中断恢复路径、定时与补跑、设备连接与网络去抖事件、条件等待与本次手动覆盖、最大文件并发、字节调速、共享会话预算和可取消等待，以及元数据比较与校验边界、旧推荐目标本机固定、账户变化重确认、历史实际参与端、分类结果分页和回收/恢复路径、Android唯一系统排程及停止重试、Android16系统执行许可与中断重试：docs/product/sync-tasks.md

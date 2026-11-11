@@ -25,11 +25,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.folderspan.data.main.Local
+import com.folderspan.data.main.network.NetworkEntry
 import com.folderspan.data.main.network.buildProtocolId
 import com.folderspan.db.FolderSpanDatabase
 import com.folderspan.ignore.normalizeSupportedIgnoreFileNames
 import com.folderspan.ui.components.showLatestSnackbar
-import com.folderspan.ui.components.dialog.StorageDestinationDialogContainer
 import com.folderspan.ui.components.dialog.SyncPathSelectorDialog
 import com.folderspan.ui.components.grid.GridList
 import com.folderspan.ui.components.grid.GridListFabPadding
@@ -83,17 +83,8 @@ class SyncEditScreen(
         var destinationsJson by rememberSaveable(taskId) { mutableStateOf(Json.encodeToString(template.destinations)) }
         val destinations = remember(destinationsJson) { Json.decodeFromString<List<StorageDestination>>(destinationsJson) }
         var chooseDestinations by remember { mutableStateOf(false) }
-        var selectRecommended by rememberSaveable(taskId) { mutableStateOf(template.selectRecommended) }
-        if (chooseDestinations) {
-            StorageDestinationDialogContainer(
-                initial = destinations,
-                onDismiss = { chooseDestinations = false },
-                onConfirm = { selected ->
-                    destinationsJson = Json.encodeToString(selected)
-                    chooseDestinations = false
-                },
-            )
-        }
+        var browsingDestination by remember { mutableStateOf<NetworkEntry?>(null) }
+        var selectedDestinationPath by remember { mutableStateOf("") }
 
         var sourceType by rememberSaveable(taskId) { mutableStateOf(template.sourceType) }
         var sourceRef by rememberSaveable(taskId) { mutableStateOf(template.sourceRef) }
@@ -453,8 +444,8 @@ class SyncEditScreen(
                                 targetStorageReference = if (backup) primary?.storageReference else targetReferenceJson?.let { Json.decodeFromString<StorageReference>(it) },
                                 backup = backup,
                                 destinations = if (backup || template.selectedSources.isNotEmpty()) destinations else emptyList(),
-                                selectRecommended = backup && selectRecommended,
-                                preferredEntryIds = if (backup) destinations.mapNotNull { it.networkEntryId } else template.preferredEntryIds,
+                                selectRecommended = false,
+                                preferredEntryIds = emptyList(),
                                 selectedSources = template.selectedSources,
                                 currentSourceReferences = template.currentSourceReferences,
 
@@ -674,7 +665,7 @@ class SyncEditScreen(
                                 ListItem(
                                     headlineContent = { Text(networkState.entries.firstOrNull {
                                         it.id == destination.networkEntryId
-                                    }?.network?.name ?: AppStrings.ui_storage_default_invalid) },
+                                    }?.network?.name ?: AppStrings.ui_target_network_disk_does_not_exist) },
                                     supportingContent = { Text(destination.path) },
                                     trailingContent = {
                                         Column {
@@ -688,15 +679,30 @@ class SyncEditScreen(
                                     },
                                 )
                             }
-                            OutlinedButton(onClick = { chooseDestinations = true }) { Text(AppStrings.ui_storage_add_target) }
-                            SyncSwitchRow(
-                                label = AppStrings.ui_storage_choose_recommended,
-                                checked = selectRecommended,
-                                onCheckedChange = { selectRecommended = it },
-                                supportingText = if (mode != SyncMode.Update) {
-                                    AppStrings.sync_fixed_recommended_target_hint
-                                } else null,
-                            )
+                            Box {
+                                OutlinedButton(
+                                    onClick = { chooseDestinations = true },
+                                    modifier = Modifier.testTag("sync-add-backup-target"),
+                                ) { Text(AppStrings.ui_storage_add_target) }
+                                DropdownMenu(expanded = chooseDestinations, onDismissRequest = { chooseDestinations = false }) {
+                                    if (networkState.entries.isEmpty()) {
+                                        DropdownMenuItem(
+                                            text = { Text(AppStrings.ui_target_network_disk_does_not_exist) },
+                                            onClick = {},
+                                            enabled = false,
+                                        )
+                                    }
+                                    networkState.entries.forEach { entry ->
+                                        DropdownMenuItem(
+                                            text = { Text(entry.network.name) },
+                                            onClick = {
+                                                browsingDestination = entry
+                                                chooseDestinations = false
+                                            },
+                                        )
+                                    }
+                                }
+                            }
                             Text(AppStrings.ui_storage_lifecycle)
                         }
                     }
@@ -830,6 +836,21 @@ class SyncEditScreen(
             recycleEnabled = false
             showDisableRecycle = false
         }, onDismiss = { showDisableRecycle = false })
+
+        browsingDestination?.let { entry ->
+            SyncPathSelectorDialog(
+                title = AppStrings.ui_select_target_path,
+                deskType = entry.network,
+                selectedPath = entry.network.pathSeparator,
+                onConfirm = { selectedDestinationPath = it },
+                onConfirmFile = { file ->
+                    val destination = entry.storageDestination(selectedDestinationPath, file?.storageReference)
+                    destinationsJson = Json.encodeToString((destinations + destination).distinct())
+                    browsingDestination = null
+                },
+                onDismiss = { browsingDestination = null },
+            )
+        }
 
         if (showSourcePathSelector && sourceSelectorDesk != null) {
             SyncPathSelectorDialog(

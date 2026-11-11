@@ -3,10 +3,6 @@ package com.folderspan.ui.state.main
 import com.folderspan.utils.ProtoBufCodec
 import kotlin.io.encoding.Base64
 import kotlin.test.*
-import com.folderspan.settings.RuntimeScopedSettings
-import com.russhwolf.settings.MapSettings
-import kotlinx.serialization.json.Json
-
 
 class StoragePolicyModelTest {
     private fun destination(id: Long) = StorageDestination(ref = "account-$id", path = "/backup", networkEntryId = id)
@@ -56,22 +52,5 @@ class StoragePolicyModelTest {
         assertEquals(SyncRunStatus.PartialSuccess, storageGroupStatus(targets))
         assertEquals(SyncRunStatus.Success, storageGroupStatus(targets.take(1)))
         assertEquals(SyncRunStatus.Queued, storageGroupStatus(targets + StorageTargetRun(destination(3), 3)))
-    }
-
-    @Test fun defaultAndRulesDoNotCrossRuntimeNamespacesOrContainCredentials() {
-        val settings = MapSettings()
-        val first = RuntimeScopedSettings(settings, "https://first.invalid")
-        val second = RuntimeScopedSettings(settings, "https://second.invalid")
-        val raw = Json.encodeToString(StoragePolicyDefault.serializer(), StoragePolicyDefault(destination = destination(1)))
-        first.putString("storage.default.v1", raw)
-        assertNull(second.getStringOrNull("storage.default.v1"))
-        assertEquals(raw, first.getStringOrNull("storage.default.v1"))
-        assertFalse(raw.contains("password"))
-        assertFalse(raw.contains("token"))
-        assertFalse(raw.contains("secret"))
-    }
-
-    @Test fun futureDefaultFormatsAreRejected() {
-        assertFailsWith<IllegalArgumentException> { StoragePolicyDefault(2, destination(1)) }
     }
 }
