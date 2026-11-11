@@ -6,6 +6,8 @@ import io.ktor.client.HttpClient
 import io.ktor.client.request.*
 import io.ktor.client.request.forms.FormDataContent
 import io.ktor.client.statement.*
+import io.ktor.utils.io.readAvailable
+import okio.Buffer
 import com.folderspan.service.http.client.createNoProxyHttpClient
 import kotlinx.serialization.json.*
 import kotlinx.datetime.DateTimeUnit
@@ -17,6 +19,7 @@ import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlin.io.encoding.Base64
 
 internal fun nextcloudExpiryDate(deadline: Long, timeZone: TimeZone, now: Long): String {
     var date = kotlin.time.Instant.fromEpochMilliseconds(deadline).toLocalDateTime(timeZone).date
@@ -50,9 +53,13 @@ internal class NextcloudNetworkClient(
             root.trim('/').split('/').filter { it.isNotEmpty() })
         val delegate = WebDavNetworkClient(config.copy(
             protocol = "WebDav", host = host, username = account.username, password = account.accessToken,
-            extras = config.extras.copy(webdav = WebDavDriveExtras()),
-        ))
-        try { block(delegate).getOrThrow() } finally { delegate.close() }
+            extras = config.extras.copy(webdav = WebDavDriveExtras(headers = mapOf(
+                HttpHeaders.Authorization to "Basic " + Base64.encode(
+                    (account.username + ":" + account.accessToken).encodeToByteArray()),
+            ))),
+        ), advancedHttp)
+        // The provider owns the shared transport; this wrapper only supplies the current credentials.
+        block(delegate).getOrThrow()
     }
 
     override suspend fun list(path: String, requestId: String?, batchId: String?) = use { delegate ->
@@ -123,6 +130,56 @@ internal class NextcloudNetworkClient(
         withIdentity(remotePath) { download(remotePath.path, localPath, size, onProgress) }
     override suspend fun downloadByChunks(remotePath: StoragePath, size: Long, onChunk: suspend (ByteArray, Long) -> Result<Unit>) =
         withIdentity(remotePath) { downloadByChunks(remotePath.path, size, onChunk) }
+    override suspend fun downloadForContentVerification(remotePath: StoragePath, size: Long,
+        onChunk: suspend (ByteArray, Long) -> Result<Unit>): Result<Boolean> = storageResult {
+        validateContainerIdentity(remotePath)
+        downloadByChunks(remotePath.path, size, onChunk).getOrThrow()
+    }
+    override suspend fun downloadContentMetadata(directory: StoragePath, entries: List<NetworkFileEntry>,
+        maxEntryBytes: Int): Result<Map<String, ByteArray>?> = storageResult {
+        require(maxEntryBytes in 1..65584 && entries.size in 1..NEXTCLOUD_METADATA_BATCH_MAX_FILES) {
+            "Invalid metadata batch limits"
+        }
+        val prefix = directory.path.trimEnd('/') + "/"
+        require(entries.all { !it.isDirectory && !it.isSymbolicLink &&
+            it.path == prefix + it.name && it.size in 0..maxEntryBytes.toLong() } &&
+            entries.map { it.name }.toSet().size == entries.size) { "Invalid metadata batch entries" }
+        val expected = entries.associate { it.name to it.size }
+        val limit = maxNextcloudMetadataTarBytes(expected)
+        withIdentity(directory) {
+            storageResult {
+                val account = account()
+                val remote = checkedRemote(directory.path)
+                val target = dav(account, "files", account.providerAccountId,
+                    *remote.trim('/').split('/').filter { it.isNotEmpty() }.toTypedArray())
+                advancedHttp.prepareGet(target) {
+                    basicAuth(account.username, account.accessToken)
+                    header(HttpHeaders.Accept, "application/x-tar")
+                    header(HttpHeaders.AcceptEncoding, "identity")
+                    url { parameters.append("files", JsonArray(entries.map { JsonPrimitive(it.name) }).toString()) }
+                }.execute { response ->
+                    if (response.status.value in setOf(404, 405, 406, 415, 501)) return@execute null
+                    if (!response.status.isSuccess()) throw StorageApiException(response.status.value)
+                    val type = response.headers[HttpHeaders.ContentType]?.substringBefore(';')?.trim()?.lowercase()
+                    if (type != null && type !in setOf("application/x-tar", "application/tar")) return@execute null
+                    require(type != null) { "Metadata archive has no content type" }
+                    require(response.contentLength()?.let { it in 0..limit } != false) { "Metadata archive exceeds its limit" }
+                    val channel = response.bodyAsChannel()
+                    val body = Buffer()
+                    val buffer = ByteArray(16 * 1024)
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val count = channel.readAvailable(buffer, 0, buffer.size)
+                        if (count < 0) break
+                        if (count == 0) continue
+                        require(body.size + count <= limit) { "Metadata archive exceeds its limit" }
+                        body.write(buffer, 0, count)
+                    }
+                    parseNextcloudMetadataTar(body.readByteArray(), expected)
+                }
+            }
+        }.getOrThrow()
+    }
     override suspend fun upload(localPath: String, remotePath: StoragePath, size: Long, onProgress: (Long, Long) -> Unit) =
         withIdentity(remotePath) { upload(localPath, remotePath.path, size, onProgress) }
     override suspend fun uploadFromSource(remotePath: StoragePath, size: Long, onProgress: (Long, Long) -> Unit,
@@ -229,7 +286,7 @@ internal class NextcloudNetworkClient(
         val properties = successfulProperties(advancedRequest(account, HttpMethod("PROPFIND"), target, "0"))
         val id = property(properties, "fileid").orEmpty()
         require(id.matches(Regex("[0-9]+"))) { "Nextcloud instance does not expose a stable file ID" }
-        require(path.reference?.id.isNullOrEmpty() || path.reference?.id == id) { "Nextcloud file identity changed" }
+        require(path.reference?.id.isNullOrEmpty() || path.reference.id == id) { "Nextcloud file identity changed" }
         return Triple(account, id, properties)
     }
 
@@ -330,7 +387,6 @@ internal class NextcloudNetworkClient(
         advancedHttp.readStorageFile(target, version.size ?: -1L,
             mapOf(HttpHeaders.Authorization to "Basic " + kotlin.io.encoding.Base64.encode((account.username + ":" + account.accessToken).encodeToByteArray())),
             { sameStorageOrigin(it, target) }, onChunk = onChunk).getOrThrow()
-        Unit
     }
 
     override suspend fun restoreVersion(version: StorageVersion, confirmed: Boolean): Result<NetworkFileEntry> = storageResult {
@@ -412,7 +468,6 @@ internal class NextcloudNetworkClient(
         } catch (error: Throwable) {
             compensateStorageShare(error) {
                 ocs(account, HttpMethod.Delete, sharesUrl(account, createdId))
-                Unit
             }
         }
     }
@@ -426,7 +481,6 @@ internal class NextcloudNetworkClient(
         val current = share(account, share.file, selected, sharingTimeZoneForOperation(account))
         require(current.id == share.id && current.canRevoke) { "Nextcloud share belongs to another account" }
         ocs(account, HttpMethod.Delete, sharesUrl(account, share.id))
-        Unit
     }
 
     override suspend fun close() {

@@ -14,9 +14,64 @@ internal class StorageContentKeyStore(private val settings: Settings = createSto
     @Serializable
     private data class Record(val version: Int = 2, val key: String, val anchor: String,
         val manifestInitialized: Boolean = false, val verified: Boolean = false, val enabled: Boolean = false)
+    @Serializable
+    private data class PasswordLocationRecord(val version: Int = 1, val key: String) {
+        override fun toString() = "PasswordLocationKeyRecord()"
+    }
+    private val passwordUnlocked = mutableMapOf<Pair<String, String>, ByteArray>()
     private val unlocked = mutableMapOf<String, ByteArray>()
     private val json = Json { encodeDefaults = true }
     private val stateLock = TaskRuntimeStoreLock()
+
+    fun unlockPasswordLocation(scope: String, owner: String, key: ByteArray, authorizationOwner: String? = null) = locked {
+        require(key.size == 32 && owner.isNotBlank()) { "Invalid password location key ownership" }
+        val name = passwordKeyName(scope)
+        settings.getStringOrNull(name)?.let {
+            val record = try { json.decodeFromString<PasswordLocationRecord>(it) }
+            catch (_: Exception) { error("Password location key record is damaged") }
+            require(record.version == 1) { "Unsupported password location key record" }
+            val existing = try { Base64.decode(record.key) }
+            catch (_: Exception) { error("Password location key record is damaged") }
+            try {
+                require(storageContentConstantTimeEquals(existing, key)) {
+                    "Password location recovery would replace a different content key"
+                }
+            } finally { existing.fill(0) }
+        }
+        settings.putString(name, json.encodeToString(PasswordLocationRecord(key = Base64.encode(key))))
+        if (authorizationOwner != null) {
+            require(owner == authorizationOwner || owner.startsWith(authorizationOwner + "|")) { "Invalid password authorization owner" }
+            retirePasswordAuthorization(scope, authorizationOwner)
+        } else passwordUnlocked.remove(scope to owner)?.fill(0)
+        passwordUnlocked[scope to owner] = key.copyOf()
+    }
+
+    fun passwordLocationStatus(scope: String, owner: String): Pair<Boolean, Boolean> = locked {
+        (settings.getStringOrNull(passwordKeyName(scope)) != null) to ((scope to owner) in passwordUnlocked)
+    }
+
+    fun keyForPasswordOperation(scope: String, owner: String): ByteArray = locked {
+        (passwordUnlocked[scope to owner] ?: throw StorageContentException(StorageContentErrorCode.Locked,
+            "Password location is locked; enter its content password")).copyOf()
+    }
+
+    fun lockPasswordLocation(scope: String, owner: String) = locked {
+        passwordUnlocked.remove(scope to owner)?.fill(0)
+        Unit
+    }
+
+    fun lockPasswordAuthorization(scope: String, owner: String) = locked {
+        retirePasswordAuthorization(scope, owner)
+    }
+
+    private fun retirePasswordAuthorization(scope: String, owner: String) {
+        passwordUnlocked.keys.filter { (vault, value) ->
+            vault == scope && (value == owner || value.startsWith(owner + "|"))
+        }.forEach { passwordUnlocked.remove(it)?.fill(0) }
+    }
+
+    private fun passwordKeyName(scope: String) =
+        "auth.storage.password-location.key." + keyName(scope).substringAfterLast('.')
 
     fun create(scope: String) = locked {
         val name = keyName(scope)
@@ -113,7 +168,12 @@ internal class StorageContentKeyStore(private val settings: Settings = createSto
 
     fun lock(scope: String) = locked { unlocked.remove(scope)?.fill(0); Unit }
 
-    override fun close() = locked { unlocked.values.forEach { it.fill(0) }; unlocked.clear() }
+    override fun close() = locked {
+        unlocked.values.forEach { it.fill(0) }
+        unlocked.clear()
+        passwordUnlocked.values.forEach { it.fill(0) }
+        passwordUnlocked.clear()
+    }
 
     private fun keyName(scope: String): String {
         val bytes = scope.encodeToByteArray()

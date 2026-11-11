@@ -55,33 +55,61 @@ private fun storageKind(protocol: String) = when (protocol) {
 internal data class StorageFormValues(
     val name: String = "", val server: String = "", val username: String = "",
     val root: String = "", val library: String = "",
-    val account: String = "", val connection: String = "", val persist: Boolean = true,
+    val account: String = "", val connection: String = "",
     val nfsVersion: Int = 4, val export: String = "/", val uid: String = "0", val gid: String = "0",
     val groups: String = "", val mountPort: String = "0", val repoToken: Boolean = false, val readOnly: Boolean = false,
 ) {
+    fun validationErrors(protocol: String): Map<String, String> = buildMap {
+        val host = server.trim()
+        if (protocol in setOf("NFS", "HttpDirectory", "Nextcloud", "Seafile")) {
+            val valid = if (protocol == "NFS") parseNetworkAddress(host, 2049) != null else runCatching {
+                val url = Url(host)
+                url.protocol in listOf(URLProtocol.HTTP, URLProtocol.HTTPS) && url.host.isNotBlank() &&
+                    (host.startsWith("http://", true) || host.startsWith("https://", true)) &&
+                    url.user.isNullOrEmpty() && url.password.isNullOrEmpty() &&
+                    url.parameters.isEmpty() && url.fragment.isEmpty()
+            }.getOrDefault(false)
+            if (host.isEmpty()) put("server", AppStrings.ui_link_address_cannot_empty)
+            else if (!valid) put("server", AppStrings.ui_link_address_invalid)
+        }
+        if (protocol == "NFS") {
+            if (nfsVersion !in setOf(3, 4)) put("version", AppStrings.storage_invalid_nfs)
+            if (!export.trim().startsWith('/')) put("export", AppStrings.storage_nfs_export_hint)
+            for ((field, value) in listOf("uid" to uid, "gid" to gid)) {
+                if (value.toIntOrNull()?.takeIf { it >= 0 } == null) put(field, AppStrings.storage_nfs_identity_hint)
+            }
+            val gids = groups.split(',')
+            if (groups.isNotBlank() && (gids.size > 16 || gids.any { it.trim().toIntOrNull()?.takeIf { id -> id >= 0 } == null })) {
+                put("groups", AppStrings.storage_nfs_groups_hint)
+            }
+            if (nfsVersion == 3 && mountPort.toIntOrNull()?.takeIf { it in 0..65535 } == null) {
+                put("mountPort", AppStrings.storage_nfs_mount_port_hint)
+            }
+        }
+        if (storageKind(protocol) != null && (account.isBlank() || connection.isBlank())) {
+            put("account", AppStrings.storage_authorize_first)
+        }
+        if (protocol == "Seafile" && !library.matches(Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"))) {
+            put("library", AppStrings.storage_select_library)
+        }
+    }
+
     fun network(protocol: String, password: String, pinned: Boolean = false): Network {
-        require(name.isNotBlank()) { AppStrings.ui_name_cannot_empty }
+        val errors = validationErrors(protocol)
+        require(errors.isEmpty()) { errors.values.first() }
         var host = server.trim()
         var extras = NetworkDriveExtras()
         if (protocol == NetworkProtocol.NFS.name) {
-            val parsed = parseNetworkAddress(host, 2049) ?: error(AppStrings.ui_link_address_invalid)
-            fun number(value: String): Int = value.toIntOrNull()?.takeIf { it >= 0 } ?: error(AppStrings.storage_invalid_nfs)
-            val gids = groups.split(',').filter { it.isNotBlank() }.map { number(it.trim()) }
-            val mount = number(mountPort)
-            require(nfsVersion in setOf(3, 4) && mount <= 65535 && gids.size <= 16 && export.startsWith('/')) { AppStrings.storage_invalid_nfs }
-            extras = extras.copy(nfs = NfsDriveExtras(nfsVersion, export, number(uid), number(gid), gids, mount))
+            val parsed = checkNotNull(parseNetworkAddress(host, 2049))
+            val gids = groups.split(',').filter { it.isNotBlank() }.map { it.trim().toInt() }
+            val mount = if (nfsVersion == 3) mountPort.toInt() else 0
+            extras = extras.copy(nfs = NfsDriveExtras(nfsVersion, export.trim(), uid.toInt(), gid.toInt(), gids, mount))
             host = parsed.normalizedHost
-        } else if (protocol == NetworkProtocol.HttpDirectory.name || protocol in setOf("Nextcloud", "Seafile")) {
-            val url = Url(host)
-            require(url.protocol in listOf(URLProtocol.HTTP, URLProtocol.HTTPS) && url.host.isNotEmpty() &&
-                url.user.isNullOrEmpty() && url.password.isNullOrEmpty() && url.parameters.isEmpty() && url.fragment.isEmpty()) { AppStrings.ui_link_address_invalid }
         }
         if (storageKind(protocol) != null) {
-            require(account.isNotEmpty() && connection.isNotEmpty()) { AppStrings.storage_authorize_first }
-            if (protocol == "Seafile") require(library.matches(Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"))) { AppStrings.storage_select_library }
             extras = extras.copy(cloud = CloudDriveExtras(accountId = account, rootId = root, libraryId = library, connectionId = connection, seafileRepoToken = repoToken, readOnly = readOnly))
         }
-        return Network(name.trim(), "/", protocol, host, if (storageKind(protocol) == null) username else "",
+        return Network(name.trim().ifBlank { defaultNetworkName(protocol, server) }, "/", protocol, host, if (storageKind(protocol) == null) username else "",
             if (storageKind(protocol) == null) password else "", pinned, extras)
     }
 }
@@ -93,15 +121,29 @@ private val storageFormSaver = Saver<StorageFormValues, String>(
 @Stable
 internal class StorageFormState(
     val protocol: String,
-    formState: MutableState<StorageFormValues>,
-    passwordState: MutableState<String>,
+    private val formState: MutableState<StorageFormValues>,
+    private val passwordState: MutableState<String>,
     private val pinned: Boolean,
     private val scope: CoroutineScope,
     private val snackbar: SnackbarHostState,
-    private val onSave: suspend (Network, Boolean) -> Unit,
+    private val networkFactory: (StorageFormValues, String, Boolean) -> Network = { values, password, pinned ->
+        values.network(protocol, password, pinned)
+    },
+    private val onSave: suspend (Network) -> Unit,
 ) {
-    var values by formState
-    var password by passwordState
+    var content: StorageContentFormState? = null
+    var values: StorageFormValues
+        get() = formState.value
+        set(value) {
+            if (value.copy(name = values.name) != values) content?.invalidate()
+            formState.value = value
+        }
+    var password: String
+        get() = passwordState.value
+        set(value) {
+            if (value != passwordState.value) content?.invalidate()
+            passwordState.value = value
+        }
     var token by mutableStateOf("")
     var accounts by mutableStateOf(emptyList<StorageAccount>())
     var libraries by mutableStateOf(emptyList<StorageLibrary>())
@@ -125,13 +167,18 @@ internal class StorageFormState(
         }
     }
 
-    fun save() = launchAction { onSave(values.network(protocol, password, pinned), values.persist) }
+    fun save() = launchAction {
+        val network = networkFactory(values, password, pinned)
+        val draft = content
+        if (draft?.supportedProtocol == true) draft.save(network, onSave) else onSave(network)
+    }
 
     fun testConnection() = launchAction {
-        val network = values.network(protocol, password, pinned)
+        val network = networkFactory(values, password, pinned)
         testing = true
         try {
             withContext(Dispatchers.Default) { network.getList("/").getOrThrow() }
+            content?.inspect()
             snackbar.showLatestSnackbar(AppStrings.ui_connection_successful)
         } finally {
             network.close()
@@ -146,6 +193,7 @@ internal class StorageFormState(
     private fun beginAuthorization(replace: Boolean, permissions: Set<StorageAuthorizationPermission>) {
         if (authorization != null) return
         launchAction {
+            values.validationErrors(protocol)["server"]?.let { error(it) }
             authorization = StorageAccountPlatform.begin(StorageAuthorizationRequest(
                 protocol, values.server, if (replace) values.account else null, permissions))
         }
@@ -164,9 +212,13 @@ internal class StorageFormState(
 
     fun installSeafile() {
         val supplied = token
-        token = ""
         launchAction {
+            values.validationErrors(protocol)["server"]?.let { error(it) }
+            require(supplied.isNotBlank()) { AppStrings.storage_seafile_token_hint }
+            if (values.repoToken) values.validationErrors(protocol)["library"]?.let { error(it) }
+            token = ""
             val account = StorageAccountPlatform.installSeafile(SeafileAuthorizationRequest(values.server, supplied, values.repoToken, values.library))
+            content?.invalidate()
             accounts = StorageAccountPlatform.accounts()
             values = values.copy(account = account.id, library = account.libraryId.ifEmpty { values.library }, repoToken = account.libraryId.isNotEmpty())
         }
@@ -178,18 +230,17 @@ internal fun rememberStorageFormState(
     protocol: String,
     entry: NetworkEntry? = null,
     snackbar: SnackbarHostState,
-    onSave: suspend (Network, Boolean) -> Unit,
+    onSave: suspend (Network) -> Unit,
 ): StorageFormState = key(protocol, entry?.id) {
     val old = entry?.network
     val form = rememberSaveable(stateSaver = storageFormSaver) {
         val cloud = old?.extras?.cloud ?: CloudDriveExtras()
         val nfs = old?.extras?.nfs ?: NfsDriveExtras()
         mutableStateOf(StorageFormValues(
-            name = old?.name ?: storageProtocolLabel(NetworkProtocol.valueOf(protocol)),
+            name = old?.name.orEmpty(),
             server = old?.host.orEmpty(), username = old?.username.orEmpty(),
             root = cloud.rootId, library = cloud.libraryId,
             account = cloud.accountId, connection = cloud.connectionId.ifBlank { Uuid.random().toString() },
-            persist = entry?.isPersisted ?: true,
             nfsVersion = nfs.version, export = nfs.exportPath, uid = nfs.uid.toString(), gid = nfs.gid.toString(),
             groups = nfs.groups.joinToString(","), mountPort = nfs.mountPort.toString(),
             repoToken = cloud.seafileRepoToken, readOnly = cloud.readOnly,
@@ -199,10 +250,12 @@ internal fun rememberStorageFormState(
     val scope = rememberCoroutineScope()
     val currentOnSave = rememberUpdatedState(onSave)
     val state = remember {
-        StorageFormState(protocol, form, password, old?.pinned ?: false, scope, snackbar) { network, persist ->
-            currentOnSave.value(network, persist)
+        StorageFormState(protocol, form, password, old?.pinned ?: false, scope, snackbar) { network ->
+            currentOnSave.value(network)
         }
     }
+    state.content = rememberStorageContentFormState(protocol,
+        runCatching { state.values.network(protocol, state.password, old?.pinned ?: false) }.getOrNull(), old)
     val runtimeSession = WebUiAttachment.target?.httpUrl("/").orEmpty() + "|" + WebUiAttachment.sessionToken
     LaunchedEffect(runtimeSession) {
         state.authorization = null
@@ -227,6 +280,7 @@ internal fun rememberStorageFormState(
                 val result = StorageAccountPlatform.poll(started.handle)
                 if (result.status == "authorized") {
                     val account = checkNotNull(result.account)
+                    state.content?.invalidate()
                     state.accounts = StorageAccountPlatform.accounts()
                     state.values = state.values.copy(account = account.id, repoToken = account.libraryId.isNotEmpty(),
                         library = account.libraryId.ifEmpty { state.values.library }, readOnly = account.readOnly)
@@ -264,24 +318,26 @@ internal fun LazyGridScope.NetworkStorageForm(
     val libraryLabels = libraries.associate { library ->
         library.id to if (counts.getValue(library.name) > 1) library.name + " (" + library.id + ")" else library.name
     }
-    item { OutlinedTextField(values.name, { onChange(values.copy(name = it)) }, label = { Text(AppStrings.ui_name) }, singleLine = true, isError = values.name.isBlank(), modifier = Modifier.fillMaxWidth()) }
+    val errors = values.validationErrors(protocol)
+    item { NetworkNameField(values.name, { onChange(values.copy(name = it)) }, defaultNetworkName(protocol, values.server)) }
     if (protocol in setOf("NFS", "HttpDirectory", "Nextcloud", "Seafile")) item {
-        OutlinedTextField(values.server, { onChange(values.copy(server = it, account = if (protocol in setOf("Nextcloud", "Seafile")) "" else values.account)); onCancel() },
-            label = { Text(AppStrings.ui_link_address) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        StorageTextField(values.server, { onChange(values.copy(server = it, account = if (protocol in setOf("Nextcloud", "Seafile")) "" else values.account)); onCancel() },
+            AppStrings.ui_link_address, errors["server"],
+            if (protocol == "NFS") AppStrings.storage_nfs_server_hint else AppStrings.storage_http_server_hint)
     }
     if (protocol == "HttpDirectory") {
         item(span = { GridItemSpan(maxLineSpan) }) { Text(AppStrings.storage_http_read_only) }
-        item { OutlinedTextField(values.username, { onChange(values.copy(username = it)) }, label = { Text(AppStrings.ui_username) }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
+        item { StorageTextField(values.username, { onChange(values.copy(username = it)) }, AppStrings.ui_username, hint = AppStrings.storage_http_credentials_hint) }
         item { PasswordOutlinedTextField(password, onPassword, label = { Text(AppStrings.ui_password) }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
     }
     if (protocol == "NFS") {
         item { EditableExposedDropdownMenu(StringListUiState(listOf("NFSv3", "NFSv4.0")), if (values.nfsVersion == 3) "NFSv3" else "NFSv4.0",
             { onChange(values.copy(nfsVersion = if (it == "NFSv3") 3 else 4)) }, label = { Text(AppStrings.storage_nfs_version) }, readOnly = true, optionContent = { Text(it) }, modifier = Modifier.fillMaxWidth()) }
-        item { OutlinedTextField(values.export, { onChange(values.copy(export = it)) }, label = { Text(AppStrings.storage_nfs_export) }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
-        item { OutlinedTextField(values.uid, { onChange(values.copy(uid = it)) }, label = { Text("UID") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
-        item { OutlinedTextField(values.gid, { onChange(values.copy(gid = it)) }, label = { Text("GID") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
-        item { OutlinedTextField(values.groups, { onChange(values.copy(groups = it)) }, label = { Text(AppStrings.storage_nfs_groups) }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
-        if (values.nfsVersion == 3) item { OutlinedTextField(values.mountPort, { onChange(values.copy(mountPort = it)) }, label = { Text(AppStrings.storage_nfs_mount_port) }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
+        item { StorageTextField(values.export, { onChange(values.copy(export = it)) }, AppStrings.storage_nfs_export, errors["export"], AppStrings.storage_nfs_export_hint) }
+        item { StorageTextField(values.uid, { onChange(values.copy(uid = it)) }, "UID", errors["uid"], AppStrings.storage_nfs_identity_hint) }
+        item { StorageTextField(values.gid, { onChange(values.copy(gid = it)) }, "GID", errors["gid"], AppStrings.storage_nfs_identity_hint) }
+        item { StorageTextField(values.groups, { onChange(values.copy(groups = it)) }, AppStrings.storage_nfs_groups, errors["groups"], AppStrings.storage_nfs_groups_hint) }
+        if (values.nfsVersion == 3) item { StorageTextField(values.mountPort, { onChange(values.copy(mountPort = it)) }, AppStrings.storage_nfs_mount_port, errors["mountPort"], AppStrings.storage_nfs_mount_port_hint) }
     }
     if (kind != null) {
         item(span = { GridItemSpan(maxLineSpan) }) {
@@ -318,6 +374,10 @@ internal fun LazyGridScope.NetworkStorageForm(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                }
+
+                if (accounts.isNotEmpty()) errors["account"]?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error)
                 }
 
                 if (accounts.isEmpty()) {
@@ -565,14 +625,17 @@ internal fun LazyGridScope.NetworkStorageForm(
         }
     }
     if (protocol == "Seafile") {
-            item { PasswordOutlinedTextField(token, onToken, label = { Text(AppStrings.storage_seafile_token) }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
+            item { PasswordOutlinedTextField(token, onToken, label = { Text(AppStrings.storage_seafile_token) },
+                supportingText = { Text(AppStrings.storage_seafile_token_hint) }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
             item { Row(Modifier.fillMaxWidth().toggleable(values.repoToken, role = Role.Checkbox, onValueChange = { onChange(values.copy(repoToken = it)) }), verticalAlignment = Alignment.CenterVertically) { Checkbox(values.repoToken, null); Text(AppStrings.storage_seafile_repo_token) } }
             item { Button(onClick = onInstallSeafile, enabled = !busy && token.isNotBlank()) { Text(AppStrings.storage_authorize) } }
             item {
                 if (libraries.isNotEmpty()) EditableExposedDropdownMenu(StringListUiState(libraries.map { libraryLabels.getValue(it.id) }), libraryLabels[values.library].orEmpty(),
                     { name -> libraries.firstOrNull { libraryLabels[it.id] == name }?.let { onChange(values.copy(library = it.id, readOnly = it.readOnly)) } },
-                    label = { Text(AppStrings.storage_library) }, readOnly = true, optionContent = { Text(it) }, modifier = Modifier.fillMaxWidth())
-                else OutlinedTextField(values.library, { onChange(values.copy(library = it)) }, label = { Text(AppStrings.storage_library_id) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    label = { Text(AppStrings.storage_library) }, isError = errors["library"] != null,
+                    supportingText = { Text(errors["library"] ?: AppStrings.storage_library_hint) },
+                    readOnly = true, optionContent = { Text(it) }, modifier = Modifier.fillMaxWidth())
+                else StorageTextField(values.library, { onChange(values.copy(library = it)) }, AppStrings.storage_library_id, errors["library"], AppStrings.storage_library_hint)
             }
         }
         if (protocol in setOf("GoogleDrive", "Dropbox")) item {
@@ -582,13 +645,25 @@ internal fun LazyGridScope.NetworkStorageForm(
             OutlinedTextField(values.root, { onChange(values.copy(root = it)) }, label = { Text(AppStrings.storage_root_path) }, singleLine = true, modifier = Modifier.fillMaxWidth())
         }
         if (values.readOnly) item(span = { GridItemSpan(maxLineSpan) }) { Text(AppStrings.ui_read_only) }
-    if (kind != null) item(span = { GridItemSpan(maxLineSpan) }) {
-        StorageContentSection(storageContentConfigForForm(protocol, values, existingNetwork))
-    }
     if (busy) item(span = { GridItemSpan(maxLineSpan) }) { LinearProgressIndicator(Modifier.fillMaxWidth()) }
     error?.let { message ->
         item(span = { GridItemSpan(maxLineSpan) }) {
             Text(message, color = MaterialTheme.colorScheme.error)
         }
     }
+}
+
+@Composable
+private fun StorageTextField(
+    value: String, onValueChange: (String) -> Unit, label: String,
+    error: String? = null, hint: String? = null,
+) {
+    OutlinedTextField(
+        value, onValueChange,
+        label = { Text(label) },
+        isError = error != null,
+        supportingText = (error ?: hint)?.let { message -> { Text(message) } },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }

@@ -2,9 +2,8 @@ package com.folderspan.security
 
 import android.content.Context
 import com.google.crypto.tink.Aead
-import com.google.crypto.tink.BinaryKeysetReader
-import com.google.crypto.tink.LegacyKeysetSerialization
 import com.google.crypto.tink.KeyTemplate
+import com.google.crypto.tink.TinkProtoKeysetFormat
 import com.google.crypto.tink.aead.AeadConfig
 import com.google.crypto.tink.aead.AeadConfig2026
 import com.google.crypto.tink.aead.PredefinedAeadParameters
@@ -101,14 +100,14 @@ internal fun enforceKeystoreProtectedKeyset(
     check(manager.isUsingKeystore) { "Android Keystore protection is unavailable for content keys" }
     val handle = manager.keysetHandle
     // Rewriting the unchanged primary wraps legacy cleartext keysets without rotating any settings key.
-    manager.setPrimary(handle.keysetInfo.primaryKeyId)
+    manager.setPrimary(handle.primary.id)
     val serialized = Hex.decode(checkNotNull(preferences.getString(keysetName, null)))
     val challenge = ByteArray(32).also(SecureRandom()::nextBytes)
     val aad = "FolderSpan content vault verification v1".toByteArray(Charsets.UTF_8)
     try {
-        val persisted = LegacyKeysetSerialization.parseEncryptedKeyset(
-            BinaryKeysetReader.withBytes(serialized), masterAead, byteArrayOf())
-        check(persisted.keysetInfo == handle.keysetInfo) { "Persisted content vault keyset changed" }
+        val persisted = TinkProtoKeysetFormat.parseEncryptedKeyset(
+            serialized, masterAead, byteArrayOf(), AeadConfig2026.get())
+        check(persisted.equalsKeyset(handle)) { "Persisted content vault keyset changed" }
         val originalAead = handle.getPrimitive(AeadConfig2026.get(), Aead::class.java)
         val persistedAead = persisted.getPrimitive(AeadConfig2026.get(), Aead::class.java)
         val ciphertext = originalAead.encrypt(challenge, aad)

@@ -28,7 +28,7 @@ private fun sameRecoveryTree(expected: Map<String, SyncEntryState>, actual: Map<
     expected.keys == actual.keys && expected.all { (path, state) -> syncEntryMatchesSnapshot(state, actual[path]) }
 
 private fun sameRecoveryIdentity(expected: SyncEntryState, actual: SyncEntryState): Boolean =
-    expected.storageReference?.id.isNullOrEmpty() || expected.storageReference?.id == actual.storageReference?.id
+    expected.storageReference?.id.isNullOrEmpty() || expected.storageReference.id == actual.storageReference?.id
 
 private fun sameMovedTree(expected: Map<String, SyncEntryState>, actual: Map<String, SyncEntryState>): Boolean =
     expected.keys == actual.keys && expected.all { (path, state) -> actual[path]?.let {
@@ -205,7 +205,7 @@ internal suspend fun executeSyncRecoveryGroup(
                 withContext(NonCancellable) {
                     try {
                         withTimeout(30_000) {
-                            val stored = record.oldStoredState!!
+                            val stored = record.oldStoredState
                             if (actual(record, record.finalPath, null) != null ||
                                 !syncEntryMatchesSnapshot(stored, actual(record, record.oldPath, stored))) return@withTimeout
                             if (stored.isDirectory && !sameRecoveryTree(record.oldStoredTree, io.tree(record.endpoint, record.oldPath, record.oldStoredTree))) return@withTimeout

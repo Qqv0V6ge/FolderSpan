@@ -7,9 +7,8 @@ import com.folderspan.createSettings
 import com.folderspan.security.TinkEncryption
 import com.folderspan.security.enforceKeystoreProtectedKeyset
 import com.google.crypto.tink.Aead
-import com.google.crypto.tink.BinaryKeysetReader
 import com.google.crypto.tink.KeyTemplate
-import com.google.crypto.tink.LegacyKeysetSerialization
+import com.google.crypto.tink.TinkProtoKeysetFormat
 import com.google.crypto.tink.aead.AeadConfig
 import com.google.crypto.tink.aead.AeadConfig2026
 import com.google.crypto.tink.aead.PredefinedAeadParameters
@@ -22,6 +21,7 @@ import com.folderspan.data.main.network.CloudDriveExtras
 import com.folderspan.data.main.network.NetworkDriveExtras
 import java.nio.file.Files
 import java.nio.file.Paths
+import okio.Path.Companion.toPath
 import java.io.ByteArrayInputStream
 import java.nio.file.attribute.PosixFilePermission
 import java.security.KeyStore
@@ -114,7 +114,7 @@ class StorageContentPlatformAndroidTest {
             updatedDate = 100, protocol = FileProtocol.Local,
         )
         try {
-            StorageContentHostContext(StorageContentKeyStore(settings), settings, root, { provider }).use { host ->
+            StorageContentHostContext(StorageContentKeyStore(settings), settings, root.toString().toPath(), { provider }).use { host ->
                 host.create(config).getOrThrow()
                 val backup = host.exportRecovery(config, password).getOrThrow()
                 host.verifyBackupAndEnable(config, backup, password).getOrThrow()
@@ -172,7 +172,7 @@ class StorageContentPlatformAndroidTest {
             val legacy = AndroidKeysetManager.Builder().withSharedPref(context, keysetName, preferencesName)
                 .withKeyTemplate(KeyTemplate.createFrom(PredefinedAeadParameters.AES256_GCM)).build()
             assertFalse(legacy.isUsingKeystore)
-            val info = legacy.keysetHandle.keysetInfo
+            val originalHandle = legacy.keysetHandle
             val ciphertext = legacy.keysetHandle.getPrimitive(AeadConfig2026.get(), Aead::class.java)
                 .encrypt(challenge, aad)
             val original = Hex.decode(preferences.getString(keysetName, null)!!)
@@ -183,9 +183,9 @@ class StorageContentPlatformAndroidTest {
             val persisted = Hex.decode(preferences.getString(keysetName, null)!!)
             try {
                 assertFalse(original.contentEquals(persisted))
-                val readBack = LegacyKeysetSerialization.parseEncryptedKeyset(BinaryKeysetReader.withBytes(persisted),
-                    AndroidKeystoreKmsClient().getAead(uri), byteArrayOf())
-                assertEquals(info, readBack.keysetInfo)
+                val readBack = TinkProtoKeysetFormat.parseEncryptedKeyset(persisted,
+                    AndroidKeystoreKmsClient().getAead(uri), byteArrayOf(), AeadConfig2026.get())
+                assertTrue(readBack.equalsKeyset(originalHandle))
                 assertContentEquals(challenge,
                     readBack.getPrimitive(AeadConfig2026.get(), Aead::class.java).decrypt(ciphertext, aad))
                 assertNull(keyStore.getKey(alias, null).encoded)

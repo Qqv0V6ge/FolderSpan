@@ -15,8 +15,8 @@ internal fun syncSelectedSourceKey(source: FileSimpleInfo): String = Json.encode
 fun SyncTask.resolvedSelectedSources(): List<FileSimpleInfo> = selectedSources.map { selected ->
     val reference = currentSourceReferences[syncSelectedSourceKey(selected)]
     if (reference == null || selected.isDirectory || selected.storageReference?.id.isNullOrEmpty()) selected else {
-        require(reference.id.isNotEmpty() && (selected.storageReference?.parentId.isNullOrEmpty() ||
-            selected.storageReference?.parentId == reference.parentId)) { "Current source reference leaves the selected parent" }
+        require(reference.id.isNotEmpty() && (selected.storageReference.parentId.isNullOrEmpty() ||
+            selected.storageReference.parentId == reference.parentId)) { "Current source reference leaves the selected parent" }
         selected.copy(storageReference = reference)
     }
 }
@@ -51,7 +51,7 @@ internal suspend fun resolveSyncSelectedFile(
     val fresh = matches.singleOrNull()
     check(fresh == null || references.any { it.id == fresh.storageReference?.id }) { "Selected source identity changed; select the source again" }
     check(fresh == null || !fresh.isSymbolicLink && fresh.isDirectory == selected.isDirectory &&
-        (fresh.storageReference?.parentId.isNullOrEmpty() || fresh.storageReference?.parentId == parentId) &&
+        (fresh.storageReference?.parentId.isNullOrEmpty() || fresh.storageReference.parentId == parentId) &&
         normalizePathForCompare(fresh.path, separator) == normalizePathForCompare(selected.path, separator)) {
         "Selected source type or location changed"
     }

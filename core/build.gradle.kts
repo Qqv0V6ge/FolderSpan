@@ -577,7 +577,11 @@ kotlin {
         getByName("wasmJsTest").kotlin.srcDir("src/browserTest/kotlin")
         getByName("androidDeviceTest").kotlin.srcDir("src/udpSocketTest/kotlin")
         if (providers.gradleProperty("storageContentBrowserTest").orNull == "true") {
-            getByName("jsTest").kotlin.srcDir("src/storageContentBrowserTest/kotlin")
+            listOf("jsTest", "wasmJsTest").forEach {
+                getByName(it).kotlin.srcDir("src/storageContentBrowserTest/kotlin")
+            }
+            getByName("jsTest").kotlin.srcDir("src/storageContentJsTest/kotlin")
+            getByName("wasmJsTest").kotlin.srcDir("src/storageContentWasmJsTest/kotlin")
         }
         if (providers.gradleProperty("storageContentIosAppTest").orNull == "true") {
             getByName("iosSimulatorArm64Test").kotlin.srcDir("src/storageContentIosAppTest/kotlin")

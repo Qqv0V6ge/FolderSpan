@@ -27,6 +27,43 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class KtorS3NetworkClientTest {
+
+    @Test
+    fun incompleteOrCyclicDirectoryPagesFailInsteadOfReturningAnEmptyOrPartialView() = runBlocking {
+        val invalid = listOf(
+            "<ListBucketResult></ListBucketResult>",
+            "<ListBucketResult><IsTruncated>true</IsTruncated></ListBucketResult>",
+            "<ListBucketResult><IsTruncated>false</IsTruncated>",
+            "<ListBucketResult><IsTruncated>false</IsTruncated><NextContinuationToken>contradiction</NextContinuationToken></ListBucketResult>",
+            "<ListBucketResult><IsTruncated>false</IsTruncated><Contents><Key>bad</Key><Size>invalid</Size></Contents></ListBucketResult>",
+        )
+        for (body in invalid) HttpClient(MockEngine {
+            respond(body, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/xml"))
+        }).use { http ->
+            assertTrue(KtorS3NetworkClient(buildNetwork().connectionConfig(), http).list("/").isFailure)
+        }
+        var requests = 0
+        HttpClient(MockEngine {
+            requests++
+            respond("<ListBucketResult><IsTruncated>true</IsTruncated><NextContinuationToken>same</NextContinuationToken></ListBucketResult>",
+                HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/xml"))
+        }).use { http ->
+            assertTrue(KtorS3NetworkClient(buildNetwork().connectionConfig(), http).list("/").isFailure)
+            assertEquals(2, requests)
+        }
+        requests = 0
+        HttpClient(MockEngine {
+            requests++
+            if (requests == 1) respond("<ListBucketResult><IsTruncated>true</IsTruncated><NextContinuationToken>next</NextContinuationToken><Contents><Key>first</Key><Size>1</Size></Contents></ListBucketResult>",
+                HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/xml"))
+            else respond("unavailable", HttpStatusCode.ServiceUnavailable)
+        }).use { http ->
+            assertTrue(KtorS3NetworkClient(buildNetwork().connectionConfig(), http).list("/").isFailure)
+            assertEquals(2, requests)
+        }
+    }
+
+
     @Test fun emptyDirectoryDeletionRemovesOnlyMarkerAndRetainsConcurrentChild(): Unit = runBlocking {
         for (alreadyNonEmpty in listOf(false, true)) {
             val requests = mutableListOf<HttpRequestData>()
@@ -34,7 +71,7 @@ class KtorS3NetworkClientTest {
             HttpClient(MockEngine { request ->
                 requests += request
                 when (request.method) {
-                    HttpMethod.Get -> respond("<ListBucketResult>" + objects.joinToString("") { "<Contents><Key>$it</Key><Size>4</Size></Contents>" } + "</ListBucketResult>",
+                    HttpMethod.Get -> respond("<ListBucketResult><IsTruncated>false</IsTruncated>" + objects.joinToString("") { "<Contents><Key>$it</Key><Size>4</Size></Contents>" } + "</ListBucketResult>",
                         HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/xml"))
                     HttpMethod.Delete -> {
                         objects.add("folder/new")
@@ -60,7 +97,7 @@ class KtorS3NetworkClientTest {
         HttpClient(MockEngine { request ->
             requests += request
             when (request.method) {
-                HttpMethod.Get -> respond("<ListBucketResult/>", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/xml"))
+                HttpMethod.Get -> respond("<ListBucketResult><IsTruncated>false</IsTruncated></ListBucketResult>", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/xml"))
                 HttpMethod.Head -> respond("", HttpStatusCode.OK)
                 HttpMethod.Put -> respond("<Error><Code>Denied</Code></Error>", HttpStatusCode.Forbidden)
                 else -> error("Unexpected destructive request ${request.method}")
@@ -77,7 +114,7 @@ class KtorS3NetworkClientTest {
         val engine = MockEngine {
             respond(
                 content = """
-                    <ListBucketResult>
+                    <ListBucketResult><IsTruncated>false</IsTruncated>
                       <CommonPrefixes><Prefix>nested/</Prefix></CommonPrefixes>
                       <Contents><Key>file.txt</Key><Size>7</Size></Contents>
                     </ListBucketResult>
@@ -589,7 +626,7 @@ class KtorS3NetworkClientTest {
 """
 
         private const val LIST_SOURCE_DIRECTORY_RESPONSE = """
-<ListBucketResult>
+<ListBucketResult><IsTruncated>false</IsTruncated>
   <Contents>
     <Key>source/</Key>
     <LastModified>2026-03-18T00:00:00.000Z</LastModified>

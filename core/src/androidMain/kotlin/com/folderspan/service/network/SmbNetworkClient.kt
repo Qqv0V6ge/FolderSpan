@@ -67,7 +67,7 @@ internal class SmbNetworkClient(private val network: NetworkConnectionConfig) : 
     companion object {
         private val sessions = NetworkSessionCache<AuthenticatedSmbSession>(
             isOpen = { it.isOpen },
-            close = { withContext(Dispatchers.IO) { runCatching { it.client.close() }; Unit } },
+            close = { withContext(Dispatchers.IO) { runCatching { it.client.close() } } },
             isConnectionFailure = ::isSmbConnectionFailure,
         )
     }
@@ -79,7 +79,8 @@ internal class SmbNetworkClient(private val network: NetworkConnectionConfig) : 
     ): Result<List<NetworkFileEntry>> {
         return withShare { share ->
             val target = normalizePath(path)
-            val entries = share.list(target)
+            // An explicit pattern avoids smbj's leased snapshot cache after writes.
+            val entries = share.list(target, "*")
             val files = entries.filterNot { isUnsafeNetworkPathSegment(it.fileName) }
                 .map { entry ->
                     val attrs = entry.fileAttributes

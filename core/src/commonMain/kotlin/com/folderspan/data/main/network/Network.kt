@@ -20,8 +20,12 @@ import com.folderspan.service.network.StorageUploadStatus
 import com.folderspan.service.network.StorageProvider
 import com.folderspan.service.network.StorageCapabilities
 import com.folderspan.service.network.StorageContentPlatform
+import com.folderspan.service.network.storageContentContains
+import com.folderspan.service.network.storageContentIdentityError
+import com.folderspan.service.network.storageContentAncestor
 import com.folderspan.service.network.uploadManagedStorageContent
 import com.folderspan.service.network.downloadVerifiedStorageChunks
+import com.folderspan.service.network.finishStorageContentStageWrite
 import com.folderspan.service.network.StorageAdvancedCapabilities
 import com.folderspan.service.network.StoragePage
 import com.folderspan.service.network.StorageVersion
@@ -55,6 +59,8 @@ import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import strings.AppStrings
 import kotlin.math.ceil
+import korlibs.crypto.SHA256
+import kotlinx.serialization.json.Json
 
 private const val NETWORK_PROGRESS_BLOCK_SIZE = 1024 * 1024L
 private const val NETWORK_PROGRESS_INTERVAL_MS = 1000L
@@ -101,15 +107,50 @@ open class Network(
 
     open suspend fun close() = client.close()
 
-    suspend fun storageAdvancedCapabilities(path: StoragePath): Result<StorageAdvancedCapabilities> = client.advancedCapabilities(path)
-    suspend fun storageVersions(path: StoragePath, cursor: String? = null): Result<StoragePage<StorageVersion>> = client.listVersions(path, cursor)
-    suspend fun storageShares(path: StoragePath, cursor: String? = null): Result<StoragePage<StorageShare>> = client.listShares(path, cursor)
+    private fun contentMetadataPathError(path: String): Throwable? =
+        if (path.replace('\\', '/').split('/').any { it.equals(".folderspan-vault", ignoreCase = true) })
+            AuthorityException("Private content metadata is unavailable through ordinary file operations") else null
+
+    private fun publicNetworkWritePathError(path: String): Throwable? =
+        contentMetadataPathError(path) ?: unsafeNetworkWritePathError(path) ?:
+            if (storageContentAncestor(connectionConfig(), StoragePath(path)))
+                AuthorityException("A password location parent cannot be changed through ordinary file operations") else null
+
+    private fun publicStoragePathError(path: StoragePath, write: Boolean = false): Throwable? =
+        storageContentIdentityError(connectionConfig(), path) ?:
+            if (write) publicNetworkWritePathError(path.path) else contentMetadataPathError(path.path)
+
+    private fun contentRelated(path: StoragePath): Boolean =
+        storageContentContains(connectionConfig(), path) || extras.contentEncryption?.let {
+            isRemotePathWithinRoot(path.path, it.root.path, pathSeparator)
+        } == true
+
+    private fun nativeContentOperationError(path: StoragePath): Throwable? =
+        contentMetadataPathError(path.path) ?: if (contentRelated(path))
+            NetworkUnsupportedException("This operation is unavailable for password location content") else null
+
+    suspend fun storageAdvancedCapabilities(path: StoragePath): Result<StorageAdvancedCapabilities> {
+        nativeContentOperationError(path)?.let { return Result.success(StorageAdvancedCapabilities()) }
+        return client.advancedCapabilities(path)
+    }
+    suspend fun storageVersions(path: StoragePath, cursor: String? = null): Result<StoragePage<StorageVersion>> {
+        nativeContentOperationError(path)?.let { return Result.failure(it) }
+        return client.listVersions(path, cursor)
+    }
+    suspend fun storageShares(path: StoragePath, cursor: String? = null): Result<StoragePage<StorageShare>> {
+        nativeContentOperationError(path)?.let { return Result.failure(it) }
+        return client.listShares(path, cursor)
+    }
     suspend fun restoreStorageVersion(version: StorageVersion, confirmed: Boolean): Result<NetworkFileEntry> {
+        nativeContentOperationError(version.file)?.let { return Result.failure(it) }
         if (!confirmed) return client.restoreVersion(version, false)
         StorageContentPlatform.beforeMutation(connectionConfig(), version.file).getOrElse { return Result.failure(it) }
         return client.restoreVersion(version, true)
     }
-    suspend fun createStorageShare(path: StoragePath, request: StorageShareRequest, confirmed: Boolean): Result<StorageShare> = client.createShare(path, request, confirmed)
+    suspend fun createStorageShare(path: StoragePath, request: StorageShareRequest, confirmed: Boolean): Result<StorageShare> {
+        nativeContentOperationError(path)?.let { return Result.failure(it) }
+        return client.createShare(path, request, confirmed)
+    }
     suspend fun revokeStorageShare(share: StorageShare): Result<Unit> = client.revokeShare(share)
 
     internal suspend fun verifyStorageUpload(
@@ -259,12 +300,18 @@ open class Network(
         requestId: String?,
         batchId: String?,
     ): Result<List<FileSimpleInfo>> {
-        return client.list(path, requestId, batchId)
-            .map { list -> list.map(::buildFileEntry) }
+        return getList(getFile(path).getOrElse { return Result.failure(it) }, requestId, batchId)
     }
 
-    override suspend fun getList(directory: FileSimpleInfo, requestId: String?, batchId: String?): Result<List<FileSimpleInfo>> =
-        client.list(directory.storagePath, requestId, batchId).map { entries -> entries.map(::buildFileEntry) }
+    override suspend fun getList(directory: FileSimpleInfo, requestId: String?, batchId: String?): Result<List<FileSimpleInfo>> {
+        publicStoragePathError(directory.storagePath)?.let { return Result.failure(it) }
+        val logical = StorageContentPlatform.logicalList(connectionConfig(), directory.storagePath)
+            .getOrElse { return Result.failure(it) }
+        if (logical == null && storageContentContains(connectionConfig(), directory.storagePath))
+            return Result.failure(com.folderspan.service.network.StorageEntryNotFoundException())
+        val entries = logical?.let { Result.success(it) } ?: client.list(directory.storagePath, requestId, batchId)
+        return entries.map { values -> values.filter { contentMetadataPathError(it.path) == null }.map(::buildFileEntry) }
+    }
 
     override fun traverse(
         path: String,
@@ -295,9 +342,17 @@ open class Network(
         return listOf(PathInfo(pathSeparator, 0L, 0L))
     }
 
-    override suspend fun getFile(file: FileSimpleInfo): Result<FileSimpleInfo> = client.stat(file.storagePath).map(::buildFileEntry)
+    override suspend fun getFile(file: FileSimpleInfo): Result<FileSimpleInfo> {
+        publicStoragePathError(file.storagePath)?.let { return Result.failure(it) }
+        val logical = StorageContentPlatform.logicalFile(connectionConfig(), file).getOrElse { return Result.failure(it) }
+        if (logical == null && storageContentContains(connectionConfig(), file.storagePath))
+            return Result.failure(com.folderspan.service.network.StorageEntryNotFoundException())
+        return logical?.let { Result.success(it.copy(protocol = FileProtocol.Network, protocolId = protocolId)) }
+            ?: client.stat(file.storagePath).map(::buildFileEntry)
+    }
 
     override fun getFile(path: String): Result<FileSimpleInfo> {
+        contentMetadataPathError(path)?.let { return Result.failure(it) }
         val info = FileSimpleInfo.pathFileSimpleInfo(path).withCopy(
             protocol = FileProtocol.Network,
             protocolId = protocolId,
@@ -311,6 +366,8 @@ open class Network(
         srcFileSimpleInfo: FileSimpleInfo,
         destFileSimpleInfo: FileSimpleInfo,
     ): Result<Boolean> {
+        publicStoragePathError(srcFileSimpleInfo.storagePath)?.let { return Result.failure(it) }
+        publicStoragePathError(destFileSimpleInfo.storagePath, true)?.let { return Result.failure(it) }
         if (!client.capabilities.write) return writeUnsupported()
         if (srcFileSimpleInfo.isDirectory || destFileSimpleInfo.isDirectory) {
             return Result.failure(
@@ -341,7 +398,9 @@ open class Network(
         updateTaskProgress(task, 0, 1)
         taskState.putResult(task, destFileSimpleInfo.path, AppStrings.ui_copying)
 
-        if (contentTransformAvailable()) {
+        nativeContentOperationError(srcFileSimpleInfo.storagePath)?.let { return Result.failure(it) }
+        nativeContentOperationError(destFileSimpleInfo.storagePath)?.let { return Result.failure(it) }
+        if (extras.contentEncryption == null && contentTransformAvailable()) {
             return Result.failure(NetworkUnsupportedException("Managed content copy requires verified transfer"))
         }
         val result = client.copyFile(
@@ -365,8 +424,20 @@ open class Network(
         srcFileSimpleInfo: FileSimpleInfo,
         destFileSimpleInfo: FileSimpleInfo,
     ): Result<Boolean> {
-        if (destFileSimpleInfo.protocol == FileProtocol.Network && !menuPermission.write) {
+        if (srcFileSimpleInfo.protocol == FileProtocol.Network) {
+            publicStoragePathError(srcFileSimpleInfo.storagePath)?.let { return Result.failure(it) }
+        }
+        if (destFileSimpleInfo.protocol == FileProtocol.Network) {
+            publicNetworkWritePathError(destFileSimpleInfo.path)?.let { return Result.failure(it) }
+        }
+        if (srcFileSimpleInfo.protocol == FileProtocol.Local &&
+            destFileSimpleInfo.protocol == FileProtocol.Network && !menuPermission.write) {
             return Result.failure(NetworkUnsupportedException(AppStrings.network_protocol_write_not_supported))
+        }
+        if (srcFileSimpleInfo.protocol == FileProtocol.Network &&
+            destFileSimpleInfo.protocol == FileProtocol.Network &&
+            (srcFileSimpleInfo.protocolId.isBlank() || srcFileSimpleInfo.protocolId != destFileSimpleInfo.protocolId)) {
+            return Result.failure(NetworkUnsupportedException("Cross-endpoint copies require the common verified transfer coordinator"))
         }
         val cancellation = CancellationException(AppStrings.message_task_cancelled)
 
@@ -527,7 +598,7 @@ open class Network(
                         }
                         val plannedEntries = traversalEntries.size + rejectedEntries.size
                         taskState.putCreatingFolderProgress(task, destFileSimpleInfo.path)
-                        val rootCreateResult = client.createFolder(destFileSimpleInfo.storagePath)
+                        val rootCreateResult = createFolder(destFileSimpleInfo.storagePath)
                         if (rootCreateResult.isFailure || !rootCreateResult.getOrDefault(false)) {
                             taskState.removeResult(task, "")
                             val message = rootCreateResult.exceptionOrNull()?.message
@@ -614,7 +685,7 @@ open class Network(
                                 return
                             }
                             taskState.putCreatingFolderProgress(task, remotePath)
-                            val result = client.createFolder(destFileSimpleInfo.withCopy(path = remotePath).storagePath)
+                            val result = createFolder(destFileSimpleInfo.withCopy(path = remotePath).storagePath)
                             val success = result.isSuccess && result.getOrDefault(false)
                             if (success) {
                                 markCopySuccess(
@@ -853,9 +924,7 @@ open class Network(
                                     taskState.putCopyScanProgress(task, plannedEntries)
                                 },
                             ) { directory ->
-                                client.list(directory.storagePath).map { entries ->
-                                    entries.map(::buildFileEntry)
-                                }
+                                getList(directory, null, null)
                             }
                             val targetPaths = mutableSetOf<String>()
                             for (entry in traversalEntries) {
@@ -1136,17 +1205,21 @@ open class Network(
     override suspend fun rename(file: FileSimpleInfo, newName: String): Result<Boolean> {
         if (!client.capabilities.rename) return writeUnsupported()
         if (isUnsafeNetworkPathSegment(newName)) return Result.failure(AuthorityException(AppStrings.ui_remote_path_invalid))
-        unsafeNetworkWritePathError(file.path)?.let { return Result.failure(it) }
+        publicStoragePathError(file.storagePath, true)?.let { return Result.failure(it) }
         val parent = file.path.removeSuffix(pathSeparator).substringBeforeLast(pathSeparator, pathSeparator)
-        StorageContentPlatform.beforeMutation(connectionConfig(), file.storagePath).getOrElse { return Result.failure(it) }
         val newPath = joinPath(parent, newName)
+        StorageContentPlatform.renameLogical(connectionConfig(), file.storagePath, StoragePath(newPath))
+            .getOrElse { return Result.failure(it) }?.let { return Result.success(it) }
+        StorageContentPlatform.beforeMutation(connectionConfig(), file.storagePath).getOrElse { return Result.failure(it) }
         StorageContentPlatform.beforeMutation(connectionConfig(), StoragePath(newPath)).getOrElse { return Result.failure(it) }
         return client.rename(file.storagePath, newPath)
     }
 
     override suspend fun move(file: FileSimpleInfo, to: StoragePath): Result<Boolean> {
-        unsafeNetworkWritePathError(file.path)?.let { return Result.failure(it) }
-        unsafeNetworkWritePathError(to.path)?.let { return Result.failure(it) }
+        publicStoragePathError(file.storagePath, true)?.let { return Result.failure(it) }
+        publicStoragePathError(to, true)?.let { return Result.failure(it) }
+        StorageContentPlatform.renameLogical(connectionConfig(), file.storagePath, to)
+            .getOrElse { return Result.failure(it) }?.let { return Result.success(it) }
         StorageContentPlatform.beforeMutation(connectionConfig(), file.storagePath).getOrElse { return Result.failure(it) }
         StorageContentPlatform.beforeMutation(connectionConfig(), to).getOrElse { return Result.failure(it) }
         return client.move(file.storagePath, to)
@@ -1154,7 +1227,9 @@ open class Network(
 
     override suspend fun delete(file: FileSimpleInfo): Result<Boolean> {
         if (!client.capabilities.delete) return writeUnsupported()
-        unsafeNetworkWritePathError(file.path)?.let { return Result.failure(it) }
+        publicStoragePathError(file.storagePath, true)?.let { return Result.failure(it) }
+        StorageContentPlatform.deleteLogical(connectionConfig(), file.storagePath, file.isDirectory)
+            .getOrElse { return Result.failure(it) }?.let { return Result.success(it) }
         StorageContentPlatform.beforeMutation(connectionConfig(), file.storagePath).getOrElse { return Result.failure(it) }
         return client.delete(file.storagePath, file.isDirectory)
     }
@@ -1162,19 +1237,29 @@ open class Network(
     override suspend fun deleteEmptyDirectory(file: FileSimpleInfo): Result<Boolean> {
         if (!file.isDirectory || file.isSymbolicLink) return Result.failure(IllegalArgumentException("Not a directory"))
         if (!client.effectiveCapabilities().getOrElse { return Result.failure(it) }.delete) return writeUnsupported()
-        unsafeNetworkWritePathError(file.path)?.let { return Result.failure(it) }
+        publicStoragePathError(file.storagePath, true)?.let { return Result.failure(it) }
+        val logical = StorageContentPlatform.logicalList(connectionConfig(), file.storagePath)
+            .getOrElse { return Result.failure(it) }
+        if (logical != null) {
+            if (logical.isNotEmpty()) return Result.failure(IllegalStateException("Directory is not empty"))
+            StorageContentPlatform.deleteLogical(connectionConfig(), file.storagePath, true)
+                .getOrElse { return Result.failure(it) }?.let { return Result.success(it) }
+            return Result.failure(IllegalStateException("Logical directory deletion was not handled"))
+        }
         StorageContentPlatform.beforeMutation(connectionConfig(), file.storagePath).getOrElse { return Result.failure(it) }
         return client.deleteEmptyDirectory(file.storagePath)
     }
 
     override suspend fun createFolder(path: StoragePath): Result<Boolean> {
         if (!client.capabilities.write) return writeUnsupported()
-        unsafeNetworkWritePathError(path.path)?.let { return Result.failure(it) }
+        publicStoragePathError(path, true)?.let { return Result.failure(it) }
+        StorageContentPlatform.createLogicalDirectory(connectionConfig(), path)
+            .getOrElse { return Result.failure(it) }?.let { return Result.success(it) }
         return client.createFolder(path)
     }
     override suspend fun createFile(path: StoragePath): Result<Boolean> {
         if (!client.capabilities.write) return writeUnsupported()
-        unsafeNetworkWritePathError(path.path)?.let { return Result.failure(it) }
+        publicStoragePathError(path, true)?.let { return Result.failure(it) }
         return uploadManagedStorageContent(client, connectionConfig(), path, 0, onProgress = { _, _ -> }, readChunk = { null })
             ?: client.createFile(path)
     }
@@ -1182,14 +1267,14 @@ open class Network(
     override suspend fun createFolder(directory: FileSimpleInfo, name: String): Result<Boolean> {
         if (!client.capabilities.write) return writeUnsupported()
         if (isUnsafeNetworkPathSegment(name)) return Result.failure(AuthorityException(AppStrings.ui_remote_path_invalid))
-        unsafeNetworkWritePathError(directory.path)?.let { return Result.failure(it) }
-        return client.createFolder(directory.withCopy(path = joinPath(directory.path, name)).storagePath)
+        publicStoragePathError(directory.storagePath)?.let { return Result.failure(it) }
+        return createFolder(directory.withCopy(path = joinPath(directory.path, name)).storagePath)
     }
 
     override suspend fun createFile(directory: FileSimpleInfo, name: String): Result<Boolean> {
         if (!client.capabilities.write) return writeUnsupported()
         if (isUnsafeNetworkPathSegment(name)) return Result.failure(AuthorityException(AppStrings.ui_remote_path_invalid))
-        unsafeNetworkWritePathError(directory.path)?.let { return Result.failure(it) }
+        publicStoragePathError(directory.storagePath)?.let { return Result.failure(it) }
         return createFile(directory.withCopy(path = joinPath(directory.path, name), isDirectory = false).storagePath)
     }
 
@@ -1197,10 +1282,6 @@ open class Network(
         localPath: String, target: StoragePath, size: Long, onProgress: (Long, Long) -> Unit,
     ): Result<Boolean> {
         return try {
-            if (!StorageContentPlatform.status(connectionConfig()).getOrThrow().enabled) {
-                StorageContentPlatform.beginUpload(connectionConfig(), 0, "ordinary", target).getOrThrow()
-                return client.upload(localPath, target, size, onProgress)
-            }
             val source = FileUtils.getFile(FileAccessPermission.Allowed, localPath).getOrThrow()
             var offset = 0L
             uploadManagedStorageContent(
@@ -1226,18 +1307,37 @@ open class Network(
         localPath: String,
         onProgress: (Long, Long) -> Unit,
     ): Result<Boolean> {
+        publicStoragePathError(file.storagePath)?.let { return Result.failure(it) }
         var stage: String? = null
         return try {
-            if (!contentTransformAvailable()) return client.download(file.storagePath, localPath, file.size, onProgress)
+            val resolved = StorageContentPlatform.resolveDownload(connectionConfig(), file).getOrThrow()
+            if (resolved == null && storageContentContains(connectionConfig(), file.storagePath))
+                throw com.folderspan.service.network.StorageEntryNotFoundException()
+            val frozen = resolved?.file ?: file
+            val legacy = extras.contentEncryption == null && contentTransformAvailable()
+            if (resolved == null && !legacy) {
+                if (file.size == 0L && file.storageReference == null) return FileUtils.createFile(FileAccessPermission.Allowed, localPath)
+                return client.download(file.storagePath, localPath, file.size, onProgress)
+            }
             stage = StorageContentPlatform.createStage(taskKey, "download:$localPath").getOrThrow()
-            val result = client.download(file.storagePath, stage, file.size, onProgress)
+            val expectedIdentity = StorageContentPlatform.stageIdentity(taskKey, stage).getOrThrow()
+            var downloadFailure: Throwable? = null
+            val result = try {
+                val grant = TaskUploadSourceIdentity(frozen, stage, expectedIdentity, taskKey, StorageContentPlatform, true)
+                withContext(grant) {
+                    client.download(resolved?.target ?: file.storagePath, stage, resolved?.size ?: file.size, onProgress)
+                }.also { downloadFailure = it.exceptionOrNull() }
+            } catch (error: Throwable) {
+                downloadFailure = error
+                throw error
+            } finally {
+                finishStorageContentStageWrite(StorageContentPlatform, taskKey, stage, expectedIdentity, downloadFailure)
+            }
             if (!result.getOrThrow()) return result
-            StorageContentPlatform.publishDownload(connectionConfig(), taskKey, file, stage, localPath)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Throwable) {
-            Result.failure(error)
-        } finally {
+            StorageContentPlatform.publishDownload(connectionConfig(), taskKey, frozen, stage, localPath)
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (error: Throwable) { Result.failure(error) }
+        finally {
             stage?.let { path -> withContext(NonCancellable) { FileUtils.deleteFile(FileAccessPermission.Allowed, path) } }
         }
     }
@@ -1251,7 +1351,7 @@ open class Network(
         onProgress: (Long, Long) -> Unit = { _, _ -> },
     ): Result<Boolean>? {
         if (!client.capabilities.write) return writeUnsupported()
-        unsafeNetworkWritePathError(target.path)?.let { return Result.failure(it) }
+        publicStoragePathError(target.storagePath, true)?.let { return Result.failure(it) }
         return uploadTaskFileWithCheckpoint(
             task = task, taskState = taskState, provider = client, config = connectionConfig(), source = source, target = target,
             connectionId = protocolId, ensureRunning = ensureRunning, readRange = readRange,
@@ -1276,25 +1376,30 @@ open class Network(
                 FileUtils.readFileRange(FileAccessPermission.Allowed, source.path, start, end)
             },
             onProgress = onProgress,
-        ) ?: client.upload(source.path, target.storagePath, current.size, onProgress)
+        ) ?: client.upload(source.path,
+            StorageContentPlatform.resolveUploadTarget(connectionConfig(), target.storagePath).getOrElse { return Result.failure(it) },
+            current.size, onProgress)
     }
 
     override suspend fun uploadFileFromLocal(localPath: String, remotePath: StoragePath, size: Long, onProgress: (Long, Long) -> Unit): Result<Boolean> {
         if (!client.capabilities.write) return writeUnsupported()
-        unsafeNetworkWritePathError(remotePath.path)?.let { return Result.failure(it) }
+        publicStoragePathError(remotePath, true)?.let { return Result.failure(it) }
         rejectUnsafeLocalUploadSource(FileSimpleInfo.nullFileSimpleInfo().withCopy(path = localPath))?.let { return Result.failure(it) }
         return uploadForegroundLocal(localPath, remotePath, size, onProgress)
     }
 
     override suspend fun uploadFromSource(remotePath: StoragePath, size: Long, onProgress: (Long, Long) -> Unit, readChunk: suspend () -> ByteArray?): Result<Boolean> {
         if (!client.capabilities.write) return writeUnsupported()
-        unsafeNetworkWritePathError(remotePath.path)?.let { return Result.failure(it) }
+        publicStoragePathError(remotePath, true)?.let { return Result.failure(it) }
         return uploadManagedStorageContent(client, connectionConfig(), remotePath, size, onProgress = onProgress, readChunk = readChunk)
             ?: client.uploadFromSource(remotePath, size, onProgress, readChunk)
     }
 
     override suspend fun setModifiedTime(path: String, millis: Long): Result<Boolean> {
         if (!client.capabilities.write) return writeUnsupported()
+        publicNetworkWritePathError(path)?.let { return Result.failure(it) }
+        nativeContentOperationError(StoragePath(path))?.let { return Result.failure(it) }
+        StorageContentPlatform.beforeMutation(connectionConfig(), StoragePath(path)).getOrElse { return Result.failure(it) }
         return client.setModifiedTime(path, millis)
     }
 
@@ -1303,9 +1408,13 @@ open class Network(
         if (isUnsafeNetworkPathSegment(oldName) || isUnsafeNetworkPathSegment(newName)) {
             return Result.failure(AuthorityException(AppStrings.ui_remote_path_invalid))
         }
-        unsafeNetworkWritePathError(path)?.let { error -> return Result.failure(error) }
+        (contentMetadataPathError(path) ?: unsafeNetworkWritePathError(path))?.let { return Result.failure(it) }
         val oldPath = joinPath(path, oldName)
         val newPath = joinPath(path, newName)
+        publicNetworkWritePathError(oldPath)?.let { return Result.failure(it) }
+        publicNetworkWritePathError(newPath)?.let { return Result.failure(it) }
+        StorageContentPlatform.renameLogical(connectionConfig(), StoragePath(oldPath), StoragePath(newPath))
+            .getOrElse { return Result.failure(it) }?.let { return Result.success(it) }
         StorageContentPlatform.beforeMutation(connectionConfig(), StoragePath(oldPath)).getOrElse { return Result.failure(it) }
         StorageContentPlatform.beforeMutation(connectionConfig(), StoragePath(newPath)).getOrElse { return Result.failure(it) }
         return client.rename(oldPath, newPath)
@@ -1318,9 +1427,6 @@ open class Network(
     ): Result<Boolean> {
         if (file.isDirectory) {
             return Result.failure(NetworkUnsupportedException(AppStrings.network_directory_editor_source_not_supported))
-        }
-        if (file.size == 0L && file.storageReference == null) {
-            return FileUtils.createFile(FileAccessPermission.Allowed, localPath)
         }
         return downloadManagedFile(0L, file, localPath, onProgress)
     }
@@ -1343,7 +1449,7 @@ open class Network(
         )?.let { error ->
             return Result.failure(error)
         }
-        unsafeNetworkWritePathError(remotePath)?.let { error -> return Result.failure(error) }
+        publicNetworkWritePathError(remotePath)?.let { error -> return Result.failure(error) }
         return uploadForegroundLocal(localPath, StoragePath(remotePath), size, onProgress)
     }
 
@@ -1356,7 +1462,7 @@ open class Network(
         if (menuPermission.write.not()) {
             return Result.failure(NetworkUnsupportedException(AppStrings.network_protocol_write_not_supported))
         }
-        unsafeNetworkWritePathError(remotePath)?.let { error -> return Result.failure(error) }
+        publicNetworkWritePathError(remotePath)?.let { error -> return Result.failure(error) }
         return uploadManagedStorageContent(
             client, connectionConfig(), StoragePath(remotePath), size, onProgress = onProgress, readChunk = readChunk,
         ) ?: client.uploadFromSource(remotePath, size, onProgress, readChunk)
@@ -1378,6 +1484,9 @@ open class Network(
 
     override suspend fun delete(path: String, isDirectory: Boolean): Result<Boolean> {
         if (!client.capabilities.delete) return writeUnsupported()
+        publicNetworkWritePathError(path)?.let { return Result.failure(it) }
+        StorageContentPlatform.deleteLogical(connectionConfig(), StoragePath(path), isDirectory)
+            .getOrElse { return Result.failure(it) }?.let { return Result.success(it) }
         StorageContentPlatform.beforeMutation(connectionConfig(), StoragePath(path)).getOrElse { return Result.failure(it) }
         return client.delete(path, isDirectory)
     }
@@ -1387,8 +1496,8 @@ open class Network(
         if (isUnsafeNetworkPathSegment(name)) {
             return Result.failure(AuthorityException(AppStrings.ui_remote_path_invalid))
         }
-        unsafeNetworkWritePathError(path)?.let { error -> return Result.failure(error) }
-        return client.createFolder(joinPath(path, name))
+        contentMetadataPathError(path)?.let { error -> return Result.failure(error) }
+        return createFolder(StoragePath(joinPath(path, name)))
     }
 
     override suspend fun createFile(path: String, name: String): Result<Boolean> {
@@ -1396,7 +1505,7 @@ open class Network(
         if (isUnsafeNetworkPathSegment(name)) {
             return Result.failure(AuthorityException(AppStrings.ui_remote_path_invalid))
         }
-        unsafeNetworkWritePathError(path)?.let { error -> return Result.failure(error) }
+        contentMetadataPathError(path)?.let { error -> return Result.failure(error) }
         return createFile(StoragePath(joinPath(path, name)))
     }
 
@@ -1408,7 +1517,9 @@ open class Network(
         if (srcFileSimpleInfo.isDirectory) {
             return Result.failure(NetworkUnsupportedException(AppStrings.network_directory_stream_relay_not_supported))
         }
-        if (contentTransformAvailable()) {
+        publicStoragePathError(srcFileSimpleInfo.storagePath)?.let { return Result.failure(it) }
+        if (storageContentContains(connectionConfig(), srcFileSimpleInfo.storagePath) ||
+            extras.contentEncryption == null && contentTransformAvailable()) {
             return downloadVerifiedStorageChunks(
                 provider = client, config = connectionConfig(), taskKey = task.key, file = srcFileSimpleInfo,
                 ensureRunning = {
@@ -1511,6 +1622,17 @@ private class NetworkProgressTracker(
 }
 
 fun Network.buildProtocolId(): String {
+    val base = buildBaseProtocolId()
+    val ref = extras.contentEncryption ?: return base
+    val cloud = extras.cloud
+    val identity = Json.encodeToString(listOf(base, cloud.connectionId, cloud.accountId, cloud.rootId, cloud.libraryId,
+        ref.formatVersion.toString(), ref.vaultId, Json.encodeToString(StoragePath.serializer(), ref.root)))
+    val hash = SHA256()
+    hash.update(identity.encodeToByteArray())
+    return "$base:content:" + hash.digest().hexLower
+}
+
+private fun Network.buildBaseProtocolId(): String {
     if (protocol in setOf("GoogleDrive", "Dropbox", "Nextcloud", "Seafile") && extras.cloud.connectionId.isNotBlank()) return "network:$protocol:${extras.cloud.connectionId}"
     val protocolSegment = when (protocol) {
         NetworkProtocol.SMB.name -> extras.smb.share.takeIf { item -> item.isNotBlank() }

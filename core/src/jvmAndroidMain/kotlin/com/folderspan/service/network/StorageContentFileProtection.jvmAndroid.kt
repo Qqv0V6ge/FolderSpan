@@ -36,7 +36,7 @@ internal actual object StorageContentFileProtection {
 
     actual fun createPrivateTempFile(parent: Path, prefix: String): Path {
         val directory = Paths.get(parent.toString())
-        val file = if (Files.getFileStore(directory).supportsFileAttributeView("posix")) {
+        val file = if (FileSystems.getDefault().supportedFileAttributeViews().contains("posix")) {
             Files.createTempFile(directory, prefix, ".part", PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))
         } else Files.createTempFile(directory, prefix, ".part")
         return try {

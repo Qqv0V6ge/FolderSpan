@@ -11,55 +11,6 @@ import kotlin.test.assertTrue
 
 class NetworkEditorTransferTest {
     @Test
-    fun editorTransfersDelegateWithoutBufferingWholeFile() = runSuspendTest {
-        val client = RecordingNetworkClient()
-        val network = object : Network(
-            name = "S3",
-            pathSeparator = "/",
-            protocol = NetworkProtocol.S3.name,
-            host = "https://example.invalid",
-            username = "",
-            password = "",
-        ) {
-            override val client: StorageProvider = client
-        }
-        val file = FileSimpleInfo(
-            name = "large.txt",
-            isDirectory = false,
-            isHidden = false,
-            path = "/large.txt",
-            mineType = ".txt",
-            size = 128L * 1024 * 1024,
-            createdDate = 0L,
-            updatedDate = 0L,
-            protocol = FileProtocol.Network,
-            protocolId = network.protocolId,
-        )
-        val downloadProgress = mutableListOf<Pair<Long, Long>>()
-
-        val download = network.downloadFileToLocal(file, "/cache/editor-large.txt") { completed, total ->
-            downloadProgress += completed to total
-        }
-        val upload = network.uploadFileFromLocal(
-            localPath = "/cache/editor-save.txt",
-            remotePath = file.path,
-            size = file.size,
-        )
-
-        assertTrue(download.getOrThrow())
-        assertTrue(upload.getOrThrow())
-        assertEquals(
-            DownloadCall(file.path, "/cache/editor-large.txt", file.size),
-            client.downloadCall,
-        )
-        assertEquals(
-            UploadCall("/cache/editor-save.txt", file.path, file.size),
-            client.uploadCall,
-        )
-        assertEquals(listOf(file.size / 2 to file.size, file.size to file.size), downloadProgress)
-    }
-
-    @Test
     fun uploadFromSourceRejectsParentDirectoryPathBeforeClientWrite() = runSuspendTest {
         val client = RecordingNetworkClient()
         val network = object : Network(
@@ -105,33 +56,6 @@ class NetworkEditorTransferTest {
     }
 
     @Test
-    fun uploadFileFromLocalKeepsNestedSafeRelativePath() = runSuspendTest {
-        val client = RecordingNetworkClient()
-        val network = object : Network(
-            name = "S3",
-            pathSeparator = "/",
-            protocol = NetworkProtocol.S3.name,
-            host = "https://example.invalid",
-            username = "",
-            password = "",
-        ) {
-            override val client: StorageProvider = client
-        }
-
-        val result = network.uploadFileFromLocal(
-            localPath = "/cache/sub/b.txt",
-            remotePath = "/dst/folder/sub/b.txt",
-            size = 3L,
-        )
-
-        assertTrue(result.getOrThrow())
-        assertEquals(
-            UploadCall("/cache/sub/b.txt", "/dst/folder/sub/b.txt", 3L),
-            client.uploadCall,
-        )
-    }
-
-    @Test
     fun renameDirectoryWithTrailingSeparatorKeepsDestinationInParent() = runSuspendTest {
         val client = RecordingNetworkClient()
         val network = object : Network(
@@ -163,10 +87,10 @@ class NetworkEditorTransferTest {
         }
     }
 
-    private data class DownloadCall(val remotePath: String, val localPath: String, val size: Long)
-    private data class UploadCall(val localPath: String, val remotePath: String, val size: Long)
+    internal data class DownloadCall(val remotePath: String, val localPath: String, val size: Long)
+    internal data class UploadCall(val localPath: String, val remotePath: String, val size: Long)
 
-    private class RecordingNetworkClient : StorageProvider {
+    internal class RecordingNetworkClient : StorageProvider {
         var downloadCall: DownloadCall? = null
         var uploadCall: UploadCall? = null
         val uploadFromSourceCalls = mutableListOf<String>()

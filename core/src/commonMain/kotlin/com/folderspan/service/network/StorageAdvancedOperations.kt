@@ -70,6 +70,7 @@ data class StorageAdvancedCapabilities(
 enum class StorageUploadStatus { UPLOADING, COMPLETED, EXPIRED, UNCERTAIN, CANCELLED }
 
 // Session secrets belong to protected execution-host storage, never ordinary task serialization.
+@ConsistentCopyVisibility
 data class StorageUploadSession internal constructor(
     val backend: String,
     val target: StoragePath,

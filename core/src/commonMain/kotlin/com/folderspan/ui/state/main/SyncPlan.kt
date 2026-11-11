@@ -251,7 +251,7 @@ internal fun planSync(
                 val established = baseline != null && participants.all { it.id in baseline.participants }
                 val changed = if (established) participants.map { it.id }.filter { id ->
                     !(states[id] == null && rebuiltAtParent(id, path)) &&
-                        (!syncEntryUnchanged(baseline!!.participants[id], states[id]) ||
+                        (!syncEntryUnchanged(baseline.participants[id], states[id]) ||
                             states[id]?.isDirectory == true && path in changedAncestors.getValue(id))
                 }
                     else participants.map { it.id }.filter { states[it] != null }

@@ -286,7 +286,6 @@ internal class SeafileNetworkClient(
             parameters = mapOf("p" to historical, "commit_id" to version.id))).jsonPrimitive.content
         val target = checkedTransferUrl(link)
         api.client.readStorageFile(target, version.size ?: -1L, emptyMap(), { sameStorageOrigin(it, target) }, onChunk = onChunk).getOrThrow()
-        Unit
     }
 
     override suspend fun restoreVersion(version: StorageVersion, confirmed: Boolean): Result<NetworkFileEntry> = storageResult {
@@ -373,7 +372,6 @@ internal class SeafileNetworkClient(
             } catch (error: Throwable) {
                 compensateStorageShare(error) {
                     this.request(HttpMethod.Delete, invitationUrl(path, recipient))
-                    Unit
                 }
             }
         } else {
@@ -399,7 +397,6 @@ internal class SeafileNetworkClient(
             } catch (error: Throwable) {
                 compensateStorageShare(error) {
                     this.request(HttpMethod.Delete, advancedUrl("api", "v2.1", "share-links", token))
-                    Unit
                 }
             }
         }
@@ -418,6 +415,5 @@ internal class SeafileNetworkClient(
             check(current.id == share.id) { "Seafile share identity changed" }
             request(HttpMethod.Delete, advancedUrl("api", "v2.1", "share-links", share.id))
         }
-        Unit
     }
 }

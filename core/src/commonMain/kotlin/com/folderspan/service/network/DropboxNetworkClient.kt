@@ -45,7 +45,7 @@ internal class DropboxNetworkClient(
 
     override suspend fun node(id: String): CloudStorageNode = if (id == "__root__") {
         CloudStorageNode("__root__", "/", true, nativePath = "")
-    } else parse(api.json(HttpMethod.Post, rpc("get_metadata"), buildJsonObject { put("path", id) }))
+    } else parse(api.readJson(HttpMethod.Post, rpc("get_metadata"), buildJsonObject { put("path", id) }))
 
     override suspend fun withinRoot(value: CloudStorageNode, root: CloudStorageNode): Boolean {
         val prefix = root.nativePath.trimEnd('/').lowercase()
@@ -54,7 +54,7 @@ internal class DropboxNetworkClient(
     }
 
     override suspend fun children(directory: CloudStorageNode): List<CloudStorageNode> = collectStoragePages { cursor ->
-        val result = api.json(HttpMethod.Post, rpc(if (cursor == null) "list_folder" else "list_folder/continue"),
+        val result = api.readJson(HttpMethod.Post, rpc(if (cursor == null) "list_folder" else "list_folder/continue"),
             buildJsonObject {
                 if (cursor != null) put("cursor", cursor) else {
                     put("path", if (directory.id == "__root__") "" else directory.id)
@@ -68,7 +68,13 @@ internal class DropboxNetworkClient(
 
     override suspend fun read(node: CloudStorageNode, size: Long, onChunk: suspend (ByteArray, Long) -> Result<Unit>) {
         val headers = api.bearerHeaders() + ("Dropbox-API-Arg" to dropboxHeader(buildJsonObject { put("path", node.id) }))
-        api.client.readStorageFile(Url(content("download")), size, headers, method = HttpMethod.Post, onChunk = onChunk).getOrThrow()
+        var delivered = false
+        api.retryStorageRead(retryIf = { !delivered }) {
+            api.client.readStorageFile(Url(content("download")), size, headers, method = HttpMethod.Post) { bytes, total ->
+                delivered = true
+                onChunk(bytes, total)
+            }.getOrThrow()
+        }
     }
 
     private fun commit(
@@ -120,22 +126,24 @@ internal class DropboxNetworkClient(
         root().nativePath.trimEnd('/') + "/" + contentManifestFileName(anchor)
 
     override suspend fun readContentManifest(anchor: String): Result<StorageContentManifestSnapshot?> = storageResult {
-        val path = manifestPath(anchor)
-        api.client.preparePost(content("download")) {
-            api.bearerHeaders().forEach { (key, value) -> header(key, value) }
-            header("Dropbox-API-Arg", dropboxHeader(buildJsonObject { put("path", path) }))
-        }.execute { response ->
-            if (response.status == HttpStatusCode.Conflict) {
-                val error = parseStorageJson(response.readStorageBody(64 * 1024)).storageObject()
-                if (error.storageOptionalString("error_summary")?.startsWith("path/not_found/") == true) null
-                else throw StorageApiException(response.status.value)
-            } else {
-                if (!response.status.isSuccess()) throw StorageApiException(response.status.value)
-                val metadata = parseStorageJson(checkNotNull(response.headers["Dropbox-API-Result"])).storageObject()
-                val revision = metadata.storageString("rev")
-                require(revision.matches(Regex("[0-9a-f]{9,128}"))) { "Invalid Dropbox content manifest revision" }
-                StorageContentManifestSnapshot(revision,
-                    response.readStorageBody(STORAGE_CONTENT_MANIFEST_LIMIT.toLong()).encodeToByteArray())
+        api.retryStorageRead {
+            val path = manifestPath(anchor)
+            api.client.preparePost(content("download")) {
+                api.bearerHeaders().forEach { (key, value) -> header(key, value) }
+                header("Dropbox-API-Arg", dropboxHeader(buildJsonObject { put("path", path) }))
+            }.execute { response ->
+                if (response.status == HttpStatusCode.Conflict) {
+                    val error = parseStorageJson(response.readStorageBody(64 * 1024)).storageObject()
+                    if (error.storageOptionalString("error_summary")?.startsWith("path/not_found/") == true) null
+                    else throw StorageApiException(response.status.value)
+                } else {
+                    if (!response.status.isSuccess()) throw StorageApiException(response.status.value)
+                    val metadata = parseStorageJson(checkNotNull(response.headers["Dropbox-API-Result"])).storageObject()
+                    val revision = metadata.storageString("rev")
+                    require(revision.matches(Regex("[0-9a-f]{9,128}"))) { "Invalid Dropbox content manifest revision" }
+                    StorageContentManifestSnapshot(revision,
+                        response.readStorageBody(STORAGE_CONTENT_MANIFEST_LIMIT.toLong()).encodeToByteArray())
+                }
             }
         }
     }
@@ -186,7 +194,7 @@ internal class DropboxNetworkClient(
         val currentRoot = root()
         val selected = try { resolve(path, currentRoot) } catch (_: StorageEntryNotFoundException) { null }
         val item = selected ?: uploadTarget(path).first
-        val metadata = if (item.id == "__root__") null else api.json(HttpMethod.Post, rpc("get_metadata"),
+        val metadata = if (item.id == "__root__") null else api.readJson(HttpMethod.Post, rpc("get_metadata"),
             buildJsonObject { put("path", item.id) }).storageObject()
         val readOnly = ((metadata?.get("sharing_info") as? JsonObject)?.get("read_only") as? JsonPrimitive)?.booleanOrNull == true
         fun status(value: Boolean) = if (value) StorageFeatureAvailability.AVAILABLE else StorageFeatureAvailability.PERMISSION_DENIED
@@ -199,7 +207,7 @@ internal class DropboxNetworkClient(
             features[StorageAdvancedFeature.READ_VERSION] = status(capabilities.read)
             features[StorageAdvancedFeature.RESTORE_VERSION] = status(write)
             try {
-                val shared = api.json(HttpMethod.Post, sharing("get_file_metadata"), buildJsonObject {
+                val shared = api.readJson(HttpMethod.Post, sharing("get_file_metadata"), buildJsonObject {
                     put("file", item.id)
                     putJsonArray("actions") {
                         for (name in listOf("invite_viewer", "invite_editor", "create_view_link", "unshare"))
@@ -330,7 +338,6 @@ internal class DropboxNetworkClient(
     override suspend fun cancelUpload(session: StorageUploadSession): Result<Unit> = storageResult {
         validateUploadSession(session, "Dropbox")
         cancelledUploads.add(session.secret)
-        Unit
     }
 
     private fun sharing(operation: String) = "https://api.dropboxapi.com/2/sharing/$operation"
@@ -351,7 +358,7 @@ internal class DropboxNetworkClient(
         advancedCapabilities(path).getOrThrow().require(StorageAdvancedFeature.LIST_VERSIONS)
         val file = selected(path)
         require(cursor == null || (cursor.length in 1..4096 && cursor.none(Char::isISOControl))) { "Invalid Dropbox revision cursor" }
-        val page = api.json(HttpMethod.Post, rpc("list_revisions"), buildJsonObject {
+        val page = api.readJson(HttpMethod.Post, rpc("list_revisions"), buildJsonObject {
             put("path", file.id); putJsonObject("mode") { put(".tag", "id") }; put("limit", 100)
             cursor?.let { put("before_rev", it) }
         }).storageObject()
@@ -372,7 +379,7 @@ internal class DropboxNetworkClient(
         val file = selected(version.file)
         require(version.file.reference?.id == file.id && version.id.length in 1..4096 &&
             version.id.none(Char::isISOControl)) { "Revision requires the selected stable Dropbox file ID" }
-        val metadata = api.json(HttpMethod.Post, rpc("get_metadata"), buildJsonObject { put("path", "rev:" + version.id) }).storageObject()
+        val metadata = api.readJson(HttpMethod.Post, rpc("get_metadata"), buildJsonObject { put("path", "rev:" + version.id) }).storageObject()
         check(metadata.storageString("id") == file.id && metadata.storageString("rev") == version.id) { "Dropbox revision belongs to another file" }
         return file to metadata
     }
@@ -382,9 +389,14 @@ internal class DropboxNetworkClient(
         advancedCapabilities(version.file).getOrThrow().require(StorageAdvancedFeature.READ_VERSION)
         val (_, metadata) = checkedRevision(version)
         val headers = api.bearerHeaders() + ("Dropbox-API-Arg" to dropboxHeader(buildJsonObject { put("path", "rev:" + version.id) }))
-        api.client.readStorageFile(Url(content("download")), metadata.storageLong("size") ?: -1L,
-            headers, method = HttpMethod.Post, onChunk = onChunk).getOrThrow()
-        Unit
+        var delivered = false
+        api.retryStorageRead(retryIf = { !delivered }) {
+            api.client.readStorageFile(Url(content("download")), metadata.storageLong("size") ?: -1L,
+                headers, method = HttpMethod.Post) { bytes, total ->
+                delivered = true
+                onChunk(bytes, total)
+            }.getOrThrow()
+        }
     }
 
     override suspend fun restoreVersion(version: StorageVersion, confirmed: Boolean): Result<NetworkFileEntry> = storageResult {
@@ -392,7 +404,7 @@ internal class DropboxNetworkClient(
         require(confirmed) { "Confirm restoring the selected Dropbox revision" }
         advancedCapabilities(version.file).getOrThrow().require(StorageAdvancedFeature.RESTORE_VERSION)
         val (file, metadata) = checkedRevision(version)
-        val current = api.json(HttpMethod.Post, rpc("get_metadata"), buildJsonObject { put("path", file.id) }).storageObject()
+        val current = api.readJson(HttpMethod.Post, rpc("get_metadata"), buildJsonObject { put("path", file.id) }).storageObject()
         check(current.storageString("id") == file.id) { "Dropbox restore target changed" }
         val (parent, name, existing) = uploadTarget(version.file)
         check(existing?.id == file.id) { "Dropbox restore target changed" }
@@ -425,7 +437,7 @@ internal class DropboxNetworkClient(
                 session = finishUpload(session).getOrThrow()
             } finally { producer.cancel(); chunks.cancel() }
         }
-        val result = api.json(HttpMethod.Post, rpc("get_metadata"), buildJsonObject { put("path", file.id) }).storageObject()
+        val result = api.readJson(HttpMethod.Post, rpc("get_metadata"), buildJsonObject { put("path", file.id) }).storageObject()
         check(result.storageString("id") == file.id && result.storageLong("size") == metadata.storageLong("size") &&
             (metadata.storageOptionalString("content_hash") == null || result.storageOptionalString("content_hash") == metadata.storageOptionalString("content_hash"))) { "Dropbox revision restore could not be verified" }
         entry(parseFile(result), version.file.path)
@@ -473,7 +485,7 @@ internal class DropboxNetworkClient(
         val next = state?.storageOptionalString("cursor")
         val exact = exact(path, file)
         if (kind == "links") {
-            val page = api.json(HttpMethod.Post, sharing("list_shared_links"), buildJsonObject {
+            val page = api.readJson(HttpMethod.Post, sharing("list_shared_links"), buildJsonObject {
                 if (next == null) { put("path", file.id); put("direct_only", true) } else put("cursor", next)
             }).storageObject()
             val more = (page["has_more"] as? JsonPrimitive)?.booleanOrNull ?: error("Dropbox sharing page has no continuation status")
@@ -482,7 +494,7 @@ internal class DropboxNetworkClient(
             }, if (more) shareCursor("links", page.storageString("cursor")) else shareCursor("members"))
         } else {
             require(kind == "members") { "Invalid Dropbox sharing cursor" }
-            val page = api.json(HttpMethod.Post, sharing(if (next == null) "list_file_members" else "list_file_members/continue"), buildJsonObject {
+            val page = api.readJson(HttpMethod.Post, sharing(if (next == null) "list_file_members" else "list_file_members/continue"), buildJsonObject {
                 if (next == null) {
                     put("file", file.id); put("include_inherited", false); put("limit", 100)
                     putJsonArray("actions") { add(buildJsonObject { put(".tag", "remove") }) }
@@ -502,7 +514,7 @@ internal class DropboxNetworkClient(
             val page = listShares(path, cursor).getOrThrow()
             page.entries.firstOrNull(matches)?.let { return it }
             cursor = page.nextCursor ?: return null
-            check(seen.add(cursor!!)) { "Dropbox sharing pagination cycle" }
+            check(seen.add(cursor)) { "Dropbox sharing pagination cycle" }
         }
         error("Dropbox sharing page limit exceeded")
     }

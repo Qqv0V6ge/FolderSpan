@@ -14,3 +14,5 @@ internal fun storageContentConstantTimeEquals(first: ByteArray, second: ByteArra
     for (index in first.indices) difference = difference or (first[index].toInt() xor second[index].toInt())
     return difference == 0
 }
+
+internal class StorageContentAuthenticationException : Exception("Content authentication failed")

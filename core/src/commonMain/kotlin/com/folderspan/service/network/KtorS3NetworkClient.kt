@@ -62,6 +62,7 @@ internal class KtorS3NetworkClient(
         return runWithConfig(operation = AppStrings.ui_list, detail = normalizedPath) {
             val entriesByPath = LinkedHashMap<String, NetworkFileEntry>()
             var continuationToken: String? = null
+            val seenCursors = mutableSetOf<String>()
             do {
                 val query = linkedMapOf(
                     "list-type" to "2",
@@ -138,6 +139,10 @@ internal class KtorS3NetworkClient(
                 }
 
                 continuationToken = page.nextContinuationToken
+                check(continuationToken == null || continuationToken.length <= 64 * 1024 && seenCursors.add(continuationToken)) {
+                    "S3 pagination cursor is invalid or repeated"
+                }
+                check(entriesByPath.size <= 500_000) { "S3 directory exceeds the entry limit" }
             } while (!continuationToken.isNullOrBlank())
 
             val entries = entriesByPath.values.toList()
@@ -1300,6 +1305,7 @@ internal class KtorS3NetworkClient(
 
     private suspend fun listAllKeys(prefix: String): Result<List<String>> {
         val keys = mutableListOf<String>()
+        val seenCursors = mutableSetOf<String>()
         var continuationToken: String? = null
         do {
             val query = linkedMapOf("list-type" to "2", "prefix" to prefix)
@@ -1320,6 +1326,10 @@ internal class KtorS3NetworkClient(
                 if (key.isNotBlank()) keys += key
             }
             continuationToken = page.nextContinuationToken
+            check(continuationToken == null || continuationToken.length <= 64 * 1024 && seenCursors.add(continuationToken)) {
+                "S3 pagination cursor is invalid or repeated"
+            }
+            check(keys.size <= 500_000) { "S3 directory exceeds the entry limit" }
         } while (!continuationToken.isNullOrBlank())
         return Result.success(keys)
     }
@@ -1538,6 +1548,9 @@ internal class KtorS3NetworkClient(
     }
 
     private fun parseListObjectsPage(xml: String): ListObjectsPage {
+        require(xml.contains("<ListBucketResult") && xml.contains("</ListBucketResult>")) { "S3 directory page is incomplete" }
+        val truncated = extractTagValue(xml, "IsTruncated")?.trim()?.toBooleanStrictOrNull()
+        require(truncated != null) { "S3 directory page has no valid continuation status" }
         val commonPrefixes = COMMON_PREFIX_REGEX.findAll(xml)
             .mapNotNull { match ->
                 match.groupValues.getOrNull(1)?.trim()?.let(::unescapeXml)
@@ -1549,7 +1562,9 @@ internal class KtorS3NetworkClient(
             val block = match.groupValues.getOrNull(1) ?: return@mapNotNull null
             val key = extractTagValue(block, "Key")?.let(::unescapeXml)?.trim().orEmpty()
             if (key.isBlank()) return@mapNotNull null
-            val size = extractTagValue(block, "Size")?.trim()?.toLongOrNull() ?: 0L
+            val size = requireNotNull(extractTagValue(block, "Size")?.trim()?.toLongOrNull()?.takeIf { it >= 0 }) {
+                "S3 directory page has an invalid object length"
+            }
             val lastModified = extractTagValue(block, "LastModified")?.trim().orEmpty()
             S3ObjectItem(key = key, size = size, lastModified = lastModified)
         }.toList()
@@ -1558,6 +1573,7 @@ internal class KtorS3NetworkClient(
             ?.let(::unescapeXml)
             ?.trim()
             ?.ifBlank { null }
+        require(truncated == (nextContinuationToken != null)) { "S3 directory page is missing or contradicts its continuation cursor" }
         return ListObjectsPage(
             commonPrefixes = commonPrefixes,
             contents = contents,

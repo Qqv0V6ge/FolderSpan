@@ -66,6 +66,32 @@ class StorageAccountStoreTest {
     }
 
     @Test
+    fun reauthorizationRevocationAndRemovalRetireContentUnlocksButTokenRefreshDoesNot() = runSuspendTest {
+        val store = StorageAccountStore(MapSettings(), { it.copy(accessToken = "refreshed", expiresAt = 200_000L) },
+            now = { 1000L })
+        assertEquals("", store.authorizationGeneration(id))
+        store.install(credential())
+        val initial = store.authorizationGeneration(id)
+        assertTrue(initial.isNotEmpty())
+        store.credential(config())
+        assertEquals(initial, store.authorizationGeneration(id))
+        store.install(credential().copy(expiresAt = 200_000L), id)
+        val reauthorized = store.authorizationGeneration(id)
+        assertNotEquals(initial, reauthorized)
+        store.remove(id)
+        assertNotEquals(reauthorized, store.authorizationGeneration(id))
+        val removed = store.authorizationGeneration(id)
+        store.install(credential().copy(expiresAt = 200_000L))
+        assertNotEquals(removed, store.authorizationGeneration(id))
+
+        val revoked = StorageAccountStore(MapSettings(), { throw StorageAuthorizationRequiredException() }, now = { 1000L })
+        revoked.install(credential())
+        val beforeRevoke = revoked.authorizationGeneration(id)
+        assertFailsWith<StorageAuthorizationRequiredException> { revoked.credential(config()) }
+        assertNotEquals(beforeRevoke, revoked.authorizationGeneration(id))
+    }
+
+    @Test
     fun brokerConfigurationRejectsInsecureNonLoopbackAndEmbeddedCredentials() {
         assertEquals("http://127.0.0.1:8080/storage", checkedStorageBrokerUrl("http://127.0.0.1:8080/storage/"))
         assertFailsWith<IllegalArgumentException> { checkedStorageBrokerUrl("http://public.example.test/storage") }
