@@ -48,6 +48,8 @@ iOS 通过 Xcode 打开 `app/iosApp/` 并运行。
 
 ## 用户协议与隐私政策
 
+- 当前客户端与开源客户端尚未合并插件实现，软件功能协议不描述插件安装、授权、运行或数据备份能力。插件在线服务条款在适用的账号协议中维护；客户端实际接入后再评估软件协议。
+
 - 引导页与“关于软件”共用软件功能协议，正文在 `core/src/commonMain/libres/strings/app_zhHans.xml`、`app_en.xml`，段落及顺序在 `app/shared/src/commonMain/kotlin/com/folderspan/ui/screen/onboarding/WelcomeAgreementModels.kt` 的 `welcomeAgreementDocument` 中维护。不要只修改某一处展示页面。
 - 软件协议网页版在同级 `folder-span-docs/src/pages/legal/software-user-agreement.md`、`software-privacy-policy.md`，英文在 `folder-span-docs/i18n/en/docusaurus-plugin-content-pages/legal/` 的同名文件。客户端中英文正文、网页版正文和段落顺序须保持一致，并按开源范围同步到同级 `FolderSpanPublic/` 的对应资源、模型及必要测试。
 - 登录、注册页的账号与在线服务协议通过 `proMain/kotlin/com/folderspan/pro/presentation/component/FeatureFormUi.kt` 中的地址打开，沿用 `https://folderspan.com/legal/user-agreement`、`https://folderspan.com/legal/privacy-policy`；正文在 docs 仓库的 `src/pages/legal/user-agreement.md`、`privacy-policy.md`。两套协议分别维护，不能以软件协议同意状态代替账号服务的确认。
