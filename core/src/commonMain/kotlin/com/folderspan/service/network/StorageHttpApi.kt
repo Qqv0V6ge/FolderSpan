@@ -12,14 +12,14 @@ import io.ktor.http.content.OutgoingContent
 import io.ktor.utils.io.ByteWriteChannel
 import io.ktor.utils.io.writeFully
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.serialization.json.*
 import kotlinx.serialization.SerializationException
-import kotlin.concurrent.atomics.AtomicReference
-import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 internal class StorageApiException(val status: Int) : Exception("Storage service request failed (HTTP $status)")
 
@@ -119,7 +119,6 @@ internal class StorageHttpApi(
         if (text.isBlank()) JsonNull else parseStorageJson(text)
     }
 
-    @OptIn(ExperimentalAtomicApi::class)
     suspend fun <T> uploadResponse(
         method: HttpMethod,
         url: String,
@@ -132,44 +131,54 @@ internal class StorageHttpApi(
         bodySuffix: ByteArray = byteArrayOf(),
         bodyContentType: ContentType = ContentType.Application.OctetStream,
         consume: suspend (HttpResponse) -> T,
-    ): T {
+    ): T = coroutineScope {
         require(size >= 0 && size <= Long.MAX_VALUE - bodyPrefix.size - bodySuffix.size) { "Storage upload requires a valid size" }
         val authorization = if (authenticated) bearerHeaders() else emptyMap()
-        // The JVM HTTP engine can report a short request body instead of the writer's cancellation.
-        val uploadCancellation = AtomicReference<CancellationException?>(null)
-        val request = client.prepareRequest(url) {
-            this.method = method
-            authorization.forEach { (name, value) -> header(name, value) }
-            headers.forEach { (name, value) -> header(name, value) }
-            contentType(bodyContentType)
-            setBody(object : OutgoingContent.WriteChannelContent() {
-                override val contentLength = size + bodyPrefix.size + bodySuffix.size
-                override suspend fun writeTo(channel: ByteWriteChannel) = try {
-                    channel.writeFully(bodyPrefix)
-                    var sent = 0L
-                    while (true) {
-                        currentCoroutineContext().ensureActive()
-                        val bytes = source() ?: break
-                        check(bytes.size <= size - sent) { "Storage upload length exceeded" }
-                        channel.writeFully(bytes)
-                        sent += bytes.size
-                        progress(sent, size)
-                    }
-                    check(sent == size) { "Storage upload ended early" }
-                    channel.writeFully(bodySuffix)
-                    progress(sent, size)
-                } catch (cancel: CancellationException) {
-                    // A transport failure may itself cancel the writer. Keep the transport error in that case.
-                    if (currentCoroutineContext().isActive) uploadCancellation.store(cancel)
-                    throw cancel
-                }
-            })
+        val uploadContext = coroutineContext
+        fun reportProgress(sent: Long) {
+            try {
+                progress(sent, size)
+            } catch (cancel: CancellationException) {
+                // 引擎可能丢失请求体的关闭原因；仅将用户进度回调的取消传给本次上传。
+                uploadContext.cancel(cancel)
+                throw cancel
+            }
         }
-        return try {
-            request.execute(consume)
-        } catch (error: Exception) {
-            currentCoroutineContext().ensureActive()
-            throw uploadCancellation.load() ?: error
+        try {
+            client.prepareRequest(url) {
+                this.method = method
+                authorization.forEach { (name, value) -> header(name, value) }
+                headers.forEach { (name, value) -> header(name, value) }
+                contentType(bodyContentType)
+                setBody(object : OutgoingContent.WriteChannelContent() {
+                    override val contentLength = size + bodyPrefix.size + bodySuffix.size
+                    override suspend fun writeTo(channel: ByteWriteChannel) {
+                        channel.writeFully(bodyPrefix)
+                        var sent = 0L
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            val bytes = try {
+                                source()
+                            } catch (cancel: CancellationException) {
+                                if (currentCoroutineContext().isActive) uploadContext.cancel(cancel)
+                                throw cancel
+                            } ?: break
+                            check(bytes.size <= size - sent) { "Storage upload length exceeded" }
+                            channel.writeFully(bytes)
+                            sent += bytes.size
+                            reportProgress(sent)
+                        }
+                        check(sent == size) { "Storage upload ended early" }
+                        channel.writeFully(bodySuffix)
+                        reportProgress(sent)
+                    }
+                })
+            }.execute { response ->
+                consume(response)
+            }
+        } catch (failure: Exception) {
+            uploadContext.ensureActive()
+            throw failure
         }
     }
 }
