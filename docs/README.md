@@ -17,6 +17,7 @@
 
 - [CI/CD 自动打包与发布](delivery/ci-cd-pipeline.md)
 - [各平台 Release 打包指南](delivery/release-packaging.md)
+- [法国 App Store 上线待办](delivery/app-store-france-launch.md)
 
 ### 网络与连接
 
