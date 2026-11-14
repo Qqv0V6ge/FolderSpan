@@ -34,9 +34,8 @@ git submodule update --init --recursive proMain
 
 | 触发方式 | 共享测试 | Android | Web | Desktop | Headless Runtime | GitHub Release |
 | --- | --- | --- | --- | --- | --- | --- |
-| 推送 `main` / Pull Request 到 `main` | 执行 | 不执行 | 不执行 | 不执行 | 不执行 | 不创建 |
-| 推送 `develop` | 执行 | Debug APK | JS / Wasm 独立 Development ZIP | 全平台 Debug 预览包 | 全平台预览包 | 不创建 |
-| Pull Request 到 `develop` | 执行 | Debug APK | JS / Wasm 独立 Development ZIP | 不执行 | 不执行 | 不创建 |
+| 推送 `master` | 执行 | Debug APK | JS / Wasm 独立 Development ZIP | 全平台 Debug 预览包 | 全平台预览包 | 不创建 |
+| Pull Request 到 `master` | 执行 | Debug APK | JS / Wasm 独立 Development ZIP | 不执行 | 不执行 | 不创建 |
 | 手动运行 `Build Preview` | 执行 | Debug APK | JS / Wasm 独立 Development ZIP | 全平台 Debug 预览包 | 不执行 | 不创建 |
 | 手动运行 `Build and Release App` | 执行 | 签名 APK/AAB | JS / Wasm 独立生产 ZIP | 全平台 Release 包 | 不执行 | 默认创建 App 草稿，可取消 |
 | 推送 `v*` 标签 | 执行 | 签名 APK/AAB | JS / Wasm 独立生产 ZIP | 全平台 Release 包 | 不执行 | 创建或更新 App 草稿 |
@@ -44,7 +43,7 @@ git submodule update --init --recursive proMain
 | 手动运行 `Build and Release Headless`，选择 `release` | 执行 | 不执行 | JS / Wasm 独立生产 ZIP | 不执行 | 全平台 Release 包 | 默认创建 Headless 草稿，可取消 |
 | 推送 `headless-v*` 标签 | 执行 | 不执行 | JS / Wasm 独立生产 ZIP | 不执行 | 全平台 Release 包 | 创建或更新 Headless 草稿 |
 
-App 和 Headless 使用独立工作流、版本标签与 Release 草稿。推送 `develop` 时，两条预览流程分别执行共享质量检查和各自的构建。
+App 和 Headless 使用独立工作流、版本标签与 Release 草稿。推送 `master` 时，两条预览流程分别执行共享质量检查和各自的构建。独立的 `CI` 工作流也会在推送 `master` 或向 `master` 提交 Pull Request 时执行共享质量检查。
 
 共享测试包含：
 
@@ -70,11 +69,11 @@ Web 预览与正式打包均采用 `js` / `wasm` × `pro` / `no-pro` 矩阵，�
 
 Web 冷构建在托管 Linux Runner 上可能超过 40 分钟，因此正式 Web Job 预留 60 分钟。生产压缩保持启用。
 
-`Build Preview` 不读取发布签名，只生成使用调试证书签名的 Debug APK。全平台 Desktop 预览包只在直接推送 `develop` 或手动运行预览工作流时构建，Pull Request 不执行耗时较长的 Desktop 矩阵。
+`Build Preview` 不读取发布签名，只生成使用调试证书签名的 Debug APK。全平台 Desktop 预览包只在直接推送 `master` 或手动运行预览工作流时构建，Pull Request 不执行耗时较长的 Desktop 矩阵。
 
 ## Headless Runtime 打包
 
-Headless Runtime 的预览与正式打包统一位于独立的 `build-headless.yml`。推送 `develop` 时构建预览包；手动运行时通过 `build_type=preview|release` 选择类型，`version` 留空时预览版使用 `1.0.run_number`、正式版使用 `1.0.0`；推送 `headless-vMAJOR.MINOR.PATCH` 标签时按标签版本构建正式包。平台构建沿用 Desktop 的 `tasks` / `paths` 矩阵；每种构建类型覆盖 Linux、Windows、macOS 的 x64/ARM64、Pro/普通版和三种界面组合，共 36 个矩阵 Job：
+Headless Runtime 的预览与正式打包统一位于独立的 `build-headless.yml`。推送 `master` 时构建预览包；手动运行时通过 `build_type=preview|release` 选择类型，`version` 留空时预览版使用 `1.0.run_number`、正式版使用 `1.0.0`；推送 `headless-vMAJOR.MINOR.PATCH` 标签时按标签版本构建正式包。平台构建沿用 Desktop 的 `tasks` / `paths` 矩阵；每种构建类型覆盖 Linux、Windows、macOS 的 x64/ARM64、Pro/普通版和三种界面组合，共 36 个矩阵 Job：
 
 | `runtimeWebUi` | 内容 |
 | --- | --- |
@@ -219,25 +218,25 @@ MAJOR.MINOR.PATCH
 
 Android `versionCode` 使用 GitHub Actions 的运行序号。Apple CI 使用发布版本覆盖 iOS / Mac 商店营销版本，并支持显式构建号；本地 iOS 默认值仍来自 `app/iosApp/Configuration/Config.xcconfig`。Apple 构建号需高于既有已上传构建，跨工作流运行序号不能保证递增。
 
-`develop` 预览版使用以下三段数字版本，避免与正式版本混淆，同时满足各平台安装包对纯数字版本号的要求：
+`master` 的自动预览构建使用以下三段数字版本，以满足各平台安装包的版本号要求：
 
 ```text
-0.0.<GitHub Actions 运行序号>
+1.0.<GitHub Actions 运行序号>
 ```
 
 ## 运行方式
 
-### 构建 develop 预览版
+### 构建 master 预览版
 
-推送 `develop` 会触发 `Build Preview`，生成 Android、Web 和六组 Desktop Debug 预览产物：
+推送 `master` 会触发 `Build Preview` 和 `Build and Release Headless` 的预览构建，生成 Android、Web、Desktop 和 Headless Runtime 预览产物：
 
 ```bash
-git push origin develop
+git push origin master
 ```
 
 构建完成后，可在 GitHub Actions 对应运行记录的 `Artifacts` 区域下载名称以 `preview-` 开头的产物。预览产物保留 14 天。
 
-Pull Request 到 `develop` 只执行共享测试、Android Debug 和 Web Development 构建，不执行 Desktop 矩阵。
+Pull Request 到 `master` 只执行共享测试、Android Debug 和 Web Development 构建，不执行 Desktop 矩阵。
 
 ### 手动运行预览打包
 
@@ -249,7 +248,7 @@ Actions
   → Run workflow
 ```
 
-手动预览打包与直接推送 `develop` 的产物一致，不需要配置 Android Release 签名 Secrets。
+手动运行 `Build Preview` 会生成 Android、Web 和 Desktop 预览产物，无需配置 Android Release 签名 Secrets。手动打包 Headless Runtime 时运行 `Build and Release Headless` 并选择 `preview`。
 
 ### 手动运行全平台 Release 打包
 

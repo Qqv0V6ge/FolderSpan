@@ -3,7 +3,7 @@ name: Build and Release Headless
 on:
   push:
     branches:
-      - develop
+      - master
     tags:
       - "headless-v*"
   workflow_dispatch:
