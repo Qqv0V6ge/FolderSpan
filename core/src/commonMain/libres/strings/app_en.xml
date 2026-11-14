@@ -4133,6 +4133,7 @@
     <string name="plugin_network">Send HTTPS requests to declared hosts</string>
     <string name="plugin_notifications">Show system notifications</string>
     <string name="plugin_alarms">Run scheduled actions while FolderSpan is open</string>
+    <string name="plugin_account_read">Read your current account UUID, display name and avatar address</string>
     <string name="plugin_auto_disabled">Plugin disabled after repeated failures</string>
     <string name="plugin_starting">Starting plugin</string>
     <string name="plugin_pages">Contributed pages</string>
@@ -4361,4 +4362,5 @@
     <string name="ui_drop_copy_preparation_failed">Copy preparation failed</string>
     <string name="ui_drop_copy_received">Copying to: ${arg0}</string>
     <string name="ui_drop_copy_timeout">Destination connection timed out. Retry or cancel.</string>
+    <string name="plugin_choose_endpoint_source">Choose source</string>
 </resources>

@@ -182,6 +182,7 @@ internal object PluginManageScreen : AppScreenRoute {
         )
         editingDirectories?.let { current ->
             PluginDirectoryRuleDialog(current.manifest, current.directoryGrants,
+                availableSources = pluginDirectorySourceChoices(),
                 displayName = current.i18n.name(current.manifest, language),
                 onConfirm = { rules -> editingDirectories = null; operation(current.manifest.id) {
                     repository.setDirectoryGrants(current.manifest.id, rules, current.accessRevision)
@@ -190,7 +191,7 @@ internal object PluginManageScreen : AppScreenRoute {
         uninstall?.let { id ->
             AlertDialog(onDismissRequest = { uninstall = null }, title = { Text(AppStrings.plugin_uninstall) },
                 text = { Text(AppStrings.plugin_uninstall_message) },
-                confirmButton = { TextButton({ uninstall = null; operation(id) { repository.uninstall(id, true); runtime.clearLogs(id); selected = null } }) { Text(AppStrings.plugin_uninstall) } },
+                confirmButton = { TextButton({ uninstall = null; operation(id) { repository.uninstall(id, true); runtime.clearLogs(id); selected = null } }) { Text(AppStrings.ui_confirm) } },
                 dismissButton = { TextButton({ uninstall = null }) { Text(AppStrings.ui_cancel) } })
         }
         signerConflict?.let { conflict ->
@@ -611,7 +612,7 @@ private fun PluginInstallFileDialog(onDismiss: () -> Unit, extension: String = "
     val title = if (extension == "fsplugin-key") AppStrings.plugin_select_key else AppStrings.plugin_install
     FullSizeFileSelectorDialog(onDismiss, title = { Text(title) },
         dismissButton = { TextButton(onDismiss) { Text(AppStrings.ui_cancel) } },
-        confirmButton = { Button({ selected?.let(onFile) }, enabled = selected != null) { Text(title) } }) {
+        confirmButton = { Button({ selected?.let(onFile) }, enabled = selected != null) { Text(AppStrings.ui_confirm) } }) {
         FileSelectorEntryRegion(openPath = PathUtils.getHomePath(), isSingleSelection = true, onFilesSelected = { selected = it.singleOrNull() },
             displayConstraints = FileSelectorConstraints(allowedExtensions = setOf(extension)),
             selectionConstraints = FileSelectorConstraints(allowedKinds = setOf(FileSelectorEntryKind.File), allowedExtensions = setOf(extension), maxSizeBytes = if (extension == "fsplugin-key") 4096 else 20L * 1024 * 1024))

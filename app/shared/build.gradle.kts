@@ -56,6 +56,7 @@ val proSourceExcludes = listOf(
     "**/ui/screen/settings/AboutSoftwareScreen*.kt",
     "**/ui/screen/settings/AppUpdateHistoryScreen*.kt",
     "**/AppProAuthSessionInitializationTest.kt",
+    "**/PluginCurrentUserTest.kt",
     "**/ui/components/drawer/AppDrawerAccountHeaderTest.kt",
     "**/ui/components/drawer/AppDrawerMenuTest.kt",
     "**/ui/components/drawer/AppDrawerSignInPromptTest.kt",

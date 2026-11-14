@@ -1,5 +1,6 @@
 package com.folderspan.cleanup
 
+import com.folderspan.desktopPreferences
 import com.folderspan.permission.DesktopLoginStartupManager
 import com.folderspan.runtime.FolderSpanInstanceLock
 import com.folderspan.settings.DESKTOP_SECURE_SETTINGS_DIRECTORY
@@ -165,7 +166,7 @@ private fun defaultDesktopCleanupEnvironment(): DesktopCleanupEnvironment {
         homeDirectory = homeDirectory,
         applicationDataDirectory = resolveDesktopApplicationDataDirectory(homeDirectory),
         cacheDirectory = resolveDesktopApplicationDataDirectory().resolve("cache"),
-        preferences = Preferences.userRoot(),
+        preferences = desktopPreferences(),
         removeLoginStartup = {
             check(DesktopLoginStartupManager.disable()) {
                 "Unable to remove the FolderSpan login startup item"

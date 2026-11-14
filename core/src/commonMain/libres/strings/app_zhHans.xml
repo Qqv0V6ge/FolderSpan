@@ -4133,6 +4133,7 @@
     <string name="plugin_network">向指定域名发送 HTTPS 请求</string>
     <string name="plugin_notifications">显示系统通知</string>
     <string name="plugin_alarms">在 FolderSpan 运行期间执行定时操作</string>
+    <string name="plugin_account_read">读取当前账号的 UUID、昵称和头像地址</string>
     <string name="plugin_auto_disabled">插件多次异常，已自动停用</string>
     <string name="plugin_starting">正在启动插件</string>
     <string name="plugin_pages">贡献的页面</string>
@@ -4361,4 +4362,5 @@
     <string name="ui_drop_copy_preparation_failed">准备复制失败</string>
     <string name="ui_drop_copy_received">复制到：${arg0}</string>
     <string name="ui_drop_copy_timeout">等待目标连接超时，请重试或取消。</string>
+    <string name="plugin_choose_endpoint_source">选择来源</string>
 </resources>

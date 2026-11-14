@@ -27,6 +27,7 @@ internal fun pluginPermissionLabel(permission: String) = when (permission) {
     "network" -> AppStrings.plugin_network
     "notifications" -> AppStrings.plugin_notifications
     "alarms" -> AppStrings.plugin_alarms
+    "account.read" -> AppStrings.plugin_account_read
     else -> permission
 }
 
@@ -119,6 +120,7 @@ internal fun PluginConsentHost() {
             onConfirm = { controller.respond(request, it) }, onDismiss = { controller.respond(request, null) },
             reason = request.details.reason, developmentSource = request.details.developmentSource,
             singleRule = request.details.rules.size == 1,
+            availableSources = pluginDirectorySourceChoices(),
             displayName = request.details.i18n.name(request.details.manifest, language))
     }
 }

@@ -244,7 +244,7 @@ private fun AppDrawerDeviceActions(uiState: AppDrawerDeviceUiState) {
     Row {
         Icon(
             Icons.Default.Add,
-            null,
+            AppStrings.ui_add_device,
             Modifier.clip(RoundedCornerShape(25.dp)).clickable(onClick = uiState.onAddDevice)
         )
         Spacer(Modifier.width(8.dp))

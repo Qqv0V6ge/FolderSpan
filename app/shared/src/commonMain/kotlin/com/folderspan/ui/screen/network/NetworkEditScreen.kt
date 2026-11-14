@@ -409,7 +409,7 @@ class NetworkEditScreen(
                     title = { Text(AppStrings.ui_edit_network) },
                     navigationIcon = {
                         IconButton(onClick = navigator::pop) {
-                            Icon(Icons.AutoMirrored.Default.ArrowBack, null)
+                            Icon(Icons.AutoMirrored.Default.ArrowBack, AppStrings.ui_return)
                         }
                     }
                 )
@@ -423,7 +423,7 @@ class NetworkEditScreen(
                     FloatingActionButton(
                         onClick = handleSaveClick,
                         content = {
-                            Icon(Icons.Default.Save, contentDescription = null)
+                            Icon(Icons.Default.Save, contentDescription = AppStrings.ui_save)
                         },
 
                     )

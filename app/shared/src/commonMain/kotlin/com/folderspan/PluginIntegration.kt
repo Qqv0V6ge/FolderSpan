@@ -17,6 +17,7 @@ import com.folderspan.ui.navigation.currentOrThrow
 import com.folderspan.ui.navigation.matchesScreen
 import com.folderspan.ui.screen.main.ToolboxEntry
 import com.folderspan.ui.screen.plugin.PluginConsentHost
+import com.folderspan.ui.screen.plugin.PluginFilePickerHost
 import com.folderspan.ui.screen.plugin.PluginFeedbackHost
 import com.folderspan.ui.screen.plugin.PluginManageScreen
 import com.folderspan.ui.screen.plugin.PluginDevelopmentScreen
@@ -43,6 +44,7 @@ internal fun pluginModules() = listOf(pluginModule)
 @Composable
 internal fun PluginContentHosts() {
     PluginConsentHost()
+    PluginFilePickerHost()
     PluginFeedbackHost()
     val development = koinInject<PluginDevelopmentManager>()
     val mainState = koinInject<MainState>()
