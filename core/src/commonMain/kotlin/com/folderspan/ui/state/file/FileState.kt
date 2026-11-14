@@ -62,9 +62,14 @@ class FileState : KoinComponent {
     private val fileRecentState: FileRecentState by inject()
     private val shareHistoryStore: ShareHistoryStore by inject()
     val deviceState: DeviceState by inject()
-    private val networkState: NetworkState by inject()
+    internal val networkState: NetworkState by inject()
     private val mainState: MainState by inject()
     val mainScope = MainScope()
+    internal val copyDestinationController by lazy { FileCopyDestinationController(this) }
+
+    fun createCopyDestinationRequest(files: List<FileSimpleInfo>, sourceDesk: DiskBase? = null): CopyDestinationRequest =
+        copyDestinationController.create(files, sourceDesk)
+
     private val webRtcBrowserZipDownloader by lazy {
         FileStateWebRtcBrowserZipDownloader(
             taskState = taskState,
@@ -184,6 +189,7 @@ class FileState : KoinComponent {
     }
     private val runtimeTaskExecutor by lazy {
         FileRuntimeTaskExecutor(
+            validateCopyDestination = { task, file -> copyDestinationController.validateTask(task, file) },
             taskState = taskState,
             deviceState = deviceState,
             directoryCollector = directoryCollector,
@@ -197,7 +203,7 @@ class FileState : KoinComponent {
             resolveNetworkAccess = { preferredDesk, protocolId -> resolveNetworkAccess(preferredDesk, protocolId) },
         )
     }
-    private val pasteTaskExecutor by lazy {
+    internal val pasteTaskExecutor by lazy {
         FilePasteTaskExecutor(
             taskState = taskState,
             webRtcBrowserZipDownloader = webRtcBrowserZipDownloader,

@@ -589,6 +589,13 @@ class TaskState(
         taskScheduler.clearSignals(taskKey)
     }
 
+    internal fun loadCopyValidation(taskKey: Long): ByteArray? = runtimeStore.loadCopyValidation(taskKey)
+
+    internal fun saveCopyValidation(taskKey: Long, payload: ByteArray) {
+        snapshotLock.lock()
+        try { if (taskKey !in cancelledRuntimeKeys) runtimeStore.saveCopyValidation(taskKey, payload) } finally { snapshotLock.unlock() }
+    }
+
     fun loadRuntimeMeta(taskKey: Long): TaskRuntimeMeta? = runtimeStore.loadMeta(taskKey)
 
     fun saveRuntimeMeta(meta: TaskRuntimeMeta) {
@@ -685,8 +692,10 @@ class TaskState(
     }
 
     fun clearRuntime(taskKey: Long) {
+        val validation = runtimeStore.loadCopyValidation(taskKey)
         clearRuntimeMetricTrackers(taskKey)
         runtimeStore.clearTaskRuntime(taskKey)
+        if (validation != null) saveCopyValidation(taskKey, validation)
     }
 
     fun beginRuntimeByteMetrics(task: Task, totalBytes: Long): Boolean {

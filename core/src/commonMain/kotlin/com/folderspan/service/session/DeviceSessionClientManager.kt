@@ -543,6 +543,8 @@ internal class DeviceSessionClients(
     init { transferBudget.bind(transferStatus.maxParallelRequests) { this.transferStatus() } }
     override val hostTransfersAvailable: Boolean get() = peer.connection.supportsHostTransfers
 
+    @Volatile private var directoryWriteCheckUnsupported = false
+
     override suspend fun hostFileTransfer(open: DeviceSessionStreamOpen, transfer: DeviceSessionHostTransfer, onProgress: suspend (Map<String, Long>) -> Unit, isPaused: suspend () -> Boolean): Result<FolderSpanArchiveTransferResult> = runCatching {
         withDeviceTransferBudgets(this) { peer.transferHostStream(open, transfer, onProgress, isPaused) }
     }
@@ -673,6 +675,18 @@ internal class DeviceSessionClients(
             }
             result
         }
+    }
+
+    override suspend fun checkDirectoryWriteAccess(path: String): Result<Boolean> {
+        if (directoryWriteCheckUnsupported) return Result.failure(UnsupportedOperationException(AppStrings.copy_destination_write_check_unsupported))
+        return peer.rpcResult<GetFileByPathRequest, Boolean>(DEVICE_SESSION_RPC_CHECK_DIRECTORY_WRITE_ACCESS, GetFileByPathRequest(path))
+            .recoverCatching { error ->
+                if (error is DeviceSessionRpcException && error.status == DEVICE_SESSION_RPC_NOT_FOUND) {
+                    directoryWriteCheckUnsupported = true
+                    throw UnsupportedOperationException(AppStrings.copy_destination_write_check_unsupported)
+                }
+                throw error
+            }
     }
 
     override suspend fun getFileByPath(path: String): Result<FileSimpleInfo> {

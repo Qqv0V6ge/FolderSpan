@@ -2,6 +2,14 @@
 
 本文件用于汇总仓库中的专项 Markdown 文件及其路径；同步范围排除根目录其他通用文档和 `server/`，`openspec/` 仅登记主规范、活跃变更与已归档变更；描述按“目录名 + 文档内容”生成。
 
+- docs/delivery / 复制目标资源聚合卡片、剩余空间、目录批量 Dialog、位置移除、来源清单、旧设备兼容、跨平台验证证据及检查限制：docs/delivery/add-copy-destination-page.md
+
+- openspec/changes/add-copy-destination-page / Material 3 资源聚合卡片、剩余空间、目录批量 Dialog、位置移除、来源清单、主目录多选、追加目录与普通后台任务提案：openspec/changes/add-copy-destination-page/proposal.md
+- openspec/changes/add-copy-destination-page / 主目录默认值、资源卡片、目录批量 Dialog、位置移除与 Material 3 瀑布网格、来源 BottomSheet、目录追加、准确任务及发布兼容设计：openspec/changes/add-copy-destination-page/design.md
+- openspec/changes/add-copy-destination-page / 资源默认目录、资源聚合卡片、剩余空间、目录批量 Dialog、位置移除、来源清单、目录批量选择、位置移除、容量未知处理、窗口移除、旧设备协议兼容与分层验收实施任务：openspec/changes/add-copy-destination-page/tasks.md
+- openspec/changes/add-copy-destination-page/specs/copy-destination-selection / 资源主目录、资源卡片、剩余空间、目录 Dialog、瀑布网格、来源文件清单、追加目录、Material 3 交互、失效移除与后台任务增量规范：openspec/changes/add-copy-destination-page/specs/copy-destination-selection/spec.md
+- openspec/changes/add-copy-destination-page/specs/unified-storage/multi-storage / 跨类型目标快照、一次性受理、重复提交保护及读写授权分离增量规范：openspec/changes/add-copy-destination-page/specs/unified-storage/multi-storage/spec.md
+
 - openspec/changes/extend-network-content-encryption / 十种可写网络协议的通用内容加密、同密码跨设备恢复及简化表单提案：openspec/changes/extend-network-content-encryption/proposal.md
 - openspec/changes/extend-network-content-encryption / 可移植密码位置、独立认证提交、并发冲突、Runtime 隔离与发布兼容边界设计：openspec/changes/extend-network-content-encryption/design.md
 - openspec/changes/extend-network-content-encryption / 密钥、提交记录、共享访问、Web、表单及十协议实际验收的待实施任务：openspec/changes/extend-network-content-encryption/tasks.md
@@ -30,13 +38,13 @@
 - docs/networking / 无界面运行时网页界面与桌面端原有服务隔离（run 与 IDEA hotRun 开发版资源快速启动、none/JS/Wasm 独立发行与 JAR 资源读取、访问密钥离线重置与存储位置、端口 12043、统一运行时登录与内联目标切换、移除 standalone、显式会话令牌、默认跨域访问与可选来源白名单、明文 HTTP 风险、WebSocket 平台协议与 HTTP 正文、宿主设备/FSAR 正文直接传输与分享范围响应、原生目录数量与不可读回退同步、轻量递归统计、完整文件名与冲突原因、受限目录计数边界、符号链接拒绝、有界事件推送、浏览器目标隔离与资源回收）：docs/networking/web-ui.md
 - docs/networking / 同账号设备局域网自动连接（含本机默认关闭开关、五分钟可信快照、严格身份字段、显式授权模式、发现/连接签名证明、防重放与临时授权撤销）：docs/networking/account-device-lan-auto-connect.md
 - docs/networking / WebRTC 统一会话的候选期限、双栈与多 TURN URI、原生服务错误码、认证观测方向、Linux 地址切换、浏览器与双 Android 互通、SSH Mac/iOS、严格测试 CA 的 Android TLS 443 中继/证书拒绝复验、资源恢复、可选负载反馈协商、有界采样、原接收时间与会话共享预算、锁文件边界：docs/networking/device-session-over-webrtc.md
-- docs/networking / 唯一 FSAR2 小文件流格式、编解码器能力协商、会话/WebRTC/链接分享映射、设备分享会话边界与跨平台回滚说明：docs/networking/fsar-stream-transfer.md
+- docs/networking / 唯一 FSAR2 小文件流格式、编解码器能力协商、会话/WebRTC/链接分享映射、原生分享只读与链接上传独立边界及跨平台回滚说明：docs/networking/fsar-stream-transfer.md
 - docs/product / 各平台权限检查、显式申请与设置入口、Android 通知总开关及拒绝恢复、iOS/macOS 局域网、Windows/Linux 通知和防火墙引导、网页站点与文件授权说明、未知状态及可选高级权限：docs/product/permissions.md
 - docs/product / 通知开发说明、各平台权限、跨平台原生动作和前后台分发策略、账号通知 Markdown 与路由、公开公告及应用更新客户端，以及 SyncRun 任务通知的确认/详情路由、去重、级别和脱敏边界、组运行快照模式与实际目标提示：docs/product/notifications.md
-- docs/product / 本地/设备/会话分享/网络/WebRTC 任务传输与状态提示文本说明（含目录创建路径、扫描速度/并发与传输剩余时间）；含异常残留路径与占用空间提示、取消自动清理、重启核对、终态删除及清理失败重试/直接删除文案，含同步实时速度、实际文件并发和设备/接收/退避等待：docs/product/transfer-task-status-texts.md
+- docs/product / 本地/设备/会话分享/网络/WebRTC 任务传输与状态提示文本说明（含目录创建路径、扫描速度/并发与传输剩余时间）；含异常残留路径与占用空间提示、取消自动清理、重启核对、终态删除及清理失败重试/直接删除文案，含同步实时速度、实际文件并发和设备/接收/退避等待、一次性多目标受理、部分失败及版本化恢复校验：docs/product/transfer-task-status-texts.md
 - docs/product / 设置与数据同步白名单（含远端覆盖、访问密钥、同步分类与凭据包装密钥、单项上传及失败补推、设备 ID 与动态名称边界，同步任务四模式、参与集合及当前对象引用、本机记录/基线/待确认/恢复/时区数据与临时产物归属隔离、版本限制，以及“自动连接我的设备”、公告已读水位线等本机排除项）、本机固定目标/源绑定与实际参与端排除、分类计数及分页回收/恢复明细均排除在快照外：docs/product/settings-sync-whitelist.md
 - docs/product / 同步任务四模式、普通及多目标参与范围、模式编辑、更新模式可选冻结预览与通知、删除阈值、回收和中断恢复路径、定时与补跑、设备连接与网络去抖事件、条件等待与本次手动覆盖、最大文件并发、字节调速、共享会话预算和可取消等待，以及元数据比较与校验边界、推荐目标本机固定、账户变化重确认、历史实际参与端、分类结果分页和回收/恢复路径、Android唯一系统排程及停止重试、Android16系统执行许可与中断重试：docs/product/sync-tasks.md
-- data/main / DiskMenuPermission：core/src/commonMain/kotlin/com/folderspan/data/main/DiskMenuPermission.md
+- core/data/main / 磁盘粘贴权限、原生分享只读来源、设备可选写权限预检、旧协议兼容、目录授权边界及链接分享独立上传契约：core/src/commonMain/kotlin/com/folderspan/data/main/DiskMenuPermission.md
 - ui/components/drawer / 抽屉展开/收起：app/shared/src/commonMain/kotlin/com/folderspan/ui/components/drawer/README.md
 - service/http / 代理指南（HTTP 客户端、原始 HTTP 路由及无兼容回退的独立设备分享审批 TLS 端点规范）：core/src/commonMain/kotlin/com/folderspan/service/http/AGENTS.md
 - service/operation / 代理指南（通用操作遍历/文件执行并发与端点策略组件）：core/src/commonMain/kotlin/com/folderspan/service/operation/AGENTS.md

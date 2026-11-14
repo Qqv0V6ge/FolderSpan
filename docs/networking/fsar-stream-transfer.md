@@ -34,6 +34,8 @@ codec stream {
 - 链接分享请求必须携带 codec 能力，缺失或没有交集时直接拒绝；
 - 设备分享不提供 HTTP FSAR 路由，文件列表与读取统一通过只读 Session 完成。
 
+原生分享的只读授权同时适用于复制目标页面、目录选择与任务受理：可以作为读取来源，不能作为上传目标；不得借用底层 Device 客户端写入。链接分享现有 HTTP 上传授权独立保留。能力与菜单边界见 [DiskMenuPermission](../../core/src/commonMain/kotlin/com/folderspan/data/main/DiskMenuPermission.md)。
+
 Device→Local、Local→Device 与不同设备间 Device→Device 共用 `SmallFileArchiveTransferCoordinator`。D→D 使用容量为 2 的 `Channel<ByteArray>`，本机只校验 FSAR prelude 并转发压缩区，不解压、不落临时树；目标 trailer 的完成路径是最终提交依据。同设备复制继续走 `copyPath`。
 
 ## 边界、安全与任务语义

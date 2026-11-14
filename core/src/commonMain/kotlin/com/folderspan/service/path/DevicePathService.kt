@@ -24,6 +24,7 @@ import com.folderspan.utils.PathUtils
 import com.folderspan.utils.SensitiveFileAccessPolicy
 import com.folderspan.utils.SettingsUtils
 import com.folderspan.utils.isAndroidContentUriPath
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import strings.AppStrings
@@ -128,7 +129,18 @@ class DevicePathService internal constructor(
             return Result.success(listOf(PathInfo("/", 0L, 0L)))
         }
         val rootPaths = withContext(Dispatchers.Default) {
-            PathUtils.getRootPaths(FileAccessPermission.Allowed)
+            PathUtils.getRootPaths(FileAccessPermission.Allowed).map { roots ->
+                val homePath = PathUtils.getHomePath()
+                val home = roots.firstOrNull { it.path == homePath && it.totalSpace > 0 } ?: try {
+                    PathInfo(homePath, FileUtils.totalSpace(FileAccessPermission.Allowed, homePath),
+                        FileUtils.freeSpace(FileAccessPermission.Allowed, homePath))
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    PathInfo(homePath, 0L, 0L)
+                }
+                (listOf(home) + roots).distinctBy { it.path }
+            }
         }
         return rootPaths.map { paths ->
             paths.filter { root ->

@@ -1,0 +1,62 @@
+# 复制目标页交付与验证记录
+
+日期：2026-11-10。变更：`add-copy-destination-page`。本记录对应用户要求的 Material 3 简化版，替代首轮窗口/筛选方案。
+
+## 交付行为
+
+文件单项和批量菜单的复制箭头进入当前窗口的“复制到”页面。每个本机、设备和网络资源只显示一个默认目录，勾选后点击“复制”。本机为用户主目录，设备为现有接口返回的首个授权默认目录，网络为配置的逻辑根。通过“添加目录”菜单选择资源，进入目录子页追加更多位置；平台本机目录授权仍可使用。
+
+页面使用现有 Material 3 顶栏、ListItem、类型图标、Checkbox、DropdownMenu 和 Button，选中状态使用 secondaryContainer，普通行使用 surfaceContainerLow。单栏内容最大宽度 760 dp，底部固定数量与主操作，矮窗口内容滚动。没有搜索、类型筛选、折叠、已选侧栏或独立复制窗口，相关宿主、窗口导航、边界辅助及 fork API 已删除。
+
+分享只作为可读来源，目标列表不展示分享；不增加容量功能或专门容量探测。每个资源独立加载和重试，失效选择可取消；缺少可选写权限预检的旧设备仍可使用已有复制协议，不以此禁用目标或要求更新手机。
+
+整批预检、来源版本、准确连接与对象引用、自复制和父子冲突、幂等及部分受理、位置预留、后台任务租约、暂停、取消、失败重试、持久化恢复和任务产物清理保留。受理成功反馈“已提交”，不是“已复制完成”。
+
+## 工作副本
+
+- Linux：`fedora`，x86_64；`/home/webb/FolderSpanProjects/worktrees/add-copy-destination-page`，分支 `feat/add-copy-destination-page`；本轮基于 `34d4d58c`。
+- macOS：`Mac.lan`，Darwin arm64；`/Users/webb/FolderSpanProjects/worktrees/add-copy-destination-page`；编译前同步本次源码。
+- 文档：Linux `/home/webb/FolderSpanProjects/worktrees/add-copy-destination-page-docs`，分支 `docs/add-copy-destination-page`；本轮基于 `ca96b18`。
+- 本地客户端与文档最终同步远端提交，保留分享历史、法律文档及其索引的本地改动；不推送或归档变更。
+
+## 验证
+
+Gradle 公共参数为 `--no-daemon --max-workers=2 -PincludeProMain=false -Pkotlin.compiler.execution.strategy=in-process -Dorg.gradle.jvmargs="-Xmx4096m -Dfile.encoding=UTF-8"`。Linux 使用 `/home/webb/.jdks/corretto-17.0.20.1` 和 `/home/webb/Android/Sdk`。构建前核对资源余量。
+
+- 核心首轮专项：61 项通过，包含状态 13、发现 6、本机链路 9、混合链路 13、设备路径 16、连续 Session 权限 4。日志 `/tmp/simplify-copy-destination-jvm.log`。
+- 共享交互专项：5 个 UI 测试和 3 个导航测试通过。六尺寸截图覆盖亮暗、手机、矮窗口和宽屏；目录取消/追加、授权拒绝/成功、失效移除及鼠标/触摸/键盘均使用真实 Compose 控件。首轮日志 `/tmp/simplify-copy-ui.log`；随后复核刷新状态仍只占一行和长名称。
+- 混合链路实际读写本机磁盘、真实 DeviceFileService 和环回 SFTP 服务，验证内容、独立失败/重试、关闭页继续、源变化、撤权和恢复。Device 服务在测试进程内调用，不等于跨物理设备的 Session 端到端验收。
+- `DeviceSessionPermissionTransportJvmTest` 使用真实连续字节 Session 返回未识别方法和拒绝授权，验证旧设备错误映射不会放宽权限。设备根目录服务验证主目录在首位，原生分享虚拟根不泄露物理路径。
+- 按目录要求实际执行 `:app:shared:check`，同时编译 Android、JS、Wasm，使用 `CHROME_BIN=/home/webb/.local/bin/google-chrome`。日志 `/tmp/simplify-copy-required-check.log`。本轮完整检查失败：Android Host 42 项失败，JVM 有一项剪贴板用例因无图形会话抛出 HeadlessException；后续虚拟显示下 JVM 已全部通过，完整 check 本身没有记为通过。
+- macOS 使用 Corretto 17.0.21、Android SDK 及 `PODS_ROOT=/Users/webb/FolderSpanProjects/FolderSpan/app/iosApp/Pods`，执行 `:app:shared:compileKotlinIosSimulatorArm64`。最终日志 `/tmp/simplify-copy-ios-final.log`；这是共享源码编译，不包含 Xcode 链接、签名或真机验收。
+- 文档按子仓库指南执行纯 Markdown/翻译/图片专项检查：两语 frontmatter、英文内容、本地链接、三张共用 PNG 和已删除窗口图片的引用；不安装站点依赖或重复完整构建。
+
+实际执行的核心首轮选择器是 `CopyDestinationStateTest`、`CopyDestinationDiscoveryTest`、`CopyDestinationLocalJvmTest`、`CopyDestinationMixedJvmTest`、`DevicePathServiceTest` 和 `DeviceSessionPermissionTransportJvmTest`；共享选择器是 `CopyDestinationUiTest` 与 `CopyDestinationNavigationTest`。后续回归还覆盖普通复制计划、AppNavigator、设备文件权限、同步存储和网络内容加密，详见最终补记。
+
+截图位于文档工作树 `docs/tutorial-basics/file/img/copy-destination-page.png`、`copy-destination-add-folder.png` 以及保留的 `copy-destination-menu.png`，来自本轮 Compose 测试，不是绘制的示意图。
+
+## 兼容与运行限制
+
+本地 tag 与上游 tag 查询确认发布 `v1.0.0`、`v1.0.1`；`v1.0.1` 的 PathInfo 仍是三个原有 ProtoBuf 字段。本轮仅在已有设备根列表中优先返回经授权的用户主目录，不增加协议字段，旧客户端仍能解码；原生分享虚拟根仍为“/”。复制页和独立窗口接口未出现在这些发布 tag，删除它们不要求旧草稿迁移。应用版本与数据库格式未变。
+
+设备预检返回真、假、未知三种状态；只有接口缺失转为未知，实际操作继续由设备端鉴权。明确拒绝授权不回退，未知也不被当作已确认的写入授权。现有应用运行实例需要加载更新后的代码后才显示新页面。
+
+私有恢复清单仍为 schemaVersion=1，不保存明文连接凭据，使用既有数据加密密钥的 HMAC-SHA256 证明。恢复核对准确运行时地址、连接、权限与源内容，丢失或变化时明确失败。降级前应完成或取消新增复制批次；旧版不能提供这些新批次的恢复校验。
+
+未做 Windows 构建、Android/iOS 真机、跨物理设备传输或生产应用全程手工验收。用户已取消独立复制窗口功能，双屏/拔插不再是本次功能验收项。站点完整构建和依赖不齐的 check:i18n 不作为本次纯文档验证通过项。
+
+## 最终验证补记
+
+- 扩展 core JVM 回归 155/155 通过，包含当前复制、设备路径/文件权限、连续 Session 兼容提示、普通复制计划、AppNavigator、同步存储与网络内容加密。日志 `/tmp/simplify-copy-required-check.log`。
+- 在临时 Xvfb 显示下，shared 全量 JVM 431/431 通过，包含最新的每资源单行、长名称/大字体、目录菜单和导航回归。日志 `/tmp/simplify-copy-final-check.log`。虚拟显示只用于测试，PID 1847926 已在 finally 中正常退出。
+- 同次最终命令编译 `:app:shared:compileAndroidMain :app:shared:compileKotlinJs :app:shared:compileKotlinWasmJs :app:desktopApp:compileKotlin`，均通过；macOS 最终 iOS 模拟器共享编译通过，日志 `/tmp/simplify-copy-ios-final.log`。
+- JS 与 Wasm 的 shared 浏览器测试分别 275/275 通过。Android Host 仍为 272 项中的 42 项失败：38 项 Build.FINGERPRINT 为空、2 项缩略图结果为空、2 项缩略图协程超时。未在干净基线重复这些用例，不将它们认定为已实证的基线结果，也不称完整 check 通过。
+- 最终教程引用与三张 PNG 检查通过；新增“添加目录”截图在连接恢复后截取，不包含旧窗口入口或重复资源。代码与规划通过 diff 检查及 OpenSpec 严格校验。
+
+## 旧设备复制兼容修复
+
+根因是新页面把新增 CheckDirectoryWriteAccess 预检当作既有复制协议的硬性前置条件，导致能够创建目录和拖拽复制的旧设备被禁用。此前改为更新提示只修了文案，没有修复兼容性。现已在发现、目录解析、受理和后台恢复校验四处统一允许预检能力未知，沿用已有创建/写入鉴权；只有确切的未支持异常可回退，拒绝授权、只读、失联和目录错误继续失败。同一会话不按文件重复请求不支持的方法。
+
+类型不一致的覆盖若要先删旧目标，在未知写权限下保留原目标并提示保留两者，避免先删后写遭拒造成内容丢失。普通文件复制及同类型文件覆盖仍使用既有协议。
+
+回归先在修改前复现旧设备目录被禁用，再验证无新 RPC 的设备实际复制、服务器拒写后原文件保留、类型替换前保留旧目录，以及连续 Session 的能力缓存和动态权限。验证结果见本轮日志 `/tmp/copy-legacy-reproduce.log`、`/tmp/copy-legacy-fix-tests.log`，最终统计在交付前补齐。
