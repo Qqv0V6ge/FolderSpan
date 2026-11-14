@@ -4460,7 +4460,6 @@
     <string name="privacy_delete_deadline">Cooling-off period ends:</string>
     <string name="privacy_delete_confirm">I understand the consequences and confirm my request to delete this account.</string>
     <string name="privacy_delete_refresh">Refresh request status</string>
-    <string name="privacy_delete_manual">Request deletion or ask about progress by email</string>
     <string name="privacy_delete_withdraw">Withdraw deletion request</string>
     <string name="privacy_delete_apply">Request deletion</string>
     <string name="privacy_delete_withdraw_confirm">Withdraw the deletion request and restore normal account use?</string>
@@ -4498,7 +4497,7 @@
     <string name="privacy_delete_pending">The cooling-off period ended. The request is waiting for data cleanup and can no longer be withdrawn. Refresh to check progress.</string>
     <string name="privacy_delete_cleaning">The account and associated data eligible for deletion are being removed. Cleanup is not complete. Minimum records required by law are excluded.</string>
     <string name="privacy_delete_completed">Account deletion is complete, except minimum records required by law.</string>
-    <string name="privacy_delete_paused">The deletion process has stopped. Review the reasons and refresh the status. If it still cannot proceed, use the email link below for help.</string>
+    <string name="privacy_delete_paused">The deletion process has stopped. Review the reasons, resolve any outstanding items, and check the status again.</string>
     <string name="privacy_delete_accepted_at">Request accepted at</string>
     <string name="privacy_delete_required_items">Items requiring attention</string>
     <string name="privacy_delete_progress">Deletion progress</string>
@@ -4515,5 +4514,7 @@
     <string name="privacy_delete_step_waiting">Not started</string>
     <string name="privacy_delete_before_apply">Before you submit</string>
     <string name="privacy_delete_withdraw_hint">Changed your mind? You can withdraw this request before the cooling-off period ends.</string>
-    <string name="privacy_delete_eligibility_unknown">Eligibility cannot be confirmed and no specific reason is available yet. Refresh the status or use the email link below for help.</string>
+    <string name="privacy_delete_eligibility_unknown">Eligibility could not be confirmed and no specific reason was provided. Check the status again and retry.</string>
+    <string name="privacy_delete_check_again">Check eligibility again</string>
+    <string name="privacy_withdraw_continue">Continue to withdraw consent</string>
 </resources>

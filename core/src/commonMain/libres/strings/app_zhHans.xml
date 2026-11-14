@@ -4460,7 +4460,6 @@
     <string name="privacy_delete_deadline">冷静期结束时间：</string>
     <string name="privacy_delete_confirm">我已了解注销后果，确认申请注销此账号。</string>
     <string name="privacy_delete_refresh">刷新申请状态</string>
-    <string name="privacy_delete_manual">邮件申请或咨询注销进度</string>
     <string name="privacy_delete_withdraw">撤回注销申请</string>
     <string name="privacy_delete_apply">申请注销</string>
     <string name="privacy_delete_withdraw_confirm">确认撤回注销申请并恢复账号的正常使用？</string>
@@ -4498,7 +4497,7 @@
     <string name="privacy_delete_pending">冷静期已结束，申请正在等待数据清理。此时无法撤回，请刷新查看清理进度。</string>
     <string name="privacy_delete_cleaning">正在删除账号及可删除的关联数据，尚未完成。依法需保留的最小记录除外。</string>
     <string name="privacy_delete_completed">账号注销已完成。依法需保留的最小记录除外。</string>
-    <string name="privacy_delete_paused">注销流程暂时停止。请查看具体原因并刷新状态；如仍无法继续，可通过下方邮件入口咨询。</string>
+    <string name="privacy_delete_paused">注销流程暂时停止。请查看具体原因，处理后重新检查状态。</string>
     <string name="privacy_delete_accepted_at">申请受理时间</string>
     <string name="privacy_delete_required_items">需要先处理的事项</string>
     <string name="privacy_delete_progress">注销流程</string>
@@ -4515,5 +4514,7 @@
     <string name="privacy_delete_step_waiting">未开始</string>
     <string name="privacy_delete_before_apply">提交前确认</string>
     <string name="privacy_delete_withdraw_hint">改变主意了？冷静期结束前可以撤回本次申请。</string>
-    <string name="privacy_delete_eligibility_unknown">当前无法确认是否可以申请，尚未提供具体原因。请刷新状态，或通过下方邮件入口咨询。</string>
+    <string name="privacy_delete_eligibility_unknown">当前无法确认是否可以申请，尚未提供具体原因。请重新检查状态后再试。</string>
+    <string name="privacy_delete_check_again">重新检查申请条件</string>
+    <string name="privacy_withdraw_continue">继续撤回许可</string>
 </resources>
