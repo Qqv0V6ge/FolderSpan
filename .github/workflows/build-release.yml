@@ -50,7 +50,7 @@ jobs:
         shell: bash
         env:
           APPLE_STORE_ENABLED: ${{ vars.APPLE_STORE_ENABLED }}
-          APPLE_STORE_EDITION: ${{ vars.APPLE_STORE_EDITION || 'pro' }}
+          APPLE_STORE_EDITION: pro
           MACOS_STORE_ARCH: ${{ vars.MACOS_STORE_ARCH || 'arm64' }}
         run: |
           version="${ORG_GRADLE_PROJECT_releaseVersion#v}"
@@ -65,8 +65,8 @@ jobs:
             [[ "$APPLE_BUILD_NUMBER" =~ ^[1-9][0-9]{0,3}(\.[0-9]{1,2}){0,2}$ ]] || {
               echo '::error::Invalid Apple build number; use up to four digits, optionally followed by two two-digit components.'; exit 1;
             }
-            [[ "$APPLE_STORE_EDITION" == pro || "$APPLE_STORE_EDITION" == no-pro ]] || {
-              echo '::error::APPLE_STORE_EDITION must be pro or no-pro.'; exit 1;
+            [[ "$APPLE_STORE_EDITION" == pro ]] || {
+              echo '::error::Apple store builds must use Pro.'; exit 1;
             }
             [[ "$MACOS_STORE_ARCH" == arm64 || "$MACOS_STORE_ARCH" == x64 ]] || {
               echo '::error::MACOS_STORE_ARCH must be arm64 or x64.'; exit 1;
@@ -238,7 +238,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        edition: [pro, no-pro]
+        edition: [pro]
     env:
       ORG_GRADLE_PROJECT_includeProMain: ${{ matrix.edition == 'pro' }}
     steps:
@@ -280,38 +280,24 @@ jobs:
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore_path"
           echo "ANDROID_STORE_FILE=$keystore_path" >> "$GITHUB_ENV"
 
-      - name: Build signed release AAB
-        env:
-          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: >-
-          ./gradlew --no-daemon :app:androidApp:bundleRelease
-          -PandroidEnableAbiSplits=false
-          --stacktrace
-
-      - name: Stage release AAB
-        shell: bash
-        run: |
-          mkdir -p release-artifacts/android
-          cp app/androidApp/build/outputs/bundle/release/*.aab release-artifacts/android/
-
       - name: Build signed release APKs
         env:
           ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew --no-daemon :app:androidApp:clean :app:androidApp:assembleRelease --stacktrace
+        run: ./gradlew --no-daemon :app:androidApp:assembleRelease --stacktrace
 
       - name: Stage release APKs
         shell: bash
-        run: cp app/androidApp/build/outputs/apk/release/*.apk release-artifacts/android/
+        run: |
+          mkdir -p release-artifacts/android
+          cp app/androidApp/build/outputs/apk/release/*.apk release-artifacts/android/
 
       - name: Upload Android release packages
         uses: actions/upload-artifact@v7
         with:
           name: release-android-${{ matrix.edition }}
-          path: release-artifacts/android/*
+          path: release-artifacts/android/*.apk
           if-no-files-found: error
           retention-days: 30
 
@@ -331,7 +317,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        edition: [pro, no-pro]
+        edition: [pro]
         platform:
           - label: js
             target: js
@@ -385,47 +371,33 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        edition: [pro, no-pro]
+        edition: [pro]
         platform:
           - os: ubuntu-24.04
             label: linux-x64
-            tasks: :app:desktopApp:packageReleaseDistributionForCurrentOS :app:desktopApp:packageReleaseTarGz
-            paths: |
-              app/desktopApp/build/compose/binaries/main-release/**/*.deb
-              app/desktopApp/build/compose/binaries/main-release/**/*.rpm
-              app/desktopApp/build/compose/binaries/main-release/**/*.tar.gz
-              app/desktopApp/build/compose/binaries/main-release/**/*.flatpak
+            tasks: :app:desktopApp:packageReleaseTarGz
+            paths: app/desktopApp/build/compose/binaries/main-release/targz/*.tar.gz
           - os: ubuntu-24.04-arm
             label: linux-arm64
-            tasks: :app:desktopApp:packageReleaseDistributionForCurrentOS :app:desktopApp:packageReleaseTarGz
-            paths: |
-              app/desktopApp/build/compose/binaries/main-release/**/*.deb
-              app/desktopApp/build/compose/binaries/main-release/**/*.rpm
-              app/desktopApp/build/compose/binaries/main-release/**/*.tar.gz
-              app/desktopApp/build/compose/binaries/main-release/**/*.flatpak
+            tasks: :app:desktopApp:packageReleaseTarGz
+            paths: app/desktopApp/build/compose/binaries/main-release/targz/*.tar.gz
           - os: windows-2025
             label: windows-x64
-            tasks: :app:desktopApp:packageReleaseDistributionForCurrentOS
-            paths: |
-              app/desktopApp/build/compose/binaries/main-release/**/*.msi
-              app/desktopApp/build/compose/binaries/main-release/**/*.exe
+            tasks: :app:desktopApp:packageReleaseMsi
+            paths: app/desktopApp/build/compose/binaries/main-release/msi/*.msi
           - os: windows-11-arm
             label: windows-arm64
             java_distribution: microsoft
             tasks: :app:desktopApp:createReleaseDistributable
-            paths: app/desktopApp/build/compose/binaries/main-release/**/*.zip
+            paths: app/desktopApp/build/compose/binaries/main-release/zip/*.zip
           - os: macos-15-intel
             label: macos-x64
-            tasks: :app:desktopApp:packageReleaseDistributionForCurrentOS
-            paths: |
-              app/desktopApp/build/compose/binaries/main-release/**/*.dmg
-              app/desktopApp/build/compose/binaries/main-release/**/*.pkg
+            tasks: :app:desktopApp:packageReleaseDmg
+            paths: app/desktopApp/build/compose/binaries/main-release/dmg/*.dmg
           - os: macos-15
             label: macos-arm64
-            tasks: :app:desktopApp:packageReleaseDistributionForCurrentOS
-            paths: |
-              app/desktopApp/build/compose/binaries/main-release/**/*.dmg
-              app/desktopApp/build/compose/binaries/main-release/**/*.pkg
+            tasks: :app:desktopApp:packageReleaseDmg
+            paths: app/desktopApp/build/compose/binaries/main-release/dmg/*.dmg
     env:
       ORG_GRADLE_PROJECT_includeProMain: ${{ matrix.edition == 'pro' }}
     steps:
@@ -440,34 +412,6 @@ jobs:
         with:
           distribution: ${{ matrix.platform.java_distribution || 'temurin' }}
           java-version: ${{ env.JAVA_VERSION }}
-
-      - name: Install Linux packaging tools
-        if: runner.os == 'Linux'
-        shell: bash
-        env:
-          BUILD_LINUX_NATIVE_INSTALLERS: ${{ startsWith(matrix.platform.label, 'linux-') }}
-        run: |
-          sudo apt-get update
-          packages=(
-            appstream
-            desktop-file-utils
-            flatpak
-            flatpak-builder
-          )
-          if [[ "$BUILD_LINUX_NATIVE_INSTALLERS" == "true" ]]; then
-            packages+=(fakeroot rpm)
-          fi
-          sudo apt-get install --yes "${packages[@]}"
-
-      - name: Install Flatpak SDK
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          flatpak remote-add --user --if-not-exists \
-            flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          flatpak install --user --noninteractive flathub \
-            org.freedesktop.Platform//25.08 \
-            org.freedesktop.Sdk//25.08
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
@@ -510,46 +454,6 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: bash scripts/ci/notarize-macos.sh app/desktopApp/build/compose/binaries/main-release
 
-      - name: Build Flatpak bundle
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          version="${ORG_GRADLE_PROJECT_releaseVersion#v}"
-          release_date="$(date -u +%F)"
-          metainfo="packaging/flatpak/com.folderspan.FolderSpan.metainfo.xml"
-          manifest="packaging/flatpak/com.folderspan.FolderSpan.yml"
-          # The public metadata describes no-pro; retain Pro's previous license scope.
-          if [[ "$ORG_GRADLE_PROJECT_includeProMain" == "true" ]]; then
-            sed -i -E \
-              's#<project_license>[^<]+</project_license>#<project_license>LicenseRef-proprietary</project_license>#' \
-              "$metainfo"
-          fi
-          sed -i -E \
-            's#<release version="[^"]+" date="[^"]+" */>#<release version="'"$version"'" date="'"$release_date"'" />#' \
-            "$metainfo"
-
-          desktop-file-validate \
-            packaging/flatpak/com.folderspan.FolderSpan.desktop
-          appstreamcli validate --no-net "$metainfo"
-
-          flatpak_builder_dir="$RUNNER_TEMP/folderspan-flatpak-build"
-          flatpak_repo_dir="$RUNNER_TEMP/folderspan-flatpak-repo"
-          flatpak_output_dir="app/desktopApp/build/compose/binaries/main-release/flatpak"
-          mkdir -p "$flatpak_output_dir"
-
-          flatpak-builder --user --force-clean \
-            --repo="$flatpak_repo_dir" \
-            "$flatpak_builder_dir" \
-            "$manifest"
-
-          flatpak_arch="$(flatpak --default-arch)"
-          flatpak build-bundle \
-            --arch="$flatpak_arch" \
-            --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
-            "$flatpak_repo_dir" \
-            "$flatpak_output_dir/FolderSpan-${version}-${flatpak_arch}.flatpak" \
-            com.folderspan.FolderSpan
-
       - name: Package Windows ARM64 portable archive
         if: matrix.platform.label == 'windows-arm64'
         shell: pwsh
@@ -559,6 +463,19 @@ jobs:
           $outputDir = 'app/desktopApp/build/compose/binaries/main-release/zip'
           New-Item -ItemType Directory -Force -Path $outputDir | Out-Null
           Compress-Archive -Path $appImage -DestinationPath "$outputDir/FolderSpan-$version-windows-arm64.zip" -Force
+
+      - name: Verify single platform package
+        shell: bash
+        env:
+          PACKAGE_PATH: ${{ matrix.platform.paths }}
+        run: |
+          shopt -s nullglob
+          # shellcheck disable=SC2206
+          packages=( $PACKAGE_PATH )
+          if (( ${#packages[@]} != 1 )) || [[ ! -f "${packages[0]}" ]]; then
+            echo "::error::Expected exactly one platform package; found ${#packages[@]}."
+            exit 1
+          fi
 
       - name: Upload Desktop packages
         uses: actions/upload-artifact@v7

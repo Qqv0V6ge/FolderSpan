@@ -36,7 +36,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        edition: [pro, no-pro]
+        edition: [pro]
     env:
       ORG_GRADLE_PROJECT_includeProMain: ${{ matrix.edition == 'pro' }}
     steps:
@@ -74,7 +74,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        edition: [pro, no-pro]
+        edition: [pro]
         platform:
           - label: js
             target: js
@@ -128,47 +128,33 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        edition: [pro, no-pro]
+        edition: [pro]
         platform:
           - os: ubuntu-24.04
             label: linux-x64
-            tasks: :app:desktopApp:packageDistributionForCurrentOS :app:desktopApp:packageTarGz
-            paths: |
-              app/desktopApp/build/compose/binaries/main/**/*.deb
-              app/desktopApp/build/compose/binaries/main/**/*.rpm
-              app/desktopApp/build/compose/binaries/main/**/*.tar.gz
-              app/desktopApp/build/compose/binaries/main/**/*.flatpak
+            tasks: :app:desktopApp:packageTarGz
+            paths: app/desktopApp/build/compose/binaries/main/targz/*.tar.gz
           - os: ubuntu-24.04-arm
             label: linux-arm64
-            tasks: :app:desktopApp:packageDistributionForCurrentOS :app:desktopApp:packageTarGz
-            paths: |
-              app/desktopApp/build/compose/binaries/main/**/*.deb
-              app/desktopApp/build/compose/binaries/main/**/*.rpm
-              app/desktopApp/build/compose/binaries/main/**/*.tar.gz
-              app/desktopApp/build/compose/binaries/main/**/*.flatpak
+            tasks: :app:desktopApp:packageTarGz
+            paths: app/desktopApp/build/compose/binaries/main/targz/*.tar.gz
           - os: windows-2025
             label: windows-x64
-            tasks: :app:desktopApp:packageDistributionForCurrentOS
-            paths: |
-              app/desktopApp/build/compose/binaries/main/**/*.msi
-              app/desktopApp/build/compose/binaries/main/**/*.exe
+            tasks: :app:desktopApp:packageMsi
+            paths: app/desktopApp/build/compose/binaries/main/msi/*.msi
           - os: windows-11-arm
             label: windows-arm64
             java_distribution: microsoft
             tasks: :app:desktopApp:createDistributable
-            paths: app/desktopApp/build/compose/binaries/main/**/*.zip
+            paths: app/desktopApp/build/compose/binaries/main/zip/*.zip
           - os: macos-15-intel
             label: macos-x64
-            tasks: :app:desktopApp:packageDistributionForCurrentOS
-            paths: |
-              app/desktopApp/build/compose/binaries/main/**/*.dmg
-              app/desktopApp/build/compose/binaries/main/**/*.pkg
+            tasks: :app:desktopApp:packageDmg
+            paths: app/desktopApp/build/compose/binaries/main/dmg/*.dmg
           - os: macos-15
             label: macos-arm64
-            tasks: :app:desktopApp:packageDistributionForCurrentOS
-            paths: |
-              app/desktopApp/build/compose/binaries/main/**/*.dmg
-              app/desktopApp/build/compose/binaries/main/**/*.pkg
+            tasks: :app:desktopApp:packageDmg
+            paths: app/desktopApp/build/compose/binaries/main/dmg/*.dmg
     env:
       ORG_GRADLE_PROJECT_includeProMain: ${{ matrix.edition == 'pro' }}
     steps:
@@ -184,29 +170,6 @@ jobs:
           distribution: ${{ matrix.platform.java_distribution || 'temurin' }}
           java-version: ${{ env.JAVA_VERSION }}
 
-      - name: Install Linux packaging tools
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes \
-            appstream \
-            desktop-file-utils \
-            fakeroot \
-            flatpak \
-            flatpak-builder \
-            rpm
-
-      - name: Install Flatpak SDK
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          flatpak remote-add --user --if-not-exists \
-            flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          flatpak install --user --noninteractive flathub \
-            org.freedesktop.Platform//25.08 \
-            org.freedesktop.Sdk//25.08
-
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
@@ -218,41 +181,6 @@ jobs:
           "-Pkotlin.daemon.jvmargs=-Xmx2g"
           --stacktrace
 
-      - name: Build Flatpak preview bundle
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          version="${ORG_GRADLE_PROJECT_releaseVersion}"
-          release_date="$(date -u +%F)"
-          manifest="packaging/flatpak/com.folderspan.FolderSpan.yml"
-          metainfo="packaging/flatpak/com.folderspan.FolderSpan.metainfo.xml"
-          sed -i 's#/main-release/app/#/main/app/#' "$manifest"
-          sed -i -E \
-            's#<release version="[^"]+" date="[^"]+" */>#<release version="'"$version"'" date="'"$release_date"'" />#' \
-            "$metainfo"
-
-          desktop-file-validate \
-            packaging/flatpak/com.folderspan.FolderSpan.desktop
-          appstreamcli validate --no-net "$metainfo"
-
-          flatpak_builder_dir="$RUNNER_TEMP/folderspan-flatpak-build"
-          flatpak_repo_dir="$RUNNER_TEMP/folderspan-flatpak-repo"
-          flatpak_output_dir="app/desktopApp/build/compose/binaries/main/flatpak"
-          mkdir -p "$flatpak_output_dir"
-
-          flatpak-builder --user --force-clean \
-            --repo="$flatpak_repo_dir" \
-            "$flatpak_builder_dir" \
-            "$manifest"
-
-          flatpak_arch="$(flatpak --default-arch)"
-          flatpak build-bundle \
-            --arch="$flatpak_arch" \
-            --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
-            "$flatpak_repo_dir" \
-            "$flatpak_output_dir/FolderSpan-${version}-preview-${flatpak_arch}.flatpak" \
-            com.folderspan.FolderSpan
-
       - name: Package Windows ARM64 preview archive
         if: matrix.platform.label == 'windows-arm64'
         shell: pwsh
@@ -262,6 +190,19 @@ jobs:
           $outputDir = 'app/desktopApp/build/compose/binaries/main/zip'
           New-Item -ItemType Directory -Force -Path $outputDir | Out-Null
           Compress-Archive -Path $appImage -DestinationPath "$outputDir/FolderSpan-$version-preview-windows-arm64.zip" -Force
+
+      - name: Verify single platform package
+        shell: bash
+        env:
+          PACKAGE_PATH: ${{ matrix.platform.paths }}
+        run: |
+          shopt -s nullglob
+          # shellcheck disable=SC2206
+          packages=( $PACKAGE_PATH )
+          if (( ${#packages[@]} != 1 )) || [[ ! -f "${packages[0]}" ]]; then
+            echo "::error::Expected exactly one platform package; found ${#packages[@]}."
+            exit 1
+          fi
 
       - name: Upload Desktop preview
         uses: actions/upload-artifact@v7

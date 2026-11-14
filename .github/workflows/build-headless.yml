@@ -94,7 +94,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        edition: [pro, no-pro]
+        edition: [pro]
         platform:
           - label: js
             target: js
@@ -150,29 +150,21 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        edition: [pro, no-pro]
+        edition: [pro]
         web_ui: [none, js, wasm]
         platform:
           - os: ubuntu-24.04
             label: linux-x64
-            tasks: :app:headlessRuntime:packageDistributionForCurrentOS :app:headlessRuntime:packageTarGz
-            paths: |
-              app/headlessRuntime/build/compose/binaries/main/deb/*.deb
-              app/headlessRuntime/build/compose/binaries/main/rpm/*.rpm
-              app/headlessRuntime/build/compose/binaries/main/targz/*.tar.gz
+            tasks: :app:headlessRuntime:packageTarGz
+            paths: app/headlessRuntime/build/compose/binaries/main/targz/*.tar.gz
           - os: ubuntu-24.04-arm
             label: linux-arm64
-            tasks: :app:headlessRuntime:packageDistributionForCurrentOS :app:headlessRuntime:packageTarGz
-            paths: |
-              app/headlessRuntime/build/compose/binaries/main/deb/*.deb
-              app/headlessRuntime/build/compose/binaries/main/rpm/*.rpm
-              app/headlessRuntime/build/compose/binaries/main/targz/*.tar.gz
+            tasks: :app:headlessRuntime:packageTarGz
+            paths: app/headlessRuntime/build/compose/binaries/main/targz/*.tar.gz
           - os: windows-2025
             label: windows-x64
-            tasks: :app:headlessRuntime:packageDistributionForCurrentOS
-            paths: |
-              app/headlessRuntime/build/compose/binaries/main/msi/*.msi
-              app/headlessRuntime/build/compose/binaries/main/exe/*.exe
+            tasks: :app:headlessRuntime:packageMsi
+            paths: app/headlessRuntime/build/compose/binaries/main/msi/*.msi
           - os: windows-11-arm
             label: windows-arm64
             java_distribution: microsoft
@@ -180,16 +172,12 @@ jobs:
             paths: app/headlessRuntime/build/compose/binaries/main/zip/*.zip
           - os: macos-15-intel
             label: macos-x64
-            tasks: :app:headlessRuntime:packageDistributionForCurrentOS
-            paths: |
-              app/headlessRuntime/build/compose/binaries/main/dmg/*.dmg
-              app/headlessRuntime/build/compose/binaries/main/pkg/*.pkg
+            tasks: :app:headlessRuntime:packageDmg
+            paths: app/headlessRuntime/build/compose/binaries/main/dmg/*.dmg
           - os: macos-15
             label: macos-arm64
-            tasks: :app:headlessRuntime:packageDistributionForCurrentOS
-            paths: |
-              app/headlessRuntime/build/compose/binaries/main/dmg/*.dmg
-              app/headlessRuntime/build/compose/binaries/main/pkg/*.pkg
+            tasks: :app:headlessRuntime:packageDmg
+            paths: app/headlessRuntime/build/compose/binaries/main/dmg/*.dmg
     env:
       ORG_GRADLE_PROJECT_releaseVersion: ${{ needs.prepare.outputs.version }}
       ORG_GRADLE_PROJECT_includeProMain: ${{ matrix.edition == 'pro' }}
@@ -208,13 +196,6 @@ jobs:
         with:
           distribution: ${{ matrix.platform.java_distribution || 'temurin' }}
           java-version: ${{ env.JAVA_VERSION }}
-
-      - name: Install Linux packaging tools
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes fakeroot rpm
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
@@ -256,6 +237,19 @@ jobs:
           New-Item -ItemType Directory -Force -Path $outputDir | Out-Null
           Compress-Archive -Path $appImage -DestinationPath "$outputDir/FolderSpan-Runtime-$version-$($webUi)-preview-windows-arm64.zip" -Force
 
+      - name: Verify single platform package
+        shell: bash
+        env:
+          PACKAGE_PATH: ${{ matrix.platform.paths }}
+        run: |
+          shopt -s nullglob
+          # shellcheck disable=SC2206
+          packages=( $PACKAGE_PATH )
+          if (( ${#packages[@]} != 1 )) || [[ ! -f "${packages[0]}" ]]; then
+            echo "::error::Expected exactly one platform package; found ${#packages[@]}."
+            exit 1
+          fi
+
       - name: Upload Runtime preview packages
         uses: actions/upload-artifact@v7
         with:
@@ -284,29 +278,21 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        edition: [pro, no-pro]
+        edition: [pro]
         web_ui: [none, js, wasm]
         platform:
           - os: ubuntu-24.04
             label: linux-x64
-            tasks: :app:headlessRuntime:packageReleaseDistributionForCurrentOS :app:headlessRuntime:packageReleaseTarGz
-            paths: |
-              app/headlessRuntime/build/compose/binaries/main-release/deb/*.deb
-              app/headlessRuntime/build/compose/binaries/main-release/rpm/*.rpm
-              app/headlessRuntime/build/compose/binaries/main-release/targz/*.tar.gz
+            tasks: :app:headlessRuntime:packageReleaseTarGz
+            paths: app/headlessRuntime/build/compose/binaries/main-release/targz/*.tar.gz
           - os: ubuntu-24.04-arm
             label: linux-arm64
-            tasks: :app:headlessRuntime:packageReleaseDistributionForCurrentOS :app:headlessRuntime:packageReleaseTarGz
-            paths: |
-              app/headlessRuntime/build/compose/binaries/main-release/deb/*.deb
-              app/headlessRuntime/build/compose/binaries/main-release/rpm/*.rpm
-              app/headlessRuntime/build/compose/binaries/main-release/targz/*.tar.gz
+            tasks: :app:headlessRuntime:packageReleaseTarGz
+            paths: app/headlessRuntime/build/compose/binaries/main-release/targz/*.tar.gz
           - os: windows-2025
             label: windows-x64
-            tasks: :app:headlessRuntime:packageReleaseDistributionForCurrentOS
-            paths: |
-              app/headlessRuntime/build/compose/binaries/main-release/msi/*.msi
-              app/headlessRuntime/build/compose/binaries/main-release/exe/*.exe
+            tasks: :app:headlessRuntime:packageReleaseMsi
+            paths: app/headlessRuntime/build/compose/binaries/main-release/msi/*.msi
           - os: windows-11-arm
             label: windows-arm64
             java_distribution: microsoft
@@ -314,16 +300,12 @@ jobs:
             paths: app/headlessRuntime/build/compose/binaries/main-release/zip/*.zip
           - os: macos-15-intel
             label: macos-x64
-            tasks: :app:headlessRuntime:packageReleaseDistributionForCurrentOS
-            paths: |
-              app/headlessRuntime/build/compose/binaries/main-release/dmg/*.dmg
-              app/headlessRuntime/build/compose/binaries/main-release/pkg/*.pkg
+            tasks: :app:headlessRuntime:packageReleaseDmg
+            paths: app/headlessRuntime/build/compose/binaries/main-release/dmg/*.dmg
           - os: macos-15
             label: macos-arm64
-            tasks: :app:headlessRuntime:packageReleaseDistributionForCurrentOS
-            paths: |
-              app/headlessRuntime/build/compose/binaries/main-release/dmg/*.dmg
-              app/headlessRuntime/build/compose/binaries/main-release/pkg/*.pkg
+            tasks: :app:headlessRuntime:packageReleaseDmg
+            paths: app/headlessRuntime/build/compose/binaries/main-release/dmg/*.dmg
     env:
       ORG_GRADLE_PROJECT_releaseVersion: ${{ needs.prepare.outputs.version }}
       ORG_GRADLE_PROJECT_includeProMain: ${{ matrix.edition == 'pro' }}
@@ -342,13 +324,6 @@ jobs:
         with:
           distribution: ${{ matrix.platform.java_distribution || 'temurin' }}
           java-version: ${{ env.JAVA_VERSION }}
-
-      - name: Install Linux packaging tools
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes fakeroot rpm
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
@@ -389,6 +364,19 @@ jobs:
           $outputDir = 'app/headlessRuntime/build/compose/binaries/main-release/zip'
           New-Item -ItemType Directory -Force -Path $outputDir | Out-Null
           Compress-Archive -Path $appImage -DestinationPath "$outputDir/FolderSpan-Runtime-$version-$($webUi)-windows-arm64.zip" -Force
+
+      - name: Verify single platform package
+        shell: bash
+        env:
+          PACKAGE_PATH: ${{ matrix.platform.paths }}
+        run: |
+          shopt -s nullglob
+          # shellcheck disable=SC2206
+          packages=( $PACKAGE_PATH )
+          if (( ${#packages[@]} != 1 )) || [[ ! -f "${packages[0]}" ]]; then
+            echo "::error::Expected exactly one platform package; found ${#packages[@]}."
+            exit 1
+          fi
 
       - name: Upload Runtime packages
         uses: actions/upload-artifact@v7

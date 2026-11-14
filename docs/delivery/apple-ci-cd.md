@@ -1,6 +1,6 @@
 # Apple CI/CD 打包
 
-Apple 打包直接集成在现有 `.github/workflows/build-release.yml` 中，在 Actions 中统一使用 **Build and Release App**。其中 `ios` 任务生成 App Store / TestFlight IPA，`macos-store` 任务生成 Mac App Store PKG，既有 `desktop` 矩阵生成官网分发的 macOS Developer ID DMG / PKG。
+Apple 打包直接集成在现有 `.github/workflows/build-release.yml` 中，在 Actions 中统一使用 **Build and Release App**。其中 `ios` 任务生成 App Store / TestFlight IPA，`macos-store` 任务生成 Mac App Store PKG，既有 `desktop` 矩阵生成官网分发的 macOS Developer ID DMG。
 
 ## 首次配置
 
@@ -42,7 +42,7 @@ gh secret set IOS_CERTIFICATE_PASSWORD
 - `apple_build_number`：Apple 构建号，须高于已经上传的构建。留空使用当前发布工作流的运行序号；首次接入或重传时建议显式填写。支持 `3`、`100.1` 等格式，首段最多 4 位、后两段各最多 2 位。
 - `create_draft`：默认在全部构建通过后创建 GitHub Release 草稿；关闭时仍保存 Actions 产物。
 
-iOS 和 Mac App Store 任务通过 `APPLE_STORE_EDITION` 选择 `pro` 或 `no-pro`，构建 `pro` 时才拉取私有 Pro 子模块。本次 App Store Connect 提审使用 `no-pro` 产物。`MACOS_STORE_ARCH` 选择商店包的 `arm64` 或 `x64`，默认 `arm64`；当前是单架构包，不能将两个架构用同一商店版本和构建号分别上传。官网包沿用 Desktop 矩阵，分别构建 Intel、Apple Silicon 的 Pro 和普通版。
+iOS 和 Mac App Store 任务固定构建 Pro，并拉取私有 Pro 子模块。`MACOS_STORE_ARCH` 选择商店包的 `arm64` 或 `x64`，默认 `arm64`；当前是单架构包，不能将两个架构用同一商店版本和构建号分别上传。官网包沿用 Desktop 矩阵，仅构建 Intel、Apple Silicon 的 Pro DMG。
 
 统一发布流程先校验版本、构建号及商店配置，再执行共享质量检查，随后构建 Android、Web、Desktop 和已启用的 Apple 商店包；既有 Android 发布签名凭据同样需要配置。iOS 使用 macOS 26 Runner 的 Xcode，安装锁定的 CocoaPods 依赖，构建并校验真实 OpenSSL / curl / SSH / SMB 库后归档。原生库缓存绑定构建脚本、Xcode、架构及最低 iOS 17 版本。Mac 商店包使用 JDK 21 和现有 `macAppStore` 分发配置，通过 `packagePkg` 打包；官网包继续使用 Release 压缩任务。
 
@@ -50,10 +50,10 @@ iOS 和 Mac App Store 任务通过 `APPLE_STORE_EDITION` 选择 `pro` 或 `no-pr
 
 | 产物名 | 内容 |
 | --- | --- |
-| `apple-ios-app-store-<edition>` | 已签名 IPA，用于后续上传 App Store Connect / TestFlight |
-| `apple-ios-symbols-<edition>` | iOS 归档的 dSYM |
-| `apple-macos-app-store-<arch>-<edition>` | 已签名 Mac App Store PKG |
-| `release-desktop-macos-<x64\|arm64>-<edition>` | 启用官网签名后，为 Developer ID 签名、Apple 公证并装订票据的 DMG / PKG |
+| `apple-ios-app-store-pro` | 已签名 IPA，用于后续上传 App Store Connect / TestFlight |
+| `apple-ios-symbols-pro` | iOS 归档的 dSYM |
+| `apple-macos-app-store-<arch>-pro` | 已签名 Mac App Store PKG |
+| `release-desktop-macos-<x64\|arm64>-pro` | 启用官网签名后，为 Developer ID 签名、Apple 公证并装订票据的 DMG |
 
 产物保留 30 天。商店包仅导出，后续用 Transporter 等工具上传；流水线不创建 App Store 记录、不上传 TestFlight、不提交审核。商店包不会进入公开 GitHub Release 附件。官网公证会把安装包提交给 Apple 公证服务；公证失败、超时或票据验证失败时不上传官网产物。
 
@@ -64,9 +64,8 @@ iOS 和 Mac App Store 任务通过 `APPLE_STORE_EDITION` 选择 `pro` 或 `no-pr
 | Variable | 值与效果 |
 | --- | --- |
 | `APPLE_STORE_ENABLED` | `true`：`Build and Release App` 在 `v*` 标签或手动发布时执行内置的 `ios`、`macos-store` 任务，失败会阻止 GitHub Release 草稿创建 |
-| `APPLE_STORE_EDITION` | `pro` / `no-pro`，默认 `pro` |
 | `MACOS_STORE_ARCH` | `arm64` / `x64`，默认 `arm64` |
-| `APPLE_DIRECT_SIGNING_ENABLED` | `true`：现有 Desktop macOS 双架构、Pro/普通版 Release 矩阵启用签名和公证；成功后安装包仍进入 GitHub Release 草稿 |
+| `APPLE_DIRECT_SIGNING_ENABLED` | `true`：现有 Desktop macOS 双架构 Pro Release 矩阵启用签名和公证；成功后安装包仍进入 GitHub Release 草稿 |
 
 凭据配置完成后再开启变量。未开启商店变量时跳过 `ios` 和 `macos-store`；未开启官网签名变量时保持原有 macOS 临时签名方式。已启用的签名任务缺少凭据或签名失败时直接失败，不会自动降级签名。所有任务复用现有发布入口和共享质量检查。
 

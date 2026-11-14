@@ -2,6 +2,8 @@
 
 本文记录 FolderSpan 各平台的 Release 打包方式、必要准备和产物位置。除 iOS 命令特别说明外，命令均在仓库根目录执行。
 
+GitHub Actions 的预览和发布仅构建 Pro；每个平台/架构只保留一种分发格式：Android APK、Linux TAR.GZ、Windows x64 MSI、Windows ARM64 ZIP、macOS DMG，Apple 商店按要求使用 IPA/PKG。下文仍列出本地可手动执行的其他格式任务。
+
 ## 平台与产物速查
 
 | 平台 | Release 命令 | 产物位置 |
@@ -145,7 +147,7 @@ app/desktopApp/build/compose/binaries/main-release/
 | `packageReleaseDeb` | `main-release/deb/` | Debian/Ubuntu 安装包，需要系统提供 DEB 打包工具 |
 | `packageReleaseRpm` | `main-release/rpm/` | Fedora/RHEL 系安装包，需要系统提供 RPM 打包工具 |
 | `packageReleaseTarGz` | `main-release/targz/com.folderspan-<version>.tar.gz` | 对可运行目录进行归档，适合通用分发 |
-| Flatpak CLI | `main-release/flatpak/FolderSpan-<version>-<arch>.flatpak` | 封装 release app image；CI 分别生成 x86_64 与 aarch64 bundle |
+| Flatpak CLI | `main-release/flatpak/FolderSpan-<version>-<arch>.flatpak` | 封装 release app image；可按目标架构手动生成 bundle |
 
 也可执行当前系统已配置格式的聚合任务：
 
@@ -153,7 +155,7 @@ app/desktopApp/build/compose/binaries/main-release/
 ./gradlew :app:desktopApp:packageReleaseDistributionForCurrentOS
 ```
 
-该聚合任务不包含仓库自定义的 `packageReleaseTarGz`，需要时应单独执行。Flatpak 也不是 Compose Desktop 的原生 `TargetFormat`，由 GitHub Actions 在 release app image 生成后自动完成二次封装。
+该聚合任务不包含仓库自定义的 `packageReleaseTarGz`，需要时应单独执行。Flatpak 也不是 Compose Desktop 的原生 `TargetFormat`，可使用仓库中的 Flatpak 描述在 release app image 生成后单独封装；日常 CI 不再额外生成此格式。
 
 ### Windows
 
