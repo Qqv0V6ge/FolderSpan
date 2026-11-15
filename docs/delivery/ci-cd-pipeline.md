@@ -48,7 +48,7 @@ App 和 Headless 使用独立工作流、版本标签与 Release 草稿。推送
 共享测试包含：
 
 ```bash
-./gradlew --no-daemon :core:jvmTest :app:shared:jvmTest :app:desktopApp:test :app:headlessRuntime:compileKotlin :core:verifyNotificationRoutes
+./gradlew --no-daemon :core:jvmTest :app:shared:jvmTest :app:desktopApp:test :app:headlessRuntime:test :core:verifyNotificationRoutes
 ```
 
 测试逻辑统一位于 `shared-quality.yml`，仅验证 Pro，并执行 `:proMain:jvmTest`。Linux Runner 安装 Xvfb 和 WebRTC 原生运行库，在虚拟显示环境中执行真实桌面剪贴板及 WebRTC 测试。运行库列表依据 [webrtc-java 官方说明](https://jrtc.dev/guide/get-started)，保留 PulseAudio、udev、D-Bus 和 X11 输入扩展库 `libxi6` 等依赖。
@@ -81,7 +81,9 @@ Headless Runtime 的预览与正式打包统一位于独立的 `build-headless.y
 | `js` | 仅内嵌 JS Web UI |
 | `wasm` | 仅内嵌 Wasm Web UI |
 
-CI 先用 Web 矩阵分别构建 Pro 的 JS/Wasm，再由 Runtime Job 下载对应 ZIP，通过 `runtimeWebUiArchive` 复用。预览包内嵌 development 资源，正式包内嵌 production 资源，两者均显式配置正式网关。JS 与 Wasm 不合并、不自动回退；`none` 跳过归档下载和前端编译。共享质量检查在三种桌面 Runner 上编译 Runtime，核心 JVM 测试验证从发行 JAR 加载界面及 Wasm MIME 类型。
+CI 先用 Web 矩阵分别构建 Pro 的 JS/Wasm，再由 Runtime Job 下载对应 ZIP，通过 `runtimeWebUiArchive` 复用。预览包内嵌 development 资源，正式包内嵌 production 资源，两者均显式配置正式网关。JS 与 Wasm 不合并、不自动回退；`none` 跳过归档下载和前端编译。共享质量检查在三种桌面 Runner 上执行 `:app:headlessRuntime:test`，其中 Linux 在精简运行依赖下验证登录、TLS 身份、主机信息及文件操作；核心 JVM 测试验证从发行 JAR 加载界面及 Wasm MIME 类型。
+
+Headless 的运行与测试 classpath 排除 Material/图标、Foundation、动画、图片加载、配色、拖拽、界面导航、Compose 分页/注入适配及桌面通知依赖。共享 `core` 的编译依赖保持完整，Headless 继续保留业务代码使用的 Compose Runtime/图形基础类型、数据库、加密和网络依赖。上述集成测试仅在 Linux 执行，使用每次执行时清理的独立用户目录与文件首选项目录；其他平台跳过该测试，避免访问真实注册表或系统首选项。共享 `core` 仍含未执行的界面代码，后续新增主机服务路径时须在精简 classpath 下验证。
 
 预览产物名为 `preview-headless-runtime-<platform>-<none|js|wasm>-pro`；正式产物名为 `release-headless-runtime-<platform>-<none|js|wasm>-pro`。每个平台和架构仅保留一种格式：Linux 为 TAR.GZ，Windows x64 为 MSI，Windows ARM64 使用 Microsoft JDK 17 构建便携 ZIP，macOS 为 DMG。上传前校验恰好生成一个安装包。包内包含 Java Runtime。
 
