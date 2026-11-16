@@ -32,7 +32,7 @@
 | `tls-identity/*.fmi` | TLS 身份的加密载荷；文件名由加密名称转十六进制生成。 | 即使载荷已加密也按私钥材料保护，不得公开、替换或回滚。 |
 | `tls-identity/storage.salt` | 外层文件加密用的高熵盐，与 deviceId 一起派生存储密钥。 | 与身份文件同级保护；丢失会导致身份无法解密并重新生成。 |
 | `tls-identity/.*.tmp` | TLS 身份原子写入期间产生的临时文件，可能包含完整加密载荷。 | 与正式 `.fmi` 文件同级保护；仅由身份存储实现清理。 |
-| Desktop `secure-settings/` | AES-GCM 金库：主密钥 `master.key` 与密文 `values.v1`，保存会话 Token、Access Key、设备 TLS PKCS12 口令、凭据包装密钥（DEK）等。 | 与数据库同级；清理账号设置时删除该目录。 |
+| Desktop `secure-settings/` | AES-GCM 金库：主密钥 `master.key` 与密文 `values.v1`，保存会话 Token、Access Key、设备 TLS PKCS12 口令、凭据包装密钥（DEK）等。 | 与数据库同级；单独清理设置与登录信息时保留设备 ID、TLS 口令及数据包装密钥，清除其他敏感设置；清理应用数据时随整个数据根删除。 |
 | Desktop Java Preferences | 非敏感设置（主题、端口、开关）。敏感键只写入 `secure-settings/`。 | 远端接口不得枚举或修改。 |
 | iOS Keychain（`com.folderspan.secure-settings`） | 会话 Token、Access Key、设备 ID、凭据包装密钥等敏感设置。 | 仅应用访问；账号清理时删除该服务下的 Generic Password。 |
 | Android `secure_settings` DataStore | 经 Tink AEAD 加密的设置，包括设备标识、连接与服务配置等。 | 仅允许应用私有访问；不得复制到公共存储或日志。 |
@@ -47,6 +47,7 @@
 | `share-history/` | 文件共享历史及其 Protobuf 行式记录。 | 泄露文件名、路径、设备和传输时间等隐私。 |
 | `task-runtime/` | 正在执行或待恢复任务的运行态、队列和进度文件。 | 修改会破坏恢复、重复执行或造成任务状态不一致。 |
 | `task-failure-results/` | 任务失败明细及错误记录。 | 可能包含路径、设备、网络端点和错误上下文。 |
+| `cache/task-cleanup/` | 外部任务产物的清理记录与收据。 | 清理普通缓存时保留，避免失去外部残留产物的追踪依据；整个应用数据清理时删除。 |
 | `sync-stage/` | 同步过程的暂存文件。 | 可能包含用户文件的完整或部分副本；不得视为普通缓存公开。 |
 | `device_logs/` | 按设备保存的请求/诊断日志。 | 可能泄露设备 ID、请求路径、端点和错误信息。 |
 
@@ -70,9 +71,21 @@
 实际根路径由平台沙箱和系统 API 决定，不能通过字符串拼接假定所有设备一致：
 
 - Android：`folderspan.db` 位于应用私有数据库目录；`tls-identity/` 位于 `filesDir`；上述运行态和编辑器目录主要位于应用私有 files/cache 目录。
-- Desktop：应用数据根目录为 macOS `~/Library/Application Support/FolderSpan`、Windows `%APPDATA%/FolderSpan`、Linux `~/.local/share/FolderSpan`；数据库、`tls-identity/`、`secure-settings/`、JVM Pro HTTP 缓存 `pro_http_cache/` 与运行态缓存 `cache/`（目录 `0700`、文件 `0600`）位于该应用数据根目录。编辑器备份/恢复、任务运行态、失败明细、设备日志、同步暂存与 MCP 暂存都在 `cache/` 下，不再使用全局 `java.io.tmpdir`。
+- Desktop：应用数据根目录为 macOS `~/Library/Application Support/FolderSpan`、Windows `%APPDATA%/FolderSpan`、Linux `$XDG_DATA_HOME/FolderSpan`（未设置或不是绝对路径时回退到 `~/.local/share/FolderSpan`）。Flatpak 对应 `~/.var/app/com.folderspan.FolderSpan/data/FolderSpan`。数据库、`tls-identity/`、`secure-settings/`、JVM Pro HTTP 缓存 `pro_http_cache/` 与运行态缓存 `cache/`（目录 `0700`、文件 `0600`）位于该应用数据根目录。编辑器备份/恢复、任务运行态、失败明细、设备日志、同步暂存与 MCP 暂存都在 `cache/` 下，不再使用全局 `java.io.tmpdir`。
+- Desktop 数据清理请求 `.folderspan-cleanup-pending` 也位于应用数据根目录，只能由使用同一数据根的实例执行。升级前遗留于 HOME 的清理请求不自动执行，需要在应用内重新发起。Flatpak 启动器通过 `java.util.prefs.userRoot` 将 Java Preferences 限定在其应用数据根下；首次启用独立偏好设置时使用默认非敏感设置，保留宿主机旧设置。TLS 身份、设备 ID 与随机盐必须属于同一安装实例，不跨普通版和 Flatpak 自动复制或重置。
+- Flatpak 启动器要求 `XDG_DATA_HOME` 为绝对路径；缺失、为空或为相对路径时直接报错退出，不回退到宿主机存储。仅清理设置与登录信息不能删除证书和现有数据库仍依赖的设备 ID、TLS PKCS12 口令及数据包装密钥；这些材料由应用数据清理统一删除。
 - iOS：`folderspan.db` 位于应用沙箱；TLS 身份位于 `Library/Application Support/FolderSpan/tls-identity`。数据库文件与 TLS 身份目录均设置 `NSURLIsExcludedFromBackupKey` 与 `NSFileProtectionCompleteUntilFirstUserAuthentication`。非敏感设置位于 FolderSpan 的 `NSUserDefaults` 域，敏感设置位于 Keychain 服务 `com.folderspan.secure-settings`。
 - Web：设置位于浏览器 `localStorage`。敏感键不写明文，而是经 AES-GCM 写入 `settings.web.secretVault.values`；包装密钥在 `settings.web.secretVault.master`。文件和运行态数据可能位于内存文件系统、OPFS 或 `/tmp` 风格的虚拟路径。浏览器存储仍属于用户敏感数据。
+
+## Linux 与 Flatpak 的其他路径
+
+- 安装文件与共享运行库由 Flatpak 管理：系统级安装通常位于 `/var/lib/flatpak/app/`、`/var/lib/flatpak/runtime/`，沙箱内分别挂载为 `/app`、`/usr`。这些目录用于读取程序和资源，不用于保存应用身份或业务记录。用户级安装位置不同，以 `flatpak info --show-location` 为准。
+- Flatpak 自身的配置、图形缓存和运行库缓存位于 `~/.var/app/com.folderspan.FolderSpan/` 的 `config/`、`cache/`、`.ld.so/` 等目录。JVM 等第三方运行库还可能生成字体或原生库缓存；这些不作为 FolderSpan 的设备 ID、TLS 身份、凭据或数据库存储。
+- Linux 自启动条目属于宿主桌面配置。普通版使用 `$XDG_CONFIG_HOME/autostart/com.folderspan.desktop`（默认 `~/.config`）；Flatpak 使用宿主 `HOST_XDG_CONFIG_HOME`（缺省为 `~/.config`）下的 `autostart/com.folderspan.FolderSpan.desktop`，启动命令为 `flatpak run com.folderspan.FolderSpan`。启用、检查和删除均使用同一条目，禁止覆盖或移除另一种安装的条目。
+- 托盘图片使用系统临时目录中的唯一文件并在退出时删除；Web UI 会话使用唯一临时目录并随会话释放。它们没有跨重启读取身份材料的职责。显示缩放、系统主题等只读取宿主桌面配置，不将其当作应用私有存储。
+- 用户选择的同步或加密目标中可能存在 `.folderspan-recycle/`、`.folderspan-tmp-*`、`.folderspan-vault/` 等业务文件。它们属于该目标及任务的生命周期，不能整体搬到应用数据根，也不能由清理本机偏好设置或应用缓存删除。
+- 清理“缓存与日志”包含 `cache/mcp-file-staging/`、`cache/content-transfers/` 和 `cache/folderspan-capture.log`；保留身份材料及 `cache/task-cleanup/` 中仍用于跟踪外部产物的清理收据。
+- 回归检查覆盖普通版与 Flatpak 交替重启的真实 TLS 加载、设置清理后的证书指纹稳定、宿主数据文件内容不变、自启动条目隔离和启动器路径检查；启动器检查纳入共享质量 CI。
 
 ## 新增数据时的维护要求
 

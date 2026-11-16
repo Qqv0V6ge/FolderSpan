@@ -55,6 +55,7 @@
 - ui/screen/network/form / 原有网络添加、编辑页面共用的协议表单、统一存储字段及授权状态：app/shared/src/commonMain/kotlin/com/folderspan/ui/screen/network/form/README.md
 - ui / 界面开发代理指南概览：app/shared/src/commonMain/kotlin/com/folderspan/ui/AGENTS.md
 - ui/components / 组件规范：app/shared/src/commonMain/kotlin/com/folderspan/ui/components/README.md
+- docs/security / 敏感文件与目录清单、平台数据根、Flatpak 存储与自启动隔离、设置清理保留安装密钥及回归检查：docs/security/sensitive-files-and-directories.md
 - docs/security / 第十五轮全仓安全审计（FS-49 八个文件变更入口的符号链接与 FS-50 来源/CORS 边界修复、源码核对修正、无旧兼容或迁移的交付约束、47 项回归及 JVM/JS/Wasm 编译证据，保留原有明文 HTTP 风险）：docs/security/2026-10-04-security-audit-round-15.md
 - docs/security / 第十六轮全仓安全审计（原 16/17 文件来自同轮扫描，登记 FS-51 / FS-52，本地读入口及 JVM/Android SFTP/SMB 已修复，82 项专项通过，注明 iOS 尚未修复与 SMB 服务端透明解析边界）：docs/security/2026-10-04-security-audit-round-16.md
 - packaging / 免费渠道打包配方、安装升级与启动验证、候选下载和后续上架事项：packaging/README.md
