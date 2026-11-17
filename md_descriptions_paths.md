@@ -40,7 +40,7 @@
 - docs/networking / MCP 流式 HTTP 服务（含原生生命周期与运行时客户端监听归属、令牌权限范围、本机默认监听与可选局域网、HTTP/HTTPS 端点、仅列出和连接已发现设备的工具、四数据源跨源操作、4 MiB 范围读取、512 KiB 直接写入/追加、目录创建、乐观并发条件、敏感度标记、同步任务执行设备检查与排队状态、安全说明）；含终态任务清理失败码、同 ID 重试与数据保护边界，以及同步模式、待处理状态、条件等待与确认边界：docs/networking/mcp-http-server.md
 - docs/networking / 无界面运行时网页界面与桌面端原有服务隔离（run 与 IDEA hotRun 开发版资源快速启动、none/JS/Wasm 独立发行与 JAR 资源读取、访问密钥离线重置与存储位置、端口 12043、统一运行时登录与内联目标切换、移除 standalone、显式会话令牌、默认跨域访问与可选来源白名单、明文 HTTP 风险、WebSocket 平台协议与 HTTP 正文、宿主设备/FSAR 正文直接传输与分享范围响应、原生目录数量与不可读回退同步、轻量递归统计、完整文件名与冲突原因、受限目录计数边界、符号链接拒绝、有界事件推送、浏览器目标隔离与资源回收）：docs/networking/web-ui.md
 - docs/networking / 同账号设备局域网自动连接（含本机默认关闭开关、五分钟可信快照、严格身份字段、显式授权模式、发现/连接签名证明、防重放与临时授权撤销）：docs/networking/account-device-lan-auto-connect.md
-- docs/networking / WebRTC 统一会话的候选期限、双栈与多 TURN URI、原生服务错误码、认证观测方向、Linux 地址切换、浏览器与双 Android 互通、SSH Mac/iOS、严格测试 CA 的 Android TLS 443 中继/证书拒绝复验、资源恢复、可选负载反馈协商、有界采样、原接收时间与会话共享预算、锁文件边界：docs/networking/device-session-over-webrtc.md
+- docs/networking / WebRTC 统一会话的候选期限、双栈与多 TURN URI、原生服务错误码、认证观测方向、Linux 地址切换、浏览器与双 Android 互通、SSH Mac/iOS、严格测试 CA 的 Android TLS 443 中继/证书拒绝复验、资源恢复、可选负载反馈协商、有界采样、原接收时间与会话共享预算、独立会话授权、连接替换清理与认证错误传播、锁文件边界：docs/networking/device-session-over-webrtc.md
 - docs/networking / 唯一 FSAR2 小文件流格式、编解码器能力协商、会话/WebRTC/链接分享映射、原生分享只读与链接上传独立边界及跨平台回滚说明：docs/networking/fsar-stream-transfer.md
 - docs/product / 各平台权限检查、显式申请与设置入口、Android 通知总开关及拒绝恢复、iOS/macOS 局域网、Windows/Linux 通知和防火墙引导、网页站点与文件授权说明、未知状态及可选高级权限：docs/product/permissions.md
 - docs/product / 通知开发说明、各平台权限、跨平台原生动作和前后台分发策略、账号通知 Markdown 与路由、公开公告及应用更新客户端，以及 SyncRun 任务通知的确认/详情路由、去重、级别和脱敏边界、组运行快照模式与实际目标提示：docs/product/notifications.md
