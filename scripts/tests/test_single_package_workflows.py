@@ -6,6 +6,8 @@ import tempfile
 import textwrap
 import unittest
 
+from test_platform_selection_workflows import workflow_matrices
+
 
 WORKFLOWS = Path(__file__).resolve().parents[2] / ".github" / "workflows"
 
@@ -26,13 +28,9 @@ class SinglePackageWorkflowsTest(unittest.TestCase):
     def test_each_platform_selects_one_matching_packaging_task_and_output(self):
         entries = 0
         for path in WORKFLOWS.glob("build-*.yml"):
-            for block in re.split(r"^          - os: ", path.read_text(), flags=re.M)[1:]:
-                task_match = re.search(r"^            tasks: (.+)$", block, re.M)
-                if not task_match:
-                    continue
-                label = re.search(r"^            label: (.+)$", block, re.M).group(1)
-                output = re.search(r"^            paths: (.+)$", block, re.M).group(1)
-                task = task_match.group(1)
+            native = [entry for group, items in workflow_matrices(path).items() if group != "web" for entry in items]
+            for entry in native:
+                label, output, task = entry["label"], entry["paths"], entry["tasks"]
                 with self.subTest(workflow=path.name, platform=label, output=output):
                     module = re.search(r":app:(desktopApp|headlessRuntime):", task).group(1)
                     mode = "Release" if "/main-release/" in output else ""

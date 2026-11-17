@@ -8,6 +8,36 @@ on:
       - "headless-v*"
   workflow_dispatch:
     inputs:
+      build_linux_x64:
+        description: "打包 Linux x64"
+        type: boolean
+        required: true
+        default: true
+      build_linux_arm64:
+        description: "打包 Linux ARM64"
+        type: boolean
+        required: true
+        default: true
+      build_windows_x64:
+        description: "打包 Windows x64"
+        type: boolean
+        required: true
+        default: true
+      build_windows_arm64:
+        description: "打包 Windows ARM64"
+        type: boolean
+        required: true
+        default: true
+      build_macos_x64:
+        description: "打包 macOS x64"
+        type: boolean
+        required: true
+        default: true
+      build_macos_arm64:
+        description: "打包 macOS ARM64"
+        type: boolean
+        required: true
+        default: true
       build_type:
         description: "构建类型"
         required: true
@@ -44,6 +74,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
+      native: ${{ steps.matrix.outputs.native }}
+      native_release: ${{ steps.matrix.outputs.native_release }}
       build_type: ${{ steps.version.outputs.build_type }}
       version: ${{ steps.version.outputs.version }}
       tag: ${{ steps.version.outputs.tag }}
@@ -79,6 +111,32 @@ jobs:
           echo "build_type=$BUILD_TYPE" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=headless-v$version" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v6
+      - name: Select package platforms
+        id: matrix
+        env:
+          BUILD_INPUTS: ${{ toJSON(inputs) }}
+          PACKAGE_MATRIX: >-
+            {
+              "native": [
+                {"os": "ubuntu-24.04", "label": "linux-x64", "tasks": ":app:headlessRuntime:packageTarGz", "paths": "app/headlessRuntime/build/compose/binaries/main/targz/*.tar.gz"},
+                {"os": "ubuntu-24.04-arm", "label": "linux-arm64", "tasks": ":app:headlessRuntime:packageTarGz", "paths": "app/headlessRuntime/build/compose/binaries/main/targz/*.tar.gz"},
+                {"os": "windows-2025", "label": "windows-x64", "tasks": ":app:headlessRuntime:packageMsi", "paths": "app/headlessRuntime/build/compose/binaries/main/msi/*.msi"},
+                {"os": "windows-11-arm", "label": "windows-arm64", "java_distribution": "microsoft", "tasks": ":app:headlessRuntime:createDistributable", "paths": "app/headlessRuntime/build/compose/binaries/main/zip/*.zip"},
+                {"os": "macos-15-intel", "label": "macos-x64", "tasks": ":app:headlessRuntime:packageDmg", "paths": "app/headlessRuntime/build/compose/binaries/main/dmg/*.dmg"},
+                {"os": "macos-15", "label": "macos-arm64", "tasks": ":app:headlessRuntime:packageDmg", "paths": "app/headlessRuntime/build/compose/binaries/main/dmg/*.dmg"}
+              ],
+              "native_release": [
+                {"os": "ubuntu-24.04", "label": "linux-x64", "tasks": ":app:headlessRuntime:packageReleaseTarGz", "paths": "app/headlessRuntime/build/compose/binaries/main-release/targz/*.tar.gz"},
+                {"os": "ubuntu-24.04-arm", "label": "linux-arm64", "tasks": ":app:headlessRuntime:packageReleaseTarGz", "paths": "app/headlessRuntime/build/compose/binaries/main-release/targz/*.tar.gz"},
+                {"os": "windows-2025", "label": "windows-x64", "tasks": ":app:headlessRuntime:packageReleaseMsi", "paths": "app/headlessRuntime/build/compose/binaries/main-release/msi/*.msi"},
+                {"os": "windows-11-arm", "label": "windows-arm64", "java_distribution": "microsoft", "tasks": ":app:headlessRuntime:createReleaseDistributable", "paths": "app/headlessRuntime/build/compose/binaries/main-release/zip/*.zip"},
+                {"os": "macos-15-intel", "label": "macos-x64", "tasks": ":app:headlessRuntime:packageReleaseDmg", "paths": "app/headlessRuntime/build/compose/binaries/main-release/dmg/*.dmg"},
+                {"os": "macos-15", "label": "macos-arm64", "tasks": ":app:headlessRuntime:packageReleaseDmg", "paths": "app/headlessRuntime/build/compose/binaries/main-release/dmg/*.dmg"}
+              ]
+            }
+        run: python3 scripts/ci/select-build-targets.py >> "$GITHUB_OUTPUT"
 
   quality:
     needs: prepare
@@ -144,7 +202,7 @@ jobs:
   preview:
     name: Package Headless Runtime preview (${{ matrix.platform.label }}, ${{ matrix.web_ui }}, ${{ matrix.edition }})
     needs: [prepare, quality, web]
-    if: needs.prepare.outputs.build_type == 'preview'
+    if: (needs.prepare.outputs.build_type == 'preview') && needs.prepare.outputs.native != '[]'
     runs-on: ${{ matrix.platform.os }}
     timeout-minutes: 120
     strategy:
@@ -152,32 +210,7 @@ jobs:
       matrix:
         edition: [pro]
         web_ui: [none, js, wasm]
-        platform:
-          - os: ubuntu-24.04
-            label: linux-x64
-            tasks: :app:headlessRuntime:packageTarGz
-            paths: app/headlessRuntime/build/compose/binaries/main/targz/*.tar.gz
-          - os: ubuntu-24.04-arm
-            label: linux-arm64
-            tasks: :app:headlessRuntime:packageTarGz
-            paths: app/headlessRuntime/build/compose/binaries/main/targz/*.tar.gz
-          - os: windows-2025
-            label: windows-x64
-            tasks: :app:headlessRuntime:packageMsi
-            paths: app/headlessRuntime/build/compose/binaries/main/msi/*.msi
-          - os: windows-11-arm
-            label: windows-arm64
-            java_distribution: microsoft
-            tasks: :app:headlessRuntime:createDistributable
-            paths: app/headlessRuntime/build/compose/binaries/main/zip/*.zip
-          - os: macos-15-intel
-            label: macos-x64
-            tasks: :app:headlessRuntime:packageDmg
-            paths: app/headlessRuntime/build/compose/binaries/main/dmg/*.dmg
-          - os: macos-15
-            label: macos-arm64
-            tasks: :app:headlessRuntime:packageDmg
-            paths: app/headlessRuntime/build/compose/binaries/main/dmg/*.dmg
+        platform: ${{ fromJSON(needs.prepare.outputs.native) }}
     env:
       ORG_GRADLE_PROJECT_releaseVersion: ${{ needs.prepare.outputs.version }}
       ORG_GRADLE_PROJECT_includeProMain: ${{ matrix.edition == 'pro' }}
@@ -272,7 +305,7 @@ jobs:
   release:
     name: Package Headless Runtime (${{ matrix.platform.label }}, ${{ matrix.web_ui }}, ${{ matrix.edition }})
     needs: [prepare, quality, web]
-    if: needs.prepare.outputs.build_type == 'release'
+    if: (needs.prepare.outputs.build_type == 'release') && needs.prepare.outputs.native_release != '[]'
     runs-on: ${{ matrix.platform.os }}
     timeout-minutes: 120
     strategy:
@@ -280,32 +313,7 @@ jobs:
       matrix:
         edition: [pro]
         web_ui: [none, js, wasm]
-        platform:
-          - os: ubuntu-24.04
-            label: linux-x64
-            tasks: :app:headlessRuntime:packageReleaseTarGz
-            paths: app/headlessRuntime/build/compose/binaries/main-release/targz/*.tar.gz
-          - os: ubuntu-24.04-arm
-            label: linux-arm64
-            tasks: :app:headlessRuntime:packageReleaseTarGz
-            paths: app/headlessRuntime/build/compose/binaries/main-release/targz/*.tar.gz
-          - os: windows-2025
-            label: windows-x64
-            tasks: :app:headlessRuntime:packageReleaseMsi
-            paths: app/headlessRuntime/build/compose/binaries/main-release/msi/*.msi
-          - os: windows-11-arm
-            label: windows-arm64
-            java_distribution: microsoft
-            tasks: :app:headlessRuntime:createReleaseDistributable
-            paths: app/headlessRuntime/build/compose/binaries/main-release/zip/*.zip
-          - os: macos-15-intel
-            label: macos-x64
-            tasks: :app:headlessRuntime:packageReleaseDmg
-            paths: app/headlessRuntime/build/compose/binaries/main-release/dmg/*.dmg
-          - os: macos-15
-            label: macos-arm64
-            tasks: :app:headlessRuntime:packageReleaseDmg
-            paths: app/headlessRuntime/build/compose/binaries/main-release/dmg/*.dmg
+        platform: ${{ fromJSON(needs.prepare.outputs.native_release) }}
     env:
       ORG_GRADLE_PROJECT_releaseVersion: ${{ needs.prepare.outputs.version }}
       ORG_GRADLE_PROJECT_includeProMain: ${{ matrix.edition == 'pro' }}

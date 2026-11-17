@@ -8,6 +8,52 @@ on:
     branches:
       - master
   workflow_dispatch:
+    inputs:
+      build_android:
+        description: "打包 Android"
+        type: boolean
+        required: true
+        default: true
+      build_linux_x64:
+        description: "打包 Linux x64"
+        type: boolean
+        required: true
+        default: true
+      build_linux_arm64:
+        description: "打包 Linux ARM64"
+        type: boolean
+        required: true
+        default: true
+      build_windows_x64:
+        description: "打包 Windows x64"
+        type: boolean
+        required: true
+        default: true
+      build_windows_arm64:
+        description: "打包 Windows ARM64"
+        type: boolean
+        required: true
+        default: true
+      build_macos_x64:
+        description: "打包 macOS x64"
+        type: boolean
+        required: true
+        default: true
+      build_macos_arm64:
+        description: "打包 macOS ARM64"
+        type: boolean
+        required: true
+        default: true
+      build_web_js:
+        description: "打包 Web JavaScript"
+        type: boolean
+        required: true
+        default: true
+      build_web_wasm:
+        description: "打包 Web WebAssembly"
+        type: boolean
+        required: true
+        default: true
 
 permissions:
   contents: read
@@ -23,13 +69,45 @@ env:
   ORG_GRADLE_PROJECT_androidVersionCode: ${{ github.run_number }}
 
 jobs:
+  targets:
+    name: Select package platforms
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      web: ${{ steps.matrix.outputs.web }}
+      native: ${{ steps.matrix.outputs.native }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Select package platforms
+        id: matrix
+        env:
+          BUILD_INPUTS: ${{ toJSON(inputs) }}
+          PACKAGE_MATRIX: >-
+            {
+              "web": [
+                {"label": "js", "target": "js"},
+                {"label": "wasm", "target": "wasmJs"}
+              ],
+              "native": [
+                {"os": "ubuntu-24.04", "label": "linux-x64", "tasks": ":app:desktopApp:packageTarGz", "paths": "app/desktopApp/build/compose/binaries/main/targz/*.tar.gz"},
+                {"os": "ubuntu-24.04-arm", "label": "linux-arm64", "tasks": ":app:desktopApp:packageTarGz", "paths": "app/desktopApp/build/compose/binaries/main/targz/*.tar.gz"},
+                {"os": "windows-2025", "label": "windows-x64", "tasks": ":app:desktopApp:packageMsi", "paths": "app/desktopApp/build/compose/binaries/main/msi/*.msi"},
+                {"os": "windows-11-arm", "label": "windows-arm64", "java_distribution": "microsoft", "tasks": ":app:desktopApp:createDistributable", "paths": "app/desktopApp/build/compose/binaries/main/zip/*.zip"},
+                {"os": "macos-15-intel", "label": "macos-x64", "tasks": ":app:desktopApp:packageDmg", "paths": "app/desktopApp/build/compose/binaries/main/dmg/*.dmg"},
+                {"os": "macos-15", "label": "macos-arm64", "tasks": ":app:desktopApp:packageDmg", "paths": "app/desktopApp/build/compose/binaries/main/dmg/*.dmg"}
+              ]
+            }
+        run: python3 scripts/ci/select-build-targets.py >> "$GITHUB_OUTPUT"
+
   quality:
+    needs: targets
     uses: ./.github/workflows/shared-quality.yml
     secrets:
       PROMAIN_REPOSITORY_TOKEN: ${{ secrets.PROMAIN_REPOSITORY_TOKEN }}
 
   android:
     name: Package Android preview (${{ matrix.edition }})
+    if: (github.event_name != 'workflow_dispatch' || inputs.build_android)
     needs: quality
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -68,18 +146,15 @@ jobs:
 
   web:
     name: Package Web preview (${{ matrix.platform.label }}, ${{ matrix.edition }})
-    needs: quality
+    needs: [targets, quality]
+    if: needs.targets.outputs.web != '[]'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         edition: [pro]
-        platform:
-          - label: js
-            target: js
-          - label: wasm
-            target: wasmJs
+        platform: ${{ fromJSON(needs.targets.outputs.web) }}
     env:
       ORG_GRADLE_PROJECT_includeProMain: ${{ matrix.edition == 'pro' }}
     steps:
@@ -121,40 +196,15 @@ jobs:
 
   desktop:
     name: Package Desktop preview (${{ matrix.platform.label }}, ${{ matrix.edition }})
-    needs: quality
-    if: github.event_name != 'pull_request'
+    needs: [targets, quality]
+    if: (github.event_name != 'pull_request') && needs.targets.outputs.native != '[]'
     runs-on: ${{ matrix.platform.os }}
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
         edition: [pro]
-        platform:
-          - os: ubuntu-24.04
-            label: linux-x64
-            tasks: :app:desktopApp:packageTarGz
-            paths: app/desktopApp/build/compose/binaries/main/targz/*.tar.gz
-          - os: ubuntu-24.04-arm
-            label: linux-arm64
-            tasks: :app:desktopApp:packageTarGz
-            paths: app/desktopApp/build/compose/binaries/main/targz/*.tar.gz
-          - os: windows-2025
-            label: windows-x64
-            tasks: :app:desktopApp:packageMsi
-            paths: app/desktopApp/build/compose/binaries/main/msi/*.msi
-          - os: windows-11-arm
-            label: windows-arm64
-            java_distribution: microsoft
-            tasks: :app:desktopApp:createDistributable
-            paths: app/desktopApp/build/compose/binaries/main/zip/*.zip
-          - os: macos-15-intel
-            label: macos-x64
-            tasks: :app:desktopApp:packageDmg
-            paths: app/desktopApp/build/compose/binaries/main/dmg/*.dmg
-          - os: macos-15
-            label: macos-arm64
-            tasks: :app:desktopApp:packageDmg
-            paths: app/desktopApp/build/compose/binaries/main/dmg/*.dmg
+        platform: ${{ fromJSON(needs.targets.outputs.native) }}
     env:
       ORG_GRADLE_PROJECT_includeProMain: ${{ matrix.edition == 'pro' }}
     steps:
