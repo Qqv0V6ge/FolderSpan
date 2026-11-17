@@ -120,12 +120,12 @@ jobs:
           PACKAGE_MATRIX: >-
             {
               "native": [
-                {"os": "ubuntu-24.04", "label": "linux-x64", "tasks": ":app:headlessRuntime:packageTarGz", "paths": "app/headlessRuntime/build/compose/binaries/main/targz/*.tar.gz"},
-                {"os": "ubuntu-24.04-arm", "label": "linux-arm64", "tasks": ":app:headlessRuntime:packageTarGz", "paths": "app/headlessRuntime/build/compose/binaries/main/targz/*.tar.gz"},
-                {"os": "windows-2025", "label": "windows-x64", "tasks": ":app:headlessRuntime:packageMsi", "paths": "app/headlessRuntime/build/compose/binaries/main/msi/*.msi"},
-                {"os": "windows-11-arm", "label": "windows-arm64", "java_distribution": "microsoft", "tasks": ":app:headlessRuntime:createDistributable", "paths": "app/headlessRuntime/build/compose/binaries/main/zip/*.zip"},
-                {"os": "macos-15-intel", "label": "macos-x64", "tasks": ":app:headlessRuntime:packageDmg", "paths": "app/headlessRuntime/build/compose/binaries/main/dmg/*.dmg"},
-                {"os": "macos-15", "label": "macos-arm64", "tasks": ":app:headlessRuntime:packageDmg", "paths": "app/headlessRuntime/build/compose/binaries/main/dmg/*.dmg"}
+                {"os": "ubuntu-24.04", "label": "linux-x64", "tasks": ":app:headlessRuntime:packageReleaseTarGz", "paths": "app/headlessRuntime/build/compose/binaries/main-release/targz/*.tar.gz"},
+                {"os": "ubuntu-24.04-arm", "label": "linux-arm64", "tasks": ":app:headlessRuntime:packageReleaseTarGz", "paths": "app/headlessRuntime/build/compose/binaries/main-release/targz/*.tar.gz"},
+                {"os": "windows-2025", "label": "windows-x64", "tasks": ":app:headlessRuntime:packageReleaseMsi", "paths": "app/headlessRuntime/build/compose/binaries/main-release/msi/*.msi"},
+                {"os": "windows-11-arm", "label": "windows-arm64", "java_distribution": "microsoft", "tasks": ":app:headlessRuntime:createReleaseDistributable", "paths": "app/headlessRuntime/build/compose/binaries/main-release/zip/*.zip"},
+                {"os": "macos-15-intel", "label": "macos-x64", "tasks": ":app:headlessRuntime:packageReleaseDmg", "paths": "app/headlessRuntime/build/compose/binaries/main-release/dmg/*.dmg"},
+                {"os": "macos-15", "label": "macos-arm64", "tasks": ":app:headlessRuntime:packageReleaseDmg", "paths": "app/headlessRuntime/build/compose/binaries/main-release/dmg/*.dmg"}
               ],
               "native_release": [
                 {"os": "ubuntu-24.04", "label": "linux-x64", "tasks": ":app:headlessRuntime:packageReleaseTarGz", "paths": "app/headlessRuntime/build/compose/binaries/main-release/targz/*.tar.gz"},
@@ -181,14 +181,14 @@ jobs:
       - name: Build Web distribution
         run: >-
           ./gradlew --no-daemon --max-workers=1
-          :app:webApp:${{ matrix.platform.target }}${{ needs.prepare.outputs.build_type == 'release' && 'BrowserDistribution' || 'BrowserDevelopmentExecutableDistribution' }}
+          :app:webApp:${{ matrix.platform.target }}BrowserDistribution
           --stacktrace
 
       - name: Create Web archive
         shell: bash
         run: |
           archive="$GITHUB_WORKSPACE/folderspan-web-${{ matrix.platform.label }}-${{ matrix.edition }}-${ORG_GRADLE_PROJECT_releaseVersion#v}.zip"
-          cd app/webApp/build/dist/${{ matrix.platform.target }}/${{ needs.prepare.outputs.build_type == 'release' && 'productionExecutable' || 'developmentExecutable' }}
+          cd app/webApp/build/dist/${{ matrix.platform.target }}/productionExecutable
           zip -q -r "$archive" .
 
       - name: Upload Web package
@@ -265,8 +265,8 @@ jobs:
         run: |
           $version = $env:ORG_GRADLE_PROJECT_releaseVersion
           $webUi = $env:ORG_GRADLE_PROJECT_runtimeWebUi
-          $appImage = 'app/headlessRuntime/build/compose/binaries/main/app/FolderSpan-Runtime'
-          $outputDir = 'app/headlessRuntime/build/compose/binaries/main/zip'
+          $appImage = 'app/headlessRuntime/build/compose/binaries/main-release/app/FolderSpan-Runtime'
+          $outputDir = 'app/headlessRuntime/build/compose/binaries/main-release/zip'
           New-Item -ItemType Directory -Force -Path $outputDir | Out-Null
           Compress-Archive -Path $appImage -DestinationPath "$outputDir/FolderSpan-Runtime-$version-$($webUi)-preview-windows-arm64.zip" -Force
 
