@@ -63,17 +63,17 @@ JVM 测试限制 Gradle 为 2 个 worker，Gradle 堆为 3 GiB，Kotlin 编译�
 
 Web 预览与正式打包仅构建 Pro，分别运行 `js` / `wasm` 两个独立 Job。每个 Job 只构建对应目标；Wasm 对应 Gradle 的 `wasmJs` 目标。矩阵设置 `fail-fast: false`，一个组合失败不会取消其他组合；Release 草稿仍需全部 Web 组合成功后才能创建。
 
-预览分别执行 `jsBrowserDevelopmentExecutableDistribution` / `wasmJsBrowserDevelopmentExecutableDistribution`，上传 `preview-web-<js|wasm>-pro`。正式构建分别执行 `jsBrowserDistribution` / `wasmJsBrowserDistribution`，上传 `release-web-<js|wasm>-pro`。ZIP 文件名同样包含目标和版本类型，压缩包根目录直接包含 `index.html` 及完整部署资源。
+预览和正式构建均执行 `jsBrowserDistribution` / `wasmJsBrowserDistribution`，分别上传 `preview-web-<js|wasm>-pro` 和 `release-web-<js|wasm>-pro`。ZIP 文件名包含目标和渠道，压缩包根目录直接包含 `index.html` 及完整生产部署资源。
 
 正式 Web 打包通过 `NODE_OPTIONS=--max-old-space-size=8192` 为生产压缩提供 8 GiB Node.js 堆，避免默认堆限制导致 `ERR_WORKER_OUT_OF_MEMORY`。各 Job 使用 `--max-workers=1`，限制单个 Runner 内的构建并发。
 
 Web 冷构建在托管 Linux Runner 上可能超过 40 分钟，因此正式 Web Job 预留 60 分钟。生产压缩保持启用。
 
-`Build Preview` 不读取发布签名，只生成使用调试证书签名的 Debug APK。全平台 Desktop 预览包只在直接推送 `master` 或手动运行预览工作流时构建，Pull Request 不执行耗时较长的 Desktop 矩阵。
+`Build Preview` 使用正式签名的 Release APK 和 Release 桌面打包任务。需要签名的 Android 预览和 Desktop 预览只在直接推送 `master` 或手动运行时构建，Pull Request 不执行这两个打包作业。
 
 ## Headless Runtime 打包
 
-Headless Runtime 的预览与正式打包统一位于独立的 `build-headless.yml`。推送 `master` 时构建预览包；手动运行时通过 `build_type=preview|release` 选择类型，`version` 留空时预览版使用 `1.0.run_number`、正式版使用 `1.0.0`；推送 `headless-vMAJOR.MINOR.PATCH` 标签时按标签版本构建正式包。平台构建沿用 Desktop 的 `tasks` / `paths` 矩阵；每种构建类型覆盖 Linux、Windows、macOS 的 x64/ARM64，仅构建 Pro，保留三种界面组合，共 18 个矩阵 Job：
+Headless Runtime 的预览与正式打包统一位于独立的 `build-headless.yml`。推送 `master` 时构建预览包；手动运行时通过 `build_type=preview|release` 选择渠道，Preview 的 `version` 留空时沿用最近的 Headless 发布版本，Release 必须填写目标版本；推送 `headless-vMAJOR.MINOR.PATCH` 标签时按标签版本构建正式包。平台构建沿用 Desktop 的 `tasks` / `paths` 矩阵，可通过复选框选择 Linux、Windows、macOS 的 x64/ARM64，仅构建 Pro，保留三种界面组合，全部选中时共 18 个矩阵 Job：
 
 | `runtimeWebUi` | 内容 |
 | --- | --- |
@@ -81,7 +81,7 @@ Headless Runtime 的预览与正式打包统一位于独立的 `build-headless.y
 | `js` | 仅内嵌 JS Web UI |
 | `wasm` | 仅内嵌 Wasm Web UI |
 
-CI 先用 Web 矩阵分别构建 Pro 的 JS/Wasm，再由 Runtime Job 下载对应 ZIP，通过 `runtimeWebUiArchive` 复用。预览包内嵌 development 资源，正式包内嵌 production 资源，两者均显式配置正式网关。JS 与 Wasm 不合并、不自动回退；`none` 跳过归档下载和前端编译。共享质量检查在三种桌面 Runner 上执行 `:app:headlessRuntime:test`，其中 Linux 在精简运行依赖下验证登录、TLS 身份、主机信息及文件操作；核心 JVM 测试验证从发行 JAR 加载界面及 Wasm MIME 类型。
+CI 先用 Web 矩阵分别构建 Pro 的 JS/Wasm，再由 Runtime Job 下载对应 ZIP，通过 `runtimeWebUiArchive` 复用。预览和正式包均内嵌 production 资源，并显式配置正式网关。JS 与 Wasm 不合并、不自动回退；`none` 跳过归档下载和前端编译。共享质量检查在三种桌面 Runner 上执行 `:app:headlessRuntime:test`，其中 Linux 在精简运行依赖下验证登录、TLS 身份、主机信息及文件操作；核心 JVM 测试验证从发行 JAR 加载界面及 Wasm MIME 类型。
 
 Headless 的运行与测试 classpath 排除 Material/图标、Foundation、动画、图片加载、配色、拖拽、界面导航、Compose 分页/注入适配及桌面通知依赖。共享 `core` 的编译依赖保持完整，Headless 继续保留业务代码使用的 Compose Runtime/图形基础类型、数据库、加密和网络依赖。上述集成测试仅在 Linux 执行，使用每次执行时清理的独立用户目录与文件首选项目录；其他平台跳过该测试，避免访问真实注册表或系统首选项。共享 `core` 仍含未执行的界面代码，后续新增主机服务路径时须在精简 classpath 下验证。
 
@@ -220,13 +220,9 @@ Android 和 Desktop 从 Gradle 属性 `releaseVersion` 读取版本号，默认�
 MAJOR.MINOR.PATCH
 ```
 
-Android `versionCode` 使用 GitHub Actions 的运行序号。Apple CI 使用发布版本覆盖 iOS / Mac 商店营销版本，并支持显式构建号；本地 iOS 默认值仍来自 `app/iosApp/Configuration/Config.xcconfig`。Apple 构建号需高于既有已上传构建，跨工作流运行序号不能保证递增。
+Preview 与 Release 的对外展示版本保持三段数字；Preview 留空时沿用该产品最近的发布版本，Release 明确指定版本。Android `versionCode`、Windows MSI/EXE 内部版本和 Apple 构建号均由完整源码修订号与渠道生成，不使用各自独立的工作流运行序号。同一修订的正式包高于预览包，下一修订的预览包高于上一修订的正式包；重跑不改变编号。规则、发布基线、平台上限与旧包限制见 [CI 安装版本说明](../../scripts/ci/README.md)。
 
-`master` 的自动预览构建使用以下三段数字版本，以满足各平台安装包的版本号要求：
-
-```text
-1.0.<GitHub Actions 运行序号>
-```
+Preview and Release use production builds and shared source-revision install numbering. Release ranks above Preview for the same source revision; a subsequent revision ranks above both. Public semantic versions remain separate from platform install versions, and reruns do not consume a new install version.
 
 ## 运行方式
 
@@ -240,7 +236,7 @@ git push origin master
 
 构建完成后，可在 GitHub Actions 对应运行记录的 `Artifacts` 区域下载名称以 `preview-` 开头的产物。预览产物保留 14 天。
 
-Pull Request 到 `master` 只执行共享测试、Android Debug 和 Web Development 构建，不执行 Desktop 矩阵。
+Pull Request 到 `master` 执行共享测试和 Web production 构建，不执行需要正式签名的 Android 预览或 Desktop 矩阵。
 
 ### 手动运行预览打包
 

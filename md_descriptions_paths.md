@@ -1,5 +1,7 @@
 # 文档描述与路径索引
 
+- scripts/ci / Preview 与 Release 的源码修订安装版本、Android/Windows/Apple 编号、发布标签基线、平台上限、旧产物与签名兼容、完整历史和渠道覆盖范围中英文说明：scripts/ci/README.md
+
 本文件用于汇总仓库中的专项 Markdown 文件及其路径；同步范围排除根目录其他通用文档和 `server/`，`openspec/` 仅登记主规范、活跃变更与已归档变更；描述按“目录名 + 文档内容”生成。
 
 - openspec/specs/manage-network-drives / 网络新增编辑、内容加密无分隔线的单密码框与1024字符安全密码生成、独立于连接字段的草稿、离线预设保存和联网验证主规范：openspec/specs/manage-network-drives/spec.md

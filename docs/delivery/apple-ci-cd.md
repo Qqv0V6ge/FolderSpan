@@ -39,7 +39,7 @@ gh secret set IOS_CERTIFICATE_PASSWORD
 配置下方仓库变量后，在 **Actions → Build and Release App → Run workflow** 中填写：
 
 - `version`：如 `1.0.0`，同时设置 iOS 主应用、分享扩展、共享模块和 Mac 安装包的营销版本。
-- `apple_build_number`：Apple 构建号，须高于已经上传的构建。留空使用当前发布工作流的运行序号；首次接入或重传时建议显式填写。支持 `3`、`100.1` 等格式，首段最多 4 位、后两段各最多 2 位。
+- Apple 构建号由统一安装版本解析器按源码修订和渠道生成，不再通过 `apple_build_number` 手填或使用工作流运行序号。首段最多 4 位、后两段各最多 2 位，详情见 [CI 安装版本说明](../../scripts/ci/README.md)。
 - `create_draft`：默认在全部构建通过后创建 GitHub Release 草稿；关闭时仍保存 Actions 产物。
 
 iOS 和 Mac App Store 任务固定构建 Pro，并拉取私有 Pro 子模块。`MACOS_STORE_ARCH` 选择商店包的 `arm64` 或 `x64`，默认 `arm64`；当前是单架构包，不能将两个架构用同一商店版本和构建号分别上传。官网包沿用 Desktop 矩阵，仅构建 Intel、Apple Silicon 的 Pro DMG。
@@ -50,12 +50,12 @@ iOS 和 Mac App Store 任务固定构建 Pro，并拉取私有 Pro 子模块。`
 
 | 产物名 | 内容 |
 | --- | --- |
-| `apple-ios-app-store-pro` | 已签名 IPA，用于后续上传 App Store Connect / TestFlight |
+| `release-ios-app-store-pro` | 已签名 IPA，用于后续上传 App Store Connect / TestFlight |
 | `apple-ios-symbols-pro` | iOS 归档的 dSYM |
-| `apple-macos-app-store-<arch>-pro` | 已签名 Mac App Store PKG |
+| `release-macos-app-store-<arch>-pro` | 已签名 Mac App Store PKG |
 | `release-desktop-macos-<x64\|arm64>-pro` | 启用官网签名后，为 Developer ID 签名、Apple 公证并装订票据的 DMG |
 
-产物保留 30 天。商店包仅导出，后续用 Transporter 等工具上传；流水线不创建 App Store 记录、不上传 TestFlight、不提交审核。商店包不会进入公开 GitHub Release 附件。官网公证会把安装包提交给 Apple 公证服务；公证失败、超时或票据验证失败时不上传官网产物。
+产物保留 30 天。商店包仅导出，后续用 Transporter 等工具上传；流水线不创建 App Store 记录、不上传 TestFlight、不提交审核。启用草稿创建时，所选平台的 IPA/PKG 也可进入 GitHub Release 草稿附件，dSYM 单独保留为 Actions 产物。官网公证会把安装包提交给 Apple 公证服务；公证失败、超时或票据验证失败时不上传官网产物。
 
 ## 接入既有正式发布
 
@@ -69,7 +69,9 @@ iOS 和 Mac App Store 任务固定构建 Pro，并拉取私有 Pro 子模块。`
 
 凭据配置完成后再开启变量。未开启商店变量时跳过 `ios` 和 `macos-store`；未开启官网签名变量时保持原有 macOS 临时签名方式。已启用的签名任务缺少凭据或签名失败时直接失败，不会自动降级签名。所有任务复用现有发布入口和共享质量检查。
 
-手动运行 `Build and Release App` 时可填写 `apple_build_number`。标签触发默认使用该发布工作流的运行序号。营销版本取标签 `vMAJOR.MINOR.PATCH` 或手动输入；构建号不会由 Xcode 自动改写。回滚安装包应使用新的版本与构建号，已上传的商店构建号不可复用。
+营销版本取标签 `vMAJOR.MINOR.PATCH` 或手动输入；构建号由完整源码修订号与 Preview/Release 渠道统一计算，不会由 Xcode 自动改写。同一代码的正式包构建号高于对应预览包。相同源码和渠道的重跑保持原构建号，已上传商店的二进制应复用既有构建；如需新的上传构建，应提交新的源码修订，不能仅修改工作流运行次数。回退旧代码须另外评估数据兼容。
+
+Apple build numbers now come from the shared source-revision resolver. The release of a source revision ranks above its preview, and reruns retain the original build number. Reuse an already uploaded build or commit a new source revision when a new upload is required.
 
 每个签名 Job 创建独立临时钥匙串，结束时通过 `always()` 恢复原钥匙串搜索列表并删除本次证书、描述文件及临时签名配置，不修改登录钥匙串。预览和 Pull Request 工作流不读取 Apple 签名 Secrets。
 

@@ -122,7 +122,7 @@ class PlatformSelectionWorkflowsTest(unittest.TestCase):
         workflow = (WORKFLOWS / "build-release.yml").read_text()
         if "APPLE_STORE_SELECTED:" not in workflow:
             return
-        step = workflow.split("      - name: Validate version\n", 1)[1]
+        step = workflow.split("      - name: Validate Apple store inputs\n", 1)[1]
         script = textwrap.dedent(re.search(r"        run: \|\n((?: {10}[^\n]*\n|\n)+)", step)[1])
         with tempfile.TemporaryDirectory() as directory:
             for selected in ("false", "true"):

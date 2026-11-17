@@ -35,10 +35,17 @@ GitHub Actions 的预览和发布仅构建 Pro；每个平台/架构只保留一
 
 ### 版本号
 
-Android 和 Desktop 可通过 Gradle 属性 `releaseVersion` 统一设置版本号；未提供时默认使用 `1.0.0`。CI 会从 `vMAJOR.MINOR.PATCH` 标签自动注入该属性。Apple CI 同步设置 iOS 与 Mac 商店版本；本地 iOS 默认版本仍单独维护：
+Android 和 Desktop 本地可通过 Gradle 属性 `releaseVersion` 统一设置展示版本；未提供时默认使用 `1.0.0`。CI 的 Preview 目标版本留空时沿用该产品最近发布标签的版本；Release 必须明确指定 `MAJOR.MINOR.PATCH`，标签触发时使用标签中的版本。Preview 与 Release 不再把各自的工作流运行次数作为安装版本。
+
+CI 使用完整源码历史修订号统一生成 Android `versionCode`、Windows `windowsPackageVersion` 和 Apple 构建号；同一修订的正式包高于预览包，下一修订的预览包又高于上一修订的正式包。应用标识、签名与数据目录保持不变，用户切换到对应正式包不需要卸载或清理数据。已经生成的旧产物不能修改版本号；旧 Debug 签名包也不能仅靠提高版本号变成正式签名的可覆盖更新。规则、范围与平台上限见 [CI 安装版本说明](../../scripts/ci/README.md)。
+
+Preview and Release share source-based install numbering instead of independent workflow counters. Public versions remain separate from installer build numbers; a release of the same source revision ranks above its preview. This preserves app identity and data paths without adding an uninstall or data migration step. Existing debug-signed artifacts remain subject to signing compatibility checks.
+
+Apple CI 同步设置 iOS 与 Mac 商店版本；本地 iOS 默认版本仍单独维护：
 
 - Android：`releaseVersion` 设置 `versionName`，`androidVersionCode` 设置 `versionCode`。
 - Desktop：`releaseVersion` 设置 `desktopPackageVersion`。
+- Windows CI：`windowsPackageVersion` 单独设置 MSI/EXE 的内部安装版本，不改变界面展示版本；本地构建若需覆盖 CI 包，必须同时使用解析器生成的对应安装版本，不能只修改 `releaseVersion`。
 - iOS：`app/iosApp/Configuration/Config.xcconfig` 中的 `CURRENT_PROJECT_VERSION` 和 `MARKETING_VERSION`。
 
 本地指定统一版本的示例：
@@ -393,7 +400,7 @@ Runtime Release 与 Desktop 默认配置一样，不进行 ProGuard 裁剪，保
 | 内嵌 JS Web UI | `app/headlessRuntime/build/generated/web-ui/js/`（来自 `:app:webApp:jsBrowserDistribution`） |
 | 内嵌 Wasm Web UI | `app/headlessRuntime/build/generated/web-ui/wasm/`（来自 `:app:webApp:wasmJsBrowserDistribution`） |
 
-预览包对应不含 `Release` 的任务，产物位于 `compose/binaries/main/`。CI 分别上传三种界面组合，覆盖 Linux/Windows/macOS 的 x64/ARM64 和 Pro/普通版，详情见 [CI/CD 流水线](ci-cd-pipeline.md#headless-runtime-打包)。
+预览包同样使用上述 `Release` / production 任务，产物位于 `compose/binaries/main-release/`；预览只是分发渠道，不代表 Debug / development 构建。CI 分别上传三种界面组合，详情见 [CI/CD 流水线](ci-cd-pipeline.md#headless-runtime-打包)。Preview packages also use Release/production tasks and share the source-based install version rules.
 
 Desktop GUI 发行任务仍是 `:app:desktopApp:...`，不要把窗口包改成无界面 runtime。
 

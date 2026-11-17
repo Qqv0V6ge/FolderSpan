@@ -47,7 +47,7 @@ on:
           - preview
           - release
       version:
-        description: "版本（MAJOR.MINOR.PATCH）；留空时预览版使用 1.0.run_number，正式版使用 1.0.0"
+        description: "目标版本（MAJOR.MINOR.PATCH，Preview 可留空，Release 必填）"
         required: false
         default: ""
         type: string
@@ -74,45 +74,39 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
+      apple_no_pro_build_number: ${{ steps.version.outputs.apple_no_pro_build_number }}
+      apple_build_number: ${{ steps.version.outputs.apple_build_number }}
+      windows_package_version: ${{ steps.version.outputs.windows_package_version }}
+      android_version_code: ${{ steps.version.outputs.android_version_code }}
+      source_revision: ${{ steps.version.outputs.source_revision }}
       native: ${{ steps.matrix.outputs.native }}
       native_release: ${{ steps.matrix.outputs.native_release }}
-      build_type: ${{ steps.version.outputs.build_type }}
+      build_type: ${{ steps.channel.outputs.build_type }}
       version: ${{ steps.version.outputs.version }}
       tag: ${{ steps.version.outputs.tag }}
     steps:
-      - name: Validate build type and version
-        id: version
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Select runtime channel
+        id: channel
         shell: bash
         env:
           BUILD_TYPE: ${{ inputs.build_type || 'preview' }}
-          BUILD_VERSION: ${{ inputs.version }}
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/headless-v* ]]; then
-            BUILD_TYPE=release
-            version="${GITHUB_REF_NAME#headless-v}"
-          else
-            version="${BUILD_VERSION#v}"
-            if [[ -z "$version" ]]; then
-              if [[ "$BUILD_TYPE" == "release" ]]; then
-                version=1.0.0
-              else
-                version="1.0.$GITHUB_RUN_NUMBER"
-              fi
-            fi
-          fi
-          if [[ "$BUILD_TYPE" != "preview" && "$BUILD_TYPE" != "release" ]]; then
-            echo "::error::Build type must be preview or release."
-            exit 1
-          fi
-          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::Release version must use MAJOR.MINOR.PATCH format."
+          if [[ "$GITHUB_REF" == refs/tags/headless-v* ]]; then BUILD_TYPE=release; fi
+          if [[ "$BUILD_TYPE" != preview && "$BUILD_TYPE" != release ]]; then
+            echo '::error::Build type must be preview or release.'
             exit 1
           fi
           echo "build_type=$BUILD_TYPE" >> "$GITHUB_OUTPUT"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "tag=headless-v$version" >> "$GITHUB_OUTPUT"
-
-      - uses: actions/checkout@v6
+      - name: Resolve install versions
+        id: version
+        env:
+          BUILD_PRODUCT: headless
+          BUILD_CHANNEL: ${{ steps.channel.outputs.build_type }}
+          BUILD_VERSION: ${{ startsWith(github.ref, 'refs/tags/headless-v') && github.ref_name || inputs.version }}
+        run: python3 scripts/ci/resolve-install-versions.py >> "$GITHUB_OUTPUT"
       - name: Select package platforms
         id: matrix
         env:
@@ -212,6 +206,7 @@ jobs:
         web_ui: [none, js, wasm]
         platform: ${{ fromJSON(needs.prepare.outputs.native) }}
     env:
+      ORG_GRADLE_PROJECT_windowsPackageVersion: ${{ needs.prepare.outputs.windows_package_version }}
       ORG_GRADLE_PROJECT_releaseVersion: ${{ needs.prepare.outputs.version }}
       ORG_GRADLE_PROJECT_includeProMain: ${{ matrix.edition == 'pro' }}
       ORG_GRADLE_PROJECT_runtimeWebUi: ${{ matrix.web_ui }}
@@ -315,6 +310,7 @@ jobs:
         web_ui: [none, js, wasm]
         platform: ${{ fromJSON(needs.prepare.outputs.native_release) }}
     env:
+      ORG_GRADLE_PROJECT_windowsPackageVersion: ${{ needs.prepare.outputs.windows_package_version }}
       ORG_GRADLE_PROJECT_releaseVersion: ${{ needs.prepare.outputs.version }}
       ORG_GRADLE_PROJECT_includeProMain: ${{ matrix.edition == 'pro' }}
       ORG_GRADLE_PROJECT_runtimeWebUi: ${{ matrix.web_ui }}
