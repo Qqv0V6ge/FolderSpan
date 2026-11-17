@@ -30,7 +30,7 @@
 - openspec/changes/archive/2026-11-06-share-to-multiple-devices / 多设备分享、Material 3 默认外观与 BottomSheet 排版测试、窗口截图及完整检查限制：openspec/changes/archive/2026-11-06-share-to-multiple-devices/verification.md
 - openspec/changes/archive/2026-11-06-share-to-multiple-devices/specs/share-to-device-device-copy / BottomSheet 多选发送、确认返回与原有单设备行为一致性规范：openspec/changes/archive/2026-11-06-share-to-multiple-devices/specs/share-to-device-device-copy/spec.md
 - docs / 跨模块文档分类、主题索引与维护约定：docs/README.md
-- docs/delivery / App Store 普通版中英文上架准备、Apple 隐私清单、Mac 商店沙盒目录书签、本机库加载适配、签名打包命令、各平台检查结果与生产验收边界：docs/delivery/appstore-preparation.md
+- docs/delivery / App Store 普通版中英文上架准备、Apple 隐私清单、Mac 商店沙盒目录书签、本机库加载适配、签名打包命令、各平台检查结果与生产验收边界，含可跳过协议的本地模式、功能解锁与 Web 执行设备边界：docs/delivery/appstore-preparation.md
 - docs/delivery / 普通版 iOS 与 macOS 的法国销售状态、加密实现清单、ANSSI 申报、Apple 文稿关联与恢复法国供应待办：docs/delivery/app-store-france-launch.md
 - docs/delivery / FolderSpan CI 单 Pro 单格式与本地多格式打包、Android、桌面端（含 macOS 中英文原生安装器、签名公证、双架构 Linux 与 Windows ARM64 createReleaseDistributable 便携包及原生 WebRTC 限制）、无界面运行时专属管理监听、开发启动与 none/JS/Wasm 独立生产打包及便携归档、iOS 与网页端发布版打包命令、Apple CI 自动签名与版本覆盖、JS/Wasm 独立分发与可选兼容合包、体积优化与字体回退、网页端编译内存、签名准备及产物位置：docs/delivery/release-packaging.md
 - docs/delivery / FolderSpan master 分支持续集成与预览触发、私有 Pro 子模块与只读访问令牌配置、共享 Linux 虚拟显示与音频测试环境、macOS 原生安装器测试与打包、Apple 商店签名与官网公证工作流入口、X11 输入扩展运行库及分支缓存、正式网关与网页端内存/超时配置、JS/Wasm 独立目标、Pro 单版本与每个平台架构单格式构建矩阵、应用与无界面运行时独立预览/发布工作流及标签、无界面运行时六平台三种界面组合与网页端归档复用、运行依赖裁剪与独立环境回归测试、跨平台 Bash 打包、独立发布草稿、Android 临时签名密钥配置、私钥解密排查及源码/R8 配置、多平台产物和故障排查：docs/delivery/ci-cd-pipeline.md
