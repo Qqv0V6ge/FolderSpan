@@ -17,6 +17,8 @@
 
 实际断开触发的 `RTCErrorEvent` 会被当前 WebRTC 依赖误转成 `ErrorEvent`，导致 Wasm 崩溃。修复后，本机重新构建 Wasm 开发版，并在两仓通过 JS 与 Wasm 编译。最新 Wasm 制品已再次进入跨网管理，错误事件和文件哈希的完整复验仍待完成。
 
+本机独立 Linux 网络命名空间运行现有 `scripts/verify_webrtc_network_lab.py`。`turn-udp`、`turn-udp-cancel` 验证仅可用 TURN 时，房间传输选中 UDP relay 且设备 RPC 与文件 SHA-256 通过。`no-path` 按预期终止，三组均清理了测试进程。这些用例复验通用房间 ICE，直连邀请码在仅可用 relay 时的实测仍待补。
+
 ## 官方房间
 
 - 后端开发机的隔离 MySQL 通过个人房间迁移与并发首登、成员审批代次、注销写入屏障验证。两个 WebRTC 实例和隔离 Redis 通过跨实例席位、复合设备身份、漏通知撤权、房间删除及旧信令协议拒绝验证。执行过变更 Go 模块的 `go vet ./...` 和 `go test ./... -race -cover`。
@@ -24,4 +26,6 @@
 - 在专用后端开发机的 `/tmp/folderspan-roomlab-Ckzw7Pbu` 启动独立 MySQL、Redis、用户登录、WebRTC RPC、两个 WebRTC API 和 Traefik。网关仅监听 `127.0.0.1:18437`，经 SSH 转发和独立测试证书访问。三账号四设备用真实登录及签名请求通过 ForwardAuth，未登录请求返回 401。可在该目录查看脱敏的 `backend-signed-receipt.json` 和 `pause-expiry-receipt.json`。
 - 从旧库数据开始迁移。测试账号的三个自建房间满额后仍取得唯一的个人房间，原自建房间 ID 保留，TURN 原值仅从房主详情和获批连接配置返回。待审、重复申请、未经授权的审批、协议 v1 拒绝、获批账号的两设备加入、全局满员、三个账号使用同一设备号的定向信令与撤权均通过实际 HTTPS/WSS。
 - 本机 Fedora 的 Pro JVM 客户端通过同一个独立 TLS 网关，使用实际登录服务、请求签名插件和官方房间适配器完成登录、列房、读取房主详情、房间码编码与解码、Ktor WebSocket v2 入房。解码结果不含登录令牌或请求签名头。隔离测试命令为 `./gradlew --no-daemon :proMain:jvmTest --tests '*RoomlabGatewayNativeTest'`，测试源码通过临时 Gradle 初始化脚本注入。
+- 本机 Fedora 的 JS 与 Wasm 开发制品通过 Chromium 156 和两个独立的 JVM Runtime 管理会话连接隔离网关。JS 房主用真实账号登录、进入历史自建房间并导出房间码。对页面复制的实际房间码解码，未发现登录令牌或签名字段。Wasm 使用另一账号真实登录，一次粘贴查到上次移除的状态，重新申请后进入待审。JS 房主批准请求返回 200，Wasm 刷新为已批准并通过受保护的 Runtime 桥入房。同账号另一个 JVM 客户端使用不同设备号登录，v2 入房响应同时列出已在线的 Wasm 设备。对应定向命令为 `./gradlew --no-daemon :proMain:jvmTest --tests '*RoomlabGatewaySecondDeviceTest'`，测试通过临时 Gradle 初始化脚本注入。
+- JS 房主可切换自建房间与个人房间，个人房间只提供编辑。Wasm 成员主动退出后，自建房间从列表移除，重新导入显示已退出。重新申请并被拒绝后，申请状态显示房主拒绝，房主待办恢复空态。核对了两套语言资源与主要操作的可访问名称。联调发现关闭申请弹窗会取消官方列表刷新并留下进度指示，修正后在 Wasm 人为延迟列表请求，确认关窗后列表仍刷新成功。私有和公开客户端 `WebRtcRoomStateTest` 各通过 14 项，公开客户端共享 UI 编译通过。
 - 演练在隔离网关暂停导出、申请和审批。存续的 WSS 和连接配置仍可用，个人房间仍受保护。随后使用隔离库的生命周期夹具设置 4 秒冷静期截止，写入在冷静期被拒绝，截止后约 3.2 秒完成清退。后台使用实际 WebRTC 域清理代码及 MySQL 事务清理七条记录，重复执行结果一致，其他房间与成员数据保留。迟到审批返回 `401 user.account_deletion.expired`。这一用例从预置生命周期和交接状态开始，完整跨域注销申请流程仍待验收。
