@@ -1,6 +1,6 @@
 # 验收记录
 
-记录日期为 2026-11-18。所有账号、邀请码及文件夹具均使用测试数据，记录仅保留脱敏结果。
+验收记录覆盖 2026-11-18 至 2026-11-19。所有账号、邀请码及文件夹具均使用测试数据，记录仅保留脱敏结果。
 
 ## 直连邀请
 
@@ -8,16 +8,18 @@
 | --- | --- | --- |
 | 本机 Fedora，Temurin/Corretto 17，JVM 设备会话 | `:core:jvmTest` 中的 `DirectInviteFileTransferJvmTest` 通过 IPv4、IPv6、同次应答重试和双邀请并行。读取已授权文件并比对 SHA-256，拒绝越权路径，两端连接退出后清空。另通过迟到候选丢弃的控制器用例。 | 独立原生进程与移动端配对。 |
 | Mac mini arm64，隔离源码副本 `FolderSpan-direct-verify.jviqJs` | `DirectInviteFileTransferJvmTest` 四例通过。 | 独立桌面端与其他平台的配对。 |
-| Windows 10 x86_64，隔离副本 `FolderSpan-direct-verify-517b8e36/direct-jvm` | Gradle 配置遇到本机原生内存不足。使用在 macOS 编译的测试类和同版本的 Windows 原生 JAR，在 Windows 的 Temurin 17 执行 JUnit，四例通过。 | Windows 本机构建及独立桌面端配对。 |
-| Fedora，Android 15 独立模拟器 `emulator-5556` | `:app:androidApp:assembleDebug` 构建并安装。Android 发码经本机端口转发给 JS。无可用媒体路径时，JS 在 TLS 和应答完成后明确提示 ICE 失败。配置局域网 STUN 后，一次粘贴完成设备会话认证。JS 本地统计选中 UDP `srflx ↔ srflx`，接收的 49 字节合成文件与源文件 SHA-256 一致。 | Android 作为接收方，Wasm 与 Android 配对。 |
-| Mac mini arm64，iOS 27.2 隔离模拟器 | `:core:compileKotlinIosSimulatorArm64` 以及 `xcodebuild -workspace app/iosApp/iosApp.xcworkspace -scheme iosApp` 成功，安装后 `simctl launch` 返回运行进程。随后 SSH 在密钥交换前关闭，模拟器交互未执行。 | iOS 发码、接收、认证与文件校验。 |
+| Windows 10 x86_64，隔离副本 `FolderSpan-direct-verify-517b8e36/direct-jvm` | Gradle 配置遇到本机原生内存不足。使用在 macOS 编译的测试类和 Windows x86_64 原生 JAR，在 Windows Temurin 17 执行 JUnit，四例通过。另用两个独立 JVM 进程从 `127.0.0.1:12086` 完成签发、一次提交邀请码、设备认证、1 MiB 文件 SHA-256 校验和对端会话释放。 | Windows 本机构建、桌面应用界面和 ICE 选中路径统计。 |
+| Fedora，Android 15 独立模拟器 `emulator-5556` | `:app:androidApp:assembleDebug` 构建并安装。Android 发码经本机端口转发给 JS。无可用媒体路径时，JS 在 TLS 和应答完成后明确提示 ICE 失败。配置局域网 STUN 后，一次粘贴完成设备会话认证。JS 本地统计选中 UDP `srflx ↔ srflx`，接收的 49 字节合成文件与源文件 SHA-256 一致。另在干净 Android 15 模拟器中，用 `adb reverse` 的 `127.0.0.1:12041` 连接独立 JVM 签发端，取得设备认证并成功执行 `RootPaths`、`ListPath`。 | Android 接收方向文件 SHA-256 和 ICE 选中路径统计。Android 已显示远端 1 MiB 文件，默认远端打开下载被应用缓存保护拦截。 |
+| Mac mini arm64，iOS 27.2 隔离模拟器 | `:core:compileKotlinIosSimulatorArm64` 以及 `xcodebuild -workspace app/iosApp/iosApp.xcworkspace -scheme iosApp` 成功。签发端从 `127.0.0.1:12040` 提供固定证书的设备 TLS，邀请码指纹与监听证书一致。连续两次 TLS 对端断开后仍保持监听，Mac JVM 随后使用邀请码完成设备会话认证，读取 1 MiB 合成文件并核对 SHA-256。反向用 `127.0.0.1:12044` 的 Mac JVM 签发，iOS 一次提交完成设备认证。信令通道关闭后，iOS 保持运行并显示可打开文件的会话，主动断开后签发端观察到释放。 | iOS 接收方向文件哈希及 ICE 选中路径统计。 |
 | Fedora，Chrome 中的 Wasm A 和 JS B，各自的 FolderSpanHeadless | `12040` 回环设备入口完成一次粘贴、设备会话认证、选中 UDP `host ↔ host`。两端应用日志确认同一合成文件的 49 字节读流结束。重载签发页后，对端 PeerConnection 关闭，旧监听端口释放。 | 浏览器与原生端的正向双角色配对，合成文件哈希及目标切换验收。 |
 | Fedora，Chromium 156 与独立 JVM 对端 | JS 和 Wasm 分别接收原生端邀请，原生侧确认设备会话认证，两个浏览器均实测选中 UDP `host ↔ host`。JS 和 Wasm 分别以自己的 FolderSpanHeadless 的 `127.0.0.1:12040` 发码，原生接收端完成设备认证，分别读取 1 MiB 与 49 字节合成文件并核对 SHA-256。 | 与移动端配对的验证范围见对应平台行。 |
 | Fedora，Chromium 156 中的 JS A 与 Wasm B，各自的 FolderSpanHeadless | 一次粘贴完成设备认证，Wasm 本地统计选中 UDP `host ↔ host`。打开真实远端文件并确认下载，Wasm 的 DataChannel 收到 56 字节合成正文，SHA-256 与源文件相同。同期接收方的管理 WebSocket 帧中无该文件正文。 | 本次文件正文观察来自接收端。 |
 
+iOS 首次接收在认证完成后因读线程与关闭线程同时使用 OpenSSL 对象崩溃。关闭现在先终止套接字上的阻塞读写，并在最后一个操作退出后释放 OpenSSL 对象。`IosDeviceSessionByteChannelTest` 在 iOS 27.2 模拟器以实际 OpenSSL 和套接字复现阻塞读，关停及重复关闭通过。此次重装构建时模拟器迁移了应用容器路径，持久证书无法从新路径解密。复测仅重新生成了专用模拟器的测试证书。
+
 浏览器文件打开初次失败，原因是文件列表回传对端原始标识。将 WebRTC 文件元数据绑定到当前已认证会话后，私有与公开客户端的 JVM 回归通过，浏览器重新读出了合成文件。公开客户端使用 `-PincludeProMain=false` 独立验证。
 
-实际断开触发的 `RTCErrorEvent` 会被当前 WebRTC 依赖误转成 `ErrorEvent`，导致 Wasm 崩溃。修复后，本机重新构建 Wasm 开发版，并在两仓通过 JS 与 Wasm 编译。最新 Wasm 制品已再次进入跨网管理，错误事件和文件哈希的完整复验仍待完成。
+实际断开触发的 `RTCErrorEvent` 会被当前 WebRTC 依赖误转成 `ErrorEvent`，导致 Wasm 崩溃。修复后，本机重新构建 Wasm 开发版，并在两仓通过 JS 与 Wasm 编译。新版 Wasm 的文件哈希复验见上表，错误事件的完整浏览器复验待补。
 
 本机独立 Linux 网络命名空间运行现有 `scripts/verify_webrtc_network_lab.py`。`turn-udp`、`turn-udp-cancel` 验证仅可用 TURN 时，房间传输选中 UDP relay 且设备 RPC 与文件 SHA-256 通过。`no-path` 按预期终止，三组均清理了测试进程。
 
@@ -36,3 +38,5 @@
 - 本机 Fedora 的 JS 与 Wasm 开发制品通过 Chromium 156 和两个独立的 JVM Runtime 管理会话连接隔离网关。JS 房主用真实账号登录、进入历史自建房间并导出房间码。对页面复制的实际房间码解码，未发现登录令牌或签名字段。Wasm 使用另一账号真实登录，一次粘贴查到上次移除的状态，重新申请后进入待审。JS 房主批准请求返回 200，Wasm 刷新为已批准并通过受保护的 Runtime 桥入房。同账号另一个 JVM 客户端使用不同设备号登录，v2 入房响应同时列出已在线的 Wasm 设备。对应定向命令为 `./gradlew --no-daemon :proMain:jvmTest --tests '*RoomlabGatewaySecondDeviceTest'`，测试通过临时 Gradle 初始化脚本注入。
 - JS 房主可切换自建房间与个人房间，个人房间只提供编辑。Wasm 成员主动退出后，自建房间从列表移除，重新导入显示已退出。重新申请并被拒绝后，申请状态显示房主拒绝，房主待办恢复空态。核对了两套语言资源与主要操作的可访问名称。联调发现关闭申请弹窗会取消官方列表刷新并留下进度指示，修正后在 Wasm 人为延迟列表请求，确认关窗后列表仍刷新成功。私有和公开客户端 `WebRtcRoomStateTest` 各通过 14 项，公开客户端共享 UI 编译通过。
 - 演练在隔离网关暂停导出、申请和审批。存续的 WSS 和连接配置仍可用，个人房间仍受保护。随后使用隔离库的生命周期夹具设置 4 秒冷静期截止，写入在冷静期被拒绝，截止后约 3.2 秒完成清退。后台使用实际 WebRTC 域清理代码及 MySQL 事务清理七条记录，重复执行结果一致，其他房间与成员数据保留。迟到审批返回 `401 user.account_deletion.expired`。这一用例从预置生命周期和交接状态开始，完整跨域注销申请流程仍待验收。
+
+- 在同一独立网关接入正式用户 API、用户 RPC 以及九域协调拓扑，新增服务仅使用独立 MySQL、Redis、MongoDB 和 PostgreSQL。头像 OSS 启动检查使用回环的只读桶元数据夹具。用已参与房间联调的测试成员账号真实登录，带设备信息的签名资格请求返回 200 并可申请，随后本人密码复核与签名申请返回 200。MySQL 的受理代次为 6，记录了 Agent、消息、订单、支付、插件、举报、设置、用户和 WebRTC 共九域的同代确认。脱敏结果位于独立环境的 `deletion/gateway-apply-receipt.json`。真实冷静期截止为 2026-11-19 23:59:15（北京时间，服务端微秒值保存在脱敏记录），到期后的交接与完整后台清理待验收。

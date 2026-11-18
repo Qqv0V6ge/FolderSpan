@@ -7,7 +7,7 @@
 - openspec/changes/add-direct-invites-and-shared-webrtc-rooms / 一次粘贴直连、个人房间与共享房间的变更目的和交付范围：openspec/changes/add-direct-invites-and-shared-webrtc-rooms/proposal.md
 - openspec/changes/add-direct-invites-and-shared-webrtc-rooms / 双用途码、原生与 Web 握手、统一官方房间协议及 Redis 跨实例设计：openspec/changes/add-direct-invites-and-shared-webrtc-rooms/design.md
 - openspec/changes/add-direct-invites-and-shared-webrtc-rooms / 分平台直连、官方房间、账号生命周期与跨仓联调的可验证实施任务：openspec/changes/add-direct-invites-and-shared-webrtc-rooms/tasks.md
-- openspec/changes/add-direct-invites-and-shared-webrtc-rooms / 各端直连、真实设备会话、官方房间与账号注销的脱敏验收结果：openspec/changes/add-direct-invites-and-shared-webrtc-rooms/verification.md
+- openspec/changes/add-direct-invites-and-shared-webrtc-rooms / 跨平台直连、官方房间、九域注销受理与到期交接的脱敏验收结果：openspec/changes/add-direct-invites-and-shared-webrtc-rooms/verification.md
 - openspec/changes/add-direct-invites-and-shared-webrtc-rooms/specs/webrtc-direct-invitations / 一次粘贴设备邀请、身份绑定及可达性错误的增量规范：openspec/changes/add-direct-invites-and-shared-webrtc-rooms/specs/webrtc-direct-invitations/spec.md
 - openspec/changes/add-direct-invites-and-shared-webrtc-rooms/specs/official-webrtc-rooms / 个人房间、完整配置分享、账号级审批与撤权的增量规范：openspec/changes/add-direct-invites-and-shared-webrtc-rooms/specs/official-webrtc-rooms/spec.md
 - openspec/changes/add-direct-invites-and-shared-webrtc-rooms/specs/view-webrtc-settings / 跨网管理双入口及旧自建配置处理的增量规范：openspec/changes/add-direct-invites-and-shared-webrtc-rooms/specs/view-webrtc-settings/spec.md
