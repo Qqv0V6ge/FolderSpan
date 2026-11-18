@@ -12,7 +12,8 @@
 | Fedora，Android 15 独立模拟器 `emulator-5556` | `:app:androidApp:assembleDebug` 构建并安装。Android 发码经本机端口转发给 JS。无可用媒体路径时，JS 在 TLS 和应答完成后明确提示 ICE 失败。配置局域网 STUN 后，一次粘贴完成设备会话认证。JS 本地统计选中 UDP `srflx ↔ srflx`，接收的 49 字节合成文件与源文件 SHA-256 一致。 | Android 作为接收方，Wasm 与 Android 配对。 |
 | Mac mini arm64，iOS 27.2 隔离模拟器 | `:core:compileKotlinIosSimulatorArm64` 以及 `xcodebuild -workspace app/iosApp/iosApp.xcworkspace -scheme iosApp` 成功，安装后 `simctl launch` 返回运行进程。随后 SSH 在密钥交换前关闭，模拟器交互未执行。 | iOS 发码、接收、认证与文件校验。 |
 | Fedora，Chrome 中的 Wasm A 和 JS B，各自的 FolderSpanHeadless | `12040` 回环设备入口完成一次粘贴、设备会话认证、选中 UDP `host ↔ host`。两端应用日志确认同一合成文件的 49 字节读流结束。重载签发页后，对端 PeerConnection 关闭，旧监听端口释放。 | 浏览器与原生端的正向双角色配对，合成文件哈希及目标切换验收。 |
-| Fedora，Chromium 156 与独立 JVM 对端 | JS 接收原生端邀请，原生侧确认设备会话认证，浏览器本地统计选中 UDP `host ↔ host`。另由 Wasm 以独立 FolderSpanHeadless 的 `127.0.0.1:12040` 发码，原生接收端完成设备认证，读取 49 字节合成文件并核对 SHA-256。 | JS 接收后的文件校验、JS 发码给原生、Wasm 接收原生邀请。 |
+| Fedora，Chromium 156 与独立 JVM 对端 | JS 和 Wasm 分别接收原生端邀请，原生侧确认设备会话认证，两个浏览器均实测选中 UDP `host ↔ host`。JS 和 Wasm 分别以自己的 FolderSpanHeadless 的 `127.0.0.1:12040` 发码，原生接收端完成设备认证，分别读取 1 MiB 与 49 字节合成文件并核对 SHA-256。 | 与移动端配对的验证范围见对应平台行。 |
+| Fedora，Chromium 156 中的 JS A 与 Wasm B，各自的 FolderSpanHeadless | 一次粘贴完成设备认证，Wasm 本地统计选中 UDP `host ↔ host`。打开真实远端文件并确认下载，Wasm 的 DataChannel 收到 56 字节合成正文，SHA-256 与源文件相同。同期接收方的管理 WebSocket 帧中无该文件正文。 | 本次文件正文观察来自接收端。 |
 
 浏览器文件打开初次失败，原因是文件列表回传对端原始标识。将 WebRTC 文件元数据绑定到当前已认证会话后，私有与公开客户端的 JVM 回归通过，浏览器重新读出了合成文件。公开客户端使用 `-PincludeProMain=false` 独立验证。
 
