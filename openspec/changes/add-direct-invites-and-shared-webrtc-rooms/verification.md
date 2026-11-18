@@ -12,6 +12,7 @@
 | Fedora，Android 15 独立模拟器 `emulator-5556` | `:app:androidApp:assembleDebug` 构建并安装。Android 发码经本机端口转发给 JS。无可用媒体路径时，JS 在 TLS 和应答完成后明确提示 ICE 失败。配置局域网 STUN 后，一次粘贴完成设备会话认证。JS 本地统计选中 UDP `srflx ↔ srflx`，接收的 49 字节合成文件与源文件 SHA-256 一致。 | Android 作为接收方，Wasm 与 Android 配对。 |
 | Mac mini arm64，iOS 27.2 隔离模拟器 | `:core:compileKotlinIosSimulatorArm64` 以及 `xcodebuild -workspace app/iosApp/iosApp.xcworkspace -scheme iosApp` 成功，安装后 `simctl launch` 返回运行进程。随后 SSH 在密钥交换前关闭，模拟器交互未执行。 | iOS 发码、接收、认证与文件校验。 |
 | Fedora，Chrome 中的 Wasm A 和 JS B，各自的 FolderSpanHeadless | `12040` 回环设备入口完成一次粘贴、设备会话认证、选中 UDP `host ↔ host`。两端应用日志确认同一合成文件的 49 字节读流结束。重载签发页后，对端 PeerConnection 关闭，旧监听端口释放。 | 浏览器与原生端的正向双角色配对，合成文件哈希及目标切换验收。 |
+| Fedora，Chromium 156 与独立 JVM 对端 | JS 接收原生端邀请，原生侧确认设备会话认证，浏览器本地统计选中 UDP `host ↔ host`。另由 Wasm 以独立 FolderSpanHeadless 的 `127.0.0.1:12040` 发码，原生接收端完成设备认证，读取 49 字节合成文件并核对 SHA-256。 | JS 接收后的文件校验、JS 发码给原生、Wasm 接收原生邀请。 |
 
 浏览器文件打开初次失败，原因是文件列表回传对端原始标识。将 WebRTC 文件元数据绑定到当前已认证会话后，私有与公开客户端的 JVM 回归通过，浏览器重新读出了合成文件。公开客户端使用 `-PincludeProMain=false` 独立验证。
 
@@ -29,6 +30,7 @@
 - 后台注销相关 PHPUnit 通过 38 项。私有客户端和 Pro 的 MockEngine 回归覆盖房主导出、当前成员配置、凭据原值、过期会话与网关检查。公开客户端完成公共模型、界面与协议资源同步，文档站完成类型检查、双语构建及 i18n 检查。
 - 在专用后端开发机的 `/tmp/folderspan-roomlab-Ckzw7Pbu` 启动独立 MySQL、Redis、用户登录、WebRTC RPC、两个 WebRTC API 和 Traefik。网关仅监听 `127.0.0.1:18437`，经 SSH 转发和独立测试证书访问。三账号四设备用真实登录及签名请求通过 ForwardAuth，未登录请求返回 401。可在该目录查看脱敏的 `backend-signed-receipt.json` 和 `pause-expiry-receipt.json`。
 - 从旧库数据开始迁移。测试账号的三个自建房间满额后仍取得唯一的个人房间，原自建房间 ID 保留，TURN 原值仅从房主详情和获批连接配置返回。待审、重复申请、未经授权的审批、协议 v1 拒绝、获批账号的两设备加入、全局满员、三个账号使用同一设备号的定向信令与撤权均通过实际 HTTPS/WSS。
+- 客户端补充 `OfficialWebRtcDeviceSessionJvmTest`，在真实 DTLS/SCTP DataChannel 上用相同设备号、不同账号的两个复合身份执行设备认证。另一账号首次出现时拿不到第一个账号的令牌或文件授权，且不会消费原批准。独立审批后，两端只能读取各自授权的文件，撤销其中一台的权限时另一台仍能读取。私有和公开客户端分别运行该用例、`OfficialWebRtcIdentityTest` 和 `DeviceSessionBootstrapAuthorizationRegistryTest`，各通过 10 项。定向转发和房间成员资格由前述真实网关回归覆盖。
 - 本机 Fedora 的 Pro JVM 客户端通过同一个独立 TLS 网关，使用实际登录服务、请求签名插件和官方房间适配器完成登录、列房、读取房主详情、房间码编码与解码、Ktor WebSocket v2 入房。解码结果不含登录令牌或请求签名头。隔离测试命令为 `./gradlew --no-daemon :proMain:jvmTest --tests '*RoomlabGatewayNativeTest'`，测试源码通过临时 Gradle 初始化脚本注入。
 - 本机 Fedora 的 JS 与 Wasm 开发制品通过 Chromium 156 和两个独立的 JVM Runtime 管理会话连接隔离网关。JS 房主用真实账号登录、进入历史自建房间并导出房间码。对页面复制的实际房间码解码，未发现登录令牌或签名字段。Wasm 使用另一账号真实登录，一次粘贴查到上次移除的状态，重新申请后进入待审。JS 房主批准请求返回 200，Wasm 刷新为已批准并通过受保护的 Runtime 桥入房。同账号另一个 JVM 客户端使用不同设备号登录，v2 入房响应同时列出已在线的 Wasm 设备。对应定向命令为 `./gradlew --no-daemon :proMain:jvmTest --tests '*RoomlabGatewaySecondDeviceTest'`，测试通过临时 Gradle 初始化脚本注入。
 - JS 房主可切换自建房间与个人房间，个人房间只提供编辑。Wasm 成员主动退出后，自建房间从列表移除，重新导入显示已退出。重新申请并被拒绝后，申请状态显示房主拒绝，房主待办恢复空态。核对了两套语言资源与主要操作的可访问名称。联调发现关闭申请弹窗会取消官方列表刷新并留下进度指示，修正后在 Wasm 人为延迟列表请求，确认关窗后列表仍刷新成功。私有和公开客户端 `WebRtcRoomStateTest` 各通过 14 项，公开客户端共享 UI 编译通过。
