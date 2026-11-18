@@ -28,6 +28,11 @@ JS 和 Wasm 页面通过当前已认证的 Runtime 建立设备 TLS 连接。远
 
 签发设备复用 Web 设备监听回调，接收设备复用固定证书的出站句柄。Runtime 处理 TLS、证书提取和身份签名。浏览器负责协商、PeerConnection 与 DataChannel 内的设备会话。切换 Runtime 或登出时，旧会话的回调和句柄不能用于新会话。
 
+| Runtime | 直连邀请 | 官方房间 |
+| --- | --- | --- |
+| JVM Headless | 直连邀请版本 1，支持发码、接收和证书固定 | 可为已登录的 Pro 网页连接构建时配置的官方网关 |
+| FolderSpanHeadless | 直连邀请版本 1，支持发码、接收和证书固定 | 需要支持官方网关的 JVM Headless |
+
 ## 丢失访问密钥时重置
 
 先停止当前用户下运行的 FolderSpan Desktop 或 headless，然后在项目根目录执行：
