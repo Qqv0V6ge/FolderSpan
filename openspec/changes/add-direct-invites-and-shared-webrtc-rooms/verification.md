@@ -17,7 +17,9 @@
 
 实际断开触发的 `RTCErrorEvent` 会被当前 WebRTC 依赖误转成 `ErrorEvent`，导致 Wasm 崩溃。修复后，本机重新构建 Wasm 开发版，并在两仓通过 JS 与 Wasm 编译。最新 Wasm 制品已再次进入跨网管理，错误事件和文件哈希的完整复验仍待完成。
 
-本机独立 Linux 网络命名空间运行现有 `scripts/verify_webrtc_network_lab.py`。`turn-udp`、`turn-udp-cancel` 验证仅可用 TURN 时，房间传输选中 UDP relay 且设备 RPC 与文件 SHA-256 通过。`no-path` 按预期终止，三组均清理了测试进程。这些用例复验通用房间 ICE，直连邀请码在仅可用 relay 时的实测仍待补。
+本机独立 Linux 网络命名空间运行现有 `scripts/verify_webrtc_network_lab.py`。`turn-udp`、`turn-udp-cancel` 验证仅可用 TURN 时，房间传输选中 UDP relay 且设备 RPC 与文件 SHA-256 通过。`no-path` 按预期终止，三组均清理了测试进程。
+
+另用两个独立 JVM 进程运行正式的直连协调器和设备协议。入口关闭与固定证书指纹错误均返回接触阶段失败，无设备会话。两端先完成文件读取并校验 1 MiB 合成文件的 SHA-256，随后在独立 Linux 网络命名空间切断媒体路径，两端会话均释放。在 `turn-udp` 的同一隔离网段和 coturn 进程里，直连邀请在设备 TLS 可达的情况下返回 ICE 阶段失败，未建立设备会话。随后原有房间用例实测选中 IPv4 UDP relay，设备 RPC 与相同文件的 SHA-256 通过。测试进程退出。直连外部对端夹具通过临时 Gradle 初始化脚本注入，房间对照使用 `-PwebrtcInterop`。
 
 本机对 JVM Headless 与 FolderSpanHeadless `9ba7fe8` 运行同一份管理 WebSocket 和设备 TLS 夹具。两宿主均宣告直连邀请版本 1，证书提取结果匹配公钥，固定指纹协商 `folderspan/1`，错误指纹被拒绝。另一登录会话不能关闭原会话的握手连接。登出会关闭已拨通的连接，管理连接关闭时正在等待 TLS 响应的拨号也会释放，新管理会话可正常请求。JVM 桥回归还验证了不受信网关拒绝、旧页面轮询拒绝和取消后的资源释放。Wasm 页面通过切换目标登出 JVM 并登录旧版 Rust 预览宿主，跨网管理明确提示更新 Runtime。
 
