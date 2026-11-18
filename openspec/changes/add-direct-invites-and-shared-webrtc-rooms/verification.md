@@ -19,6 +19,8 @@
 
 本机独立 Linux 网络命名空间运行现有 `scripts/verify_webrtc_network_lab.py`。`turn-udp`、`turn-udp-cancel` 验证仅可用 TURN 时，房间传输选中 UDP relay 且设备 RPC 与文件 SHA-256 通过。`no-path` 按预期终止，三组均清理了测试进程。这些用例复验通用房间 ICE，直连邀请码在仅可用 relay 时的实测仍待补。
 
+本机对 JVM Headless 与 FolderSpanHeadless `9ba7fe8` 运行同一份管理 WebSocket 和设备 TLS 夹具。两宿主均宣告直连邀请版本 1，证书提取结果匹配公钥，固定指纹协商 `folderspan/1`，错误指纹被拒绝。另一登录会话不能关闭原会话的握手连接。登出会关闭已拨通的连接，管理连接关闭时正在等待 TLS 响应的拨号也会释放，新管理会话可正常请求。JVM 桥回归还验证了不受信网关拒绝、旧页面轮询拒绝和取消后的资源释放。Wasm 页面通过切换目标登出 JVM 并登录旧版 Rust 预览宿主，跨网管理明确提示更新 Runtime。
+
 ## 官方房间
 
 - 后端开发机的隔离 MySQL 通过个人房间迁移与并发首登、成员审批代次、注销写入屏障验证。两个 WebRTC 实例和隔离 Redis 通过跨实例席位、复合设备身份、漏通知撤权、房间删除及旧信令协议拒绝验证。执行过变更 Go 模块的 `go vet ./...` 和 `go test ./... -race -cover`。
