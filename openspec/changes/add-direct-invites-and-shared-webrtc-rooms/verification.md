@@ -41,3 +41,12 @@ iOS 首次接收在认证完成后因读线程与关闭线程同时使用 OpenSS
 - 在同一独立网关接入实际用户 API、用户 RPC 和九域协调服务，使用独立 MySQL、Redis、MongoDB 和 PostgreSQL。头像 OSS 的启动检查使用只读桶元数据夹具。已参与房间联调的测试成员用本人密码确认和签名请求提交注销，MySQL 记录了九域同代受理。默认冷静期的截止时间按原值保留，脱敏结果见 `deletion/gateway-apply-receipt.json`。
 - 另建一个合成账号，通过隔离用户 RPC 的 Go overlay 仅把该账号的冷静期设为 18 秒。该账号实际登录、获批入房、经本人密码复核提交注销。九域确认受理，冷静期写入返回拒绝，到期从 WSS 清退。九域确认终止后，MySQL 进入 `pending_deletion` 并设置 `handoff_ready_at`，其他房主与其连接仍可用。脱敏结果见隔离环境的 `deletion/short-fixture/gateway-receipt.json`。验收结束后恢复原用户 RPC。
 - 本机在 PHP 8.4 容器运行 FolderSpanAdmin 的实际后台执行类，以临时 SQLite 保存管理员和队列，使用本地对象存储夹具，并经 SSH 连接前述隔离数据库和 Redis。后台领取九域交接，执行 16 个 Laravel 队列作业，写入 11 条完成记录，申请进入 `completed`，账号生命周期进入 `deleted`。校验本人账号、本人房间及相关申请、本人在他人房间的成员关系均已移除，其他房主的房间及成员关系保留。脱敏结果为 `admin-receipt.json`。
+
+
+## 无入站端口的邀请和 TURN
+
+- Fedora 使用 Corretto 17 启动两个独立 JVM 客户端，各处于不同网络命名空间及出站 NAT 后面。两侧没有入站端口映射，外侧防火墙阻断两侧的直接转发。两端通过 SSH 回环接入专用后端开发机的真实 Go 握手处理器与独立 Redis。发码端把设备地址留空，接收端提交一次邀请。未配置 TURN 的对照组完成握手后返回 ICE 失败，未建立设备会话。
+- 同一拓扑配置可达的 coturn 4.18.0，未配置 STUN。双方完成 Device Session 认证，实际传输 1,048,576 字节，SHA-256 两端均为 `042d84d3772b8cc9080a8f388c428c11d88f8566e5a38fda322fc8ea33492cfc`。直连转发被阻断，coturn 记录双端分配及中继转发 1,111,264 字节。接收端断开后签发端确认会话已退出，TURN 分配回落到零。转发统计来自 coturn，此次未采集两端 ICE 选中对统计。
+- 后端在专用开发机使用临时 Redis 运行 `go test ./... -race -cover` 及 `go vet ./...`。两个实例通过一次性认领、错误令牌拒绝、重复登记拒绝、双向密文转交及对端退出后的清理。本次变更的 WebRTC API 业务包覆盖率为 83.2%。注销规则登记静态校验通过，匿名握手无新增账号数据。
+- 另在后端开发机启用隔离 Traefik、用户 API 和新版 WebRTC API。使用独立 TLS 证书验证公开邀请的 WSS 升级、ForwardAuth、网关内部身份检查及双向密文转发。官方房间匿名访问返回 401，绕过网关的请求被拒绝。脱敏结果位于 `/tmp/invite-gateway-proof.RI1rYUhb/receipt.json`。
+- 普通版在私有客户端与 FolderSpanPublic 验证直连邀请、房间码及协议相关 JVM 测试，并编译共享 JS 与 Wasm。中英文教程与软件功能协议同步，文档站双语检查通过。
