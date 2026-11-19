@@ -46,7 +46,7 @@ import com.folderspan.ui.screen.file.share.FileShareManageScreen
 import com.folderspan.ui.screen.mcp.McpManageScreen
 import com.folderspan.ui.screen.network.NetworkManageScreen
 import com.folderspan.ui.screen.sync.SyncManageScreen
-import com.folderspan.ui.screen.webrtc.WebRtcRoomManageScreen
+import com.folderspan.proWebRtcRoomManageScreen
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.currentOrThrow
@@ -56,17 +56,19 @@ internal class ToolboxScreen : AppScreenRoute {
     @Composable
     override fun Content() {
         val navigator = LocalAppNavigator.currentOrThrow
-        val tools = listOf(
+        val tools = listOfNotNull(
             ToolboxEntry(
                 title = AppStrings.ui_device_management,
                 icon = Icons.Default.Devices,
                 onClick = { navigator.push(DeviceScreen()) },
             ),
-            ToolboxEntry(
-                title = AppStrings.ui_cross_network_management,
-                icon = Icons.Default.Link,
-                onClick = { navigator.push(WebRtcRoomManageScreen()) },
-            ),
+            proWebRtcRoomManageScreen()?.let { route ->
+                ToolboxEntry(
+                    title = AppStrings.ui_cross_network_management,
+                    icon = Icons.Default.Link,
+                    onClick = { navigator.push(route) },
+                )
+            },
             ToolboxEntry(
                 title = AppStrings.ui_share_management,
                 icon = Icons.Default.Share,

@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import com.folderspan.appDrawerAccountHeaderClickRoute
 import com.folderspan.rememberProAccountHeader
 import com.folderspan.PRO_AVAILABLE
+import com.folderspan.rememberProWebRtcDrawer
 import com.folderspan.isProAuthenticated
 import com.folderspan.proFeedbackScreen
 import com.folderspan.PlatformType
@@ -133,7 +134,7 @@ fun AppDrawerContainer() {
     val showSignInPrompt = rememberAppDrawerSignInPrompt(enabled = PRO_AVAILABLE && !isProAuthenticated())
     val bookmarkUiState = rememberAppDrawerBookmarkUiState()
     val deviceUiState = if (softwareConsent && isShowDevice) rememberAppDrawerDeviceUiState() else null
-    val webRtcUiState = if (softwareConsent && isShowWebRtc) rememberAppDrawerWebRtcUiState() else null
+    val webRtcUiState = if (PRO_AVAILABLE && softwareConsent && isShowWebRtc) rememberProWebRtcDrawer() else null
     val shareUiState = rememberAppDrawerShareUiState()
     val fileShareUiState = if (softwareConsent) rememberAppDrawerFileShareUiState() else null
     val networkUiState = if (softwareConsent && isShowNetwork) rememberAppDrawerNetworkUiState() else null
@@ -281,8 +282,8 @@ fun AppDrawerContainer() {
                     HorizontalDivider()
                 }
             }
-            if (isShowWebRtc) {
-                webRtcUiState?.let { state -> appDrawerWebRtc(state) }
+            webRtcUiState?.let { rooms ->
+                rooms()
                 item(
                     key = "drawer_webrtc_divider",
                     contentType = "drawer_divider",

@@ -1,5 +1,6 @@
 package com.folderspan
 
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.*
 import com.folderspan.PlatformType
 import com.folderspan.data.main.device.DeviceType
@@ -21,6 +22,10 @@ import com.folderspan.pro.di.*
 import com.folderspan.pro.domain.model.AccountNotificationPayloadKeys
 import com.folderspan.pro.domain.model.AppUpdateChannel
 import com.folderspan.pro.presentation.navigation.ProRoutes
+import com.folderspan.pro.presentation.webrtc.WebRtcRoomManageScreen
+import com.folderspan.pro.presentation.webrtc.WebRtcRoomState
+import com.folderspan.pro.presentation.webrtc.appDrawerWebRtc
+import com.folderspan.pro.presentation.webrtc.rememberAppDrawerWebRtcUiState
 import com.folderspan.pro.presentation.screen.feedback.ErrorLogFeedbackLaunch
 import com.folderspan.pro.presentation.screen.sync.registerProDeviceSettingChangeSync
 import com.folderspan.pro.presentation.screen.sync.registerProSnapshotChangeSync
@@ -166,6 +171,14 @@ internal fun proFeedbackScreen(report: String? = null): AppScreenRoute? {
     return AppNotificationRouteScreenFactory().feedbackForm()
 }
 
+internal fun proWebRtcRoomManageScreen(): AppScreenRoute? = WebRtcRoomManageScreen()
+
+@Composable
+internal fun rememberProWebRtcDrawer(): LazyListScope.() -> Unit {
+    val state = rememberAppDrawerWebRtcUiState()
+    return { appDrawerWebRtc(state) }
+}
+
 internal fun proManualDataSyncScreen(): AppScreenRoute? = ProRoutes.manualDataSyncScreen()
 
 internal fun handleProNotificationClick(data: NotificationPayload, mainState: MainState): Boolean {
@@ -175,6 +188,7 @@ internal fun handleProNotificationClick(data: NotificationPayload, mainState: Ma
 }
 
 internal fun Module.proBindings() {
+    single { WebRtcRoomState() }
     single { AccountDeviceTrustRuntime(get(), get(), get()) }
     single {
         UserNotificationRuntime(

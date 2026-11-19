@@ -213,7 +213,11 @@ kotlin {
 
     applyDefaultHierarchyTemplate()
 
-    if (!includeProMain) {
+    if (includeProMain) {
+        // Pro room screens reuse the app's navigation, scaffolds and device components.
+        sourceSets.getByName("commonMain").kotlin.srcDir(rootProject.file("proMain/host/commonMain/kotlin"))
+        sourceSets.getByName("commonTest").kotlin.srcDir(rootProject.file("proMain/host/commonTest/kotlin"))
+    } else {
         sourceSets.configureEach {
             // Pro 文件留在原目录；关闭模块时排除接入代码，并使用本地功能入口。
             kotlin.exclude(proSourceExcludes)

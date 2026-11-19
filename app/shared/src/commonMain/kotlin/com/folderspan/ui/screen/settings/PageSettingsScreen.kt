@@ -2,6 +2,8 @@ package com.folderspan.ui.screen.settings
 
 import strings.AppStrings
 
+import com.folderspan.PRO_AVAILABLE
+
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -79,13 +81,15 @@ class PageSettingsScreen : AppScreenRoute {
                     )
                 }
 
-                item {
-                    PageVisibilitySwitchItem(
-                        title = AppStrings.webrtc_label,
-                        subtitle = AppStrings.ui_show_webrtc_page_sidebar,
-                        checked = isShowWebRtc,
-                        onCheckedChange = drawerState::updateShowWebRtc
-                    )
+                if (PRO_AVAILABLE) {
+                    item {
+                        PageVisibilitySwitchItem(
+                            title = AppStrings.webrtc_label,
+                            subtitle = AppStrings.ui_show_webrtc_page_sidebar,
+                            checked = isShowWebRtc,
+                            onCheckedChange = drawerState::updateShowWebRtc
+                        )
+                    }
                 }
 
                 item {

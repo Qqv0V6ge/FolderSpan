@@ -89,7 +89,6 @@ val commonScreenModule = module {
     single { AccountDeviceNonceReplayCache() }
     single<AccountDeviceAutomation> { get<DeviceState>() }
     single { NetworkState(get()) }
-    single { WebRtcRoomState(get()) }
     single { SyncState(get()) }
     single { FileState() }
     single { HomeState() }
