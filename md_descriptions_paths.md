@@ -9,7 +9,7 @@
 - openspec/changes/add-direct-invites-and-shared-webrtc-rooms / 官方跨网房间和按仓库交付的验收任务：openspec/changes/add-direct-invites-and-shared-webrtc-rooms/tasks.md
 - openspec/changes/add-direct-invites-and-shared-webrtc-rooms / 官方房间的验收证据与本轮验证记录：openspec/changes/add-direct-invites-and-shared-webrtc-rooms/verification.md
 - openspec/changes/add-direct-invites-and-shared-webrtc-rooms/specs/official-webrtc-rooms / 个人房间、完整配置分享、账号级审批与撤权：openspec/changes/add-direct-invites-and-shared-webrtc-rooms/specs/official-webrtc-rooms/spec.md
-- openspec/changes/add-direct-invites-and-shared-webrtc-rooms/specs/view-webrtc-settings / Pro 官方房间入口和旧配置处理：openspec/changes/add-direct-invites-and-shared-webrtc-rooms/specs/view-webrtc-settings/spec.md
+- openspec/changes/add-direct-invites-and-shared-webrtc-rooms/specs/view-webrtc-settings / Pro 房间入口、界面称呼和旧配置处理：openspec/changes/add-direct-invites-and-shared-webrtc-rooms/specs/view-webrtc-settings/spec.md
 - openspec/changes/add-direct-invites-and-shared-webrtc-rooms/specs/drawer-webrtc-server-connections / Pro 侧边栏、官方房间和设备可见性：openspec/changes/add-direct-invites-and-shared-webrtc-rooms/specs/drawer-webrtc-server-connections/spec.md
 - openspec/changes/add-direct-invites-and-shared-webrtc-rooms/specs/connect-browser-device-webrtc / 通过 JVM Runtime 认证的浏览器官方信令：openspec/changes/add-direct-invites-and-shared-webrtc-rooms/specs/connect-browser-device-webrtc/spec.md
 - openspec/changes/add-direct-invites-and-shared-webrtc-rooms/specs/webrtc-ice-connectivity / 官方房间的直连与 TURN 路径：openspec/changes/add-direct-invites-and-shared-webrtc-rooms/specs/webrtc-ice-connectivity/spec.md
