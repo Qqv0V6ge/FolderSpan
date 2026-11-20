@@ -4538,6 +4538,12 @@
     <string name="official_room_export">导出房间</string>
     <string name="official_room_export_warning">任何持码者都能解码房间的 TURN 用户名和密码。只将分享码发给你信任的人。</string>
     <string name="official_room_members">申请与成员</string>
+    <string name="official_room_review_tab">待审批</string>
+    <string name="official_room_members_tab">成员</string>
+    <string name="official_room_pending_count">${count} 条待审批</string>
+    <string name="official_room_member_count">${count} 位成员</string>
+    <string name="official_room_no_requests">暂无待审批申请</string>
+    <string name="official_room_no_approved_members">暂无已批准的成员</string>
     <string name="webrtc_runtime_secure">请使用 HTTPS 或本机回环地址连接你的 Runtime。</string>
     <string name="official_room_personal">个人房间</string>
     <string name="official_room_apply">申请加入</string>

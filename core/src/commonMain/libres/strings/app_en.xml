@@ -4538,6 +4538,12 @@
     <string name="official_room_export">Export room</string>
     <string name="official_room_export_warning">Anyone with this code can read the room’s TURN username and password. Share it only with people you trust.</string>
     <string name="official_room_members">Requests and members</string>
+    <string name="official_room_review_tab">Pending</string>
+    <string name="official_room_members_tab">Members</string>
+    <string name="official_room_pending_count">Pending: ${count}</string>
+    <string name="official_room_member_count">Members: ${count}</string>
+    <string name="official_room_no_requests">No pending requests</string>
+    <string name="official_room_no_approved_members">No approved members</string>
     <string name="webrtc_runtime_secure">Use HTTPS or a local loopback address to connect to your Runtime.</string>
     <string name="official_room_personal">Personal room</string>
     <string name="official_room_apply">Request to join</string>

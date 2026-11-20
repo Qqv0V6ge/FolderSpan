@@ -1,5 +1,6 @@
 package com.folderspan.notification
 
+import com.folderspan.proWebRtcRoomManageScreen
 import com.folderspan.pro.core.datastore.SessionManager
 import com.folderspan.pro.presentation.navigation.ProFeedbackRoute
 import com.folderspan.pro.presentation.navigation.ProFeedbackTicketsRoute
@@ -26,6 +27,8 @@ internal class AppNotificationRouteScreenFactory(
     fun feedbackForm(): AppScreenRoute = authenticatedScreen(ProFeedbackRoute)
 
     override fun notificationCenter(): AppScreenRoute = NotificationScreen()
+
+    override fun webRtcRooms(): AppScreenRoute = proWebRtcRoomManageScreen() ?: notificationCenter()
 
     override fun userProfile(): AppScreenRoute = authenticatedScreen(ProUserProfileRoute)
 
