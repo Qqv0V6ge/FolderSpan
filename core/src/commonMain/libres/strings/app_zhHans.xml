@@ -4563,6 +4563,11 @@
     <string name="official_room_reject">拒绝</string>
     <string name="official_room_remove">移除成员</string>
     <string name="official_room_remove_warning">移除后，该成员账号的所有设备将失去此房间的访问资格。</string>
+    <string name="official_room_batch_approve">批准所选</string>
+    <string name="official_room_batch_reject">拒绝所选</string>
+    <string name="official_room_batch_remove">移除所选</string>
+    <string name="official_room_batch_remove_warning">移除所选 ${count} 位成员后，这些成员的所有设备将失去此房间的访问资格。</string>
+    <string name="official_room_member_changes_failed">${count} 项操作未完成，请重试。</string>
     <string name="official_room_previous">上一页</string>
     <string name="official_room_next">下一页</string>
 </resources>

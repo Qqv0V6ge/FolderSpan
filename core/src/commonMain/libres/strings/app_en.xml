@@ -4563,6 +4563,11 @@
     <string name="official_room_reject">Decline</string>
     <string name="official_room_remove">Remove member</string>
     <string name="official_room_remove_warning">Removing this member revokes room access for every device on their account.</string>
+    <string name="official_room_batch_approve">Approve selected</string>
+    <string name="official_room_batch_reject">Decline selected</string>
+    <string name="official_room_batch_remove">Remove selected</string>
+    <string name="official_room_batch_remove_warning">Removing the ${count} selected members revokes room access for every device on their accounts.</string>
+    <string name="official_room_member_changes_failed">${count} actions did not finish. Try again.</string>
     <string name="official_room_previous">Previous page</string>
     <string name="official_room_next">Next page</string>
 </resources>
