@@ -6,6 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.InputStream
 import java.io.OutputStream
+import java.net.InetSocketAddress
 import java.net.Socket
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -49,11 +50,13 @@ internal fun createPinnedDeviceSessionSocket(
     host: String,
     port: Int,
     expectedFingerprintSha256: String,
+    connectTimeoutMillis: Int = 0,
 ): SSLSocket {
     return createDeviceSessionSocket(
         host = host,
         port = port,
         trustManager = FingerprintTrustManager(expectedFingerprintSha256),
+        connectTimeoutMillis = connectTimeoutMillis,
     )
 }
 
@@ -69,6 +72,7 @@ private fun createDeviceSessionSocket(
     host: String,
     port: Int,
     trustManager: FingerprintTrustManager,
+    connectTimeoutMillis: Int = 0,
 ): SSLSocket {
     val context = SSLContext.getInstance("TLS")
     context.init(
@@ -76,20 +80,23 @@ private fun createDeviceSessionSocket(
         arrayOf(trustManager),
         SecureRandom(),
     )
-    LogKit.d(AppStrings.ui_device_session_client_connection_host_arg0_port_arg1.format(arg0 = (host).toString(), arg1 = (port).toString()))
-    val socket = context.socketFactory.createSocket(host, port) as SSLSocket
+    LogKit.d(AppStrings.ui_device_session_client_connection_host_arg0_port_arg1.format(arg0 = host, arg1 = (port).toString()))
+    val socket = context.socketFactory.createSocket() as SSLSocket
     try {
+        socket.connect(InetSocketAddress(host, port), connectTimeoutMillis)
+        socket.soTimeout = connectTimeoutMillis
         socket.enabledProtocols = socket.supportedProtocols
             .filter { protocol -> protocol == "TLSv1.2" || protocol == "TLSv1.3" }
             .toTypedArray()
         socket.offerDeviceSessionAlpn()
-        LogKit.d(AppStrings.ui_tls_handshake_host_arg0.format(arg0 = (host).toString()))
+        LogKit.d(AppStrings.ui_tls_handshake_host_arg0.format(arg0 = host))
         socket.startHandshake()
         if (!socket.hasDeviceSessionAlpn()) {
-            LogKit.w(AppStrings.ui_device_session_client_missing_alpn_arg0_host_arg1.format(arg0 = (DEVICE_SESSION_ALPN).toString(), arg1 = (host).toString()))
+            LogKit.w(AppStrings.ui_device_session_client_missing_alpn_arg0_host_arg1.format(arg0 = DEVICE_SESSION_ALPN, arg1 = host))
             throw DeviceSessionIoException("missing ALPN $DEVICE_SESSION_ALPN")
         }
-        LogKit.i(AppStrings.ui_device_session_client_tls_complete_host_arg0_alpn_arg1.format(arg0 = (host).toString(), arg1 = (DEVICE_SESSION_ALPN).toString()))
+        LogKit.i(AppStrings.ui_device_session_client_tls_complete_host_arg0_alpn_arg1.format(arg0 = host, arg1 = DEVICE_SESSION_ALPN))
+        socket.soTimeout = 0
         return socket
     } catch (error: Throwable) {
         runCatching { socket.close() }

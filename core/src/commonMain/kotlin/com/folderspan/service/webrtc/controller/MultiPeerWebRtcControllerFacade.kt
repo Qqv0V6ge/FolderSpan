@@ -5,6 +5,7 @@ import com.folderspan.PlatformType
 import com.folderspan.createSettings
 import com.folderspan.currentDeviceName
 import com.folderspan.getSocketDevice
+import com.folderspan.service.data.SocketDevice
 import com.folderspan.data.main.device.DeviceConnectType
 import com.folderspan.service.data.DeviceConnectAuthorizationMode
 import com.folderspan.service.data.DeviceConnectRequest
@@ -67,6 +68,7 @@ import com.folderspan.service.webrtc.signaling.asTargetDevice
 import com.folderspan.service.webrtc.signaling.buildBrowserWebRtcConfig
 import com.folderspan.service.webrtc.signaling.isValidRoomId
 import com.folderspan.service.webrtc.signaling.toSignalingDevice
+import com.folderspan.service.webrtc.signaling.withOfficialIdentity
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.PathUtils
 import com.folderspan.utils.ProtoBufCodec
@@ -168,6 +170,8 @@ class MultiPeerWebRtcController(
     private var signalingClosedJob: Job? = null
     private var currentConfig: WebRtcConfig? = null
     private var currentLocalDeviceId: String = ""
+    internal val officialLocalDeviceId: String?
+        get() = currentLocalDeviceId.takeIf { currentConfig?.headers?.isNotEmpty() == true && it.startsWith("official:") }
 
     private val _connectionStatus = MutableStateFlow(WebRtcConnectionStatus.Idle)
     val connectionStatus: StateFlow<WebRtcConnectionStatus> = _connectionStatus.asStateFlow()
@@ -288,7 +292,7 @@ class MultiPeerWebRtcController(
                 SignalingMessage(
                     type = "connect-request",
                     roomId = config.roomId,
-                    from = resolveLocalDevice(config),
+                    from = resolveLocalDevice(),
                     to = session.peer.asTargetDevice(),
                     connectionAttemptId = session.connectionAttemptId,
                     shareNonce = shareNonce.takeIf(String::isNotBlank),
@@ -340,7 +344,7 @@ class MultiPeerWebRtcController(
                 SignalingMessage(
                     type = "connect-approved",
                     roomId = config.roomId,
-                    from = resolveLocalDevice(config),
+                    from = resolveLocalDevice(),
                     to = session.peer.asTargetDevice(),
                     connectionAttemptId = session.connectionAttemptId,
                     bootstrapAuthorization = authorization,
@@ -366,7 +370,7 @@ class MultiPeerWebRtcController(
                 SignalingMessage(
                     type = "connect-rejected",
                     roomId = config.roomId,
-                    from = resolveLocalDevice(config),
+                    from = resolveLocalDevice(),
                     to = session.peer.asTargetDevice(),
                     connectionAttemptId = session.connectionAttemptId,
                     ts = nowMs(),
@@ -403,7 +407,8 @@ class MultiPeerWebRtcController(
                 SignalingMessage(
                     type = "join",
                     roomId = config.roomId,
-                    from = resolveLocalDevice(config),
+                    from = resolveLocalDevice(),
+                    protocolVersion = 2,
                     ts = nowMs(),
                 )
             )
@@ -530,9 +535,22 @@ class MultiPeerWebRtcController(
         publishPeerSessionStates()
     }
 
-    private fun handleSignal(message: SignalingMessage) {
+    private fun handleSignal(incoming: SignalingMessage) {
         val config = currentConfig ?: return
-        message.from?.let { updatePeers(currentLocalDeviceId, listOf(it), appendOnly = true) }
+        val official = config.headers.isNotEmpty()
+        val message = if (official) {
+            if (incoming.roomId != null && incoming.roomId != config.roomId) return
+            val from = incoming.from?.withOfficialIdentity()
+            if (incoming.from != null && from == null) return
+            if (incoming.type == "joined") {
+                if (from == null || from.wireDeviceId != resolveLocalDeviceId()) return
+                currentLocalDeviceId = from.id
+            } else if (incoming.type != "error" && officialLocalDeviceId == null) return
+            incoming.copy(from = from, peers = incoming.peers?.mapNotNull(SignalingDevice::withOfficialIdentity))
+        } else incoming
+        if (message.type !in listOf("joined", "peer-left")) {
+            message.from?.let { updatePeers(currentLocalDeviceId, listOf(it), appendOnly = true) }
+        }
         when (message.type) {
             "joined" -> {
                 _connectionStatus.value = WebRtcConnectionStatus.Connected
@@ -612,8 +630,9 @@ class MultiPeerWebRtcController(
             "ice" -> handleIce(message)
 
             "peer-left" -> {
-                val remoteId = message.from?.id ?: return
-                updatePeers(currentLocalDeviceId, listOf(SignalingDevice(id = remoteId)), removeOnly = true)
+                val remote = message.from ?: return
+                val remoteId = remote.id
+                updatePeers(currentLocalDeviceId, listOf(remote), removeOnly = true)
                 pendingOutboundApprovalIds.remove(remoteId)
                 pendingInboundApprovalIds.remove(remoteId)
                 approvedPeerIds.remove(remoteId)
@@ -625,6 +644,8 @@ class MultiPeerWebRtcController(
                 publishPeerSessionStates()
             }
 
+            "room-deleted" -> handleUnexpectedRoomDisconnect(AppStrings.ui_cannot_connect_webrtc_device_rejoin_room)
+
             "error" -> {
                 _lastError.value = message.errorMessage ?: message.code ?: AppStrings.webrtc_signaling_error
                 _connectionStatus.value = WebRtcConnectionStatus.Error
@@ -632,7 +653,7 @@ class MultiPeerWebRtcController(
         }
     }
 
-    private fun handleOffer(config: WebRtcConfig, message: SignalingMessage) {
+    private fun handleOffer(config: WebRtcConfig?, message: SignalingMessage) {
         val sdp = message.sdp ?: return
         val remote = message.from ?: return
         val session = ensureSession(remote.id, remote)
@@ -680,8 +701,8 @@ class MultiPeerWebRtcController(
                 sendSignaling(
                     SignalingMessage(
                         type = "answer",
-                        roomId = config.roomId,
-                        from = resolveLocalDevice(config),
+                        roomId = config?.roomId,
+                        from = resolveLocalDevice(),
                         to = session.peer.asTargetDevice(),
                         sdp = answer.sdp,
                         connectionAttemptId = attemptId,
@@ -800,8 +821,8 @@ class MultiPeerWebRtcController(
 
     private fun setupPeerConnection(session: PeerSession) {
         closePeerConnection(session)
-        val config = currentConfig ?: return
-        val peerConnection = createPeerConnection(config.iceServers, session.remoteId).getOrElse { error ->
+        val iceServers = currentConfig?.iceServers ?: return
+        val peerConnection = createPeerConnection(iceServers, session.remoteId).getOrElse { error ->
             failPeerSession(session, error, AppStrings.ui_connection_failed)
             return
         }
@@ -825,7 +846,7 @@ class MultiPeerWebRtcController(
             delay(30_000.milliseconds)
             if (session.isCurrent(peerConnection, generation) && !session.hasOpenSessionChannel()) {
                 failPeerSession(session, IllegalStateException("WebRTC ICE/DataChannel connection timed out"),
-                    config.iceServers.icePathFailureMessage(peerConnection.lastIceServerErrorCode))
+                    iceServers.icePathFailureMessage(peerConnection.lastIceServerErrorCode))
             }
         }
         publishPeerSessionStates()
@@ -835,12 +856,12 @@ class MultiPeerWebRtcController(
                 if (!session.isCurrent(peerConnection, generation) || session.remoteId !in approvedPeerIds ||
                     session.connectionAttemptId != attempt || candidate.candidate.isBlank()
                 ) return@collect
-                val activeConfig = currentConfig ?: return@collect
+                val activeConfig = currentConfig
                 sendSignaling(
                     SignalingMessage(
                         type = "ice",
-                        roomId = activeConfig.roomId,
-                        from = resolveLocalDevice(activeConfig),
+                        roomId = activeConfig?.roomId,
+                        from = resolveLocalDevice(),
                         to = session.peer.asTargetDevice(),
                         candidate = SignalingIceCandidate(
                             sdpMid = candidate.sdpMid,
@@ -888,7 +909,7 @@ class MultiPeerWebRtcController(
                 handleUnexpectedPeerDisconnect(session, WebRtcConnectionStatus.Disconnected, "PeerConnection closed")
             }
             WebRtcPeerConnectionState.Failed -> failPeerSession(session, IllegalStateException("PeerConnection failed"),
-                currentConfig?.iceServers.orEmpty().icePathFailureMessage(session.peerConnection?.lastIceServerErrorCode))
+                (currentConfig?.iceServers).orEmpty().icePathFailureMessage(session.peerConnection?.lastIceServerErrorCode))
         }
     }
 
@@ -944,7 +965,7 @@ class MultiPeerWebRtcController(
                     session.localUfrags = offer.sdp.webRtcIceUfrags()
                     connection.setLocalDescription(offer)
                     if (!isCurrent()) return@launch
-                    sendSignaling(SignalingMessage(type = "offer", roomId = config.roomId, from = resolveLocalDevice(config),
+                    sendSignaling(SignalingMessage(type = "offer", roomId = config.roomId, from = resolveLocalDevice(),
                         to = session.peer.asTargetDevice(), sdp = offer.sdp, connectionAttemptId = attempt, ts = nowMs()))
                 } catch (error: CancellationException) { throw error }
                 catch (error: Throwable) { if (isCurrent()) failPeerSession(session, error, AppStrings.ui_create_offer_failure) }
@@ -953,7 +974,7 @@ class MultiPeerWebRtcController(
             session.negotiationJob = scope.launch {
                 if (!session.isCurrent(connection, generation)) return@launch
                 sendSignaling(SignalingMessage(type = "ice", code = "ice-restart", roomId = config.roomId,
-                    from = resolveLocalDevice(config), to = session.peer.asTargetDevice(),
+                    from = resolveLocalDevice(), to = session.peer.asTargetDevice(),
                     sdp = session.localUfrags.sorted().joinToString(" "), connectionAttemptId = attempt, ts = nowMs()))
             }
         }
@@ -1042,8 +1063,8 @@ class MultiPeerWebRtcController(
                 sendSignaling(
                     SignalingMessage(
                         type = "offer",
-                        roomId = config.roomId,
-                        from = resolveLocalDevice(config),
+                        roomId = config?.roomId,
+                        from = resolveLocalDevice(),
                         to = session.peer.asTargetDevice(),
                         sdp = offer.sdp,
                         connectionAttemptId = attemptId,
@@ -1186,7 +1207,9 @@ class MultiPeerWebRtcController(
                                 peer.rpcValue<DeviceConnectRequest, DeviceSessionConnectResponse>(
                                     DEVICE_SESSION_RPC_CONNECT,
                                     DeviceConnectRequest(
-                                        device = getSocketDevice(),
+                                        device = getSocketDevice().let { local ->
+                                            officialLocalDeviceId?.let { local.withCopy(id = it) } ?: local
+                                        },
                                         authorizationMode = DeviceConnectAuthorizationMode.STANDARD,
                                         bootstrapAuthorization = bootstrap,
                                     ),
@@ -1228,7 +1251,10 @@ class MultiPeerWebRtcController(
                 }
             }
         } else {
-            val launcher = serverLauncher
+            val officialId = officialLocalDeviceId
+            val launcher = if (officialId != null) {
+                createWebRtcDeviceSessionServerLauncher(officialId)
+            } else serverLauncher
             if (launcher == null) {
                 failSessionProtocol(session, IllegalStateException("Device Session server is unavailable"))
                 return
@@ -1499,7 +1525,7 @@ class MultiPeerWebRtcController(
 
     private fun mergeSignalingDevice(current: SignalingDevice?, incoming: SignalingDevice): SignalingDevice {
         if (current == null) return incoming
-        return SignalingDevice(
+        return current.copy(
             id = incoming.id.ifBlank { current.id },
             name = incoming.name?.takeIf(String::isNotBlank) ?: current.name,
             pathSeparator = incoming.pathSeparator?.takeIf(String::isNotBlank) ?: current.pathSeparator,
@@ -1508,13 +1534,14 @@ class MultiPeerWebRtcController(
             type = incoming.type?.takeIf(String::isNotBlank) ?: current.type,
             connectType = incoming.connectType?.takeIf(String::isNotBlank) ?: current.connectType,
             userUuid = incoming.userUuid?.trim()?.takeIf(String::isNotBlank) ?: current.userUuid,
+            wireDeviceId = incoming.wireDeviceId.ifEmpty { current.wireDeviceId },
         )
     }
 
     private fun resolveLocalDeviceId(): String =
         runCatching { createSettings().getString(KEY_DEVICE_ID, "") }.getOrDefault("")
 
-    private fun resolveLocalDevice(config: WebRtcConfig): SignalingDevice {
+    private fun resolveLocalDevice(): SignalingDevice {
         val localDeviceId = resolveLocalDeviceId()
         return runCatching { getSocketDevice() }.getOrNull()?.toSignalingDevice(overriddenId = localDeviceId)
             ?: SignalingDevice(

@@ -24,6 +24,8 @@ import com.folderspan.image.ImageFormat
 import com.folderspan.image.encodeImage
 import com.folderspan.plugin.*
 import com.folderspan.pluginToolboxEntries
+import com.folderspan.PRO_AVAILABLE
+import com.folderspan.test.createInMemorySettings
 import com.folderspan.ui.navigation.AppRoute
 import com.folderspan.ui.navigation.AppRoutePayloadStore
 import com.folderspan.ui.navigation.LocalAppNavigator
@@ -40,13 +42,14 @@ import java.nio.file.Files
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import java.util.concurrent.atomic.AtomicInteger
+import com.folderspan.utils.SettingsUtils
+import strings.AppStrings
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
-import strings.AppStrings
 
 @OptIn(ExperimentalTestApi::class)
 class ToolboxScreenTest {
@@ -217,6 +220,8 @@ class ToolboxScreenTest {
 
     @Test
     fun toolboxOpensFileFiltersAndShares() = runComposeUiTest {
+        SettingsUtils.init(createInMemorySettings())
+        SettingsUtils.setWelcomeAgreementAccepted(true)
         val navigator = MutableAppNavigator(AppRoute.Home)
         setContent {
             CompositionLocalProvider(LocalAppNavigator provides navigator) {
@@ -225,6 +230,14 @@ class ToolboxScreenTest {
         }
 
         onNodeWithText(AppStrings.ui_device_management).assertIsDisplayed()
+        if (PRO_AVAILABLE) {
+            onNodeWithText(AppStrings.ui_cross_network_management).performScrollTo().performClick()
+            val roomRoute = assertIs<AppRoute.Payload>(navigator.currentRoute)
+            assertTrue(AppRoutePayloadStore.resolve(roomRoute)?.requiresSoftwareConsent == true)
+            navigator.pop()
+        } else {
+            onNodeWithText(AppStrings.ui_cross_network_management).assertDoesNotExist()
+        }
         onNodeWithText(AppStrings.ui_filter_type).performScrollTo().performClick()
         val filterRoute = assertIs<AppRoute.Payload>(navigator.currentRoute)
         assertIs<FileFilterScreen>(AppRoutePayloadStore.resolve(filterRoute))

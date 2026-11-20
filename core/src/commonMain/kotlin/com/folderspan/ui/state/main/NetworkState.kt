@@ -1,7 +1,11 @@
 package com.folderspan.ui.state.main
 
+import com.folderspan.ui.state.sharedSnapshotState
 import strings.AppStrings
 
+import com.folderspan.data.file.FileProtocol
+import com.folderspan.data.file.FileSimpleInfo
+import com.folderspan.service.network.StoragePath
 import androidx.compose.runtime.mutableStateListOf
 import com.folderspan.data.main.network.Network
 import com.folderspan.data.main.network.NetworkDriveExtras
@@ -14,8 +18,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.decodeFromString
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.protobuf.ProtoBuf
 
@@ -24,12 +26,49 @@ class NetworkState(private val database: FolderSpanDatabase) {
         return if (protocol == "SMB") "\\" else "/"
     }
 
-    val entries = mutableStateListOf<NetworkEntry>()
+    val entries = sharedSnapshotState { mutableStateListOf<NetworkEntry>() }
     val networks: List<Network>
         get() = entries.map { item -> item.network }
-    val connectedEntries = mutableStateListOf<NetworkEntry>()
+    val connectedEntries = sharedSnapshotState { mutableStateListOf<NetworkEntry>() }
     val connectedNetworks: List<Network>
         get() = connectedEntries.map { item -> item.network }
+
+    suspend fun validateStorageDestination(destination: StorageDestination): Result<Network> {
+        return try {
+            require(destination.type == SyncEndpointType.Network) { AppStrings.ui_target_endpoint_unavailable }
+            val entry = entries.singleOrNull { destination.matches(it) }
+                ?: error(AppStrings.ui_target_network_disk_does_not_exist)
+            check(entry.network.syncReadWrite().getOrThrow().second) {
+                AppStrings.ui_target_endpoint_does_not_support_writing
+            }
+            val location = FileSimpleInfo.pathFileSimpleInfo(destination.path).withCopy(
+                storageReference = destination.storageReference, protocolId = destination.ref,
+                protocol = FileProtocol.Network, isDirectory = true,
+            )
+            entry.network.getList(location).getOrThrow()
+            Result.success(entry.network)
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (error: Exception) { Result.failure(error) }
+    }
+
+    suspend fun refreshStorageMetadata(destination: StorageDestination): StorageTargetMetadata {
+        val entry = entries.singleOrNull { destination.matches(it) }
+        val network = entry?.network
+        val permissions = network?.syncReadWrite()?.getOrNull()
+        val reachable = if (permissions == null) false else {
+            val location = FileSimpleInfo.pathFileSimpleInfo(destination.path).withCopy(
+                protocol = FileProtocol.Network, protocolId = destination.ref,
+                storageReference = destination.storageReference, isDirectory = true,
+            )
+            network.getList(location).isSuccess
+        }
+        val limits = if (reachable) network?.storageAdvancedCapabilities(
+            StoragePath(destination.path, destination.storageReference))?.getOrNull()?.upload else null
+        return StorageTargetMetadata(
+            destination, reachable = reachable, writable = permissions?.second == true,
+            maxFileSize = limits?.maxFileSize?.takeUnless { it == Long.MAX_VALUE }, refreshedAt = nowMillis(),
+        )
+    }
 
     private var hasLoaded = false
     private var nextSessionId = -1L
@@ -43,7 +82,7 @@ class NetworkState(private val database: FolderSpanDatabase) {
         hasLoaded
     }
 
-    suspend fun reloadPersisted(): Boolean {
+    suspend fun reloadPersisted(): Boolean = DataEncryptionKey.withCredentialAccess {
         val saved = try {
             withContext(Dispatchers.Default) {
                 database.networkDriveQueries.selectAll().executeAsListAwait()
@@ -52,12 +91,12 @@ class NetworkState(private val database: FolderSpanDatabase) {
             throw e
         } catch (e: Exception) {
             LogKit.w(AppStrings.ui_failed_load_network_disk_arg0.format(arg0 = (e.message).toString()))
-            return false
+            return@withCredentialAccess false
         }
         entries.filter { it.isPersisted }.forEach { it.network.close() }
         entries.removeAll { item -> item.isPersisted }
         connectedEntries.removeAll { item -> item.isPersisted }
-        if (saved.isEmpty()) return true
+        if (saved.isEmpty()) return@withCredentialAccess true
         val newItems = saved.map { item ->
             val extras = decodeExtras(item.extras)
             val password = decodePassword(item.password)
@@ -89,10 +128,10 @@ class NetworkState(private val database: FolderSpanDatabase) {
             )
         }
         entries.addAll(newItems)
-        return true
+        return@withCredentialAccess true
     }
 
-    suspend fun addNetwork(network: Network, persist: Boolean) {
+    suspend fun addNetwork(network: Network, persist: Boolean) = DataEncryptionKey.withCredentialAccess {
         val entry = if (persist) {
             val id = insertNetwork(network)
             NetworkEntry(id = id, network = network, isPersisted = true)
@@ -106,6 +145,7 @@ class NetworkState(private val database: FolderSpanDatabase) {
     }
 
     fun connectEntry(entry: NetworkEntry) {
+        if (!SettingsUtils.ensureSoftwareConsent()) return
         if (connectedEntries.any { item -> item.network == entry.network }) return
         connectedEntries.add(entry)
     }
@@ -116,6 +156,7 @@ class NetworkState(private val database: FolderSpanDatabase) {
     fun snapshotConnectedEntryIds(): Set<Long> = connectedEntries.mapTo(mutableSetOf()) { item -> item.id }
 
     suspend fun connectValidated(entryId: Long): Result<NetworkEntry> = runCatching {
+        check(SettingsUtils.ensureSoftwareConsent()) { AppStrings.welcome_feature_requires_consent }
 
         loadPersisted()
         val entry = entries.firstOrNull { item -> item.id == entryId }
@@ -136,10 +177,10 @@ class NetworkState(private val database: FolderSpanDatabase) {
         connectedEntries.removeAll { item -> item.id == entry.id }
     }
 
-    suspend fun updatePersisted(entry: NetworkEntry, persist: Boolean) {
+    suspend fun updatePersisted(entry: NetworkEntry, persist: Boolean) = DataEncryptionKey.withCredentialAccess {
         val index = entries.indexOf(entry)
-        if (index < 0) return
-        if (entry.isPersisted == persist) return
+        if (index < 0) return@withCredentialAccess
+        if (entry.isPersisted == persist) return@withCredentialAccess
 
         val updated = if (persist) {
             val id = insertNetwork(entry.network)
@@ -153,7 +194,7 @@ class NetworkState(private val database: FolderSpanDatabase) {
         SyncSnapshotChangeNotifier.onNetworkConfigurationChanged()
     }
 
-    suspend fun removeEntry(entry: NetworkEntry) {
+    suspend fun removeEntry(entry: NetworkEntry) = DataEncryptionKey.withCredentialAccess {
         if (entry.isPersisted) {
             deleteNetwork(entry)
         }
@@ -165,9 +206,9 @@ class NetworkState(private val database: FolderSpanDatabase) {
         }
     }
 
-    suspend fun updateEntry(entry: NetworkEntry, network: Network) {
+    suspend fun updateEntry(entry: NetworkEntry, network: Network) = DataEncryptionKey.withCredentialAccess {
         val index = entries.indexOf(entry)
-        if (index < 0) return
+        if (index < 0) return@withCredentialAccess
         if (entry.isPersisted) {
             try {
                 withContext(Dispatchers.Default) {

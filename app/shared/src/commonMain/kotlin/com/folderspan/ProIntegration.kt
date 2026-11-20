@@ -1,5 +1,6 @@
 package com.folderspan
 
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.*
 import com.folderspan.PlatformType
 import com.folderspan.data.main.device.DeviceType
@@ -20,6 +21,8 @@ import com.folderspan.pro.core.datastore.SessionManager
 import com.folderspan.pro.core.datastore.SettingsAuthSessionStore
 import com.folderspan.pro.core.network.installProWebRtcOfficialGatewayProvider
 import com.folderspan.pro.core.network.installProWebRtcOfficialRoomsClient
+import com.folderspan.pro.core.network.installProOfficialStorageAuthorization
+import com.folderspan.pro.core.network.proOfficialStorageProtocols
 import com.folderspan.pro.di.*
 import com.folderspan.pro.domain.model.AccountNotificationPayloadKeys
 import com.folderspan.pro.domain.model.AppUpdateChannel
@@ -27,6 +30,10 @@ import com.folderspan.pro.presentation.navigation.ProRoutes
 import com.folderspan.pro.presentation.navigation.ProPendingLoginRoute
 import com.folderspan.pro.presentation.navigation.ProAccountManagementRoute
 import com.folderspan.pro.domain.model.AccountManagementSection
+import com.folderspan.pro.presentation.webrtc.WebRtcRoomManageScreen
+import com.folderspan.pro.presentation.webrtc.WebRtcRoomState
+import com.folderspan.pro.presentation.webrtc.appDrawerWebRtc
+import com.folderspan.pro.presentation.webrtc.rememberAppDrawerWebRtcUiState
 import com.folderspan.pro.presentation.screen.feedback.ErrorLogFeedbackLaunch
 import com.folderspan.pro.presentation.screen.sync.registerProDeviceSettingChangeSync
 import com.folderspan.pro.presentation.screen.sync.registerProSnapshotChangeSync
@@ -55,6 +62,8 @@ import org.koin.core.module.Module
 import strings.AppStrings
 
 internal const val PRO_AVAILABLE = true
+internal val officialStorageProtocols = proOfficialStorageProtocols
+internal fun initializeOfficialStorageAuthorization() = installProOfficialStorageAuthorization()
 
 internal fun pluginCurrentUserProvider(): (() -> PluginCurrentUser?)? = {
     val snapshot = SessionManager.authorizationSnapshot()
@@ -265,6 +274,14 @@ internal fun proFeedbackScreen(report: String? = null): AppScreenRoute? {
     return AppNotificationRouteScreenFactory().feedbackForm()
 }
 
+internal fun proWebRtcRoomManageScreen(): AppScreenRoute? = WebRtcRoomManageScreen()
+
+@Composable
+internal fun rememberProWebRtcDrawer(): LazyListScope.() -> Unit {
+    val state = rememberAppDrawerWebRtcUiState()
+    return { appDrawerWebRtc(state) }
+}
+
 internal fun proManualDataSyncScreen(): AppScreenRoute? = ProRoutes.manualDataSyncScreen()
 
 internal fun handleProNotificationClick(data: NotificationPayload, mainState: MainState): Boolean {
@@ -274,6 +291,7 @@ internal fun handleProNotificationClick(data: NotificationPayload, mainState: Ma
 }
 
 internal fun Module.proBindings() {
+    single { WebRtcRoomState() }
     single { AccountDeviceTrustRuntime(get(), get(), get()) }
     single {
         UserNotificationRuntime(

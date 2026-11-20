@@ -12,6 +12,7 @@ import com.folderspan.data.main.device.DeviceConnectType
 import com.folderspan.data.main.device.DeviceType
 import com.folderspan.db.*
 import com.folderspan.exception.AuthorityException
+import com.folderspan.exception.AuthenticationException
 import com.folderspan.service.data.*
 import com.folderspan.service.http.client.HttpRouteClientManager
 import com.folderspan.service.operation.OperationParallelismConfig
@@ -35,6 +36,25 @@ import kotlin.test.*
 import kotlin.time.Duration.Companion.milliseconds
 
 class DeviceFileServiceTest {
+    @Test
+    fun directoryWriteCheckIsReadOnlyAndRechecksRevokedAuthorization() = runBlocking<Unit> {
+        val database = createInMemoryDatabase()
+        val certificateState = DeviceCertificateState(database)
+        val service = DeviceFileService(certificateState)
+        val token = "copy-write-preflight"
+        certificateState.setTokenPermission(token, 1L)
+        val directory = Files.createTempDirectory("copy-write-check").toRealPath()
+        try {
+            assertTrue(service.checkDirectoryWriteAccess(token, directory.toString()).getOrThrow())
+            assertEquals(0L, Files.list(directory).use { it.count() })
+            certificateState.setDeviceSharePathScope(token,
+                DeviceSharePathScope(listOf(DeviceSharePathGrant(directory.toString(), isDirectory = true))))
+            assertIs<AuthorityException>(service.checkDirectoryWriteAccess(token, directory.toString()).exceptionOrNull())
+            assertEquals(0L, Files.list(directory).use { it.count() })
+            assertIs<AuthenticationException>(service.checkDirectoryWriteAccess("unknown-token", directory.toString()).exceptionOrNull())
+        } finally { directory.toFile().deleteRecursively() }
+    }
+
     @Test
     fun deviceShareScopeAllowsReadsOnlyAndRejectsUnsharedOrSymbolicLinkPaths() = runBlocking {
         val database = createInMemoryDatabase()

@@ -1,0 +1,8 @@
+FROM docker.io/library/debian:trixie-slim
+RUN apt-get update && apt-get install -y --no-install-recommends nfs-ganesha nfs-ganesha-mem rpcbind python3 && rm -rf /var/lib/apt/lists/*
+COPY ganesha.conf /etc/ganesha/ganesha.conf
+COPY run-services.sh /usr/local/bin/run-services
+RUN chmod 755 /usr/local/bin/run-services && mkdir -p /run/ganesha /var/lib/nfs/ganesha /fixtures/nested /export
+RUN python3 -c "from pathlib import Path; Path('/fixtures/a b.txt').write_text('FolderSpan HTTP directory fixture'); Path('/fixtures/empty.txt').touch(); Path('/fixtures/nested/payload.bin').write_bytes(bytes(range(256))*4096)"
+EXPOSE 2049/tcp 20048/tcp 8080/tcp
+ENTRYPOINT ["/usr/local/bin/run-services"]

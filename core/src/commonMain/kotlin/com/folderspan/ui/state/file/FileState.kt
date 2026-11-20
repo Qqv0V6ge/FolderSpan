@@ -1,5 +1,6 @@
 package com.folderspan.ui.state.file
 
+import com.folderspan.ui.state.sharedSnapshotState
 import androidx.compose.runtime.mutableStateListOf
 import com.folderspan.data.file.FileInfo
 import com.folderspan.data.file.FileProtocol
@@ -12,6 +13,8 @@ import com.folderspan.data.main.device.Device
 import com.folderspan.data.main.network.NetworkAccess
 import com.folderspan.data.main.network.Network
 import com.folderspan.service.data.ConnectType
+import com.folderspan.data.main.share.Share
+import com.folderspan.data.main.share.ShareProtocol
 import com.folderspan.data.main.share.SYSTEM_SHARE_DESK_ID
 import com.folderspan.data.main.share.buildSystemShareDesk
 import com.folderspan.db.FolderSpanDatabase
@@ -22,6 +25,8 @@ import com.folderspan.service.operation.TraversalScanProgress
 import com.folderspan.service.mcp.file.FileEndpointRef
 import com.folderspan.ui.state.main.*
 import com.folderspan.ui.theme.toColorScheme
+import com.folderspan.utils.ensureFileSoftwareConsent
+import com.folderspan.utils.SettingsUtils
 import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.PathUtils
@@ -62,9 +67,14 @@ class FileState : KoinComponent {
     private val fileRecentState: FileRecentState by inject()
     private val shareHistoryStore: ShareHistoryStore by inject()
     val deviceState: DeviceState by inject()
-    private val networkState: NetworkState by inject()
+    internal val networkState: NetworkState by inject()
     private val mainState: MainState by inject()
     val mainScope = MainScope()
+    internal val copyDestinationController by lazy { FileCopyDestinationController(this) }
+
+    fun createCopyDestinationRequest(files: List<FileSimpleInfo>, sourceDesk: DiskBase? = null): CopyDestinationRequest =
+        copyDestinationController.create(files, sourceDesk)
+
     private val webRtcBrowserZipDownloader by lazy {
         FileStateWebRtcBrowserZipDownloader(
             taskState = taskState,
@@ -104,12 +114,14 @@ class FileState : KoinComponent {
         FileStateEntryReader(
             currentDesk = { _deskType.value },
             directoryCollector = directoryCollector,
+            networkDirectory = ::networkDirectory,
         )
     }
     private val basicOperations by lazy {
         FileStateBasicOperations(
             currentDesk = { _deskType.value },
             updateFileAndFolder = { updateFileAndFolder() },
+            directoryReference = { path -> networkDirectory(_deskType.value, path) },
         )
     }
     private val deskSwitcher by lazy {
@@ -127,7 +139,7 @@ class FileState : KoinComponent {
             rememberPathForDesk = { desk, path -> rememberPathForDesk(desk, path) },
             rememberedPathForDesk = { desk -> rememberedPathForDesk(desk) },
             cancelListRequestsForDesk = { desk -> cancelListRequestsForDesk(desk) },
-            getRootPaths = { getRootPaths() },
+            getRootPaths = { loadRootPaths() },
             updatePath = { path -> updatePath(path) },
             updateFileAndFolder = { updateFileAndFolder() },
         )
@@ -182,6 +194,7 @@ class FileState : KoinComponent {
     }
     private val runtimeTaskExecutor by lazy {
         FileRuntimeTaskExecutor(
+            validateCopyDestination = { task, file -> copyDestinationController.validateTask(task, file) },
             taskState = taskState,
             deviceState = deviceState,
             directoryCollector = directoryCollector,
@@ -195,7 +208,7 @@ class FileState : KoinComponent {
             resolveNetworkAccess = { preferredDesk, protocolId -> resolveNetworkAccess(preferredDesk, protocolId) },
         )
     }
-    private val pasteTaskExecutor by lazy {
+    internal val pasteTaskExecutor by lazy {
         FilePasteTaskExecutor(
             taskState = taskState,
             webRtcBrowserZipDownloader = webRtcBrowserZipDownloader,
@@ -371,7 +384,7 @@ class FileState : KoinComponent {
         }
     }
 
-    val fileAndFolder = mutableStateListOf<FileSimpleInfo>()
+    val fileAndFolder = sharedSnapshotState { mutableStateListOf<FileSimpleInfo>() }
     private val scrollPositions = mutableMapOf<FileScrollLocation, FileScrollPosition>()
     private val _contentLocation = MutableStateFlow<FileScrollLocation?>(null)
     val contentLocation: StateFlow<FileScrollLocation?> = _contentLocation
@@ -399,6 +412,21 @@ class FileState : KoinComponent {
         updateFileAndFolder()
     }
 
+    private val networkDirectories = mutableMapOf<String, MutableMap<String, FileSimpleInfo>>()
+
+    private fun networkDirectory(desk: DiskBase, path: String): FileSimpleInfo? =
+        networkDirectories[buildDiskPathKey(desk)]?.get(path)
+
+    suspend fun updatePath(directory: FileSimpleInfo) {
+        val desk = _deskType.value
+        if (desk is NetworkAccess && directory.protocolId == desk.protocolId) {
+            val references = networkDirectories.getOrPut(buildDiskPathKey(desk)) { mutableMapOf() }
+            references.keys.filter { it == directory.path || it.startsWith(directory.path.trimEnd('/') + "/") }.forEach(references::remove)
+            references[directory.path] = directory
+        }
+        updatePath(directory.path)
+    }
+
     private val _path: MutableStateFlow<String> = MutableStateFlow(homePath)
     val path: StateFlow<String> = _path
 
@@ -406,6 +434,9 @@ class FileState : KoinComponent {
     suspend fun updatePath(value: String) {
         cancelListRequestsForDesk(_deskType.value)
         _path.value = value
+        networkDirectories[buildDiskPathKey(_deskType.value)]?.let { references ->
+            references.keys.filter { it != value && !value.startsWith(it.trimEnd('/') + "/") }.forEach(references::remove)
+        }
         val pathInfo =
             _rootPaths.value
                 .sortedByDescending { it.path.pathLevel() }
@@ -492,12 +523,11 @@ class FileState : KoinComponent {
         type: DiskBase,
         isRefresh: Boolean = true,
         pathOverride: String? = null,
-    ) = deskSwitcher.updateDesk(
-        protocol = protocol,
-        type = type,
-        isRefresh = isRefresh,
-        pathOverride = pathOverride,
-    )
+    ) {
+        val isSystemShare = type is Share && type.protocol == ShareProtocol.System
+        if (type !is Local && !isSystemShare && !SettingsUtils.ensureSoftwareConsent()) return
+        deskSwitcher.updateDesk(protocol, type, isRefresh, pathOverride)
+    }
 
     // 加载状态
     private val _isLoading: MutableStateFlow<Boolean> = MutableStateFlow(false)
@@ -651,19 +681,21 @@ class FileState : KoinComponent {
     }
 
     // 获取当前桌面的根路径列表
-    suspend fun getRootPaths(): List<PathInfo> {
+    suspend fun getRootPaths(): List<PathInfo> = loadRootPaths().getOrDefault(emptyList())
+
+    private suspend fun loadRootPaths(): Result<List<PathInfo>> {
         val desk = _deskType.value
         val roots = try {
-            entryReader.getRootPaths(desk)
+            Result.success(entryReader.getRootPaths(desk))
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
             if (_deskType.value == desk) {
                 _exception.value = error
             }
-            emptyList()
+            Result.failure(error)
         }
-        if (_deskType.value == desk) _rootPaths.value = roots
+        if (_deskType.value == desk) _rootPaths.value = roots.getOrDefault(emptyList())
         return roots
     }
 
@@ -673,6 +705,8 @@ class FileState : KoinComponent {
     // 重命名文件或文件夹
     suspend fun rename(path: String, oldName: String, newName: String): Result<Boolean> =
         basicOperations.rename(path, oldName, newName)
+
+    suspend fun rename(file: FileSimpleInfo, newName: String): Result<Boolean> = basicOperations.rename(file, newName)
 
     // 创建文件夹
     suspend fun createFolder(path: String, name: String): Result<Boolean> =
@@ -707,7 +741,10 @@ class FileState : KoinComponent {
         task: Task,
         srcFileSimpleInfo: FileSimpleInfo,
         destFileSimpleInfo: FileSimpleInfo,
-    ): Result<Boolean> = copyCoordinator.copyTo(
+    ): Result<Boolean> = if (!ensureFileSoftwareConsent(srcFileSimpleInfo.protocol, srcFileSimpleInfo.protocolId) ||
+        !ensureFileSoftwareConsent(destFileSimpleInfo.protocol, destFileSimpleInfo.protocolId)) {
+        Result.failure(IllegalStateException(AppStrings.welcome_feature_requires_consent))
+    } else copyCoordinator.copyTo(
         task = task,
         srcFileSimpleInfo = srcFileSimpleInfo,
         destFileSimpleInfo = destFileSimpleInfo,
@@ -723,7 +760,10 @@ class FileState : KoinComponent {
         dest: FileSimpleInfo,
         sourceDesk: DiskBase,
         targetDesk: DiskBase,
-    ): Result<Boolean> = copyCoordinator.runCopyAcrossEndpoints(
+    ): Result<Boolean> = if (!ensureFileSoftwareConsent(src.protocol, src.protocolId) ||
+        !ensureFileSoftwareConsent(dest.protocol, dest.protocolId)) {
+        Result.failure(IllegalStateException(AppStrings.welcome_feature_requires_consent))
+    } else copyCoordinator.runCopyAcrossEndpoints(
         task = task,
         src = src,
         dest = dest,

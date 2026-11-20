@@ -1,19 +1,22 @@
 package com.folderspan.service.operation
 
 import com.folderspan.data.file.FileSimpleInfo
+import com.folderspan.extensions.fileOperationKey
 import com.folderspan.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_MAX_LENGTH
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.selects.onTimeout
+import kotlinx.coroutines.selects.select
 import kotlin.time.Clock
-import kotlin.time.Duration.Companion.milliseconds
 import strings.AppStrings
 
 private const val LOCAL_TRAVERSAL_INITIAL_PARALLELISM = 8
@@ -208,7 +211,7 @@ internal suspend fun collectDirectoryEntriesAdaptive(
     } ?: normalizedConfig
     val normalizedSeparator = pathSeparator.ifBlank { "/" }
     val normalizedRootPath = if (retainDiscoveredEntries || deduplicateDirectories) {
-        normalizeTraversalPath(root.path, normalizedSeparator)
+        if (root.storageReference?.id?.isNotEmpty() == true) root.fileOperationKey() else normalizeTraversalPath(root.path, normalizedSeparator)
     } else {
         ""
     }
@@ -295,13 +298,13 @@ internal suspend fun collectDirectoryEntriesAdaptive(
                 val directoriesQueuedDuringFiltering = emittedEntries == null && visitedDirectories != null
                 val uniqueEntries = when {
                     emittedEntries != null -> listedEntries.filter { entry ->
-                        emittedEntries.add(normalizeTraversalPath(entry.path, normalizedSeparator))
+                        emittedEntries.add(if (entry.storageReference?.id?.isNotEmpty() == true) entry.fileOperationKey() else normalizeTraversalPath(entry.path, normalizedSeparator))
                     }
 
                     visitedDirectories != null -> {
                         val batchPaths = mutableSetOf<String>()
                         listedEntries.filter { entry ->
-                            val key = normalizeTraversalPath(entry.path, normalizedSeparator)
+                            val key = if (entry.storageReference?.id?.isNotEmpty() == true) entry.fileOperationKey() else normalizeTraversalPath(entry.path, normalizedSeparator)
                             val traversableDirectory =
                                 entry.isDirectory &&
                                     !entry.isSymbolicLink &&
@@ -349,7 +352,7 @@ internal suspend fun collectDirectoryEntriesAdaptive(
                                 directoriesQueuedDuringFiltering -> true
                                 visitedDirectories == null -> true
                                 else -> {
-                                    val key = normalizeTraversalPath(entry.path, normalizedSeparator)
+                                    val key = if (entry.storageReference?.id?.isNotEmpty() == true) entry.fileOperationKey() else normalizeTraversalPath(entry.path, normalizedSeparator)
                                     visitedDirectories.add(key)
                                 }
                             }
@@ -392,15 +395,18 @@ internal suspend fun collectDirectoryEntriesAdaptive(
 /**
  * 等待一个 worker 返回结果，同时周期性调用 ensureRunning，避免暂停/取消时被长时间挂在 receive 上。
  */
-private suspend fun receiveWorkerResult(
-    resultQueue: Channel<TraversalWorkerResult>,
+@OptIn(ExperimentalCoroutinesApi::class)
+internal suspend fun <T : Any> receiveWorkerResult(
+    resultQueue: ReceiveChannel<T>,
     ensureRunning: suspend () -> Unit,
-): TraversalWorkerResult {
+): T {
     while (true) {
         currentCoroutineContext().ensureActive()
         ensureRunning()
-        withTimeoutOrNull(TRAVERSAL_CANCEL_POLL_INTERVAL_MS.milliseconds) {
-            resultQueue.receive()
+        // Let receipt and the polling deadline compete atomically so neither can discard a result.
+        select<T?> {
+            resultQueue.onReceive { it }
+            onTimeout(TRAVERSAL_CANCEL_POLL_INTERVAL_MS) { null }
         }?.let { result -> return result }
     }
 }

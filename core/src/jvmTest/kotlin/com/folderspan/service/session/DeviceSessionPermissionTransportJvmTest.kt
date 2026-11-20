@@ -13,6 +13,7 @@ import com.folderspan.data.main.device.DeviceConnectType
 import com.folderspan.data.main.device.DeviceType
 import com.folderspan.db.*
 import com.folderspan.exception.AuthorityException
+import com.folderspan.exception.AuthenticationException
 import com.folderspan.routes.RawHttpApiDispatcher
 import com.folderspan.routes.RawHttpRequest
 import com.folderspan.service.data.CreateFileRequest
@@ -60,6 +61,21 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 class DeviceSessionPermissionTransportJvmTest {
+    @Test fun authenticationAndPermissionFailuresRemainDistinctOnBothCarriers() = runBlocking {
+        for (carrier in PermissionTestCarrier.entries) {
+            for (status in listOf(DEVICE_SESSION_RPC_UNAUTHORIZED, DEVICE_SESSION_RPC_FORBIDDEN)) {
+                withPermissionSession(carrier, DeviceSessionRequestHandler { request ->
+                    DeviceSessionControlResponse(request.requestId, status, errorMessage = "denied")
+                }) { peer ->
+                    val result = peer.rpcResult<ListRequest, DevicePathEntries>(DEVICE_SESSION_RPC_LIST_PATH, ListRequest("/"))
+                    if (status == DEVICE_SESSION_RPC_UNAUTHORIZED) assertIs<AuthenticationException>(result.exceptionOrNull())
+                    else assertIs<AuthorityException>(result.exceptionOrNull())
+                    assertEquals("denied", result.exceptionOrNull()?.message)
+                }
+            }
+        }
+    }
+
     @Test
     fun directoryClientReportsUnsupportedForOlderPeer() = runBlocking {
         for (carrier in PermissionTestCarrier.entries) {
@@ -101,6 +117,47 @@ class DeviceSessionPermissionTransportJvmTest {
     @Test
     fun webRtcByteAdapterPreservesPermissionsAndBatchOrder() = runBlocking {
         verifyPermissionMatrix(PermissionTestCarrier.FakeWebRtcDataChannel)
+    }
+
+    @Test fun unsupportedWriteCheckIsOptionalButPermissionDenialsRemainFatal() = runBlocking {
+        for (status in listOf(DEVICE_SESSION_RPC_NOT_FOUND, DEVICE_SESSION_RPC_FORBIDDEN)) {
+            var requests = 0
+            withPermissionSession(PermissionTestCarrier.ContinuousBytes, DeviceSessionRequestHandler { request ->
+                requests++
+                DeviceSessionControlResponse(request.requestId, status, errorMessage = "CheckDirectoryWriteAccess")
+            }) { peer ->
+                val clients = createDeviceSessionClients(peer, com.folderspan.service.operation.HttpTransferStatus.default(),
+                    com.folderspan.service.http.archive.FolderSpanArchiveStreamCapabilities.unsupported())
+                val device = com.folderspan.data.main.device.Device("legacy", "Legacy", "/", mutableMapOf(), DeviceType.JVM, "token", fileClient = clients)
+                try {
+                    repeat(2) {
+                        val access = device.files.checkDirectoryWriteAccess("/home/test")
+                        if (status == DEVICE_SESSION_RPC_NOT_FOUND) {
+                            assertTrue(access.isSuccess)
+                            kotlin.test.assertNull(access.getOrThrow())
+                        } else assertIs<AuthorityException>(access.exceptionOrNull())
+                    }
+                    assertEquals(if (status == DEVICE_SESSION_RPC_NOT_FOUND) 1 else 2, requests)
+                } finally { clients.transferBudget.close() }
+            }
+        }
+    }
+
+    @Test fun supportedWriteCheckKeepsExplicitReadOnlyResultsAndRechecksPermissionChanges() = runBlocking {
+        var writable = false
+        withPermissionSession(PermissionTestCarrier.ContinuousBytes, DeviceSessionRequestHandler { request ->
+            DeviceSessionControlResponse(request.requestId, DEVICE_SESSION_RPC_OK,
+                ProtoBufCodec.encode(SerializableResult.success(writable)))
+        }) { peer ->
+            val clients = createDeviceSessionClients(peer, com.folderspan.service.operation.HttpTransferStatus.default(),
+                com.folderspan.service.http.archive.FolderSpanArchiveStreamCapabilities.unsupported())
+            val device = com.folderspan.data.main.device.Device("current", "Current", "/", mutableMapOf(), DeviceType.JVM, "token", fileClient = clients)
+            try {
+                assertEquals(false, device.files.checkDirectoryWriteAccess("/home/test").getOrThrow())
+                writable = true
+                assertEquals(true, device.files.checkDirectoryWriteAccess("/home/test").getOrThrow())
+            } finally { clients.transferBudget.close() }
+        }
     }
 
     private suspend fun verifyPermissionMatrix(carrier: PermissionTestCarrier) {

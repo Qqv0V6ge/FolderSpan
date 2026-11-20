@@ -1,5 +1,6 @@
 package com.folderspan.ui.state.main
 
+import com.folderspan.ui.state.sharedSnapshotState
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import com.folderspan.runtime.RuntimeServiceFailures
@@ -46,6 +47,7 @@ import com.folderspan.service.file.DeviceFileCopyService
 import com.folderspan.service.file.DeviceFileService
 import com.folderspan.service.http.client.*
 import com.folderspan.service.http.client.HttpRouteClientManager.Companion.CONNECT_TIMEOUT
+import com.folderspan.service.http.getNetworkInterfacesInfo
 import com.folderspan.service.http.server.SocketClientIPEnum
 import com.folderspan.service.http.server.getAllIPAddresses
 import com.folderspan.service.http.server.getLocalIpv4Set
@@ -362,6 +364,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
     private val _isDeviceAdd: MutableStateFlow<Boolean> = MutableStateFlow(false)
     val isDeviceAdd: StateFlow<Boolean> = _isDeviceAdd
     fun updateDeviceAdd(value: Boolean) {
+        if (value && !SettingsUtils.ensureSoftwareConsent()) return
         _isDeviceAdd.value = value
     }
 
@@ -404,9 +407,9 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
         _pendingConnectNewDevice.value = null
     }
 
-    val devices = mutableStateListOf<Device>()
+    val devices = sharedSnapshotState { mutableStateListOf<Device>() }
 
-    val socketDevices = mutableStateListOf<SocketDevice>()
+    val socketDevices = sharedSnapshotState { mutableStateListOf<SocketDevice>() }
 
     val webRtcConnectionStatus: StateFlow<WebRtcConnectionStatus> = webRtcController.connectionStatus
     val webRtcTransfers = webRtcController.transfers
@@ -417,7 +420,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
     val browserWebRtcPeerSessionStates = browserWebRtcController.peerSessionStates
 
     // 存储已连接的远程设备ID和连接时间的映射，key为设备ID，value为连接时间戳
-    val remoteDeviceConnections = mutableStateMapOf<String, Long>()
+    val remoteDeviceConnections = sharedSnapshotState { mutableStateMapOf<String, Long>() }
     private val remoteDeviceLastSeenMutex = Mutex()
     private val remoteDeviceLastSeen = mutableMapOf<String, Long>()
 
@@ -456,7 +459,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
             remoteDeviceLastSeen[deviceId] = connectedAt
         }
         withContext(Dispatchers.Main) {
-            deviceCertificateState.setDeviceTokenAndPermission(deviceId, token, roleId, fingerprint)
+            deviceCertificateState.addDeviceSessionTokenAndPermission(deviceId, token, roleId, fingerprint)
             remoteDeviceConnections[deviceId] = connectedAt
         }
     }
@@ -485,11 +488,10 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
     }
 
     // Map<设备id, Pair<设备链接类型, 结束倒计时>>
-    val connectionRequest = mutableStateMapOf<String, Pair<DeviceConnectType, Long>>()
-    val connectionRequestsMissingNotification = mutableStateMapOf<String, Long>()
+    val connectionRequest = sharedSnapshotState { mutableStateMapOf<String, Pair<DeviceConnectType, Long>>() }
+    val connectionRequestsMissingNotification = sharedSnapshotState { mutableStateMapOf<String, Long>() }
     private val pendingWebRtcConnectRequests = mutableMapOf<String, PendingWebRtcConnectRequest>()
-    internal val deviceSessionBootstrapAuthorizationRegistry =
-        DeviceSessionBootstrapAuthorizationRegistry()
+    internal val deviceSessionBootstrapAuthorizationRegistry = DeviceSessionBootstrapAuthorizationRegistry()
     private val webRtcIssuedBootstrapAuthorizations = mutableMapOf<String, String>()
 
     fun updateConnectionRequest(
@@ -528,6 +530,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
                             val authorization = issueWebRtcBootstrapAuthorization(
                                 deviceId = peer.id,
                                 connectionAttemptId = request.connectionAttemptId,
+                                officialLocalDeviceId = request.controller.officialLocalDeviceId,
                             )
                             if (authorization == null) {
                                 LogKit.w(AppStrings.ui_webrtc_connection_approval_failed_failed_generate_access_token_device.format(arg0 = peer.id))
@@ -563,6 +566,8 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
 
     // 管理每台设备的心跳任务
     private val heartbeatJobs = mutableMapOf<String, Job>()
+    private val sessionConnectionAttempts = mutableMapOf<String, Deferred<Unit>>()
+    private val sessionConnectionManagers = mutableMapOf<String, DeviceSessionClientManager>()
 
     private val presenceMonitor = DevicePresenceMonitor(
         scope = mainScope,
@@ -573,9 +578,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
             }
         },
         onStale = ::handleStaleHttpDevices,
-        getNetworkSignature = {
-            getAllIPAddresses(SocketClientIPEnum.IPV4_UP).toSet()
-        },
+        getNetworkSignature = { localNetworkSignature(getNetworkInterfacesInfo()) },
         onNetworkChanged = ::handleLocalNetworkChanged,
     )
 
@@ -583,7 +586,11 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
         removeSessionSocketDevices(candidateIds = staleIds)
     }
 
+    private val localNetworkRevision = MutableStateFlow(0L)
+    internal val networkChanges: StateFlow<Long> = localNetworkRevision
+
     private suspend fun handleLocalNetworkChanged() {
+        localNetworkRevision.update { it + 1 }
         val removedIds = removeSessionSocketDevices(onlyInactive = true)
         removedIds.forEach { deviceId -> presenceMonitor.forget(deviceId) }
     }
@@ -652,6 +659,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
     private var started = false
 
     suspend fun start() = withContext(Dispatchers.Main) {
+        if (!SettingsUtils.isWelcomeAgreementAccepted()) return@withContext
         check(mainScope.isActive) { "Device services have stopped" }
         if (started) return@withContext
         started = true
@@ -708,6 +716,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
     }
 
     suspend fun scanner(address: List<String>, port: Int, resumeIfPaused: Boolean = false) {
+        if (!SettingsUtils.ensureSoftwareConsent()) return
         if (!PlatformType.usesTriggeredDeviceDiscovery()) return
         if (resumeIfPaused) {
             _scannerPaused.value = false
@@ -834,15 +843,25 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
     }
 
     fun connectWebRtcRoom(config: WebRtcConfig) {
+        if (!SettingsUtils.ensureSoftwareConsent()) return
         webRtcController.connect(config)
     }
 
-    fun connectWebRtcRoom(room: WebRtcRoomProfile) {
-        val config = room.toWebRtcConfigResult().getOrElse { error ->
-            webRtcController.setConnectionError(error.message ?: AppStrings.ui_webrtc_room_connection_parameters_not_available)
-            return
+    private var officialRoomSelection: Long = 0
+
+    suspend fun connectWebRtcRoom(room: WebRtcRoomProfile): Boolean {
+        if (!SettingsUtils.ensureSoftwareConsent() || room.source != com.folderspan.data.main.webrtc.WebRtcRoomSource.Official) return false
+        val selection = ++officialRoomSelection
+        val latest = com.folderspan.data.main.webrtc.WebRtcOfficialRooms.client.getRoomConnection(room.roomId)
+            .mapCatching { it.toWebRtcConfigResult().getOrThrow() }
+        if (selection != officialRoomSelection) return true
+        val config = latest.getOrElse {
+            webRtcController.setConnectionError(AppStrings.official_room_unavailable)
+            return false
         }
+        pendingWebRtcConnectRequests.clear()
         connectWebRtcRoom(config)
+        return true
     }
 
     fun disconnectAccountWebRtcRoom(officialUrl: String) {
@@ -850,11 +869,13 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
     }
 
     fun disconnectWebRtcRoom() {
+        officialRoomSelection++
         pendingWebRtcConnectRequests.clear()
         webRtcController.disconnect()
     }
 
     fun connectWebRtcPeer(remoteId: String) {
+        if (!SettingsUtils.ensureSoftwareConsent()) return
         webRtcController.requestPeerConnection(remoteId)
     }
 
@@ -909,8 +930,10 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
     fun disconnectSocketDevice(device: SocketDevice): Boolean {
         return when (device.transportType) {
             DeviceTransportType.Session -> {
-                val disconnected = device.sessionClient?.disconnect() == true ||
-                    device.httpClient?.disconnect() == true
+                val attempt = sessionConnectionAttempts.remove(device.id)
+                attempt?.cancel()
+                val manager = sessionConnectionManagers[device.id] ?: device.sessionClient
+                val disconnected = manager?.disconnect() == true || device.httpClient?.disconnect() == true || attempt != null
                 if (disconnected || device.connectType == ConnectType.Loading) {
                     updateSocketDeviceConnectType(device, ConnectType.UnConnect)
                 }
@@ -928,6 +951,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
 
     // 手动指定发现地址，设备保存和连接策略与自动发现共用同一流程。
     suspend fun connectDeviceByAddress(ip: String, port: Int): SocketDevice? {
+        if (!SettingsUtils.ensureSoftwareConsent()) return null
         LogKit.i(AppStrings.ui_manual_ip_session_connection_host_arg0_port_arg1.format(arg0 = ip, arg1 = port.toString()))
         val socketDevice = resolveManualSessionDevice(
             host = ip,
@@ -1005,7 +1029,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
         )
         val shouldAutoConnect = savedPolicy?.connectionType == DeviceConnectType.AUTO_CONNECT ||
             accountDecision == AccountDeviceLanDecision.AutoConnect
-        if (shouldAutoConnect && beginAccountAutoConnect(device.id, nowEpochMillis)) {
+        if (shouldAutoConnect && !isConnectedOrConnecting(device.id) && beginAccountAutoConnect(device.id, nowEpochMillis)) {
             LogKit.i(AppStrings.ui_device_auto_connected_id_arg0_policy_arg1_account_arg2.format(arg0 = (device.id), arg1 = (savedPolicy?.connectionType).toString(), arg2 = (accountDecision).toString()))
             device.connectType = ConnectType.Loading
             try {
@@ -1151,7 +1175,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
 
             val shouldAutoConnect = savedPolicy?.connectionType == DeviceConnectType.AUTO_CONNECT ||
                 accountDecision == AccountDeviceLanDecision.AutoConnect
-            if (shouldAutoConnect && beginAccountAutoConnect(device.id, nowEpochMillis)) {
+            if (shouldAutoConnect && !isConnectedOrConnecting(device.id) && beginAccountAutoConnect(device.id, nowEpochMillis)) {
                 device.connectType = ConnectType.Loading
                 try {
                     connect(
@@ -1182,6 +1206,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
     }
 
     fun connectInBackground(connectDevice: SocketDevice) {
+        if (!SettingsUtils.ensureSoftwareConsent()) return
         mainScope.launch {
             try {
                 connect(connectDevice)
@@ -1212,6 +1237,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
         connectDevice: SocketDevice,
         accountDeviceAuthorization: Boolean = false,
     ) {
+        if (!SettingsUtils.ensureSoftwareConsent()) return
         LogKit.i(
             AppStrings.ui_device_connection_id_arg0_transport_arg1.format(arg0 = (connectDevice.id), arg1 = (connectDevice.transportType).toString()) +
                 "host=${connectDevice.host}:${connectDevice.httpsPort} accountAuth=$accountDeviceAuthorization"
@@ -1380,48 +1406,86 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
         allowChangedTrustedCertificate: Boolean = false,
         accountDeviceAuthorization: Boolean = false,
     ) {
-        val fileState = inject<FileState>().value
-        val connection = mainScope.async(Dispatchers.Default) {
-            val sessionClientManager = DeviceSessionClientManager()
-            LogKit.i(AppStrings.ui_create_device_session_client_id_arg0.format(arg0 = (connectDevice.id)))
-            sessionClientManager.onCancelConnect { reason ->
-                val connectType = when (reason) {
-                    HttpRouteDisconnectReason.Unauthorized -> Fail
-                    HttpRouteDisconnectReason.Explicit -> ConnectType.UnConnect
+        val connection = withContext(Dispatchers.Main) {
+            if (!allowChangedTrustedCertificate && socketDevices.any {
+                    it.id == connectDevice.id && it.transportType == DeviceTransportType.Session && it.sessionClient?.isActive == true
+                }) return@withContext null
+            sessionConnectionAttempts[connectDevice.id]?.takeIf { it.isActive } ?: mainScope.async(
+                Dispatchers.Default, start = CoroutineStart.LAZY,
+            ) {
+                establishHttpDeviceConnection(connectDevice, allowChangedTrustedCertificate, accountDeviceAuthorization)
+            }.also { attempt ->
+                sessionConnectionAttempts[connectDevice.id] = attempt
+                attempt.invokeOnCompletion {
+                    mainScope.launch {
+                        if (sessionConnectionAttempts[connectDevice.id] === attempt) sessionConnectionAttempts.remove(connectDevice.id)
+                    }
                 }
+                attempt.start()
+            }
+        } ?: return
+        connection.await()
+    }
+
+    private suspend fun establishHttpDeviceConnection(
+        connectDevice: SocketDevice,
+        allowChangedTrustedCertificate: Boolean,
+        accountDeviceAuthorization: Boolean,
+    ) {
+        val fileState = inject<FileState>().value
+        val sessionClientManager = DeviceSessionClientManager()
+        withContext(Dispatchers.Main) { sessionConnectionManagers[connectDevice.id] = sessionClientManager }
+        LogKit.i(AppStrings.ui_create_device_session_client_id_arg0.format(arg0 = (connectDevice.id)))
+        sessionClientManager.onCancelConnect { reason ->
+            val connectType = when (reason) {
+                HttpRouteDisconnectReason.Unauthorized, HttpRouteDisconnectReason.ConnectionLost -> Fail
+                HttpRouteDisconnectReason.Explicit -> ConnectType.UnConnect
+            }
+            clearHttpDeviceConnection(
+                deviceId = connectDevice.id,
+                expectedManager = sessionClientManager,
+                fileState = fileState,
+                connectType = connectType,
+            )
+        }
+
+        try {
+            val connected = sessionClientManager.connect(
+                connectDevice = connectDevice,
+                allowChangedTrustedCertificate = allowChangedTrustedCertificate,
+                accountDeviceAuthorization = accountDeviceAuthorization,
+            )
+            if (!connected) {
+                withContext(Dispatchers.Main) {
+                    if (sessionConnectionManagers[connectDevice.id] === sessionClientManager) sessionConnectionManagers.remove(connectDevice.id)
+                }
+                sessionClientManager.stop()
+                return
+            }
+            startSessionHeartbeat(connectDevice.id, sessionClientManager, fileState)
+        } catch (error: Throwable) {
+            if (error !is CancellationException) {
+                LogKit.e(
+                    AppStrings.ui_http_device_connection_failed_id_arg0_host_arg1_arg2.format(arg0 = connectDevice.id, arg1 = connectDevice.host, arg2 = (connectDevice.httpsPort).toString()) +
+                        "message=${error.message}",
+                    error
+                )
+                recordHttpDeviceConnectionFailure(connectDevice, error)
                 clearHttpDeviceConnection(
                     deviceId = connectDevice.id,
+                    expectedManager = sessionClientManager,
                     fileState = fileState,
-                    connectType = connectType,
+                    connectType = Fail,
                 )
             }
-
-            try {
-                val connected = sessionClientManager.connect(
-                    connectDevice = connectDevice,
-                    allowChangedTrustedCertificate = allowChangedTrustedCertificate,
-                    accountDeviceAuthorization = accountDeviceAuthorization,
-                )
-                if (!connected) return@async
-                startSessionHeartbeat(connectDevice.id, sessionClientManager, fileState)
-            } catch (error: Throwable) {
-                if (error !is CancellationException) {
-                    LogKit.e(
-                        AppStrings.ui_http_device_connection_failed_id_arg0_host_arg1_arg2.format(arg0 = connectDevice.id, arg1 = connectDevice.host, arg2 = (connectDevice.httpsPort).toString()) +
-                            "message=${error.message}",
-                        error
-                    )
-                    recordHttpDeviceConnectionFailure(connectDevice, error)
-                    clearHttpDeviceConnection(
-                        deviceId = connectDevice.id,
-                        fileState = fileState,
-                        connectType = Fail,
-                    )
+            withContext(NonCancellable) {
+                sessionClientManager.stop()
+                withContext(Dispatchers.Main) {
+                    if (sessionConnectionManagers[connectDevice.id] === sessionClientManager) sessionConnectionManagers.remove(connectDevice.id)
                 }
-                throw error
             }
+            throw error
         }
-        connection.await()
     }
 
     private suspend fun recordHttpDeviceConnectionFailure(
@@ -1435,15 +1499,17 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
 
     private suspend fun clearHttpDeviceConnection(
         deviceId: String,
+        expectedManager: DeviceSessionClientManager,
         fileState: FileState,
         connectType: ConnectType,
         cancelHeartbeat: Boolean = true,
     ) {
         withContext(Dispatchers.Main) {
-            // 401、显式断开或心跳失败时，移除该设备的连接状态
+            if (sessionConnectionManagers[deviceId] !== expectedManager) return@withContext
+            sessionConnectionManagers.remove(deviceId)
             val updatedDevices = socketDevices.map { item ->
-                if (item.id == deviceId) {
-                    item.withCopy(connectType = connectType, httpClient = null, sessionClient = null)
+                if (item.id == deviceId && item.transportType == DeviceTransportType.Session) {
+                    item.withCopy(connectType = connectType, token = "", httpClient = null, sessionClient = null)
                 } else {
                     item
                 }
@@ -1494,9 +1560,11 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
         fileState: FileState,
     ) {
         withContext(Dispatchers.Main) {
+            if (sessionConnectionManagers[deviceId] !== sessionClientManager) return@withContext
             heartbeatJobs[deviceId]?.cancel()
             LogKit.i(AppStrings.ui_device_session_heartbeat_start_id_arg0.format(arg0 = (deviceId)))
-            heartbeatJobs[deviceId] = mainScope.launch {
+            val heartbeat = mainScope.launch(start = CoroutineStart.LAZY) {
+                val heartbeatJob = currentCoroutineContext().job
                 try {
                     sessionClientManager.deviceRouteClient.heartbeat()
                 } catch (error: CancellationException) {
@@ -1505,14 +1573,17 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
                     LogKit.e(AppStrings.ui_http_device_heartbeat_failed_disconnected_id_arg0_message_arg1.format(arg0 = deviceId, arg1 = (error.message).toString()), error)
                     clearHttpDeviceConnection(
                         deviceId = deviceId,
+                        expectedManager = sessionClientManager,
                         fileState = fileState,
                         connectType = Fail,
                         cancelHeartbeat = false,
                     )
                 } finally {
-                    heartbeatJobs.remove(deviceId)
+                    if (heartbeatJobs[deviceId] === heartbeatJob) heartbeatJobs.remove(deviceId)
                 }
             }
+            heartbeatJobs[deviceId] = heartbeat
+            heartbeat.start()
         }
     }
 
@@ -1700,6 +1771,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
             val authorization = issueWebRtcBootstrapAuthorization(
                 deviceId = peer.id,
                 connectionAttemptId = event.connectionAttemptId,
+                officialLocalDeviceId = controller.officialLocalDeviceId,
                 allowDefaultRole = true,
                 sharePathScope = grant.pathScope,
             )
@@ -1729,6 +1801,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
                 val authorization = issueWebRtcBootstrapAuthorization(
                     deviceId = peer.id,
                     connectionAttemptId = event.connectionAttemptId,
+                    officialLocalDeviceId = controller.officialLocalDeviceId,
                 )
                 if (authorization == null) {
                     LogKit.w(AppStrings.ui_webrtc_auto_approval_failed_failed_generate_access_token_device.format(arg0 = peer.id))
@@ -1762,6 +1835,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
         if (queriedDevice?.connectionType == DeviceConnectType.PERMANENTLY_BANNED) {
             return WebRtcConnectDecision.Reject
         }
+        if (deviceId.startsWith("official:") && queriedDevice == null) return WebRtcConnectDecision.Waiting
         if (
             queriedDevice?.connectionType == DeviceConnectType.AUTO_CONNECT ||
             deviceId in accountAuthorizedDeviceIds ||
@@ -1778,6 +1852,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
     private suspend fun issueWebRtcBootstrapAuthorization(
         deviceId: String,
         connectionAttemptId: String,
+        officialLocalDeviceId: String? = null,
         allowDefaultRole: Boolean = false,
         sharePathScope: DeviceSharePathScope? = null,
     ): DeviceSessionBootstrapAuthorization? {
@@ -1805,7 +1880,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
 
         val authorization = deviceSessionBootstrapAuthorizationRegistry.issue(
             initiatorDeviceId = deviceId,
-            targetDeviceId = getSocketDevice().id,
+            targetDeviceId = officialLocalDeviceId ?: getSocketDevice().id,
             connectionAttemptId = connectionAttemptId,
             roleId = roleId,
             sharePathScope = sharePathScope,
@@ -1862,10 +1937,10 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
     }
 
 
-    val shares = mutableStateListOf<Share>()
+    val shares = sharedSnapshotState { mutableStateListOf<Share>() }
 
     // Map<设备id, Pair<设备链接类型, 结束倒计时>>
-    val shareRequest = mutableStateMapOf<String, Pair<DeviceConnectType, Long>>()
+    val shareRequest = sharedSnapshotState { mutableStateMapOf<String, Pair<DeviceConnectType, Long>>() }
 
     fun updateShareRequest(
         deviceId: String,
@@ -1891,12 +1966,12 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
     }
 
     // 允许远程设备连接快捷分享服务
-    val allowDeviceShareConnection = mutableStateMapOf<String, DeviceShareConnectionGrant>()
+    val allowDeviceShareConnection = sharedSnapshotState { mutableStateMapOf<String, DeviceShareConnectionGrant>() }
 
-    private val shareRequestDevices = mutableStateMapOf<String, SocketDevice>()
+    private val shareRequestDevices = sharedSnapshotState { mutableStateMapOf<String, SocketDevice>() }
 
     // 共享连接结果 Map<设备Id, 共享连接结果>
-    private val shareConnectionResults = mutableStateMapOf<String, DeviceShareConnectionResult>()
+    private val shareConnectionResults = sharedSnapshotState { mutableStateMapOf<String, DeviceShareConnectionResult>() }
 
     fun publishShareConnectionResult(
         deviceId: String,
@@ -2260,7 +2335,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
         // 撤销允许连接标记，避免对方继续访问
         allowDeviceShareConnection.remove(deviceId)
         shareGrantExpiryJobs.remove(deviceId)?.cancel()
-        deviceCertificateState.removeDeviceToken(deviceId)
+        deviceCertificateState.removeDeviceShareTokens(deviceId)
         revokeWebRtcBootstrapAuthorization(deviceId)
         shareRequestDevices.remove(deviceId)
         // 清理状态与数据，恢复为未开始
@@ -2287,6 +2362,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
         action: DeviceShareRequestAction = DeviceShareRequestAction.View,
         savePath: String? = null
     ) {
+        if (!SettingsUtils.ensureSoftwareConsent()) return
         mainScope.launch(Dispatchers.Default) {
             if (action == DeviceShareRequestAction.Reject || action == DeviceShareRequestAction.AutoReject) return@launch
             val shouldSave = action == DeviceShareRequestAction.Save || action == DeviceShareRequestAction.AutoSave
@@ -2486,13 +2562,16 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
             pathOverride = "/",
         )
         shareSessionLifecycleJobs.remove(share.id)?.cancel()
-        shareSessionLifecycleJobs[share.id] = mainScope.launch {
+        val lifecycle = mainScope.launch(start = CoroutineStart.LAZY) {
+            val lifecycleJob = currentCoroutineContext().job
             while (share.session?.isActive == true) delay(500.milliseconds)
             if (shares.remove(share) && (fileState.deskType.value as? Share) === share) {
                 fileState.updateDesk(FileProtocol.Local, Local())
             }
-            shareSessionLifecycleJobs.remove(share.id)
+            if (shareSessionLifecycleJobs[share.id] === lifecycleJob) shareSessionLifecycleJobs.remove(share.id)
         }
+        shareSessionLifecycleJobs[share.id] = lifecycle
+        lifecycle.start()
     }
 
     private fun disconnectShareConnection(share: Share) {
@@ -2529,7 +2608,8 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
         manager: DeviceSessionClientManager,
     ) {
         shareSessionHeartbeatJobs.remove(deviceId)?.cancel()
-        shareSessionHeartbeatJobs[deviceId] = mainScope.launch {
+        val sessionHeartbeat = mainScope.launch(start = CoroutineStart.LAZY) {
+            val heartbeatJob = currentCoroutineContext().job
             try {
                 coroutineScope {
                     val heartbeat = launch { manager.deviceRouteClient.heartbeat() }
@@ -2554,9 +2634,11 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
                         .toList()
                         .forEach(::disconnectShareConnection)
                 }
-                shareSessionHeartbeatJobs.remove(deviceId)
+                if (shareSessionHeartbeatJobs[deviceId] === heartbeatJob) shareSessionHeartbeatJobs.remove(deviceId)
             }
         }
+        shareSessionHeartbeatJobs[deviceId] = sessionHeartbeat
+        sessionHeartbeat.start()
     }
 
     private fun postDeviceShareSaveNotification(

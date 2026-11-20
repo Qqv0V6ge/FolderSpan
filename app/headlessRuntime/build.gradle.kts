@@ -71,20 +71,62 @@ java {
     targetCompatibility = JavaVersion.VERSION_11
 }
 
+val isStandardEdition = rootProject.findProject(":proMain") == null
+
 dependencies {
     implementation(projects.core)
+    if (!isStandardEdition) {
+        implementation(project(":proMain"))
+    }
     // Compose packaging requires its compiler plugin; the entry point itself has no UI.
     compileOnly(libs.compose.runtime)
     implementation(libs.multiplatform.settings)
     implementation(libs.napier)
     implementation(libs.kotlinx.coroutines.core)
+    testImplementation(kotlin("test-junit"))
+    testImplementation(libs.multiplatform.settings.test)
+    testImplementation(libs.kotlinx.serialization.json)
+    testCompileOnly(libs.compose.runtime)
 }
 
-val isStandardEdition = rootProject.findProject(":proMain") == null
-if (isStandardEdition) {
-    sourceSets.named("main") {
+// shortcut: core still contains UI bytecode; split presentation code if host services start loading it.
+configurations.matching { it.name == "runtimeClasspath" || it.name == "testRuntimeClasspath" }.configureEach {
+    listOf(
+        "org.jetbrains.compose.material",
+        "org.jetbrains.compose.material3",
+        "org.jetbrains.compose.foundation",
+        "org.jetbrains.compose.animation",
+        "com.github.alorma.compose-settings",
+        "com.materialkolor",
+        "sh.calvin.reorderable",
+        "io.github.qdsfdhvh",
+        "androidx.navigation3",
+        "org.jetbrains.androidx.navigation3",
+        "androidx.navigationevent",
+        "org.jetbrains.androidx.navigationevent",
+        "dev.nucleusframework",
+    ).forEach { exclude(group = it) }
+    exclude(group = "io.insert-koin", module = "koin-compose")
+    exclude(group = "io.insert-koin", module = "koin-compose-jvm")
+    exclude(group = "androidx.paging", module = "paging-compose")
+    exclude(group = "androidx.paging", module = "paging-compose-desktop")
+    exclude(group = "org.jetbrains.runtime", module = "jbr-api")
+}
+
+tasks.test {
+    val testHome = temporaryDir.resolve("home")
+    systemProperty("user.home", testHome.absolutePath)
+    systemProperty("java.util.prefs.userRoot", testHome.resolve(".preferences").absolutePath)
+    doFirst { check(testHome.deleteRecursively()) }
+}
+
+sourceSets.named("main") {
+    if (isStandardEdition) {
         resources.srcDir(rootProject.tasks.named("prepareLicenseBundle"))
     }
+}
+kotlin.sourceSets.named("main") {
+    kotlin.srcDir(if (isStandardEdition) "src/noPro/kotlin" else "src/pro/kotlin")
 }
 
 val embedWebUi = tasks.register<Sync>("embedWebUiDistribution") {
@@ -148,7 +190,13 @@ compose.desktop {
                 licenseFile.set(rootProject.file("LICENSE"))
                 appResourcesRootDir.set(rootProject.layout.buildDirectory.dir("generated/desktop-license-resources"))
             }
-            modules("java.sql", "java.net.http")
+            modules("java.sql", "java.net.http", "java.security.jgss", "java.rmi", "java.management")
+            windows {
+                val installVersion = providers.gradleProperty("windowsPackageVersion")
+                    .orElse(runtimePackageVersion).get()
+                msiPackageVersion = installVersion
+                exePackageVersion = installVersion
+            }
         }
         buildTypes {
             release {

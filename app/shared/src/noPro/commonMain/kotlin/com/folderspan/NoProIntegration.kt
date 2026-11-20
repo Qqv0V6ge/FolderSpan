@@ -1,6 +1,8 @@
 package com.folderspan
 
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
+import com.folderspan.data.main.network.NetworkProtocol
 import com.folderspan.notification.NotificationPayload
 import com.folderspan.notification.RequestNotificationDispatcher
 import com.folderspan.service.account.AccountDeviceTrustRefreshTrigger
@@ -22,6 +24,9 @@ internal fun proPluginSignInScreen(): AppScreenRoute? = null
 internal fun proPluginOrdersScreen(): AppScreenRoute? = null
 @Composable
 internal fun proPluginAuthorizationGeneration(): Long? = null
+
+internal val officialStorageProtocols = emptyList<NetworkProtocol>()
+internal fun initializeOfficialStorageAuthorization() = Unit
 internal object ProRuntimeDependencies
 internal fun loadProRuntimeDependencies(koin: Koin) = ProRuntimeDependencies
 internal fun initializeProAuthSession(settings: Settings) = Unit
@@ -44,6 +49,11 @@ internal fun proNotificationUnreadCount(): Int = 0
 internal fun isProAuthenticated(): Boolean = false
 
 internal fun proFeedbackScreen(report: String? = null): AppScreenRoute? = null
+internal fun proWebRtcRoomManageScreen(): AppScreenRoute? = null
+
+@Composable
+internal fun rememberProWebRtcDrawer(): (LazyListScope.() -> Unit)? = null
+
 internal fun proManualDataSyncScreen(): AppScreenRoute? = null
 internal fun handleProNotificationClick(data: NotificationPayload, mainState: MainState): Boolean = false
 

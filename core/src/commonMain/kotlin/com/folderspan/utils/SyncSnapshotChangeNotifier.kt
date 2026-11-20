@@ -10,7 +10,6 @@ object SyncSnapshotChangeNotifier {
     private var deviceConfigurationHandler: (() -> Unit)? = null
     private var roleConfigurationHandler: (() -> Unit)? = null
     private var networkConfigurationHandler: (() -> Unit)? = null
-    private var webRtcConfigurationHandler: (() -> Unit)? = null
     private var syncTasksConfigurationHandler: (() -> Unit)? = null
 
     fun setBookmarkHandler(handler: (() -> Unit)?) {
@@ -35,10 +34,6 @@ object SyncSnapshotChangeNotifier {
 
     fun setNetworkConfigurationHandler(handler: (() -> Unit)?) {
         networkConfigurationHandler = handler
-    }
-
-    fun setWebRtcConfigurationHandler(handler: (() -> Unit)?) {
-        webRtcConfigurationHandler = handler
     }
 
     fun setSyncTasksConfigurationHandler(handler: (() -> Unit)?) {
@@ -67,10 +62,6 @@ object SyncSnapshotChangeNotifier {
 
     fun onNetworkConfigurationChanged() {
         networkConfigurationHandler?.invoke()
-    }
-
-    fun onWebRtcConfigurationChanged() {
-        webRtcConfigurationHandler?.invoke()
     }
 
     fun onSyncTasksConfigurationChanged() {

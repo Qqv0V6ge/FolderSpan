@@ -3,11 +3,41 @@ name: Build and Release Headless
 on:
   push:
     branches:
-      - develop
+      - master
     tags:
       - "headless-v*"
   workflow_dispatch:
     inputs:
+      build_linux_x64:
+        description: "打包 Linux x64"
+        type: boolean
+        required: true
+        default: true
+      build_linux_arm64:
+        description: "打包 Linux ARM64"
+        type: boolean
+        required: true
+        default: true
+      build_windows_x64:
+        description: "打包 Windows x64"
+        type: boolean
+        required: true
+        default: true
+      build_windows_arm64:
+        description: "打包 Windows ARM64"
+        type: boolean
+        required: true
+        default: true
+      build_macos_x64:
+        description: "打包 macOS x64"
+        type: boolean
+        required: true
+        default: true
+      build_macos_arm64:
+        description: "打包 macOS ARM64"
+        type: boolean
+        required: true
+        default: true
       build_type:
         description: "构建类型"
         required: true
@@ -17,7 +47,7 @@ on:
           - preview
           - release
       version:
-        description: "版本（MAJOR.MINOR.PATCH）；留空时预览版使用 1.0.run_number，正式版使用 1.0.0"
+        description: "目标版本（MAJOR.MINOR.PATCH，Preview 可留空，Release 必填）"
         required: false
         default: ""
         type: string
@@ -44,41 +74,63 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
-      build_type: ${{ steps.version.outputs.build_type }}
+      apple_no_pro_build_number: ${{ steps.version.outputs.apple_no_pro_build_number }}
+      apple_build_number: ${{ steps.version.outputs.apple_build_number }}
+      windows_package_version: ${{ steps.version.outputs.windows_package_version }}
+      android_version_code: ${{ steps.version.outputs.android_version_code }}
+      source_revision: ${{ steps.version.outputs.source_revision }}
+      native: ${{ steps.matrix.outputs.native }}
+      native_release: ${{ steps.matrix.outputs.native_release }}
+      build_type: ${{ steps.channel.outputs.build_type }}
       version: ${{ steps.version.outputs.version }}
       tag: ${{ steps.version.outputs.tag }}
     steps:
-      - name: Validate build type and version
-        id: version
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Select runtime channel
+        id: channel
         shell: bash
         env:
           BUILD_TYPE: ${{ inputs.build_type || 'preview' }}
-          BUILD_VERSION: ${{ inputs.version }}
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/headless-v* ]]; then
-            BUILD_TYPE=release
-            version="${GITHUB_REF_NAME#headless-v}"
-          else
-            version="${BUILD_VERSION#v}"
-            if [[ -z "$version" ]]; then
-              if [[ "$BUILD_TYPE" == "release" ]]; then
-                version=1.0.0
-              else
-                version="1.0.$GITHUB_RUN_NUMBER"
-              fi
-            fi
-          fi
-          if [[ "$BUILD_TYPE" != "preview" && "$BUILD_TYPE" != "release" ]]; then
-            echo "::error::Build type must be preview or release."
-            exit 1
-          fi
-          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::Release version must use MAJOR.MINOR.PATCH format."
+          if [[ "$GITHUB_REF" == refs/tags/headless-v* ]]; then BUILD_TYPE=release; fi
+          if [[ "$BUILD_TYPE" != preview && "$BUILD_TYPE" != release ]]; then
+            echo '::error::Build type must be preview or release.'
             exit 1
           fi
           echo "build_type=$BUILD_TYPE" >> "$GITHUB_OUTPUT"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "tag=headless-v$version" >> "$GITHUB_OUTPUT"
+      - name: Resolve install versions
+        id: version
+        env:
+          BUILD_PRODUCT: headless
+          BUILD_CHANNEL: ${{ steps.channel.outputs.build_type }}
+          BUILD_VERSION: ${{ startsWith(github.ref, 'refs/tags/headless-v') && github.ref_name || inputs.version }}
+        run: python3 scripts/ci/resolve-install-versions.py >> "$GITHUB_OUTPUT"
+      - name: Select package platforms
+        id: matrix
+        env:
+          BUILD_INPUTS: ${{ toJSON(inputs) }}
+          PACKAGE_MATRIX: >-
+            {
+              "native": [
+                {"os": "ubuntu-24.04", "label": "linux-x64", "tasks": ":app:headlessRuntime:packageReleaseTarGz", "paths": "app/headlessRuntime/build/compose/binaries/main-release/targz/*.tar.gz"},
+                {"os": "ubuntu-24.04-arm", "label": "linux-arm64", "tasks": ":app:headlessRuntime:packageReleaseTarGz", "paths": "app/headlessRuntime/build/compose/binaries/main-release/targz/*.tar.gz"},
+                {"os": "windows-2025", "label": "windows-x64", "tasks": ":app:headlessRuntime:packageReleaseMsi", "paths": "app/headlessRuntime/build/compose/binaries/main-release/msi/*.msi"},
+                {"os": "windows-11-arm", "label": "windows-arm64", "java_distribution": "microsoft", "tasks": ":app:headlessRuntime:createReleaseDistributable", "paths": "app/headlessRuntime/build/compose/binaries/main-release/zip/*.zip"},
+                {"os": "macos-15-intel", "label": "macos-x64", "tasks": ":app:headlessRuntime:packageReleaseDmg", "paths": "app/headlessRuntime/build/compose/binaries/main-release/dmg/*.dmg"},
+                {"os": "macos-15", "label": "macos-arm64", "tasks": ":app:headlessRuntime:packageReleaseDmg", "paths": "app/headlessRuntime/build/compose/binaries/main-release/dmg/*.dmg"}
+              ],
+              "native_release": [
+                {"os": "ubuntu-24.04", "label": "linux-x64", "tasks": ":app:headlessRuntime:packageReleaseTarGz", "paths": "app/headlessRuntime/build/compose/binaries/main-release/targz/*.tar.gz"},
+                {"os": "ubuntu-24.04-arm", "label": "linux-arm64", "tasks": ":app:headlessRuntime:packageReleaseTarGz", "paths": "app/headlessRuntime/build/compose/binaries/main-release/targz/*.tar.gz"},
+                {"os": "windows-2025", "label": "windows-x64", "tasks": ":app:headlessRuntime:packageReleaseMsi", "paths": "app/headlessRuntime/build/compose/binaries/main-release/msi/*.msi"},
+                {"os": "windows-11-arm", "label": "windows-arm64", "java_distribution": "microsoft", "tasks": ":app:headlessRuntime:createReleaseDistributable", "paths": "app/headlessRuntime/build/compose/binaries/main-release/zip/*.zip"},
+                {"os": "macos-15-intel", "label": "macos-x64", "tasks": ":app:headlessRuntime:packageReleaseDmg", "paths": "app/headlessRuntime/build/compose/binaries/main-release/dmg/*.dmg"},
+                {"os": "macos-15", "label": "macos-arm64", "tasks": ":app:headlessRuntime:packageReleaseDmg", "paths": "app/headlessRuntime/build/compose/binaries/main-release/dmg/*.dmg"}
+              ]
+            }
+        run: python3 scripts/ci/select-build-targets.py >> "$GITHUB_OUTPUT"
 
   quality:
     needs: prepare
@@ -95,7 +147,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        edition: [pro, no-pro]
+        edition: [pro]
         platform:
           - label: js
             target: js
@@ -128,14 +180,14 @@ jobs:
       - name: Build Web distribution
         run: >-
           ./gradlew --no-daemon --max-workers=1
-          :app:webApp:${{ matrix.platform.target }}${{ needs.prepare.outputs.build_type == 'release' && 'BrowserDistribution' || 'BrowserDevelopmentExecutableDistribution' }}
+          :app:webApp:${{ matrix.platform.target }}BrowserDistribution
           --stacktrace
 
       - name: Create Web archive
         shell: bash
         run: |
           archive="$GITHUB_WORKSPACE/folderspan-web-${{ matrix.platform.label }}-${{ matrix.edition }}-${ORG_GRADLE_PROJECT_releaseVersion#v}.zip"
-          cd app/webApp/build/dist/${{ matrix.platform.target }}/${{ needs.prepare.outputs.build_type == 'release' && 'productionExecutable' || 'developmentExecutable' }}
+          cd app/webApp/build/dist/${{ matrix.platform.target }}/productionExecutable
           zip -q -r "$archive" .
 
       - name: Upload Web package
@@ -149,53 +201,17 @@ jobs:
   preview:
     name: Package Headless Runtime preview (${{ matrix.platform.label }}, ${{ matrix.web_ui }}, ${{ matrix.edition }})
     needs: [prepare, quality, web]
-    if: needs.prepare.outputs.build_type == 'preview'
+    if: (needs.prepare.outputs.build_type == 'preview') && needs.prepare.outputs.native != '[]'
     runs-on: ${{ matrix.platform.os }}
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        edition: [pro, no-pro]
+        edition: [pro]
         web_ui: [none, js, wasm]
-        platform:
-          - os: ubuntu-24.04
-            label: linux-x64
-            tasks: :app:headlessRuntime:packageDistributionForCurrentOS :app:headlessRuntime:packageTarGz
-            paths: |
-              app/headlessRuntime/build/compose/binaries/main/deb/*.deb
-              app/headlessRuntime/build/compose/binaries/main/rpm/*.rpm
-              app/headlessRuntime/build/compose/binaries/main/targz/*.tar.gz
-          - os: ubuntu-24.04-arm
-            label: linux-arm64
-            tasks: :app:headlessRuntime:packageDistributionForCurrentOS :app:headlessRuntime:packageTarGz
-            paths: |
-              app/headlessRuntime/build/compose/binaries/main/deb/*.deb
-              app/headlessRuntime/build/compose/binaries/main/rpm/*.rpm
-              app/headlessRuntime/build/compose/binaries/main/targz/*.tar.gz
-          - os: windows-2025
-            label: windows-x64
-            tasks: :app:headlessRuntime:packageDistributionForCurrentOS
-            paths: |
-              app/headlessRuntime/build/compose/binaries/main/msi/*.msi
-              app/headlessRuntime/build/compose/binaries/main/exe/*.exe
-          - os: windows-11-arm
-            label: windows-arm64
-            java_distribution: microsoft
-            tasks: :app:headlessRuntime:createDistributable
-            paths: app/headlessRuntime/build/compose/binaries/main/zip/*.zip
-          - os: macos-15-intel
-            label: macos-x64
-            tasks: :app:headlessRuntime:packageDistributionForCurrentOS
-            paths: |
-              app/headlessRuntime/build/compose/binaries/main/dmg/*.dmg
-              app/headlessRuntime/build/compose/binaries/main/pkg/*.pkg
-          - os: macos-15
-            label: macos-arm64
-            tasks: :app:headlessRuntime:packageDistributionForCurrentOS
-            paths: |
-              app/headlessRuntime/build/compose/binaries/main/dmg/*.dmg
-              app/headlessRuntime/build/compose/binaries/main/pkg/*.pkg
+        platform: ${{ fromJSON(needs.prepare.outputs.native) }}
     env:
+      ORG_GRADLE_PROJECT_windowsPackageVersion: ${{ needs.prepare.outputs.windows_package_version }}
       ORG_GRADLE_PROJECT_releaseVersion: ${{ needs.prepare.outputs.version }}
       ORG_GRADLE_PROJECT_includeProMain: ${{ matrix.edition == 'pro' }}
       ORG_GRADLE_PROJECT_runtimeWebUi: ${{ matrix.web_ui }}
@@ -217,13 +233,6 @@ jobs:
         with:
           distribution: ${{ matrix.platform.java_distribution || 'temurin' }}
           java-version: ${{ env.JAVA_VERSION }}
-
-      - name: Install Linux packaging tools
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes fakeroot rpm
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
@@ -260,10 +269,23 @@ jobs:
         run: |
           $version = $env:ORG_GRADLE_PROJECT_releaseVersion
           $webUi = $env:ORG_GRADLE_PROJECT_runtimeWebUi
-          $appImage = 'app/headlessRuntime/build/compose/binaries/main/app/FolderSpan-Runtime'
-          $outputDir = 'app/headlessRuntime/build/compose/binaries/main/zip'
+          $appImage = 'app/headlessRuntime/build/compose/binaries/main-release/app/FolderSpan-Runtime'
+          $outputDir = 'app/headlessRuntime/build/compose/binaries/main-release/zip'
           New-Item -ItemType Directory -Force -Path $outputDir | Out-Null
           Compress-Archive -Path $appImage -DestinationPath "$outputDir/FolderSpan-Runtime-$version-$($webUi)-preview-windows-arm64.zip" -Force
+
+      - name: Verify single platform package
+        shell: bash
+        env:
+          PACKAGE_PATH: ${{ matrix.platform.paths }}
+        run: |
+          shopt -s nullglob
+          # shellcheck disable=SC2206
+          packages=( $PACKAGE_PATH )
+          if (( ${#packages[@]} != 1 )) || [[ ! -f "${packages[0]}" ]]; then
+            echo "::error::Expected exactly one platform package; found ${#packages[@]}."
+            exit 1
+          fi
 
       - name: Upload Runtime preview packages
         uses: actions/upload-artifact@v7
@@ -287,53 +309,17 @@ jobs:
   release:
     name: Package Headless Runtime (${{ matrix.platform.label }}, ${{ matrix.web_ui }}, ${{ matrix.edition }})
     needs: [prepare, quality, web]
-    if: needs.prepare.outputs.build_type == 'release'
+    if: (needs.prepare.outputs.build_type == 'release') && needs.prepare.outputs.native_release != '[]'
     runs-on: ${{ matrix.platform.os }}
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        edition: [pro, no-pro]
+        edition: [pro]
         web_ui: [none, js, wasm]
-        platform:
-          - os: ubuntu-24.04
-            label: linux-x64
-            tasks: :app:headlessRuntime:packageReleaseDistributionForCurrentOS :app:headlessRuntime:packageReleaseTarGz
-            paths: |
-              app/headlessRuntime/build/compose/binaries/main-release/deb/*.deb
-              app/headlessRuntime/build/compose/binaries/main-release/rpm/*.rpm
-              app/headlessRuntime/build/compose/binaries/main-release/targz/*.tar.gz
-          - os: ubuntu-24.04-arm
-            label: linux-arm64
-            tasks: :app:headlessRuntime:packageReleaseDistributionForCurrentOS :app:headlessRuntime:packageReleaseTarGz
-            paths: |
-              app/headlessRuntime/build/compose/binaries/main-release/deb/*.deb
-              app/headlessRuntime/build/compose/binaries/main-release/rpm/*.rpm
-              app/headlessRuntime/build/compose/binaries/main-release/targz/*.tar.gz
-          - os: windows-2025
-            label: windows-x64
-            tasks: :app:headlessRuntime:packageReleaseDistributionForCurrentOS
-            paths: |
-              app/headlessRuntime/build/compose/binaries/main-release/msi/*.msi
-              app/headlessRuntime/build/compose/binaries/main-release/exe/*.exe
-          - os: windows-11-arm
-            label: windows-arm64
-            java_distribution: microsoft
-            tasks: :app:headlessRuntime:createReleaseDistributable
-            paths: app/headlessRuntime/build/compose/binaries/main-release/zip/*.zip
-          - os: macos-15-intel
-            label: macos-x64
-            tasks: :app:headlessRuntime:packageReleaseDistributionForCurrentOS
-            paths: |
-              app/headlessRuntime/build/compose/binaries/main-release/dmg/*.dmg
-              app/headlessRuntime/build/compose/binaries/main-release/pkg/*.pkg
-          - os: macos-15
-            label: macos-arm64
-            tasks: :app:headlessRuntime:packageReleaseDistributionForCurrentOS
-            paths: |
-              app/headlessRuntime/build/compose/binaries/main-release/dmg/*.dmg
-              app/headlessRuntime/build/compose/binaries/main-release/pkg/*.pkg
+        platform: ${{ fromJSON(needs.prepare.outputs.native_release) }}
     env:
+      ORG_GRADLE_PROJECT_windowsPackageVersion: ${{ needs.prepare.outputs.windows_package_version }}
       ORG_GRADLE_PROJECT_releaseVersion: ${{ needs.prepare.outputs.version }}
       ORG_GRADLE_PROJECT_includeProMain: ${{ matrix.edition == 'pro' }}
       ORG_GRADLE_PROJECT_runtimeWebUi: ${{ matrix.web_ui }}
@@ -355,13 +341,6 @@ jobs:
         with:
           distribution: ${{ matrix.platform.java_distribution || 'temurin' }}
           java-version: ${{ env.JAVA_VERSION }}
-
-      - name: Install Linux packaging tools
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes fakeroot rpm
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
@@ -402,6 +381,19 @@ jobs:
           $outputDir = 'app/headlessRuntime/build/compose/binaries/main-release/zip'
           New-Item -ItemType Directory -Force -Path $outputDir | Out-Null
           Compress-Archive -Path $appImage -DestinationPath "$outputDir/FolderSpan-Runtime-$version-$($webUi)-windows-arm64.zip" -Force
+
+      - name: Verify single platform package
+        shell: bash
+        env:
+          PACKAGE_PATH: ${{ matrix.platform.paths }}
+        run: |
+          shopt -s nullglob
+          # shellcheck disable=SC2206
+          packages=( $PACKAGE_PATH )
+          if (( ${#packages[@]} != 1 )) || [[ ! -f "${packages[0]}" ]]; then
+            echo "::error::Expected exactly one platform package; found ${#packages[@]}."
+            exit 1
+          fi
 
       - name: Upload Runtime packages
         uses: actions/upload-artifact@v7

@@ -1,9 +1,14 @@
 package com.folderspan.service.webui
 
+import com.folderspan.service.network.StoragePath
+import com.folderspan.service.network.StorageReference
+
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.file.PathInfo
 import com.folderspan.service.http.server.linkshare.LinkShareHttpRequest
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponse
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 
 const val WEB_UI_PLATFORM_PATH = "/api/web-ui/platform"
@@ -27,11 +32,28 @@ data class WebUiHostInfo(
     val compressionCodecs: List<Int> = emptyList(),
     val caseInsensitive: Boolean = false,
     val sensitivePaths: List<WebUiSensitivePath> = emptyList(),
-
+    val deviceId: String = "",
+    val deviceName: String = "",
+    val deviceCertificatePem: String = "",
+    val officialSignalingGateway: String = "",
 )
 
 @Serializable
+internal data class WebUiOfficialSignalingOpen(val gatewayUrl: String, val headers: Map<String, String>) {
+    override fun toString(): String = "WebUiOfficialSignalingOpen(<redacted>)"
+}
+
+@Serializable
+internal data class WebUiOfficialSignalingFrame(val text: String)
+
+@Serializable
 data class WebUiPathRequest(val path: String)
+
+@Serializable
+data class WebUiSetModifiedTimeRequest(val path: String, val millis: Long)
+
+@Serializable
+data class WebUiMoveRequest(val from: String, val to: String)
 
 @Serializable
 data class WebUiRenameRequest(val path: String, val oldName: String, val newName: String)
@@ -77,7 +99,11 @@ data class WebUiNetworkPath(
     val newPath: String = "",
     val isDirectory: Boolean = false,
     val size: Long = -1,
-)
+    val reference: StorageReference? = null,
+    val newReference: StorageReference? = null,
+) {
+    val storagePath: StoragePath get() = StoragePath(path, reference)
+}
 
 @Serializable
 data class WebUiNetworkBatch(
@@ -86,7 +112,13 @@ data class WebUiNetworkBatch(
 )
 
 @Serializable
-internal data class WebUiDeviceConnect(val host: String, val port: Int, val fingerprint: String? = null)
+@OptIn(ExperimentalSerializationApi::class)
+internal data class WebUiDeviceConnect(
+    val host: String,
+    val port: Int,
+    val fingerprint: String? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val connectTimeoutMillis: Int = 0,
+)
 @Serializable
 internal data class WebUiDeviceConnected(val handle: String, val fingerprint: String)
 @Serializable

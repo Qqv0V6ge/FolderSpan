@@ -195,6 +195,10 @@ configurations.all {
 }
 
 kotlin {
+    compilerOptions {
+        freeCompilerArgs.add("-Xexpect-actual-classes")
+    }
+
     android {
         namespace = "com.folderspan.shared"
         compileSdk = libs.versions.android.compileSdk.get().toInt()
@@ -256,13 +260,17 @@ kotlin {
     }
 
     js {
-        browser()
+        browser {
+            testTask { useKarma { useChromeHeadless() } }
+        }
         binaries.executable()
     }
 
     @OptIn(ExperimentalWasmDsl::class)
     wasmJs {
-        browser()
+        browser {
+            testTask { useKarma { useChromeHeadless() } }
+        }
         binaries.executable()
         compilerOptions {
             freeCompilerArgs.add("-Xwasm-use-new-exception-proposal")
@@ -285,7 +293,11 @@ kotlin {
 
     applyDefaultHierarchyTemplate()
 
-    if (!includeProMain) {
+    if (includeProMain) {
+        // Pro room screens reuse the app's navigation, scaffolds and device components.
+        sourceSets.getByName("commonMain").kotlin.srcDir(rootProject.file("proMain/host/commonMain/kotlin"))
+        sourceSets.getByName("commonTest").kotlin.srcDir(rootProject.file("proMain/host/commonTest/kotlin"))
+    } else {
         sourceSets.configureEach {
             // Pro 文件留在原目录；关闭模块时排除接入代码，并使用本地功能入口。
             kotlin.exclude(proSourceExcludes)
@@ -309,6 +321,8 @@ kotlin {
         val jvmMain = getByName("jvmMain")
         val jvmTest = getByName("jvmTest")
         val wasmJsMain = getByName("wasmJsMain")
+        getByName("jsTest").kotlin.srcDir("src/sqlBrowserTest/kotlin")
+        getByName("wasmJsTest").kotlin.srcDir("src/sqlBrowserTest/kotlin")
 
         commonMain.dependencies {
             api(projects.core)
@@ -373,6 +387,8 @@ kotlin {
             implementation(libs.ktor.client.mock)
             implementation(libs.ktor.client.content.negotiation)
             implementation(libs.ktor.serialization.kotlinx.json)
+            implementation(libs.apache.sshd.core)
+            implementation(libs.apache.sshd.sftp)
         }
         jsMain.dependencies {
             implementation(libs.sqldelight.driver.js)
@@ -407,7 +423,7 @@ val iosSimulatorWebRtcFramework = composeIosNativeFrameworks("iosSimulatorArm64"
 val copyIosSimulatorWebRtcFrameworkForTests =
     tasks.register<Sync>("copyIosSimulatorWebRtcFrameworkForTests") {
         description = "Copies the WebRTC framework into the iOS simulator test bundle."
-        onlyIf { iosSimulatorWebRtcFramework != null }
+        enabled = iosSimulatorWebRtcFramework != null
         iosSimulatorWebRtcFramework?.let { framework ->
             from(framework)
             into(layout.buildDirectory.dir("bin/iosSimulatorArm64/debugTest/Frameworks/WebRTC.framework"))

@@ -21,8 +21,8 @@
 | 收藏 | 数据快照 | `app.favorites.snapshot` | 文件收藏列表 | 不同步 Share 协议收藏。 |
 | 设备 | 数据快照 | `app.devices.snapshot` | 已保存设备、连接配置、接收分享路径 | 不包含本机 `settings.deviceId`。 |
 | 角色 | 数据快照 | `app.roles.snapshot` | 设备访问角色、权限、角色-权限关联 | 远端快照为空时不覆盖本机角色配置。 |
-| 网络盘 | 数据快照 | `app.networks.snapshot` | 网络存储配置 | 密码和扩展配置以本地 AES-GCM 密文同步；上传前会同时写入同一 target 的包装密钥。 |
-| 同步任务 | 数据快照 | `app.syncTasks.snapshot` | 自动同步任务配置 | 运行时间、下次执行时间、最近状态和消息会重置为初始状态。 |
+| 网络盘 | 数据快照 | `app.networks.snapshot` | 网络存储配置 | 协议登录密码和扩展配置以本地 AES-GCM 密文同步；上传前会同时写入同一 target 的凭据包装密钥。内容加密仅同步非敏感位置引用，不同步内容密码、内容主密钥或解锁状态。 |
+| 同步任务 | 数据快照 | `app.syncTasks.snapshot` | 普通与多目标组任务定义，含执行设备、模式、冲突、删除保护、过滤、定时、触发、条件及通知 | 同编号且执行设备不变时保留本机运行记录与最近结果；定时未变时保留下次运行时间，他机任务不排程。基线、待确认删除、回收和恢复记录不上传。 |
 | （随配置目标） | 数据快照 | `app.secrets.dataEncryptionKey` | 当前配置目标的凭据包装密钥 | 不出现在手动同步勾选列表，也不是普通 `settings.*` 项。使用另一台设备的配置时随该 target 拉取并写入本机金库，以便解开网盘/WebRTC 密文。 |
 
 ## 允许同步的普通设置
@@ -101,3 +101,47 @@ Web 和运行端商城共用 `plugin.install.<pluginId>`，值为 `{schemaVersio
 本机 `plugin.buf.*` 仅暂存待确认候选的已加密片段，不作为普通设置上传；已确认后清除。`plugin.sync.*` 为按账号、目标、插件哈希隔离的离线待写和确认状态，不是普通同步设置；不上传令牌或整个安装清单。不同设备不会因同账号登录自动取得安装意愿。
 
 为避免账号或设备配置之间混入业务数据，本机记录插件数据来源。未知来源的既有安装不自动备份；其他账号查看已安装插件或升级不会接管其数据。若插件在非来源账号/配置下继续写入，本次安装数据会停止自动备份，保留本机内容和原有云备份；请先导出需要的数据，再通过已确认卸载清除数据并在目标账号重新安装。首次本机安装尚未确认业务备份时，先尝试恢复既有云端内容，空数据不覆盖旧备份。
+
+## 同步任务的本机数据
+
+`app.syncTasks.snapshot` 沿用原有编号、名称、启用状态、端点与路径等定义，并包含以下字段：
+
+| 定义范围 | 字段 |
+|---|---|
+| 执行设备与复制限制 | `ownerDeviceId`、`ownerDeviceName`、`retryCount`、`timeoutSeconds`、`parallelism` |
+| 范围与过滤 | `includeSubdirectories`、`includeEmptyDirectories`、`filterRaw`、`includeRaw`、`useIgnoreFiles`、`ignoreFileNames` |
+| 模式与冲突 | `mode`、`conflictPolicy`、`bidiConflictPolicy` |
+| 删除保护 | `recycleEnabled`、`recycleRetentionDays`、`deleteThreshold` |
+| 定时、事件及条件 | `scheduleType`、`intervalMinutes`、`scheduleTimeMinutes`、`scheduleWeekdays`、`triggerOnDeviceConnect`、`triggerOnNetworkAvailable`、`requireWifi`、`requireCharging` |
+| 通知偏好 | `notifyLevel` |
+| 多目标备份组 | `backup`、`policyVersion`、有序 `destinations`、`selectRecommended`、`preferredEntryIds`、`selectedSources`、`currentSourceReferences`，以及所选端点的稳定引用 |
+
+选中云盘文件被本任务安全替换后，当前对象引用随任务配置保存，支持模式切换和设备接管。原始选择用于识别任务定义；当前引用只在落位核验成功后更新，写入配置后才接受基线并清除恢复记录。更换源选择后旧绑定失效，不能自动采用无关的同名对象。该引用不包含内容摘要、基线或恢复状态。
+
+运行记录、分类计数、分页结果明细及其回收分组和可找回路径、独立失败条目文件、实际速度、动态并发、退避、设备会话反馈、复制检查点和即时进度只保存在本机。基线、首次预览确认、本机固定的推荐目标及其源账户绑定、待确认删除、覆盖恢复记录、运行记录中的实际参与端及末次计算日历定时的本机时区也不进入快照；`.folderspan-recycle` 和任务临时文件不由配置同步上传。复制中转文件的临时路径权限及产物归属只随当前协程使用，不作为配置上传。
+
+应用快照后，同步任务会重新核对本机定义指纹。模式、端点、路径、执行设备、有序目标或源选择改变时，清空该任务的基线、首次确认和待确认删除；未处理恢复记录保留原端点与路径。定义不变时保留本机基线、确认及固定推荐目标；实际账户或目标绑定变化后仍需重新预览，不能由配置快照授权改选。删除任务也不会丢弃其未处理恢复记录。
+
+快照移除任务或改变执行设备时，取消该任务在本机的排队/执行并清理旧运行记录；只修改定义而未改变执行设备时保留记录。每天或每周的时间、星期发生变化时重新计算下次运行时间，未改变相关定时设置时保留原时间，以便到期补跑。他机任务不排程，也不能继承原设备的首次预览确认。
+
+旧快照缺少新增字段时使用更新模式、保留两份冲突、开启回收目录、保留 30 天、删除阈值 100、仅失败及需要确认时通知；事件与运行条件默认关闭。旧任务首次加载补写当前执行设备，不触发配置上传。Web 使用登录宿主的设备标识；旧宿主缺少标识时保持既有行为。
+
+混用旧版或回退前，应先停用新模式、每天/每周定时及后台任务，并保留新版本以处理恢复记录。旧版可能忽略新字段，或因不认识新的定时枚举而拒绝快照；不能依赖旧版保留新模式的语义、设备归属、删除保护或首次确认。配置快照不含本机恢复数据，不能用它替代执行设备的恢复记录或回收文件。
+
+## 内容加密的位置引用与本机会话
+
+`NetworkDriveExtras.contentEncryption`（ProtoNumber 8）仅包含 `formatVersion`、`enabled`、`root`（已有 `StoragePath`）和 `vaultId`。数据库和 Pro 网络快照沿用现有加密 extras，不另存密码或明文内容密钥。账号、连接编号用于当前执行端的授权归属，不进入远端密码位置的密钥作用域。
+
+新增和编辑网络支持离线填写并保存内容加密意图。尚未验证的位置以空 `vaultId` 保存并显示“待验证”；已有位置保留原引用。离线保存不保留内容密码，也不创建远端资料。联网后需重新进入编辑页，输入密码并保存，完成远端检查、初始化或解锁后才允许访问加密位置；验证失败不得退回明文上传。只读、能力不支持或已知损坏的位置仍不能启用加密。
+
+开启内容加密后，开关下方直接显示一个密码框和生成密码按钮，无弹窗和确认密码。输入草稿独立于连接地址、账号和协议登录密码，修改这些字段保留输入；生成按钮使用全部字符组生成 1024 字符安全随机密码并直接更新输入框。输入草稿不进入数据库或同步快照。
+
+Network add/edit forms support saving encryption intent offline. An unverified location has an empty `vaultId` and remains pending; existing location identities are preserved. Content passwords are never persisted. Reopen the form when connected, enter the password and save to inspect and initialize or unlock the location. Pending locations block content access rather than falling back to plaintext uploads. Known read-only, unsupported or damaged locations cannot enable encryption.
+
+Enabling content encryption reveals one inline password field and a generate-password button, with no dialog or confirmation field. Editing the address, account or protocol login password preserves the independent content-password draft. Generate directly replaces the input with a 1024-character cryptographically random password using the full supported character pool. Password drafts are excluded from the database and sync snapshots.
+
+远端密码描述仅包含公开派生参数及受密码认证加密保护的位置主密钥；新设备从同一位置读取材料并输入密码后独立解锁。原生执行端通过现有私有安全存储保护本机主密钥副本，`auth.storage.password-location.*` 属于本机数据，不能加入普通设置白名单、配置快照或凭据包装密钥快照。该命名空间也包含初始化核对状态，不属于用户配置。
+
+内容密码、派生密钥、明文主密钥、暂存文件、已观察修订及会话解锁状态均不同步。持久密钥记录存在不等于已解锁；锁定、退出、切换账号/目标/会话后必须重新解锁。错误和日志不得附带密码或持久密钥记录原文，解析敏感记录失败使用不包含原始输入的错误。
+
+当前处于开发阶段，不提供旧加密格式迁移、应用版本升级、恢复文件备份或兼容层。功能接入和平台/协议实际验收状态以 `openspec/changes/extend-network-content-encryption/implementation.md` 及任务清单为准；密码与格式单元测试通过不代表所有协议已经可用。

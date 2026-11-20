@@ -5,6 +5,7 @@ import com.folderspan.di.initKoin
 import com.folderspan.runtime.acquireRuntimeLockOrNull
 import com.folderspan.runtime.installRuntimeShutdownHook
 import com.folderspan.runtime.startFolderSpanRuntime
+import com.folderspan.utils.MacAppStoreAccess
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -83,6 +84,7 @@ private suspend fun runDesktopPluginApplication(id: String, output: (String) -> 
     var sleepObserver: AutoCloseable? = null
     try {
         ApplicationDataCleanup.completePendingCleanup().getOrThrow()
+        MacAppStoreAccess.restoreDirectories()
         sleepObserver = observeDesktopPluginSleep()
         initKoin()
         val ready = CompletableDeferred<Unit>()

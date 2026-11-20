@@ -16,4 +16,6 @@ internal fun interface WebRtcDeviceSessionServerLauncher {
     )
 }
 
-internal expect fun createWebRtcDeviceSessionServerLauncher(): WebRtcDeviceSessionServerLauncher?
+internal expect fun createWebRtcDeviceSessionServerLauncher(
+    officialLocalDeviceId: String? = null,
+): WebRtcDeviceSessionServerLauncher?

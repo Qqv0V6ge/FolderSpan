@@ -1,10 +1,14 @@
 package com.folderspan.service.path
 
 import com.folderspan.createSettings
+import com.folderspan.PlatformType
+import com.folderspan.data.file.forRemoteAccess
+import com.folderspan.data.main.device.DeviceType
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.file.PathInfo
 import com.folderspan.exception.AuthorityException
+import com.folderspan.exception.AuthenticationException
 import com.folderspan.exception.EmptyDataException
 import com.folderspan.extensions.getFileAndFolder
 import com.folderspan.service.data.CreateDirectoryRequest
@@ -21,6 +25,7 @@ import com.folderspan.utils.PathUtils
 import com.folderspan.utils.SensitiveFileAccessPolicy
 import com.folderspan.utils.SettingsUtils
 import com.folderspan.utils.isAndroidContentUriPath
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import strings.AppStrings
@@ -32,6 +37,7 @@ class DevicePathService internal constructor(
     private val listDirectory: suspend (String) -> Result<List<FileSimpleInfo>>,
     private val listLimiter: DirectoryListLimiter,
     private val localDeviceIdProvider: () -> String,
+    private val hostPlatform: DeviceType = PlatformType,
 ) {
     internal fun isAuthorizedWebRtcPeerToken(authToken: String, remoteDeviceId: String): Boolean {
         return remoteDeviceId.isNotBlank() &&
@@ -61,7 +67,7 @@ class DevicePathService internal constructor(
     suspend fun list(authToken: String, request: ListRequest): Result<DevicePathEntries> {
         val authResult = ensureAuthorized(authToken)
         if (authResult.isFailure) {
-            return Result.failure(authResult.exceptionOrNull() ?: AuthorityException(AppStrings.ui_auth_token_invalid))
+            return Result.failure(authResult.exceptionOrNull() ?: AuthenticationException(AppStrings.ui_auth_token_invalid))
         }
         val shareScope = deviceCertificateState.getDeviceSharePathScope(authToken)
         if (shareScope != null) {
@@ -131,14 +137,25 @@ class DevicePathService internal constructor(
     suspend fun rootPaths(authToken: String): Result<List<PathInfo>> {
         val authResult = ensureAuthorized(authToken)
         if (authResult.isFailure) {
-            return Result.failure(authResult.exceptionOrNull() ?: AuthorityException(AppStrings.ui_auth_token_invalid))
+            return Result.failure(authResult.exceptionOrNull() ?: AuthenticationException(AppStrings.ui_auth_token_invalid))
         }
         val sharedRootPaths = deviceCertificateState.deviceShareRootPaths(authToken)
         if (sharedRootPaths != null) {
             return Result.success(listOf(PathInfo("/", 0L, 0L)))
         }
         val rootPaths = withContext(Dispatchers.Default) {
-            PathUtils.getRootPaths(FileAccessPermission.Allowed)
+            PathUtils.getRootPaths(FileAccessPermission.Allowed).map { roots ->
+                val homePath = PathUtils.getHomePath()
+                val home = roots.firstOrNull { it.path == homePath && it.totalSpace > 0 } ?: try {
+                    PathInfo(homePath, FileUtils.totalSpace(FileAccessPermission.Allowed, homePath),
+                        FileUtils.freeSpace(FileAccessPermission.Allowed, homePath))
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    PathInfo(homePath, 0L, 0L)
+                }
+                (listOf(home) + roots).distinctBy { it.path }
+            }
         }
         return rootPaths.map { paths ->
             paths.filter { root ->
@@ -148,7 +165,7 @@ class DevicePathService internal constructor(
                     root.path,
                     "read",
                 )
-            }
+            }.map { it.forRemoteAccess(hostPlatform) }
         }
     }
 
@@ -272,7 +289,7 @@ class DevicePathService internal constructor(
     ): Result<Boolean> {
         val authResult = ensureAuthorized(authToken)
         if (authResult.isFailure) {
-            return Result.failure(authResult.exceptionOrNull() ?: AuthorityException(AppStrings.ui_auth_token_invalid))
+            return Result.failure(authResult.exceptionOrNull() ?: AuthenticationException(AppStrings.ui_auth_token_invalid))
         }
         SensitiveFileAccessPolicy.deniedException(path)?.let { error ->
             return Result.failure(error)
@@ -302,10 +319,10 @@ class DevicePathService internal constructor(
 
     private fun ensureAuthorized(authToken: String): Result<Unit> {
         if (authToken.isBlank()) {
-            return Result.failure(AuthorityException(AppStrings.ui_auth_token_invalid))
+            return Result.failure(AuthenticationException(AppStrings.ui_auth_token_invalid))
         }
         if (!deviceCertificateState.isTokenValid(authToken)) {
-            return Result.failure(AuthorityException(AppStrings.ui_auth_token_invalid))
+            return Result.failure(AuthenticationException(AppStrings.ui_auth_token_invalid))
         }
         return Result.success(Unit)
     }

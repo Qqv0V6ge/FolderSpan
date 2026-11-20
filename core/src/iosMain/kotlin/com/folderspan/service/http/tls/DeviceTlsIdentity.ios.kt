@@ -21,17 +21,25 @@ import platform.openssl.fm_x509_sha256_fingerprint
 import platform.openssl.fm_x509_public_key_to_pem
 import platform.openssl.fm_x509_to_pem
 import platform.posix.free
+import kotlin.io.encoding.Base64
 
 @OptIn(ExperimentalForeignApi::class)
 actual object DeviceTlsIdentity {
-    private var cached: CachedIdentity? = null
+    // Listener startup and device discovery can request the identity at the same time.
+    private val identity by lazy(::loadOrCreateIdentity)
 
     actual fun loadOrCreate(): DeviceTlsIdentityInfo {
-        return loadOrCreateCached().info
+        return identity.info
     }
 
-    actual fun publicKeyPem(): String? {
-        val cert = fm_read_x509_pem(loadOrCreateCached().certPem) ?: return null
+    actual fun publicKeyPem(): String? = certificatePublicKey(identity.certPem)
+
+    internal actual fun certificatePem(): String? = identity.certPem
+
+    internal actual suspend fun publicKeyFromCertificate(certificatePem: String): String? = certificatePublicKey(certificatePem)
+
+    private fun certificatePublicKey(pem: String): String? {
+        val cert = fm_read_x509_pem(pem) ?: return null
         return try {
             fm_x509_public_key_to_pem(cert)?.let { pointer ->
                 try {
@@ -47,7 +55,7 @@ actual object DeviceTlsIdentity {
 
     actual suspend fun signSha256WithRsa(payload: ByteArray): String? = payload.usePinned { pinned ->
         fm_sign_sha256_rsa_hex(
-            loadOrCreateCached().privateKeyPem,
+            identity.privateKeyPem,
             pinned.addressOf(0).reinterpret(),
             payload.size.convert(),
         )?.let { pointer ->
@@ -63,17 +71,18 @@ actual object DeviceTlsIdentity {
         publicKeyPem: String,
         payload: ByteArray,
         signature: String,
-    ): Boolean = payload.usePinned { pinned ->
-        fm_verify_sha256_rsa_hex(
-            publicKeyPem,
-            pinned.addressOf(0).reinterpret(),
-            payload.size.convert(),
-            signature,
-        ) == 1
+    ): Boolean {
+        val signatureHex = if (signature.length % 2 == 0 && signature.all { it.digitToIntOrNull(16) != null }) {
+            signature
+        } else {
+            runCatching { Base64.decode(signature).toHexString() }.getOrNull() ?: return false
+        }
+        return payload.usePinned { pinned ->
+            fm_verify_sha256_rsa_hex(publicKeyPem, pinned.addressOf(0).reinterpret(), payload.size.convert(), signatureHex) == 1
+        }
     }
 
     internal fun createServerContext(): ServerContext {
-        val identity = loadOrCreateCached()
         val ctx = fm_create_server_ctx(identity.certPem, identity.privateKeyPem)
             ?: error(AppStrings.ui_tls_server_context_creation_failed)
         return ServerContext(ctx)
@@ -87,13 +96,6 @@ actual object DeviceTlsIdentity {
             error(AppStrings.ui_tls_server_context_creation_failed)
         }
         return context
-    }
-
-    private fun loadOrCreateCached(): CachedIdentity {
-        cached?.let { return it }
-        val identity = loadOrCreateIdentity()
-        cached = identity
-        return identity
     }
 
     private fun loadOrCreateIdentity(): CachedIdentity {

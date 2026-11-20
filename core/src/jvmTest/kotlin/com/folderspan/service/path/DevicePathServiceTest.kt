@@ -1,5 +1,7 @@
 package com.folderspan.service.path
 
+import com.folderspan.data.file.shouldHideRemoteDiskSpace
+import com.folderspan.PlatformType
 import strings.AppStrings
 
 import app.cash.sqldelight.ColumnAdapter
@@ -12,6 +14,7 @@ import com.folderspan.data.main.device.DeviceCategory
 import com.folderspan.data.main.device.DeviceConnectType
 import com.folderspan.data.main.device.DeviceType
 import com.folderspan.db.*
+import com.folderspan.exception.AuthenticationException
 import com.folderspan.exception.AuthorityException
 import com.folderspan.extensions.getFileAndFolder
 import com.folderspan.service.data.CreateDirectoryRequest
@@ -55,7 +58,7 @@ class DevicePathServiceTest {
         assertEquals(PathUtils.getCachePath(), directories.cache)
         assertEquals(PathUtils.getAppPath(), directories.app)
         assertIs<AuthorityException>(service.list(admin, ListRequest(directories.cache!!)).exceptionOrNull())
-        assertIs<AuthorityException>(service.directories("invalid-token").exceptionOrNull())
+        assertIs<AuthenticationException>(service.directories("invalid-token").exceptionOrNull())
 
         database.deviceRoleQueries.insertWithId(501L, "目录限定角色", "目录限定", 0L)
         grantPathPermission(database, roleId = 501L, permissionId = 501L, path = PathUtils.getCachePath())
@@ -67,6 +70,49 @@ class DevicePathServiceTest {
 
         certificates.setDeviceSharePathScope(admin, DeviceSharePathScope(listOf(DeviceSharePathGrant(PathUtils.getHomePath(), true))))
         assertIs<AuthorityException>(service.directories(admin).exceptionOrNull())
+    }
+
+    @Test
+    fun cancellingSharePreservesOrdinaryDeviceSessions() {
+        val certificates = DeviceCertificateState(createInMemoryDatabase())
+        certificates.addDeviceSessionTokenAndPermission("peer", "normal", 1L)
+        certificates.addDeviceSessionTokenAndPermission("peer", "share", 1L)
+        certificates.setDeviceSharePathScope("share", DeviceSharePathScope(listOf(DeviceSharePathGrant("/shared", true))))
+        certificates.removeDeviceShareTokens("peer")
+        assertTrue(certificates.isTokenValid("normal"))
+        assertFalse(certificates.isTokenValid("share"))
+        certificates.removeDeviceToken("peer")
+        assertFalse(certificates.isTokenValid("normal"))
+    }
+
+    @Test
+    fun parallelSessionsKeepIndependentTokensAndDeviceWideRevocation() = runBlocking {
+        val certificates = DeviceCertificateState(createInMemoryDatabase())
+        certificates.addDeviceSessionTokenAndPermission("peer", "tls", 1L)
+        certificates.addDeviceSessionTokenAndPermission("peer", "webrtc", 1L)
+        assertTrue(certificates.isTokenValid("tls"))
+        assertTrue(certificates.isTokenValid("webrtc"))
+        certificates.setDevicePermission("peer", 2L)
+        assertTrue(certificates.checkPermission(FileAccessPermission.Denied, "tls", "/test", "write"))
+        assertTrue(certificates.checkPermission(FileAccessPermission.Denied, "webrtc", "/test", "write"))
+        certificates.removeToken("tls")
+        assertFalse(certificates.isTokenValid("tls"))
+        assertTrue(certificates.isTokenValid("webrtc"))
+        certificates.removeDeviceToken("peer")
+        assertFalse(certificates.isTokenValid("webrtc"))
+    }
+
+    @Test
+    fun legacyTokenReplacementStillRevokesAllEarlierSessions() {
+        val certificates = DeviceCertificateState(createInMemoryDatabase())
+        certificates.addDeviceSessionTokenAndPermission("peer", "tls", 1L)
+        certificates.addDeviceSessionTokenAndPermission("peer", "webrtc", 1L)
+        certificates.setDeviceTokenAndPermission("peer", "replacement", 1L)
+        assertFalse(certificates.isTokenValid("tls"))
+        assertFalse(certificates.isTokenValid("webrtc"))
+        assertTrue(certificates.isTokenValid("replacement"))
+        certificates.removeDevicePermission("peer")
+        assertFalse(certificates.isTokenValid("replacement"))
     }
 
     @Test
@@ -237,7 +283,13 @@ class DevicePathServiceTest {
 
             assertTrue(result.isSuccess)
             assertTrue(rootPathsResult.isSuccess)
-            assertTrue(rootPathsResult.getOrThrow().isNotEmpty())
+            assertEquals(com.folderspan.utils.PathUtils.getHomePath(), rootPathsResult.getOrThrow().first().path)
+            assertEquals(rootPathsResult.getOrThrow().size, rootPathsResult.getOrThrow().map { it.path }.distinct().size)
+            if (!shouldHideRemoteDiskSpace(PlatformType)) {
+                val home = rootPathsResult.getOrThrow().first()
+                assertTrue(home.totalSpace > 0)
+                assertTrue(home.freeSpace in 0..home.totalSpace)
+            }
         } finally {
             directory.toFile().deleteRecursively()
         }

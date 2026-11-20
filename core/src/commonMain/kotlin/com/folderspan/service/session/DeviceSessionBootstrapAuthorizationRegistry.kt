@@ -1,15 +1,15 @@
 package com.folderspan.service.session
 
-import com.folderspan.extensions.randomString
 import com.folderspan.service.data.DeviceSessionBootstrapAuthorization
 import com.folderspan.service.data.DeviceSessionBootstrapAuthorizationType
 import com.folderspan.ui.state.device.DeviceSharePathScope
+import com.folderspan.utils.secureRandomBytes
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlin.io.encoding.Base64
 import kotlin.time.Clock
 
 internal const val DEVICE_SESSION_BOOTSTRAP_AUTHORIZATION_TTL_MILLIS = 60_000L
-
 internal data class DeviceSessionBootstrapAuthorizationGrant(
     val initiatorDeviceId: String,
     val targetDeviceId: String,
@@ -47,9 +47,7 @@ internal sealed interface DeviceSessionBootstrapAuthorizationConsumeResult {
 internal class DeviceSessionBootstrapAuthorizationRegistry(
     private val ttlMillis: Long = DEVICE_SESSION_BOOTSTRAP_AUTHORIZATION_TTL_MILLIS,
     private val nowMillis: () -> Long = { Clock.System.now().toEpochMilliseconds() },
-    private val opaqueAuthorizationFactory: () -> String = {
-        48.randomString(includeSpecial = false)
-    },
+    private val opaqueAuthorizationFactory: () -> String = ::newCredential,
 ) {
     private data class Entry(
         val grant: DeviceSessionBootstrapAuthorizationGrant,
@@ -78,8 +76,7 @@ internal class DeviceSessionBootstrapAuthorizationRegistry(
         return mutex.withLock {
             val now = nowMillis()
             removeExpired(now)
-            val opaqueAuthorization = generateUniqueOpaqueAuthorization()
-            entries[opaqueAuthorization] = Entry(
+            issueLocked(Entry(
                 grant = DeviceSessionBootstrapAuthorizationGrant(
                     initiatorDeviceId = initiatorDeviceId,
                     targetDeviceId = targetDeviceId,
@@ -88,12 +85,7 @@ internal class DeviceSessionBootstrapAuthorizationRegistry(
                     sharePathScope = sharePathScope,
                 ),
                 expiresAtMillis = now + ttlMillis,
-            )
-            DeviceSessionBootstrapAuthorization(
-                type = DeviceSessionBootstrapAuthorizationType.WEB_RTC_PREAPPROVED,
-                opaqueAuthorization = opaqueAuthorization,
-                connectionAttemptId = connectionAttemptId,
-            )
+            ))
         }
     }
 
@@ -147,6 +139,16 @@ internal class DeviceSessionBootstrapAuthorizationRegistry(
         entries.entries.removeAll { (_, entry) -> now >= entry.expiresAtMillis }
     }
 
+    private fun issueLocked(entry: Entry): DeviceSessionBootstrapAuthorization {
+        val opaqueAuthorization = generateUniqueOpaqueAuthorization()
+        entries[opaqueAuthorization] = entry
+        return DeviceSessionBootstrapAuthorization(
+            type = DeviceSessionBootstrapAuthorizationType.WEB_RTC_PREAPPROVED,
+            opaqueAuthorization = opaqueAuthorization,
+            connectionAttemptId = entry.grant.connectionAttemptId,
+        )
+    }
+
     private fun generateUniqueOpaqueAuthorization(): String {
         repeat(8) {
             val candidate = opaqueAuthorizationFactory()
@@ -161,3 +163,5 @@ internal class DeviceSessionBootstrapAuthorizationRegistry(
     ): DeviceSessionBootstrapAuthorizationConsumeResult =
         DeviceSessionBootstrapAuthorizationConsumeResult.Denied(reason)
 }
+
+private fun newCredential(): String = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT).encode(secureRandomBytes(32))

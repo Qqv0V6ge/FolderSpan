@@ -106,3 +106,39 @@ The system SHALL expose `folderspan_networks_list`, `folderspan_network_connect`
 - **WHEN** 客户端请求删除仍在运行或暂停的任务
 - **THEN** 工具 SHALL 返回既有的无效状态错误
 - **AND** 系统 MUST NOT 开始清理或自动把该请求转换成取消操作
+
+### Requirement: 同步工具遵循任务的执行设备
+`folderspan_sync_list` SHALL 为每个任务返回当前设备是否为执行设备，以及执行设备的名称。`folderspan_sync_run` 收到由其他设备执行的任务时，SHALL 返回错误码 `invalid_state`，并说明该任务由哪台设备执行，SHALL NOT 开始运行，也 SHALL NOT 改变任务的状态。当前设备执行的任务需要排队时，`folderspan_sync_run` SHALL 照常接受，并返回排队状态。
+
+#### Scenario: 列出任务时标明执行设备
+- **WHEN** 拥有 `sync.read` 的令牌调用 `folderspan_sync_list`
+- **THEN** 每个任务 SHALL 包含当前设备是否为执行设备，以及执行设备的名称
+
+#### Scenario: 拒绝运行其他设备的任务
+- **GIVEN** 任务 T 由另一台设备执行
+- **WHEN** 拥有 `sync.run` 的令牌对任务 T 调用 `folderspan_sync_run`
+- **THEN** 工具 SHALL 返回错误码 `invalid_state`
+- **AND** 任务 T SHALL 不开始运行，最近状态保持不变
+
+#### Scenario: 达到同时运行上限时排队
+- **GIVEN** 已有 2 个同步任务正在运行
+- **WHEN** 拥有 `sync.run` 的令牌对当前设备执行的空闲任务调用 `folderspan_sync_run`
+- **THEN** 工具 SHALL 接受请求，并返回该任务的排队状态
+
+### Requirement: 同步工具反映模式和待处理状态
+`folderspan_sync_list` SHALL 为每个任务返回模式和待处理状态，待处理状态为无、等待运行条件、需要预览确认或有待确认的删除之一。`folderspan_sync_run` 收到需要预览确认的任务时，SHALL 返回错误码 `invalid_state` 并说明需要在应用中确认，SHALL NOT 开始运行；任务的运行条件不满足时，SHALL 接受请求并返回等待运行条件的状态。
+
+#### Scenario: 列出任务时返回模式和待处理状态
+- **WHEN** 拥有 `sync.read` 的令牌调用 `folderspan_sync_list`
+- **THEN** 每个任务 SHALL 包含模式和待处理状态
+
+#### Scenario: 运行需要预览确认的任务
+- **GIVEN** 一个新建的镜像任务还没有确认过预览
+- **WHEN** 拥有 `sync.run` 的令牌对该任务调用 `folderspan_sync_run`
+- **THEN** 工具 SHALL 返回错误码 `invalid_state`，任务 SHALL 不开始运行
+
+#### Scenario: 运行条件不满足时等待
+- **GIVEN** 任务设置为仅在 Wi-Fi 下运行，设备当前使用移动数据
+- **WHEN** 拥有 `sync.run` 的令牌对该任务调用 `folderspan_sync_run`
+- **THEN** 工具 SHALL 接受请求，并返回等待运行条件的状态
+- **AND** 设备连接 Wi-Fi 后，系统 SHALL 开始运行该任务

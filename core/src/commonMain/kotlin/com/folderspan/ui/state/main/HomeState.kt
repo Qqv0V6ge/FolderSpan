@@ -1,5 +1,6 @@
 package com.folderspan.ui.state.main
 
+import com.folderspan.ui.state.sharedSnapshotState
 import strings.AppStrings
 
 import androidx.compose.runtime.mutableStateListOf
@@ -13,6 +14,7 @@ import com.folderspan.extensions.replaceLast
 import com.folderspan.ui.state.file.FileOperationState
 import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.settings.SettingsState
+import com.folderspan.utils.ensureFileSoftwareConsent
 import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
@@ -42,7 +44,7 @@ class HomeState : KoinComponent {
         _isCreateFolder.value = value
     }
 
-    val checkedFileSimpleInfo = mutableStateListOf<FileSimpleInfo>()
+    val checkedFileSimpleInfo = sharedSnapshotState { mutableStateListOf<FileSimpleInfo>() }
 
     private val _autoHighlightPaths = MutableStateFlow<Set<String>>(emptySet())
     val autoHighlightPaths: StateFlow<Set<String>> = _autoHighlightPaths
@@ -150,6 +152,7 @@ class HomeState : KoinComponent {
     }
 
     fun openFile(file: FileSimpleInfo) {
+        if (!ensureFileSoftwareConsent(file.protocol, file.protocolId)) return
         if (file.isDirectory) return
         if (
             fileState.deskType.value is Local ||

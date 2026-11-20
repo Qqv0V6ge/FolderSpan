@@ -17,6 +17,8 @@ class WelcomeAgreementScreenTest : ChineseLocalizationTest() {
             listOf(AppStrings.ui_local_file_management, AppStrings.ui_quick_link_sharing, AppStrings.ui_transmission_between_devices_same_network, AppStrings.ui_remote_connection_network_disk),
             welcomeAgreementFeatures.map { item -> item.title }
         )
+        assertFalse(welcomeAgreementFeatures.first().requiresSoftwareConsent)
+        assertTrue(welcomeAgreementFeatures.drop(1).all { it.requiresSoftwareConsent })
         assertTrue(
             welcomeAgreementFeatures.any { item ->
                 item.description.contains("WebDAV") &&
@@ -35,18 +37,24 @@ class WelcomeAgreementScreenTest : ChineseLocalizationTest() {
         assertEquals(AppStrings.ui_user_agreement, userAgreement.title)
         assertEquals(AppStrings.ui_privacy_policy, privacyPolicy.title)
         assertEquals(15, userAgreement.paragraphs.size)
-        assertEquals(20, privacyPolicy.paragraphs.size)
+        assertEquals(22, privacyPolicy.paragraphs.size)
         assertTrue(userAgreement.paragraphs.contains(AppStrings.agreement_user_instructions_and_automation))
         assertTrue(userAgreement.paragraphs.contains(AppStrings.agreement_user_remote_services))
+        assertTrue(privacyPolicy.paragraphs.contains(AppStrings.agreement_privacy_sync_and_backup))
+        assertTrue(privacyPolicy.paragraphs.contains(AppStrings.agreement_privacy_content_encryption))
         assertTrue(privacyPolicy.paragraphs.contains(AppStrings.agreement_privacy_mcp))
         assertTrue(privacyPolicy.paragraphs.contains(AppStrings.agreement_privacy_logs))
         assertTrue(combinedText.contains(AppStrings.ui_test_welcome_agreement_screen_local_file))
         assertTrue(combinedText.contains(AppStrings.ui_test_welcome_agreement_screen_local_network))
         assertTrue(combinedText.contains("FTP"))
+        assertTrue(AppStrings.agreement_privacy_network_drives.contains("九十天"))
+        assertTrue(AppStrings.agreement_user_minors.contains("十八周岁"))
         assertTrue(combinedText.contains("WebRTC"))
         assertTrue(combinedText.contains("MCP"))
         assertTrue(combinedText.contains(AppStrings.ui_test_welcome_agreement_screen_active))
         assertTrue(combinedText.contains(AppStrings.ui_test_welcome_agreement_screen_do_not_automatically_upload))
+        assertFalse(combinedText.contains("插件"))
+        assertFalse(combinedText.contains("plugin", ignoreCase = true))
         assertFalse(combinedText.contains("proMain"))
     }
 

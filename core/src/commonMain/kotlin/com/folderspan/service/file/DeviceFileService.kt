@@ -5,6 +5,7 @@ import com.folderspan.data.file.FileInfo
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.exception.AuthorityException
+import com.folderspan.exception.AuthenticationException
 import com.folderspan.extensions.parentPath
 import com.folderspan.service.data.*
 import com.folderspan.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
@@ -17,6 +18,7 @@ import com.folderspan.utils.PathUtils
 import com.folderspan.utils.SettingsUtils
 import com.folderspan.utils.SensitiveFileAccessPolicy
 import com.folderspan.utils.isWriteRangeWithinFile
+import com.folderspan.utils.isDropDirectoryWritable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -428,6 +430,16 @@ class DeviceFileService(
         }
     }
 
+    suspend fun checkDirectoryWriteAccess(authToken: String, path: String): Result<Boolean> {
+        prepareStreamWrite(authToken, path, 0L).getOrElse { return Result.failure(it) }
+        return try {
+            val info = FileUtils.getFile(FileAccessPermission.Allowed, path).getOrThrow()
+            require(info.isDirectory) { AppStrings.ui_target_unavailable }
+            Result.success(isDropDirectoryWritable(path))
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (error: Exception) { Result.failure(error) }
+    }
+
     suspend fun prepareStreamWrite(authToken: String, path: String, fileSize: Long): Result<Boolean> {
         val authResult = ensureAuthorized(authToken)
         if (authResult.isFailure) return Result.failure(authResult.exceptionOrNull()!!)
@@ -501,9 +513,9 @@ class DeviceFileService(
     }
 
     private fun ensureAuthorized(authToken: String): Result<Unit> {
-        if (authToken.isBlank()) return Result.failure(AuthorityException(AppStrings.ui_auth_token_invalid))
+        if (authToken.isBlank()) return Result.failure(AuthenticationException(AppStrings.ui_auth_token_invalid))
         if (!deviceCertificateState.isTokenValid(authToken)) {
-            return Result.failure(AuthorityException(AppStrings.ui_auth_token_invalid))
+            return Result.failure(AuthenticationException(AppStrings.ui_auth_token_invalid))
         }
         return Result.success(Unit)
     }

@@ -538,3 +538,104 @@ When Compose Web is attached to a headless runtime, copy, move, and delete tasks
 #### Scenario: Standalone Web is unchanged
 - **WHEN** a standalone Web user starts a file operation that only uses in-memory or remote client sources available in the browser
 - **THEN** that operation does not require a headless runtime
+
+### Requirement: Cloud upload sessions belong to existing file tasks
+可恢复上传 SHALL 归属既有文件任务和清单条目，记录其执行端、连接、目标、源身份及已确认进度。继续任务 SHALL 保留已完成条目并核实会话有效性；敏感上传会话地址和令牌 SHALL NOT 写入普通任务展示、日志或可同步的业务配置。
+
+#### Scenario: Restart and continue a cloud transfer
+- **WHEN** 执行端重启后用户继续包含有效上传会话的失败任务
+- **THEN** 系统恢复原清单与条目关联，核对服务端偏移后继续，不重新上传已完成的其他条目
+
+#### Scenario: Recover on the wrong Runtime
+- **WHEN** 一个任务记录在不拥有其上传会话的其他 Runtime 上被使用
+- **THEN** 系统拒绝复用该会话，不向新 Runtime 发送原账号的敏感传输凭据
+
+### Requirement: Advanced transfers preserve cleanup and completion semantics
+暂停、继续、取消、失败项重试及删除任务 SHALL 延用已有状态和清理边界。取消或失败 SHALL NOT 删除源文件、成功结果或其他任务产物；提交状态未知时 SHALL 保留核实与恢复信息。加密与版本恢复产生的临时内容 SHALL 同样按所属任务清理。
+
+#### Scenario: Delete a partially successful upload task
+- **WHEN** 用户删除部分成功的云盘上传任务并确认残留清理
+- **THEN** 系统先停止实际写入，再仅清理确认归属该任务的未完成产物，保留已完成成果
+
+#### Scenario: Retry one failed cloud file
+- **WHEN** 用户只重试任务中的失败条目
+- **THEN** 已完成条目不重复执行，失败条目使用核实有效的断点或明确的文件级重试方式
+
+### Requirement: Multi-target groups preserve independent task results
+批量和多目标操作 SHALL 由既有任务组成可追踪分组，保存组与子任务关联并展示按目标及条目的进度和汇总结果。汇总 SHALL 明确区分全部成功、部分成功、失败、取消及尚待核实，不以任一子任务成功代表全组成功，也不把多份目标传输量显示成单份源文件完成量。
+
+#### Scenario: Two destinations have different outcomes
+- **WHEN** 同组的一个目标完成，另一个目标失败
+- **THEN** 组结果显示部分成功，两个子任务保留各自进度和结果
+
+#### Scenario: Restore the task group after restart
+- **WHEN** 应用恢复保存的多目标任务组
+- **THEN** 组和子任务关联、目标快照及已完成结果仍可追踪，不重新创建成功任务
+
+### Requirement: Batch control respects existing task and cleanup boundaries
+批量暂停、继续、取消和重试 SHALL 只作用于所选组或条目允许的状态，并传递至实际子任务。重试 SHALL 限于失败或已核实可重试的条目；取消和删除 SHALL 沿用先停写、再按归属清理的规则，保留成功目标、源文件及组外任务。
+
+#### Scenario: Cancel a partially completed group
+- **WHEN** 用户取消已有一个目标成功的任务组
+- **THEN** 尚未完成的子任务停止，已成功目标和源文件保留，组外任务继续原有状态
+
+#### Scenario: Retry selected failures in a group
+- **WHEN** 用户选择组内部分失败条目重试
+- **THEN** 仅选中且可安全重试的条目执行，已成功条目及未选择的失败目标不重放
+
+### Requirement: 文件复制依据请求表现自动调速
+文件复制 SHALL 根据近期请求响应、实际字节进展和本机资源动态调整请求压力。稳定成功时 SHALL 逐步提速，超时、持续响应恶化或低内存时 SHALL 降低压力。调整 SHALL 受调用方上限、端点能力和在途字节预算约束。系统 SHALL NOT 仅因大文件总传输时间较长判为过载，也 SHALL NOT 将捕获后的失败当作成功样本。
+
+#### Scenario: 稳定请求逐步提速
+- **GIVEN** 文件复制的允许并发上限为 4，当前并发为 1
+- **WHEN** 连续请求成功且字节进展稳定，本机资源充足
+- **THEN** 复制 SHALL 逐步增加有效并发且不超过 4，SHALL NOT 突然突破端点限制
+
+#### Scenario: 超时后降低压力
+- **WHEN** 文件复制遇到请求超时或请求延迟持续恶化
+- **THEN** 后续请求 SHALL 降低并发或缓冲压力，再按原重试规则处理失败项
+
+#### Scenario: 大文件持续推进
+- **WHEN** 一个大文件已传输超过 4 秒但字节进展和请求响应稳定
+- **THEN** 系统 SHALL NOT 仅因该文件总耗时降低并发或重新开始传输
+
+#### Scenario: 捕获失败不推动提速
+- **WHEN** 调用方捕获一个条目的失败以继续处理其他文件
+- **THEN** 共用调速机制 SHALL 仍接收该失败反馈，SHALL NOT 计为成功并提速
+
+### Requirement: 文件复制遵守对应设备的主动反馈
+设备文件复制 SHALL 同时遵守本机约束和对应设备的有效传输反馈，包含并发建议、繁忙、退避及接收窗口；两端都是设备时 SHALL 取更保守的约束。同一设备的普通复制与同步 SHALL 共用会话限制，不能各自绕过其并发或在途字节预算。设备恢复后 SHALL 在安全上限内逐步提速。
+
+#### Scenario: 对端主动降低并发
+- **GIVEN** 对应设备已协商支持实时传输反馈
+- **WHEN** 它将推荐并发从 4 降为 1 或报告繁忙
+- **THEN** 复制 SHALL 在后续请求派发前降低压力，SHALL NOT 为降并发而重复传输已完成内容
+
+#### Scenario: 两端约束不同
+- **WHEN** 源设备允许并发 4，而目标设备只允许并发 1
+- **THEN** 该复制 SHALL 按更保守的目标端约束派发请求
+
+#### Scenario: 接收窗口耗尽
+- **WHEN** 某个文件流没有可用接收信用量
+- **THEN** 该流 SHALL 停止发送数据，直到获得有效信用更新；其他流和控制请求仍遵守各自的限制继续工作
+
+#### Scenario: 多任务共享设备预算
+- **WHEN** 普通复制与两个同步任务同时使用同一设备会话
+- **THEN** 三者的合计压力 SHALL 受该会话协商的并发和在途字节限制约束
+- **AND** 该设备的反馈 SHALL NOT 限制无关设备的任务
+
+### Requirement: 调速等待保留文件任务控制语义
+调速 SHALL 保留现有文件复制的暂停、取消、失败重试、检查点和恢复语义。合法退避本身 SHALL NOT 计为文件失败，但持续没有字节进展 SHALL 仍受停滞超时约束，状态消息 SHALL NOT 伪造传输进展。暂停或取消 SHALL 停止新请求并结束本任务的退避或信用等待，SHALL NOT 关闭无关文件流。
+
+#### Scenario: 退避期间取消
+- **GIVEN** 文件复制正在等待对端要求的退避
+- **WHEN** 用户取消任务
+- **THEN** 等待 SHALL 可取消，任务 SHALL 不派发新的请求，也 SHALL NOT 等待退避结束才处理取消
+
+#### Scenario: 持续繁忙但没有字节进展
+- **WHEN** 对端持续更新繁忙状态而文件一直没有字节进展，达到任务配置的停滞超时
+- **THEN** 该次尝试 SHALL 按超时失败处理，SHALL NOT 因收到状态消息而无限延长
+
+#### Scenario: 调速后恢复复制
+- **WHEN** 一个任务经过降速、暂停并恢复
+- **THEN** 已完成条目和已提交检查点 SHALL 保持有效，SHALL NOT 仅因调速而从头重传

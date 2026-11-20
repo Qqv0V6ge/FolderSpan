@@ -1,5 +1,8 @@
 package com.folderspan.di
 
+import app.cash.sqldelight.db.SqlDriver
+import com.folderspan.ui.state.main.SyncLocalStore
+
 import com.folderspan.runtime.RuntimeServiceFailures
 import kotlinx.coroutines.flow.map
 import com.folderspan.proBindings
@@ -86,7 +89,6 @@ val commonScreenModule = module {
     single { AccountDeviceNonceReplayCache() }
     single<AccountDeviceAutomation> { get<DeviceState>() }
     single { NetworkState(get()) }
-    single { WebRtcRoomState(get()) }
     single { SyncState(get()) }
     single { FileState() }
     single { HomeState() }
@@ -138,7 +140,7 @@ val commonScreenModule = module {
     single { SettingsState(get()) }
     proBindings()
     single { ApplicationDataCleanupState() }
-    single { DeviceRoleState(get()) }
+    single { DeviceRoleState(get(), get<SqlDriver>()) }
     single { DevicePermissionState(get()) }
     single { DeviceSettingsState(get()) }
     single { DeviceCertificateState(get()) }
@@ -188,8 +190,7 @@ val commonScreenModule = module {
 }
 
 val commonDatabaseModule = module {
-    single {
-        val driverFactory = DriverFactory()
-        createDatabase(driverFactory)
-    }
+    single<SqlDriver> { DriverFactory().createDriver() }
+    single { createDatabase(get<SqlDriver>()) }
+    single { SyncLocalStore(get(), get<SqlDriver>()) }
 }

@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import com.folderspan.appDrawerAccountHeaderClickRoute
 import com.folderspan.rememberProAccountHeader
 import com.folderspan.PRO_AVAILABLE
+import com.folderspan.rememberProWebRtcDrawer
 import com.folderspan.isProAuthenticated
 import com.folderspan.proFeedbackScreen
 import com.folderspan.PlatformType
@@ -45,6 +46,7 @@ import com.folderspan.clipboard.rememberClipboardFilePasteController
 import com.folderspan.crash.exitApp
 import com.folderspan.extensions.DeviceIcon
 import com.folderspan.proNotificationUnreadCount
+import com.folderspan.service.webui.WebUiAttachment
 import com.folderspan.service.http.server.SocketClientIPEnum
 import com.folderspan.service.http.server.getAllIPAddresses
 import com.folderspan.service.http.clipboard.ClipboardUrlShareInspector
@@ -85,6 +87,7 @@ fun AppDrawerContainer() {
             dragExpandNetwork = false
         }
     }
+    val softwareConsent by SettingsUtils.welcomeAgreementAccepted.collectAsState()
     val mainState = koinInject<MainState>()
     val taskState = koinInject<TaskState>()
     val drawerState = koinInject<MainDrawerState>()
@@ -127,15 +130,15 @@ fun AppDrawerContainer() {
     val isShowWebRtc by drawerState.isShowWebRtc.collectAsState()
     val isShowNetwork by drawerState.isShowNetwork.collectAsState()
     val isShowSync by drawerState.isShowSync.collectAsState()
-    val accountHeader = rememberProAccountHeader()
+    val accountHeader = if (softwareConsent) rememberProAccountHeader() else AppDrawerAccountHeader(title = AppStrings.app_name)
     val showSignInPrompt = rememberAppDrawerSignInPrompt(enabled = PRO_AVAILABLE && !isProAuthenticated())
     val bookmarkUiState = rememberAppDrawerBookmarkUiState()
-    val deviceUiState = if (isShowDevice) rememberAppDrawerDeviceUiState() else null
-    val webRtcUiState = if (isShowWebRtc) rememberAppDrawerWebRtcUiState() else null
+    val deviceUiState = if (softwareConsent && isShowDevice) rememberAppDrawerDeviceUiState() else null
+    val webRtcUiState = if (PRO_AVAILABLE && softwareConsent && isShowWebRtc) rememberProWebRtcDrawer() else null
     val shareUiState = rememberAppDrawerShareUiState()
-    val fileShareUiState = rememberAppDrawerFileShareUiState()
-    val networkUiState = if (isShowNetwork) rememberAppDrawerNetworkUiState() else null
-    val syncUiState = if (isShowSync) rememberAppDrawerSyncUiState() else null
+    val fileShareUiState = if (softwareConsent) rememberAppDrawerFileShareUiState() else null
+    val networkUiState = if (softwareConsent && isShowNetwork) rememberAppDrawerNetworkUiState() else null
+    val syncUiState = if (softwareConsent && isShowSync) rememberAppDrawerSyncUiState() else null
 
     val scope = rememberCoroutineScope()
     val tasks = remember(taskState.revision) { taskState.tasks.toList() }
@@ -147,7 +150,7 @@ fun AppDrawerContainer() {
         }
     }
     val revision = notificationState.revision
-    val accountUnreadCount = proNotificationUnreadCount()
+    val accountUnreadCount = if (softwareConsent) proNotificationUnreadCount() else 0
     val localUnreadCount = remember(revision) {
         notificationState.notifications.count { item -> !item.isRead && item.shouldShowInBell() }
     }
@@ -207,6 +210,9 @@ fun AppDrawerContainer() {
                     onOpenFeedback = if (PRO_AVAILABLE) { { proFeedbackScreen()?.let(mainState::pushScreen) } } else null,
                     onOpenSettings = { mainState.pushScreen(SettingsScreen()) },
                     onExit = ::exitApp,
+                    onSwitchRuntime = if (WebUiAttachment.isAttached) {
+                        { WebUiAttachment.showConnectionDialog = true }
+                    } else null,
                 )
             },
             colors = TopAppBarDefaults.topAppBarColors(
@@ -276,8 +282,8 @@ fun AppDrawerContainer() {
                     HorizontalDivider()
                 }
             }
-            if (isShowWebRtc) {
-                webRtcUiState?.let { state -> appDrawerWebRtc(state) }
+            webRtcUiState?.let { rooms ->
+                rooms()
                 item(
                     key = "drawer_webrtc_divider",
                     contentType = "drawer_divider",
@@ -290,7 +296,10 @@ fun AppDrawerContainer() {
                 key = "drawer_file_share_group",
                 contentType = "drawer_file_share_group",
             ) {
-                AppDrawerFileShare(fileShareUiState)
+                if (fileShareUiState != null) AppDrawerFileShare(fileShareUiState)
+                else TextButton(onClick = { SettingsUtils.ensureSoftwareConsent() }) {
+                    Text(AppStrings.welcome_agree_unlock)
+                }
             }
             appDrawerShare(shareUiState)
             if (isShowNetwork) {
@@ -608,6 +617,7 @@ internal fun MoreOptionsDropdown(
     onOpenFeedback: (() -> Unit)?,
     onOpenSettings: () -> Unit,
     onExit: () -> Unit,
+    onSwitchRuntime: (() -> Unit)? = null,
 ) {
     Box {
         var showDropdownMenu by remember { mutableStateOf(false) }
@@ -646,6 +656,16 @@ internal fun MoreOptionsDropdown(
                     showDropdownMenu = false
                 }
             )
+            if (onSwitchRuntime != null) {
+                DropdownMenuItem(
+                    leadingIcon = { Icon(Icons.Default.Dns, null) },
+                    text = { Text(AppStrings.ui_web_ui_runtime_reload) },
+                    onClick = {
+                        showDropdownMenu = false
+                        onSwitchRuntime()
+                    },
+                )
+            }
             HorizontalDivider()
             DropdownMenuItem(
                 leadingIcon = { Icon(Icons.AutoMirrored.Filled.ExitToApp, null) },

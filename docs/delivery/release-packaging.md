@@ -2,6 +2,8 @@
 
 本文记录 FolderSpan 各平台的 Release 打包方式、必要准备和产物位置。除 iOS 命令特别说明外，命令均在仓库根目录执行。
 
+GitHub Actions 的预览和发布仅构建 Pro；每个平台/架构只保留一种分发格式：Android APK、Linux TAR.GZ、Windows x64 MSI、Windows ARM64 ZIP、macOS DMG，Apple 商店按要求使用 IPA/PKG。下文仍列出本地可手动执行的其他格式任务。
+
 ## 平台与产物速查
 
 | 平台 | Release 命令 | 产物位置 |
@@ -48,10 +50,17 @@ Web 关闭插件后 npm 依赖减少，因此仅警告 Yarn 锁文件差异，�
 
 ### 版本号
 
-Android 和 Desktop 可通过 Gradle 属性 `releaseVersion` 统一设置版本号；未提供时默认使用 `1.0.0`。CI 会从 `vMAJOR.MINOR.PATCH` 标签自动注入该属性。iOS 仍单独维护版本号：
+Android 和 Desktop 本地可通过 Gradle 属性 `releaseVersion` 统一设置展示版本；未提供时默认使用 `1.0.0`。CI 的 Preview 目标版本留空时沿用该产品最近发布标签的版本；Release 必须明确指定 `MAJOR.MINOR.PATCH`，标签触发时使用标签中的版本。Preview 与 Release 不再把各自的工作流运行次数作为安装版本。
+
+CI 使用完整源码历史修订号统一生成 Android `versionCode`、Windows `windowsPackageVersion` 和 Apple 构建号；同一修订的正式包高于预览包，下一修订的预览包又高于上一修订的正式包。应用标识、签名与数据目录保持不变，用户切换到对应正式包不需要卸载或清理数据。已经生成的旧产物不能修改版本号；旧 Debug 签名包也不能仅靠提高版本号变成正式签名的可覆盖更新。规则、范围与平台上限见 [CI 安装版本说明](../../scripts/ci/README.md)。
+
+Preview and Release share source-based install numbering instead of independent workflow counters. Public versions remain separate from installer build numbers; a release of the same source revision ranks above its preview. This preserves app identity and data paths without adding an uninstall or data migration step. Existing debug-signed artifacts remain subject to signing compatibility checks.
+
+Apple CI 同步设置 iOS 与 Mac 商店版本；本地 iOS 默认版本仍单独维护：
 
 - Android：`releaseVersion` 设置 `versionName`，`androidVersionCode` 设置 `versionCode`。
 - Desktop：`releaseVersion` 设置 `desktopPackageVersion`。
+- Windows CI：`windowsPackageVersion` 单独设置 MSI/EXE 的内部安装版本，不改变界面展示版本；本地构建若需覆盖 CI 包，必须同时使用解析器生成的对应安装版本，不能只修改 `releaseVersion`。
 - iOS：`app/iosApp/Configuration/Config.xcconfig` 中的 `CURRENT_PROJECT_VERSION` 和 `MARKETING_VERSION`。
 
 本地指定统一版本的示例：
@@ -160,7 +169,7 @@ app/desktopApp/build/compose/binaries/main-release/
 | `packageReleaseDeb` | `main-release/deb/` | Debian/Ubuntu 安装包，需要系统提供 DEB 打包工具 |
 | `packageReleaseRpm` | `main-release/rpm/` | Fedora/RHEL 系安装包，需要系统提供 RPM 打包工具 |
 | `packageReleaseTarGz` | `main-release/targz/com.folderspan-<version>.tar.gz` | 对可运行目录进行归档，适合通用分发 |
-| Flatpak CLI | `main-release/flatpak/FolderSpan-<version>-<arch>.flatpak` | 封装 release app image；CI 分别生成 x86_64 与 aarch64 bundle |
+| Flatpak CLI | `main-release/flatpak/FolderSpan-<version>-<arch>.flatpak` | 封装 release app image；可按目标架构手动生成 bundle |
 
 也可执行当前系统已配置格式的聚合任务：
 
@@ -168,7 +177,7 @@ app/desktopApp/build/compose/binaries/main-release/
 ./gradlew :app:desktopApp:packageReleaseDistributionForCurrentOS
 ```
 
-该聚合任务不包含仓库自定义的 `packageReleaseTarGz`，需要时应单独执行。Flatpak 也不是 Compose Desktop 的原生 `TargetFormat`，由 GitHub Actions 在 release app image 生成后自动完成二次封装。
+该聚合任务不包含仓库自定义的 `packageReleaseTarGz`，需要时应单独执行。Flatpak 也不是 Compose Desktop 的原生 `TargetFormat`，可使用仓库中的 Flatpak 描述在 release app image 生成后单独封装；日常 CI 不再额外生成此格式。
 
 ### Windows
 
@@ -201,6 +210,8 @@ app/desktopApp/build/compose/binaries/main-release/zip/FolderSpan-<version>-wind
 该 ZIP 不依赖 WiX，解压后直接运行 `FolderSpan.exe`。项目当前的 WebRTC 依赖配置未提供 Windows ARM64 原生库，因此 ARM64 便携包暂不支持本机 WebRTC；Windows x64 MSI/EXE 不受此限制。
 
 ### macOS
+
+GitHub Actions 已支持官网版 Developer ID 签名、公证和票据装订，以及独立的 Mac App Store PKG；所需证书和开关见 [Apple CI/CD 打包](apple-ci-cd.md)。
 
 Desktop 的 DMG 使用原生 SwiftUI 安装器。打开 DMG 后双击 `FolderSpan Installer.app`，界面自动按系统首选语言显示中文或英文，默认安装到 `/Applications`，支持选择目录、确认替换已有应用和安装后打开。构建需要 Xcode 或 Swift/macOS SDK；Intel 和 Apple Silicon Runner 分别生成对应架构。安装器的最低 macOS 版本从编译产物读取并写入元数据，当前本地 Swift 6.4 构建要求 macOS 12。
 
@@ -245,6 +256,8 @@ compose.desktop.mac.notarization.teamID
 ## iOS
 
 iOS 依赖 CocoaPods、WebRTC-SDK 和项目所需的原生网络 XCFramework。准备方式参见[《iOS 原生网络依赖》](../networking/ios-native-libs.md)。
+
+配置 Apple 凭据并开启 `APPLE_STORE_ENABLED=true` 后，自动签名归档和 IPA 导出通过现有 `Build and Release App` 的 `ios` 任务执行，无需在 Runner 上登录 Apple 账号；主应用和分享扩展使用各自的描述文件。配置见 [Apple CI/CD 打包](apple-ci-cd.md)。
 
 ### 准备
 
@@ -402,7 +415,7 @@ Runtime Release 与 Desktop 默认配置一样，不进行 ProGuard 裁剪，保
 | 内嵌 JS Web UI | `app/headlessRuntime/build/generated/web-ui/js/`（来自 `:app:webApp:jsBrowserDistribution`） |
 | 内嵌 Wasm Web UI | `app/headlessRuntime/build/generated/web-ui/wasm/`（来自 `:app:webApp:wasmJsBrowserDistribution`） |
 
-预览包对应不含 `Release` 的任务，产物位于 `compose/binaries/main/`。CI 分别上传三种界面组合，覆盖 Linux/Windows/macOS 的 x64/ARM64 和 Pro/普通版，详情见 [CI/CD 流水线](ci-cd-pipeline.md#headless-runtime-打包)。
+预览包同样使用上述 `Release` / production 任务，产物位于 `compose/binaries/main-release/`；预览只是分发渠道，不代表 Debug / development 构建。CI 分别上传三种界面组合，详情见 [CI/CD 流水线](ci-cd-pipeline.md#headless-runtime-打包)。Preview packages also use Release/production tasks and share the source-based install version rules.
 
 Desktop GUI 发行任务仍是 `:app:desktopApp:...`，不要把窗口包改成无界面 runtime。
 
