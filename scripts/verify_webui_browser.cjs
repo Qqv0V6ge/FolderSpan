@@ -110,13 +110,7 @@ async function main() {
             await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.getByRole('button', { name: 'Switch target', exact: true }).click({ force: true })]);
         }
         await render();
-        const selected = await page.evaluate(() => sessionStorage.getItem('folderspan.webui.target'));
-        if (connectedCanvas && selected !== fixtures.runtimes[index].url) {
-            checks.push('The client required another target selection from the sign-in form after logout');
-            console.log('The client reloaded to the previous target on logout; selecting from the sign-in form');
-            return select(index);
-        }
-        assert.equal(selected, fixtures.runtimes[index].url);
+        assert.equal(await page.evaluate(() => sessionStorage.getItem('folderspan.webui.target')), fixtures.runtimes[index].url);
     }
     async function login(index) {
         const origin = fixtures.runtimes[index].url;
@@ -201,7 +195,11 @@ async function main() {
         await click(332, 31);
         await page.getByText('Switch target', {exact: true}).click({force: true, timeout: 1500})
             .catch(() => click(450, 182));
+        const beforeSwitch = navigation.length;
         await select(1, true);
+        assert.equal(navigation.length, beforeSwitch + 1, 'Switch target must reload exactly once');
+        assert.equal((await api(0, 'GET', 'platform/files/roots')).status, 401, 'A must invalidate its old session before B signs in');
+        checks.push('The signed-in target switches in one reload; the previous session returns 401 before target login');
         await login(1);
         await fileFlow(1);
         const storage = await page.evaluate(() => Object.fromEntries(Object.entries(localStorage)));
@@ -209,8 +207,7 @@ async function main() {
             assert.ok(Object.keys(storage).some(key => key.startsWith(`runtime:${fixtures.runtimes[index].url.length}:${fixtures.runtimes[index].url}:`)));
         }
         assert.ok(!JSON.stringify(storage).includes(secrets[0].trim()) && !JSON.stringify(storage).includes(secrets[1].trim()));
-        assert.equal((await api(0, 'GET', 'platform/files/roots')).status, 401);
-        checks.push('Runtime switch isolates storage and invalidates old session');
+        checks.push('Runtime switch isolates browser storage');
         await context.setOffline(true);
         // Chromium's offline emulation preserves established WebSockets; terminate those fixture connections explicitly.
         await page.evaluate(() => globalThis.__webUiCloseFixtureSockets());
