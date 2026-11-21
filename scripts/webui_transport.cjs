@@ -51,7 +51,7 @@ function observePlatform(page) {
 
 // A separate disposable authenticated session is used only for auxiliary CRUD assertions.
 // The application retains its own connection and request ids unchanged.
-async function fixtureCommand({ origin, secret, method, suffix, body }) {
+async function fixtureCommand({ origin, protocolVersion, secret, method, suffix, body }) {
     const cache = globalThis.__webUiFixtureSessions ||= new Map();
     let session = cache.get(origin);
     function encode(header, body = new Uint8Array()) {
@@ -63,7 +63,7 @@ async function fixtureCommand({ origin, secret, method, suffix, body }) {
     }
     if (!session) {
         const login = await fetch(origin + '/api/web-ui/login', { method: 'POST', credentials: 'omit', redirect: 'error',
-            headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ secret, protocolVersion: 4 }) });
+            headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ secret, protocolVersion }) });
         if (!login.ok) throw new Error('辅助会话登录失败');
         const token = (await login.json()).sessionToken;
         const socket = new WebSocket(origin.replace(/^http/, 'ws') + '/api/web-ui/socket');
@@ -71,7 +71,7 @@ async function fixtureCommand({ origin, secret, method, suffix, body }) {
         session = { socket, nextId: 0, pending: new Map() };
         await new Promise((resolve, reject) => {
             const timeout = setTimeout(() => { socket.close(); reject(new Error('辅助会话认证超时')); }, 10000);
-            socket.onopen = () => socket.send(encode({ type: 'auth', token, version: 4 }));
+            socket.onopen = () => socket.send(encode({ type: 'auth', token, version: protocolVersion }));
             socket.onerror = () => { clearTimeout(timeout); reject(new Error('辅助会话连接失败')); };
             socket.onclose = () => {
                 clearTimeout(timeout); cache.delete(origin);

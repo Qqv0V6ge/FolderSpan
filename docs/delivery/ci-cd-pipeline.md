@@ -7,7 +7,6 @@
 .github/workflows/shared-quality.yml
 .github/workflows/build-preview.yml
 .github/workflows/build-release.yml
-.github/workflows/build-headless.yml
 ```
 
 各平台的本地 Release 打包命令参见[《各平台 Release 打包指南》](release-packaging.md)。
@@ -32,23 +31,20 @@ git submodule update --init --recursive proMain
 
 流水线使用 Gradle Wrapper 和 JDK 17，在不同 GitHub 托管 Runner 上完成测试、打包和发布。
 
-| 触发方式 | 共享测试 | Android | Web | Desktop | Headless Runtime | GitHub Release |
-| --- | --- | --- | --- | --- | --- | --- |
-| 推送 `master` | 执行 | Debug APK | JS / Wasm 独立 Development ZIP | 全平台 Debug 预览包 | 全平台预览包 | 不创建 |
-| Pull Request 到 `master` | 执行 | Debug APK | JS / Wasm 独立 Development ZIP | 不执行 | 不执行 | 不创建 |
-| 手动运行 `Build Preview` | 执行 | Debug APK | JS / Wasm 独立 Development ZIP | 全平台 Debug 预览包 | 不执行 | 不创建 |
-| 手动运行 `Build and Release App` | 执行 | 签名 APK | JS / Wasm 独立生产 ZIP | 全平台 Release 包 | 不执行 | 默认创建 App 草稿，可取消 |
-| 推送 `v*` 标签 | 执行 | 签名 APK | JS / Wasm 独立生产 ZIP | 全平台 Release 包 | 不执行 | 创建或更新 App 草稿 |
-| 手动运行 `Build and Release Headless`，选择 `preview` | 执行 | 不执行 | JS / Wasm 独立 Development ZIP | 不执行 | 全平台预览包 | 不创建 |
-| 手动运行 `Build and Release Headless`，选择 `release` | 执行 | 不执行 | JS / Wasm 独立生产 ZIP | 不执行 | 全平台 Release 包 | 默认创建 Headless 草稿，可取消 |
-| 推送 `headless-v*` 标签 | 执行 | 不执行 | JS / Wasm 独立生产 ZIP | 不执行 | 全平台 Release 包 | 创建或更新 Headless 草稿 |
+| 触发方式 | 共享测试 | Android | Web | Desktop | GitHub Release |
+| --- | --- | --- | --- | --- | --- |
+| 推送 `master` | 执行 | Debug APK | JS / Wasm 独立 Development ZIP | 全平台 Debug 预览包 | 不创建 |
+| Pull Request 到 `master` | 执行 | Debug APK | JS / Wasm 独立 Development ZIP | 不执行 | 不创建 |
+| 手动运行 `Build Preview` | 执行 | Debug APK | JS / Wasm 独立 Development ZIP | 全平台 Debug 预览包 | 不创建 |
+| 手动运行 `Build and Release App` | 执行 | 签名 APK | JS / Wasm 独立生产 ZIP | 全平台 Release 包 | 默认创建 App 草稿，可取消 |
+| 推送 `v*` 标签 | 执行 | 签名 APK | JS / Wasm 独立生产 ZIP | 全平台 Release 包 | 创建或更新 App 草稿 |
 
-App 和 Headless 使用独立工作流、版本标签与 Release 草稿。推送 `master` 时，两条预览流程分别执行共享质量检查和各自的构建。独立的 `CI` 工作流也会在推送 `master` 或向 `master` 提交 Pull Request 时执行共享质量检查。
+客户端通过本仓库工作流构建，独立无界面宿主由同级 `FolderSpanHeadless/` 构建。独立的 `CI` 工作流也会在推送 `master` 或向 `master` 提交 Pull Request 时执行共享质量检查。
 
 共享测试包含：
 
 ```bash
-./gradlew --no-daemon :core:jvmTest :app:shared:jvmTest :app:desktopApp:test :app:headlessRuntime:test :core:verifyNotificationRoutes
+./gradlew --no-daemon :core:jvmTest :app:shared:jvmTest :app:desktopApp:test :core:verifyNotificationRoutes
 ```
 
 测试逻辑统一位于 `shared-quality.yml`，仅验证 Pro，并执行 `:proMain:jvmTest`。Linux Runner 安装 Xvfb 和 WebRTC 原生运行库，在虚拟显示环境中执行真实桌面剪贴板及 WebRTC 测试。运行库列表依据 [webrtc-java 官方说明](https://jrtc.dev/guide/get-started)，保留 PulseAudio、udev、D-Bus 和 X11 输入扩展库 `libxi6` 等依赖。
@@ -71,29 +67,15 @@ Web 冷构建在托管 Linux Runner 上可能超过 40 分钟，因此正式 Web
 
 `Build Preview` 使用正式签名的 Release APK 和 Release 桌面打包任务。需要签名的 Android 预览和 Desktop 预览只在直接推送 `master` 或手动运行时构建，Pull Request 不执行这两个打包作业。
 
-## Headless Runtime 打包
+## FolderSpanHeadless
 
-Headless Runtime 的预览与正式打包统一位于独立的 `build-headless.yml`。推送 `master` 时构建预览包；手动运行时通过 `build_type=preview|release` 选择渠道，Preview 的 `version` 留空时沿用最近的 Headless 发布版本，Release 必须填写目标版本；推送 `headless-vMAJOR.MINOR.PATCH` 标签时按标签版本构建正式包。平台构建沿用 Desktop 的 `tasks` / `paths` 矩阵，可通过复选框选择 Linux、Windows、macOS 的 x64/ARM64，仅构建 Pro，保留三种界面组合，全部选中时共 18 个矩阵 Job：
-
-| `runtimeWebUi` | 内容 |
-| --- | --- |
-| `none` | 不包含前端资源，跳过 JS/Wasm 构建；可连接单独部署的 Web 客户端 |
-| `js` | 仅内嵌 JS Web UI |
-| `wasm` | 仅内嵌 Wasm Web UI |
-
-CI 先用 Web 矩阵分别构建 Pro 的 JS/Wasm，再由 Runtime Job 下载对应 ZIP，通过 `runtimeWebUiArchive` 复用。预览和正式包均内嵌 production 资源，并显式配置正式网关。JS 与 Wasm 不合并、不自动回退；`none` 跳过归档下载和前端编译。共享质量检查在三种桌面 Runner 上执行 `:app:headlessRuntime:test`，其中 Linux 在精简运行依赖下验证登录、TLS 身份、主机信息及文件操作；核心 JVM 测试验证从发行 JAR 加载界面及 Wasm MIME 类型。
-
-Headless 的运行与测试 classpath 排除 Material/图标、Foundation、动画、图片加载、配色、拖拽、界面导航、Compose 分页/注入适配及桌面通知依赖。共享 `core` 的编译依赖保持完整，Headless 继续保留业务代码使用的 Compose Runtime/图形基础类型、数据库、加密和网络依赖。上述集成测试仅在 Linux 执行，使用每次执行时清理的独立用户目录与文件首选项目录；其他平台跳过该测试，避免访问真实注册表或系统首选项。共享 `core` 仍含未执行的界面代码，后续新增主机服务路径时须在精简 classpath 下验证。
-
-预览产物名为 `preview-headless-runtime-<platform>-<none|js|wasm>-pro`；正式产物名为 `release-headless-runtime-<platform>-<none|js|wasm>-pro`。每个平台和架构仅保留一种格式：Linux 为 TAR.GZ，Windows x64 为 MSI，Windows ARM64 使用 Microsoft JDK 17 构建便携 ZIP，macOS 为 DMG。上传前校验恰好生成一个安装包。包内包含 Java Runtime。
-
-Web 构建配置 8 GiB Node.js 堆、单个 Gradle worker 和 60 分钟超时；Runtime 打包使用单个 worker 和 120 分钟超时。正式 Headless Release 等待全部 Runtime 组合成功，只下载 `release-headless-runtime-*` 产物，写入独立的 `headless-v<version>` 草稿及 `SHA256SUMS.txt`。Headless 草稿设置 `latest=false`，不会替代 App 的最新版本标记。
+独立 Rust 宿主在同级 `FolderSpanHeadless/` 仓库运行编译、测试与便携打包。客户端工作流继续构建 Compose Web JS/Wasm，宿主按 `upstream.lock.json` 校验配套制品。打包与启动见 [Release 打包指南](release-packaging.md#folderspanheadless)。旧 `headless-v*` 标签保留既有安装包与构建历史。
 
 ## 自动发布产物
 
-Desktop 和 Headless Runtime 的每个平台/架构、每个既有界面组合只生成一种格式；不再通过聚合任务同时生成多种安装器。Android 仅构建和上传 APK，按现有 ABI 拆分保留架构包及 universal 包。Web 的 JS/Wasm 仍为独立目标。Apple 商店任务统一使用 Pro，按商店要求生成 IPA 或 PKG。
+Desktop 的每个平台和架构只生成一种格式；不再通过聚合任务同时生成多种安装器。Android 仅构建和上传 APK，按现有 ABI 拆分保留架构包及 universal 包。Web 的 JS/Wasm 仍为独立目标。Apple 商店任务统一使用 Pro，按商店要求生成 IPA 或 PKG。
 
-推送符合 `vMAJOR.MINOR.PATCH` 格式的标签生成 App 产物；推送 `headless-vMAJOR.MINOR.PATCH` 标签生成下表的 Headless Runtime 产物：
+推送符合 `vMAJOR.MINOR.PATCH` 格式的标签生成以下客户端产物：
 
 | 平台 | 架构 | 产物 |
 | --- | --- | --- |
@@ -106,10 +88,6 @@ Desktop 和 Headless Runtime 的每个平台/架构、每个既有界面组合�
 | Windows | ARM64 | 便携 ZIP |
 | macOS | Intel x64 | DMG |
 | macOS | Apple Silicon arm64 | DMG |
-| Headless Runtime Linux | x64、ARM64；各含 `none` / `js` / `wasm`、Pro | TAR.GZ |
-| Headless Runtime Windows | x64；各含三种界面组合、Pro | MSI |
-| Headless Runtime Windows | ARM64；各含三种界面组合、Pro | 便携 ZIP |
-| Headless Runtime macOS | Intel x64、Apple Silicon arm64；各含三种界面组合、Pro | DMG |
 
 自动发布提供 JS 和 Wasm 独立分发，不包含自动选择后端的兼容合包。需要兼容合包时，可按[本地 Web 打包指南](release-packaging.md#js--wasm-兼容合包可选)执行 `composeCompatibilityBrowserDistribution`。
 
@@ -228,7 +206,7 @@ Preview and Release use production builds and shared source-revision install num
 
 ### 构建 master 预览版
 
-推送 `master` 会触发 `Build Preview` 和 `Build and Release Headless` 的预览构建，生成 Android、Web、Desktop 和 Headless Runtime 预览产物：
+推送 `master` 会触发 `Build Preview`，生成 Android、Web 和 Desktop 预览产物：
 
 ```bash
 git push origin master
@@ -248,7 +226,7 @@ Actions
   → Run workflow
 ```
 
-手动运行 `Build Preview` 会生成 Android、Web 和 Desktop 预览产物，无需配置 Android Release 签名 Secrets。手动打包 Headless Runtime 时运行 `Build and Release Headless` 并选择 `preview`。
+手动运行 `Build Preview` 会生成 Android、Web 和 Desktop 预览产物，无需配置 Android Release 签名 Secrets。
 
 ### 手动运行全平台 Release 打包
 
@@ -264,7 +242,7 @@ Actions
 
 ### 准备并发布正式版本
 
-推荐先手动运行 `Build and Release App`，填写 `version=1.0.0` 并保持 `create_draft=true`。所有平台的 Pro 构建均通过后，在 Releases 中检查 `FolderSpan 1.0.0` 草稿及 `SHA256SUMS.txt`，再点击发布。Headless 则运行 `Build and Release Headless`，选择 `build_type=release`，检查独立的 `FolderSpan Headless 1.0.0` 草稿。
+推荐先手动运行 `Build and Release App`，填写 `version=1.0.0` 并保持 `create_draft=true`。所有平台的 Pro 构建均通过后，在 Releases 中检查 `FolderSpan 1.0.0` 草稿及 `SHA256SUMS.txt`，再点击发布。
 
 也可以创建并推送三段数字版本标签；这种方式同样只生成草稿：
 
@@ -283,7 +261,7 @@ git push origin v1.0.0
 - Windows ARM64 使用公开预览的 `windows-11-arm` Runner 和 Microsoft OpenJDK 17，当前生成包含 ARM64 Runtime 的便携 ZIP，不生成依赖 WiX 的 MSI/EXE。
 - 项目当前的 WebRTC 依赖配置未提供 Windows ARM64 原生库，因此该便携包暂不支持本机 WebRTC；其他功能仍需在 Windows ARM64 设备上冒烟验证。
 - 当前 Windows x64 安装包未配置 Authenticode 签名。
-- Desktop macOS DMG 包含按系统首选语言显示中英文的 SwiftUI 安装器，Intel/Apple Silicon Runner 分别构建本机架构；原有 DMG 任务和产物路径继续使用。共享质量工作流在 macOS 上运行安装器 XCTest。Headless Runtime DMG 保持原有方式；Mac App Store 单独使用商店所要求的 PKG。
+- Desktop macOS DMG 包含按系统首选语言显示中英文的 SwiftUI 安装器，Intel/Apple Silicon Runner 分别构建本机架构；原有 DMG 任务和产物路径继续使用。共享质量工作流在 macOS 上运行安装器 XCTest。Mac App Store 单独使用商店所要求的 PKG。
 - macOS 正式包配置凭据并开启 `APPLE_DIRECT_SIGNING_ENABLED=true` 后，既有 Desktop 矩阵使用 Developer ID 签名并完成公证、票据装订；未开启时仍使用原有临时签名。
 - 开启 `APPLE_STORE_ENABLED=true` 后，`Build and Release App` 的 `ios`、`macos-store` 任务生成签名 iOS IPA、dSYM 和 Mac App Store PKG；商店包仅保存在 Actions，不放入 GitHub Release，不自动上传 App Store Connect 或提交审核。
 - Web 产物是可部署的静态站点 ZIP，当前流水线不会自动部署到 GitHub Pages 或其他服务器。

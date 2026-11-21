@@ -52,7 +52,7 @@ description: 将 FolderSpan 私有工作区的普通版代码增量同步到开�
 
 已知需要保护的目标修复包括：
 
-- Headless Runtime 的 `runtimeWebUiArchive` 产物复用，以及 macOS JDK 17 的 `.app` 打包路径；同时保留配套 CI 的 Web 产物下载和打包诊断。
+- Web JS/Wasm 产物路径及供独立 FolderSpanHeadless 使用的管理协议。涉及宿主功能时，同一任务同步 Rust 实现与配套 Web 版本。
 - macOS 临时目录测试的 `.toRealPath()`，避免 `/var` 等系统链接被文件访问保护拒绝。
 - Windows 文件身份读取、路径分隔符、长路径及尾点兼容处理，不能退回只依赖可能缺失的 `fileKey`。
 - Windows 子进程的 APPDATA、Preferences 隔离和关闭行为，以及任务清理测试的超时与收尾保护。

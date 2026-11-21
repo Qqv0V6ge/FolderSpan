@@ -11,6 +11,8 @@
 * [/proMain](./proMain) 是独立的 Pro Kotlin Multiplatform 模块，以 [proMain 仓库](https://github.com/Qqv0V6ge/proMain)的 Git 子模块接入，并依赖 `:core`。
 * [/server](./server) 保留服务端模块目录，用于存放相关文档与配置；当前源码已移除。
 
+无界面部署使用独立 Rust 宿主 `FolderSpanHeadless/`，配套 Web 仍由本仓库构建。见 [Web UI 与无界面运行时](docs/networking/web-ui.md)。
+
 ## 拉取 Pro 源码
 
 本地存在 `proMain/build.gradle.kts` 时默认构建包含 Pro 功能；缺少该文件时自动构建普通版，无需额外参数。需要 Pro 功能时，使用有权访问私有 `proMain` 仓库的账号初始化子模块：

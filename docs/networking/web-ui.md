@@ -1,20 +1,14 @@
 # Web UI 与无界面运行时
 
-FolderSpan Desktop 与 `app/headlessRuntime` 保留 `instance.lock` 排他锁，避免端口冲突。Headless 的平台身份与鉴权使用本机存储；Web 的设置、书签、网盘配置和任务记录保存在浏览器，并按 Runtime 地址隔离，不与 Desktop 共用业务数据库。
+FolderSpan Desktop 与独立 Rust 宿主 FolderSpanHeadless 共用 `instance.lock` 排他锁，避免端口冲突。Headless 的平台身份与鉴权使用本机存储；Web 的设置、书签、网盘配置和任务记录保存在浏览器，并按 Runtime 地址隔离，不与 Desktop 共用业务数据库。
 
-## 启动
+## 启动 FolderSpanHeadless
 
-无界面运行时：
+解压便携包后运行 `./folderspan-headless`，Windows 使用 `folderspan-headless.exe`。需要外置界面时，传入 `--web-root /path/to/pinned-web`。首次启动在控制台显示地址和访问密钥（`fwui_` 前缀），密钥只显示一次。默认监听端口为 `12043`，仅本机使用时可设置 `--bind-address 127.0.0.1`。
 
-```bash
-./gradlew --no-daemon :app:headlessRuntime:run
-```
+宿主启动管理、鉴权和静态资源服务。任务、同步、分享等业务由浏览器管理，相关的原生监听器根据已登录会话的请求创建。Desktop 继续在本地启动业务服务，使用同一实例锁。
 
-本地 `run` 和 IDEA 的 `[hot]` 启动（`hotRun` / `hotRunAsync`）使用 JS 开发版资源（`jsBrowserDevelopmentExecutableDistribution`），跳过生产版 Kotlin/JS 优化与 Webpack 压缩；首次仍需编译，后续可复用 Gradle 增量构建结果。开发版 JS 体积较大，发行包继续使用生产版资源。开发启动不应执行 `jsBrowserProductionWebpack`；如果 IDEA 仍显示该任务，停止旧构建、重新加载 Gradle 项目后再启动。
-
-Headless 进程仅启动平台 HTTP/WebSocket 与鉴权服务，不初始化业务数据库、任务、同步或分享业务调度器。登录后，共享业务在浏览器执行，宿主监听器按客户端请求创建。stdout 会先打印 HTTPS 地址，再打印 HTTP 地址；首次启动还会打印一次性 Web UI 密钥（`fwui_` 前缀），完整密钥只出现这一次。
-
-Desktop GUI 走原来的窗口路径，在首帧之前获取同一把实例锁并调用 `startFolderSpanRuntime()` 启动本地业务服务；不创建 Web UI 凭据或管理监听器，也不占用 `12043`。Desktop 与 Runtime 仍不能同时持有实例锁。
+从旧 JVM Headless 切换时，先停止旧进程并保留其数据，再把 Rust 便携包解压到独立目录，打开配套 Web 并输入新宿主生成的密钥。Rust 宿主单独保存密钥、证书和宿主状态。浏览器按宿主地址隔离本地数据。更换 TLS 证书后，应通过可信渠道核对新指纹，再更新浏览器或设备的信任记录。
 
 ## 登录与切换目标
 
@@ -28,31 +22,27 @@ JS 和 Wasm 页面通过当前已认证的 Runtime 建立设备 TLS 连接。远
 
 签发设备复用 Web 设备监听回调，接收设备复用固定证书的出站句柄。Runtime 处理 TLS、证书提取和身份签名。浏览器负责协商、PeerConnection 与 DataChannel 内的设备会话。切换 Runtime 或登出时，旧会话的回调和句柄不能用于新会话。
 
-| Runtime | 直连邀请 | 官方房间 |
-| --- | --- | --- |
-| JVM Headless | 直连邀请版本 1，支持发码、接收和证书固定 | 可为已登录的 Pro 网页连接构建时配置的官方网关 |
-| FolderSpanHeadless | 直连邀请版本 1，支持发码、接收和证书固定 | 需要支持官方网关的 JVM Headless |
+FolderSpanHeadless 支持版本 1 的直连邀请。官方房间使用 Pro 宿主与配套 Pro JS/Wasm，浏览器登录后通过宿主连接官方 WSS 网关。
 
 ## 丢失访问密钥时重置
 
-先停止当前用户下运行的 FolderSpan Desktop 或 headless，然后在项目根目录执行：
+先停止当前用户下运行的 FolderSpan Desktop 或 headless，然后在宿主发行目录执行：
 
 ```bash
-./gradlew --no-daemon :app:headlessRuntime:run --args="--reset-web-ui-key"
+./folderspan-headless --reset-web-ui-key
 ```
 
-该命令取得同一把实例锁后更换 Web UI 密钥，在控制台显示一次新的 `fwui_` 密钥并退出，不启动后台业务或管理监听器。其他实例仍在运行时会拒绝重置。保存新密钥，再用普通 `:app:headlessRuntime:run` 命令启动并登录；旧密钥失效，停止进程时原管理会话也已结束。
+该命令取得同一把实例锁后更换 Web UI 密钥，在控制台显示一次新的 `fwui_` 密钥并退出，不启动后台业务或管理监听器。其他实例仍在运行时会拒绝重置。保存新密钥，再用普通 `./folderspan-headless` 命令启动并登录；旧密钥失效，停止进程时原管理会话也已结束。
 
 必须使用运行 FolderSpan 的同一系统用户和数据目录。Linux 默认将密钥哈希加密保存在 `~/.local/share/FolderSpan/secure-settings/values.v1`，不保存原始访问密钥，不能从文件找回。重置不清除账号、设备身份或文件分享凭据；不要删除整个 `secure-settings` 目录。
 
 ## 端口、协议与静态资源
 
-- `12043` 仅供 Headless Runtime 的 Web UI 管理监听使用，全部网卡、同端口 HTTP/HTTPS，HTTPS 使用设备 TLS 身份。Desktop、Android、iOS 不启动该监听器；原有设备、分享与 MCP 服务端口保持原样。
+- `12043` 仅供 Headless Runtime 的 Web UI 管理监听使用，默认监听所有网卡、同端口 HTTP/HTTPS，HTTPS 使用设备 TLS 身份。Desktop、Android、iOS 不启动该监听器；原有设备、分享与 MCP 服务端口保持原样。
 - 这不是设备 TLS 端口 `12040`，也不是 MCP 端口 `52137`。浏览器不要把 `12040` 当 HTTP 使用。
 - `GET /api/web-ui/bootstrap` 返回 attached 模式及协议能力。Web 始终作为 runtime 客户端；来源没有 bootstrap 时仍可在登录界面选择其他目标。
-- 本地 `run` / `hotRun` / `hotRunAsync` 默认从 `app/webApp/build/dist/js/developmentExecutable` 提供资源；`-PruntimeWebUi=wasm` 使用 Wasm 开发版，`none` 跳过前端编译。发行包通过同一属性选择无前端、仅 JS、仅 Wasm 三种独立内容。未知静态路径返回 404，不会把 URL 映射成本机任意文件。
 
-内置界面的发行包通过 `:app:headlessRuntime:embedWebUiDistribution` 把选中的 `js` 或 `wasmJs` production 资源拷进 runtime JAR 的 `web-ui/` 目录，运行时从 JAR 读取资源；Wasm 文件使用 `application/wasm`。`none` 不包含完整界面，首页返回占位提示，平台与鉴权接口保持可用，可连接另行部署的 Web 客户端。命令与产物路径见 [Release 打包指南](../delivery/release-packaging.md)。
+便携包可包含配套的 JS 或 Wasm 资源，由宿主从可执行文件旁的 `web-ui/` 目录读取。Wasm 文件使用 `application/wasm`。无内置界面的包仍可接受独立部署的 Web 客户端。打包命令见 [Release 打包指南](../delivery/release-packaging.md#folderspanheadless)。
 
 ## 鉴权与 Origin
 
@@ -60,7 +50,7 @@ JS 和 Wasm 页面通过当前已认证的 Runtime 建立设备 TLS 连接。远
 - 登录接口 `POST /api/web-ui/login` 在 JSON 中返回会话令牌，供 HTTP 正文请求的 `X-FolderSpan-WebUi-Session` header 和 WebSocket 首条认证消息使用；不使用 cookie 自动授权。空闲 12 小时过期，最多 16 个并发会话。
 - 未认证可以加载静态资源和 bootstrap；受保护的平台 API 与登出未登录返回 401。
 - Host 必须是回环或已广告的 Web UI 主机。Headless 默认接受合法 HTTP/HTTPS Origin 的跨域登录、预检、平台操作与 WebSocket 连接；访问密钥和显式会话令牌仍必需。未携带 Origin 的客户端仍须通过 Host 与会话鉴权。用 MCP Token 登录会被拒绝。
-- 如需限制跨域来源，启动进程前设置 `FOLDERSPAN_WEB_UI_ALLOWED_ORIGINS`，以逗号分隔完整 HTTP/HTTPS Origin，例如 `http://localhost:8080,https://files.example.com`；此时仅接受同源和白名单来源，其他来源返回 403。未设置时默认使用 `*`，显式设为空值则仅接受同源。只支持完整的 `*`，不支持 `https://*.example.com` 等部分通配符；来源不允许路径或凭据，IPv4 必须使用无前导零的四段十进制地址，IPv6 的完整和压缩写法按地址值匹配。无效配置在生成访问密钥前即报错。配置白名单后切换 Runtime 时，目标 Runtime 也必须信任当前页面来源。
+- 如需限制跨域来源，启动进程前设置 `FOLDERSPAN_WEB_UI_ALLOWED_ORIGINS`，以逗号分隔完整 HTTP/HTTPS Origin，例如 `http://localhost:8080,https://files.example.com`；此时仅接受同源和白名单来源，其他来源返回 403。未设置时默认使用 `*`，显式设为空值则仅接受同源。只支持完整的 `*`，不支持 `https://*.example.com` 等部分通配符；来源不允许路径或凭据，IPv4 必须使用无前导零的四段十进制地址，IPv6 的完整和压缩写法按地址值匹配。无效配置会阻止管理监听启动。配置白名单后切换 Runtime 时，目标 Runtime 也必须信任当前页面来源。
 - API 只对已获准的 Origin 回显精确 CORS 来源，并设置 `Vary: Origin`；静态资源与无 Origin 请求不提供 CORS 头。
 - 登录页在明文 HTTP 下持续显示风险提示。不信任的网络应使用打印的 HTTPS 地址；浏览器需要自行信任设备自签名证书。
 

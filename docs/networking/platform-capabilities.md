@@ -45,7 +45,7 @@
 | [`WebRtcPeerConnection`](../../core/src/commonMain/kotlin/com/folderspan/service/webrtc/models/WebRtcPeer.kt) | 客户端原生 WebRTC；浏览器 WebRTC API，不代理至 Runtime。 |
 | [`WebUiBrowserHttp`](../../core/src/commonMain/kotlin/com/folderspan/service/webui/WebUiBrowserHttp.kt) | browserMain 共用 HTTP 传输及目标选择；底层 browserPlatformHttpClient 分别选用 JS/Wasm 浏览器引擎。原生不使用浏览器管理入口。 |
 | [`createWebUiDocumentRoot`](../../core/src/commonMain/kotlin/com/folderspan/service/webui/WebUiDocumentRoot.kt) | Runtime 专用宿主服务：仅 JVM 创建管理监听/静态根/平台实现。浏览器不启动第二个 Runtime；非 JVM 明确 unsupported。 |
-| [`WebUiHttpService`](../../core/src/commonMain/kotlin/com/folderspan/service/webui/WebUiHttpService.kt) | 仅 Headless Runtime 入口创建 JVM Web UI 管理监听（默认 12043）。Desktop 生命周期和各客户端共享 DI 不注册或启动该服务；Android/iOS/浏览器明确 unsupported，浏览器仅连接 Runtime。 |
+| [`WebUiHttpService`](../../core/src/commonMain/kotlin/com/folderspan/service/webui/WebUiHttpService.kt) | 管理监听由独立 Rust 宿主 FolderSpanHeadless 启动，默认端口为 12043。客户端中保留管理协议与 JVM 测试适配，浏览器通过 WebSocket 和 HTTP 连接宿主。 |
 | [`createWebUiPlatform`](../../core/src/commonMain/kotlin/com/folderspan/service/webui/WebUiPlatform.kt) | Runtime 专用宿主服务：仅 JVM 创建管理监听/静态根/平台实现。浏览器不启动第二个 Runtime；非 JVM 明确 unsupported。 |
 | [`TaskRuntimeStoreLock`](../../core/src/commonMain/kotlin/com/folderspan/ui/state/main/TaskRuntimePersistenceStore.kt) | 客户端同步记录临界区；JS/Wasm 单线程同步操作不需要原生锁。 |
 | [`SystemAppearance`](../../core/src/commonMain/kotlin/com/folderspan/ui/theme/Theme.kt) | 客户端图像/主题能力；Web 没有系统动态配色时返回 null，使用共享主题。 |

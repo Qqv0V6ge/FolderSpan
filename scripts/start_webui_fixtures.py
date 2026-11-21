@@ -1,14 +1,12 @@
 #!/usr/bin/env python3
-"""Disposable WebSocket v4 Runtimes and static Web site; stop with Ctrl+C.
+"""Start two disposable FolderSpanHeadless hosts and a static Web site.
 
-Arguments: runtime-classpath.txt web-distribution-dir output-dir
-Writes fixtures.json (public paths/ports) and private per-Runtime secret.txt.
-Uses the real Headless main, without shared UI DI or business fixtures.
+Arguments: folderspan-headless web-distribution-dir output-dir
+Writes fixtures.json and private per-host secret.txt. Stop with Ctrl+C.
 """
 import json
 import os
 import re
-import shutil
 import signal
 import socket
 import subprocess
@@ -39,26 +37,20 @@ def free_device_port():
 
 
 def main():
-    classpath_file, distribution, output = map(lambda item: Path(item).resolve(), sys.argv[1:4])
-    output.mkdir(parents=True, exist_ok=False)
+    if len(sys.argv) != 4:
+        raise SystemExit(__doc__)
+    if sys.platform not in ("linux", "darwin"):
+        raise SystemExit("The fixture launcher requires an isolated HOME on Linux or macOS")
+    binary, distribution, output = map(lambda item: Path(item).resolve(), sys.argv[1:])
     distribution = distribution.resolve(strict=True)
-    # Keep the running JVM independent from later Gradle output updates.
-    classpath = []
-    repository = Path(__file__).resolve().parent.parent
-    for index, item in enumerate(classpath_file.read_text().strip().split(os.pathsep)):
-        source = Path(item)
-        if source.is_relative_to(repository) and "build" in source.parts and source.exists():
-            copy = output / "classpath" / str(index) / source.name
-            copy.parent.mkdir(parents=True, exist_ok=True)
-            if source.is_dir():
-                shutil.copytree(source, copy)
-            else:
-                shutil.copy2(source, copy)
-            source = copy
-        classpath.append(str(source))
+    if not binary.is_file() or not os.access(binary, os.X_OK):
+        raise SystemExit(f"FolderSpanHeadless binary is not executable: {binary}")
+    if not (distribution / "index.html").is_file():
+        raise SystemExit(f"Web distribution has no index.html: {distribution}")
+    os.umask(0o077)
+    output.mkdir(parents=True, exist_ok=False)
     children = []
     runtimes = []
-    java = str(Path(os.environ["JAVA_HOME"]) / "bin/java") if "JAVA_HOME" in os.environ else shutil.which("java")
 
     def start(args, directory, log, env=None):
         log.touch(mode=0o600)
@@ -88,41 +80,38 @@ def main():
         runtime_env = {**os.environ, "FOLDERSPAN_WEB_UI_ALLOWED_ORIGINS": site_url}
         for label in ("a", "b"):
             directory = output / label
-            for name in ("home", "prefs/.java/.userPrefs", "system-prefs", "tmp"):
-                (directory / name).mkdir(parents=True)
-            port = free_port()
-            (directory / "prefs/.java/.userPrefs/prefs.xml").write_text(
-                '<?xml version="1.0" encoding="UTF-8"?>\n'
-                '<!DOCTYPE map SYSTEM "http://java.sun.com/dtd/preferences.dtd">\n'
-                f'<map MAP_XML_VERSION="1.0"><entry key="settings.webUi.port" value="{port}"/></map>\n'
-            )
+            (directory / "home").mkdir(parents=True)
             (directory / "home/alpha.txt").write_text(label + ": alpha")
-            args = ["-Xmx768m", "-Djava.awt.headless=true", f"-Duser.home={directory}/home",
-                    f"-Djava.util.prefs.userRoot={directory}/prefs", f"-Djava.util.prefs.systemRoot={directory}/system-prefs",
-                    f"-Djava.io.tmpdir={directory}/tmp", f"-Dfolderspan.webUi.root={distribution}",
-                    "-cp", os.pathsep.join(classpath), "com.folderspan.runtime.MainKt"]
-            argfile = directory / "java.args"
-            argfile.write_text("\n".join('"' + item.replace('\\', '\\\\').replace('"', '\\"') + '"' for item in args))
-            child = start([java, "@" + str(argfile)], directory, directory / "runtime.log", env=runtime_env)
-            url = f"http://127.0.0.1:{port}"
+            log = directory / "runtime.log"
+            child = start(
+                [str(binary), "--data-dir", str(directory / "data"),
+                 "--web-root", str(distribution), "--bind-address", "127.0.0.1", "--port", "0"],
+                directory, log,
+                env={**runtime_env, "HOME": str(directory / "home"), "XDG_DATA_HOME": str(directory / "xdg")},
+            )
             deadline = time.monotonic() + 45
             while True:
                 if child.poll() is not None or time.monotonic() >= deadline:
                     raise RuntimeError(f"Runtime {label} failed; inspect its private runtime.log")
+                startup = re.search(r"^FolderSpanHeadless v(\d+): (http://127\.0\.0\.1:\d+) and ", log.read_text(), re.M)
+                if startup is None:
+                    time.sleep(0.1)
+                    continue
+                version, url = int(startup[1]), startup[2]
                 try:
                     with urllib.request.urlopen(url + "/api/web-ui/bootstrap", timeout=1) as reply:
-                        if json.load(reply) == {"mode": "attached", "protocolVersion": 4, "transport": "websocket"}:
+                        if json.load(reply) == {"mode": "attached", "protocolVersion": version, "transport": "websocket"}:
                             break
                 except (OSError, ValueError):
                     time.sleep(0.1)
-            secret = re.search(r"fwui_[A-Za-z0-9_]+", (directory / "runtime.log").read_text())
+            secret = re.search(r"^Web UI key \(shown once\): (fwui_[A-Za-z0-9_]+)$", log.read_text(), re.M)
             if secret is None:
                 raise RuntimeError("Disposable Runtime did not generate its credential")
             secret_file = directory / "secret.txt"
             secret_file.touch(mode=0o600)
-            secret_file.write_text(secret.group())
+            secret_file.write_text(secret[1])
             device_port = free_device_port()
-            runtimes.append({"url": url, "directory": str(directory), "pid": child.pid,
+            runtimes.append({"url": url, "protocolVersion": version, "directory": str(directory), "pid": child.pid,
                              "devicePort": device_port, "sharePort": free_port(), "mcpPort": free_port()})
         fixtures = {"site": {"url": site_url, "pid": site.pid}, "runtimes": runtimes}
         (output / "fixtures.json").write_text(json.dumps(fixtures, indent=2))

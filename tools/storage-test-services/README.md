@@ -30,7 +30,7 @@ cloud-fixture.py 模拟 Login Flow v2、WebDAV、Seafile 账号/资料库 Token 
 
 ## 两个 Headless Runtime
 
-使用 :app:headlessRuntime:createDistributable -PruntimeWebUi=none 生成应用镜像。在任务专用 Podman 网络中启动两个数据目录独立的 Runtime，以及别名为 cloud-fixture 的受控服务。Runtime 使用不同的临时 /data，设置 JAVA_TOOL_OPTIONS=-Duser.home=/data，只发布 127.0.0.1 的 12043 端口。
+从 `FolderSpanHeadless/` 构建原生二进制。在任务专用 Podman 网络中启动两个数据目录独立的宿主，以及别名为 cloud-fixture 的受控服务。宿主分别挂载临时 `/data`，设置 `XDG_DATA_HOME=/data/desktop` 并传入 `--data-dir /data/headless`。每个容器的 12043 端口只发布到主机回环地址，使用不同的主机端口。
 
 headless-smoke.cjs 通过真实登录、二进制 WebSocket 管理协议和 HTTP 文件传输执行检查。配置文件是数组，包含 name 为 a、b、fixture 的条目；a/b 包含 url 和一次性 setup secret，fixture 包含从宿主机访问的 url。配置文件权限必须为 0600，不进入仓库。
 

@@ -6,6 +6,7 @@
 - `app/androidApp/`：Android 应用入口模块，包含 `MainActivity`、Manifest、Android 资源、签名与打包配置。
 - `app/desktopApp/`：Desktop (JVM) 应用入口模块，包含桌面 `main()`、托盘集成与原生分发配置。
 - `app/webApp/`：Web (JS/Wasm) 应用入口模块，包含浏览器 `main()` 与 Web 资源。
+- 独立无界面宿主在同级 `FolderSpanHeadless/`。新增或修改 Headless 能力、Web 管理协议或宿主调用时，同步更新 Rust 实现、配套 Web 锁定信息和受影响的契约测试。
 - `app/iosApp/iosApp`：iOS 入口工程（用 Xcode 管理）。
 - `core/`：共享领域/数据逻辑。核心代码在 `core/src/commonMain/kotlin`，SQLDelight schema 在 `core/src/commonMain/sqldelight`，资源在 `core/src/commonMain/composeResources`。
 - `proMain/`：独立的 Pro Kotlin Multiplatform 模块。共享源码位于 `proMain/kotlin`，并依赖 `:core`。

@@ -46,12 +46,14 @@ async function main() {
     const platform = observePlatform(page);
     const navigation = [];
     page.on('framenavigated', frame => { if (frame === page.mainFrame()) navigation.push(frame.url()); });
-    const errors = [], requests = [], sessions = new Map(), checks = [], tokenOrigins = new Map();
+    const errors = [], requests = [], fileResponses = [], sessions = new Map(), checks = [], tokenOrigins = new Map();
     page.on('pageerror', error => errors.push(error.stack || error.message));
-    page.on('response', async response => {
-        if (response.url().endsWith('/api/web-ui/login') && response.status() === 200) {
-            const login = await response.json(); tokenOrigins.set(login.sessionToken, new URL(response.url()).origin);
-        }
+    platform.on('response', async response => {
+        const pathname = new URL(response.url()).pathname;
+        if (!pathname.startsWith('/api/web-ui/platform/files')) return;
+        const status = response.status();
+        const failure = status >= 400 ? await response.json().catch(() => null) : null;
+        fileResponses.push({ method: response.request().method(), path: pathname, status, code: failure?.code });
     });
     page.on('request', request => {
         if (!request.url().includes('/api/web-ui/')) return;
@@ -65,7 +67,6 @@ async function main() {
         requestAnimationFrame(tick);
     }));
     const click = async (x, y) => { await page.bringToFront(); await page.mouse.click(x, y); await render(); };
-    const fill = async (x, y, value) => { await click(x, y); await page.keyboard.press('Control+A'); await page.keyboard.insertText(value); await render(); };
     async function field(index, value) {
         await page.getByRole('textbox').nth(index).click({ force: true });
         await render(); await page.keyboard.press('Control+A'); await page.keyboard.insertText(value); await render();
@@ -76,7 +77,7 @@ async function main() {
             await page.screenshot({ path: path.join(output, 'switch-before.png') });
             let focused = false;
             for (let attempt = 0; attempt < 3 && !focused; attempt++) {
-                await click(600, 330);
+                await click(600, 367);
                 focused = await page.waitForFunction(() => {
                     let element = document.activeElement;
                     while (element?.shadowRoot?.activeElement) element = element.shadowRoot.activeElement;
@@ -87,7 +88,7 @@ async function main() {
             await page.keyboard.press('Control+A');
             await page.keyboard.insertText(fixtures.runtimes[index].url); await render();
             await page.screenshot({ path: path.join(output, 'switch-address.png') });
-            await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.mouse.click(640, 576)]);
+            await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.mouse.click(640, 608)]);
         } else {
             await page.getByRole('heading', { name: 'Sign in to FolderSpan', exact: true }).waitFor();
             await field(0, fixtures.runtimes[index].url);
@@ -99,11 +100,15 @@ async function main() {
     async function login(index) {
         await field(1, secrets[index].trim());
         const businessStarted = platform.waitForRequest(r => r.url().includes('/platform/files/'), { timeout: 30000 });
-        const authenticated = platform.waitForResponse(r => r.url() === fixtures.runtimes[index].url + '/api/web-ui/login' && r.request().method() === 'POST');
-        await page.getByRole('button', { name: 'Sign in', exact: true }).click({ force: true });
-        const response = await authenticated;
-        assert.equal(response.status(), 200);
-        sessions.set(index, await response.json());
+        const authenticated = platform.waitForResponse(r => r.url() === fixtures.runtimes[index].url + '/api/web-ui/login' && r.request().method() === 'POST')
+            .then(async response => {
+                assert.equal(response.status(), 200);
+                return response.json();
+            });
+        // Compose can expose accessibility nodes without hit-testable bounds.
+        await page.getByRole('button', { name: 'Sign in', exact: true })
+            .click({ force: true, timeout: 1500 }).catch(() => page.mouse.click(640, 592));
+        sessions.set(index, await authenticated);
         tokenOrigins.set(sessions.get(index).sessionToken, fixtures.runtimes[index].url);
         await businessStarted;
         await render();
@@ -111,20 +116,20 @@ async function main() {
         console.log(checks.at(-1));
     }
     async function api(index, method, suffix, body) {
+        const { url: origin, protocolVersion } = fixtures.runtimes[index];
         const selected = await page.evaluate(() => sessionStorage.getItem('folderspan.webui.target'));
-        if (selected === fixtures.runtimes[index].url && !suffix.startsWith('platform/files/content?')) {
-            return page.evaluate(fixtureCommand, { origin: fixtures.runtimes[index].url,
-                secret: secrets[index].trim(), method, suffix, body });
+        if (selected === origin && !suffix.startsWith('platform/files/content?')) {
+            return page.evaluate(fixtureCommand, { origin, protocolVersion, secret: secrets[index].trim(), method, suffix, body });
         }
-        return page.evaluate(async ({ origin, token, method, suffix, body }) => {
+        return page.evaluate(async ({ origin, protocolVersion, token, method, suffix, body }) => {
             const reply = await fetch(origin + '/api/web-ui/' + suffix, {
-                method, credentials: 'omit', headers: { 'X-FolderSpan-WebUi-Session': token, 'X-FolderSpan-WebUi-Version': '4',
+                method, credentials: 'omit', headers: { 'X-FolderSpan-WebUi-Session': token, 'X-FolderSpan-WebUi-Version': String(protocolVersion),
                     ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
                 body: body === undefined ? undefined : JSON.stringify(body),
             });
             const bytes = new Uint8Array(await reply.arrayBuffer());
             return { status: reply.status, text: new TextDecoder().decode(bytes), bytes: Array.from(bytes) };
-        }, { origin: fixtures.runtimes[index].url, token: sessions.get(index).sessionToken, method, suffix, body });
+        }, { origin, protocolVersion, token: sessions.get(index).sessionToken, method, suffix, body });
     }
     async function fileFlow(index) {
         const root = path.join(fixtures.runtimes[index].directory, 'home');
@@ -137,12 +142,16 @@ async function main() {
             document.dispatchEvent(new DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true }));
         }, { name, bytes });
         const destination = path.join(root, name);
+        const expected = Buffer.from(bytes);
         const deadline = Date.now() + 30000;
-        while ((await fs.stat(destination).catch(() => null))?.size !== bytes.length) {
-            assert.ok(Date.now() < deadline, 'Shared browser import task did not finish');
+        // Sized writes can allocate the complete destination before the last chunk arrives.
+        while (!(await fs.readFile(destination).catch(error => {
+            if (error.code === 'ENOENT') return null;
+            throw error;
+        }))?.equals(expected)) {
+            assert.ok(Date.now() < deadline, 'Shared browser import did not produce the expected bytes');
             await new Promise(resolve => setTimeout(resolve, 100));
         }
-        assert.deepEqual(await fs.readFile(destination), Buffer.from(bytes));
         const range = await api(index, 'GET', 'platform/files/content?path=' + encodeURIComponent(destination) + '&offset=1048570&length=10');
         assert.equal(range.status, 200);
         assert.deepEqual(range.bytes, bytes.slice(1048570, 1048580));
@@ -170,7 +179,8 @@ async function main() {
         checks.push('Share listener → WebSocket callback → browser business → streamed HTTP response');
         const firstCache = sessions.get(0).host.cache;
         await click(332, 31);
-        await click(450, 232);
+        await page.getByText('Switch target', {exact: true}).click({force: true, timeout: 1500})
+            .catch(() => click(450, 182));
         await select(1, true);
         await login(1);
         await fileFlow(1);
@@ -215,7 +225,7 @@ async function main() {
             await page.screenshot({ path: path.join(output, 'failure.png') }).catch(() => {});
             await fs.writeFile(path.join(output, 'failure-dom.txt'), await page.locator('body').innerText().catch(() => ''));
         }
-        await fs.writeFile(path.join(output, 'failure.json'), JSON.stringify({ message: error.message, errors, checks, navigation, selectedTarget: await page.evaluate(() => sessionStorage.getItem('folderspan.webui.target')).catch(() => null), requests: requests.map(({token, ...request}) => request) }, null, 2));
+        await fs.writeFile(path.join(output, 'failure.json'), JSON.stringify({ message: error.message, errors, checks, navigation, selectedTarget: await page.evaluate(() => sessionStorage.getItem('folderspan.webui.target')).catch(() => null), requests: requests.map(({token, ...request}) => request), fileResponses }, null, 2));
         throw error;
     } finally { await browser.close(); }
 }

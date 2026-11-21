@@ -1,11 +1,11 @@
 # headless-runtime Specification
 
 ## Purpose
-提供无窗口的 JVM 平台能力服务，托管 Web 资源并管理受鉴权会话所属的原生资源；共享业务运行在客户端。
+提供由 FolderSpanHeadless 提供的无窗口 Rust 平台能力服务，托管 Web 资源并管理受鉴权会话所属的原生资源；共享业务运行在客户端。
 
 ## Requirements
 ### Requirement: Headless process starts only platform infrastructure
-Headless Runtime SHALL 仅启动日志、鉴权、静态资源与平台 HTTP 监听，不依赖共享 UI 模块，不创建业务数据库、TaskState、SyncState、DeviceState、FileShareState 或账号业务调度器。JVM 文件、网络、TLS 和监听实现 SHALL 复用原生平台代码。Desktop SHALL 保留本地业务生命周期。
+Headless Runtime SHALL 仅启动日志、鉴权、静态资源与平台 HTTP 监听，不依赖共享 UI 模块，不创建业务数据库、TaskState、SyncState、DeviceState、FileShareState 或账号业务调度器。宿主 SHALL 提供管理协议约定的文件、网络、TLS 和监听能力。Desktop SHALL 保留本地业务生命周期。
 
 #### Scenario: Start without a browser
 - **WHEN** Headless Runtime 完成启动且没有浏览器登录
@@ -13,7 +13,7 @@ Headless Runtime SHALL 仅启动日志、鉴权、静态资源与平台 HTTP 监
 - **AND** 不运行任务、同步或分享业务调度器，不出现窗口或托盘
 
 ### Requirement: Runtime serves the matching Web distribution
-Runtime SHALL 在默认端口 `12043` 提供 HTTP/HTTPS、静态 Web 资源和平台 API，打印 HTTPS 优先的可访问地址。生产发行 SHALL 嵌入对应协议版本的 Web 分发；未知资源 SHALL 返回 404，不解释为宿主文件路径。
+Runtime SHALL 在默认端口 `12043` 提供 HTTP/HTTPS、静态 Web 资源和平台 API，打印可访问的 HTTP 和 HTTPS 地址。内置界面的发行包 SHALL 携带配套 Web 分发；未知资源 SHALL 返回 404，不解释为宿主文件路径。
 
 Web UI 管理监听和 `12043` SHALL 仅属于 Headless Runtime；Desktop、Android、iOS SHALL NOT 启动该管理服务，各客户端共享 DI SHALL NOT 注册宿主 Web UI 服务。原有设备、分享和 MCP 服务 SHALL 保持各自端口。浏览器 SHALL 作为客户端连接 Runtime，不绑定管理端口。
 

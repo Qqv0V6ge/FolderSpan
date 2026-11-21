@@ -32,7 +32,7 @@ class SinglePackageWorkflowsTest(unittest.TestCase):
             for entry in native:
                 label, output, task = entry["label"], entry["paths"], entry["tasks"]
                 with self.subTest(workflow=path.name, platform=label, output=output):
-                    module = re.search(r":app:(desktopApp|headlessRuntime):", task).group(1)
+                    module = re.search(r":app:(desktopApp):", task).group(1)
                     mode = "Release" if "/main-release/" in output else ""
                     if label.startswith("linux-"):
                         selected, extension = f"package{mode}TarGz", ".tar.gz"
@@ -49,7 +49,7 @@ class SinglePackageWorkflowsTest(unittest.TestCase):
                     self.assertTrue(output.endswith(extension))
                     self.assertEqual(len(output.splitlines()), 1)
                 entries += 1
-        self.assertEqual(entries, 24)
+        self.assertEqual(entries, 12)
 
     def test_upload_guard_accepts_one_package_and_rejects_missing_or_duplicate_files(self):
         guards = 0
@@ -74,7 +74,7 @@ class SinglePackageWorkflowsTest(unittest.TestCase):
                         with self.subTest(workflow=path.name, packages=count):
                             self.assertEqual(result.returncode == 0, count == 1, result.stdout + result.stderr)
                 guards += 1
-        self.assertEqual(guards, 4)
+        self.assertEqual(guards, 2)
 
     def test_android_release_only_builds_and_uploads_apk(self):
         text = (WORKFLOWS / "build-release.yml").read_text()
