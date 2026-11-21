@@ -14,8 +14,23 @@ async function main() {
     const secrets = await Promise.all(fixtures.runtimes.map(r => fs.readFile(path.join(r.directory, 'secret.txt'), 'utf8')));
     const browser = await chromium.launch({ executablePath: process.env.FOLDERSPAN_CHROMIUM, args: ['--enable-unsafe-swiftshader'] });
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'en-US' });
+    const loginResults = new Map();
+    await context.exposeBinding('__webUiFixtureLogin', (_, origin, result) => {
+        loginResults.set(origin, result);
+    });
     await context.addInitScript(runtimes => {
         const NativeWebSocket = globalThis.WebSocket;
+        const fetch = globalThis.fetch.bind(globalThis);
+        const origins = new Set(runtimes.map(runtime => runtime.url));
+        globalThis.fetch = async (...args) => {
+            const response = await fetch(...args);
+            const url = response.url && new URL(response.url);
+            if (response.ok && url && origins.has(url.origin) && url.pathname === '/api/web-ui/login') {
+                // Capture before Compose can reload and discard the DevTools response body.
+                await globalThis.__webUiFixtureLogin(url.origin, await response.clone().json());
+            }
+            return response;
+        };
         const managementSockets = [];
         globalThis.WebSocket = class extends NativeWebSocket {
             constructor(...args) {
@@ -95,22 +110,27 @@ async function main() {
             await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.getByRole('button', { name: 'Switch target', exact: true }).click({ force: true })]);
         }
         await render();
-        assert.equal(await page.evaluate(() => sessionStorage.getItem('folderspan.webui.target')), fixtures.runtimes[index].url);
+        const selected = await page.evaluate(() => sessionStorage.getItem('folderspan.webui.target'));
+        if (connectedCanvas && selected !== fixtures.runtimes[index].url) {
+            checks.push('The client required another target selection from the sign-in form after logout');
+            console.log('The client reloaded to the previous target on logout; selecting from the sign-in form');
+            return select(index);
+        }
+        assert.equal(selected, fixtures.runtimes[index].url);
     }
     async function login(index) {
+        const origin = fixtures.runtimes[index].url;
+        loginResults.delete(origin);
         await field(1, secrets[index].trim());
-        const businessStarted = platform.waitForRequest(r => r.url().includes('/platform/files/'), { timeout: 30000 });
-        const authenticated = platform.waitForResponse(r => r.url() === fixtures.runtimes[index].url + '/api/web-ui/login' && r.request().method() === 'POST')
-            .then(async response => {
-                assert.equal(response.status(), 200);
-                return response.json();
-            });
+        const businessStarted = platform.waitForRequest(r => r.url().startsWith(origin + '/api/web-ui/platform/files/'), { timeout: 30000 });
         // Compose can expose accessibility nodes without hit-testable bounds.
         await page.getByRole('button', { name: 'Sign in', exact: true })
             .click({ force: true, timeout: 1500 }).catch(() => page.mouse.click(640, 592));
-        sessions.set(index, await authenticated);
-        tokenOrigins.set(sessions.get(index).sessionToken, fixtures.runtimes[index].url);
         await businessStarted;
+        const login = loginResults.get(origin);
+        assert.ok(login?.ok && login.host?.cache && login.sessionToken, 'Runtime did not complete login');
+        sessions.set(index, login);
+        tokenOrigins.set(login.sessionToken, origin);
         await render();
         checks.push(`Runtime ${index} login starts browser business`);
         console.log(checks.at(-1));
