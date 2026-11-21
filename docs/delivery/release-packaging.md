@@ -247,7 +247,7 @@ iOS 依赖 CocoaPods、WebRTC-SDK 和项目所需的原生网络 XCFramework。�
 ### 准备
 
 1. 在 `app/iosApp/Configuration/Config.xcconfig` 中设置 `TEAM_ID`、版本号和 Bundle ID。
-2. 安装 Pod 依赖：
+2. Pro 版打包前安装 WebRTC SDK：
 
    ```bash
    cd app/iosApp
@@ -255,7 +255,7 @@ iOS 依赖 CocoaPods、WebRTC-SDK 和项目所需的原生网络 XCFramework。�
    cd ../..
    ```
 
-3. 始终使用 `app/iosApp/iosApp.xcworkspace`，不要使用单独的 `.xcodeproj`。
+3. 普通版设置 `ORG_GRADLE_PROJECT_includeProMain=false`，可以直接打开 `app/iosApp/iosApp.xcworkspace` 构建。
 
 ### 生成 Archive
 
