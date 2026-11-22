@@ -367,7 +367,7 @@ app/webApp/build/dist/composeWebCompatibility/productionExecutable/
 
 ## FolderSpanHeadless
 
-在同级 `FolderSpanHeadless/` 构建宿主。便携包使用 Windows ZIP、Linux/macOS TAR.GZ，并可携带配套普通版 JS 或 Wasm 界面。将包解压到独立目录后运行，不需要 Java。Pro 使用获准分发的原生二进制和配套的外置 Pro Web 制品。
+在同级 `FolderSpanHeadless/` 构建普通版宿主。便携包使用 Windows ZIP、Linux/macOS TAR.GZ，可内置配套普通版 JS 或 Wasm。解压后运行宿主，无需 Java。获得私有 Rust 实现访问权限后，可将 `FolderSpanHeadlessPro/` 检出或链接至宿主的 `pro/`，并为 Cargo 增加 `--features pro`。Pro 便携包配合同一次构建的外置 Pro Web 使用。两版的 Actions 入口和源码访问范围见 [CI/CD 自动打包与发布](ci-cd-pipeline.md#folderspanheadless)。
 
 ```bash
 cargo build --release --locked --target <Rust 目标>

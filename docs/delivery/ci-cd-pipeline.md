@@ -69,7 +69,9 @@ Web 冷构建在托管 Linux Runner 上可能超过 40 分钟，因此正式 Web
 
 ## FolderSpanHeadless
 
-独立 Rust 宿主在同级 `FolderSpanHeadless/` 仓库运行编译、测试与便携打包。客户端工作流继续构建 Compose Web JS/Wasm，宿主按 `upstream.lock.json` 校验配套制品。打包与启动见 [Release 打包指南](release-packaging.md#folderspanheadless)。旧 `headless-v*` 标签保留既有安装包与构建历史。
+在 `FolderSpanPublic/` 对应仓库的 Actions 手动运行 **Package FolderSpanHeadless**，选择构建普通版、Pro 或两版，再选择 JS 或 Wasm 及目标平台。普通版由公开 Rust 宿主和普通版 Web 构建。Pro 由公开入口触发 `FolderSpanHeadlessPro/` 对应的私有工作流，私有运行检出 Rust Pro 实现与客户端固定的 `proMain`，并保存构建日志和制品。两个流程均生成本次构建的 `upstream.lock.json` 校验配套制品。打包与启动见 [Release 打包指南](release-packaging.md#folderspanheadless)。旧 `headless-v*` 标签保留既有安装包与构建历史。
+
+在公开客户端和私有 Rust Pro 仓库分别设置 `HEADLESS_REPOSITORY` 和 `HEADLESS_REF`，将它们指向同一个公开宿主仓库和完整提交 SHA。Pro 所需的触发令牌与 `proMain` 只读令牌分别在公开入口的 `headless-pro-dispatch` Environment 和私有 Rust Pro 仓库设置，详见私有仓库的 README。
 
 ## 自动发布产物
 
