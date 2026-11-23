@@ -56,3 +56,7 @@ iOS 通过 Xcode 打开 `app/iosApp/` 并运行。
 - 登录、注册页的账号与在线服务协议通过 `proMain/kotlin/com/folderspan/pro/presentation/component/FeatureFormUi.kt` 中的地址打开，沿用 `https://folderspan.com/legal/user-agreement`、`https://folderspan.com/legal/privacy-policy`；正文在 docs 仓库的 `src/pages/legal/user-agreement.md`、`privacy-policy.md`。两套协议分别维护，不能以软件协议同意状态代替账号服务的确认。
 - 涉及文件访问、传输、同步备份、内容加密、插件、MCP 或在线服务的数据处理变化时，同步评估并更新相应协议；区分本机处理、指定设备或第三方服务与运营者在线服务，按实际实现描述权限、数据传输、清理和恢复能力。
 - 变更协议段落时同步维护 `WelcomeAgreementScreenTest`，运行相关 JVM 测试；核对中英文资源、docs 正文及站内协议链接。仅修改本指南时检查文档差异即可，无需重新构建。
+
+## 设计模式 & 公共模块记录
+
+- 2026-11-23 - 公共模块 - `IosDatabaseStorage` - 统一 iOS 数据库目录、旧库迁移、文件保护和数据清理路径。
