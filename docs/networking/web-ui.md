@@ -4,11 +4,11 @@ FolderSpan Desktop 与独立 Rust 宿主 FolderSpanHeadless 共用 `instance.loc
 
 ## 启动 FolderSpanHeadless
 
-解压便携包后运行 `./folderspan-headless`，Windows 使用 `folderspan-headless.exe`。需要外置界面时，传入 `--web-root /path/to/pinned-web`。首次启动在控制台显示地址和访问密钥（`fwui_` 前缀），密钥只显示一次。默认监听端口为 `12043`，仅本机使用时可设置 `--bind-address 127.0.0.1`。
+解压便携包后运行 `./folderspan-headless`，Windows 使用 `folderspan-headless.exe`。需要外置界面时，传入 `--web-root /path/to/pinned-web`。交互启动后直接进入终端管理界面（TUI）。首次部署进入「访问控制」，选择「新增密钥」并保存。然后在「服务启停」中选中「启动服务」，按 `Enter` 启动。密钥使用 `fwui_` 前缀，生成后只显示一次。默认监听端口为 `12043`，仅本机使用时可在部署配置中将监听地址设为 `127.0.0.1`。
 
 宿主启动管理、鉴权和静态资源服务。任务、同步、分享等业务由浏览器管理，相关的原生监听器根据已登录会话的请求创建。Desktop 继续在本地启动业务服务，使用同一实例锁。
 
-从旧 JVM Headless 切换时，先停止旧进程并保留其数据，再把 Rust 便携包解压到独立目录，打开配套 Web 并输入新宿主生成的密钥。Rust 宿主单独保存密钥、证书和宿主状态。浏览器按宿主地址隔离本地数据。更换 TLS 证书后，应通过可信渠道核对新指纹，再更新浏览器或设备的信任记录。
+从旧 JVM Headless 切换时，先停止旧进程并保留其数据，再把 Rust 便携包解压到独立目录，在 TUI 中创建密钥并启动服务，打开配套 Web 后输入该密钥。Rust 宿主单独保存密钥、证书和宿主状态。浏览器按宿主地址隔离本地数据。更换 TLS 证书后，应通过可信渠道核对新指纹，再更新浏览器或设备的信任记录。
 
 ## 登录与切换目标
 
@@ -26,17 +26,16 @@ JS 和 Wasm 页面通过当前已认证的 Runtime 建立设备 TLS 连接。远
 
 FolderSpanHeadless 支持版本 1 的直连邀请。官方房间使用 Pro 宿主与配套 Pro JS/Wasm，浏览器登录后通过宿主连接官方 WSS 网关。
 
-## 丢失访问密钥时重置
+## 终端部署与诊断
 
-先停止当前用户下运行的 FolderSpan Desktop 或 headless，然后在宿主发行目录执行：
+- `1` 管理由本次 TUI 启动的服务。退出 TUI 时确认停止服务。systemd 或容器等无交互终端的环境直接启动宿主，首次部署先在同一数据目录创建访问密钥。
+- `2` 用方向键选择数据目录或配置项，按 `Enter` 切换或编辑。修改监听地址、端口、Web 资源目录和 Origin 后，选中「保存配置」或按 `Ctrl+S` 一次保存。修改前先停止当前用户下运行的 Desktop 或 Headless。保存的配置供同一数据目录使用，显式启动参数和环境变量优先。
+- `3` 查看服务状态、监听地址和数据目录。`4` 检查端口占用、TLS 证书和 Web 入口。用方向键或 `Tab` 选择检查项，按 `Enter` 查看明细。诊断页的「导出摘要」和主菜单的 `5` 都可保存摘要，内容包含本机路径和证书指纹。
+- `6` 管理独立 Web 访问密钥。丢失密钥时先停机，选中密钥并打开「重置密钥」。确认后保存仅显示一次的新密钥，重启服务后用它登录。重置只替换选中的密钥。
 
-```bash
-./folderspan-headless --reset-web-ui-key
-```
+**完全访问**沿用宿主原有权限。**自定义授权**可对目录分配只读或读写，并分别允许网盘、设备、分享、MCP 和出站 HTTP。权限编辑依次经过「名称」「功能」「目录」「复核」。密钥名称可自行填写。方向键选择项目，`Tab` 切换操作区，`Enter` 确认。选中目录后，在右栏设置只读或读写，最后在「复核」中选择「保存权限」。读写权限包含创建、修改、移动和删除。Web 会话使用登录密钥对应的权限，授权变更在下次启动后生效。
 
-该命令取得同一把实例锁后更换 Web UI 密钥，在控制台显示一次新的 `fwui_` 密钥并退出，不启动后台业务或管理监听器。其他实例仍在运行时会拒绝重置。保存新密钥，再用普通 `./folderspan-headless` 命令启动并登录；旧密钥失效，停止进程时原管理会话也已结束。
-
-必须使用运行 FolderSpan 的同一系统用户和数据目录。Linux 默认将密钥哈希加密保存在 `~/.local/share/FolderSpan/secure-settings/values.v1`，不保存原始访问密钥，不能从文件找回。重置不清除账号、设备身份或文件分享凭据；不要删除整个 `secure-settings` 目录。
+首次保存密钥变更时会升级本机凭据文件。升级后的文件适用于支持多密钥的宿主。回退到旧版时，使用隔离的数据目录按旧版流程重新签发密钥，再分别核对需要恢复的存储和设备配置。
 
 ## 端口、协议与静态资源
 
@@ -52,7 +51,7 @@ FolderSpanHeadless 支持版本 1 的直连邀请。官方房间使用 Pro 宿�
 - 登录接口 `POST /api/web-ui/login` 在 JSON 中返回会话令牌，供 HTTP 正文请求的 `X-FolderSpan-WebUi-Session` header 和 WebSocket 首条认证消息使用；不使用 cookie 自动授权。空闲 12 小时过期，最多 16 个并发会话。
 - 未认证可以加载静态资源和 bootstrap；受保护的平台 API 与登出未登录返回 401。
 - Host 必须是回环或已广告的 Web UI 主机。Headless 默认接受合法 HTTP/HTTPS Origin 的跨域登录、预检、平台操作与 WebSocket 连接；访问密钥和显式会话令牌仍必需。未携带 Origin 的客户端仍须通过 Host 与会话鉴权。用 MCP Token 登录会被拒绝。
-- 如需限制跨域来源，启动进程前设置 `FOLDERSPAN_WEB_UI_ALLOWED_ORIGINS`，以逗号分隔完整 HTTP/HTTPS Origin，例如 `http://localhost:8080,https://files.example.com`；此时仅接受同源和白名单来源，其他来源返回 403。未设置时默认使用 `*`，显式设为空值则仅接受同源。只支持完整的 `*`，不支持 `https://*.example.com` 等部分通配符；来源不允许路径或凭据，IPv4 必须使用无前导零的四段十进制地址，IPv6 的完整和压缩写法按地址值匹配。无效配置会阻止管理监听启动。配置白名单后切换 Runtime 时，目标 Runtime 也必须信任当前页面来源。
+- 如需限制跨域来源，可在 TUI 的部署配置中填写 Origin，或设置覆盖该配置的 `FOLDERSPAN_WEB_UI_ALLOWED_ORIGINS` 环境变量。多个完整 HTTP/HTTPS Origin 以逗号分隔，例如 `http://localhost:8080,https://files.example.com`；此时仅接受同源和白名单来源，其他来源返回 403。没有保存配置或环境变量时默认使用 `*`，显式设为空值则仅接受同源。只支持完整的 `*`，不支持 `https://*.example.com` 等部分通配符；来源不允许路径或凭据，IPv4 必须使用无前导零的四段十进制地址，IPv6 的完整和压缩写法按地址值匹配。无效配置会阻止管理监听启动。配置白名单后切换 Runtime 时，目标 Runtime 也必须信任当前页面来源。
 - API 只对已获准的 Origin 回显精确 CORS 来源，并设置 `Vary: Origin`；静态资源与无 Origin 请求不提供 CORS 头。
 - 登录页在明文 HTTP 下持续显示风险提示。不信任的网络应使用打印的 HTTPS 地址；浏览器需要自行信任设备自签名证书。
 
