@@ -162,7 +162,8 @@ class PluginDevtoolsLiveUiTest {
                                 Box(Modifier.weight(1f).fillMaxHeight().testTag("development")) {
                                     development?.let { tree -> PluginUiRenderer(tree, emptyMap(), { action ->
                                         scope.launch { environment.sendUserEvent(id, event(action)) }
-                                    }, highlight = environment.developmentHighlight.collectAsState().value) }
+                                    }, highlight = environment.developmentHighlight.collectAsState().value,
+                                        inspection = PluginPageInspection(environment, id, "main")) }
                                 }
                                 Box(Modifier.weight(1f).fillMaxHeight().testTag("formal")) {
                                     formal?.let { tree -> PluginUiRenderer(tree, emptyMap(), { action ->

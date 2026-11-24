@@ -182,6 +182,7 @@ internal class PluginPageScreen(private val id: String, private val page: String
             } } else null,
             overlays = pluginOverlays,
             highlight = highlight,
+            inspection = environment?.let { PluginPageInspection(it, id, page) },
             onContext = { context = it },
             onEvent = { event ->
                 eventSequence[0] = event.sequence
@@ -242,6 +243,7 @@ internal fun PluginPageContent(
     authorizationFailure: PluginLicenseFailure? = null,
     onAuthorizationRecovery: ((PluginAuthorizationRecovery) -> Unit)? = null,
     pluginName: String = title,
+    inspection: PluginPageInspection? = null,
 ) {
     BoxWithConstraints(modifier.fillMaxSize().onPreviewKeyEvent { event ->
         if (event.key == Key.Escape && event.type == KeyEventType.KeyUp) { onBack(); true } else false
@@ -256,7 +258,7 @@ internal fun PluginPageContent(
                     Modifier.verticalScroll(rememberScrollState()), onAuthorizationRecovery, pluginName)
                 else ErrorBase(text = it.message ?: AppStrings.ui_operation_failed, actionLabel = AppStrings.plugin_reload, onAction = onReload)
             }) {
-            tree?.let { PluginUiRenderer(it, images, onEvent, Modifier.fillMaxSize(), viewState, overlays, highlight) }
+            tree?.let { PluginUiRenderer(it, images, onEvent, Modifier.fillMaxSize(), viewState, overlays, highlight, inspection) }
         }
         SnackbarHost(snackbar, Modifier.align(androidx.compose.ui.Alignment.BottomCenter))
     }

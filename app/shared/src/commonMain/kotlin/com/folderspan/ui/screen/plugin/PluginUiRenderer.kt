@@ -200,6 +200,7 @@ internal class PluginRenderContext(
     val viewState: PluginViewState,
     val overlays: PluginOverlayHost,
     private val currentHighlight: State<PluginUiNode?>,
+    private val inspectRenderedElements: Boolean = false,
 ) {
     val frame: PluginUiNode get() = currentFrame.value
     val generation: Long by derivedStateOf { currentFrame.value.generation }
@@ -224,7 +225,10 @@ internal class PluginRenderContext(
 
     @Composable
     fun render(node: PluginUiNode, modifier: Modifier = Modifier) {
-        key(node.text("key")) { PluginNode(node, this, modifier) }
+        val nodeKey = node.text("key")
+        key(nodeKey) {
+            PluginNode(node, this, if (inspectRenderedElements) modifier.inspectPublishedWidget(nodeKey) else modifier)
+        }
     }
 
     @Composable
@@ -251,6 +255,7 @@ internal fun PluginUiRenderer(
     viewState: PluginViewState = remember { PluginViewState() },
     overlays: PluginOverlayHost = remember { PluginOverlayHost() },
     highlight: JsonObject? = null,
+    inspection: PluginPageInspection? = null,
 ) {
     viewState.prepare(tree)
     viewState.sequence = maxOf(viewState.sequence, tree.eventSequence)
@@ -262,9 +267,11 @@ internal fun PluginUiRenderer(
     val currentImages = rememberUpdatedState(images)
     val currentOnEvent = rememberUpdatedState(onEvent)
     val currentHighlight = rememberUpdatedState(developmentHighlightNode(tree, highlight))
-    val context = remember(viewState, overlays) {
-        PluginRenderContext(currentFrame, currentImages, currentOnEvent, viewState, overlays, currentHighlight)
+    val inspect = inspection != null
+    val context = remember(viewState, overlays, inspect) {
+        PluginRenderContext(currentFrame, currentImages, currentOnEvent, viewState, overlays, currentHighlight, inspect)
     }
+    val inspectionModifier = renderedElementsModifier(inspection, currentFrame)
     MaterialExpressiveTheme(colorScheme = MaterialTheme.colorScheme) {
         CompositionLocalProvider(
             LocalContentColor provides MaterialTheme.colorScheme.onSurface,
@@ -275,6 +282,7 @@ internal fun PluginUiRenderer(
         ) {
             Box(
                 modifier
+                    .then(inspectionModifier)
                     .fillMaxSize()
                     .clipToBounds()
                     .focusRequester(overlays.pageFocus)
