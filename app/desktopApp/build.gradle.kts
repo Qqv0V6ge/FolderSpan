@@ -7,9 +7,12 @@ import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.TaskAction
 import org.gradle.api.tasks.Optional
+import org.gradle.api.services.BuildService
+import org.gradle.api.services.BuildServiceParameters
 import org.gradle.process.ExecOperations
 import org.gradle.api.file.FileSystemOperations
 import java.io.ByteArrayOutputStream
+import java.nio.file.Files
 import javax.inject.Inject
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import org.jetbrains.compose.desktop.application.tasks.AbstractJLinkTask
@@ -21,6 +24,30 @@ plugins {
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeHotReload)
     alias(libs.plugins.composeCompiler)
+}
+
+abstract class DesktopRunClasspath : BuildService<BuildServiceParameters.None>, AutoCloseable {
+    private var snapshot: File? = null
+
+    fun isolate(classpath: Set<File>, workspace: File): List<File> {
+        check(snapshot == null)
+        val directory = Files.createTempDirectory("folderspan-desktop-run-").toFile()
+        snapshot = directory
+        val workspacePath = workspace.toPath().toAbsolutePath().normalize()
+        return classpath.mapIndexed { index, entry ->
+            if (!entry.exists() || !entry.toPath().toAbsolutePath().normalize().startsWith(workspacePath)) {
+                entry
+            } else {
+                directory.resolve(index.toString()).resolve(entry.name).also { destination ->
+                    check(entry.copyRecursively(destination)) { "Could not snapshot desktop runtime entry ${entry.name}" }
+                }
+            }
+        }
+    }
+
+    override fun close() {
+        snapshot?.deleteRecursively()
+    }
 }
 
 abstract class PrepareMacStoreNatives : DefaultTask() {
@@ -463,8 +490,19 @@ tasks.withType<AbstractJLinkTask>().configureEach {
     }
 }
 
+val desktopRunClasspath = gradle.sharedServices.registerIfAbsent("folderspanDesktopRunClasspath", DesktopRunClasspath::class) {}
+val desktopWorkspace = rootProject.layout.projectDirectory.asFile
 tasks.withType<JavaExec>().configureEach {
     jvmArgs(desktopNoProxyJvmArgs)
+    if (name == "run") {
+        usesService(desktopRunClasspath)
+        val launchClasspath = objects.fileCollection()
+        doFirst {
+            // Gradle can rewrite project jars while this JVM is still loading their classes.
+            launchClasspath.setFrom(desktopRunClasspath.get().isolate(classpath.files, desktopWorkspace))
+            classpath = launchClasspath
+        }
+    }
 }
 
 if (isStandardEdition) {
