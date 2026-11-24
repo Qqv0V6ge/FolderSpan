@@ -50,7 +50,7 @@
 - docs/networking / iOS 原生网络依赖（FTP/SFTP/SMB）：docs/networking/ios-native-libs.md
 - docs/networking / 设备 HTTP 路由客户端 requestId、batchId 请求取消说明（远程分享使用会话，不在此范围）：docs/networking/http-client-request-cancel.md
 - docs/networking / MCP 流式 HTTP 服务（含原生生命周期与运行时客户端监听归属、令牌权限范围、本机默认监听与可选局域网、HTTP/HTTPS 端点、仅列出和连接已发现设备的工具、四数据源跨源操作、4 MiB 范围读取、512 KiB 直接写入/追加、目录创建、乐观并发条件、敏感度标记、同步任务执行设备检查与排队状态、安全说明）；含终态任务清理失败码、同 ID 重试与数据保护边界，以及同步模式、待处理状态、条件等待与确认边界：docs/networking/mcp-http-server.md
-- docs/networking / 无界面运行时网页界面与桌面端原有服务隔离（FolderSpanHeadless 便携部署、旧 JVM 宿主切换、独立状态、无内置界面或 JS/Wasm 制品、终端部署与诊断、多密钥分步授权及重置、端口 12043、统一运行时登录、一次重载切换与旧会话失效、移除 standalone、显式会话令牌、默认跨域访问与可选来源白名单、明文 HTTP 风险、WebSocket 平台协议与 HTTP 正文、宿主设备/FSAR 正文直接传输与分享范围响应、原生目录数量与不可读回退同步、轻量递归统计、完整文件名与冲突原因、受限目录计数边界、符号链接拒绝、有界事件推送、浏览器目标隔离与资源回收），含直连邀请和官方房间的访问与数据处理边界：docs/networking/web-ui.md
+- docs/networking / 无界面运行时网页界面与桌面端原有服务隔离（FolderSpanHeadless 便携部署、旧 JVM 宿主切换、独立状态、无内置界面或 JS/Wasm 制品、终端部署与诊断、多密钥分步授权及重置、端口 12043、统一运行时登录、一次重载切换与旧会话失效、移除 standalone、显式会话令牌、默认跨域访问与可选来源白名单、明文 HTTP 风险、WebSocket 平台协议与 HTTP 正文、宿主设备/FSAR 正文直接传输与分享范围响应、原生目录数量与不可读回退同步、轻量递归统计、完整文件名与冲突原因、受限目录计数边界、符号链接拒绝、有界事件推送、浏览器目标隔离与资源回收），含直连邀请和官方房间的访问与数据处理边界，附面向使用者的图文教程与网页练习入口：docs/networking/web-ui.md
 - docs/networking / 同账号设备局域网自动连接（含本机默认关闭开关、五分钟可信快照、严格身份字段、显式授权模式、发现/连接签名证明、防重放与临时授权撤销）：docs/networking/account-device-lan-auto-connect.md
 - docs/networking / 官方跨网房间、设备会话、ICE 候选与双栈 TURN 验收：docs/networking/device-session-over-webrtc.md
 - docs/networking / 唯一 FSAR2 小文件流格式、编解码器能力协商、会话/WebRTC/链接分享映射、原生分享只读与链接上传独立边界及跨平台回滚说明：docs/networking/fsar-stream-transfer.md
@@ -114,7 +114,7 @@
 - openspec/changes/extend-network-content-encryption / 可移植密码位置、独立认证提交、元数据与对象验证分层、有界批量读取、并发冲突、Runtime 隔离与开发态交付边界设计：openspec/changes/extend-network-content-encryption/design.md
 - openspec/changes/extend-network-content-encryption / 密钥、提交记录、共享访问、Web、表单及十协议与移动端实际验收的实施任务：openspec/changes/extend-network-content-encryption/tasks.md
 - docs/networking / 网络协议新增/维护需求清单（含 S3 Ktor 实现、iOS/网页端与断点续传）、开发态密码位置、认证追加提交、目录元数据与对象完整验证边界、有界批量读取、逻辑文件/目录操作矩阵、普通文件混用、临时空间及原生能力限制：docs/networking/network-protocol-requirements.md
-- docs/networking / 无界面运行时网页界面与桌面端原有服务隔离（FolderSpanHeadless 便携部署、旧 JVM 宿主切换、独立状态、无内置界面或 JS/Wasm 制品、终端部署与诊断、多密钥分步授权及重置、端口 12043、统一运行时登录、一次重载切换与旧会话失效、移除 standalone、显式会话令牌、默认跨域访问与可选来源白名单、明文 HTTP 风险、WebSocket 平台协议与 HTTP 正文、宿主设备/FSAR 正文直接传输与分享范围响应、原生目录数量与不可读回退同步、轻量递归统计、完整文件名与冲突原因、受限目录计数边界、符号链接拒绝、有界事件推送、浏览器目标隔离与资源回收、内容密码经受保护通道送当前 Runtime、公开位置引用与解锁上下文隔离、目标切换迟到失效及断线提交核对），含直连邀请和官方房间的访问与数据处理边界：docs/networking/web-ui.md
+- docs/networking / 无界面运行时网页界面与桌面端原有服务隔离（FolderSpanHeadless 便携部署、旧 JVM 宿主切换、独立状态、无内置界面或 JS/Wasm 制品、终端部署与诊断、多密钥分步授权及重置、端口 12043、统一运行时登录、一次重载切换与旧会话失效、移除 standalone、显式会话令牌、默认跨域访问与可选来源白名单、明文 HTTP 风险、WebSocket 平台协议与 HTTP 正文、宿主设备/FSAR 正文直接传输与分享范围响应、原生目录数量与不可读回退同步、轻量递归统计、完整文件名与冲突原因、受限目录计数边界、符号链接拒绝、有界事件推送、浏览器目标隔离与资源回收、内容密码经受保护通道送当前 Runtime、公开位置引用与解锁上下文隔离、目标切换迟到失效及断线提交核对），含直连邀请和官方房间的访问与数据处理边界，附面向使用者的图文教程与网页练习入口：docs/networking/web-ui.md
 - docs/networking / 唯一 FSAR2 小文件流格式、编解码器能力协商、会话/WebRTC/链接分享映射、设备分享会话边界与跨平台回滚说明：docs/networking/fsar-stream-transfer.md
 - docs/product / 本地/设备/会话分享/网络/WebRTC 任务传输与状态提示文本说明（含目录创建路径、扫描速度/并发与传输剩余时间）；含异常残留路径与占用空间提示、取消自动清理、重启核对、终态删除及清理失败重试/直接删除文案，含同步实时速度、实际文件并发和设备/接收/退避等待：docs/product/transfer-task-status-texts.md
 - docs/product / 设置与数据同步白名单（含远端覆盖、访问密钥、同步分类与凭据包装密钥、单项上传及失败补推、设备 ID 与动态名称边界，同步任务四模式、参与集合及当前对象引用、本机记录/基线/待确认/恢复/时区数据与临时产物归属隔离、版本限制，以及“自动连接我的设备”、公告已读水位线等本机排除项）、本机固定目标/源绑定与实际参与端排除、分类计数及分页回收/恢复明细均排除在快照外、内容加密单密码框及1024字符生成密码的独立草稿不持久化、离线待验证意图与本机密钥边界：docs/product/settings-sync-whitelist.md

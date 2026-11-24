@@ -4,6 +4,8 @@ FolderSpan Desktop 与独立 Rust 宿主 FolderSpanHeadless 共用 `instance.loc
 
 ## 启动 FolderSpanHeadless
 
+首次使用可先看[图文教程和网页练习](https://folderspan.com/docs/tutorial-headless/)。
+
 解压便携包后运行 `./folderspan-headless`，Windows 使用 `folderspan-headless.exe`。需要外置界面时，传入 `--web-root /path/to/pinned-web`。交互启动后直接进入终端管理界面（TUI）。首次部署进入「访问控制」，选择「新增密钥」并保存。然后在「服务启停」中选中「启动服务」，按 `Enter` 启动。密钥使用 `fwui_` 前缀，生成后只显示一次。默认监听端口为 `12043`，仅本机使用时可在部署配置中将监听地址设为 `127.0.0.1`。
 
 宿主启动管理、鉴权和静态资源服务。任务、同步、分享等业务由浏览器管理，相关的原生监听器根据已登录会话的请求创建。Desktop 继续在本地启动业务服务，使用同一实例锁。
