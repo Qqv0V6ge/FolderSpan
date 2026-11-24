@@ -15,6 +15,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.graphics.Color
 import com.folderspan.image.ImageFormat
 import com.folderspan.image.encodeImage
+import com.folderspan.localization.ResolvedAppLanguage
 import com.folderspan.pluginDevtoolsTheme
 import com.folderspan.plugin.*
 import com.folderspan.service.mcp.file.FileEndpointResolver
@@ -29,6 +30,7 @@ import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.*
 import org.junit.Assume.assumeTrue
@@ -53,7 +55,10 @@ class PluginDevtoolsLiveUiTest {
                 val existingOwners = Thread.getAllStackTraces().keys.filter { it.name == "folderspan-plugin-development" }.toSet()
                 val store = PluginTestBlobStore()
                 val files = PluginFileApi(FileEndpointResolver()) { _, _, _, _, _ -> JsonNull }
-                val manager = PluginDevelopmentManager(store, files, scope, { true })
+                val devtoolsLanguage = MutableStateFlow(ResolvedAppLanguage.SimplifiedChinese)
+                val manager = PluginDevelopmentManager(
+                    store, files, scope, { true }, language = devtoolsLanguage,
+                )
                 val id = "org.folderspan.devtools-live"
                 var development by mutableStateOf<PluginUiNode?>(null)
                 var formal by mutableStateOf<PluginUiNode?>(null)
@@ -281,6 +286,11 @@ class PluginDevtoolsLiveUiTest {
                     waitUntil(timeoutMillis = 15_000) { manager.projects.value.values.single().status.phase == "connected" }
                     awaitText("development", "Saved Count: 7")
                     Files.writeString(root.resolve("reconnect-url"), requireNotNull(browserUrl))
+                    awaitMarker("language-ready", browser)
+                    devtoolsLanguage.value = ResolvedAppLanguage.English
+                    awaitMarker("language-en-checked", browser)
+                    devtoolsLanguage.value = ResolvedAppLanguage.SimplifiedChinese
+                    awaitMarker("language-checked", browser)
                     awaitMarker("reconnected-browser", browser)
                     awaitText("formal", "Live Count: 1"); assertEquals(formalValue, stored(host))
                     stopService(service)
