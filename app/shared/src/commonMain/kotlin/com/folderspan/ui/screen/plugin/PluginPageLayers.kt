@@ -47,6 +47,7 @@ import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.*
 import com.folderspan.plugin.PluginUiNode
+import kotlin.math.roundToInt
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
@@ -227,6 +228,7 @@ internal fun PluginPageAnchoredLayer(
     modal: Boolean = true,
     position: String = "below",
     offset: DpOffset = DpOffset.Zero,
+    scrim: Color = Color.Transparent,
     content: @Composable () -> Unit,
 ) {
     PluginPageLayer(host) {
@@ -235,7 +237,7 @@ internal fun PluginPageAnchoredLayer(
         Box(Modifier.fillMaxSize().clipToBounds()) {
             if (modal)
                 Box(
-                    Modifier.matchParentSize().pointerInput(dismiss) {
+                    Modifier.matchParentSize().background(scrim).pointerInput(dismiss) {
                         detectTapGestures { dismiss() }
                     }
                 )
@@ -254,9 +256,15 @@ internal fun PluginPageAnchoredLayer(
                     }
                 }
             ) { measurables, constraints ->
-                val item =
-                    measurables.single().measure(constraints.copy(minWidth = 0, minHeight = 0))
                 val rect = anchor.value
+                val anchorWidth = rect.width.roundToInt().coerceIn(0, constraints.maxWidth)
+                val item = measurables.single().measure(
+                    constraints.copy(
+                        minWidth = 0,
+                        minHeight = 0,
+                        maxWidth = if (position == "over" && anchorWidth > 0) anchorWidth else constraints.maxWidth,
+                    )
+                )
                 val gapX = offset.x.roundToPx()
                 val gapY = offset.y.roundToPx()
                 val x =
@@ -271,6 +279,7 @@ internal fun PluginPageAnchoredLayer(
                     }
                 val y =
                     when (position) {
+                        "over" -> rect.top.toInt() + gapY
                         "above" -> rect.top.toInt() - item.height - gapY
                         "left",
                         "right" -> ((rect.top + rect.bottom - item.height) / 2).toInt()

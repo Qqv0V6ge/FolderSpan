@@ -174,8 +174,8 @@ internal fun pluginColors(
 @Composable
 internal fun pluginColors(node: PluginUiNode, defaults: SearchBarColors): SearchBarColors =
     defaults.copy(
-        containerColor = node.componentColor("containerColor"),
-        dividerColor = node.componentColor("dividerColor"),
+        containerColor = node.componentColor("containerColor", defaults.containerColor),
+        dividerColor = node.componentColor("dividerColor", defaults.dividerColor),
     )
 
 @Composable

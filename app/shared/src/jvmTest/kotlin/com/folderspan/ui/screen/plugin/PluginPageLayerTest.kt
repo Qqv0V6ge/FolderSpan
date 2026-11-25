@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import com.folderspan.plugin.validatePluginUiTree
 import kotlin.test.*
 import kotlinx.serialization.json.*
+import strings.AppStrings
 
 @OptIn(ExperimentalTestApi::class)
 class PluginPageLayerTest {
@@ -156,6 +157,82 @@ class PluginPageLayerTest {
                 }
                 verify()
                 runOnIdle { assertEquals(2, hostClicks) }
+            }
+        }
+    }
+
+    @Test
+    fun searchUsesOneVisibleInputAndKeepsItsQueryAcrossDismissal() {
+        for (type in listOf(
+            "SearchBar",
+            "DockedSearchBar",
+            "TopSearchBar",
+            "ExpandedFullScreenSearchBar",
+            "ExpandedFullScreenContainedSearchBar",
+            "ExpandedDockedSearchBar",
+            "ExpandedDockedSearchBarWithGap",
+        )) {
+            runDesktopComposeUiTest(width = 500, height = 560) {
+                val source = descriptor(type).replace("\"expanded\":true", "\"expanded\":false")
+                val search = flat(Json.parseToJsonElement(source))
+                val node = validatePluginUiTree(
+                    buildJsonObject {
+                        put("type", "LazyColumn")
+                        put("children", JsonArray(listOf(flat(Json.parseToJsonElement(text("组件标题"))), search)))
+                    },
+                    emptySet(),
+                ).copy(generation = 1)
+                val events = mutableListOf<PluginNodeEvent>()
+                val overlays = PluginOverlayHost()
+                setContent {
+                    MaterialTheme {
+                        Box(Modifier.padding(24.dp).fillMaxSize()) {
+                            PluginUiRenderer(node, emptyMap(), events::add, overlays = overlays)
+                        }
+                    }
+                }
+                val field = onNode(hasSetTextAction())
+                val collapsedBounds = field.getBoundsInRoot()
+                field.performMouseInput { click() }
+                try {
+                    waitUntilAtLeastOneExists(hasText("浮层内容"), timeoutMillis = 2000)
+                } catch (failure: ComposeTimeoutException) {
+                    throw AssertionError("$type: events=$events, layers=${overlays.layers.size}, entries=${overlays.entries.size}\n${onRoot().printToString()}", failure)
+                }
+                onNodeWithText("浮层内容").assertIsDisplayed()
+                field.assertIsFocused()
+                assertEquals(1, onAllNodes(hasSetTextAction()).fetchSemanticsNodes().size, type)
+                if (type.contains("Docked")) {
+                    val expandedBounds = field.getBoundsInRoot()
+                    assertEquals(collapsedBounds.left, expandedBounds.left, type)
+                    assertEquals(collapsedBounds.top, expandedBounds.top, type)
+                    assertEquals(collapsedBounds.right, expandedBounds.right, type)
+                }
+                field.performTextInput("report")
+                field.performImeAction()
+                runOnIdle {
+                    assertEquals(listOf(JsonPrimitive("report")), events.filter { it.handlerId == "query" }.map { it.value }, type)
+                    assertEquals(JsonPrimitive("report"), events.last { it.handlerId == "search" }.value, type)
+                }
+                onNodeWithContentDescription(AppStrings.ui_cancel_search).performClick()
+                try {
+                    waitUntilDoesNotExist(hasContentDescription(AppStrings.ui_cancel_search), timeoutMillis = 2000)
+                } catch (failure: ComposeTimeoutException) {
+                    throw AssertionError("$type did not close: events=$events, layers=${overlays.layers.size}, entries=${overlays.entries.size}", failure)
+                }
+                onNodeWithText("浮层内容").assertDoesNotExist()
+                field.assertTextContains("report")
+                if (type == "TopSearchBar") {
+                    field.performSemanticsAction(SemanticsActions.RequestFocus)
+                    field.performKeyInput { pressKey(Key.DirectionDown) }
+                } else {
+                    field.performSemanticsAction(SemanticsActions.OnClick)
+                }
+                waitUntilAtLeastOneExists(hasText("浮层内容"), timeoutMillis = 2000)
+                field.assertIsFocused().assertTextContains("report").performKeyInput { pressKey(Key.Escape) }
+                waitUntilDoesNotExist(hasContentDescription(AppStrings.ui_cancel_search), timeoutMillis = 2000)
+                onNodeWithText("浮层内容").assertDoesNotExist()
+                field.assertTextContains("report")
             }
         }
     }

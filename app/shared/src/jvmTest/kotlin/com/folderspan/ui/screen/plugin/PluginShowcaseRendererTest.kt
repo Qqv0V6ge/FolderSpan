@@ -376,7 +376,16 @@ class PluginShowcaseRendererTest {
                         onAllNodes(hasScrollToIndexAction()).get(0).performScrollToIndex(index)
                         waitForIdle()
                     }
-                    if (family in setOf("Buttons", "Icon buttons", "Split buttons")) {
+                    if (family == "Search") {
+                        onAllNodesWithText("展开").onLast().assertIsDisplayed().performClick()
+                        try {
+                            waitUntilAtLeastOneExists(hasText("搜索建议"), timeoutMillis = 8000)
+                        } catch (failure: ComposeTimeoutException) {
+                            throw AssertionError("$width/$height: ${runtime.diagnostics.value[id]}; ${runtime.logs.value[id]?.takeLast(3)}\n${onRoot().printToString()}", failure)
+                        }
+                        onNodeWithText("收起").assertIsDisplayed()
+                    }
+                    if (family in setOf("Buttons", "Icon buttons", "Split buttons", "Search")) {
                         val image = onNodeWithTag("gallery").captureToImage()
                         val output = Path.of("build/reports/material3-gallery")
                         Files.createDirectories(output)
@@ -389,6 +398,11 @@ class PluginShowcaseRendererTest {
                                 .getOrThrow()
                                 .bytes,
                         )
+                    }
+                    if (family == "Search") {
+                        onNodeWithText("收起").performClick()
+                        waitUntilDoesNotExist(hasText("搜索建议"), timeoutMillis = 8000)
+                        assertEquals("material3", current?.navigation?.pageId)
                     }
                     val back =
                         nodes(requireNotNull(current)).first {
