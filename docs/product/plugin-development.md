@@ -10,17 +10,17 @@
 
 配对输入支持键盘完成和 Tab/Enter。开发存储不可用、正在配对或链接为空时不会提交；环境恢复后可继续使用原输入。权限预览显示插件原始名称、版本、来源及所需权限，取消不会消费配对票据。详见[归档任务与验收边界](../../openspec/changes/archive/2026-10-21-add-cloud-plugin-development/tasks.md)。
 
-宿主默认信任 `https://plugin.folderspan.com` 的 Studio 配对链接，设备协议连接 `https://api.folderspan.com`。自建部署可在构建宿主时通过 `-PpluginDevelopmentOrigin=https://实际可信开发域名` 指定配对来源，设备协议也在该域名提供。配置值须为 HTTPS origin，不含路径、账号信息、查询或 fragment。显式设为空时使用本地 CLI。
+宿主默认信任 `https://folderspan.com`，可直接使用该来源的 Studio 云端配对链接。自建部署可在构建宿主时通过 `-PpluginDevelopmentOrigin=https://实际可信开发域名` 覆盖来源。此值必须是与 Studio、网关一致的 HTTPS origin，不含路径、账号信息、查询或 fragment；显式设为空时只保留原有本地 CLI 工作流。不能把粘贴链接的域名自动加入信任。
 
 在 Studio 发布成功构建后，复制形如 `https://可信开发域名/connect#一次性票据` 的完整链接，粘贴到宿主“插件开发”页并选择“预览并配对”。原始票据为 43 字符 base64url 字符串，fragment 中没有 `ticket=` 前缀。网页主动唤起使用 `folderspan://plugin-development?url=<完整 HTTPS 链接的 URL 编码>`；宿主再次校验原始 HTTPS 来源。系统无法唤起时直接粘贴原链接。预览展示项目、来源与权限，取消不会消费票据；只有确认后才兑换。兑换返回的新清单若发生变化，会再次确认。
 
-设备身份使用独立 Ed25519 密钥，标准 Base64 公钥交给服务器；不复用作者包签名的 P-256 密钥。密钥、配对票据及 WSS 票据只在进程内存中持有，关闭应用后需重新生成链接配对。设备证明严格按后端八行文本以 LF 分隔、末尾无换行，每次操作生成新随机 nonce。设备请求走对应 API origin 的 `/api/v1/plugins/connect/`，使用设备证明并拒绝 HTTP 重定向。
+设备身份使用独立 Ed25519 密钥，标准 Base64 公钥交给服务器；不复用作者包签名的 P-256 密钥。密钥、配对票据及 WSS 票据只在进程内存中持有，关闭应用后需重新生成链接配对。设备证明严格按后端八行文本以 LF 分隔、末尾无换行，每次操作生成新随机 nonce。所有请求走可信 origin 下 `/api/v1/plugins/connect/`，不附加作者 Bearer，HTTP 重定向被拒绝。
 
 宿主下载完整 ZIP，先验证摘要、大小、清单身份及既有 ZIP 路径/资源限制，再复用开发实例的原子切换、页面状态恢复与新增权限确认。失败构建或被拒绝权限不会替换上一成功实例。云端存储按来源及 projectId 派生独立命名空间，与本地 CLI、其他云来源和同 ID 正式插件隔离；云端构建号不当作正式 SemVer。
 
 有效期使用服务端 leaseUntil、leaseSeconds 和 session expiresAt 的保守交集，单调时钟和墙钟同时限制执行，并扣除请求往返耗时；一旦判定到期，即使系统时间回拨也不会恢复有效。短暂断线只在原租约内保留页面并重连；租约到期、stop、设备撤销或 epoch 失效后停止实例、定时器及贡献点，旧响应不能恢复已关闭连接。本地“撤销配对”先立即移除可执行入口，立即关闭实例后再等待网络清理并尽力发送 disconnect，迟到下载、续租或权限确认均不能重新启动已关闭环境。离线设备无法立即收到 Studio 的远端撤销，最迟在当前租约到期时停止；恢复后重新配对，不延长旧租约。
 
-中继使用 WSS 与五秒内首帧票据认证，不把票据放在 URL。帧限制 64 KiB，收发队列有界；断线后重新取得单次票据，不重放命令。日志按产生时实际 buildRevision 上报，状态包含当前成功构建和能力；命令结果原样关联 requestId，超时返回失败。首版连接已有 reload、restart、components、network、storage、source 检查能力，检查仅作用于当前云端开发实例；源码文本单次最多 32 KiB，超出时返回限额错误。支持 QuickJS 源码调试的原生宿主在协商成功后声明断点、单步等开发调试能力。
+中继使用 WSS 与五秒内首帧票据认证，不把票据放在 URL。帧限制 64 KiB，收发队列有界；断线后重新取得单次票据，不重放命令。日志按产生时实际 buildRevision 上报，状态包含当前成功构建和能力；命令结果原样关联 requestId，超时返回失败。首版连接已有 reload、restart、components、network、storage、source 检查能力，检查仅作用于当前云端开发实例；源码文本单次最多 32 KiB，超出时返回限额错误。云端不声明断点、单步或正式插件调试能力。
 
 平台范围：Desktop/JVM 与 Android 的当前构建使用已有 BouncyCastle JCA provider 提供 Ed25519 设备身份，不修改系统提供者列表；Web JS/Wasm 使用安全上下文中的 Web Crypto Ed25519，浏览器真实 Origin 必须符合后端配置，不能删除或伪造 Origin。当前 iOS 构建缺少 Ed25519 provider，云端入口返回不可用并保留本地 CLI。2026-10-20 已在 Linux、macOS arm64、Windows 10 x64 及 Android 12/API 31 真机完成真实源站 HTTPS/WSS 配对、下载运行、状态与日志回传；iOS 模拟器验证不可用提示。2026-10-21 Web JS/Wasm 在实际安全 Origin 下的真实 SDK Counter 页面、WSS 回传及零错误检查也已通过；源站转发结果不代表公网 CDN、跨网络直连或所有系统版本通过。详见[归档任务与验收边界](../../openspec/changes/archive/2026-10-21-add-cloud-plugin-development/tasks.md)。
 
