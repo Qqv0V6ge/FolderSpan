@@ -284,7 +284,7 @@ kotlin {
                 binaries.configureEach {
                     linkSyncTask.configure {
                         from.from(rootProject.layout.projectDirectory.dir("plugin/src/webMain/resources"))
-                        from.from(rootProject.layout.projectDirectory.file("plugin/graphics/src/webMain/resources/folderspan-graphics-callbacks.mjs"))
+                        from.from(rootProject.layout.projectDirectory.dir("plugin/graphics/src/webMain/resources"))
                     }
                 }
             }

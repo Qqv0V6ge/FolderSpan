@@ -39,7 +39,7 @@ kotlin {
             if (includePlugin && mode != null) linkSyncTask.configure {
                 dependsOn(":plugin:packagePluginGraphicsWorker${targetName.replaceFirstChar(Char::uppercaseChar)}$mode")
                 from.from(project(":plugin").layout.buildDirectory.dir("generated/worker-graphics/$targetName/${mode.lowercase()}"))
-                from.from(rootProject.file("plugin/graphics/src/webMain/resources/folderspan-graphics-callbacks.mjs"))
+                from.from(rootProject.file("plugin/graphics/src/webMain/resources"))
             }
         } }
     }
