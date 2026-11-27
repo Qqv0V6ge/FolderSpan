@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import com.folderspan.plugin.*
 import com.folderspan.plugin.graphics.host.PluginGraphicsSurface
 import com.folderspan.plugin.graphics.host.PluginGraphicsTheme
+import com.folderspan.plugin.graphics.host.LocalPluginCanvasPresentationAllowed
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
@@ -330,6 +331,18 @@ private fun developmentHighlightNode(tree: PluginUiNode, selection: JsonObject?)
 
 @Composable
 private fun PluginNode(node: PluginUiNode, context: PluginRenderContext, modifier: Modifier) {
+    val allowCanvasPresentation = LocalPluginCanvasPresentationAllowed.current &&
+        context.overlays.entries.isEmpty() && node !== context.highlightedNode &&
+        node.operations().none { it["op"]?.jsonPrimitive?.content?.let(canvasCompositingModifiers::contains) == true }
+    CompositionLocalProvider(LocalPluginCanvasPresentationAllowed provides allowCanvasPresentation) {
+        PluginNodeContent(node, context, modifier)
+    }
+}
+
+private val canvasCompositingModifiers = setOf("alpha", "shadow", "zIndex", "rotate", "scale", "graphicsLayer", "border", "clip")
+
+@Composable
+private fun PluginNodeContent(node: PluginUiNode, context: PluginRenderContext, modifier: Modifier) {
     val base = nativePluginModifier(node, context, modifier)
     val decorated = if (node === context.highlightedNode) {
         val color = MaterialTheme.colorScheme.tertiary
@@ -347,7 +360,7 @@ private fun PluginNode(node: PluginUiNode, context: PluginRenderContext, modifie
             val entry = "graphics-table:${handle.graphicsId}" to dismiss
             context.overlays.entries += entry
             AutoCloseable { context.overlays.entries.remove(entry) }
-        })
+        }, graphTheme = theme)
         return
     }
     when (pluginMaterial3Components.getValue(node.type).family) {
