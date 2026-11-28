@@ -10,6 +10,7 @@ plugins {
 }
 
 val includePlugin = findProject(":plugin") != null
+if (includePlugin) apply(from = rootProject.file("plugin/graphics/worker-test/runtime-compat.gradle.kts"))
 
 kotlin {
     js {
