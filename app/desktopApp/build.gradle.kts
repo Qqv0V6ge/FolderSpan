@@ -216,6 +216,7 @@ dependencies {
     implementation(libs.androidx.navigation3.runtime)
     implementation(libs.koin.compose)
     implementation(libs.kotlinx.coroutines.swing)
+    implementation(libs.kotlinx.serialization.json)
     implementation(libs.napier)
 
     if (macAppStoreEnabled) {
@@ -223,6 +224,12 @@ dependencies {
     }
 
     testImplementation(kotlin("test"))
+}
+
+tasks.processResources {
+    from(layout.projectDirectory.dir("browser-download")) {
+        into("browser-download")
+    }
 }
 
 val isStandardEdition = rootProject.findProject(":proMain") == null

@@ -86,6 +86,12 @@ interface StorageProvider : StorageUploadPersistence, StorageContentManifestStor
         unavailableAdvancedOperation(share.file, StorageAdvancedFeature.REVOKE_SHARE)
 
     suspend fun stat(path: StoragePath): Result<NetworkFileEntry> {
+        val root = rootLocation
+        if (path == root) {
+            return list(root).map {
+                NetworkFileEntry(name = root.path, path = root.path, isDirectory = true, reference = root.reference)
+            }
+        }
         val name = path.path.substringAfterLast('/')
         val parent = path.path.substringBeforeLast('/', "/").ifEmpty { "/" }
         val parentReference = path.reference?.let { reference ->

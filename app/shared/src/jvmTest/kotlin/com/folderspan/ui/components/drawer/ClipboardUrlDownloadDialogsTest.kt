@@ -1,6 +1,7 @@
 package com.folderspan.ui.components.drawer
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -8,6 +9,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
@@ -22,17 +24,26 @@ import com.folderspan.service.http.clipboard.ClipboardUrlDownloadResult
 import com.folderspan.service.http.clipboard.ClipboardUrlDownloadState
 import com.folderspan.service.http.clipboard.ClipboardUrlDownloadTaskConfig
 import com.folderspan.service.http.clipboard.ClipboardUrlDownloader
+import com.folderspan.test.createInMemorySettings
+import com.folderspan.ui.navigation.AppRoute
+import com.folderspan.ui.navigation.AppRoutePayloadStore
+import com.folderspan.ui.navigation.LocalAppNavigator
+import com.folderspan.ui.navigation.MutableAppNavigator
+import com.folderspan.ui.screen.main.ToolboxScreen
+import com.folderspan.ui.screen.main.UrlDownloadManagerScreen
 import com.folderspan.ui.state.file.ClipboardUrlDownloadCoordinator
 import com.folderspan.ui.state.file.ClipboardUrlDownloadResultPresenter
 import com.folderspan.ui.state.main.Task
 import com.folderspan.ui.state.main.TaskRuntimePersistenceStore
 import com.folderspan.ui.state.main.TaskState
 import com.folderspan.ui.state.main.TempTaskRuntimePersistenceStore
+import com.folderspan.utils.SettingsUtils
 import kotlinx.coroutines.Dispatchers
 import strings.AppStrings
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
@@ -43,6 +54,23 @@ class ClipboardUrlDownloadDialogsTest {
             AppStrings.ui_clipboard_url_error_file_size,
             clipboardUrlDownloadErrorMessage(ClipboardUrlDownloadError.MissingFileSize),
         )
+    }
+
+    @Test
+    fun toolboxOpensTheDownloadManager() {
+        SettingsUtils.init(createInMemorySettings())
+        SettingsUtils.setWelcomeAgreementAccepted(true)
+        val navigator = MutableAppNavigator(AppRoute.Home)
+        runComposeUiTest {
+            setContent {
+                CompositionLocalProvider(LocalAppNavigator provides navigator) {
+                    MaterialTheme { ToolboxScreen().Content() }
+                }
+            }
+            onNodeWithText(AppStrings.download_manager_title).performClick()
+            assertIs<UrlDownloadManagerScreen>(AppRoutePayloadStore.resolve(assertIs<AppRoute.Payload>(navigator.currentRoute)))
+            navigator.pop()
+        }
     }
 
     @Test

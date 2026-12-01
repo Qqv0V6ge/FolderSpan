@@ -127,7 +127,10 @@ object WebRtcBrowserDownloadSupport : WebRtcBrowserDownloadProvider {
           }
 
           function prepareFile(key, fileName, mimeType) {
-            return pickFile(key, fileName, mimeType).then(function () { return true; });
+            return pickFile(key, fileName, mimeType).then(function () { return true; }, function (error) {
+              if (error && error.name === "AbortError") return false;
+              throw error;
+            });
           }
 
           function closeFile(key) {

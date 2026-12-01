@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "FolderSpan",
+  "description": "__MSG_description__",
+  "version": "1.0.0",
+  "default_locale": "en",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA0uXx2HkJ7i/2T7BYM8oC6HwTxA/KjT1GDFZvTjZY4EfKC1VNKAQ/GweA0QopVbbXAyFVWJnQ+RaMA6D+qtl/wvLuAZtEyXLj5Id4H010TvqCOBCSVdGTsFqDUSXKzs4U6/2cSjLFaHpQhltBMC6sy7UTNezbL8jek13nxUv/ODEVUvRy4+FWATgJ+tyscefjLOy4tINvjrBv48NzXutv5BC08XvEsuHK71bx5l4WtTW+uq0xKeRkjuQHKTtQwN7KC0tThBRa2yQ/OBrWDAV6jnYMKdw2kN04DPTylSCdvsmpdvQ/8uKuFpAh4/U0TwRh7rFtI9p1c0ct/2W3gzJI5QIDAQAB",
+  "permissions": ["contextMenus", "nativeMessaging"],
+  "background": {
+    "scripts": ["background.js"],
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "__MSG_menu__"
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "download@folderspan.com",
+      "strict_min_version": "121.0",
+      "data_collection_permissions": { "required": ["none"] }
+    }
+  }
+}

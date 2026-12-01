@@ -15,6 +15,12 @@ enum IosSharedImportCoordinator {
                 if !urls.isEmpty {
                     IosDocumentOpenHandlerKt.handleIosShareExtensionFiles(urls: urls)
                 }
+                let normalizedTexts = texts.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                if urls.isEmpty, let link = normalizedTexts.first,
+                   normalizedTexts.allSatisfy({ $0 == link }),
+                   IosDocumentOpenHandlerKt.handleIosShareExtensionDownloadLink(text: link) {
+                    return
+                }
                 if !texts.isEmpty {
                     _ = ClipboardTextOpenBus.shared.publish(text: texts.joined(separator: "\n"))
                 }

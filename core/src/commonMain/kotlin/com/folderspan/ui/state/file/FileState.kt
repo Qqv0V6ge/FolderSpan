@@ -1,5 +1,7 @@
 package com.folderspan.ui.state.file
 
+import com.folderspan.service.http.clipboard.clipboardUrlDownloadPlatformCapabilities
+
 import com.folderspan.ui.state.sharedSnapshotState
 import androidx.compose.runtime.mutableStateListOf
 import com.folderspan.data.file.FileInfo
@@ -74,6 +76,14 @@ class FileState : KoinComponent {
 
     fun createCopyDestinationRequest(files: List<FileSimpleInfo>, sourceDesk: DiskBase? = null): CopyDestinationRequest =
         copyDestinationController.create(files, sourceDesk)
+
+    private val nativeUrlDownloadManager by lazy { createPlatformUrlDownloadManager(this) }
+    val urlDownloadManager: UrlDownloadManager?
+        get() = if (clipboardUrlDownloadPlatformCapabilities.isBrowser) createPlatformUrlDownloadManager(this)
+        else nativeUrlDownloadManager
+
+    fun createDownloadDestinationDiscovery(): CopyDestinationDiscovery =
+        CopyDestinationDiscovery(newExternalFileLeaseId(), mainScope).also { it.observe(deviceState, networkState) }
 
     private val webRtcBrowserZipDownloader by lazy {
         FileStateWebRtcBrowserZipDownloader(

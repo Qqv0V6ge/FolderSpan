@@ -1,0 +1,6 @@
+{
+  "description": { "message": "Send the link you select to the installed FolderSpan app." },
+  "menu": { "message": "Send link to FolderSpan" },
+  "invalidUrl": { "message": "FolderSpan could not read this link." },
+  "unavailable": { "message": "FolderSpan could not receive the link. Check the desktop app and browser setup." }
+}

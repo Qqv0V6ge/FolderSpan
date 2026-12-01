@@ -390,7 +390,9 @@ internal class StorageContentHostContext(
                 return@withPasswordLocation
             }
             check(saved.target == null || saved.target == target) { "Encrypted upload destination changed" }
+            val createOnly = currentCoroutineContext()[CreateOnlyStorageUpload.Key] != null
             saved.record?.let { record ->
+                check(!createOnly || record.parents.isEmpty()) { "Download staging cannot replace an existing encrypted entry" }
                 val current = access.metadataHistory(saved.vaultId, key)
                 current.records[record.operationId]?.let {
                     check(it == record) { "Content upload operation identity changed" }
@@ -404,7 +406,7 @@ internal class StorageContentHostContext(
                 "Encrypted upload spool changed"
             }
             val record = logical.prepareFile(target, saved.operationId, saved.objectId, saved.size,
-                saved.cipherDigest, saved.sourceSize, saved.sourceUpdatedDate)
+                saved.cipherDigest, saved.sourceSize, saved.sourceUpdatedDate, createOnly = createOnly)
             settings.putString(passwordSpoolName(config, taskKey, entryId), json.encodeToString(saved.copy(target = target, record = record)))
         }
     }
@@ -680,6 +682,9 @@ internal class StorageContentHostContext(
             val context = currentCoroutineContext()
             check(digest(ciphertext) { context.ensureActive() } == spool.cipherDigest) { "Encrypted upload spool changed" }
             val identity = provider.contentObjectIdentity(target).getOrThrow().orEmpty()
+            if (context[CreateOnlyStorageUpload.Key] != null && !spool.intentRecorded) {
+                check(identity.isEmpty()) { "Download staging target already exists" }
+            }
             check(spool.targetPath.isEmpty() || spool.targetPath == target.path) { "Encrypted upload destination changed" }
             // Persist recovery ownership before the remote CAS; a crash cannot leave an unowned intent.
             settings.putString(name, json.encodeToString(spool.copy(targetPath = target.path, intentRecorded = true)))

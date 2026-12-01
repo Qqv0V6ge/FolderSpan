@@ -330,6 +330,8 @@ data class Device(
                 },
             )
 
+        internal fun downloadTransferClient(): DeviceFileClient = getFileClient()
+
         private fun getFileClient(): DeviceFileClient {
             return fileClient ?: getConnect().fileRouteClient
         }

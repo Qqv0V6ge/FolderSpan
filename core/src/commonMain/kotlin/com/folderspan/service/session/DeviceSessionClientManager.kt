@@ -44,6 +44,8 @@ import com.folderspan.service.data.SocketDevice
 import com.folderspan.service.data.UpdateBookmarkRequest
 import com.folderspan.service.data.resolveRequiredCopyRequestId
 import com.folderspan.service.file.ContinuousRangeDeviceFileClient
+import com.folderspan.service.file.DeviceDownloadPublication
+import com.folderspan.service.file.DeviceDownloadPublicationState
 import com.folderspan.service.file.DeviceFileClient
 import com.folderspan.service.http.client.HttpRouteDisconnectReason
 import com.folderspan.service.http.client.httpsPortOrFallback
@@ -197,6 +199,7 @@ class DeviceSessionClientManager(
         connectDevice: SocketDevice,
         allowChangedTrustedCertificate: Boolean,
         accountDeviceAuthorization: Boolean,
+        relayChannel: DeviceSessionByteChannel? = null,
     ): Boolean {
         val tlsFingerprint = connectDevice.normalizedTlsFingerprint()
         LogKit.i(
@@ -217,7 +220,7 @@ class DeviceSessionClientManager(
             throw IllegalStateException(DEVICE_CERTIFICATE_FINGERPRINT_MISMATCH_MESSAGE)
         }
         LogKit.i(AppStrings.ui_tls_handshake_host_arg0_port_arg1.format(arg0 = (connectDevice.host), arg1 = (connectDevice.httpsPortOrFallback()).toString()))
-        val channel = connectPinnedDeviceSessionChannel(
+        val channel = relayChannel ?: connectPinnedDeviceSessionChannel(
             host = connectDevice.host,
             port = connectDevice.httpsPortOrFallback(),
             expectedFingerprintSha256 = tlsFingerprint,
@@ -231,7 +234,16 @@ class DeviceSessionClientManager(
                 authentication = DeviceSessionClientAuthenticationContext(
                     peerDeviceId = connectDevice.id,
                     authenticate = { session ->
-                        performConnect(session, connectDevice, accountDeviceAuthorization)
+                        if (relayChannel != null) {
+                            val identified = session.rpcValue<EmptyRequest, SocketDevice>(
+                                DEVICE_SESSION_RPC_IDENTIFY, EmptyRequest(),
+                            )
+                            if (identified.id != connectDevice.id ||
+                                identified.normalizedTlsFingerprint() != tlsFingerprint) {
+                                error(DEVICE_CERTIFICATE_FINGERPRINT_MISMATCH_MESSAGE)
+                            }
+                        }
+                        performConnect(session, connectDevice, accountDeviceAuthorization, downloadDeliveryOnly = relayChannel != null)
                     },
                 ),
                 messaging = if (enableMessaging) {
@@ -321,6 +333,16 @@ class DeviceSessionClientManager(
         }
     }
 
+    internal suspend fun connectThroughPinnedDownloadRelay(
+        trustedDevice: SocketDevice,
+        channel: DeviceSessionByteChannel,
+    ): Boolean {
+        check(!registerInDeviceState && !enableMessaging)
+        return connectTrustedDevice(
+            trustedDevice, allowChangedTrustedCertificate = false, accountDeviceAuthorization = false, relayChannel = channel,
+        )
+    }
+
     fun disconnect(notifyCancel: Boolean = true): Boolean {
         LogKit.i(AppStrings.ui_device_conversation_ended_notifycancel_arg0.format(arg0 = (notifyCancel).toString()))
         active = false
@@ -373,6 +395,7 @@ class DeviceSessionClientManager(
         session: DeviceSessionPeer,
         connectDevice: SocketDevice,
         accountDeviceAuthorization: Boolean,
+        downloadDeliveryOnly: Boolean,
     ): DeviceSessionConnectResponse {
         val selfDevice = getSocketDevice()
         val featureEnabled = SettingsUtils.fileShare.isAccountDeviceAutoConnectEnabled()
@@ -392,6 +415,7 @@ class DeviceSessionClientManager(
             device = selfDevice,
             shareNonce = connectDevice.shareConnectNonce,
             authorizationMode = authorizationMode,
+            downloadDeliveryOnly = downloadDeliveryOnly,
         )
         val unsignedPayloadSha256 = ProtoBufCodec.encode(unsignedRequest).accountDeviceSha256()
         val identityProof = createDeviceIdentityProof(
@@ -551,6 +575,7 @@ internal class DeviceSessionClients(
     override val transferBudget get() = peer.transferBudget
     init { transferBudget.bind(transferStatus.maxParallelRequests) { this.transferStatus() } }
     override val hostTransfersAvailable: Boolean get() = peer.connection.supportsHostTransfers
+    override val downloadHostHandle: String? get() = peer.connection.hostTransportHandle
 
     @Volatile private var directoryWriteCheckUnsupported = false
 
@@ -685,6 +710,21 @@ internal class DeviceSessionClients(
             result
         }
     }
+
+    override suspend fun supportsDownloadPublication(): Boolean =
+        peer.rpcResult<Boolean, Boolean>(DEVICE_SESSION_RPC_DOWNLOAD_PUBLICATION_SUPPORTED, true).getOrDefault(false)
+
+    override suspend fun createDownloadStage(request: DeviceDownloadPublication): Result<String> =
+        peer.rpcResult<DeviceDownloadPublication, String>(DEVICE_SESSION_RPC_CREATE_DOWNLOAD_STAGE, request)
+
+    override suspend fun publishDownload(request: DeviceDownloadPublication): Result<Boolean> =
+        peer.rpcResult<DeviceDownloadPublication, Boolean>(DEVICE_SESSION_RPC_PUBLISH_DOWNLOAD, request)
+
+    override suspend fun verifyDownloadPublication(request: DeviceDownloadPublication): Result<DeviceDownloadPublicationState> =
+        peer.rpcResult<DeviceDownloadPublication, DeviceDownloadPublicationState>(DEVICE_SESSION_RPC_VERIFY_DOWNLOAD_PUBLICATION, request)
+
+    override suspend fun discardDownloadStage(request: DeviceDownloadPublication): Result<Boolean> =
+        peer.rpcResult<DeviceDownloadPublication, Boolean>(DEVICE_SESSION_RPC_DISCARD_DOWNLOAD_STAGE, request)
 
     override suspend fun checkDirectoryWriteAccess(path: String): Result<Boolean> {
         if (directoryWriteCheckUnsupported) return Result.failure(UnsupportedOperationException(AppStrings.copy_destination_write_check_unsupported))

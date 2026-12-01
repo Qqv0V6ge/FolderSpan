@@ -185,6 +185,7 @@ data class DeviceConnectRequest(
     @ProtoNumber(4) val accountDeviceProof: AccountDeviceProof? = null,
     @ProtoNumber(5) val identityProof: DeviceIdentityProof? = null,
     @ProtoNumber(6) val bootstrapAuthorization: DeviceSessionBootstrapAuthorization? = null,
+    @ProtoNumber(7) val downloadDeliveryOnly: Boolean = false,
 )
 
 @OptIn(ExperimentalSerializationApi::class)

@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Devices
+import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.SettingsEthernet
@@ -48,6 +49,7 @@ import com.folderspan.ui.screen.sync.SyncManageScreen
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.currentOrThrow
+import com.folderspan.utils.SettingsUtils
 
 internal class ToolboxScreen : AppScreenRoute {
     @OptIn(ExperimentalMaterial3Api::class)
@@ -84,6 +86,15 @@ internal class ToolboxScreen : AppScreenRoute {
                 title = AppStrings.ui_mcp,
                 icon = Icons.Default.SettingsEthernet,
                 onClick = { navigator.push(McpManageScreen) },
+            ),
+            ToolboxEntry(
+                title = AppStrings.download_manager_title,
+                icon = Icons.Default.FileDownload,
+                onClick = {
+                    if (SettingsUtils.ensureSoftwareConsent()) {
+                        navigator.push(UrlDownloadManagerScreen())
+                    }
+                },
             ),
         )
 

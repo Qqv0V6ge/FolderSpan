@@ -32,6 +32,20 @@ interface DeviceFileClient {
     suspend fun checkDirectoryWriteAccess(path: String): Result<Boolean> =
         Result.failure(UnsupportedOperationException(AppStrings.copy_destination_write_check_unsupported))
 
+    suspend fun supportsDownloadPublication(): Boolean = false
+
+    suspend fun createDownloadStage(request: DeviceDownloadPublication): Result<String> =
+        Result.failure(UnsupportedOperationException())
+
+    suspend fun publishDownload(request: DeviceDownloadPublication): Result<Boolean> =
+        Result.failure(UnsupportedOperationException())
+
+    suspend fun verifyDownloadPublication(request: DeviceDownloadPublication): Result<DeviceDownloadPublicationState> =
+        Result.failure(UnsupportedOperationException())
+
+    suspend fun discardDownloadStage(request: DeviceDownloadPublication): Result<Boolean> =
+        Result.failure(UnsupportedOperationException())
+
     suspend fun archiveCapabilities(): FolderSpanArchiveStreamCapabilities =
         FolderSpanArchiveStreamCapabilities.unsupported()
 

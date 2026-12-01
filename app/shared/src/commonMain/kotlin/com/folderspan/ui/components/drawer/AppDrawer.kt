@@ -96,7 +96,6 @@ fun AppDrawerContainer() {
     val fileOperationState = koinInject<FileOperationState>()
     val clipboardUrlDownloadCoordinator = koinInject<ClipboardUrlDownloadCoordinator>()
     val clipboardUrlShareInspector = koinInject<ClipboardUrlShareInspector>()
-    val clipboardUrlDownloadState by clipboardUrlDownloadCoordinator.state.collectAsState()
     val homeState = koinInject<HomeState>()
     val notificationState = koinInject<NotificationState>()
     val isDeviceAdd by deviceState.isDeviceAdd.collectAsState()
@@ -414,11 +413,6 @@ fun AppDrawerContainer() {
             },
         )
     }
-
-    ClipboardUrlDownloadDialogHost(
-        state = clipboardUrlDownloadState,
-        coordinator = clipboardUrlDownloadCoordinator,
-    )
 }
 
 private data class LocalIpAddressState(

@@ -239,6 +239,9 @@ internal class DropboxNetworkClient(
         require(size in 0..uploadConstraints.maxFileSize) { "Dropbox upload size exceeds its limit" }
         advancedCapabilities(target).getOrThrow().require(StorageAdvancedFeature.RESUMABLE_UPLOAD)
         val (parent, name, existing) = uploadTarget(target)
+        if (currentCoroutineContext()[CreateOnlyStorageUpload.Key] != null) {
+            check(existing == null) { "Download staging target already exists" }
+        }
         beginUpload(parent, name, existing, size, target)
     }
 

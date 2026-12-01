@@ -175,9 +175,11 @@ internal class DeviceSessionControlEndpoint(
     }
 
     private fun allocateRequestIdLocked(): Int {
-        repeat(Int.MAX_VALUE / 2) {
+        // Platform-owned requests use the upper half of the same parity range.
+        val clientRequestLimit = 1 shl 30
+        repeat(clientRequestLimit / 2) {
             val candidate = nextRequestId
-            nextRequestId = if (candidate >= Int.MAX_VALUE - 2) {
+            nextRequestId = if (candidate + 2 >= clientRequestLimit) {
                 role.firstRequestId
             } else {
                 candidate + 2

@@ -20,13 +20,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.folderspan.PlatformType
 import com.folderspan.data.StatusEnum
 import com.folderspan.data.file.toIcon
+import com.folderspan.data.main.device.DeviceType
+import com.folderspan.service.webui.WebUiAttachment
+import com.folderspan.ui.screen.main.UrlDownloadManagerScreen
 import com.folderspan.ui.navigation.pushSafe
 import com.folderspan.ui.components.dialog.TaskInfoDialogContainer
 import com.folderspan.ui.components.grid.GridList
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.state.file.FileState
+import com.folderspan.ui.state.file.managedDownloadId
+import com.folderspan.ui.state.file.taskCenterEntry
 import com.folderspan.ui.state.main.Task
 import com.folderspan.ui.state.main.TaskState
 import com.folderspan.ui.state.main.TaskType
@@ -34,6 +40,7 @@ import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.currentOrThrow
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -102,6 +109,27 @@ object TaskListScreen : AppScreenRoute {
         val navigator = LocalAppNavigator.currentOrThrow
         val taskState = koinInject<TaskState>()
         val fileState = koinInject<FileState>()
+        val runtimeDownloads = if (PlatformType == DeviceType.JS) {
+            remember(fileState, WebUiAttachment.sessionGeneration, WebUiAttachment.hasSession) { fileState.urlDownloadManager }
+        } else null
+        var runtimeTasks by remember(runtimeDownloads) { mutableStateOf(emptyList<Task>()) }
+        LaunchedEffect(runtimeDownloads) {
+            val manager = runtimeDownloads ?: return@LaunchedEffect
+            val projected = mutableMapOf<String, Long>()
+            try {
+                manager.tasks.collect { items ->
+                    projected.keys.retainAll(items.mapTo(mutableSetOf()) { it.id })
+                    runtimeTasks = items.map { item ->
+                        val key = projected.getOrPut(item.id) { Task(TaskType.Download, status = StatusEnum.LOADING).key }
+                        item.taskCenterEntry(key)
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                runtimeTasks = emptyList()
+            }
+        }
 
         var checkedTask by remember { mutableStateOf<Task?>(null) }
         var selectedFilter by remember { mutableStateOf<StatusEnum?>(null) }
@@ -109,8 +137,8 @@ object TaskListScreen : AppScreenRoute {
         var selectedTasks by remember { mutableStateOf(setOf<Long>()) }
 
         val revision = taskState.revision
-        val taskListSnapshot = remember(revision) {
-            buildTaskListSnapshot(taskState.tasks)
+        val taskListSnapshot = remember(revision, runtimeTasks) {
+            buildTaskListSnapshot(taskState.tasks + runtimeTasks)
         }
         val tasks = taskListSnapshot.tasks
         val failureCountInputs = tasks.map { task ->
@@ -191,6 +219,7 @@ object TaskListScreen : AppScreenRoute {
         val selectedTaskItems = remember(taskListSnapshot.tasksByKey, selectedTasks) {
             selectedTasks.mapNotNull(taskListSnapshot.tasksByKey::get)
         }
+        val selectableTasks = remember(filteredTasks) { filteredTasks.filter { it.managedDownloadId == null } }
         val canPauseSelectedTasks = remember(selectedTaskItems) {
             selectedTaskItems.any { item ->
                 item.status == StatusEnum.LOADING && item.taskType != TaskType.Download
@@ -204,8 +233,8 @@ object TaskListScreen : AppScreenRoute {
         }
 
         // 当进入选择模式但过滤后没有任务时，退出选择模式
-        LaunchedEffect(filteredTasks.size, selectionMode) {
-            if (selectionMode && filteredTasks.isEmpty()) {
+        LaunchedEffect(selectableTasks.size, selectionMode) {
+            if (selectionMode && selectableTasks.isEmpty()) {
                 selectionMode = false
                 selectedTasks = emptySet()
             }
@@ -237,7 +266,7 @@ object TaskListScreen : AppScreenRoute {
                         }
                     },
                     actions = {
-                        if (!selectionMode && tasks.isNotEmpty()) {
+                        if (!selectionMode && selectableTasks.isNotEmpty()) {
                             IconButton(onClick = { selectionMode = true }) {
                                 Icon(Icons.Default.Checklist, contentDescription = AppStrings.ui_batch_operation)
                             }
@@ -245,14 +274,14 @@ object TaskListScreen : AppScreenRoute {
                         if (selectionMode) {
                             // 全选/取消全选
                             TextButton(onClick = {
-                                selectedTasks = if (selectedTasks.size == filteredTasks.size) {
+                                selectedTasks = if (selectedTasks.size == selectableTasks.size) {
                                     emptySet()
                                 } else {
-                                    filteredTasks.map { item -> item.key }.toSet()
+                                    selectableTasks.map { item -> item.key }.toSet()
                                 }
                             }) {
                                 Text(
-                                    if (selectedTasks.size == filteredTasks.size) {
+                                    if (selectedTasks.size == selectableTasks.size) {
                                         AppStrings.ui_deselect_all
                                     } else {
                                         AppStrings.ui_select_all
@@ -398,7 +427,10 @@ object TaskListScreen : AppScreenRoute {
                             canContinueTask = canContinueTask,
                             failedResultCount = failedResultCount,
                             onClick = { clickedTask ->
-                                if (selectionMode) {
+                                val id = clickedTask.managedDownloadId
+                                if (id != null) {
+                                    if (!selectionMode) navigator.pushSafe(UrlDownloadManagerScreen(initialTaskId = id))
+                                } else if (selectionMode) {
                                     selectedTasks = if (clickedTask.key in selectedTasks) {
                                         selectedTasks - clickedTask.key
                                     } else {
@@ -409,7 +441,7 @@ object TaskListScreen : AppScreenRoute {
                                 }
                             },
                             selected = task.key in selectedTasks,
-                            selectionMode = selectionMode,
+                            selectionMode = selectionMode && task.managedDownloadId == null,
                             onPause = { item -> taskState.requestPause(item) },
                             onResume = { item -> taskState.requestResume(item) },
                             onContinue = { item -> fileState.continueTask(item) },
@@ -567,7 +599,11 @@ private fun TaskListItem(
                 }
 
                 // 操作按钮行（非选择模式时显示）
-                if (!selectionMode) {
+                if (!selectionMode && task.managedDownloadId != null) {
+                    TextButton(onClick = { onClick(task) }, modifier = Modifier.align(Alignment.End)) {
+                        Text(AppStrings.download_manager_title)
+                    }
+                } else if (!selectionMode) {
                     Spacer(Modifier.height(12.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),

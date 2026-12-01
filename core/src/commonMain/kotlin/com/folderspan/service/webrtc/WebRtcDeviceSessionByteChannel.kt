@@ -70,6 +70,7 @@ internal class WebRtcDeviceSessionByteChannel(
     scope: CoroutineScope,
     private val limits: WebRtcDeviceSessionCarrierLimits = WebRtcDeviceSessionCarrierLimits(),
     carrierFailures: Flow<Throwable> = emptyFlow(),
+    expectedLabel: String = WEB_RTC_DEVICE_SESSION_CHANNEL_LABEL,
 ) : DeviceSessionByteChannel {
     private val inbound = Channel<ByteArray>(capacity = limits.maxInboundMessages)
     private val inboundBytesMutex = Mutex()
@@ -88,7 +89,7 @@ internal class WebRtcDeviceSessionByteChannel(
     private var closed = false
 
     init {
-        require(dataChannel.label == WEB_RTC_DEVICE_SESSION_CHANNEL_LABEL) {
+        require(dataChannel.label == expectedLabel) {
             "unsupported Device Session DataChannel label: ${dataChannel.label}"
         }
         lifecycleJobs += dataChannel.onMessage

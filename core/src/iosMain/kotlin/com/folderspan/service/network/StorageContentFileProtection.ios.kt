@@ -20,6 +20,9 @@ import platform.Foundation.NSFileProtectionKey
 import platform.Foundation.NSNumber
 import platform.Foundation.NSURL
 import platform.Foundation.NSURLIsExcludedFromBackupKey
+import platform.posix.EEXIST
+import platform.posix.errno
+import platform.posix.link
 import platform.posix.S_IFDIR
 import platform.posix.S_IFMT
 import platform.posix.S_IFREG
@@ -54,10 +57,26 @@ internal actual object StorageContentFileProtection {
         check(rename(source.toString(), target.toString()) == 0) { "Atomic authenticated publication failed" }
     }
 
+    actual fun linkWithoutReplacing(source: Path, target: Path): Boolean {
+        check(source.parent == target.parent && fileIdentity(source) != null)
+        if (link(source.toString(), target.toString()) == 0) return true
+        if (errno == EEXIST) return false
+        error("Atomic download publication failed")
+    }
+
     actual fun fileIdentity(path: Path): String? = memScoped {
         val attributes = alloc<stat>()
         if (lstat(path.toString(), attributes.ptr) != 0 || attributes.st_mode.toInt() and S_IFMT != S_IFREG) null
         else "${attributes.st_dev}:${attributes.st_ino}"
+    }
+
+    actual fun directoryIdentity(path: Path, includeCreationTime: Boolean): String? = memScoped {
+        val attributes = alloc<stat>()
+        if (lstat(path.toString(), attributes.ptr) != 0 || attributes.st_mode.toInt() and S_IFMT != S_IFDIR) null
+        else {
+            val key = "${attributes.st_dev}:${attributes.st_ino}"
+            if (includeCreationTime) "$key:${attributes.st_birthtimespec.tv_sec}:${attributes.st_birthtimespec.tv_nsec}" else key
+        }
     }
 
     actual fun createPrivateTempFile(parent: Path, prefix: String): Path {

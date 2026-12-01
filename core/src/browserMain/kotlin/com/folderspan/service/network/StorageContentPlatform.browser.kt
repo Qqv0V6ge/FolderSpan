@@ -89,6 +89,21 @@ actual object StorageContentPlatform : StorageContentOperations {
             }
     }
 
+    internal suspend fun downloadAuthorization(
+        config: NetworkConnectionConfig,
+        directoryReference: StorageReference?,
+    ): WebUiDownloadContent {
+        val expected = Context(
+            checkNotNull(WebUiAttachment.target),
+            WebUiAttachment.sessionToken,
+            WebUiPlatformClient.connection,
+        )
+        requireProtectedPasswordTransport(expected.target)
+        val handle = handle(expected)
+        expected.requireCurrent()
+        return WebUiDownloadContent(handle, config, directoryReference)
+    }
+
     private fun requireProtectedPasswordTransport(target: WebUiRuntimeAddress) {
         val url = Url(target.httpUrl("/"))
         require(url.protocol.name == "https" || isStorageContentLoopbackHost(url.host)) {

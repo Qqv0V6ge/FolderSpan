@@ -24,14 +24,69 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.folderspan.clipboard.parseStandaloneHttpUrl
 import com.folderspan.clipboard.writeClipboardText
 import com.folderspan.service.http.clipboard.ClipboardUrlDownloadDraft
 import com.folderspan.service.http.clipboard.ClipboardUrlDownloadError
 import com.folderspan.service.http.clipboard.ClipboardUrlDownloadFieldError
 import com.folderspan.service.http.clipboard.ClipboardUrlDownloadState
+import com.folderspan.service.http.clipboard.ClipboardUrlDraftOpenResult
 import com.folderspan.ui.state.file.ClipboardUrlDownloadCoordinator
 import kotlinx.coroutines.launch
 import strings.AppStrings
+
+@Composable
+internal fun UrlDownloadInputDialog(
+    onOpenUrl: (rawText: String, url: String) -> ClipboardUrlDraftOpenResult,
+    onDismiss: () -> Unit,
+) {
+    var text by remember { mutableStateOf("") }
+    var alreadyRunning by remember { mutableStateOf(false) }
+    val parsedUrl = remember(text) { parseStandaloneHttpUrl(text) }
+    val invalidUrl = text.isNotBlank() && parsedUrl == null
+    val error = when {
+        invalidUrl -> AppStrings.ui_link_address_invalid
+        alreadyRunning -> AppStrings.ui_clipboard_url_download_already_running
+        else -> null
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(AppStrings.ui_clipboard_url_download_title) },
+        text = {
+            OutlinedTextField(
+                value = text,
+                onValueChange = {
+                    text = it
+                    alreadyRunning = false
+                },
+                label = { Text(AppStrings.ui_link_address) },
+                supportingText = error?.let { message -> { Text(message) } },
+                isError = invalidUrl,
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        confirmButton = {
+            Button(
+                enabled = parsedUrl != null,
+                onClick = {
+                    val url = parsedUrl ?: return@Button
+                    when (onOpenUrl(text, url)) {
+                        ClipboardUrlDraftOpenResult.Opened -> onDismiss()
+                        ClipboardUrlDraftOpenResult.AlreadyRunning -> alreadyRunning = true
+                    }
+                },
+            ) {
+                Text(AppStrings.ui_continue)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(AppStrings.ui_cancel) }
+        },
+    )
+}
 
 @Composable
 internal fun ClipboardUrlDownloadDialogHost(

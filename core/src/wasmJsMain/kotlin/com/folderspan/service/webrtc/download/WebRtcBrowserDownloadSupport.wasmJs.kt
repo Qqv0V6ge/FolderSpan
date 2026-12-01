@@ -49,8 +49,7 @@ object WebRtcBrowserDownloadSupport : WebRtcBrowserDownloadProvider {
         override suspend fun prepare(path: String, fileSize: Long): Result<Boolean> =
             runCatching {
                 ensureWebRtcBrowserDownloadApi()
-                webRtcBrowserPrepareFile(key, fileName, mimeType ?: "").await()
-                true
+                webRtcBrowserPrepareFile(key, fileName, mimeType ?: "").await().toBoolean()
             }
 
         override suspend fun commit(path: String, fileSize: Long): Result<Boolean> =
@@ -206,8 +205,13 @@ object WebRtcBrowserDownloadSupport : WebRtcBrowserDownloadProvider {
       };
 
       const prepareFile = async (key, fileName, mimeType) => {
-        await pickFile(key, fileName, mimeType);
-        return true;
+        try {
+          await pickFile(key, fileName, mimeType);
+          return true;
+        } catch (error) {
+          if (error && error.name === "AbortError") return false;
+          throw error;
+        }
       };
 
       const closeFile = (key) => enqueue(fileQueues, key, async () => {
@@ -408,7 +412,7 @@ private external fun webRtcBrowserPrepareFile(
     key: String,
     fileName: String,
     mimeType: String,
-): Promise<JsAny?>
+): Promise<JsBoolean>
 
 @JsFun("(key) => globalThis.__folderSpanWebRtcBrowserDownloadApi.closeFile(key)")
 private external fun webRtcBrowserCloseFile(key: String): Promise<JsAny?>

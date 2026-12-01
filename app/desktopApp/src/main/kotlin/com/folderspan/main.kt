@@ -15,7 +15,12 @@ import androidx.compose.ui.window.v2.WindowBoundsProvider
 import androidx.compose.ui.window.v2.WindowPositionProvider
 import androidx.compose.ui.window.v2.WindowSizeProvider
 import androidx.compose.ui.window.v2.rememberWindowState
+import com.folderspan.browser.DesktopBrowserDownloadInbox
+import com.folderspan.browser.handleBrowserDownloadRegistration
+import com.folderspan.browser.handleDesktopBrowserDownloadHost
+import com.folderspan.browser.isDesktopBrowserDownloadHost
 import com.folderspan.cleanup.ApplicationDataCleanup
+import com.folderspan.cleanup.resolveDesktopApplicationDataDirectory
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.main.device.DeviceCategory
 import com.folderspan.data.main.device.DeviceConnectType
@@ -34,6 +39,8 @@ import com.folderspan.service.data.SocketDevice
 import com.folderspan.ui.components.drawer.DeviceConnectNewDialog
 import com.folderspan.ui.navigation.matchesScreen
 import com.folderspan.ui.screen.file.share.FileShareScreen
+import com.folderspan.ui.screen.main.openUrlDownloadDraft
+import com.folderspan.ui.screen.main.parseDownloadShareLink
 import com.folderspan.ui.state.file.FileShareState
 import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.file.ClipboardUrlDownloadCoordinator
@@ -82,7 +89,12 @@ private var desktopNotificationsInitialized = false
 
 @OptIn(ExperimentalComposeUiApi::class)
 fun main(args: Array<String>) {
+    if (handleBrowserDownloadRegistration(args)) return
     MacAppStoreAccess.initializeContainer()
+    if (isDesktopBrowserDownloadHost(args)) {
+        handleDesktopBrowserDownloadHost()
+        return
+    }
     // The app and tray share the platform theme observer instead of polling per window.
     ComposeUiFlags.pollSystemTheme = false
 
@@ -93,8 +105,14 @@ fun main(args: Array<String>) {
     val runtimeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     var runtimeJob: Job? = null
     var shutdownHook: Thread? = null
+    var browserInbox: DesktopBrowserDownloadInbox? = null
     try {
         ApplicationDataCleanup.completePendingCleanup().getOrThrow()
+        val desktopBrowserInbox = DesktopBrowserDownloadInbox.start(
+            resolveDesktopApplicationDataDirectory(),
+            ::parseDownloadShareLink,
+        )
+        browserInbox = desktopBrowserInbox
         MacAppStoreAccess.restoreDirectories()
         initKoin()
         val ready = CompletableDeferred<Unit>()
@@ -251,6 +269,13 @@ fun main(args: Array<String>) {
             }
 
             val mainState = remember(koin) { koin.get<MainState>() }
+            LaunchedEffect(mainState, desktopBrowserInbox) {
+                val links = desktopBrowserInbox?.requests ?: return@LaunchedEffect
+                for (link in links) {
+                    if (mainState.openUrlDownloadDraft(link)) openApp()
+                }
+            }
+
             LaunchedEffect(externalPathArguments) {
                 val entries = withContext(Dispatchers.IO) {
                     resolveDesktopExternalEntries(externalPathArguments)
@@ -267,6 +292,7 @@ fun main(args: Array<String>) {
         }
     }
     } finally {
+        browserInbox?.close()
         runtimeJob?.cancel()
         runBlocking { runtimeJob?.join() }
         runtimeScope.cancel()

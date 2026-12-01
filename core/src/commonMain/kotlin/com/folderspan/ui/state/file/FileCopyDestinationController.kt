@@ -278,24 +278,7 @@ internal class FileCopyDestinationController(private val fileState: FileState) {
         selected: FileSimpleInfo,
     ): CopyDestination {
         requireRuntime(context)
-        requireWritableCopyDestination(endpoint.endpoint.protocol)
-        val source = context.discovery.source(endpoint) ?: error(AppStrings.ui_target_endpoint_unavailable)
-        val desk = checkNotNull(source.desk)
-        val selectedPath = if (desk is Local) PathUtils.resolveCanonicalPath(FileAccessPermission.Allowed, selected.path)
-            ?: error(AppStrings.ui_target_unavailable) else selected.path
-        val file = stat(desk, selected.copy(path = selectedPath, protocol = endpoint.endpoint.protocol, protocolId = endpoint.endpoint.sourceId))
-        check(file.isDirectory) { AppStrings.ui_target_unavailable }
-        val writable = when (desk) {
-            is Local -> isDropDirectoryWritable(file.path)
-            is Device -> desk.files.checkDirectoryWriteAccess(file.path).getOrThrow() != false
-            is Network -> desk.syncCapabilities().getOrThrow().write
-            else -> desk.menuPermission?.paste == true
-        }
-        check(writable) { AppStrings.ui_read_only }
-        check(source.isCurrent()) { AppStrings.ui_target_endpoint_unavailable }
-        val canonical = if (desk is Local) PathUtils.resolveCanonicalPath(FileAccessPermission.Allowed, file.path)
-            ?: error(AppStrings.ui_target_unavailable) else file.path
-        return CopyDestination(CopyFileSnapshot(endpoint, file, canonical), file.name.ifBlank { file.path }, source.name)
+        return context.discovery.resolveWritableDirectory(endpoint, selected)
     }
 
     private suspend fun prepare(draft: CopyDestinationState, targets: List<CopyDestination>): List<PreparedCopyDestination> {

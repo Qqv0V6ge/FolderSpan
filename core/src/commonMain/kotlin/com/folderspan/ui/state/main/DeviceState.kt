@@ -77,6 +77,7 @@ import com.folderspan.service.session.resolveLanBeaconLocalHosts
 import com.folderspan.service.session.shouldAcceptLanBeacon
 import com.folderspan.service.session.usesTriggeredDeviceDiscovery
 import com.folderspan.service.webrtc.controller.MultiPeerWebRtcController
+import com.folderspan.service.webrtc.WebRtcDownloadRelayCarrier
 import com.folderspan.service.webrtc.controller.core.WebRtcConnectRequestEvent
 import com.folderspan.service.webrtc.controller.core.WebRtcPeerSessionSummary
 import com.folderspan.service.webrtc.download.WebRtcBrowserDownloadRegistry
@@ -1403,6 +1404,9 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
             webRtcController
         }
     }
+
+    internal suspend fun openWebRtcDownloadRelay(deviceId: String): WebRtcDownloadRelayCarrier? =
+        withContext(Dispatchers.Main.immediate) { resolveWebRtcControllerForPeer(deviceId).openDownloadRelay(deviceId) }
 
     private suspend fun connectHttpDevice(
         connectDevice: SocketDevice,

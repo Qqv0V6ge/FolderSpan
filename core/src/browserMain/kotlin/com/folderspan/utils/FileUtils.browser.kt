@@ -46,7 +46,10 @@ actual object FileUtils {
         val info = getFile(permission, file).getOrThrow()
         val writer = checkNotNull(WebRtcBrowserDownloadRegistry.createFileWriter(info.name, info.mineType)) { "Browser download service unavailable" }
         try {
-            check(writer.prepare(file, info.size).getOrThrow())
+            if (!writer.prepare(file, info.size).getOrThrow()) return
+            if (info.size == 0L) {
+                check(writer.writeChunk(file, 0L, byteArrayOf(), 0L).getOrThrow())
+            }
             readFileRangeChunks(permission, file, 0, info.size, WEB_UI_FILE_STREAM_CHUNK_BYTES.toLong()).collect { item ->
                 val (offset, bytes) = item.getOrThrow()
                 check(writer.writeChunk(file, info.size, bytes, offset).getOrThrow())

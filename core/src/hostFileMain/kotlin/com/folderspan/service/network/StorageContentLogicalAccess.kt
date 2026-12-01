@@ -92,11 +92,13 @@ internal class StorageContentLogicalAccess(
     }
 
     suspend fun prepareFile(target: StoragePath, operationId: String, objectId: String, cipherLength: Long,
-        digest: String, plainSize: Long, updatedDate: Long): StorageContentCommit {
+        digest: String, plainSize: Long, updatedDate: Long, createOnly: Boolean = false): StorageContentCommit {
         var view = readView()
         val path = logicalPath(target, view)
         val existing = resolve(StoragePath(path), view)
-        if (existing?.raw != null || existing?.directory == true) conflict("An ordinary file or directory already occupies the encrypted target")
+        if ((createOnly && existing != null) || existing?.raw != null || existing?.directory == true) {
+            conflict("A file or directory already occupies the encrypted target")
+        }
         existing?.record?.let { access.verifyObject(it) }
         val parent = authenticatedDirectory(parent(path), view)
         view = readView()

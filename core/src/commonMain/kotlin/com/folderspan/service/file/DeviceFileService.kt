@@ -430,6 +430,84 @@ class DeviceFileService(
         }
     }
 
+    fun supportsDownloadPublication(): Boolean = deviceDownloadPublicationSupported
+
+    internal suspend fun bindDownloadDirectory(authToken: String, path: String): DeviceDownloadDirectory {
+        check(deviceDownloadPublicationSupported)
+        if (!checkDirectoryWriteAccess(authToken, path).getOrThrow()) {
+            throw AuthorityException(AppStrings.message_task_permission_denied)
+        }
+        return bindDeviceDownloadDirectory(path)
+    }
+
+    internal suspend fun downloadTargetExists(authToken: String, request: DeviceDownloadTarget): Boolean {
+        request.validate()
+        check(deviceDownloadPublicationSupported)
+        if (!checkDirectoryWriteAccess(authToken, request.directory).getOrThrow()) {
+            throw AuthorityException(AppStrings.message_task_permission_denied)
+        }
+        val path = request.directory.trimEnd('/', '\\') + PathUtils.getPathSeparator() + request.fileName
+        prepareStreamWrite(authToken, path, 0L).getOrThrow()
+        return deviceDownloadTargetExists(request)
+    }
+
+    internal suspend fun writeDownloadStage(
+        authToken: String, request: DeviceDownloadPublication,
+        chunks: kotlinx.coroutines.flow.Flow<ByteArray>, onWritten: suspend (Int) -> Unit,
+    ): String = performDownloadPublication(
+        authToken, request, stagePermissions = listOf("write"), finalPermissions = listOf("write"),
+    ) { writeDeviceDownloadStage(request, chunks, onWritten) }.getOrThrow()
+
+    suspend fun createDownloadStage(authToken: String, request: DeviceDownloadPublication): Result<String> =
+        performDownloadPublication(authToken, request, stagePermissions = listOf("write")) { createDeviceDownloadStage(request) }
+
+    suspend fun publishDownload(authToken: String, request: DeviceDownloadPublication): Result<Boolean> =
+        performDownloadPublication(
+            authToken, request, stagePermissions = listOf("write", "rename"), finalPermissions = listOf("write", "rename"),
+        ) { publishDeviceDownload(request) }
+
+    suspend fun verifyDownloadPublication(authToken: String, request: DeviceDownloadPublication): Result<DeviceDownloadPublicationState> =
+        performDownloadPublication(
+            authToken, request, stagePermissions = listOf("read"), finalPermissions = listOf("read"),
+        ) { verifyDeviceDownload(request) }
+
+    suspend fun discardDownloadStage(authToken: String, request: DeviceDownloadPublication): Result<Boolean> =
+        performDownloadPublication(authToken, request, stagePermissions = listOf("remove")) { discardDeviceDownloadStage(request) }
+
+    private suspend fun <T> performDownloadPublication(
+        authToken: String,
+        request: DeviceDownloadPublication,
+        stagePermissions: List<String>,
+        finalPermissions: List<String> = emptyList(),
+        operation: suspend () -> T,
+    ): Result<T> {
+        return try {
+            request.validate()
+            check(deviceDownloadPublicationSupported)
+            check(checkDirectoryWriteAccess(authToken, request.directory).getOrThrow())
+            val parent = request.directory.trimEnd('/', '\\') + PathUtils.getPathSeparator()
+            for ((name, permissions) in listOf(request.temporaryName to stagePermissions, request.finalName to finalPermissions)) {
+                if (permissions.isEmpty()) continue
+                val path = parent + name
+                SensitiveFileAccessPolicy.deniedException(path)?.let { throw it }
+                // Publication can be checked or cleaned after a leaf has already disappeared.
+                if (permissions.any { permission ->
+                        deviceCertificateState.checkPermission(
+                            FileAccessPermission.Allowed, authToken, path, permission, allowNonExistentLeaf = true,
+                        )
+                    }
+                ) {
+                    throw AuthorityException(AppStrings.message_task_permission_denied)
+                }
+            }
+            Result.success(operation())
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            Result.failure(failure)
+        }
+    }
+
     suspend fun checkDirectoryWriteAccess(authToken: String, path: String): Result<Boolean> {
         prepareStreamWrite(authToken, path, 0L).getOrElse { return Result.failure(it) }
         return try {

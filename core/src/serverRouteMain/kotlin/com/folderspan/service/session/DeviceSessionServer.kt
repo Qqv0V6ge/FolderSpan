@@ -1,5 +1,8 @@
 package com.folderspan.service.session
 
+import com.folderspan.service.file.DeviceDownloadPublication
+import com.folderspan.service.file.DeviceDownloadStageReply
+
 import com.folderspan.exception.AuthorityException
 import com.folderspan.exception.AuthenticationException
 import com.folderspan.extensions.randomString
@@ -7,6 +10,7 @@ import com.folderspan.getSocketDevice
 import com.folderspan.routes.RawHttpApiDispatcher
 import com.folderspan.service.webrtc.models.WebRtcIceSnapshot
 import com.folderspan.service.webrtc.models.WebRtcIceObservationSource
+import com.folderspan.service.webrtc.webRtcDownloadRelayTargetAvailable
 import com.folderspan.routes.evaluateDeviceConnect
 import com.folderspan.service.data.AppendToFileRequest
 import com.folderspan.service.data.CopyPathControlRequest
@@ -74,6 +78,7 @@ import kotlinx.coroutines.channels.ClosedSendChannelException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flow
@@ -90,6 +95,17 @@ import kotlin.time.TimeSource
 import strings.AppStrings
 import com.folderspan.data.main.device.DeviceCategory
 import com.folderspan.routes.resolveAutoAuthorizeRoleId
+
+private val downloadDeliveryRpcs = setOf(
+    DEVICE_SESSION_RPC_IDENTIFY,
+    DEVICE_SESSION_RPC_DOWNLOAD_PUBLICATION_SUPPORTED,
+    DEVICE_SESSION_RPC_BIND_DOWNLOAD_DIRECTORY,
+    DEVICE_SESSION_RPC_DOWNLOAD_TARGET_EXISTS,
+    DEVICE_SESSION_RPC_CREATE_DOWNLOAD_STAGE,
+    DEVICE_SESSION_RPC_PUBLISH_DOWNLOAD,
+    DEVICE_SESSION_RPC_VERIFY_DOWNLOAD_PUBLICATION,
+    DEVICE_SESSION_RPC_DISCARD_DOWNLOAD_STAGE,
+)
 
 private const val DEVICE_SESSION_FILE_READ_BLOCK_BYTES = 256 * 1024
 
@@ -246,6 +262,7 @@ internal class DeviceSessionServer(
     private var messageEndpointIdentity: DeviceMessageEndpointIdentity? = null
     @Volatile
     private var boundToken: String? = null
+    private var downloadDeliveryOnly = false
     @Volatile
     private var boundDeviceId: String? = null
     private var authorizationJob: Job? = null
@@ -351,6 +368,9 @@ internal class DeviceSessionServer(
     }
 
     private suspend fun dispatchRpc(request: DeviceSessionControlRequest): DeviceSessionControlResponse {
+        if (downloadDeliveryOnly && request.method !in downloadDeliveryRpcs) {
+            return DeviceSessionControlResponse(request.requestId, DEVICE_SESSION_RPC_FORBIDDEN)
+        }
         if (!isDeviceSessionRpcAllowedBeforeAuthorization(request.method)) {
             val token = boundToken
             if (token.isNullOrBlank() || !dispatcher.deviceCertificateState.isTokenValid(token)) {
@@ -399,6 +419,33 @@ internal class DeviceSessionServer(
             DEVICE_SESSION_RPC_DELETE -> batchBooleanResult(request, dispatcher.fileService.deletes(requireToken(), ProtoBufCodec.decode(request.payload)))
             DEVICE_SESSION_RPC_COPY_PATH -> handleCopy(request)
             DEVICE_SESSION_RPC_COPY_CONTROL -> result(request, dispatcher.fileCopyService.controlCopy(requireToken(), ProtoBufCodec.decode(request.payload)))
+            DEVICE_SESSION_RPC_DOWNLOAD_PUBLICATION_SUPPORTED -> {
+                requireToken()
+                result(request, Result.success(dispatcher.fileService.supportsDownloadPublication()))
+            }
+            DEVICE_SESSION_RPC_WEBRTC_DOWNLOAD_RELAY_TARGET -> {
+                if (webRtcDownloadRelayTargetAvailable) {
+                    ok(request, ProtoBufCodec.encode(getSocketDevice()))
+                } else {
+                    DeviceSessionControlResponse(request.requestId, DEVICE_SESSION_RPC_NOT_FOUND)
+                }
+            }
+            DEVICE_SESSION_RPC_BIND_DOWNLOAD_DIRECTORY -> {
+                val query = ProtoBufCodec.decode<GetFileByPathRequest>(request.payload)
+                val directory = dispatcher.fileService.bindDownloadDirectory(requireToken(), query.path)
+                ok(request, ProtoBufCodec.encode(directory))
+            }
+            DEVICE_SESSION_RPC_DOWNLOAD_TARGET_EXISTS -> result(request, Result.success(
+                dispatcher.fileService.downloadTargetExists(requireToken(), ProtoBufCodec.decode(request.payload)),
+            ))
+            DEVICE_SESSION_RPC_CREATE_DOWNLOAD_STAGE ->
+                result(request, dispatcher.fileService.createDownloadStage(requireToken(), ProtoBufCodec.decode(request.payload)))
+            DEVICE_SESSION_RPC_PUBLISH_DOWNLOAD ->
+                result(request, dispatcher.fileService.publishDownload(requireToken(), ProtoBufCodec.decode(request.payload)))
+            DEVICE_SESSION_RPC_VERIFY_DOWNLOAD_PUBLICATION ->
+                result(request, dispatcher.fileService.verifyDownloadPublication(requireToken(), ProtoBufCodec.decode(request.payload)))
+            DEVICE_SESSION_RPC_DISCARD_DOWNLOAD_STAGE ->
+                result(request, dispatcher.fileService.discardDownloadStage(requireToken(), ProtoBufCodec.decode(request.payload)))
             DEVICE_SESSION_RPC_CHECK_DIRECTORY_WRITE_ACCESS -> {
                 val query = ProtoBufCodec.decode<GetFileByPathRequest>(request.payload)
                 result(request, dispatcher.fileService.checkDirectoryWriteAccess(requireToken(), query.path))
@@ -430,6 +477,12 @@ internal class DeviceSessionServer(
 
     private suspend fun handleConnect(request: DeviceSessionControlRequest): DeviceSessionControlResponse {
         val body = ProtoBufCodec.decode<DeviceConnectRequest>(request.payload)
+        if (body.downloadDeliveryOnly &&
+            (boundToken != null || approvalContext != DeviceSessionServerApprovalContext.Standard ||
+                body.shareNonce.isNotBlank() || body.authorizationMode != DeviceConnectAuthorizationMode.STANDARD)
+        ) {
+            return DeviceSessionControlResponse(request.requestId, DEVICE_SESSION_RPC_FORBIDDEN)
+        }
         val fingerprint = DeviceTokenFingerprint(
             deviceId = body.device.id,
             clientIp = remoteHost,
@@ -457,6 +510,7 @@ internal class DeviceSessionServer(
             evaluatedResponse
         }
         if (response.token.isNotBlank()) {
+            downloadDeliveryOnly = body.downloadDeliveryOnly
             boundToken = response.token
             boundDeviceId = body.device.id
             authorizationJob?.cancel()
@@ -465,7 +519,7 @@ internal class DeviceSessionServer(
                 channel.close()
                 transport.close()
             }
-            if (dispatcher.deviceCertificateState.getDeviceSharePathScope(response.token) == null) {
+            if (!downloadDeliveryOnly && dispatcher.deviceCertificateState.getDeviceSharePathScope(response.token) == null) {
                 registerMessageEndpoint(body.device.id, response.token)
             }
             onAuthenticated {
@@ -483,7 +537,7 @@ internal class DeviceSessionServer(
             maxFileStreams = sessionPlan.maxFileStreams,
             recommendedChunkBytes = sessionPlan.recommendedChunkBytes(),
             archiveCapabilities = FolderSpanArchiveStreamCapabilities.local(),
-            supportsTransferFeedback = true,
+            supportsTransferFeedback = !downloadDeliveryOnly,
         )
         return DeviceSessionControlResponse(
             requestId = request.requestId,
@@ -528,6 +582,10 @@ internal class DeviceSessionServer(
             transport.connection.sendRst(frame.streamId)
             return
         }
+        if (downloadDeliveryOnly && open.kind != DEVICE_SESSION_STREAM_DOWNLOAD_STAGE) {
+            transport.connection.sendRst(frame.streamId)
+            return
+        }
         val token = boundToken
         if (token.isNullOrBlank() || !dispatcher.deviceCertificateState.isTokenValid(token)) {
             LogKit.w(AppStrings.ui_device_session_open_unauthorized_stream_arg0_kind_arg1.format(arg0 = (frame.streamId).toString(), arg1 = (open.kind)))
@@ -548,6 +606,9 @@ internal class DeviceSessionServer(
         when (resolvedOpen.kind) {
             DEVICE_SESSION_STREAM_WRITE -> startFileStreamOrReject(frame.streamId, resolvedOpen.kind) {
                 startWrite(frame.streamId, token, resolvedOpen)
+            }
+            DEVICE_SESSION_STREAM_DOWNLOAD_STAGE -> startFileStreamOrReject(frame.streamId, resolvedOpen.kind) {
+                startDownloadStage(frame.streamId, token, resolvedOpen)
             }
             DEVICE_SESSION_STREAM_READ -> startFileStreamOrReject(frame.streamId, resolvedOpen.kind) {
                 startRead(frame.streamId, token, resolvedOpen)
@@ -660,6 +721,36 @@ internal class DeviceSessionServer(
             runCatching { transport.connection.sendRst(streamId) }
             throw error
         }
+    }
+
+    private suspend fun startDownloadStage(streamId: Int, token: String, open: DeviceSessionStreamOpen) {
+        val request = ProtoBufCodec.decode<DeviceDownloadPublication>(open.payload)
+        require(open.path.isEmpty() && open.fileSize == request.size && open.startOffset == 0L && open.endOffset == request.size)
+        val incoming = IncomingWrite(sessionPlan.streamFrameQueueCapacity()) { written ->
+            transport.connection.sendWindowUpdate(streamId, written)
+        }
+        incomingWritesMutex.withLock { incomingWrites[streamId] = incoming }
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            try {
+                val identity = dispatcher.fileService.writeDownloadStage(
+                    token, request, incoming.data.consumeAsFlow(), incoming::acknowledgePersisted,
+                )
+                incoming.completed.complete(Unit)
+                transport.connection.sendTrailer(streamId, ProtoBufCodec.encode(DeviceDownloadStageReply(identity)))
+            } catch (cancelled: CancellationException) {
+                incoming.fail(cancelled)
+                throw cancelled
+            } catch (error: Exception) {
+                incoming.fail(error)
+                runCatching { transport.connection.sendRst(streamId) }
+            } finally {
+                incomingWritesMutex.withLock { incomingWrites.remove(streamId) }
+                outgoingStreamsMutex.withLock { outgoingStreams.remove(streamId) }
+                releaseFileStreamSlot()
+            }
+        }
+        outgoingStreamsMutex.withLock { outgoingStreams[streamId] = job }
+        job.start()
     }
 
     private suspend fun startWrite(streamId: Int, token: String, open: DeviceSessionStreamOpen) {

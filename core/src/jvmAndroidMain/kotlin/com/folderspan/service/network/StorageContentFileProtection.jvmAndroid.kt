@@ -3,6 +3,7 @@ package com.folderspan.service.network
 import com.folderspan.settings.restrictOwnerOnly
 import okio.Path
 import okio.Path.Companion.toPath
+import java.nio.file.FileAlreadyExistsException
 import java.nio.file.FileSystems
 import java.nio.file.Files
 import java.nio.file.LinkOption
@@ -26,6 +27,16 @@ internal actual object StorageContentFileProtection {
             StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
     }
 
+    actual fun linkWithoutReplacing(source: Path, target: Path): Boolean {
+        check(source.parent == target.parent && fileIdentity(source) != null)
+        return try {
+            Files.createLink(Paths.get(target.toString()), Paths.get(source.toString()))
+            true
+        } catch (_: FileAlreadyExistsException) {
+            false
+        }
+    }
+
     actual fun fileIdentity(path: Path): String? {
         val value = Paths.get(path.toString())
         if (!Files.isRegularFile(value, LinkOption.NOFOLLOW_LINKS)) return null
@@ -33,6 +44,14 @@ internal actual object StorageContentFileProtection {
         return checkNotNull(key?.toString() ?: platformStorageContentFileIdentity(value)) {
             "Content cache file identity is unavailable"
         }
+    }
+
+    actual fun directoryIdentity(path: Path, includeCreationTime: Boolean): String? {
+        val value = Paths.get(path.toString())
+        val attributes = Files.readAttributes(value, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+        if (!attributes.isDirectory) return null
+        val key = attributes.fileKey()?.toString() ?: platformStorageContentFileIdentity(value) ?: return null
+        return if (includeCreationTime) "$key:${attributes.creationTime()}" else key
     }
 
     actual fun createPrivateTempFile(parent: Path, prefix: String): Path {

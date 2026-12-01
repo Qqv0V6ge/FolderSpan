@@ -44,6 +44,27 @@ class WebDavNetworkClientTest {
         }
     }
     @Test
+    fun downloadStagingRequiresAnAbsentResourceDespiteCustomHeaders() = runBlocking {
+        val requests = mutableListOf<HttpRequestData>()
+        val network = buildNetwork(WebDavDriveExtras(headers = mapOf(
+            "If-None-Match" to "user-header",
+            "Overwrite" to "T",
+            "Destination" to "https://other.example/other-file",
+        )))
+        HttpClient(MockEngine { request ->
+            requests += request
+            respond("", HttpStatusCode.Created)
+        }).use { http ->
+            val client = WebDavNetworkClient(network.connectionConfig(), http)
+            assertTrue(client.uploadNewDownload("/.folderspan-download-stage.part", 0L) { null }.getOrThrow())
+            assertTrue(client.move(StoragePath("/.folderspan-download-stage.part"), StoragePath("/file.zip")).getOrThrow())
+        }
+        assertEquals("*", requests[0].headers[HttpHeaders.IfNoneMatch])
+        assertEquals("F", requests[1].headers["Overwrite"])
+        assertTrue(requests[1].headers[HttpHeaders.Destination]!!.endsWith("/webdav/file.zip"))
+    }
+
+    @Test
     fun copyFileUsesWebDavCopyWithoutDownloadOrUploadFallback() = runBlocking {
         val requests = mutableListOf<HttpRequestData>()
         val engine = MockEngine { request ->
