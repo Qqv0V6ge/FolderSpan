@@ -2,6 +2,8 @@ package com.folderspan.cleanup
 
 import android.content.Context
 import com.folderspan.androidContext
+import com.folderspan.createSettings
+import com.folderspan.settings.SensitiveSettingKeys
 import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.NativePathUtils
 import kotlinx.coroutines.Dispatchers
@@ -24,6 +26,7 @@ private val ANDROID_AVAILABLE_CATEGORIES = setOf(
 private val APPLICATION_DIRECTORY_NAMES = listOf(
     "share-history",
     "sync-tasks",
+    "url-downloads",
 )
 
 private val APPLICATION_CACHE_DIRECTORY_NAMES = listOf(
@@ -66,9 +69,17 @@ actual object ApplicationDataCleanup {
         val categories = decodeApplicationDataCleanupRequest(marker.readText())
         requireAvailableApplicationDataCleanupCategories(categories, availableCategories)
 
+        if ((ApplicationDataCleanupCategory.TransferHistory in categories ||
+                ApplicationDataCleanupCategory.ApplicationData in categories) &&
+            ApplicationDataCleanupCategory.PreferencesAndAccount !in categories
+        ) {
+            val settings = createSettings()
+            settings.keys.filter { it.startsWith(SensitiveSettingKeys.URL_DOWNLOAD_SOURCE_PREFIX) }.forEach(settings::remove)
+        }
         if (ApplicationDataCleanupCategory.ApplicationData in categories) {
             deleteDatabase(context)
             deleteRecursively(File(context.filesDir, "tls-identity"))
+            deleteRecursively(File(context.filesDir, "url-downloads"))
         }
         if (ApplicationDataCleanupCategory.PreferencesAndAccount in categories) {
             deleteRecursively(File(context.filesDir, "datastore"))

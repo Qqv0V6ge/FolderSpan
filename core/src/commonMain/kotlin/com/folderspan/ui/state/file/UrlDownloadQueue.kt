@@ -47,7 +47,7 @@ internal interface UrlDownloadExecutionPolicy {
 internal class UrlDownloadQueue(
     private val store: UrlDownloadRecordStore,
     private val taskState: TaskState,
-    dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val discardStaging: suspend (UrlDownloadRecord) -> Boolean = { false },
     private val execute: suspend (UrlDownloadExecution) -> UrlDownloadAction,
 ) {
@@ -67,21 +67,28 @@ internal class UrlDownloadQueue(
     }
     private val mutableTasks = MutableStateFlow<List<UrlDownloadRecord>>(emptyList())
     val tasks = mutableTasks.asStateFlow()
+    private val mutableHistoryRevision = MutableStateFlow(0L)
+    val historyRevision = mutableHistoryRevision.asStateFlow()
+
+    suspend fun history(filter: UrlDownloadHistoryFilter, before: Long?, limit: Int) =
+        withContext(dispatcher) { store.history(filter, before, limit) }
+
+    suspend fun find(id: Long) = withContext(dispatcher) { store.find(id) }
+
+    suspend fun historyCounts() = withContext(dispatcher) { store.historyCounts() }
     private var restored = false
     private var closed = false
 
     suspend fun restore() = mutex.withLock {
         check(!closed)
         if (restored) {
-            records.values.forEach(::scheduleStagingCleanup)
+            store.pendingCleanup().filterNot { it.id in active }.forEach(::cleanupTerminal)
             return@withLock
         }
         val recovered = store.restore()
         check(recovered.none { taskState.getTask(it.id) != null }) { "Download task ID already in use" }
-        recovered.forEach { record ->
-            project(record)
-            cleanupTerminal(record)
-        }
+        recovered.forEach(::project)
+        store.pendingCleanup().forEach(::cleanupTerminal)
         restored = true
     }
 
@@ -186,6 +193,7 @@ internal class UrlDownloadQueue(
         }
         jobs.joinAll()
         workerJob.cancel()
+        workerJob.join()
     }
 
     private fun pauseActiveTasks(): List<Job> {
@@ -225,7 +233,7 @@ internal class UrlDownloadQueue(
             workers.launch {
                 mutex.withLock {
                     active.remove(id)
-                    records[id]?.let(::cleanupTerminal)
+                    store.find(id)?.let(::cleanupTerminal)
                     schedule()
                     mutableExecuting.value = active.isNotEmpty()
                 }
@@ -247,7 +255,7 @@ internal class UrlDownloadQueue(
         workers.launch {
             try {
                 if (stagingCleanup.withLock { discardStaging(record) }) {
-                    mutex.withLock { store.markStagingDiscarded(record.id, publication)?.let(::project) }
+                    mutex.withLock { store.markStagingDiscarded(record.id, publication) }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -347,6 +355,13 @@ internal class UrlDownloadQueue(
     }
 
     private fun project(record: UrlDownloadRecord) {
+        if (record.status == UrlDownloadStatus.Completed || record.status == UrlDownloadStatus.Cancelled) {
+            records.remove(record.id)
+            taskState.unregisterSessionTask(record.id)
+            mutableTasks.value = records.values.toList()
+            mutableHistoryRevision.value++
+            return
+        }
         val previous = records.put(record.id, record)
         mutableTasks.value = records.values.toList()
         val status = record.status.taskCenterStatus()

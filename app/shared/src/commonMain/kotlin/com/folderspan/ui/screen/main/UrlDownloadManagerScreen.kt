@@ -175,6 +175,7 @@ internal class UrlDownloadManagerScreen(
         var reload by remember { mutableStateOf(0) }
         val scope = rememberCoroutineScope()
         val listState = remember { DownloadListState(initialTaskId) }
+        val history = rememberDownloadHistory(manager, listState.historyFilter, listState.historyFocusedId, reload)
         LaunchedEffect(manager, reload) {
             loading = true
             loadFailed = !tryDownloadAction {
@@ -233,9 +234,10 @@ internal class UrlDownloadManagerScreen(
         } else {
             DownloadQueuePage(
                 listState = listState,
-                tasks = tasks,
-                loading = loading,
-                loadFailed = loadFailed,
+                tasks = (tasks + history?.items.orEmpty()).distinctBy { it.id },
+                loading = loading || (tasks.isEmpty() && history?.initialLoading == true) ||
+                    (listState.historyFocusedId != null && history?.initialLoading == true),
+                loadFailed = loadFailed || (tasks.isEmpty() && history?.items.isNullOrEmpty() && history?.failed == true),
                 actionFailed = failure,
                 canSubmitSource = manager.canSubmitSource,
                 hasWritableTargets = manager.hasWritableTargets,
@@ -252,6 +254,7 @@ internal class UrlDownloadManagerScreen(
                 },
                 primaryActionFor = ::primaryActionFor,
                 progressFor = { it.progress ?: manager.progress(it.id) },
+                historyPaging = history,
             ) { item, primaryAction ->
                 DownloadTaskDetails(
                     item, item.progress ?: manager.progress(item.id),

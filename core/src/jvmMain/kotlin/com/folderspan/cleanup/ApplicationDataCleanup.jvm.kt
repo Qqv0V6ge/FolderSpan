@@ -4,6 +4,7 @@ import com.folderspan.permission.DesktopLoginStartupManager
 import com.folderspan.runtime.FolderSpanInstanceLock
 import com.folderspan.settings.DESKTOP_SECURE_SETTINGS_DIRECTORY
 import com.folderspan.settings.FileAesGcmSecretVault
+import com.folderspan.settings.SensitiveSettingKeys
 import com.folderspan.utils.SettingsUtils
 import com.folderspan.utils.LOG_CAPTURE_FILE_NAME
 import kotlinx.coroutines.Dispatchers
@@ -20,6 +21,7 @@ private const val CLEANUP_REQUEST_FILE = ".folderspan-cleanup-pending"
 private val APPLICATION_DIRECTORY_NAMES = listOf(
     "share-history",
     "sync-tasks",
+    "url-downloads",
 )
 
 private val APPLICATION_CACHE_ENTRY_NAMES = listOf(
@@ -99,6 +101,15 @@ internal class DesktopApplicationDataCleaner {
         if (!Files.exists(marker)) return@runCatching false
 
         val categories = decodeApplicationDataCleanupRequest(Files.readString(marker))
+        if (ApplicationDataCleanupCategory.TransferHistory in categories &&
+            ApplicationDataCleanupCategory.ApplicationData !in categories
+        ) {
+            val vaultDirectory = environment.applicationDataDirectory.resolve(DESKTOP_SECURE_SETTINGS_DIRECTORY)
+            if (Files.isDirectory(vaultDirectory)) {
+                val vault = FileAesGcmSecretVault(vaultDirectory)
+                vault.keys().filter { it.startsWith(SensitiveSettingKeys.URL_DOWNLOAD_SOURCE_PREFIX) }.forEach(vault::remove)
+            }
+        }
         val lockPath = environment.applicationDataDirectory.resolve(FolderSpanInstanceLock.FILE_NAME)
         cleanupTargets(environment, categories).forEach { target ->
             // The running process owns this inode. Unlinking it would allow a second instance.

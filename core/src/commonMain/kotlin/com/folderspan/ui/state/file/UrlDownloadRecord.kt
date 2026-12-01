@@ -13,7 +13,6 @@ enum class DownloadConflictMode {
     @SerialName("overwrite") Overwrite,
 }
 
-@Serializable
 internal data class UrlDownloadDestination(
     val runtimeId: String,
     val directory: TaskRuntimeEndpointRef,
@@ -108,7 +107,6 @@ internal enum class UrlDownloadAction {
     Cancel,
 }
 
-@Serializable
 internal data class UrlDownloadPublicationReceipt(
     val finalName: String,
     val temporaryName: String,
@@ -126,20 +124,17 @@ internal data class UrlDownloadPublicationReceipt(
     }
 }
 
-@Serializable
 internal data class UrlDownloadRecord(
     val id: Long,
     val destination: UrlDownloadDestination,
     val status: UrlDownloadStatus,
     val phase: UrlDownloadPhase = UrlDownloadPhase.Download,
-    val version: Int = 1,
     val sourceRevision: String? = null,
     val publication: UrlDownloadPublicationReceipt? = null,
     val stagingDiscarded: Boolean = false,
     val nameConflict: Boolean = false,
 ) {
     init {
-        require(version == 1) { "Unsupported URL download record version" }
         require(id > 0)
         when (status) {
             UrlDownloadStatus.WaitingToStart, UrlDownloadStatus.NeedsSource, UrlDownloadStatus.NeedsNetwork,

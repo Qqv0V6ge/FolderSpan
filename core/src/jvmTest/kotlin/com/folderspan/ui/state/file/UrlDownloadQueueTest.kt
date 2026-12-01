@@ -134,7 +134,7 @@ class UrlDownloadQueueTest {
 
             state.requestCancel(assertNotNull(state.getTask(2)))
             runCurrent()
-            assertEquals(UrlDownloadStatus.Cancelled, queue.tasks.value.first { it.id == 2L }.status)
+            assertEquals(UrlDownloadStatus.Cancelled, queue.find(2L)?.status)
             assertEquals(StatusEnum.LOADING, state.getTask(3)?.status)
             queue.stop()
             assertTrue(!copyExited.isCompleted)

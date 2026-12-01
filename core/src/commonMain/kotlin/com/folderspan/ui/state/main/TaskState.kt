@@ -115,6 +115,15 @@ class TaskState(
         }
     }
 
+    internal fun unregisterSessionTask(taskKey: Long) {
+        withMutableTaskSnapshot {
+            val control = sessionTaskControls.remove(taskKey) ?: return@withMutableTaskSnapshot
+            control.status.value = null
+            tasks.removeAll { it.key == taskKey }
+            notifyChanged()
+        }
+    }
+
     private fun sessionTaskControl(taskKey: Long): SessionTaskControl? {
         snapshotLock.lock()
         try { return sessionTaskControls[taskKey] } finally { snapshotLock.unlock() }

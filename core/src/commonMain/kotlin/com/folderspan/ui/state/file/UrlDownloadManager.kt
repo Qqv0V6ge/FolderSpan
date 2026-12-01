@@ -19,6 +19,7 @@ import com.folderspan.ui.state.main.TASK_PROTOCOL_LABEL_VALUE_KEY
 import com.folderspan.ui.state.main.TASK_TARGET_PATH_VALUE_KEY
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import strings.AppStrings
@@ -34,6 +35,16 @@ data class UrlDownloadItem(
     val progress: UrlDownloadTransferProgress? = null,
     val nameConflict: Boolean = false,
 )
+
+data class UrlDownloadHistoryFilter(
+    val query: String = "",
+    val statuses: Set<UrlDownloadStatus> = emptySet(),
+    val protocols: Set<FileProtocol> = emptySet(),
+)
+
+data class UrlDownloadHistoryPage(val items: List<UrlDownloadItem>, val nextCursor: Long?)
+
+data class UrlDownloadHistoryCounts(val completed: Long, val cancelled: Long)
 
 data class UrlDownloadTransferProgress(
     val bytes: Long,
@@ -79,6 +90,12 @@ fun UrlDownloadItem.taskCenterEntry(key: Long = Task(TaskType.Download, status =
 
 interface UrlDownloadManager {
     val tasks: Flow<List<UrlDownloadItem>>
+    val supportsHistoryPaging: Boolean get() = false
+    val historyRevision: Flow<Long> get() = flowOf(0L)
+    suspend fun history(filter: UrlDownloadHistoryFilter, before: Long? = null, limit: Int = 50):
+        UrlDownloadHistoryPage = UrlDownloadHistoryPage(emptyList(), null)
+    suspend fun task(id: String): UrlDownloadItem? = null
+    suspend fun historyCounts(): UrlDownloadHistoryCounts? = null
     val canSubmitSource: Boolean get() = true
     val hasWritableTargets: Boolean get() = true
     val supportsConfirmedRanges: Boolean get() = true
@@ -138,14 +155,24 @@ internal class NativeUrlDownloadManager(
         )
 
     override val tasks: Flow<List<UrlDownloadItem>> = queue.tasks.map { records ->
-        records.asReversed().map { record ->
-            UrlDownloadItem(
-                record.id.toString(), record.publication?.finalName ?: record.destination.fileName,
-                record.destination.directory.path, record.destination.destinationLabel, record.destination.directory.protocol,
-                record.phase, record.status, nameConflict = record.nameConflict,
-            )
-        }
+        records.asReversed().map { it.toItem() }
     }
+    override val supportsHistoryPaging: Boolean get() = true
+    override val historyRevision: Flow<Long> get() = queue.historyRevision
+
+    override suspend fun history(filter: UrlDownloadHistoryFilter, before: Long?, limit: Int): UrlDownloadHistoryPage {
+        val page = queue.history(filter, before, limit)
+        return UrlDownloadHistoryPage(page.records.map { it.toItem() }, page.nextCursor)
+    }
+
+    override suspend fun task(id: String): UrlDownloadItem? = id.toLongOrNull()?.let { queue.find(it)?.toItem() }
+
+    override suspend fun historyCounts(): UrlDownloadHistoryCounts = queue.historyCounts()
+
+    private fun UrlDownloadRecord.toItem() = UrlDownloadItem(
+        id.toString(), publication?.finalName ?: destination.fileName, destination.directory.path,
+        destination.destinationLabel, destination.directory.protocol, phase, status, nameConflict = nameConflict,
+    )
 
     override fun progress(id: String): UrlDownloadTransferProgress? {
         val values = fileState.taskState.getTask(id.toLong())?.values ?: return null
@@ -219,7 +246,7 @@ internal class NativeUrlDownloadManager(
 
     override suspend fun openLocation(id: String) {
         val key = id.toLong()
-        val record = queue.tasks.value.firstOrNull { it.id == key && it.status == UrlDownloadStatus.Completed }
+        val record = queue.find(key)?.takeIf { it.status == UrlDownloadStatus.Completed }
             ?: return
         withVerifiedDownloadTarget(fileState, record.destination) { desk, verified ->
             withContext(Dispatchers.Main) {
