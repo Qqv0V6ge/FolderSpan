@@ -4,6 +4,16 @@
 
 本文件用于汇总仓库中的专项 Markdown 文件及其路径；同步范围排除根目录其他通用文档和 `server/`，`openspec/` 仅登记主规范、活跃变更与已归档变更；描述按“目录名 + 文档内容”生成。
 
+- openspec/specs/manage-url-downloads / 全平台下载管理、分段续传、目标交付和平台入口：openspec/specs/manage-url-downloads/spec.md
+- openspec/changes/archive/2026-12-01-add-cross-platform-download-manager / 全平台 URL 下载管理、可写数据源目标与交付范围：openspec/changes/archive/2026-12-01-add-cross-platform-download-manager/proposal.md
+- openspec/changes/archive/2026-12-01-add-cross-platform-download-manager / 下载检查点、目标安全写入、平台后台、宿主归属和 WebRTC 目标恢复：openspec/changes/archive/2026-12-01-add-cross-platform-download-manager/design.md
+- openspec/changes/archive/2026-12-01-add-cross-platform-download-manager / 下载管理实现顺序、跨平台验收任务、设备和网络交付及桌面浏览器交接验证记录：openspec/changes/archive/2026-12-01-add-cross-platform-download-manager/tasks.md
+- openspec/changes/archive/2026-12-01-add-cross-platform-download-manager/specs/manage-url-downloads / 队列、动态分段、恢复与本机、设备和网络目标写入：openspec/changes/archive/2026-12-01-add-cross-platform-download-manager/specs/manage-url-downloads/spec.md
+- openspec/changes/archive/2026-12-01-add-cross-platform-download-manager/specs/headless-runtime / 宿主持久下载、会话释放与断点恢复：openspec/changes/archive/2026-12-01-add-cross-platform-download-manager/specs/headless-runtime/spec.md
+- openspec/changes/archive/2026-12-01-add-cross-platform-download-manager/specs/headless-management-api / 下载能力声明、显式鉴权、任务归属与幂等受理：openspec/changes/archive/2026-12-01-add-cross-platform-download-manager/specs/headless-management-api/spec.md
+- openspec/changes/archive/2026-12-01-add-cross-platform-download-manager/specs/headless-gui-feature-parity / Web 共享界面与宿主权威下载状态：openspec/changes/archive/2026-12-01-add-cross-platform-download-manager/specs/headless-gui-feature-parity/spec.md
+- openspec/changes/archive/2026-12-01-add-cross-platform-download-manager/specs/web-management-client / Web 下载记录、宿主重连、目标切换和导出：openspec/changes/archive/2026-12-01-add-cross-platform-download-manager/specs/web-management-client/spec.md
+
 - openspec/changes/add-direct-invites-and-shared-webrtc-rooms / Pro 官方跨网房间的变更目的和交付范围：openspec/changes/add-direct-invites-and-shared-webrtc-rooms/proposal.md
 - openspec/changes/add-direct-invites-and-shared-webrtc-rooms / Pro 模块、官方网关、设备传输、成员与跨实例信令设计：openspec/changes/add-direct-invites-and-shared-webrtc-rooms/design.md
 - openspec/changes/add-direct-invites-and-shared-webrtc-rooms / 官方跨网房间和按仓库交付的验收任务：openspec/changes/add-direct-invites-and-shared-webrtc-rooms/tasks.md

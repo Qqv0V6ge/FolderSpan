@@ -36,6 +36,18 @@ data class WebUiHostInfo(
     val deviceName: String = "",
     val deviceCertificatePem: String = "",
     val officialSignalingGateway: String = "",
+    val downloadManager: WebUiDownloadCapability? = null,
+)
+
+@Serializable
+data class WebUiDownloadCapability(
+    val version: Int,
+    val destinations: List<String> = emptyList(),
+    val deviceRelay: Boolean = false,
+    val requestOptions: Boolean = false,
+    val maxConnections: Int = 8,
+    val conflictModes: Boolean = false,
+    val sourceProbe: Boolean = false,
 )
 
 @Serializable

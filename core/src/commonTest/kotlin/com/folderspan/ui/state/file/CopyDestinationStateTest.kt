@@ -49,6 +49,22 @@ class CopyDestinationStateTest {
     }
 
     @Test
+    fun downloadTargetKeepsTheOriginalNetworkNamespaceAndDirectoryIdentity() {
+        val original = destination("/team/downloads", reference = StorageReference(id = "directory-42"))
+        val target = UrlDownloadDestination.capture("executing-runtime", original, "payload.zip")
+        assertEquals("/team/downloads", target.directory.path)
+        assertEquals("directory-42", target.directory.storageReference?.id)
+        assertEquals("executing-runtime", target.runtimeId)
+        assertTrue(target.matchesDirectory(destination("/alias", reference = StorageReference(id = "directory-42")).directory))
+        assertFalse(target.matchesDirectory(destination("/team/downloads", reference = StorageReference(id = "new-directory")).directory))
+        val changedAccount = network.copy(pathNamespace = "different-account")
+        assertFalse(target.matchesDirectory(destination("/team/downloads", changedAccount, StorageReference(id = "directory-42")).directory))
+        assertFailsWith<IllegalArgumentException> {
+            UrlDownloadDestination.capture("executing-runtime", original.copy(unavailableReason = "revoked"), "payload.zip")
+        }
+    }
+
+    @Test
     fun separateDiscoveryBindingsDeduplicateAliasesButKeepDifferentRootNamespaces() {
         val draft = draft()
         val first = destination("/one")

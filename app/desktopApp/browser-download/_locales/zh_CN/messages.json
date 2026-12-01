@@ -1,0 +1,6 @@
+{
+  "description": { "message": "将选中的链接发送到已安装的 FolderSpan 客户端。" },
+  "menu": { "message": "发送链接到 FolderSpan" },
+  "invalidUrl": { "message": "FolderSpan 无法读取这个链接。" },
+  "unavailable": { "message": "链接未送达。请检查 FolderSpan 客户端和浏览器接入配置。" }
+}

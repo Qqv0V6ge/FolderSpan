@@ -1,4 +1,5 @@
 <resources>
     <string name="app_name">FolderSpan</string>
     <string name="shortcut_quick_share">快捷分享</string>
+    <string name="download_manager_share_label">使用 FolderSpan 下载</string>
 </resources>

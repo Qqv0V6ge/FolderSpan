@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.folderspan.ProContentProviders
 import com.folderspan.ui.components.drawer.AppDrawerContainer
+import com.folderspan.ui.components.drawer.ClipboardUrlDownloadDialogHost
 import com.folderspan.ui.components.file.FileDragPreview
 import com.folderspan.ui.components.file.FileSelectorDependencies
 import com.folderspan.ui.components.file.LocalFileSelectorDependencies
@@ -29,6 +30,7 @@ import com.folderspan.ui.components.scaffold.AppScaffoldBannerUiState
 import com.folderspan.ui.components.scaffold.LocalAppScaffoldBannerUiState
 import com.folderspan.ui.state.main.MainState
 import com.folderspan.ui.state.main.NotificationState
+import com.folderspan.ui.state.file.ClipboardUrlDownloadCoordinator
 import com.folderspan.ui.state.file.FileBookmarkState
 import com.folderspan.ui.state.file.FileFilterState
 import com.folderspan.ui.state.file.FileState
@@ -194,6 +196,9 @@ fun MainScreen(
                 SnackbarHost(dropSnackbarHostState, Modifier.align(Alignment.BottomCenter))
                 FileDragPreview(fileDragSession)
             }
+            val downloadCoordinator = koinInject<ClipboardUrlDownloadCoordinator>()
+            val downloadState by downloadCoordinator.state.collectAsState()
+            ClipboardUrlDownloadDialogHost(downloadState, downloadCoordinator)
         }
     }
     if (dropConflictVisible) {

@@ -3,8 +3,11 @@ package com.folderspan.settings
 import com.folderspan.utils.SettingsUtils
 
 internal object SensitiveSettingKeys {
+    const val URL_DOWNLOAD_SOURCE_PREFIX = "settings.urlDownload.source."
+
     fun isSensitive(key: String): Boolean {
-        return key.startsWith("auth.") || key.startsWith("pro.") || key in exactKeys
+        return key.startsWith("auth.") || key.startsWith("pro.") ||
+            key.startsWith(URL_DOWNLOAD_SOURCE_PREFIX) || key in exactKeys
     }
 
     fun assignedDeviceId(existing: String?): String? =

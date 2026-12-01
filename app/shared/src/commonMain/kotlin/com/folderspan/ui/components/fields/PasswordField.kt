@@ -23,10 +23,12 @@ internal fun PasswordOutlinedTextField(
     isError: Boolean = false,
     supportingText: (@Composable () -> Unit)? = null,
     enabled: Boolean = true,
+    showDescription: String = AppStrings.ui_show_password,
+    hideDescription: String = AppStrings.ui_hide_password,
 ) {
     var visible by remember { mutableStateOf(false) }
     val icon = if (visible) Icons.Default.VisibilityOff else Icons.Default.Visibility
-    val description = if (visible) AppStrings.ui_hide_password else AppStrings.ui_show_password
+    val description = if (visible) hideDescription else showDescription
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,

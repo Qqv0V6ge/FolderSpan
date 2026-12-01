@@ -13,7 +13,14 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 import kotlin.random.Random
+
+// A download stages a new file. Neither the logical entry nor the provider's object may replace an existing file.
+internal object CreateOnlyStorageUpload : AbstractCoroutineContextElement(Key) {
+    object Key : CoroutineContext.Key<CreateOnlyStorageUpload>
+}
 
 internal fun storageContentContains(config: NetworkConnectionConfig, path: StoragePath): Boolean {
     if (path.reference?.content != null) return true

@@ -1,5 +1,6 @@
 package com.folderspan
 
+import com.folderspan.ui.screen.main.openUrlDownloadDraft
 import android.app.Application
 import android.content.Intent
 import android.content.res.Configuration
@@ -31,6 +32,7 @@ import com.folderspan.ui.navigation.AppRoute
 import com.folderspan.ui.screen.file.share.FileShareScreen
 import com.folderspan.ui.state.file.FileShareState
 import com.folderspan.ui.state.file.FileState
+import com.folderspan.ui.screen.main.openUrlDownloadManager
 import com.folderspan.ui.state.main.MainState
 import com.folderspan.ui.state.main.SyncState
 import com.folderspan.ui.state.settings.SettingsState
@@ -249,6 +251,16 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleEntryIntent(intent: Intent?) {
+        if (intent?.action == "com.folderspan.action.OPEN_DOWNLOAD_MANAGER") {
+            mainState.openUrlDownloadManager()
+            return
+        }
+        if (intent?.action == ACTION_OPEN_URL_DOWNLOAD) {
+            val link = intent.getStringExtra(EXTRA_URL_DOWNLOAD_LINK)
+            intent.removeExtra(EXTRA_URL_DOWNLOAD_LINK)
+            if (link != null) mainState.openUrlDownloadDraft(link)
+            return
+        }
         if (shareIntentHandler.handle(intent)) {
             return
         }
@@ -269,6 +281,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun Intent?.hasExternalEntryAction(): Boolean = when (this?.action) {
+        "com.folderspan.action.OPEN_DOWNLOAD_MANAGER",
+        ACTION_OPEN_URL_DOWNLOAD,
         Intent.ACTION_SEND,
         Intent.ACTION_SEND_MULTIPLE,
         Intent.ACTION_VIEW -> true

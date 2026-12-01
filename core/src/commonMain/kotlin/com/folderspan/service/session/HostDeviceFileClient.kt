@@ -5,6 +5,7 @@ import com.folderspan.service.http.archive.FolderSpanArchiveTransferResult
 /** Optional platform acceleration. Native and browser-owned carriers keep their shared flow path. */
 internal interface HostDeviceFileClient {
     val hostTransfersAvailable: Boolean
+    val downloadHostHandle: String? get() = null
     suspend fun hostFileTransfer(
         open: DeviceSessionStreamOpen,
         transfer: DeviceSessionHostTransfer,

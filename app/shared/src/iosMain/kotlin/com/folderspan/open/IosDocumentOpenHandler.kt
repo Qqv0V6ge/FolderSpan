@@ -6,6 +6,8 @@ import com.folderspan.data.file.FileProtocol
 import com.folderspan.di.initKoin
 import com.folderspan.ui.navigation.matchesScreen
 import com.folderspan.ui.screen.file.share.FileShareScreen
+import com.folderspan.ui.screen.main.openUrlDownloadDraft
+import com.folderspan.ui.screen.main.parseDownloadShareLink
 import com.folderspan.ui.state.file.FileShareState
 import com.folderspan.ui.state.file.ShareListDropResourceRegistry
 import com.folderspan.ui.state.file.normalizeShareListDropFiles
@@ -47,6 +49,13 @@ fun handleIosShareExtensionFiles(urls: NSArray) {
         urls = urls.toNsUrlList(),
         sourceType = IosOpenSource.ShareExtension,
     )
+}
+
+fun handleIosShareExtensionDownloadLink(text: String): Boolean {
+    val url = parseDownloadShareLink(text) ?: return false
+    initKoin()
+    val mainState = KoinPlatformTools.defaultContext().get().get<MainState>()
+    return mainState.openUrlDownloadDraft(url)
 }
 
 private fun NSArray.toNsUrlList(): List<NSURL> = buildList {

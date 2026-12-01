@@ -7,6 +7,7 @@ import com.folderspan.data.main.DiskBase
 import com.folderspan.data.main.Local
 import com.folderspan.data.main.device.Device
 import com.folderspan.data.main.network.Network
+import com.folderspan.data.main.network.NetworkAccess
 import com.folderspan.data.main.share.Share
 import com.folderspan.data.main.share.ShareProtocol
 import com.folderspan.data.main.share.SYSTEM_SHARE_DESK_ID
@@ -105,7 +106,7 @@ class CopyDestinationDiscovery(val runtimeId: String, parentScope: CoroutineScop
         }
     }
 
-    internal fun refresh(captured: List<CopyDestinationSource>) {
+    internal fun refresh(captured: List<CopyDestinationSource>, probeRoots: Boolean = true) {
         check(!closed)
         require(captured.all { it.endpoint.runtimeId == runtimeId })
         require(captured.map { it.endpoint }.distinct().size == captured.size)
@@ -117,7 +118,7 @@ class CopyDestinationDiscovery(val runtimeId: String, parentScope: CoroutineScop
         sources.putAll(captured.associateBy { it.endpoint })
         val destinations = captured.filter { it.endpoint.endpoint.protocol != FileProtocol.Share }
         mutableLoads.value = destinations.map { CopyDestinationLoad(it.endpoint, it.name) }
-        destinations.forEach { retry(it.endpoint) }
+        if (probeRoots) destinations.forEach { retry(it.endpoint) }
     }
 
     fun retry(endpoint: CopyEndpointIdentity) {
@@ -156,6 +157,75 @@ class CopyDestinationDiscovery(val runtimeId: String, parentScope: CoroutineScop
     internal fun source(endpoint: CopyEndpointIdentity): CopyDestinationSource? = sources[endpoint]?.takeIf { it.isCurrent() }
 
     fun destinationDesk(endpoint: CopyEndpointIdentity): DiskBase? = source(endpoint)?.desk
+
+    suspend fun resolveWritableDirectory(
+        endpoint: CopyEndpointIdentity,
+        selected: FileSimpleInfo,
+    ): CopyDestination {
+        requireWritableCopyDestination(endpoint.endpoint.protocol)
+        check(endpoint.endpoint.protocol == FileProtocol.Local || SettingsUtils.welcomeAgreementAccepted.value) {
+            AppStrings.ui_target_endpoint_unavailable
+        }
+        val binding = source(endpoint) ?: error(AppStrings.ui_target_endpoint_unavailable)
+        val desk = checkNotNull(binding.desk)
+        val path = when (desk) {
+            is Local -> PathUtils.resolveCanonicalPath(FileAccessPermission.Allowed, selected.path)
+                ?: error(AppStrings.ui_target_unavailable)
+            is NetworkAccess -> compatibleNetworkDirectoryPath(selected.path, endpoint.pathSeparator)
+            else -> selected.path
+        }
+        val candidate = selected.copy(path = path, protocol = endpoint.endpoint.protocol, protocolId = endpoint.endpoint.sourceId)
+        val directory = when (desk) {
+            is Local -> FileUtils.getFile(FileAccessPermission.Allowed, path).getOrThrow()
+            is Device -> desk.files.get(path).getOrThrow().copy(protocol = candidate.protocol, protocolId = candidate.protocolId)
+            is NetworkAccess -> if (path == endpoint.pathSeparator) {
+                val rootInfo = desk.getFile(path).getOrThrow()
+                val root = rootInfo.copy(storageReference = candidate.storageReference ?: rootInfo.storageReference)
+                desk.getList(root).getOrThrow()
+                root
+            } else desk.getFile(candidate).getOrThrow()
+            else -> error(AppStrings.ui_target_endpoint_unavailable)
+        }
+        check(directory.isDirectory) { AppStrings.ui_target_unavailable }
+        val writable = when (desk) {
+            is Local -> isDropDirectoryWritable(directory.path)
+            is Device -> desk.files.checkDirectoryWriteAccess(directory.path).getOrThrow() != false
+            is Network -> desk.syncCapabilities().getOrThrow().write
+            else -> desk.menuPermission?.paste == true
+        }
+        check(writable) { AppStrings.ui_read_only }
+        check(binding.isCurrent() && source(endpoint) != null) { AppStrings.ui_target_endpoint_unavailable }
+        val canonical = if (desk is Local) PathUtils.resolveCanonicalPath(FileAccessPermission.Allowed, directory.path)
+            ?: error(AppStrings.ui_target_unavailable) else directory.path
+        val captured = when (desk) {
+            is Local -> directory.copy(path = canonical)
+            is NetworkAccess -> directory.copy(path = compatibleNetworkDirectoryPath(directory.path, endpoint.pathSeparator))
+            else -> directory
+        }
+        return CopyDestination(CopyFileSnapshot(endpoint, captured, canonical), directory.name.ifBlank { canonical }, binding.name)
+    }
+
+    private fun compatibleNetworkDirectoryPath(path: String, separator: String): String =
+        path.trimEnd(*separator.toCharArray()).ifEmpty { separator }
+
+    internal suspend fun resolveDownloadDestination(
+        runtimeId: String,
+        target: UrlDownloadDestination,
+    ): CopyDestination {
+        check(target.runtimeId == runtimeId) { AppStrings.ui_target_endpoint_unavailable }
+        val endpoint = sources.keys.singleOrNull(target::matchesEndpoint)
+            ?: error(AppStrings.ui_target_endpoint_unavailable)
+        val directory = target.directory
+        val selected = FileSimpleInfo.pathFileSimpleInfo(directory.path).copy(
+            isDirectory = true,
+            protocol = directory.protocol,
+            protocolId = directory.protocolId,
+            storageReference = directory.storageReference,
+        )
+        val revalidated = resolveWritableDirectory(endpoint, selected)
+        check(target.matchesDirectory(revalidated.directory)) { AppStrings.ui_target_endpoint_unavailable }
+        return revalidated
+    }
 
     fun close() {
         closed = true

@@ -96,6 +96,14 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     func applicationWillTerminate(_ application: UIApplication) {
         IosDropImportHandlerKt.releaseIosDropImportResources()
     }
+
+    func application(
+        _ application: UIApplication,
+        handleEventsForBackgroundURLSession identifier: String,
+        completionHandler: @escaping () -> Void
+    ) {
+        IosBackgroundDownloadEventsKt.finishIosBackgroundDownloadEvents(identifier: identifier, completion: completionHandler)
+    }
 }
 
 class SceneDelegate: UIResponder, UIWindowSceneDelegate {

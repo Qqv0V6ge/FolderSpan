@@ -5,6 +5,7 @@ import com.folderspan.data.main.network.NetworkDriveExtras
 import com.folderspan.test.createInMemorySettings
 import com.folderspan.test.runSuspendTest
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withContext
 import okio.FileSystem
 import okio.Path.Companion.toPath
 import kotlin.test.*
@@ -74,6 +75,50 @@ class StorageContentPasswordTransfersTest {
             assertEquals(spools, f.settings.keys.filter { it.startsWith("auth.storage.password-location.spool.") }, suffix)
             assertFalse(fs.exists(stage.toPath()), suffix)
             assertTrue(fs.listRecursively(f.cache).none { it.name.startsWith(".cipher-") }, suffix)
+        }
+    }
+
+    @Test
+    fun createOnlyDownloadStageRejectsLockedVaultAndExistingEncryptedFile() = runSuspendTest {
+        withFixture { f, host, config ->
+            val target = StoragePath("/existing.txt")
+            val existing = prepare(host, config, "preserve old encrypted content".encodeToByteArray())
+            host.beginUpload(config, 41, "entry", target).getOrThrow()
+            f.store.provider().upload(existing.path, checkNotNull(existing.target), existing.size).getOrThrow()
+            host.recordUploaded(config, 41, "entry", uploaded(existing)).getOrThrow()
+            val existingPath = checkNotNull(existing.target).path
+            val existingBytes = f.store.files.getValue(existingPath).copyOf()
+            val replacement = prepare(host, config, "another download".encodeToByteArray(), task = 42)
+            val remote = f.store.snapshot()
+            val writes = f.store.writes
+            host.lock(config).getOrThrow()
+            withContext(CreateOnlyStorageUpload) {
+                assertTrue(host.beginUpload(config, 42, "entry", StoragePath("/new.part")).isFailure)
+            }
+            host.unlockPassword(config, password.copyOf()).getOrThrow()
+            withContext(CreateOnlyStorageUpload) {
+                assertTrue(host.beginUpload(config, 42, "entry", target).isFailure)
+            }
+            assertEquals(remote, f.store.snapshot())
+            assertEquals(writes, f.store.writes)
+
+            val staging = StoragePath("/download.part")
+            withContext(CreateOnlyStorageUpload) {
+                host.beginUpload(config, 42, "entry", staging).getOrThrow()
+                f.store.provider().upload(replacement.path, checkNotNull(replacement.target), replacement.size).getOrThrow()
+                host.recordUploaded(config, 42, "entry", uploaded(replacement)).getOrThrow()
+            }
+            val final = StoragePath("/download.txt")
+            host.lock(config).getOrThrow()
+            assertTrue(host.renameLogical(config, staging, final).isFailure)
+            host.unlockPassword(config, password.copyOf()).getOrThrow()
+            assertTrue(host.renameLogical(config, staging, target).isFailure)
+            assertEquals(true, host.renameLogical(config, staging, final).getOrThrow())
+            val files = host.logicalList(config, StoragePath("/")).getOrThrow().orEmpty()
+            assertEquals(setOf("existing.txt", "download.txt"), files.map { it.name }.toSet())
+            assertContentEquals(existingBytes, f.store.files.getValue(existingPath))
+            host.cleanup(41).getOrThrow()
+            host.cleanup(42).getOrThrow()
         }
     }
 

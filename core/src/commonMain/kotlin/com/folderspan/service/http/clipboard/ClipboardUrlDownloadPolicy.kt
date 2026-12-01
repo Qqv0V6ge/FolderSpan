@@ -45,10 +45,18 @@ fun buildClipboardUrlRequestHeaders(
         headers[HttpHeaders.Range] = "bytes=${range.first}-${range.last}"
         if (!ifRange.isNullOrBlank()) headers[HttpHeaders.IfRange] = ifRange
     }
-    val sendsCookie = config.capabilities.canSetCookie &&
-        config.cookie.isNotBlank() &&
-        sameClipboardUrlOrigin(initialUrl, requestUrl)
+    val sameOrigin = sameClipboardUrlOrigin(initialUrl, requestUrl)
+    val sendsCookie = sameOrigin && config.capabilities.canSetCookie && config.cookie.isNotBlank()
     if (sendsCookie) headers[HttpHeaders.Cookie] = config.cookie
+    if (sameOrigin && !config.capabilities.isBrowser && config.authorization.isNotBlank()) {
+        headers[HttpHeaders.Authorization] = config.authorization
+    }
+    if (sameOrigin && !config.capabilities.isBrowser) {
+        config.customHeaders.forEach { (name, value) ->
+            headers.keys.firstOrNull { it.equals(name, ignoreCase = true) }?.let(headers::remove)
+            headers[name] = value
+        }
+    }
     return ClipboardUrlRequestHeaders(headers, sendsCookie)
 }
 
@@ -246,7 +254,7 @@ data class ClipboardByteRange(val index: Int, val first: Long, val last: Long) {
 
 fun planClipboardByteRanges(totalBytes: Long, requestedThreads: Int): List<ClipboardByteRange> {
     require(totalBytes > 0L)
-    val segmentCount = requestedThreads.coerceIn(1, CLIPBOARD_DOWNLOAD_MAX_THREADS).coerceAtMost(totalBytes.toIntSafe())
+    val segmentCount = requestedThreads.coerceIn(1, MAX_DOWNLOAD_CONNECTIONS).coerceAtMost(totalBytes.toIntSafe())
     val baseSize = totalBytes / segmentCount
     val remainder = totalBytes % segmentCount
     var offset = 0L

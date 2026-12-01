@@ -9,9 +9,29 @@ import com.folderspan.test.createInMemorySettings
 import com.folderspan.utils.ProtoBufCodec
 import com.folderspan.utils.SettingsUtils
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class DeviceConnectProtocolTest {
+    @Test
+    fun downloadDeliveryRestrictionDoesNotChangeOrdinaryConnectEncoding() {
+        SettingsUtils.init(createInMemorySettings())
+        val ordinary = DeviceConnectRequest(
+            device = SocketDevice(id = "device", name = "Device", pathSeparator = "/", type = DeviceType.JVM),
+            authorizationMode = DeviceConnectAuthorizationMode.STANDARD,
+        )
+        val ordinaryBytes = ProtoBufCodec.encode(ordinary)
+        val restrictedBytes = ProtoBufCodec.encode(ordinary.copy(downloadDeliveryOnly = true))
+
+        // The signed ordinary request keeps its original bytes, while tag 7
+        // independently binds the requested delivery-only session.
+        assertContentEquals(ordinaryBytes + byteArrayOf(0x38, 1), restrictedBytes)
+        assertFalse(ProtoBufCodec.decode<DeviceConnectRequest>(ordinaryBytes).downloadDeliveryOnly)
+        assertTrue(ProtoBufCodec.decode<DeviceConnectRequest>(restrictedBytes).downloadDeliveryOnly)
+    }
+
     @Test
     fun currentProtocolRoundTripsExplicitAuthorizationFields() {
         SettingsUtils.init(createInMemorySettings())

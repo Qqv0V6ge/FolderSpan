@@ -23,7 +23,7 @@ object WebRtcBrowserDownloadRegistry {
     }
 
     fun createFileWriter(fileName: String, mimeType: String?): IncomingFileChunkWriter? =
-        provider?.createFileWriter(fileName, mimeType)
+        provider?.createFileWriter(fileName, browserSaveMimeType(mimeType))
 
     fun isSecureContext(): Boolean =
         provider?.isSecureContext() == true
@@ -31,6 +31,11 @@ object WebRtcBrowserDownloadRegistry {
     suspend fun createZipSession(fileName: String, rootName: String, fileCount: Int): WebRtcBrowserZipSession? =
         provider?.createZipSession(fileName, rootName, fileCount)
 }
+
+private val BROWSER_SAVE_MEDIA_TYPE = Regex("[A-Za-z0-9][A-Za-z0-9!#&^_.+-]*/[A-Za-z0-9][A-Za-z0-9!#&^_.+-]*")
+
+internal fun browserSaveMimeType(value: String?): String? =
+    value?.substringBefore(';')?.trim()?.takeIf(BROWSER_SAVE_MEDIA_TYPE::matches)
 
 interface WebRtcBrowserZipSession {
     suspend fun registerDirectory(relativePath: String): Result<Boolean>

@@ -69,9 +69,19 @@ class ClipboardUrlDownloadTaskConfig internal constructor(
     val automaticHeaders: Boolean,
     val threads: Int,
     val capabilities: ClipboardUrlDownloadPlatformCapabilities,
+    authorization: String = "",
+    headers: Map<String, String> = emptyMap(),
 ) {
+    init {
+        require(authorization.length <= 8_192 && authorization.none(::isUnsafeHeaderCharacter))
+        validateDownloadRequestHeaders(headers)
+    }
+
+    private var taskAuthorization: String = authorization
     private var taskCookie: String = cookie
     private var taskUserAgent: String = userAgent
+    internal var customHeaders: Map<String, String> = headers.toMap()
+        private set
 
     val cookie: String
         get() = taskCookie
@@ -79,9 +89,14 @@ class ClipboardUrlDownloadTaskConfig internal constructor(
     val userAgent: String
         get() = taskUserAgent
 
+    internal val authorization: String
+        get() = taskAuthorization
+
     fun clearSensitive() {
+        taskAuthorization = ""
         taskCookie = ""
         taskUserAgent = ""
+        customHeaders = emptyMap()
     }
 }
 
@@ -162,7 +177,7 @@ fun validateClipboardUserAgent(
 
 internal fun isUnsafeHeaderCharacter(char: Char): Boolean = char.code < 0x20 || char.code == 0x7f
 
-private fun isHeaderTokenCharacter(char: Char): Boolean =
+internal fun isHeaderTokenCharacter(char: Char): Boolean =
     char.code in 0x21..0x7e && char !in "()<>@,;:\"/[]?={} \t"
 
 enum class ClipboardUrlDownloadError {

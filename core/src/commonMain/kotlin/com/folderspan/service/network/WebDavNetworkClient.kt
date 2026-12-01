@@ -16,6 +16,7 @@ import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.ktor.http.content.*
 import io.ktor.utils.io.*
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.time.Instant
@@ -206,6 +207,7 @@ internal class WebDavNetworkClient(
     ): Result<Boolean> {
         val target = normalizeRemotePath(remotePath)
         LogKit.i(AppStrings.ui_webdav_upload_start_arg0.format(arg0 = (target)))
+        val onlyIfAbsent = currentCoroutineContext()[CreateOnlyStorageUpload.Key] != null
         val baseUrlValue = baseUrlParsed ?: return Result.failure(IllegalArgumentException(AppStrings.ui_link_address_invalid))
         return try {
             val response = client.request {
@@ -213,6 +215,7 @@ internal class WebDavNetworkClient(
                 url(buildUrl(baseUrlValue, target))
                 headers.append(HttpHeaders.ContentType, ContentType.Application.OctetStream.toString())
                 applyWebDavHeaders(this)
+                if (onlyIfAbsent) headers[HttpHeaders.IfNoneMatch] = "*"
                 setBody(object : OutgoingContent.WriteChannelContent() {
                     override val contentLength: Long? = size.takeIf { it > 0L }
 
@@ -255,6 +258,24 @@ internal class WebDavNetworkClient(
         size: Long,
         onProgress: (Long, Long) -> Unit,
         readChunk: suspend () -> ByteArray?,
+    ): Result<Boolean> = uploadSource(remotePath, size, onProgress, readChunk, onlyIfAbsent = false)
+
+    internal suspend fun uploadNewDownload(
+        path: String,
+        size: Long,
+        onProgress: (Long, Long) -> Unit = { _, _ -> },
+        readChunk: suspend () -> ByteArray?,
+    ): Result<Boolean> {
+        require(!containsUnsafeNetworkPathSegment(path))
+        return uploadSource(path, size, onProgress, readChunk, onlyIfAbsent = true)
+    }
+
+    private suspend fun uploadSource(
+        remotePath: String,
+        size: Long,
+        onProgress: (Long, Long) -> Unit,
+        readChunk: suspend () -> ByteArray?,
+        onlyIfAbsent: Boolean,
     ): Result<Boolean> {
         requireKnownUploadSize(size)?.let { return it }
         val target = normalizeRemotePath(remotePath)
@@ -266,6 +287,7 @@ internal class WebDavNetworkClient(
                 url(buildUrl(baseUrlValue, target))
                 headers.append(HttpHeaders.ContentType, ContentType.Application.OctetStream.toString())
                 applyWebDavHeaders(this)
+                if (onlyIfAbsent) headers[HttpHeaders.IfNoneMatch] = "*"
                 setBody(object : OutgoingContent.WriteChannelContent() {
                     override val contentLength: Long? = size.takeIf { it >= 0L }
 
@@ -286,6 +308,8 @@ internal class WebDavNetworkClient(
             }
             LogKit.i(AppStrings.ui_webdav_uploaded_successfully_arg0.format(arg0 = (target)))
             Result.success(true)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
         } catch (e: Exception) {
             LogKit.w(AppStrings.ui_webdav_upload_failed_arg0.format(arg0 = (e.message).toString()), e)
             Result.failure(e)
@@ -350,6 +374,10 @@ internal class WebDavNetworkClient(
                 headers.append(HttpHeaders.Destination, buildUrl(baseUrlValue, destPath))
                 headers.append("Overwrite", if (overwrite) "T" else "F")
                 applyWebDavHeaders(this)
+                if (!overwrite) {
+                    headers[HttpHeaders.Destination] = buildUrl(baseUrlValue, destPath)
+                    headers["Overwrite"] = "F"
+                }
             }
             if (!response.status.isSuccess()) {
                 val body = response.bodyAsText()

@@ -92,11 +92,17 @@ class TaskState(
         val onCancel: () -> Unit,
         val onRetry: () -> Unit,
         val status: MutableStateFlow<StatusEnum?>,
+        val onPauseChanged: ((Boolean) -> Unit)?,
     )
 
-    internal fun registerSessionTask(task: Task, onCancel: () -> Unit, onRetry: () -> Unit) {
+    internal fun registerSessionTask(
+        task: Task,
+        onCancel: () -> Unit,
+        onRetry: () -> Unit,
+        onPauseChanged: ((Boolean) -> Unit)? = null,
+    ) {
         withMutableTaskSnapshot {
-            sessionTaskControls[task.key] = SessionTaskControl(onCancel, onRetry, MutableStateFlow(task.status))
+            sessionTaskControls[task.key] = SessionTaskControl(onCancel, onRetry, MutableStateFlow(task.status), onPauseChanged)
             cancelledRuntimeKeys.remove(task.key)
             automaticallyCancelledKeys.remove(task.key)
             val index = findIndexByKey(task.key)
@@ -509,16 +515,24 @@ class TaskState(
     }
 
     fun requestPause(task: Task) {
-        if (sessionTaskControl(task.key) != null) {
-            if (task.status == StatusEnum.LOADING) updateStatus(task, StatusEnum.PAUSE)
-        } else taskScheduler.requestPause(task)
+        val control = sessionTaskControl(task.key)
+        if (control == null) {
+            taskScheduler.requestPause(task)
+        } else if (task.status == StatusEnum.LOADING) {
+            val onPauseChanged = control.onPauseChanged
+            if (onPauseChanged == null) updateStatus(task, StatusEnum.PAUSE) else onPauseChanged(true)
+        }
     }
 
     fun requestResume(task: Task) {
         if (deletingKeys.value.contains(task.key)) return
-        if (sessionTaskControl(task.key) != null) {
-            if (task.status == StatusEnum.PAUSE) updateStatus(task, StatusEnum.LOADING)
-        } else taskScheduler.requestResume(task)
+        val control = sessionTaskControl(task.key)
+        if (control == null) {
+            taskScheduler.requestResume(task)
+        } else if (task.status == StatusEnum.PAUSE) {
+            val onPauseChanged = control.onPauseChanged
+            if (onPauseChanged == null) updateStatus(task, StatusEnum.LOADING) else onPauseChanged(false)
+        }
     }
 
     fun requestCancel(task: Task, reason: String = AppStrings.ui_user_cancels_task) =
@@ -532,7 +546,7 @@ class TaskState(
         } finally { snapshotLock.unlock() }
         val control = sessionTaskControl(task.key)
         if (control != null) {
-            control.status.value = null
+            if (control.onPauseChanged == null) control.status.value = null
             control.onCancel()
         } else if (task.key in externalTaskWriters.value) {
             // The external owner will signal completion after its own writer finally blocks finish.

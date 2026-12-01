@@ -226,6 +226,16 @@ class DeviceCertificateState(private val database: FolderSpanDatabase) {
         token: String,
         path: String,
         permission: String,
+    ): Boolean = checkPermission(
+        fileAccessPermission, token, path, permission, allowNonExistentLeaf = permission == "write" || permission == "rename",
+    )
+
+    internal suspend fun checkPermission(
+        fileAccessPermission: FileAccessPermission,
+        token: String,
+        path: String,
+        permission: String,
+        allowNonExistentLeaf: Boolean,
     ): Boolean {
         val state = authState.value
         val roleId = state.permissions[token] ?: return true
@@ -288,7 +298,7 @@ class DeviceCertificateState(private val database: FolderSpanDatabase) {
             terminalLinkParentIsSafe || PathUtils.isPathWithinRoot(fileAccessPermission,
                 rootPath = boundaryRoot,
                 targetPath = normalizedPath,
-                allowNonExistentLeaf = permission == "write" || permission == "rename",
+                allowNonExistentLeaf = allowNonExistentLeaf,
             )
         }
 

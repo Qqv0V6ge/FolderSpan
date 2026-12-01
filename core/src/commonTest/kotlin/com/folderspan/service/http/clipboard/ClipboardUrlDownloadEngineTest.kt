@@ -8,11 +8,17 @@ import io.ktor.client.engine.mock.MockRequestHandler
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.respondError
+import io.ktor.http.encodedPath
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteReadChannel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withTimeout
 import com.folderspan.test.runSuspendTest
 import kotlinx.io.IOException
 import kotlin.test.Test
@@ -23,6 +29,31 @@ import kotlin.test.assertTrue
 import kotlin.test.assertFailsWith
 
 class ClipboardUrlDownloadEngineTest {
+    @Test
+    fun connectionTestUsesHeadersAndStopsWithoutStagingAFile() = runSuspendTest {
+        var calls = 0
+        val client = mockClient { request ->
+            calls++
+            assertEquals("a=b", request.headers[HttpHeaders.Cookie])
+            assertEquals("bytes=0-0", request.headers[HttpHeaders.Range])
+            respond(
+                content = ByteReadChannel("x".encodeToByteArray()),
+                status = HttpStatusCode.PartialContent,
+                headers = headersOf(HttpHeaders.ContentRange to listOf("bytes 0-0/1000")),
+            )
+        }
+        val config = config()
+        val engine = ClipboardUrlDownloadEngine(
+            clientProvider = { client },
+            stagingFactory = object : ClipboardDownloadStagingFactory {
+                override suspend fun create(): ClipboardDownloadStagingBatch = error("Probe created a download stage")
+            },
+        )
+        assertEquals(DownloadConnectionResult(206, 1_000), engine.testConnection(config))
+        assertEquals(1, calls)
+        assertEquals("", config.cookie)
+    }
+
     @Test
     fun singleGetStreamsToStagingWithTaskHeaders()= runSuspendTest {
         val requests = mutableListOf<Map<String, String>>()
@@ -327,6 +358,101 @@ class ClipboardUrlDownloadEngineTest {
     }
 
     @Test
+    fun freeConnectionClaimsRemainingRangesWhileSlowPartIsRetried() = runSuspendTest {
+        val body = ByteArray(1024 * 1024) { (it % 251).toByte() }
+        val tailRequested = CompletableDeferred<Unit>()
+        var firstPartAttempts = 0
+        val client = mockClient { request ->
+            val parts = requireNotNull(request.headers[HttpHeaders.Range]).removePrefix("bytes=").split('-')
+            val first = parts[0].toInt()
+            val last = parts[1].toInt()
+            val rangeBytes = body.copyOfRange(first, last + 1)
+            val responseBytes = if (first == 0 && last > 0 && ++firstPartAttempts == 1) {
+                withTimeout(5_000) { tailRequested.await() }
+                rangeBytes.copyOf(rangeBytes.size / 2)
+            } else {
+                rangeBytes
+            }
+            if (last == body.lastIndex) tailRequested.complete(Unit)
+            respond(
+                ByteReadChannel(responseBytes),
+                status = HttpStatusCode.PartialContent,
+                headers = headersOf(
+                    HttpHeaders.ContentType to listOf("application/octet-stream"),
+                    HttpHeaders.ContentRange to listOf("bytes $first-$last/${body.size}"),
+                    HttpHeaders.ETag to listOf("\"v1\""),
+                ),
+            )
+        }
+        val engine = ClipboardUrlDownloadEngine(
+            clientProvider = { client },
+            stagingFactory = MemoryClipboardDownloadStagingFactory(),
+            retryDelay = {},
+        )
+
+        val result = engine.download(config(threads = 2, retries = 1))
+
+        assertContentEquals(body, assertIs<ClipboardUrlDownloadResult.Success>(result).staged.bytes)
+        assertEquals(2, firstPartAttempts)
+    }
+
+    @Test
+    fun retryAfterDelaysNewRequestsOnlyAtThrottledRedirectOrigin() = runSuspendTest {
+        coroutineScope {
+            val backingOff = CompletableDeferred<Unit>()
+            val releaseRetry = CompletableDeferred<Unit>()
+            val sameOriginReached = CompletableDeferred<Unit>()
+            var limitedRequests = 0
+            val engine = ClipboardUrlDownloadEngine(
+                clientProvider = {
+                    mockClient { request ->
+                        when (request.url.encodedPath) {
+                            "/redirect.bin" -> return@mockClient respond(
+                                ByteReadChannel.Empty,
+                                status = HttpStatusCode.Found,
+                                headers = headersOf(HttpHeaders.Location, "https://cdn.example.net/limited.bin"),
+                            )
+                            "/limited.bin" -> if (++limitedRequests == 1) {
+                                return@mockClient respondError(
+                                    HttpStatusCode.TooManyRequests,
+                                    headers = headersOf(HttpHeaders.RetryAfter, "2"),
+                                )
+                            }
+                            "/same.bin" -> sameOriginReached.complete(Unit)
+                        }
+                        respond(
+                            ByteReadChannel(byteArrayOf(7)),
+                            headers = headersOf(
+                                HttpHeaders.ContentType to listOf("application/octet-stream"),
+                                HttpHeaders.ContentLength to listOf("1"),
+                            ),
+                        )
+                    }
+                },
+                stagingFactory = MemoryClipboardDownloadStagingFactory(),
+                retryDelay = { wait ->
+                    assertEquals(2_000L, wait)
+                    backingOff.complete(Unit)
+                    withTimeout(5_000) { releaseRetry.await() }
+                },
+            )
+            val limited = async { engine.download(config(url = "https://example.com/redirect.bin")) }
+            withTimeout(5_000) { backingOff.await() }
+            val sameOrigin = async(start = CoroutineStart.UNDISPATCHED) {
+                engine.download(config(url = "https://cdn.example.net/same.bin"))
+            }
+
+            val otherOrigin = engine.download(config(url = "https://example.com/other.bin"))
+            assertIs<ClipboardUrlDownloadResult.Success>(otherOrigin)
+            assertTrue(!sameOriginReached.isCompleted)
+            releaseRetry.complete(Unit)
+            assertIs<ClipboardUrlDownloadResult.Success>(limited.await())
+            assertIs<ClipboardUrlDownloadResult.Success>(sameOrigin.await())
+            assertEquals(2, limitedRequests)
+        }
+    }
+
+    @Test
     fun ignoredRangeCleansSegmentsAndFallsBackToSingleGet()= runSuspendTest {
         var fullGets = 0
         val client = mockClient { request ->
@@ -396,7 +522,9 @@ class ClipboardUrlDownloadEngineTest {
     @Test
     fun manualRedirectDropsCookieAcrossOriginsAndDoesNotAdoptSetCookie()= runSuspendTest {
         val seen = mutableListOf<Triple<String, String?, String?>>()
+        val authorization = mutableListOf<String?>()
         val client = mockClient { request ->
+            authorization += request.headers[HttpHeaders.Authorization]
             seen += Triple(
                 request.url.host,
                 request.headers[HttpHeaders.Cookie],
@@ -421,14 +549,27 @@ class ClipboardUrlDownloadEngineTest {
                 )
             }
         }
+        val config = ClipboardUrlDownloadTaskConfig(
+            url = "https://example.com/file.bin",
+            rawText = "",
+            retries = 0,
+            cookie = "a=b",
+            userAgent = DEFAULT_AGENT,
+            automaticHeaders = true,
+            threads = 1,
+            capabilities = NATIVE,
+            authorization = "Bearer fixture-authorization",
+        )
         val result = ClipboardUrlDownloadEngine(
             clientProvider = { client },
             stagingFactory = MemoryClipboardDownloadStagingFactory(),
-        ).download(config())
+        ).download(config)
         assertIs<ClipboardUrlDownloadResult.Success>(result)
         assertEquals("a=b", seen[0].second)
         assertEquals(null, seen[1].second)
         assertEquals(DEFAULT_AGENT, seen[1].third)
+        assertEquals(listOf("Bearer fixture-authorization", null), authorization)
+        assertEquals("", config.authorization)
     }
 
     @Test
@@ -467,10 +608,14 @@ class ClipboardUrlDownloadEngineTest {
         ),
     )
 
-    private fun config(threads: Int = 1, retries: Int = 2): ClipboardUrlDownloadTaskConfig {
+    private fun config(
+        threads: Int = 1,
+        retries: Int = 2,
+        url: String = "https://example.com/file.bin?secret=1",
+    ): ClipboardUrlDownloadTaskConfig {
         val draft = ClipboardUrlDownloadDraft(
-            rawText = "https://example.com/file.bin?secret=1",
-            url = "https://example.com/file.bin?secret=1",
+            rawText = url,
+            url = url,
             targetSummary = "https://example.com",
             cookie = "a=b",
             userAgent = DEFAULT_AGENT,

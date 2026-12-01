@@ -16,6 +16,8 @@ import com.folderspan.extensions.formatPercent
 import com.folderspan.extensions.formatSpeed
 import com.folderspan.extensions.fileOperationKey
 import com.folderspan.service.network.ChunkReadableNetworkClient
+import com.folderspan.service.network.CreateOnlyStorageUpload
+import com.folderspan.service.network.DropboxNetworkClient
 import com.folderspan.service.network.StorageUploadStatus
 import com.folderspan.service.network.StorageProvider
 import com.folderspan.service.network.StorageCapabilities
@@ -31,6 +33,7 @@ import com.folderspan.service.network.StoragePage
 import com.folderspan.service.network.StorageVersion
 import com.folderspan.service.network.StorageShare
 import com.folderspan.service.network.StorageShareRequest
+import com.folderspan.service.network.WebDavNetworkClient
 import com.folderspan.service.network.StoragePath
 import com.folderspan.service.network.NetworkConnectionConfig
 import com.folderspan.service.network.NetworkClientFactory
@@ -1213,6 +1216,63 @@ open class Network(
         StorageContentPlatform.beforeMutation(connectionConfig(), file.storagePath).getOrElse { return Result.failure(it) }
         StorageContentPlatform.beforeMutation(connectionConfig(), StoragePath(newPath)).getOrElse { return Result.failure(it) }
         return client.rename(file.storagePath, newPath)
+    }
+
+    internal fun supportsUrlDownloadPublication(): Boolean =
+        client is WebDavNetworkClient || client is DropboxNetworkClient
+
+    internal suspend fun stageUrlDownload(
+        taskKey: Long,
+        source: FileSimpleInfo,
+        path: StoragePath,
+        readRange: suspend (Long, Long) -> ByteArray,
+        onProgress: (Long, Long) -> Unit,
+    ): Result<Boolean> = withContext(CreateOnlyStorageUpload) {
+        check(supportsUrlDownloadPublication()) { AppStrings.ui_target_unavailable }
+        publicStoragePathError(path, true)?.let { return@withContext Result.failure(it) }
+        val task = checkNotNull(taskState.getTask(taskKey)) { "Download task is unavailable" }
+        val target = FileSimpleInfo.pathFileSimpleInfo(path.path).copy(
+            name = path.path.substringAfterLast('/'), isDirectory = false,
+            protocol = FileProtocol.Network, protocolId = protocolId, storageReference = path.reference,
+        )
+        uploadTaskFile(
+            task, source, target,
+            ensureRunning = { currentCoroutineContext().ensureActive() },
+            readRange = { start, end -> Result.success(readRange(start, end)) },
+            onProgress = onProgress,
+        )?.let { return@withContext it }
+        val webDav = client as? WebDavNetworkClient ?: return@withContext writeUnsupported()
+        val actual = StorageContentPlatform.resolveUploadTarget(connectionConfig(), path).getOrThrow()
+        var offset = 0L
+        webDav.uploadNewDownload(actual.path, source.size, readChunk = {
+            if (offset == source.size) null else {
+                val end = offset + minOf(64 * 1024L, source.size - offset)
+                readRange(offset, end).also { bytes ->
+                    check(bytes.size.toLong() == end - offset) { "Download staging source changed" }
+                    offset = end
+                }
+            }
+        }, onProgress = onProgress)
+    }
+
+    internal suspend fun readUrlDownload(
+        taskKey: Long,
+        file: FileSimpleInfo,
+        onChunk: suspend (ByteArray) -> Result<Unit>,
+    ): Result<Boolean> {
+        check(supportsUrlDownloadPublication()) { AppStrings.ui_target_unavailable }
+        publicStoragePathError(file.storagePath)?.let { return Result.failure(it) }
+        val consume: suspend (ByteArray, Long) -> Result<Unit> = { bytes, _ -> onChunk(bytes) }
+        val config = connectionConfig()
+        if (storageContentContains(config, file.storagePath) ||
+            config.extras.contentEncryption == null && contentTransformAvailable()
+        ) {
+            return downloadVerifiedStorageChunks(
+                client, config, taskKey, file,
+                ensureRunning = { currentCoroutineContext().ensureActive() }, onChunk = consume,
+            )
+        }
+        return (client as ChunkReadableNetworkClient).downloadForContentVerification(file.storagePath, file.size, consume)
     }
 
     override suspend fun move(file: FileSimpleInfo, to: StoragePath): Result<Boolean> {

@@ -21,6 +21,9 @@ import com.folderspan.service.data.GetFileByPathRequest
 import com.folderspan.service.data.ListRequest
 import com.folderspan.service.data.ReadFileLinesRequest
 import com.folderspan.service.data.SerializableResult
+import com.folderspan.service.file.DeviceDownloadPublication
+import com.folderspan.service.file.DeviceDownloadPublicationState
+import com.folderspan.service.file.DeviceDownloadTarget
 import com.folderspan.service.file.DeviceFileService
 import com.folderspan.service.path.DevicePathEntries
 import com.folderspan.service.path.DevicePathService
@@ -46,14 +49,17 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.nio.file.Files
 import kotlin.io.path.absolutePathString
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
@@ -145,6 +151,108 @@ class DeviceSessionPermissionTransportJvmTest {
         }
     }
 
+    @Test
+    fun downloadPublicationIdentityAndCleanupRoundTripOnBothCarriers() = runBlocking {
+        for (carrier in PermissionTestCarrier.entries) {
+            PermissionFixture().use { fixture ->
+                val stage = fixture.allowed.resolve(".folderspan-download-wire.part")
+                val final = fixture.allowed.resolve("wire-published.bin")
+                val initial = DeviceDownloadPublication(
+                    fixture.allowed.absolutePathString(), stage.fileName.toString(), final.fileName.toString(), 0,
+                    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                )
+                withPermissionSession(carrier, fixture.handler(fixture.roleToken)) { peer ->
+                    val client = createDeviceSessionClients(
+                        peer, com.folderspan.service.operation.HttpTransferStatus.default(),
+                        com.folderspan.service.http.archive.FolderSpanArchiveStreamCapabilities.unsupported(),
+                    )
+                    try {
+                        assertTrue(client.supportsDownloadPublication())
+                        val identity = client.createDownloadStage(initial).getOrThrow()
+                        assertTrue(identity.isNotBlank())
+                        val known = initial.copy(expectedIdentity = identity)
+                        assertTrue(client.publishDownload(initial).isFailure)
+                        assertTrue(Files.exists(stage))
+                        assertEquals(DeviceDownloadPublicationState.Staged, client.verifyDownloadPublication(known).getOrThrow())
+                        assertTrue(client.publishDownload(known).getOrThrow())
+                        assertEquals(DeviceDownloadPublicationState.Published, client.verifyDownloadPublication(known).getOrThrow())
+                        Files.writeString(stage, "unrelated")
+                        assertTrue(client.discardDownloadStage(known).getOrThrow())
+                        assertEquals("unrelated", Files.readString(stage))
+                        assertEquals(0L, Files.size(final))
+                    } finally {
+                        client.transferBudget.close()
+                    }
+                }
+                withPermissionSession(carrier, fixture.handler(fixture.deniedToken)) { peer ->
+                    val result = peer.rpcResult<DeviceDownloadPublication, Boolean>(
+                        DEVICE_SESSION_RPC_DISCARD_DOWNLOAD_STAGE, initial.copy(expectedIdentity = "wrong identity"),
+                    )
+                    assertIs<AuthorityException>(result.exceptionOrNull())
+                    assertEquals("unrelated", Files.readString(stage))
+                }
+            }
+        }
+    }
+
+    @Test
+    fun downloadTargetProbeRequiresWriteAccessAndBoundDirectoryIdentity() = runBlocking<Unit> {
+        PermissionFixture().use { fixture ->
+            val directory = fixture.allowed.absolutePathString()
+            val binding = fixture.files.bindDownloadDirectory(fixture.writeToken, directory)
+            val target = DeviceDownloadTarget(directory, "allowed.txt", binding.identity)
+            assertTrue(fixture.files.downloadTargetExists(fixture.writeToken, target))
+            assertFalse(fixture.files.downloadTargetExists(fixture.writeToken, target.copy(fileName = "new.bin")))
+            assertFailsWith<AuthorityException> { fixture.files.downloadTargetExists(fixture.deniedToken, target) }
+            assertFailsWith<AuthorityException> {
+                fixture.files.downloadTargetExists(fixture.writeToken, target.copy(fileName = "escape"))
+            }
+            assertFailsWith<IllegalArgumentException> {
+                fixture.files.downloadTargetExists(fixture.writeToken, target.copy(fileName = "../outside"))
+            }
+            assertFailsWith<IllegalStateException> {
+                fixture.files.downloadTargetExists(fixture.writeToken, target.copy(expectedDirectoryIdentity = "replacement"))
+            }
+        }
+    }
+
+    @Test
+    fun runtimeDownloadStageCreatesOnlyTheBoundFileAndRequiresTheOriginalWritableDirectory() = runBlocking {
+        PermissionFixture().use { fixture ->
+            val directory = fixture.allowed.absolutePathString()
+            val granted = fixture.files.bindDownloadDirectory(fixture.roleToken, directory)
+            assertFailsWith<AuthorityException> { fixture.files.bindDownloadDirectory(fixture.deniedToken, directory) }
+            val payload = "locally generated stage fixture".encodeToByteArray()
+            val hash = java.security.MessageDigest.getInstance("SHA-256").digest(payload).toHexString()
+            val request = DeviceDownloadPublication(
+                directory, ".folderspan-download-runtime-fixture.part", "runtime-fixture.bin", payload.size.toLong(), hash,
+                expectedDirectoryIdentity = granted.identity,
+            )
+            val stage = fixture.allowed.resolve(request.temporaryName)
+            assertFailsWith<IllegalStateException> {
+                fixture.files.writeDownloadStage(fixture.roleToken, request, flowOf(ByteArray(payload.size))) {}
+            }
+            assertFalse(Files.exists(stage))
+            var acknowledged = 0
+            val identity = fixture.files.writeDownloadStage(
+                fixture.roleToken, request, flowOf(payload.copyOfRange(0, 5), payload.copyOfRange(5, payload.size)),
+            ) { acknowledged += it }
+            assertEquals(payload.size, acknowledged)
+            assertContentEquals(payload, Files.readAllBytes(stage))
+            val foreign = request.copy(expectedIdentity = identity, expectedDirectoryIdentity = "replacement")
+            assertTrue(fixture.files.publishDownload(fixture.roleToken, foreign).isFailure)
+            assertContentEquals(payload, Files.readAllBytes(stage))
+            assertTrue(fixture.files.publishDownload(fixture.roleToken, request.copy(expectedIdentity = identity)).getOrThrow())
+            assertFalse(Files.exists(stage))
+            assertContentEquals(payload, Files.readAllBytes(fixture.allowed.resolve(request.finalName)))
+        }
+        assertContentEquals(byteArrayOf(0), SerializableResult.success(false).data)
+        assertContentEquals(byteArrayOf(1), SerializableResult.success(true).data)
+        assertContentEquals(byteArrayOf(0), SerializableResult.success(DeviceDownloadPublicationState.Published).data)
+        assertContentEquals(byteArrayOf(1), SerializableResult.success(DeviceDownloadPublicationState.Staged).data)
+        assertContentEquals(byteArrayOf(2), SerializableResult.success(DeviceDownloadPublicationState.Uncertain).data)
+    }
+
     private suspend fun verifyPermissionMatrix(carrier: PermissionTestCarrier) {
         PermissionFixture().use { fixture ->
             assertFalse(
@@ -226,8 +334,9 @@ private class PermissionFixture : AutoCloseable {
     private val database: FolderSpanDatabase
     val certificates: DeviceCertificateState
     private val paths: DevicePathService
-    private val files: DeviceFileService
+    val files: DeviceFileService
     val roleToken = "permission-role-token"
+    val writeToken = "permission-write-token"
     val deniedToken = "permission-denied-token"
     val shareToken = "permission-share-token"
     val parent = Files.createTempDirectory("session-permission-transport").toRealPath()
@@ -256,6 +365,12 @@ private class PermissionFixture : AutoCloseable {
             database.deviceRoleDevicePermissionQueries.insert(41L, permissionId)
         }
         certificates.setTokenPermission(roleToken, 41L)
+        database.deviceRoleQueries.insertWithId(42L, "目标写入角色", "权限回归", 0L)
+        database.devicePermissionQueries.insertWithId(
+            102L, allowed.absolutePathString(), true, false, true, false, false, 0L, "仅写权限",
+        )
+        database.deviceRoleDevicePermissionQueries.insert(42L, 102L)
+        certificates.setTokenPermission(writeToken, 42L)
         certificates.setTokenPermission(deniedToken, 99L)
         certificates.setTokenPermission(shareToken, 41L)
         certificates.setDeviceSharePathScope(
@@ -285,6 +400,15 @@ private class PermissionFixture : AutoCloseable {
             }
             DEVICE_SESSION_RPC_CREATE_FILES -> files.createFiles(token, ProtoBufCodec.decode(request.payload))
                 .toSerializableBooleanBatchResult().getOrThrow().let { SerializableResult.success(it) }
+            DEVICE_SESSION_RPC_DOWNLOAD_PUBLICATION_SUPPORTED -> SerializableResult.success(files.supportsDownloadPublication())
+            DEVICE_SESSION_RPC_CREATE_DOWNLOAD_STAGE -> files.createDownloadStage(token, ProtoBufCodec.decode(request.payload))
+                .getOrThrow().let { SerializableResult.success(it) }
+            DEVICE_SESSION_RPC_PUBLISH_DOWNLOAD -> files.publishDownload(token, ProtoBufCodec.decode(request.payload))
+                .getOrThrow().let { SerializableResult.success(it) }
+            DEVICE_SESSION_RPC_VERIFY_DOWNLOAD_PUBLICATION -> files.verifyDownloadPublication(token, ProtoBufCodec.decode(request.payload))
+                .getOrThrow().let { SerializableResult.success(it) }
+            DEVICE_SESSION_RPC_DISCARD_DOWNLOAD_STAGE -> files.discardDownloadStage(token, ProtoBufCodec.decode(request.payload))
+                .getOrThrow().let { SerializableResult.success(it) }
             else -> error("未配置测试方法：${request.method}")
         }
         DeviceSessionControlResponse(request.requestId, DEVICE_SESSION_RPC_OK, ProtoBufCodec.encode(value))
