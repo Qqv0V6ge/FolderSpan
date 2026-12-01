@@ -92,9 +92,17 @@ class UrlDownloadManagerScreenTest {
             }
         }
         onNodeWithContentDescription(AppStrings.download_manager_start_now).assertIsDisplayed().assertIsNotEnabled()
-        onNodeWithTag("downloadUrl").performScrollTo().performTextInput("https://example.test/file.zip")
         onNodeWithTag("downloadTarget").performScrollTo().performClick()
         onNodeWithText("Fixture target").performClick()
+        val link = onNodeWithTag("downloadUrl").performScrollTo()
+        link.performTextInput("ftp://example.test/file.zip")
+        onNodeWithText(AppStrings.ui_link_address_invalid).performScrollTo().assertIsDisplayed()
+        onNodeWithContentDescription(AppStrings.download_manager_start_now).assertIsNotEnabled()
+        onNodeWithText(AppStrings.download_manager_start_later).assertIsNotEnabled()
+        assertEquals(0, attempts.get())
+        link.performTextClearance()
+        link.performTextInput("https://example.test/file.zip")
+        onNodeWithText(AppStrings.ui_link_address_invalid).assertDoesNotExist()
         onNodeWithContentDescription(AppStrings.download_manager_start_now).assertIsDisplayed().performClick()
         onNodeWithText(AppStrings.download_manager_operation_failed).performScrollTo().assertIsDisplayed()
         assertNull(admitted.get())

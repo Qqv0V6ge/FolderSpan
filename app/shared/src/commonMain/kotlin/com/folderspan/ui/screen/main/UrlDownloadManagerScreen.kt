@@ -385,6 +385,7 @@ internal fun DownloadDraft(
     val requestFields = remember(maximumConnections) { DownloadRequestFieldsState(maximumConnections) }
     val scope = rememberCoroutineScope()
     val validUrl = parseStandaloneHttpUrl(url)
+    val linkError = AppStrings.ui_link_address_invalid.takeIf { url.isNotBlank() && validUrl == null }
     val options = requestFields.options(supportsRequestOptions)
     val modes = selected?.let { conflictModes(it.directory.location.protocol) }.orEmpty()
     val mode = preferredMode.takeIf { it in modes } ?: modes.firstOrNull()
@@ -453,7 +454,8 @@ internal fun DownloadDraft(
                 label = { Text(AppStrings.ui_link_address) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                isError = url.isNotBlank() && validUrl == null,
+                isError = linkError != null,
+                supportingText = linkError?.let { message -> { Text(message) } },
                 enabled = !saving,
             )
     }
