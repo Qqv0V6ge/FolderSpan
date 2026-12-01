@@ -427,14 +427,15 @@ class CopyDestinationMixedJvmTest {
                 withTimeout(15_000) { cleanupAttempted.await() }
                 if (replaceStage) {
                     val canceled = withTimeout(15_000) {
-                        queue.tasks.first { it.single().stagingDiscarded }.single()
+                        while (queue.find(record.id)?.stagingDiscarded != true) kotlinx.coroutines.delay(10)
+                        checkNotNull(queue.find(record.id))
                     }
                     assertEquals(UrlDownloadStatus.Cancelled, canceled.status)
                     assertEquals("foreign stage", Files.readString(stage))
                 } else {
                     queue.stop()
                     assertTrue(Files.exists(stage))
-                    assertFalse(store.restore().single().stagingDiscarded)
+                    assertFalse(checkNotNull(store.find(record.id)).stagingDiscarded)
 
                     val restartedHost = DeviceFileService(certificate) { "device" }
                     withContext(Dispatchers.Main) {
@@ -451,7 +452,8 @@ class CopyDestinationMixedJvmTest {
                     try {
                         restored.restore()
                         val canceled = withTimeout(15_000) {
-                            restored.tasks.first { it.single().stagingDiscarded }.single()
+                            while (restored.find(record.id)?.stagingDiscarded != true) kotlinx.coroutines.delay(10)
+                            checkNotNull(restored.find(record.id))
                         }
                         assertEquals(UrlDownloadStatus.Cancelled, canceled.status)
                         assertFalse(Files.exists(stage))
@@ -461,7 +463,7 @@ class CopyDestinationMixedJvmTest {
                     }
                 }
                 assertEquals("existing destination", Files.readString(final))
-                assertTrue(store.restore().single().stagingDiscarded)
+                assertTrue(checkNotNull(store.find(record.id)).stagingDiscarded)
             } finally {
                 discovery.close()
                 queue.stop()
@@ -708,7 +710,8 @@ class CopyDestinationMixedJvmTest {
                     contents["/payload (1).zip"] = saved
                     assertTrue(manager.startOrResume(uncertain.id, uncertain.status, keepBoth = false))
                     val finished = withTimeout(15_000) {
-                        manager.tasks.first { it.singleOrNull()?.status == UrlDownloadStatus.Completed }.single()
+                        manager.historyRevision.first { it > 0 }
+                        checkNotNull(manager.task(uncertain.id))
                     }
                     assertEquals("payload (1).zip", finished.fileName)
                     assertEquals(listOf("/$stage"), stageNames)

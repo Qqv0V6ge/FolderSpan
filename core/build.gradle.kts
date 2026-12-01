@@ -1026,5 +1026,9 @@ sqldelight {
         create("FolderSpanDatabase") {
             packageName.set("com.folderspan.db")
         }
+        create("DownloadDatabase") {
+            packageName.set("com.folderspan.download.db")
+            srcDirs("src/commonMain/downloadSql")
+        }
     }
 }

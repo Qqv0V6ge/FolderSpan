@@ -1,6 +1,7 @@
 package com.folderspan.cleanup
 
 import com.folderspan.settings.IosKeychainStore
+import com.folderspan.settings.SensitiveSettingKeys
 import com.folderspan.ui.state.main.IosSyncTaskStorage
 import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.IosDatabaseStorage
@@ -72,6 +73,14 @@ actual object ApplicationDataCleanup {
 
         val appPath = PathUtils.getAppPath().trimEnd('/')
         val cachePath = PathUtils.getCachePath().trimEnd('/')
+        if (ApplicationDataCleanupCategory.ApplicationData in categories ||
+            ApplicationDataCleanupCategory.TransferHistory in categories
+        ) {
+            IosKeychainStore.keys().filter { it.startsWith(SensitiveSettingKeys.URL_DOWNLOAD_SOURCE_PREFIX) }
+                .forEach(IosKeychainStore::remove)
+            deleteRecursively("$appPath/url-downloads")
+            deleteRecursively((iosApplicationSupportRoot(appPath.toPath()) / "download-database").toString())
+        }
         if (ApplicationDataCleanupCategory.ApplicationData in categories) {
             // 数据库清理由存储模块提供新旧路径，保持与驱动使用的路径一致。
             IosDatabaseStorage.pathsForCleanup(appPath).forEach(::deleteRecursively)

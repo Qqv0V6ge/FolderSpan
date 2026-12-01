@@ -1,7 +1,11 @@
 package com.folderspan.ui.state.file
 
+import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import com.folderspan.download.db.DownloadDatabase
 import com.folderspan.data.StatusEnum
 import com.folderspan.data.file.FileProtocol
+import com.folderspan.service.network.StorageContentEntryReference
+import com.folderspan.service.network.StorageReference
 import com.folderspan.ui.state.main.Task
 import com.folderspan.ui.state.main.TaskRuntimeEndpointRef
 import com.folderspan.ui.state.main.TaskType
@@ -46,6 +50,24 @@ class UrlDownloadRecordStoreTest {
         assertNull(reopened.transition(12, UrlDownloadAction.Dispatch))
         assertEquals(UrlDownloadStatus.Queued, reopened.transition(12, UrlDownloadAction.Start)?.status)
         assertEquals(target, assertNotNull(reopened.transition(12, UrlDownloadAction.Dispatch)).destination)
+    }
+
+    @Test
+    fun storageReferenceRoundTripsThroughSqlite() = withStoreDirectory { directory ->
+        val reference = StorageReference("id:folder", parentId = "id:parent",
+            content = StorageContentEntryReference("vault", "entry"))
+        val destination = target.copy(directory = target.directory.copy(
+            protocol = FileProtocol.Network, storageReference = reference,
+        ))
+        val store = open(directory)
+        store.create(12, destination, startImmediately = false, source = source)
+        store.close()
+        val reopened = open(directory)
+        try {
+            assertEquals(destination, reopened.restore().single().destination)
+        } finally {
+            reopened.close()
+        }
     }
 
     @Test
@@ -118,7 +140,7 @@ class UrlDownloadRecordStoreTest {
         withStoreDirectory { directory ->
             val original = open(directory)
             original.create(12, target, startImmediately = true, source = source)
-            val recordText = fileSystem.read(directory / "12.json") { readUtf8() }
+            val recordText = fileSystem.read(directory / DOWNLOAD_DATABASE_NAME) { readByteArray().decodeToString() }
             for (secret in listOf(source.url, source.cookie, source.authorization)) {
                 assertFalse(recordText.contains(secret))
                 assertFalse(source.toString().contains(secret))
@@ -172,6 +194,34 @@ class UrlDownloadRecordStoreTest {
         assertFalse(fileSystem.exists(parts))
         assertTrue(fileSystem.exists(untouched))
         assertEquals(replacement.url, reopened.loadSource(12)?.url)
+    }
+
+    @Test
+    fun historyUsesStableCursorsAndFiltersAcrossTenThousandRecords() = withStoreDirectory { directory ->
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        DownloadDatabase.Schema.create(driver)
+        val store = UrlDownloadRecordStore(fileSystem, directory, UrlDownloadSourceStore(null), driver)
+        try {
+            for (id in 1L..10_000L) {
+                val fileName = if (id % 100 == 0L) "特例-$id.bin" else "regular-$id.bin"
+                store.create(id, target.copy(fileName = fileName), false, source)
+                store.transition(id, UrlDownloadAction.Cancel)
+            }
+            val first = store.history(UrlDownloadHistoryFilter(), null, 50)
+            assertEquals((10_000L downTo 9_951L).toList(), first.records.map { it.id })
+            assertEquals(emptyList(), store.restore())
+            val filter = UrlDownloadHistoryFilter("特例-", setOf(UrlDownloadStatus.Cancelled), setOf(FileProtocol.Device))
+            val page = store.history(filter, null, 50)
+            val cursor = assertNotNull(page.nextCursor)
+            store.create(10_001, target.copy(fileName = "特例-new.bin"), false, source)
+            store.transition(10_001, UrlDownloadAction.Cancel)
+            val remaining = store.history(filter, cursor, 50)
+            assertEquals((10_000L downTo 100L step 100).toList(), (page.records + remaining.records).map { it.id })
+            assertNull(remaining.nextCursor)
+            assertEquals(100L, store.find(100)?.id)
+        } finally {
+            store.close()
+        }
     }
 
     private fun open(directory: Path) =

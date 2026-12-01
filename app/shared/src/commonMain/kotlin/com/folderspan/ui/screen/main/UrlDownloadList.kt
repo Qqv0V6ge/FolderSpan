@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -105,6 +106,9 @@ import com.folderspan.ui.components.pagestate.PageStateLayout
 import com.folderspan.ui.components.pagestate.resolvePageViewState
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.components.status.StatusWidget
+import com.folderspan.ui.components.pagestate.LoadMoreOnNearEnd
+import com.folderspan.ui.components.pagestate.pageAppendFooter
+import com.folderspan.ui.state.file.UrlDownloadHistoryFilter
 import com.folderspan.ui.state.file.UrlDownloadItem
 import com.folderspan.ui.state.file.UrlDownloadPhase
 import com.folderspan.ui.state.file.UrlDownloadStatus
@@ -184,7 +188,9 @@ private enum class DownloadFilterStatus {
     }
 }
 
-private val UrlDownloadItem.filterStatus: DownloadFilterStatus get() = when (status) {
+private val UrlDownloadItem.filterStatus: DownloadFilterStatus get() = status.filterStatus
+
+private val UrlDownloadStatus.filterStatus: DownloadFilterStatus get() = when (this) {
     UrlDownloadStatus.Queued, UrlDownloadStatus.Running, UrlDownloadStatus.Publishing -> DownloadFilterStatus.Active
     UrlDownloadStatus.WaitingToStart, UrlDownloadStatus.Paused -> DownloadFilterStatus.Waiting
     UrlDownloadStatus.Completed -> DownloadFilterStatus.Saved
@@ -218,6 +224,14 @@ internal class DownloadListState(initialTaskId: String? = null) {
     private var filter by mutableStateOf(DownloadListFilter())
     private var focusedId by mutableStateOf(initialTaskId)
     internal val activeFilters: Int get() = filter.count + if (focusedId == null) 0 else 1
+    internal val historyFocusedId get() = focusedId
+    internal val historyFilter: UrlDownloadHistoryFilter get() = UrlDownloadHistoryFilter(
+        filter.query,
+        UrlDownloadStatus.entries.filterTo(mutableSetOf()) { status ->
+            filter.statuses.isEmpty() || status.filterStatus in filter.statuses
+        }.takeUnless { filter.statuses.isEmpty() }.orEmpty(),
+        filter.protocols,
+    )
     internal fun filtered(tasks: List<UrlDownloadItem>): List<UrlDownloadItem> = tasks.filter { item ->
         (focusedId == null || focusedId == item.id) && filter.matches(item)
     }
@@ -273,6 +287,7 @@ internal fun DownloadQueuePage(
     onBatch: suspend (DownloadBatchAction, UrlDownloadItem) -> Boolean,
     primaryActionFor: (UrlDownloadItem) -> DownloadTaskAction? = { null },
     progressFor: (UrlDownloadItem) -> UrlDownloadTransferProgress? = { it.progress },
+    historyPaging: DownloadHistoryPaging? = null,
     details: @Composable (UrlDownloadItem, DownloadTaskAction?) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -395,6 +410,7 @@ internal fun DownloadQueuePage(
             onReload = onReload,
             primaryActionFor = primaryActionFor,
             progressFor = progressFor,
+            historyPaging = historyPaging,
             details = details,
         )
     }
@@ -452,6 +468,7 @@ private fun DownloadTaskList(
     onReload: () -> Unit,
     primaryActionFor: (UrlDownloadItem) -> DownloadTaskAction?,
     progressFor: (UrlDownloadItem) -> UrlDownloadTransferProgress?,
+    historyPaging: DownloadHistoryPaging?,
     details: @Composable (UrlDownloadItem, DownloadTaskAction?) -> Unit,
 ) {
     val viewState = resolvePageViewState(
@@ -517,8 +534,17 @@ private fun DownloadTaskList(
                         listState.detailId = item.id.takeUnless { it == listState.detailId }
                     }
                 }
+                val scrollState = rememberLazyListState()
+                if (historyPaging != null && listState.historyExpanded) {
+                    LoadMoreOnNearEnd(
+                        state = scrollState,
+                        enabled = historyPaging.hasNext && !historyPaging.loading && !historyPaging.failed,
+                        onLoadMore = historyPaging::loadMore,
+                    )
+                }
                 Row(Modifier.fillMaxSize()) {
                     LazyColumn(
+                        state = scrollState,
                         modifier = Modifier.width(listWidth).fillMaxHeight().testTag("downloadTaskList"),
                         contentPadding = PaddingValues(start = sidePadding, end = sidePadding, bottom = fabPadding),
                     ) {
@@ -581,6 +607,11 @@ private fun DownloadTaskList(
                                     )
                                 }
                             }
+                        }
+                        if (historyPaging != null && listState.historyExpanded &&
+                            (history.isNotEmpty() || historyPaging.loading || historyPaging.failed)
+                        ) {
+                            pageAppendFooter(historyPaging.appendState, onRetry = historyPaging::loadMore)
                         }
                     }
                     if (detailItem != null) {

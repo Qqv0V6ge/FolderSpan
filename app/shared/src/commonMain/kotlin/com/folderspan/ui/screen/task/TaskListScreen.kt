@@ -26,11 +26,16 @@ import com.folderspan.data.file.toIcon
 import com.folderspan.data.main.device.DeviceType
 import com.folderspan.service.webui.WebUiAttachment
 import com.folderspan.ui.screen.main.UrlDownloadManagerScreen
+import com.folderspan.ui.screen.main.rememberDownloadHistory
 import com.folderspan.ui.navigation.pushSafe
 import com.folderspan.ui.components.dialog.TaskInfoDialogContainer
 import com.folderspan.ui.components.grid.GridList
+import com.folderspan.ui.components.pagestate.PageAppendState
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.state.file.FileState
+import com.folderspan.ui.state.file.UrlDownloadHistoryCounts
+import com.folderspan.ui.state.file.UrlDownloadHistoryFilter
+import com.folderspan.ui.state.file.UrlDownloadStatus
 import com.folderspan.ui.state.file.managedDownloadId
 import com.folderspan.ui.state.file.taskCenterEntry
 import com.folderspan.ui.state.main.Task
@@ -136,11 +141,42 @@ object TaskListScreen : AppScreenRoute {
         var selectionMode by remember { mutableStateOf(false) }
         var selectedTasks by remember { mutableStateOf(setOf<Long>()) }
 
+        val nativeDownloads = if (PlatformType != DeviceType.JS) remember(fileState) { fileState.urlDownloadManager } else null
+        val history = when (selectedFilter) {
+            null -> rememberDownloadHistory(nativeDownloads, UrlDownloadHistoryFilter())
+            StatusEnum.SUCCESS -> rememberDownloadHistory(nativeDownloads,
+                UrlDownloadHistoryFilter(statuses = setOf(UrlDownloadStatus.Completed)))
+            StatusEnum.FAILURE -> rememberDownloadHistory(nativeDownloads,
+                UrlDownloadHistoryFilter(statuses = setOf(UrlDownloadStatus.Cancelled)))
+            else -> null
+        }
+        var historyCounts by remember(nativeDownloads) { mutableStateOf<UrlDownloadHistoryCounts?>(null) }
+        LaunchedEffect(nativeDownloads) {
+            val manager = nativeDownloads ?: return@LaunchedEffect
+            manager.historyRevision.collect {
+                try {
+                    historyCounts = manager.historyCounts()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    historyCounts = null
+                }
+            }
+        }
         val revision = taskState.revision
-        val taskListSnapshot = remember(revision, runtimeTasks) {
-            buildTaskListSnapshot(taskState.tasks + runtimeTasks)
+        val taskListSnapshot = remember(revision, runtimeTasks, history?.items) {
+            val live = taskState.tasks + runtimeTasks
+            val historyTasks = history?.items.orEmpty().map { it.taskCenterEntry(it.id.toLong()) }
+            buildTaskListSnapshot((live + historyTasks).distinctBy { it.key })
         }
         val tasks = taskListSnapshot.tasks
+        val loadedHistory = history?.items.orEmpty()
+        val totalTaskCount = historyCounts?.let { tasks.size - loadedHistory.size + it.completed + it.cancelled }
+            ?: tasks.size.toLong()
+        val totalFailureCount = historyCounts?.let { counts ->
+            taskListSnapshot.failureCount - loadedHistory.count { it.status == UrlDownloadStatus.Cancelled } + counts.cancelled
+        } ?: taskListSnapshot.failureCount.toLong()
+
         val failureCountInputs = tasks.map { task ->
             TaskFailureCountInput(
                 taskKey = task.key,
@@ -247,7 +283,7 @@ object TaskListScreen : AppScreenRoute {
                         if (selectionMode) {
                             Text(AppStrings.ui_arg0_items_selected.format(arg0 = (selectedTasks.size).toString()))
                         } else {
-                            Text(if (tasks.isEmpty()) AppStrings.ui_task_management else AppStrings.ui_task_management_arg0.format(arg0 = (tasks.size).toString()))
+                            Text(if (tasks.isEmpty()) AppStrings.ui_task_management else AppStrings.ui_task_management_arg0.format(arg0 = totalTaskCount.toString()))
                         }
                     },
                     navigationIcon = {
@@ -378,7 +414,7 @@ object TaskListScreen : AppScreenRoute {
                         onClick = { selectedFilter = null },
                         shape = SegmentedButtonDefaults.itemShape(index = 0, count = 4)
                     ) {
-                        Text(AppStrings.ui_all_arg0.format(arg0 = (tasks.size).toString()))
+                        Text(AppStrings.ui_all_arg0.format(arg0 = totalTaskCount.toString()))
                     }
                     SegmentedButton(
                         selected = selectedFilter == StatusEnum.LOADING,
@@ -405,7 +441,7 @@ object TaskListScreen : AppScreenRoute {
                         },
                         shape = SegmentedButtonDefaults.itemShape(index = 3, count = 4)
                     ) {
-                        Text(AppStrings.ui_failed_arg0.format(arg0 = (taskListSnapshot.failureCount).toString()))
+                        Text(AppStrings.ui_failed_arg0.format(arg0 = totalFailureCount.toString()))
                     }
                 }
 
@@ -414,7 +450,10 @@ object TaskListScreen : AppScreenRoute {
                         .weight(1f)
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 8.dp),
-                    isEmpty = filteredTasks.isEmpty(),
+                    isEmpty = filteredTasks.isEmpty() && history?.loading != true && history?.failed != true,
+                    appendState = history?.appendState ?: PageAppendState.Idle,
+                    onLoadMore = history?.let { paging -> { if (paging.hasNext) paging.loadMore() } },
+                    onRetryAppend = history?.let { paging -> paging::loadMore },
                 ) {
                     items(filteredTasks, key = { item -> item.key }) { task ->
                         val canContinueTask = taskRecoverySnapshot.canContinueByKey[task.key] == true

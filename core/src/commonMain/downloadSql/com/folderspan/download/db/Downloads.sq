@@ -1,0 +1,137 @@
+CREATE TABLE download_task (
+    id INTEGER NOT NULL PRIMARY KEY CHECK (id > 0),
+    runtime_id TEXT NOT NULL,
+    protocol TEXT NOT NULL,
+    protocol_id TEXT NOT NULL,
+    target_path TEXT NOT NULL,
+    storage_reference BLOB,
+    target_namespace TEXT,
+    target_label TEXT NOT NULL,
+    file_name TEXT NOT NULL,
+    conflict_mode TEXT NOT NULL,
+    status TEXT NOT NULL,
+    phase TEXT NOT NULL,
+    source_revision TEXT,
+    final_name TEXT,
+    temporary_name TEXT,
+    file_identity TEXT,
+    file_size INTEGER,
+    file_hash TEXT,
+    replaced_identity TEXT,
+    staging_discarded INTEGER NOT NULL,
+    name_conflict INTEGER NOT NULL,
+    history_order INTEGER,
+    local_cleanup_done INTEGER NOT NULL DEFAULT 0,
+    search_name TEXT NOT NULL,
+    search_label TEXT NOT NULL,
+    search_path TEXT NOT NULL
+);
+
+CREATE UNIQUE INDEX download_history_order ON download_task(history_order);
+CREATE INDEX download_history_status ON download_task(status, history_order);
+CREATE INDEX download_history_protocol ON download_task(protocol, history_order);
+CREATE INDEX download_pending_cleanup ON download_task(id)
+    WHERE history_order IS NOT NULL AND (
+        local_cleanup_done = 0 OR (staging_discarded = 0 AND file_identity IS NOT NULL)
+    );
+
+CREATE TABLE download_representation (
+    task_id INTEGER NOT NULL PRIMARY KEY,
+    resource_hash TEXT NOT NULL,
+    validator_hash TEXT NOT NULL,
+    size INTEGER NOT NULL
+);
+
+CREATE TABLE download_segment (
+    task_id INTEGER NOT NULL,
+    segment_index INTEGER NOT NULL,
+    first_byte INTEGER NOT NULL,
+    last_byte INTEGER NOT NULL,
+    hash TEXT NOT NULL,
+    PRIMARY KEY (task_id, segment_index)
+);
+CREATE INDEX download_segment_position ON download_segment(task_id, first_byte);
+
+CREATE TABLE download_artifact (
+    task_id INTEGER NOT NULL PRIMARY KEY,
+    file_name TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    hash TEXT NOT NULL
+);
+
+insertTask:
+INSERT INTO download_task(id, runtime_id, protocol, protocol_id, target_path, storage_reference, target_namespace,
+    target_label, file_name, conflict_mode, status, phase, source_revision, staging_discarded, name_conflict,
+    search_name, search_label, search_path)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?);
+
+task:
+SELECT * FROM download_task WHERE id = ?;
+
+updateTask:
+UPDATE download_task SET
+    conflict_mode = ?, status = ?, phase = ?, source_revision = ?,
+    final_name = ?, temporary_name = ?, file_identity = ?, file_size = ?, file_hash = ?, replaced_identity = ?,
+    staging_discarded = ?, name_conflict = ?, search_name = ?,
+    history_order = coalesce(history_order, :new_history_order)
+WHERE id = ?;
+
+restoreTasks:
+SELECT * FROM download_task WHERE history_order IS NULL ORDER BY id;
+
+pendingCleanup:
+SELECT id FROM download_task
+WHERE history_order IS NOT NULL AND (
+    local_cleanup_done = 0 OR (staging_discarded = 0 AND file_identity IS NOT NULL)
+) ORDER BY id;
+
+nextHistoryOrder:
+SELECT CAST(coalesce(max(history_order), 0) + 1 AS INTEGER) FROM download_task;
+
+markLocalCleanup:
+UPDATE download_task SET local_cleanup_done = 1 WHERE id = ?;
+
+history:
+SELECT * FROM download_task WHERE history_order < :before_order
+    AND (:all_statuses OR status IN :statuses)
+    AND (:all_protocols OR protocol IN :protocols)
+    AND (:search = '' OR instr(search_name, :search) > 0
+        OR instr(search_label, :search) > 0 OR instr(search_path, :search) > 0)
+ORDER BY history_order DESC LIMIT :page_size;
+
+historyCount:
+SELECT count(*) FROM download_task WHERE status = ? AND history_order IS NOT NULL;
+
+representation:
+SELECT * FROM download_representation WHERE task_id = ?;
+
+insertRepresentation:
+INSERT INTO download_representation VALUES (?, ?, ?, ?);
+
+segments:
+SELECT * FROM download_segment WHERE task_id = ? ORDER BY first_byte;
+
+findConflictingSegment:
+SELECT task_id FROM download_segment WHERE task_id = :task_id
+    AND (segment_index = :segment_index OR (first_byte <= :last_byte AND last_byte >= :first_byte)) LIMIT 1;
+
+insertSegment:
+INSERT INTO download_segment VALUES (?, ?, ?, ?, ?);
+
+deleteSegment:
+DELETE FROM download_segment WHERE task_id = ? AND segment_index = ?;
+
+artifact:
+SELECT * FROM download_artifact WHERE task_id = ?;
+
+saveArtifact:
+INSERT OR REPLACE INTO download_artifact VALUES (?, ?, ?, ?);
+
+clearSegments:
+DELETE FROM download_segment WHERE task_id = ?;
+
+clearRepresentation:
+DELETE FROM download_representation WHERE task_id = ?;
+
+clearArtifact:
+DELETE FROM download_artifact WHERE task_id = ?;

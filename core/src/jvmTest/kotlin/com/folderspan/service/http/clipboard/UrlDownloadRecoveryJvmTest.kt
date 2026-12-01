@@ -1,5 +1,7 @@
 package com.folderspan.service.http.clipboard
 
+import com.folderspan.download.db.DownloadDatabase
+import com.folderspan.ui.state.file.openDownloadDatabaseDriver
 import com.folderspan.ui.state.file.UrlDownloadAction
 import com.folderspan.ui.state.file.UrlDownloadDestination
 import com.folderspan.ui.state.file.UrlDownloadExecution
@@ -57,7 +59,7 @@ class UrlDownloadRecoveryJvmTest {
         withWorkspace { workspace ->
             val requests = mutableListOf<LongRange>()
             assertIs<ClipboardUrlDownloadResult.Failure>(download(workspace, requests, interruptAfterFirstRange = true))
-            val snapshot = FileSystem.SYSTEM.read(workspace.journal) { readByteArray() }
+            val snapshot = workspace.segments()
 
             for ((status, url, etag) in listOf(
                 Triple(HttpStatusCode.Forbidden, SOURCE, ETAG),
@@ -73,7 +75,7 @@ class UrlDownloadRecoveryJvmTest {
                 assertEquals(expected, failure.error)
                 assertEquals("", failure.rawText)
                 assertEquals(listOf(0L..0L), requests)
-                assertContentEquals(snapshot, FileSystem.SYSTEM.read(workspace.journal) { readByteArray() })
+                assertEquals(snapshot, workspace.segments())
             }
         }
     }
@@ -104,7 +106,7 @@ class UrlDownloadRecoveryJvmTest {
     fun completedPlatformRangeIsRetainedWithoutRefetchingVerifiedBytes(): Unit = runBlocking {
         withWorkspace { workspace ->
             val fileSystem = FileSystem.SYSTEM
-            val store = UrlDownloadRangeStore(fileSystem, workspace.root)
+            val store = workspace.rangeStore()
             store.createBatch()
             val size = body.size.toLong()
             val first = ClipboardByteRange(0, 0, size / 2 - 1)
@@ -180,7 +182,12 @@ class UrlDownloadRecoveryJvmTest {
     private suspend fun withWorkspace(block: suspend (Workspace) -> Unit) {
         val root = Files.createTempDirectory("url-recovery-").toString().toPath()
         try {
-            block(Workspace(root))
+            val workspace = Workspace(root)
+            try {
+                block(workspace)
+            } finally {
+                workspace.close()
+            }
         } finally {
             FileSystem.SYSTEM.deleteRecursively(root)
         }
@@ -236,11 +243,16 @@ class UrlDownloadRecoveryJvmTest {
             threads = threads,
             capabilities = ClipboardUrlDownloadPlatformCapabilities("JVM", true, true, true, false),
         )
-        return engine.download(config, UrlDownloadRangeStore(FileSystem.SYSTEM, workspace.root), backgroundFiles = backgroundFiles)
+        return engine.download(config, workspace.rangeStore(), backgroundFiles = backgroundFiles)
     }
 
-    private data class Workspace(val root: okio.Path) {
-        val journal get() = root / "ranges.json"
+    private class Workspace(val root: okio.Path) {
+        private val driver = openDownloadDatabaseDriver(root)
+        private val database = DownloadDatabase(driver)
+
+        fun rangeStore() = UrlDownloadRangeStore(FileSystem.SYSTEM, root, database, 1)
+        fun segments() = database.downloadsQueries.segments(1).executeAsList()
+        fun close() = driver.close()
     }
 
     private companion object {

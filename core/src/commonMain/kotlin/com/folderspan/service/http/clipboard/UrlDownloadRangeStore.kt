@@ -1,10 +1,11 @@
 package com.folderspan.service.http.clipboard
 
+import com.folderspan.download.db.DownloadDatabase
+import com.folderspan.ui.state.file.DownloadDatabaseLock
 import io.ktor.http.Url
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 import okio.ByteString.Companion.encodeUtf8
 import okio.FileSystem
 import okio.HashingSource
@@ -13,6 +14,7 @@ import okio.blackholeSink
 import okio.buffer
 import okio.use
 
+// The iOS background URLSession receipt serializes this identity.
 @Serializable
 internal data class UrlDownloadRepresentation(
     val resourceHash: String,
@@ -33,24 +35,6 @@ internal data class UrlDownloadRepresentation(
     }
 }
 
-@Serializable
-private data class UrlDownloadRangeJournal(
-    val representation: UrlDownloadRepresentation,
-    val ranges: List<VerifiedDownloadRange> = emptyList(),
-    val version: Int = 1,
-)
-
-@Serializable
-private data class VerifiedDownloadRange(
-    val index: Int,
-    val first: Long,
-    val last: Long,
-    val sha256: String,
-) {
-    fun range() = ClipboardByteRange(index, first, last)
-}
-
-@Serializable
 internal data class UrlDownloadArtifact(
     val fileName: String,
     val size: Long,
@@ -60,9 +44,11 @@ internal data class UrlDownloadArtifact(
 internal class UrlDownloadRangeStore(
     private val fileSystem: FileSystem,
     private val directory: Path,
+    private val database: DownloadDatabase,
+    private val taskId: Long,
 ) {
     private val mutex = Mutex()
-    private val journalPath = directory / "ranges.json"
+    private val queries = database.downloadsQueries
     val partsDirectory = directory / "parts"
 
     suspend fun retainArtifact(staged: ClipboardStagedDownload): UrlDownloadArtifact = mutex.withLock {
@@ -70,14 +56,15 @@ internal class UrlDownloadRangeStore(
         val path = artifactPath(name)
         check(path.toString() == staged.localPath && fileSystem.metadata(path).size == staged.size)
         val artifact = UrlDownloadArtifact(name, staged.size, hash(path))
-        replaceJson(directory / "finished.json", Json.encodeToString(artifact))
+        DownloadDatabaseLock.withLock {
+            queries.saveArtifact(taskId, artifact.fileName, artifact.size, artifact.sha256)
+        }
         artifact
     }
 
     suspend fun artifact(): Pair<Path, UrlDownloadArtifact>? = mutex.withLock {
-        val marker = directory / "finished.json"
-        if (!fileSystem.exists(marker)) return@withLock null
-        val artifact = fileSystem.read(marker) { Json.decodeFromString<UrlDownloadArtifact>(readUtf8()) }
+        val row = queries.artifact(taskId).executeAsOneOrNull() ?: return@withLock null
+        val artifact = UrlDownloadArtifact(row.file_name, row.size, row.hash)
         val path = artifactPath(artifact.fileName)
         check(fileSystem.metadata(path).size == artifact.size && hash(path) == artifact.sha256) {
             "Verified download content changed"
@@ -96,41 +83,64 @@ internal class UrlDownloadRangeStore(
     }
 
     suspend fun confirmedRanges(): List<ClipboardByteRange> = mutex.withLock {
-        read()?.ranges.orEmpty().sortedBy(VerifiedDownloadRange::first).map(VerifiedDownloadRange::range)
+        queries.segments(taskId).executeAsList().map { segment ->
+            ClipboardByteRange(segment.segment_index.toInt(), segment.first_byte, segment.last_byte)
+        }
     }
 
     suspend fun recover(expected: UrlDownloadRepresentation?): List<ClipboardByteRange> = mutex.withLock {
-        val journal = read() ?: return@withLock emptyList()
-        if (journal.representation != expected) throw UrlDownloadRepresentationChanged()
+        val representation = readRepresentation() ?: return@withLock emptyList()
+        if (representation != expected) throw UrlDownloadRepresentationChanged()
+        val segments = queries.segments(taskId).executeAsList()
         var nextOffset = 0L
-        val indices = mutableSetOf<Int>()
-        val usable = journal.ranges.sortedBy(VerifiedDownloadRange::first).onEach { entry ->
-            check(entry.index >= 0 && indices.add(entry.index))
-            check(entry.first >= nextOffset && entry.last >= entry.first && entry.last < journal.representation.size)
-            nextOffset = entry.last + 1
-        }.filter { entry ->
-            val range = entry.range()
+        val invalid = mutableListOf<Long>()
+        val recovered = segments.mapNotNull { segment ->
+            check(segment.segment_index in 0..Int.MAX_VALUE.toLong())
+            check(segment.first_byte >= nextOffset && segment.last_byte >= segment.first_byte &&
+                segment.last_byte < representation.size)
+            nextOffset = segment.last_byte + 1
+            val range = ClipboardByteRange(segment.segment_index.toInt(), segment.first_byte, segment.last_byte)
             val part = partPath(range.index)
-            fileSystem.metadataOrNull(part)?.size == range.length && hash(part) == entry.sha256
+            if (fileSystem.metadataOrNull(part)?.size == range.length && hash(part) == segment.hash) {
+                range
+            } else {
+                invalid.add(segment.segment_index)
+                null
+            }
         }
-        if (usable != journal.ranges) write(journal.copy(ranges = usable))
-        usable.map(VerifiedDownloadRange::range)
+        if (invalid.isNotEmpty()) DownloadDatabaseLock.withLock {
+            database.transaction {
+                invalid.forEach { index -> queries.deleteSegment(taskId, index) }
+            }
+        }
+        recovered
     }
 
-    suspend fun confirm(representation: UrlDownloadRepresentation, range: ClipboardByteRange, transportFile: Path? = null) = mutex.withLock {
-        val journal = read() ?: UrlDownloadRangeJournal(representation)
-        check(journal.representation == representation)
-        check(journal.ranges.none { it.index == range.index || (it.first <= range.last && it.last >= range.first) })
-        val path = partPath(range.index)
-        if (transportFile != null) {
-            check(fileSystem.metadata(transportFile).size == range.length)
-            fileSystem.atomicMove(transportFile, path)
+    suspend fun confirm(representation: UrlDownloadRepresentation, range: ClipboardByteRange, transportFile: Path? = null) =
+        mutex.withLock {
+            val current = readRepresentation()
+            check(current == null || current == representation)
+            check(range.index >= 0 && range.first >= 0 && range.last >= range.first && range.last < representation.size)
+            check(queries.findConflictingSegment(taskId, range.index.toLong(), range.last, range.first)
+                .executeAsOneOrNull() == null)
+
+            val path = partPath(range.index)
+            if (transportFile != null) {
+                check(fileSystem.metadata(transportFile).size == range.length)
+                fileSystem.atomicMove(transportFile, path)
+            }
+            check(fileSystem.metadata(path).size == range.length)
+            fileSystem.openReadWrite(path, mustExist = true).use { it.flush() }
+            val hash = hash(path)
+            DownloadDatabaseLock.withLock {
+                database.transaction {
+                    if (current == null) {
+                        queries.insertRepresentation(taskId, representation.resourceHash, representation.validatorHash, representation.size)
+                    }
+                    queries.insertSegment(taskId, range.index.toLong(), range.first, range.last, hash)
+                }
+            }
         }
-        check(fileSystem.metadata(path).size == range.length)
-        fileSystem.openReadWrite(path, mustExist = true).use { it.flush() }
-        val entry = VerifiedDownloadRange(range.index, range.first, range.last, hash(path))
-        write(journal.copy(ranges = journal.ranges + entry))
-    }
 
     private fun partPath(index: Int): Path = clipboardDownloadPartPath(partsDirectory, index)
 
@@ -140,24 +150,10 @@ internal class UrlDownloadRangeStore(
         return source.hash.hex()
     }
 
-    private fun read(): UrlDownloadRangeJournal? {
-        if (!fileSystem.exists(journalPath)) return null
-        return fileSystem.read(journalPath) {
-            Json.decodeFromString<UrlDownloadRangeJournal>(readUtf8()).also {
-                check(it.version == 1) { "Unsupported download range journal version" }
-            }
+    private fun readRepresentation(): UrlDownloadRepresentation? =
+        queries.representation(taskId).executeAsOneOrNull()?.let {
+            UrlDownloadRepresentation(it.resource_hash, it.validator_hash, it.size)
         }
-    }
-
-    private fun write(journal: UrlDownloadRangeJournal) =
-        replaceJson(journalPath, Json.encodeToString(journal))
-
-    private fun replaceJson(path: Path, contents: String) {
-        val pending = directory / "${path.name}.tmp"
-        fileSystem.write(pending) { writeUtf8(contents) }
-        fileSystem.openReadWrite(pending, mustExist = true).use { it.flush() }
-        fileSystem.atomicMove(pending, path)
-    }
 }
 
 internal fun clipboardDownloadPartPath(directory: Path, index: Int): Path =
