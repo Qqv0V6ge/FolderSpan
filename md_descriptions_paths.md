@@ -263,7 +263,7 @@
 - openspec/specs/plugin-quickjs-runtime / 跨平台JavaScript执行、隔离和按需回收、在线实例启动授权、退款断网五秒内停止与免费独立运行主规范：openspec/specs/plugin-quickjs-runtime/spec.md
 - openspec/specs/plugin-toolbox-pages / 定义插件在工具箱中贡献页面的方式，以及声明式 UI 协议 v1：插件提交组件树，宿主按应用 Material 3 主题渲染，用户交互以事件形式回传给插件。整个过程不使用 WebView，也不执行插件提供的原生界面代码。主规范；包含本地化入口与页面标题、按展示名称排序及稳定路由：openspec/specs/plugin-toolbox-pages/spec.md
 
-- openspec/specs/plugin-developer-tooling / 插件单一配置、签名许可、独立正式包与在线送审材料、开发构建及商城送审恢复主规范：openspec/specs/plugin-developer-tooling/spec.md
+- openspec/specs/plugin-developer-tooling / 插件单一配置、签名许可、独立正式包与在线送审材料、开发构建、商城送审恢复及文档站外部 Agent 提词主规范：openspec/specs/plugin-developer-tooling/spec.md
 
 - openspec/specs/plugin-development-mode / 开发页直接配对、显式授权与撤销、revision 更新、状态恢复与重启、失败回退、正式环境隔离和跨平台连接主规范：openspec/specs/plugin-development-mode/spec.md
 
@@ -371,13 +371,13 @@
 - openspec/changes/archive/2026-10-29-add-cli-deep-agent / CLI 模型认证与流式校验、只读资料、图检查点、磁盘事务恢复、锁归属、隔离与验证边界设计：openspec/changes/archive/2026-10-29-add-cli-deep-agent/design.md
 - openspec/changes/archive/2026-10-29-add-cli-deep-agent / CLI Agent 入口、知识与运行、恢复、交互、构建、文档和验收证据任务：openspec/changes/archive/2026-10-29-add-cli-deep-agent/tasks.md
 - openspec/changes/archive/2026-10-29-add-cli-deep-agent/specs/plugin-cli-agent / 终端 Agent 模式、模型、SDK 资料、事务与恢复、历史归属及准确交付增量规范：openspec/changes/archive/2026-10-29-add-cli-deep-agent/specs/plugin-cli-agent/spec.md
-- openspec/specs/plugin-cli-agent / 终端插件开发 Agent 的模型与 SDK 资料、受约束修改和恢复、任务验收、无凭据连接、审查及交付证据主规范：openspec/specs/plugin-cli-agent/spec.md
-- openspec/changes/add-cli-agent-tui / 终端全套交互、完整正文与滚动、移除 CLI/TUI 用量与累计额度拦截的提案：openspec/changes/add-cli-agent-tui/proposal.md
-- openspec/changes/add-cli-agent-tui / 终端全套交互与后台用量拦截删除，原请求身份、模型容量和未知结果防重发设计：openspec/changes/add-cli-agent-tui/design.md
-- openspec/changes/add-cli-agent-tui / CLI 与 TUI 共用实现入口、当前交互、未知请求保护、默认参数与双协议验证范围及外部环境边界：openspec/changes/add-cli-agent-tui/implementation.md
-- openspec/changes/add-cli-agent-tui / 终端交互与后台用量删除返修任务，两协议默认执行、旧额度恢复及真实 PTY 验收全部完成：openspec/changes/add-cli-agent-tui/tasks.md
-- openspec/changes/add-cli-agent-tui/specs/plugin-cli-agent-tui / 终端全功能与滚动、无用量额度阻断、旧会话直接继续及未知请求保护增量规范：openspec/changes/add-cli-agent-tui/specs/plugin-cli-agent-tui/spec.md
-- openspec/changes/add-cli-agent-tui/specs/plugin-cli-agent / 普通 CLI 与 TUI 共用无累计额度执行、凭据、原请求身份及未知结果防重发规范：openspec/changes/add-cli-agent-tui/specs/plugin-cli-agent/spec.md
+- openspec/changes/archive/2026-12-02-add-cli-agent-tui / 终端插件开发 Agent 退役前的模型与 SDK 资料、受约束修改、恢复、审查和验收证据主规范快照：openspec/changes/archive/2026-12-02-add-cli-agent-tui/previous-spec.md
+- openspec/changes/archive/2026-12-02-add-cli-agent-tui / 终端 Agent 退役记录及原 TUI 交互、完整正文与滚动、移除累计额度拦截的历史提案：openspec/changes/archive/2026-12-02-add-cli-agent-tui/proposal.md
+- openspec/changes/archive/2026-12-02-add-cli-agent-tui / 终端交互、用量拦截删除、原请求身份、模型容量和未知结果保护的历史设计：openspec/changes/archive/2026-12-02-add-cli-agent-tui/design.md
+- openspec/changes/archive/2026-12-02-add-cli-agent-tui / 原 CLI 与 TUI 的共用实现、交互、请求保护及双协议验证范围：openspec/changes/archive/2026-12-02-add-cli-agent-tui/implementation.md
+- openspec/changes/archive/2026-12-02-add-cli-agent-tui / 原终端交互、用量删除、两协议执行、旧额度恢复与真实 PTY 的验收清单：openspec/changes/archive/2026-12-02-add-cli-agent-tui/tasks.md
+- openspec/changes/archive/2026-12-02-add-cli-agent-tui/specs/plugin-cli-agent-tui / 终端交互、无用量额度阻断、旧会话继续及未知请求保护的历史增量规范：openspec/changes/archive/2026-12-02-add-cli-agent-tui/specs/plugin-cli-agent-tui/spec.md
+- openspec/changes/archive/2026-12-02-add-cli-agent-tui/specs/plugin-cli-agent / CLI 与 TUI 共用的无累计额度执行、凭据、请求身份及未知结果保护历史增量规范：openspec/changes/archive/2026-12-02-add-cli-agent-tui/specs/plugin-cli-agent/spec.md
 
 - .codex/skills/folderspan-page-design / FolderSpan 页面设计技能入口、仓库根目录与页面规范引用：.codex/skills/folderspan-page-design/SKILL.md
 - openspec/changes/archive/2026-08-08-simplify-account-device-lan-auto-connect / 同账号设备局域网自动连接设计及迁移后后端契约基线路径：openspec/changes/archive/2026-08-08-simplify-account-device-lan-auto-connect/design.md

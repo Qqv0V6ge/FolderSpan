@@ -20,6 +20,14 @@
 - **WHEN** 创建的项目安装依赖并完成构建
 - **THEN** 两份有效语言字典自动入包，默认页面与宿主名称/标题可随应用语言切换
 
+### Requirement: 使用外部 Agent 开发插件
+
+文档站 SHALL 提供面向外部 Agent 的插件开发提词和[官方插件开发索引](https://folderspan.com/docs/tutorial-plugin/llms.txt)。开发者主动复制提词并粘贴到所选工具，由外部 Agent 依据插件工程、已安装 SDK 和官方文档编写和验证实现。插件开发工具 SHALL 停用内置 `folderspan agent` 及其 TUI 入口。
+
+#### Scenario: 使用外部 Agent 实现插件需求
+- **WHEN** 开发者从文档站复制插件开发提词，并在外部 Agent 工具中补充需求
+- **THEN** 外部 Agent 可从官方索引查找对应的公开 SDK 契约和开发步骤，插件工程可沿用现有 CLI 命令构建和验证
+
 ### Requirement: 单一配置来源
 
 插件 id、名称、正式版本、权限范围、页面 id/标题/入口和文件动作元数据、许可模式 `licensing.mode`、可选 `i18n.defaultLocale` SHALL 在项目配置中各声明一次。工具 SHALL 从该配置生成最终 `manifest.json`、页面和动作装配代码，开发者 SHALL 不需要同时维护清单贡献点和手写注册列表。构建 SHALL 校验重复 id、缺失入口、不支持的权限、非法资源路径和相互矛盾的元数据，并定位到配置或入口文件。页面 SHALL 使用默认导出的 SDK Widget 类，作者源码 SHALL 不直接导入底层 folderspan 桥接模块或提交 JSON 页面。

@@ -1,5 +1,7 @@
 # Proposal
 
+> 退役归档（2026-12-02）。本提案、任务、原型及[退役前主规范](previous-spec.md)保留当时的设计和验收记录。终端内置 Agent 已退役，当前开发流程见[插件开发工具规范](../../../specs/plugin-developer-tooling/spec.md)。
+
 ## Why
 
 现有 CLI Agent 以逐行终端交互为主，历史、配置、验收和交付能力分散在命令及状态记录中；当前 HTML/PNG 原型展示了页面方向，但没有真实终端实现。需要提供与 Studio Agent 功能对应的简洁 TUI，通过按需页面减少常驻信息，同时保留完整操作入口。
