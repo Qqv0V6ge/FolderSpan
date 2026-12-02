@@ -42,7 +42,7 @@ permissions:
   contents: read
 
 env:
-  HEADLESS_RUST: '1.88.0'
+  HEADLESS_RUST: '1.89.0'
   WEB_EDITION: standard
 
 jobs:
