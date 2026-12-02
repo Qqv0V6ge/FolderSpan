@@ -5,7 +5,7 @@ The FolderSpan Apache-2.0 license does not replace those terms.
 Platform-specific entries apply where the corresponding components are used.
 Bundled Java runtimes also retain their own runtime/legal directory.
 
-This inventory was captured for the 2026-10-21 dependency snapshot. Source-code synchronization from FileManager e71042a0 updates dependency declarations, including webrtc-java 0.20.0; the component table and native correspondence have NOT been refreshed or revalidated for those new versions. Refresh the affected inventory, upstream terms and actual binary correspondence before a new distribution. Maven metadata inventory: standard-edition Android release and current macOS ARM64 desktop runtime; includes Kotlin metadata variants. Additional native/resource notices are conditional on the indicated platform (including a future iOS route). This is a notice collection, not a claim that every listed component ships on every platform. Existing public v1.0.0 assets have not been rebuilt by this change.
+This inventory was captured for the 2026-10-21 dependency snapshot. Source-code synchronization from FileManager e71042a0 updates dependency declarations, including webrtc-java 0.20.0; the component table and native correspondence have NOT been refreshed or revalidated for those new versions. Refresh the affected inventory, upstream terms and actual binary correspondence before a new distribution. Maven metadata inventory: standard-edition Android release and current macOS ARM64 desktop runtime; includes Kotlin metadata variants. Additional native/resource notices are conditional on the indicated platform (including a future iOS route). This is a notice collection, not a claim that every listed component ships on every platform. Existing public v1.0.0 assets have not been rebuilt by this change. The 2026-12-02 dependency update refreshed matching version entries and added WorkManager from an independently resolved ordinary-edition Android release and Linux x64 desktop runtime. Earlier evidence files retain their original snapshots.
 
 Maven component inventory
 Component | Resolved configurations | License metadata
@@ -130,11 +130,11 @@ androidx.lifecycle:lifecycle-viewmodel-savedstate-desktop:2.11.0 | :app:desktopA
 androidx.lifecycle:lifecycle-viewmodel-savedstate:2.11.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
 androidx.lifecycle:lifecycle-viewmodel:2.11.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
 androidx.loader:loader:1.0.0 | :app:androidApp:releaseRuntimeClasspath | Apache-2.0
-androidx.navigation3:navigation3-runtime-android:1.2.0 | :app:androidApp:releaseRuntimeClasspath | Apache-2.0
-androidx.navigation3:navigation3-runtime-desktop:1.2.0 | :app:desktopApp:runtimeClasspath | Apache-2.0
-androidx.navigation3:navigation3-runtime:1.2.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-androidx.navigation3:navigation3-ui-android:1.2.0 | :app:androidApp:releaseRuntimeClasspath | Apache-2.0
-androidx.navigation3:navigation3-ui:1.2.0 | :app:androidApp:releaseRuntimeClasspath | Apache-2.0
+androidx.navigation3:navigation3-runtime-android:1.2.2 | :app:androidApp:releaseRuntimeClasspath | Apache-2.0
+androidx.navigation3:navigation3-runtime-desktop:1.2.2 | :app:desktopApp:runtimeClasspath | Apache-2.0
+androidx.navigation3:navigation3-runtime:1.2.2 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+androidx.navigation3:navigation3-ui-android:1.2.2 | :app:androidApp:releaseRuntimeClasspath | Apache-2.0
+androidx.navigation3:navigation3-ui:1.2.2 | :app:androidApp:releaseRuntimeClasspath | Apache-2.0
 androidx.navigationevent:navigationevent-android:1.1.1 | :app:androidApp:releaseRuntimeClasspath | Apache-2.0
 androidx.navigationevent:navigationevent-compose-android:1.1.1 | :app:androidApp:releaseRuntimeClasspath | Apache-2.0
 androidx.navigationevent:navigationevent-compose-desktop:1.1.1 | :app:desktopApp:runtimeClasspath | Apache-2.0
@@ -172,13 +172,15 @@ androidx.viewpager:viewpager:1.0.0 | :app:androidApp:releaseRuntimeClasspath | A
 androidx.window:window-core-android:1.5.0 | :app:androidApp:releaseRuntimeClasspath | Apache-2.0
 androidx.window:window-core:1.5.0 | :app:androidApp:releaseRuntimeClasspath | Apache-2.0
 androidx.window:window:1.5.0 | :app:androidApp:releaseRuntimeClasspath | Apache-2.0
-app.cash.sqldelight:android-driver:2.4.0 | :app:androidApp:releaseRuntimeClasspath | Apache-2.0
-app.cash.sqldelight:jdbc-driver:2.4.0 | :app:desktopApp:runtimeClasspath | Apache-2.0
-app.cash.sqldelight:primitive-adapters-jvm:2.4.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-app.cash.sqldelight:primitive-adapters:2.4.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-app.cash.sqldelight:runtime-jvm:2.4.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-app.cash.sqldelight:runtime:2.4.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-app.cash.sqldelight:sqlite-driver:2.4.0 | :app:desktopApp:runtimeClasspath | Apache-2.0
+androidx.work:work-runtime-ktx:2.12.0 | :app:androidApp:releaseRuntimeClasspath | Apache-2.0
+androidx.work:work-runtime:2.12.0 | :app:androidApp:releaseRuntimeClasspath | Apache-2.0
+app.cash.sqldelight:android-driver:2.4.1 | :app:androidApp:releaseRuntimeClasspath | Apache-2.0
+app.cash.sqldelight:jdbc-driver:2.4.1 | :app:desktopApp:runtimeClasspath | Apache-2.0
+app.cash.sqldelight:primitive-adapters-jvm:2.4.1 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+app.cash.sqldelight:primitive-adapters:2.4.1 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+app.cash.sqldelight:runtime-jvm:2.4.1 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+app.cash.sqldelight:runtime:2.4.1 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+app.cash.sqldelight:sqlite-driver:2.4.1 | :app:desktopApp:runtimeClasspath | Apache-2.0
 co.touchlab:stately-concurrency-jvm:2.1.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
 co.touchlab:stately-concurrency:2.1.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
 co.touchlab:stately-concurrent-collections-jvm:2.1.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
@@ -369,65 +371,65 @@ io.insert-koin:koin-core-jvm:4.2.2 | :app:desktopApp:runtimeClasspath；:app:and
 io.insert-koin:koin-core-viewmodel-android:4.2.2 | :app:androidApp:releaseRuntimeClasspath | Apache-2.0
 io.insert-koin:koin-core-viewmodel:4.2.2 | :app:androidApp:releaseRuntimeClasspath | Apache-2.0
 io.insert-koin:koin-core:4.2.2 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-io.ktor:ktor-client-auth-jvm:3.6.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-io.ktor:ktor-client-auth:3.6.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-io.ktor:ktor-client-cio-jvm:3.6.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-io.ktor:ktor-client-cio:3.6.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-io.ktor:ktor-client-content-negotiation-jvm:3.6.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-io.ktor:ktor-client-content-negotiation:3.6.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-io.ktor:ktor-client-core-jvm:3.6.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-io.ktor:ktor-client-core:3.6.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-io.ktor:ktor-client-java-jvm:3.6.0 | :app:desktopApp:runtimeClasspath | Apache-2.0
-io.ktor:ktor-client-java:3.6.0 | :app:desktopApp:runtimeClasspath | Apache-2.0
-io.ktor:ktor-client-logging-jvm:3.6.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-io.ktor:ktor-client-logging:3.6.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
+io.ktor:ktor-client-auth-jvm:3.6.2 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+io.ktor:ktor-client-auth:3.6.2 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+io.ktor:ktor-client-cio-jvm:3.6.2 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+io.ktor:ktor-client-cio:3.6.2 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+io.ktor:ktor-client-content-negotiation-jvm:3.6.2 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+io.ktor:ktor-client-content-negotiation:3.6.2 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+io.ktor:ktor-client-core-jvm:3.6.2 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+io.ktor:ktor-client-core:3.6.2 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+io.ktor:ktor-client-java-jvm:3.6.2 | :app:desktopApp:runtimeClasspath | Apache-2.0
+io.ktor:ktor-client-java:3.6.2 | :app:desktopApp:runtimeClasspath | Apache-2.0
+io.ktor:ktor-client-logging-jvm:3.6.2 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+io.ktor:ktor-client-logging:3.6.2 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
 io.ktor:ktor-client-okhttp-jvm:3.0.3 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
 io.ktor:ktor-client-okhttp:3.0.3 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-io.ktor:ktor-client-websockets-jvm:3.6.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-io.ktor:ktor-client-websockets:3.6.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-io.ktor:ktor-events-jvm:3.6.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-io.ktor:ktor-events:3.6.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-io.ktor:ktor-http-cio-jvm:3.6.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-io.ktor:ktor-http-cio:3.6.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-io.ktor:ktor-http-jvm:3.6.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-io.ktor:ktor-http:3.6.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-io.ktor:ktor-io-jvm:3.6.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-io.ktor:ktor-io:3.6.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-io.ktor:ktor-network-jvm:3.6.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-io.ktor:ktor-network-tls-jvm:3.6.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-io.ktor:ktor-network-tls:3.6.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-io.ktor:ktor-network:3.6.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-io.ktor:ktor-openapi-schema-jvm:3.6.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-io.ktor:ktor-openapi-schema:3.6.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-io.ktor:ktor-serialization-jvm:3.6.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-io.ktor:ktor-serialization-kotlinx-json-jvm:3.6.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-io.ktor:ktor-serialization-kotlinx-json:3.6.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-io.ktor:ktor-serialization-kotlinx-jvm:3.6.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-io.ktor:ktor-serialization-kotlinx-protobuf-jvm:3.6.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-io.ktor:ktor-serialization-kotlinx-protobuf:3.6.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-io.ktor:ktor-serialization-kotlinx:3.6.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-io.ktor:ktor-serialization:3.6.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-io.ktor:ktor-sse-jvm:3.6.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-io.ktor:ktor-sse:3.6.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-io.ktor:ktor-utils-jvm:3.6.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-io.ktor:ktor-utils:3.6.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-io.ktor:ktor-websocket-serialization-jvm:3.6.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-io.ktor:ktor-websocket-serialization:3.6.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-io.ktor:ktor-websockets-jvm:3.6.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-io.ktor:ktor-websockets:3.6.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
+io.ktor:ktor-client-websockets-jvm:3.6.2 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+io.ktor:ktor-client-websockets:3.6.2 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+io.ktor:ktor-events-jvm:3.6.2 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+io.ktor:ktor-events:3.6.2 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+io.ktor:ktor-http-cio-jvm:3.6.2 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+io.ktor:ktor-http-cio:3.6.2 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+io.ktor:ktor-http-jvm:3.6.2 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+io.ktor:ktor-http:3.6.2 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+io.ktor:ktor-io-jvm:3.6.2 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+io.ktor:ktor-io:3.6.2 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+io.ktor:ktor-network-jvm:3.6.2 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+io.ktor:ktor-network-tls-jvm:3.6.2 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+io.ktor:ktor-network-tls:3.6.2 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+io.ktor:ktor-network:3.6.2 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+io.ktor:ktor-openapi-schema-jvm:3.6.2 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+io.ktor:ktor-openapi-schema:3.6.2 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+io.ktor:ktor-serialization-jvm:3.6.2 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+io.ktor:ktor-serialization-kotlinx-json-jvm:3.6.2 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+io.ktor:ktor-serialization-kotlinx-json:3.6.2 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+io.ktor:ktor-serialization-kotlinx-jvm:3.6.2 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+io.ktor:ktor-serialization-kotlinx-protobuf-jvm:3.6.2 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+io.ktor:ktor-serialization-kotlinx-protobuf:3.6.2 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+io.ktor:ktor-serialization-kotlinx:3.6.2 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+io.ktor:ktor-serialization:3.6.2 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+io.ktor:ktor-sse-jvm:3.6.2 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+io.ktor:ktor-sse:3.6.2 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+io.ktor:ktor-utils-jvm:3.6.2 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+io.ktor:ktor-utils:3.6.2 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+io.ktor:ktor-websocket-serialization-jvm:3.6.2 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+io.ktor:ktor-websocket-serialization:3.6.2 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+io.ktor:ktor-websockets-jvm:3.6.2 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+io.ktor:ktor-websockets:3.6.2 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
 it.krzeminski:snakeyaml-engine-kmp-jvm:3.1.1 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
 it.krzeminski:snakeyaml-engine-kmp:3.1.1 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
 net.engio:mbassador:1.3.2 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | MIT
 net.java.dev.jna:jna-platform:5.14.0 | :app:desktopApp:runtimeClasspath | Apache-2.0 OR LGPL-2.1-or-later
-net.java.dev.jna:jna:5.19.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0 OR LGPL-2.1-or-later
+net.java.dev.jna:jna:5.19.1 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0 OR LGPL-2.1-or-later
 net.thauvin.erik.urlencoder:urlencoder-lib-jvm:1.6.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
 net.thauvin.erik.urlencoder:urlencoder-lib:1.6.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-org.apache.sshd:sshd-common:2.19.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-org.apache.sshd:sshd-core:2.19.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-org.apache.sshd:sshd-sftp:2.19.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-org.bouncycastle:bcpkix-jdk18on:1.85 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | MIT（Bouncy Castle许可）
-org.bouncycastle:bcprov-jdk18on:1.85.2 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | MIT（Bouncy Castle许可）
-org.bouncycastle:bcutil-jdk18on:1.85 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | MIT（Bouncy Castle许可）
+org.apache.sshd:sshd-common:2.20.1 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+org.apache.sshd:sshd-core:2.20.1 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+org.apache.sshd:sshd-sftp:2.20.1 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+org.bouncycastle:bcpkix-jdk18on:1.87 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | MIT（Bouncy Castle许可）
+org.bouncycastle:bcprov-jdk18on:1.87 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | MIT（Bouncy Castle许可）
+org.bouncycastle:bcutil-jdk18on:1.87 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | MIT（Bouncy Castle许可）
 org.jetbrains.androidx.lifecycle:lifecycle-common-jvm:2.11.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
 org.jetbrains.androidx.lifecycle:lifecycle-common:2.11.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
 org.jetbrains.androidx.lifecycle:lifecycle-runtime-android:2.11.0 | :app:androidApp:releaseRuntimeClasspath | Apache-2.0
@@ -535,23 +537,23 @@ org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0 | :app:desktopApp:runtimeCl
 org.jetbrains.kotlinx:kotlinx-coroutines-jdk8:1.11.0 | :app:desktopApp:runtimeClasspath | Apache-2.0
 org.jetbrains.kotlinx:kotlinx-coroutines-slf4j:1.11.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
 org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.11.0 | :app:desktopApp:runtimeClasspath | Apache-2.0
-org.jetbrains.kotlinx:kotlinx-datetime-jvm:0.8.0-0.6.x-compat | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-org.jetbrains.kotlinx:kotlinx-datetime:0.8.0-0.6.x-compat | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
+org.jetbrains.kotlinx:kotlinx-datetime-jvm:0.8.0 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+org.jetbrains.kotlinx:kotlinx-datetime:0.8.0 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
 org.jetbrains.kotlinx:kotlinx-html-jvm:0.12.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
 org.jetbrains.kotlinx:kotlinx-html:0.12.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-org.jetbrains.kotlinx:kotlinx-io-bytestring-jvm:0.9.1 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-org.jetbrains.kotlinx:kotlinx-io-bytestring:0.9.1 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-org.jetbrains.kotlinx:kotlinx-io-core-jvm:0.9.1 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-org.jetbrains.kotlinx:kotlinx-io-core:0.9.1 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-org.jetbrains.kotlinx:kotlinx-serialization-bom:1.11.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-org.jetbrains.kotlinx:kotlinx-serialization-core-jvm:1.11.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-org.jetbrains.kotlinx:kotlinx-serialization-core:1.11.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-org.jetbrains.kotlinx:kotlinx-serialization-json-io-jvm:1.11.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-org.jetbrains.kotlinx:kotlinx-serialization-json-io:1.11.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-org.jetbrains.kotlinx:kotlinx-serialization-json-jvm:1.11.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-org.jetbrains.kotlinx:kotlinx-serialization-protobuf-jvm:1.11.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-org.jetbrains.kotlinx:kotlinx-serialization-protobuf:1.11.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
+org.jetbrains.kotlinx:kotlinx-io-bytestring-jvm:0.9.3 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+org.jetbrains.kotlinx:kotlinx-io-bytestring:0.9.3 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+org.jetbrains.kotlinx:kotlinx-io-core-jvm:0.9.3 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+org.jetbrains.kotlinx:kotlinx-io-core:0.9.3 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+org.jetbrains.kotlinx:kotlinx-serialization-bom:1.13.0 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+org.jetbrains.kotlinx:kotlinx-serialization-core-jvm:1.13.0 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+org.jetbrains.kotlinx:kotlinx-serialization-core:1.13.0 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+org.jetbrains.kotlinx:kotlinx-serialization-json-io-jvm:1.13.0 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+org.jetbrains.kotlinx:kotlinx-serialization-json-io:1.13.0 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+org.jetbrains.kotlinx:kotlinx-serialization-json-jvm:1.13.0 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+org.jetbrains.kotlinx:kotlinx-serialization-protobuf-jvm:1.13.0 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+org.jetbrains.kotlinx:kotlinx-serialization-protobuf:1.13.0 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
 org.jetbrains.runtime:jbr-api:1.9.0 | :app:desktopApp:runtimeClasspath | Apache-2.0
 org.jetbrains.skiko:skiko-awt-runtime-macos-arm64:0.150.1 | :app:desktopApp:runtimeClasspath | Apache-2.0
 org.jetbrains.skiko:skiko-awt:0.150.1 | :app:desktopApp:runtimeClasspath | Apache-2.0
@@ -559,7 +561,7 @@ org.jetbrains.skiko:skiko:0.150.1 | :app:desktopApp:runtimeClasspath | Apache-2.
 org.jetbrains:annotations:23.0.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
 org.jspecify:jspecify:1.0.0 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
 org.slf4j:jcl-over-slf4j:1.7.36 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | Apache-2.0
-org.slf4j:slf4j-api:2.0.19 | :app:desktopApp:runtimeClasspath；:app:androidApp:releaseRuntimeClasspath | MIT
+org.slf4j:slf4j-api:2.0.20 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | MIT
 org.xerial:sqlite-jdbc:3.53.4.0 | :app:desktopApp:runtimeClasspath | Apache-2.0
 sh.calvin.reorderable:reorderable-android:3.1.0 | :app:androidApp:releaseRuntimeClasspath | Apache-2.0
 sh.calvin.reorderable:reorderable-jvm:3.1.0 | :app:desktopApp:runtimeClasspath | Apache-2.0
@@ -3838,9 +3840,9 @@ THE SOFTWARE.
 ========================================================================
 Upstream notice 38
 
-SQLDelight sqljs worker 2.4.0
-Source: https://registry.npmjs.org/@cashapp/sqldelight-sqljs-worker/-/sqldelight-sqljs-worker-2.4.0.tgz
-Applies to: app/shared/build.gradle.kts | core/build.gradle.kts的npm声明；app/shared/src/jsMain/resources/sqljs.worker.js及app/shared/src/wasmJsMain/resources/sqljs.worker.js精确来源待核
+SQLDelight sqljs worker 2.4.1
+Source: https://registry.npmjs.org/@cashapp/sqldelight-sqljs-worker/-/sqldelight-sqljs-worker-2.4.1.tgz#package/LICENSE.txt
+Applies to: core/build.gradle.kts 的 Kotlin/JS 和 Wasm npm 依赖
 
 sqldelight-worker — license
 Source: https://registry.npmjs.org/@cashapp/sqldelight-sqljs-worker/-/sqldelight-sqljs-worker-2.4.0.tgz#package/LICENSE.txt
@@ -38611,5 +38613,217 @@ necessary.  Here is a sample; alter the names:
   Ty Coon, President of Vice
 
 That's all there is to it!
+
+--- End upstream text ---
+
+========================================================================
+Upstream notice 125
+
+js-joda timezone 2.26.0
+Source: https://registry.npmjs.org/@js-joda/timezone/-/timezone-2.26.0.tgz#package/LICENSE
+Applies to: core/build.gradle.kts 的 Kotlin/JS 和 Wasm npm 依赖
+
+--- Begin upstream text ---
+BSD License
+
+For js-joda software
+
+Copyright (c) 2016, Philipp Thürwächter & Pattrick Hüper
+ 
+All rights reserved.
+ 
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+ 
+ * Redistributions of source code must retain the above copyright notice,
+   this list of conditions and the following disclaimer.
+ 
+ * Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+ 
+ * Neither the name of js-joda nor the names of its contributors
+   may be used to endorse or promote products derived from this software
+   without specific prior written permission.
+ 
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR
+CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+
+--- End upstream text ---
+
+========================================================================
+Upstream notice 126
+
+org.apache.sshd:sshd-common:2.20.1 — META-INF/DEPENDENCIES
+Source: https://repo.maven.apache.org/maven2/org/apache/sshd/sshd-common/2.20.1/sshd-common-2.20.1.jar#META-INF/DEPENDENCIES
+Applies to: Maven runtime archive distributed with the applicable ordinary-edition target.
+
+--- Begin upstream text ---
+// ------------------------------------------------------------------
+// Transitive dependencies of this project determined from the
+// maven pom organized by organization.
+// ------------------------------------------------------------------
+
+Apache MINA SSHD
+
+
+From: 'an unknown organization'
+
+  - Bouncy Castle OpenPGP APIs (https://www.bouncycastle.org/download/bouncy-castle-java/) org.bouncycastle:bcpg-jdk18on:jar:1.86
+    License: Bouncy Castle Licence  (https://www.bouncycastle.org/licence.html)
+    License: Apache Software License, Version 2.0  (https://www.apache.org/licenses/LICENSE-2.0)
+
+  - Bouncy Castle PKIX, CMS, EAC, TSP, PKCS, OCSP, CMP, and CRMF APIs (https://www.bouncycastle.org/download/bouncy-castle-java/) org.bouncycastle:bcpkix-jdk18on:jar:1.86
+    License: Bouncy Castle Licence  (https://www.bouncycastle.org/licence.html)
+
+  - Bouncy Castle Provider (https://www.bouncycastle.org/download/bouncy-castle-java/) org.bouncycastle:bcprov-jdk18on:jar:1.86
+    License: Bouncy Castle Licence  (https://www.bouncycastle.org/licence.html)
+
+  - Bouncy Castle ASN.1 Extension and Utility APIs (https://www.bouncycastle.org/download/bouncy-castle-java/) org.bouncycastle:bcutil-jdk18on:jar:1.86
+    License: Bouncy Castle Licence  (https://www.bouncycastle.org/licence.html)
+
+
+From: 'QOS.ch' (http://www.qos.ch)
+
+  - JCL 1.2 implemented over SLF4J (http://www.slf4j.org) org.slf4j:jcl-over-slf4j:jar:1.7.36
+    License: Apache License, Version 2.0  (https://www.apache.org/licenses/LICENSE-2.0.txt)
+
+
+From: 'Simple Logging Facade for Java' (https://www.slf4j.org/)
+
+  - SLF4J API Module (http://www.slf4j.org/slf4j-api) org.slf4j:slf4j-api:jar:1.7.36:compile
+    License: MIT style  (http://www.slf4j.org/license.html)
+
+
+From: 'str4d' (https://github.com/str4d/ed25519-java)
+
+  - ed25519-java (https://github.com/str4d/ed25519-java/eddsa) net.i2p.crypto:eddsa:jar:0.3.0:compile
+    License: Creative Commons  (https://github.com/str4d/ed25519-java/blob/master/LICENSE.txt)
+
+
+
+
+
+
+--- End upstream text ---
+
+========================================================================
+Upstream notice 127
+
+org.apache.sshd:sshd-core:2.20.1 — META-INF/DEPENDENCIES
+Source: https://repo.maven.apache.org/maven2/org/apache/sshd/sshd-core/2.20.1/sshd-core-2.20.1.jar#META-INF/DEPENDENCIES
+Applies to: Maven runtime archive distributed with the applicable ordinary-edition target.
+
+--- Begin upstream text ---
+// ------------------------------------------------------------------
+// Transitive dependencies of this project determined from the
+// maven pom organized by organization.
+// ------------------------------------------------------------------
+
+Apache MINA SSHD
+
+
+From: 'an unknown organization'
+
+  - Bouncy Castle OpenPGP APIs (https://www.bouncycastle.org/download/bouncy-castle-java/) org.bouncycastle:bcpg-jdk18on:jar:1.86
+    License: Bouncy Castle Licence  (https://www.bouncycastle.org/licence.html)
+    License: Apache Software License, Version 2.0  (https://www.apache.org/licenses/LICENSE-2.0)
+
+  - Bouncy Castle PKIX, CMS, EAC, TSP, PKCS, OCSP, CMP, and CRMF APIs (https://www.bouncycastle.org/download/bouncy-castle-java/) org.bouncycastle:bcpkix-jdk18on:jar:1.86
+    License: Bouncy Castle Licence  (https://www.bouncycastle.org/licence.html)
+
+  - Bouncy Castle Provider (https://www.bouncycastle.org/download/bouncy-castle-java/) org.bouncycastle:bcprov-jdk18on:jar:1.86
+    License: Bouncy Castle Licence  (https://www.bouncycastle.org/licence.html)
+
+  - Bouncy Castle ASN.1 Extension and Utility APIs (https://www.bouncycastle.org/download/bouncy-castle-java/) org.bouncycastle:bcutil-jdk18on:jar:1.86
+    License: Bouncy Castle Licence  (https://www.bouncycastle.org/licence.html)
+
+
+From: 'Apache Tomcat' (http://tomcat.apache.org/native-doc/)
+
+  - Apache Tomcat Native Library (http://tomcat.apache.org/tomcat-apr/tomcat-apr) tomcat:tomcat-apr:jar:5.5.23:compile
+    License: The Apache Software License, Version 2.0  (http://tomcat.apache.org/legal.html)
+
+
+From: 'QOS.ch' (http://www.qos.ch)
+
+  - JCL 1.2 implemented over SLF4J (http://www.slf4j.org) org.slf4j:jcl-over-slf4j:jar:1.7.36
+    License: Apache License, Version 2.0  (https://www.apache.org/licenses/LICENSE-2.0.txt)
+
+
+From: 'Simple Logging Facade for Java' (https://www.slf4j.org/)
+
+  - SLF4J API Module (http://www.slf4j.org/slf4j-api) org.slf4j:slf4j-api:jar:1.7.36:compile
+    License: MIT style  (http://www.slf4j.org/license.html)
+
+
+From: 'str4d' (https://github.com/str4d/ed25519-java)
+
+  - ed25519-java (https://github.com/str4d/ed25519-java/eddsa) net.i2p.crypto:eddsa:jar:0.3.0:compile
+    License: Creative Commons  (https://github.com/str4d/ed25519-java/blob/master/LICENSE.txt)
+
+
+From: 'The Apache Software Foundation' (https://www.apache.org/)
+
+  - Apache Mina SSHD :: Common support utilities (https://www.apache.org/sshd/sshd-common/) org.apache.sshd:sshd-common:jar:2.20.1
+    License: Apache-2.0  (https://www.apache.org/licenses/LICENSE-2.0.txt)
+
+
+
+
+
+
+--- End upstream text ---
+
+========================================================================
+Upstream notice 128
+
+org.apache.sshd:sshd-sftp:2.20.1 — META-INF/DEPENDENCIES
+Source: https://repo.maven.apache.org/maven2/org/apache/sshd/sshd-sftp/2.20.1/sshd-sftp-2.20.1.jar#META-INF/DEPENDENCIES
+Applies to: Maven runtime archive distributed with the applicable ordinary-edition target.
+
+--- Begin upstream text ---
+// ------------------------------------------------------------------
+// Transitive dependencies of this project determined from the
+// maven pom organized by organization.
+// ------------------------------------------------------------------
+
+Apache MINA SSHD
+
+
+From: 'QOS.ch' (http://www.qos.ch)
+
+  - JCL 1.2 implemented over SLF4J (http://www.slf4j.org) org.slf4j:jcl-over-slf4j:jar:1.7.36
+    License: Apache License, Version 2.0  (https://www.apache.org/licenses/LICENSE-2.0.txt)
+
+
+From: 'Simple Logging Facade for Java' (https://www.slf4j.org/)
+
+  - SLF4J API Module (http://www.slf4j.org/slf4j-api) org.slf4j:slf4j-api:jar:1.7.36:compile
+    License: MIT style  (http://www.slf4j.org/license.html)
+
+
+From: 'The Apache Software Foundation' (https://www.apache.org/)
+
+  - Apache Mina SSHD :: Common support utilities (https://www.apache.org/sshd/sshd-common/) org.apache.sshd:sshd-common:jar:2.20.1
+    License: Apache-2.0  (https://www.apache.org/licenses/LICENSE-2.0.txt)
+
+  - Apache Mina SSHD :: Core (https://www.apache.org/sshd/sshd-core/) org.apache.sshd:sshd-core:jar:2.20.1
+    License: Apache-2.0  (https://www.apache.org/licenses/LICENSE-2.0.txt)
+
+
+
+
+
 
 --- End upstream text ---

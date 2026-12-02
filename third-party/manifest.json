@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "prepared_date": "2026-10-21",
-  "scope": "This inventory was captured for the 2026-10-21 dependency snapshot. Source-code synchronization from FileManager e71042a0 updates dependency declarations, including webrtc-java 0.20.0; the component table and native correspondence have NOT been refreshed or revalidated for those new versions. Refresh the affected inventory, upstream terms and actual binary correspondence before a new distribution. Maven metadata inventory: standard-edition Android release and current macOS ARM64 desktop runtime; includes Kotlin metadata variants. Additional native/resource notices are conditional on the indicated platform (including a future iOS route). This is a notice collection, not a claim that every listed component ships on every platform. Existing public v1.0.0 assets have not been rebuilt by this change.",
+  "scope": "This inventory was captured for the 2026-10-21 dependency snapshot. Source-code synchronization from FileManager e71042a0 updates dependency declarations, including webrtc-java 0.20.0; the component table and native correspondence have NOT been refreshed or revalidated for those new versions. Refresh the affected inventory, upstream terms and actual binary correspondence before a new distribution. Maven metadata inventory: standard-edition Android release and current macOS ARM64 desktop runtime; includes Kotlin metadata variants. Additional native/resource notices are conditional on the indicated platform (including a future iOS route). This is a notice collection, not a claim that every listed component ships on every platform. Existing public v1.0.0 assets have not been rebuilt by this change. The 2026-12-02 dependency update refreshed matching version entries and added WorkManager from an independently resolved ordinary-edition Android release and Linux x64 desktop runtime. Earlier evidence files retain their original snapshots.",
   "maven_inventory_source": "third-party/maven/components.csv",
-  "maven_components": 555,
+  "maven_components": 557,
   "texts": [
     {
       "file": "LICENSE",
@@ -279,11 +279,11 @@
       "applies_to": "app/shared/build.gradle.kts的jsMain/wasmJsMain npm声明 | core/build.gradle.kts的npm声明及最终Web bundle（待核）"
     },
     {
-      "file": "third-party/maven/external-texts/sqldelight-sqljs-worker-2.4.0/LICENSE.txt",
-      "name": "SQLDelight sqljs worker 2.4.0",
-      "source_url": "https://registry.npmjs.org/@cashapp/sqldelight-sqljs-worker/-/sqldelight-sqljs-worker-2.4.0.tgz",
+      "file": "third-party/maven/external-texts/sqldelight-sqljs-worker-2.4.1/LICENSE.txt",
+      "name": "SQLDelight sqljs worker 2.4.1",
+      "source_url": "https://registry.npmjs.org/@cashapp/sqldelight-sqljs-worker/-/sqldelight-sqljs-worker-2.4.1.tgz#package/LICENSE.txt",
       "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08",
-      "applies_to": "app/shared/build.gradle.kts | core/build.gradle.kts的npm声明；app/shared/src/jsMain/resources/sqljs.worker.js及app/shared/src/wasmJsMain/resources/sqljs.worker.js精确来源待核"
+      "applies_to": "core/build.gradle.kts 的 Kotlin/JS 和 Wasm npm 依赖"
     },
     {
       "file": "third-party/maven/external-texts/jna-5.19.0/LICENSE",
@@ -1173,6 +1173,34 @@
       "source_url": "https://raw.githubusercontent.com/sahlberg/libsmb2/libsmb2-6.2/LICENCE-LGPL-2.1.txt",
       "sha256": "dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551",
       "applies_to": "ios-future"
+    },
+    {
+      "file": "third-party/maven/external-texts/js-joda-timezone-2.26.0/LICENSE",
+      "name": "js-joda timezone 2.26.0",
+      "source_url": "https://registry.npmjs.org/@js-joda/timezone/-/timezone-2.26.0.tgz#package/LICENSE",
+      "sha256": "3475a7cd7ad52f4b3b9fd63633273f8032070a70b94ec46fd4b96497baae1a4e",
+      "applies_to": "core/build.gradle.kts 的 Kotlin/JS 和 Wasm npm 依赖"
+    },
+    {
+      "file": "third-party/maven/notice-texts/badbf26924aae2a55517000ee8e8890089292259a02776268e979207e309fbc9.txt",
+      "name": "org.apache.sshd:sshd-common:2.20.1 — META-INF/DEPENDENCIES",
+      "source_url": "https://repo.maven.apache.org/maven2/org/apache/sshd/sshd-common/2.20.1/sshd-common-2.20.1.jar#META-INF/DEPENDENCIES",
+      "sha256": "badbf26924aae2a55517000ee8e8890089292259a02776268e979207e309fbc9",
+      "applies_to": "Maven runtime archive distributed with the applicable ordinary-edition target."
+    },
+    {
+      "file": "third-party/maven/notice-texts/81cf1e47fd37dbd9e062b9d052e8710a6c68a1602a0082f77a025243e732a457.txt",
+      "name": "org.apache.sshd:sshd-core:2.20.1 — META-INF/DEPENDENCIES",
+      "source_url": "https://repo.maven.apache.org/maven2/org/apache/sshd/sshd-core/2.20.1/sshd-core-2.20.1.jar#META-INF/DEPENDENCIES",
+      "sha256": "81cf1e47fd37dbd9e062b9d052e8710a6c68a1602a0082f77a025243e732a457",
+      "applies_to": "Maven runtime archive distributed with the applicable ordinary-edition target."
+    },
+    {
+      "file": "third-party/maven/notice-texts/8a7747d4f0d740c9ba5b75996c3b7d97fbf5a58e6d2ed8cc3eec115e56472ff8.txt",
+      "name": "org.apache.sshd:sshd-sftp:2.20.1 — META-INF/DEPENDENCIES",
+      "source_url": "https://repo.maven.apache.org/maven2/org/apache/sshd/sshd-sftp/2.20.1/sshd-sftp-2.20.1.jar#META-INF/DEPENDENCIES",
+      "sha256": "8a7747d4f0d740c9ba5b75996c3b7d97fbf5a58e6d2ed8cc3eec115e56472ff8",
+      "applies_to": "Maven runtime archive distributed with the applicable ordinary-edition target."
     }
   ],
   "selection_notes": [

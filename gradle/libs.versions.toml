@@ -1,13 +1,13 @@
 [versions]
 # Android 平台
-agp = "9.3.3"
+agp = "9.5.3"
 android-compileSdk = "37"
 android-minSdk = "26"
 android-targetSdk = "37"
 android-material3 = "1.14.0"
 androidx-activity = "1.13.0"
 androidx-core = "1.19.1"
-androidx-work = "2.11.2"
+androidx-work = "2.12.0"
 androidx-espresso = "3.7.0"
 androidx-lifecycle = "2.11.0"
 androidx-paging = "3.5.3"
@@ -22,14 +22,14 @@ kotlin = "2.4.21"
 kotlinx-coroutines = "1.11.0"
 kotlinx-datetime = "0.8.0"
 js-joda-core = "5.7.0"
-js-joda-timezone = "2.25.2"
+js-joda-timezone = "2.26.0"
 kotlinx-html = "0.12.0"
 ksoup = "0.2.6"
-kotlinx-serialization = "1.12.0"
+kotlinx-serialization = "1.13.0"
 
 # Compose 界面
 composeMultiplatform = "1.12.2"
-composeHotReload = "1.2.0"
+composeHotReload = "1.3.0"
 compose-material-icons-extended = "1.7.3"
 compose-image-loader = "1.10.0"
 compose-settings = "3.2.0"
@@ -40,35 +40,35 @@ reorderable = "3.1.0"
 libres = "1.2.4"
 
 # 导航
-androidx-navigation3 = "1.2.0"
+androidx-navigation3 = "1.2.2"
 jetbrains-navigation3 = "1.2.0"
 androidx-navigationevent = "1.1.0"
 
 # 网络 (Ktor)
-ktor = "3.6.0"
+ktor = "3.6.2"
 
 # 依赖注入 (Koin)
 koin = "4.2.2"
 koin-compose = "4.2.2"
 
 # 数据库 (SQLDelight)
-sqldelight = "2.4.0"
+sqldelight = "2.4.1"
 
 # 加密 / 安全
 tink = "1.24.0"
 # Provider 的补丁版本不一定同步发布 PKIX 工件，需分别维护。
-bcprov = "1.85.2"
-bcpkix = "1.85"
+bcprov = "1.87"
+bcpkix = "1.87"
 
 # 远程协议
 commons-net = "3.13.0"
-sshd = "2.19.0"
+sshd = "2.20.1"
 smbj = "0.15.0"
 
 # 实时通信 (WebRTC)
 webrtc-java = "0.20.0"
 webrtc-kmp = "0.125.11"
-jna = "5.19.0"
+jna = "5.19.1"
 
 # 日志
 napier = "2.7.1"
