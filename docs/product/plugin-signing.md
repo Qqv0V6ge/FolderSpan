@@ -117,3 +117,5 @@ macOS 使用独立线程上的 IOKit `IORegisterForSystemPower`，把通知源�
 运行意愿在等待仓库或运行锁之前绑定购买账号、登录代次、授权实现与已知产物；等待期间切号、A→B→A 或替换授权实现均取消旧意愿，不能把它转成替换身份的新执行。文件动作的预检查与实际入队也检查同一会话。初始化失败时关闭尚未交给实例的引擎，并释放会话明文。
 
 `PluginRuntimeManager.states` 在首次拒绝和运行中撤销时均保留 `blocked` 状态、明确消息、`authorizationFailure`、稳定的 `reasonCode` 和不含账号资料的 `authorizationGeneration`；调用方不应解析显示文字来判断原因。错误不计作作者崩溃，停用实例不抹除阻断原因，重新在线验证成功后才回到正常运行。界面仍需按当前登录代次选择提示，显著阻断页、弹窗和 CLI 输出接入属于后续验收范围。
+
+插件市场的新付款使用 Paddle。在 Pro 构建中通过公开环境变量 `FOLDERSPAN_PLUGIN_CHECKOUT_URL` 注入后端 `Paddle.CommerceCheckoutURL` 对应的精确 HTTPS 地址。地址不带查询参数，沙盒与正式构建分别配置。缺少此配置时暂停新购，已购插件仍可下载。

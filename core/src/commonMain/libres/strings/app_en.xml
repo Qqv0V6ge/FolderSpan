@@ -4190,7 +4190,6 @@
     <string name="marketplace_restore">Restore purchase / check status</string>
     <string name="marketplace_ordering">Creating your order</string>
     <string name="marketplace_awaiting_payment">Awaiting payment</string>
-    <string name="marketplace_scan_help">Scan with WeChat or Alipay. On a phone, capture the code and try importing it in the payment app; otherwise scan with another device.</string>
     <string name="marketplace_fulfilling">Payment is confirmed. Access is being granted; you can check again later.</string>
     <string name="marketplace_ready">Your purchase is available. You can download and install.</string>
     <string name="marketplace_installing">Verifying and installing. Review the requested permissions.</string>
@@ -4205,13 +4204,15 @@
     <string name="marketplace_submit_review">Submit review</string>
     <string name="marketplace_more_reviews">More reviews</string>
     <string name="marketplace_confirm_purchase">Confirm purchase</string>
+    <string name="marketplace_paddle_help">Paddle handles payment. Return here afterward to check your purchase.</string>
+    <string name="marketplace_paddle_unavailable">Paddle purchases are currently unavailable. You can still download purchased plugins.</string>
+    <string name="marketplace_open_paddle">Pay with Paddle</string>
+    <string name="marketplace_paddle_open_failed">Could not open the browser. Check your default browser settings and try again.</string>
+    <string name="marketplace_paddle_waiting">Waiting for updated payment information from Paddle. Check again shortly.</string>
+    <string name="marketplace_legacy_payment_pending">Your previous payment is still being confirmed. You can use Paddle once it ends.</string>
     <string name="marketplace_online_conditions_title">Paid plugin use conditions</string>
     <string name="marketplace_online_conditions_body">Using this paid plugin requires the purchasing account and a continuous internet connection. Refunds, revoked access or a lost connection stop it within 5 seconds.</string>
     <string name="marketplace_credential_validity_help">New credential validity (calendar months): ${arg0}, as determined when issued online. Active purchases can verify again for free. This is not a purchase expiry date or offline permission.</string>
-    <string name="marketplace_wechat">WeChat Pay</string>
-    <string name="marketplace_alipay">Alipay</string>
-    <string name="marketplace_qr_failed">Could not display the QR code. Check the payment status again.</string>
-    <string name="marketplace_payment_qr">Payment QR code</string>
     <string name="marketplace_all_platforms">All platforms</string>
     <string name="marketplace_paid">Paid</string>
     <string name="marketplace_all">All</string>
@@ -4233,8 +4234,6 @@
     <string name="marketplace_price_range_invalid">Maximum price must be at least the minimum price.</string>
     <string name="marketplace_price_ascending">Price: low to high</string>
     <string name="marketplace_price_descending">Price: high to low</string>
-    <string name="marketplace_mock_payment">Development simulation</string>
-    <string name="marketplace_mock_payment_help">Development simulation. No money will be charged. Waiting for the result.</string>
     <string name="marketplace_payment_unavailable">This payment method is unavailable. Please try again.</string>
     <string name="marketplace_payment_retry">Payment was not completed. Retry or choose a payment method again.</string>
     <string name="marketplace_stop_waiting">Stop waiting</string>

@@ -69,6 +69,7 @@ concurrency:
 
 env:
   JAVA_VERSION: "17"
+  FOLDERSPAN_PLUGIN_CHECKOUT_URL: ${{ vars.FOLDERSPAN_PLUGIN_CHECKOUT_URL }}
   ORG_GRADLE_PROJECT_folderspanBuildType: release
 
 jobs:

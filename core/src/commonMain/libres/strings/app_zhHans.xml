@@ -4190,7 +4190,6 @@
     <string name="marketplace_restore">恢复购买 / 查询状态</string>
     <string name="marketplace_ordering">正在创建订单</string>
     <string name="marketplace_awaiting_payment">等待支付</string>
-    <string name="marketplace_scan_help">请用微信或支付宝扫码。手机可截图后在支付应用中识别；如不支持，请用另一台设备扫码。</string>
     <string name="marketplace_fulfilling">付款已确认，正在发放权益；可稍后恢复查询</string>
     <string name="marketplace_ready">购买权益已恢复，可以下载安装</string>
     <string name="marketplace_installing">正在校验并安装，请确认权限</string>
@@ -4205,13 +4204,15 @@
     <string name="marketplace_submit_review">提交评价</string>
     <string name="marketplace_more_reviews">更多评价</string>
     <string name="marketplace_confirm_purchase">确认购买</string>
+    <string name="marketplace_paddle_help">由 Paddle 处理付款。付款后返回此处查看购买结果。</string>
+    <string name="marketplace_paddle_unavailable">当前无法使用 Paddle 购买插件。你仍可下载已购插件。</string>
+    <string name="marketplace_open_paddle">前往 Paddle 付款</string>
+    <string name="marketplace_paddle_open_failed">无法打开浏览器。请确认系统已设置默认浏览器后重试。</string>
+    <string name="marketplace_paddle_waiting">正在等待 Paddle 更新付款信息。请稍后查看。</string>
+    <string name="marketplace_legacy_payment_pending">上一笔付款仍待确认。付款结束后可使用 Paddle。</string>
     <string name="marketplace_online_conditions_title">付费插件使用条件</string>
     <string name="marketplace_online_conditions_body">使用此付费插件需要登录购买账号并持续联网。退款、授权撤销或断网后，最多 5 秒停止运行。</string>
     <string name="marketplace_credential_validity_help">新签发的使用凭证期限为 ${arg0} 个自然月，以联网签发时为准。有效购买可免费重新验证；凭证到期不代表购买到期，也不允许离线使用。</string>
-    <string name="marketplace_wechat">微信支付</string>
-    <string name="marketplace_alipay">支付宝</string>
-    <string name="marketplace_qr_failed">二维码生成失败，请重新查询支付状态</string>
-    <string name="marketplace_payment_qr">支付二维码</string>
     <string name="marketplace_all_platforms">全部平台</string>
     <string name="marketplace_paid">付费</string>
     <string name="marketplace_all">全部</string>
@@ -4233,8 +4234,6 @@
     <string name="marketplace_price_range_invalid">最高价格不能低于最低价格。</string>
     <string name="marketplace_price_ascending">价格从低到高</string>
     <string name="marketplace_price_descending">价格从高到低</string>
-    <string name="marketplace_mock_payment">开发模拟支付</string>
-    <string name="marketplace_mock_payment_help">开发模拟支付，不会扣款。请等待服务端结果。</string>
     <string name="marketplace_payment_unavailable">此支付渠道暂时不可用，请重试。</string>
     <string name="marketplace_payment_retry">本次支付未完成，可以重试或重新选择支付方式。</string>
     <string name="marketplace_stop_waiting">停止等待</string>

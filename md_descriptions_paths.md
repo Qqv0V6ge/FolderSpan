@@ -218,7 +218,7 @@
 - openspec/changes/archive/2026-10-20-add-plugin-i18n/specs/plugin-developer-tooling / 双语项目模板、默认语言配置、目录自动打包、签名与失败保护增量规范：openspec/changes/archive/2026-10-20-add-plugin-i18n/specs/plugin-developer-tooling/spec.md
 - openspec/changes/archive/2026-10-20-add-plugin-i18n/specs/plugin-widget-sdk / 应用完整语言上下文、首次构建一致性与语言切换状态保持增量规范：openspec/changes/archive/2026-10-20-add-plugin-i18n/specs/plugin-widget-sdk/spec.md
 
-- docs/product / 插件签名、许可清单、作者候选与平台受控包协议、密文和运行材料边界、持续在线运行守卫及平台生命周期限制：docs/product/plugin-signing.md
+- docs/product / 插件签名、许可清单、作者候选与平台受控包协议、密文和运行材料边界、持续在线运行守卫、平台生命周期限制及 Paddle 结账构建配置：docs/product/plugin-signing.md
 - plugin / 独立私有插件仓库结构、SDK 与工具构建、常规 JVM 画刷/着色器、作者 ShaderBrush 九阶段原生对照、Paint 空 Shader 依赖与 Brush 元数据退款及文字缓存/字体更新/720 组布局查询及四种 drawText 原生对照、HTTPS npm 仓库分发、私有文件分块存储和物理路径及可选子模块接入；宿主 SDK 外部化、签名模块 ABI、Worker 执行与参考目录及文档同步资料本地保留说明；Windows/macOS JNI 构建工具、重建入口及 macOS 签名核对；Compose API 参考统一在文档站查阅：plugin/README.md
 
 - openspec/changes/archive/2026-10-07-add-plugin-endpoint-sdk / Endpoint 四类来源对象、标准目录、书签与共享入口的变更提案：openspec/changes/archive/2026-10-07-add-plugin-endpoint-sdk/proposal.md

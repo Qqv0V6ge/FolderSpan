@@ -70,6 +70,7 @@ buildConfig {
     buildConfigField("HTTP_PROXY_URL", httpProxyUrl)
     buildConfigField("API_HOST_HEADER", apiHostHeader)
     buildConfigField("PLUGIN_DEVELOPMENT_ORIGIN", providers.gradleProperty("pluginDevelopmentOrigin").orElse("https://folderspan.com"))
+    buildConfigField("PLUGIN_CHECKOUT_URL", providers.environmentVariable("FOLDERSPAN_PLUGIN_CHECKOUT_URL").orElse(""))
     buildConfigField("PLUGIN_PLATFORM_PUBLIC_KEYS", providers.environmentVariable("FOLDERSPAN_PLUGIN_PLATFORM_PUBLIC_KEYS").orElse("{}"))
 }
 
