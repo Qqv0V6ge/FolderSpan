@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -110,9 +111,14 @@ class PlatformSelectionWorkflowsTest(unittest.TestCase):
             package = root / "artifacts/release-android-pro/FolderSpan.apk"
             package.parent.mkdir(parents=True)
             package.write_bytes(b"signed-apk")
+            (root / "scripts/ci").mkdir(parents=True)
+            (root / "packaging").mkdir()
+            shutil.copyfile(ROOT / "scripts/ci/release-lock.py", root / "scripts/ci/release-lock.py")
+            (root / "packaging/release-docs.json").write_text(json.dumps({"version": "1.1.2", "revision": "b" * 40}))
             result = subprocess.run(
                 ["bash", "-e", "-o", "pipefail", "-c", script], cwd=root,
-                env=dict(os.environ, BUILD_IOS="false"), capture_output=True, text=True,
+                env=dict(os.environ, BUILD_IOS="false", ORG_GRADLE_PROJECT_releaseVersion="1.1.2",
+                         GITHUB_REPOSITORY="test/FolderSpan", GITHUB_SHA="a" * 40), capture_output=True, text=True,
             )
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertEqual((root / "release-assets/android-pro-FolderSpan.apk").read_bytes(), b"signed-apk")

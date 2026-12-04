@@ -1,6 +1,20 @@
 name: Package FolderSpanHeadless
 
 on:
+  workflow_call:
+    inputs:
+      client_ref:
+        type: string
+        required: true
+      headless_ref:
+        type: string
+        required: true
+      web_kind:
+        type: string
+        required: true
+      release_package:
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       edition:
@@ -58,12 +72,14 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
+          repository: Qqv0V6ge/FolderSpan
+          ref: ${{ inputs.client_ref || github.sha }}
           persist-credentials: false
       - name: Validate Headless repository and commit
         id: host
         env:
-          HEADLESS_REPOSITORY: ${{ vars.HEADLESS_REPOSITORY }}
-          HEADLESS_REF: ${{ vars.HEADLESS_REF }}
+          HEADLESS_REPOSITORY: ${{ inputs.headless_ref && 'Qqv0V6ge/FolderSpanHeadless' || vars.HEADLESS_REPOSITORY }}
+          HEADLESS_REF: ${{ inputs.headless_ref || vars.HEADLESS_REF }}
         run: |
           if [[ ! "$HEADLESS_REPOSITORY" =~ ^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+$ ||
                 ! "$HEADLESS_REF" =~ ^[0-9a-f]{40}$ ]]; then
@@ -101,6 +117,8 @@ jobs:
       - name: Check out client
         uses: actions/checkout@v6
         with:
+          repository: Qqv0V6ge/FolderSpan
+          ref: ${{ inputs.client_ref || github.sha }}
           persist-credentials: false
       - name: Check out native host
         uses: actions/checkout@v6
@@ -163,6 +181,7 @@ jobs:
       - name: Build and package native host
         shell: bash
         env:
+          RELEASE_PACKAGE: ${{ inputs.release_package }}
           RUSTFLAGS: ${{ runner.os == 'Windows' && '-C target-feature=+crt-static' || '' }}
         run: |
           rustup toolchain install "$HEADLESS_RUST" --profile minimal --target "$RUST_TARGET"
@@ -172,7 +191,9 @@ jobs:
           stage="$RUNNER_TEMP/headless-web"
           python tools/web_artifact.py --verify "$stage/web-ui" --lock "$stage/upstream.lock.json" \
             --host-commit "$(git rev-parse HEAD)"
-          python tools/package.py --target "$RUST_TARGET" --edition "$WEB_EDITION" \
+          options=()
+          if [[ "$RELEASE_PACKAGE" == true ]]; then options+=(--release); fi
+          python tools/package.py "${options[@]}" --target "$RUST_TARGET" --edition "$WEB_EDITION" \
             --lock "$stage/upstream.lock.json" --web-root "$stage/web-ui"
       - name: Upload Headless portable archive
         uses: actions/upload-artifact@v7
@@ -184,7 +205,7 @@ jobs:
 
   pro:
     name: Build Headless Pro in the private repository
-    if: inputs.edition != 'standard'
+    if: github.event_name == 'workflow_dispatch' && inputs.edition != 'standard'
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     environment: headless-pro-dispatch

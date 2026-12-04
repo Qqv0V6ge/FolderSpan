@@ -270,17 +270,28 @@ gh() {
                     ios.mkdir(parents=True)
                     for index in range(count):
                         (ios / f"FolderSpan-{index}.ipa").write_bytes(edition.encode())
+                (root / "scripts/ci").mkdir(parents=True)
+                (root / "packaging").mkdir()
+                shutil.copyfile(ROOT / "scripts/ci/release-lock.py", root / "scripts/ci/release-lock.py")
+                (root / "packaging/release-docs.json").write_text(json.dumps({"version": "1.1.2", "revision": "b" * 40}))
                 result = subprocess.run(
                     ["bash", "-e", "-o", "pipefail", "-c", script], cwd=root, capture_output=True, text=True,
-                    env=dict(os.environ, BUILD_IOS="true"),
+                    env=dict(os.environ, BUILD_IOS="true", ORG_GRADLE_PROJECT_releaseVersion="1.1.2",
+                             GITHUB_REPOSITORY="test/FolderSpan", GITHUB_SHA="a" * 40),
                 )
                 self.assertEqual(result.returncode == 0, (pro, ordinary) == (1, 1), result.stdout + result.stderr)
                 if (pro, ordinary) == (1, 1):
                     assets = root / "release-assets"
+                    lock = json.loads((assets / "release-lock.json").read_text())
+                    self.assertEqual(lock["tag"], "v1.1.2")
+                    self.assertEqual(lock["commit"], "a" * 40)
+                    self.assertEqual(lock["docs"]["commit"], "b" * 40)
+                    self.assertIn("release-lock.json", (assets / "SHA256SUMS.txt").read_text())
                     for edition in ("pro", "no-pro"):
                         package = f"ios-{edition}-FolderSpan-0.ipa"
                         self.assertEqual((assets / package).read_bytes(), edition.encode())
                         self.assertIn(package, (assets / "SHA256SUMS.txt").read_text())
+                        self.assertIn({"name": package, "sha256": hashlib.sha256(edition.encode()).hexdigest()}, lock["assets"])
 
     def test_application_release_rejects_a_duplicate_channel_filename(self):
         workflow = (WORKFLOWS / "build-release.yml").read_text()
