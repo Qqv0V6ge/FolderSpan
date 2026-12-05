@@ -407,7 +407,7 @@ jobs:
           ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew --no-daemon :app:androidApp:assembleRelease --stacktrace
+        run: ./gradlew --no-daemon :app:androidApp:assembleRelease -PmembershipAndroidDirect=true --stacktrace
 
       - name: Stage release APKs
         shell: bash
