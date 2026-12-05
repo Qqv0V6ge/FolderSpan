@@ -27,6 +27,7 @@ import com.folderspan.pro.presentation.webrtc.WebRtcRoomState
 import com.folderspan.pro.presentation.webrtc.appDrawerWebRtc
 import com.folderspan.pro.presentation.webrtc.rememberAppDrawerWebRtcUiState
 import com.folderspan.pro.presentation.screen.feedback.ErrorLogFeedbackLaunch
+import com.folderspan.pro.presentation.screen.membership.LocalMembershipResumeEffect
 import com.folderspan.pro.presentation.screen.sync.registerProDeviceSettingChangeSync
 import com.folderspan.pro.presentation.screen.sync.registerProSnapshotChangeSync
 import com.folderspan.pro.presentation.screen.sync.unregisterProChangeSync
@@ -153,7 +154,9 @@ internal fun ProRuntimeEffects(dependencies: ProRuntimeDependencies, settings: S
 internal fun ProContentProviders(content: @Composable () -> Unit) {
     FeedbackTicketFilterSheetProvider {
         FeedbackAttachmentPickerProvider {
-            AvatarPicturePickerProvider(content)
+            AvatarPicturePickerProvider {
+                CompositionLocalProvider(LocalMembershipResumeEffect provides { onResume -> OnAppResumeEffect(onResume) }, content)
+            }
         }
     }
 }
