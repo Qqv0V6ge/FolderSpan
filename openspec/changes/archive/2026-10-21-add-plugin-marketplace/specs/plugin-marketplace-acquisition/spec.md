@@ -94,7 +94,7 @@
 - **THEN** 排除 pay_channel=mock 的订单，保留真实渠道销售事实
 
 ### Requirement: 客户端支付渠道及展示遵循支付契约
-FolderSpan SHALL 在商品、价格和渠道二次确认后，以 `wechat/qr` 或 `alipay/qr` 创建真实支付，仅展示非空 `qr_code` 和扫码说明。仅当 `AppBuildConfig.BUILD_TYPE == "debug"` 时 SHALL 提供开发模拟入口，事件处理及请求层 SHALL 拒绝正式版模拟请求。模拟 SHALL 使用 `mock/app`，仅接受空内容的 `simulation`，显示开发模拟不会扣款及等待服务端结果，MUST NOT 生成二维码或客户端支付结果。渠道不可用 SHALL 提供重试提示，MUST NOT 自动切换渠道。
+FolderSpan SHALL 在商品、价格和渠道二次确认后，以 历史直连渠道的扫码场景 创建真实支付，仅展示非空 `qr_code` 和扫码说明。仅当 `AppBuildConfig.BUILD_TYPE == "debug"` 时 SHALL 提供开发模拟入口，事件处理及请求层 SHALL 拒绝正式版模拟请求。模拟 SHALL 使用 `mock/app`，仅接受空内容的 `simulation`，显示开发模拟不会扣款及等待服务端结果，MUST NOT 生成二维码或客户端支付结果。渠道不可用 SHALL 提供重试提示，MUST NOT 自动切换渠道。
 
 #### Scenario: 调试客户端使用模拟支付
 - **WHEN** 调试版用户确认开发模拟支付且服务端允许该账号
@@ -131,7 +131,7 @@ FolderSpan SHALL 在商品、价格和渠道二次确认后，以 `wechat/qr` �
 客户端 SHALL 使用平台允许的键长保存购买记录，MUST NOT 因本地存储键超限而在权益查询后中止下单。调整存储键 SHALL 保留既有订单、支付编号与幂等键；旧键转存成功后 SHALL 移除旧副本，清理后 MUST NOT 恢复已失效尝试。支付服务拒绝渠道时 SHALL 保留其可理解的具体说明，客户端 MUST NOT 绕过模拟渠道开关或账号白名单。
 
 #### Scenario: 桌面确认支付渠道后保存购买记录
-- **WHEN** 使用真实 Java Preferences 的桌面客户端确认微信、支付宝或开发模拟支付
+- **WHEN** 使用真实 Java Preferences 的桌面客户端确认旧直连渠道或开发模拟支付
 - **THEN** 购买记录键不超过 80 字符，保存成功后继续原有下单流程，而非只发出权益查询
 
 #### Scenario: 旧平台购买记录转存短键

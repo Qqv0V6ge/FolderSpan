@@ -73,7 +73,7 @@
 - 5.5：中英文与手机/桌面布局、语义及账号清理已实现并编译测试；实际设备无障碍、不同屏幕及失效登录交互尚未人工验收；桌面自动操作通道报告 native pipe path unavailable。
 - 6.2：尚未在真实支持宿主完成通过网关和真实 OSS 的免费/付费安装、权限拒绝、断网、升级失败及跨设备恢复。
 - 6.3：已补充真实网关与 OSS 联合验收，见下方 RAM 授权修正后的记录；真实支付与宿主安装仍按各自任务验收。
-- 6.4：真实微信/支付宝商户条件、手机同机识别与退款运营说明未完成。渠道保持原有关闭配置，不能开放付费验收或将模拟结果当成真实付款。
+- 6.4：真实旧直连渠道商户条件、手机同机识别与退款运营说明未完成。渠道保持原有关闭配置，不能开放付费验收或将模拟结果当成真实付款。
 - 6.5：仓库内接口产物、配置模板及客户端说明已完成。外部教程同步技能配置的 /home/webb/FolderSpanProjects/folder-span-docs/docs/tutorial-plugin 不存在，已请求有效路径；Nacos 在线生效验证也待环境启动。任务保留未勾选。
 - 不归档本变更，不将自动化通过等同真实端到端上线验收。
 
@@ -102,7 +102,7 @@
 
 - 运行环境：MySQL、Redis、Etcd、Kafka、Jaeger、Nacos 已启动；user/message/sensitive/plugin/order/payment 依赖链运行。通过网关验证 user/plugin/order/payment 健康检查，签名登录及本人身份透传正常。
 - 原开发库有 36 张旧表，订单/支付记录数均为 0。先将全库备份到 `~/.cache/codex-remote/marketplace-server-external-20261014T061501Z/mysql-before.sql`（权限 0600），保留旧空 orders/payments 表为带日期备份表，再补齐最终结构及插件字段。原有 3 条插件记录和其它业务数据保留。
-- Nacos 新增同步 user/message/plugin/order/payment 共 10 个 API/RPC 配置。支付与订单 worker 已开启，插件销售连接指向 orderrpc:8084；真实微信/支付宝仍关闭。mock 白名单仅配置独立开发测试用户，运营审核/对账名单也仅加入专用测试账号。运营对账权限在线变更后无需重启即可调用成功。
+- Nacos 新增同步 user/message/plugin/order/payment 共 10 个 API/RPC 配置。支付与订单 worker 已开启，插件销售连接指向 orderrpc:8084；真实旧直连渠道仍关闭。mock 白名单仅配置独立开发测试用户，运营审核/对账名单也仅加入专用测试账号。运营对账权限在线变更后无需重启即可调用成功。
 - 网关联调使用专用测试用户和明确标记的测试订单，不伪造公开发布包或 OSS 下载成功。12 笔模拟付款实际产生 7 笔成功、5 笔失败，有限样本不要求恰为 2:1。7 笔成功均完成 confirm_order/payment_notification 和 grant_plugin_unlock outbox；免费权益记录升级为 purchase，失败仍无购买权益。
 - 同键重试全部返回原支付单；跨账号查询全部拒绝。paymentrpc 实际重启后 12 笔状态保持一致。运营对账返回 inserted=0，order_plugin_sale_facts 与 plugin_earnings 无模拟收益。
 - 隔离 MySQL 新版本测试通过：待审/拒绝保持旧发布，批准后切换新版本，旧版本包仍与自己的描述绑定，免费改付费后新旧包均遵守当前购买资格。真实 OSS 和宿主安装不在此项测试中。
@@ -116,7 +116,7 @@
 
 - 插件私有 OSS：凭据与 RAM 策略绑定已完成；真实对象上传、读取、匿名拒绝、短期签名下载、过期拒绝、重新签发和删除通过。DeveloperOSS 已在 Nacos 启用，pluginapi 健康；宿主安装仍需独立验收。
 - 原 6.3 的完整服务端联合发布已完成；6.2 的真实宿主安装仍未完成，不以服务端下载成功代替安装。
-- 原 6.4 的真实微信/支付宝、真机同机支付和退款运营确认按用户要求保留待验收，不随机伪造运营确认；本轮 mock 并不完成真实渠道验收。
+- 原 6.4 的真实旧直连渠道、真机同机支付和退款运营确认按用户要求保留待验收，不随机伪造运营确认；本轮 mock 并不完成真实渠道验收。
 - 原 5.5 的客户端实际设备/UI 验收未扩展；客户端 mock 选择入口本轮未开发。
 - 原 6.5 的 Nacos 在线生效已完成；外部教程源目录仍未提供有效路径（远端 docusaurus 挂载为已构建站点），不修改构建产物冒充源文档同步。
 - 未提交、推送或归档。
@@ -210,7 +210,7 @@
 本轮验证结果：
 
 - `./gradlew --no-daemon --no-configuration-cache --max-workers=1 --no-parallel '-Dorg.gradle.jvmargs=-Xmx3072m -Dfile.encoding=UTF-8' :proMain:jvmTest :proMain:compileAndroidMain :proMain:compileKotlinJs :proMain:compileKotlinWasmJs` 通过。Pro JVM 全量 403 项，无失败、错误或跳过；支付相关仓库/ViewModel/详情 Compose 合计 31 项通过。
-- MockEngine 验证下单/查单、微信/支付宝 qr 与 mock/app 支付/查付路径、正文、Bearer 鉴权及响应模型；保留旧记录默认值与改价恢复测试。ViewModel 覆盖重复点击、订单和支付响应丢失、失败/关闭换键、支付及订单过期、权益延迟、金额/订单/支付/账号/渠道不匹配、后台取消请求、详情重开及账号切换。
+- MockEngine 验证下单/查单、旧直连渠道 qr 与 mock/app 支付/查付路径、正文、Bearer 鉴权及响应模型；保留旧记录默认值与改价恢复测试。ViewModel 覆盖重复点击、订单和支付响应丢失、失败/关闭换键、支付及订单过期、权益延迟、金额/订单/支付/账号/渠道不匹配、后台取消请求、详情重开及账号切换。
 - Compose 覆盖二次确认、模拟入口的调试/正式状态、真实非空二维码和模拟无二维码，中英文 360×800、1024×768、640×360 窗口可访问；已查看手机中文与矮窗口英文截图。截图为真实 Compose 组件和测试数据，位于 `proMain/build/reports/marketplace-design/payment-*.png`，不代表实机或商户付款。
 - 首轮新增测试的等待 API 参数写法已修正；补充「停止等待」文案时发生过一轮生成资源过期的 Android 编译失败，最终在代码与资源固定后全量重跑通过。全部成功、失败构建均跟踪本次进程树，确认 gradlew 及子进程退出，未终止其它构建。
 - OpenSpec 严格校验、中英文 XML/资源键唯一性及 `git diff --check` 通过。本轮 8.1–8.4 全部完成；当前总任务 31/35，5.5、6.2、6.3、6.4 保持待验收。未提交、推送、部署或归档。

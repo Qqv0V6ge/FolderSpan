@@ -279,7 +279,7 @@
 - openspec/specs/plugin-canvas-execution / Canvas Widget 的同步执行、连续输入、独立帧、动画、资源隔离、权限预算及导航与开发重载主规范：openspec/specs/plugin-canvas-execution/spec.md
 - openspec/specs/plugin-charts / 十四种交互图表的数据和布局、标注、覆盖绘制、自定义系列和类型、主题无障碍、生命周期及输出主规范：openspec/specs/plugin-charts/spec.md
 
-- docs/product / 插件商城（含开发模拟支付与退款运营说明）作者公开插件入口与筛选返回、仅运行端登录设备可选及JS/Wasm保留、指定设备安装记录和同设备数据恢复，以及 AppBar 返回与页面标题（无登录/账号操作）、App Store 风格目录、BottomSheet 筛选、Material 3 详情分区与独立 Logo 与 Hero Carousel 主图聚焦、鼠标拖动与滚轮切换、位置展示及操作结果 Snackbar、整数价格、微信/支付宝扫码与 debug 模拟支付、购买绑定、桌面 Preferences 键长修复、幂等重试及权益恢复、短期下载、签名安装、版本更新及中英文验收边界；发布 Logo 懒加载与失败回退、当前 Swagger 路径、pluginId 精确筛选、查询字段、统一 API 封装、公共缓存范围及空分类与空标签的目录和筛选解析修复；补充逐次人工审核、规则草案入口及下架与恶意版本停用边界：docs/product/plugin-marketplace.md
+- docs/product / 插件商城（含 Paddle 支付与退款运营说明）作者公开插件入口与筛选返回、仅运行端登录设备可选及JS/Wasm保留、指定设备安装记录和同设备数据恢复，以及 AppBar 返回与页面标题（无登录/账号操作）、App Store 风格目录、BottomSheet 筛选、Material 3 详情分区与独立 Logo 与 Hero Carousel 主图聚焦、鼠标拖动与滚轮切换、位置展示及操作结果 Snackbar、整数价格、Paddle 网页结账、购买绑定、桌面 Preferences 键长修复、幂等重试及权益恢复、短期下载、签名安装、版本更新及中英文验收边界；发布 Logo 懒加载与失败回退、当前 Swagger 路径、pluginId 精确筛选、查询字段、统一 API 封装、公共缓存范围及空分类与空标签的目录和筛选解析修复；补充逐次人工审核、规则草案入口及下架与恶意版本停用边界：docs/product/plugin-marketplace.md
 
 
 
