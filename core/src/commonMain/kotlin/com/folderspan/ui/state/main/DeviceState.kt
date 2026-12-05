@@ -122,6 +122,8 @@ import kotlin.time.Duration.Companion.milliseconds
 private const val ACCOUNT_AUTO_CONNECT_RETRY_MILLIS = 5_000L
 private const val DISCOVERY_REQUEST_TIMEOUT_MILLIS = 3_000L
 private const val DISCOVERY_CONNECT_TIMEOUT_MILLIS = 1_000L
+private const val FIRST_SHARE_HEARTBEAT_TIMEOUT_MILLIS = 5_000L
+private const val SHARE_HEARTBEAT_TIMEOUT_MILLIS = 2_000L
 
 data class HttpDeviceConnectionFailure(
     val device: SocketDevice,
@@ -2192,17 +2194,20 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
                 val baseUrl = trustedDevice.deviceShareApprovalBaseUrl()
                 httpClient = createPinnedNoProxyHttpClient(tlsFingerprint) {
                     expectSuccess = false
-                    install(HttpTimeout) {
-                        requestTimeoutMillis = 2000
-                        connectTimeoutMillis = 2000
-                        socketTimeoutMillis = 2000
-                    }
+                    install(HttpTimeout)
                 }
 
+                // The first poll can establish a new TLS connection.
+                var heartbeatTimeoutMillis = FIRST_SHARE_HEARTBEAT_TIMEOUT_MILLIS
                 var recordedWaiting = false
                 while (isActive) {
                     val response = try {
                         httpClient.post("$baseUrl/api/share/heartbeat") {
+                            timeout {
+                                requestTimeoutMillis = heartbeatTimeoutMillis
+                                connectTimeoutMillis = heartbeatTimeoutMillis
+                                socketTimeoutMillis = heartbeatTimeoutMillis
+                            }
                             contentType(ContentType.Application.ProtoBuf)
                             applyFileShareAccessKey()
                             setFolderSpanRequestBody(
@@ -2222,6 +2227,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
                         if (keepCompletedSessionAfterPollFailure(error.message.orEmpty())) continue
                         throw error
                     }
+                    heartbeatTimeoutMillis = SHARE_HEARTBEAT_TIMEOUT_MILLIS
 
                     if (!response.status.isSuccess()) {
                         val error = readHttpResponseException(response)
