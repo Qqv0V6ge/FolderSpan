@@ -65,7 +65,7 @@ class LocalFileEndpointGateway internal constructor(
 
     override suspend fun info(path: String): Result<FileEndpointEntry> = withContext(Dispatchers.Default) {
         runCatching {
-            val resolved = requireOrdinaryPath(path, allowNonExistentLeaf = true)
+            val resolved = requireOrdinaryPath(path)
             val entry = localFileMetadata(resolved).getOrThrow()
             rejectUnsafeLocalEntry(entry)
             entry.withCopy(protocol = FileProtocol.Local, protocolId = "")
@@ -195,9 +195,16 @@ class LocalFileEndpointGateway internal constructor(
         val resolved = PathUtils.resolveCanonicalPath(
             FileAccessPermission.Allowed,
             normalized,
-            allowNonExistentLeaf,
+            allowNonExistentLeaf = true,
         ) ?: throw FileEndpointException(FileEndpointErrorCode.PermissionDenied, "path is not accessible")
         denySensitiveOrRestricted(resolved)
+        if (!allowNonExistentLeaf && !PathUtils.exists(FileAccessPermission.Allowed, resolved)) {
+            val (parent) = parentAndName(resolved, pathSeparator)
+            if (localFileMetadata(parent).getOrNull()?.isDirectory != true) {
+                throw FileEndpointException(FileEndpointErrorCode.PermissionDenied, "path is not accessible")
+            }
+            throw FileEndpointException(FileEndpointErrorCode.NotFound, "file was not found")
+        }
         return resolved
     }
 

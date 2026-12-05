@@ -30,7 +30,7 @@ actual fun shareSystemItems(items: List<SystemShareItem>): Boolean {
             if (SensitiveFileAccessPolicy.deniedExceptionForFileProvider(path) != null) continue
             val file = File(path)
             if (!file.exists()) continue
-            FileProvider.getUriForFile(context, "com.folderspan.provider", file)
+            FileProvider.getUriForFile(context, "${context.packageName}.provider", file)
         }
         uris.add(uri)
 

@@ -23,6 +23,21 @@ GitHub Actions 的预览和发布仅构建 Pro；每个平台/架构只保留一
 
 `server/` 当前只是模块骨架，没有可发布的服务端产物，因此不在本文的打包范围内。
 
+## Pro 与插件版本
+
+构建只区分 `pro` 和 `no-pro`。插件与 Pro 共用 `includeProMain` 开关，本地存在 `proMain/build.gradle.kts` 时默认包含 Pro，并在 `plugin/` 子模块已初始化时包含插件；缺少 Pro 源码时自动构建普通版；任意平台的 Gradle 打包命令追加 `-PincludeProMain=false`，即可同时移除 Pro、插件模块、QuickJS 引擎、插件管理与页面入口、文件菜单动作及 Web 插件资源。例如：
+
+```bash
+./gradlew --no-daemon :app:androidApp:assembleRelease -PincludeProMain=false
+./gradlew --no-daemon :app:webApp:jsBrowserDistribution -PincludeProMain=false
+```
+
+恢复 Pro 时先运行 `git submodule update --init proMain`，再省略该参数或传入 `-PincludeProMain=true`；缺少 Pro 源码时仍构建普通版。插件源码保存在私有仓库 `git@github.com:Qqv0V6ge/plugin.git`；需要插件时先运行 `git submodule update --init plugin`。未初始化子模块、子模块目录为空或缺少 `plugin/` 时，无需额外参数，构建自动关闭插件与 QuickJS，Pro 和本地功能仍可运行。也可设置环境变量 `ORG_GRADLE_PROJECT_includeProMain=false`，供 CI 或 Xcode 调用的 Gradle 使用。插件没有独立构建开关；切换到 `no-pro` 或移除插件源码不会删除已安装的插件数据。Web 构建会清理此前启用插件的构建留下的插件资源，即使当前没有插件目录也能清理，无需先执行 `clean`。
+
+Web 关闭插件后 npm 依赖减少，因此仅警告 Yarn 锁文件差异，并保留仓库中的完整版本锁文件；启用插件时仍严格校验。配置使用 [Kotlin 的锁文件差异设置](https://kotlinlang.org/docs/js-project-setup.html#reporting-that-yarn-lock-has-been-updated)。
+
+公开宿主仓库时，发布分支的全部历史提交都应移除 `plugin/` 源码，只保留指向私有仓库的子模块引用。后续开发基于清理后的历史；合并仍含插件源码的旧分支会重新引入私有历史。插件源码及其 Git 仓库保持私有。
+
 ## 安装包体积
 
 - 发布使用上表中的 Release / production 任务，避免分发 Debug / development 产物。

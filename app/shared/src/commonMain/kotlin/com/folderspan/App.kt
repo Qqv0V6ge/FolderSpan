@@ -258,6 +258,7 @@ fun App(
                                     MainScreen(windowSizeClass, homeNavigatorContent)
                                     LocalFileRuntimeEffects()
                                     SftpHostKeyDialogHost()
+                                    PluginContentHosts()
                                     DeviceIdentityTrustDialogHost()
                                     TaskCleanupFailureDialogContainer()
                                 }
@@ -355,6 +356,7 @@ private fun AppRuntimeEffects(
         McpHttpServiceLifecycle(mcpHttpService, mcpSettingsStore::read)
     }
 
+    PluginRuntimeEffect()
     if (PlatformType != DeviceType.JVM) {
         McpServerLifecycleEffect(mcpServiceLifecycle)
     }

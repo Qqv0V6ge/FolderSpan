@@ -1,3 +1,7 @@
+[submodule "plugin"]
+	path = plugin
+	url = git@github.com:Qqv0V6ge/plugin.git
+
 [submodule "proMain"]
 	path = proMain
 	url = git@github.com:Qqv0V6ge/proMain.git

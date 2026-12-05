@@ -15,6 +15,7 @@ import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -609,6 +610,9 @@ internal fun resolveFileCardMenuPermission(
     )
 }
 
+data class FileMenuAction(val id: String, val title: String, val icon: ImageVector,
+    val iconContent: (@Composable (Modifier) -> Unit)? = null, val onClick: () -> Unit)
+
 @Composable
 fun FileMenu(
     permission: DiskMenuPermission? = null,
@@ -625,6 +629,7 @@ fun FileMenu(
     onFavorite: () -> Unit = {},
     onShare: () -> Unit = {},
     onInfo: () -> Unit = {},
+    pluginActions: List<FileMenuAction> = emptyList(),
     onStorageCopy: (() -> Unit)? = null,
     onStorageVersions: (() -> Unit)? = null,
     onStorageSharing: (() -> Unit)? = null,
@@ -661,6 +666,7 @@ fun FileMenu(
                 onRename = onRename,
                 onFavorite = onFavorite,
                 onShare = onShare,
+                pluginActions = pluginActions,
                 onInfo = onInfo,
                 onStorageCopy = onStorageCopy,
                 onStorageVersions = onStorageVersions,
@@ -700,6 +706,7 @@ internal fun FileMenuItems(
     onFavorite: () -> Unit = {},
     onShare: () -> Unit = {},
     onInfo: () -> Unit = {},
+    pluginActions: List<FileMenuAction> = emptyList(),
     onStorageCopy: (() -> Unit)? = null,
     onStorageVersions: (() -> Unit)? = null,
     onStorageSharing: (() -> Unit)? = null,
@@ -873,6 +880,18 @@ internal fun FileMenuItems(
                 Icon(Icons.Outlined.Info, null)
             })
     }
+    if (pluginActions.isNotEmpty()) {
+        if (hasItemsBeforeInfo || permission.info) HorizontalDivider()
+        pluginActions.take(20).forEach { action ->
+            key(action.id) {
+                DropdownMenuItem(text = { Text(action.title) }, leadingIcon = {
+                    if (action.iconContent != null) action.iconContent.invoke(Modifier.size(24.dp)) else Icon(action.icon, null)
+                },
+                    onClick = { onMenuDismiss(); action.onClick() })
+            }
+        }
+    }
+
 }
 
 @Composable

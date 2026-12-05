@@ -43,4 +43,10 @@ include(":core")
 // 本地存在 Pro 模块时默认启用；传入 -PincludeProMain=false 可构建普通版。
 if (file("proMain/build.gradle.kts").isFile && providers.gradleProperty("includeProMain").orNull != "false") {
     include(":proMain")
+    if (file("plugin/build.gradle.kts").isFile) {
+        include(":plugin")
+        include(":plugin:quickjs-patched")
+        include(":plugin:graphics")
+        include(":plugin:worker-graphics")
+    }
 }

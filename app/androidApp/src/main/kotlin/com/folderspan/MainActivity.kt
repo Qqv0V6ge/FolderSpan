@@ -261,6 +261,7 @@ class MainActivity : ComponentActivity() {
             if (link != null) mainState.openUrlDownloadDraft(link)
             return
         }
+        if (handlePluginDevelopmentLink(intent?.dataString)) return
         if (shareIntentHandler.handle(intent)) {
             return
         }

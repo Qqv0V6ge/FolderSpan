@@ -29,7 +29,7 @@ import com.folderspan.ui.navigation.AppRoute
 import com.folderspan.ui.navigation.AppRoutePayloadStore
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.MutableAppNavigator
-import com.folderspan.ui.screen.main.ToolboxScreen
+import com.folderspan.ui.screen.main.ToolboxContent
 import com.folderspan.ui.screen.main.UrlDownloadManagerScreen
 import com.folderspan.ui.state.file.ClipboardUrlDownloadCoordinator
 import com.folderspan.ui.state.file.ClipboardUrlDownloadResultPresenter
@@ -64,7 +64,7 @@ class ClipboardUrlDownloadDialogsTest {
         runComposeUiTest {
             setContent {
                 CompositionLocalProvider(LocalAppNavigator provides navigator) {
-                    MaterialTheme { ToolboxScreen().Content() }
+                    MaterialTheme { ToolboxContent() }
                 }
             }
             onNodeWithText(AppStrings.download_manager_title).performClick()

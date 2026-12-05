@@ -1,7 +1,5 @@
 package com.folderspan.ui.screen.main
 
-import strings.AppStrings
-
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -33,6 +31,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import com.folderspan.pluginToolboxEntries
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -52,99 +51,117 @@ import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.currentOrThrow
 import com.folderspan.utils.SettingsUtils
+import strings.AppStrings
 
 internal class ToolboxScreen : AppScreenRoute {
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content() {
-        val navigator = LocalAppNavigator.currentOrThrow
-        val tools = listOfNotNull(
-            ToolboxEntry(
-                title = AppStrings.ui_device_management,
-                icon = Icons.Default.Devices,
-                onClick = { navigator.push(DeviceScreen()) },
-            ),
-            proWebRtcRoomManageScreen()?.let { route ->
-                ToolboxEntry(
-                    title = AppStrings.ui_cross_network_management,
-                    icon = Icons.Default.Link,
-                    onClick = { navigator.push(route) },
-                )
-            },
-            ToolboxEntry(
-                title = AppStrings.ui_share_management,
-                icon = Icons.Default.Share,
-                onClick = { navigator.push(FileShareManageScreen()) },
-            ),
-            ToolboxEntry(
-                title = AppStrings.ui_network_management,
-                icon = Icons.Default.Language,
-                onClick = { navigator.push(NetworkManageScreen()) },
-            ),
-            ToolboxEntry(
-                title = AppStrings.ui_synchronization_management,
-                icon = Icons.Default.Sync,
-                onClick = { navigator.push(SyncManageScreen) },
-            ),
-            ToolboxEntry(
-                title = AppStrings.ui_filter_type,
-                icon = Icons.Default.GridView,
-                onClick = { navigator.push(FileFilterScreen()) },
-            ),
-            ToolboxEntry(
-                title = AppStrings.ui_mcp,
-                icon = Icons.Default.SettingsEthernet,
-                onClick = { navigator.push(McpManageScreen) },
-            ),
-            ToolboxEntry(
-                title = AppStrings.download_manager_title,
-                icon = Icons.Default.FileDownload,
-                onClick = {
-                    if (SettingsUtils.ensureSoftwareConsent()) {
-                        navigator.push(UrlDownloadManagerScreen())
-                    }
-                },
-            ),
-        )
+        ToolboxContent(pluginToolboxEntries())
+    }
+}
 
-        AppScaffold(
-            topBar = {
-                TopAppBar(
-                    title = { Text(AppStrings.ui_toolbox) },
-                    navigationIcon = {
-                        IconButton(onClick = { navigator.pop() }) {
-                            Icon(Icons.AutoMirrored.Default.ArrowBack, contentDescription = null)
-                        }
-                    }
-                )
-            }
-        ) { paddingValues ->
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 108.dp),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(paddingValues),
-            ) {
-                items(
-                    items = tools,
-                    key = { item -> item.title },
-                    contentType = { "toolbox_entry" },
-                ) { item ->
-                    ToolboxGridItem(
-                        item = item,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(0.95f),
-                    )
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ToolboxContent(pluginEntries: List<ToolboxEntry> = emptyList(), modifier: Modifier = Modifier) {
+    val navigator = LocalAppNavigator.currentOrThrow
+    val tools = listOfNotNull(
+        ToolboxEntry(
+            id = "devices",
+            title = AppStrings.ui_device_management,
+            icon = Icons.Default.Devices,
+            onClick = { navigator.push(DeviceScreen()) },
+        ),
+        proWebRtcRoomManageScreen()?.let { route ->
+            ToolboxEntry(
+                id = "webrtc",
+                title = AppStrings.ui_cross_network_management,
+                icon = Icons.Default.Link,
+                onClick = { navigator.push(route) },
+            )
+        },
+        ToolboxEntry(
+            id = "shares",
+            title = AppStrings.ui_share_management,
+            icon = Icons.Default.Share,
+            onClick = { navigator.push(FileShareManageScreen()) },
+        ),
+        ToolboxEntry(
+            id = "network",
+            title = AppStrings.ui_network_management,
+            icon = Icons.Default.Language,
+            onClick = { navigator.push(NetworkManageScreen()) },
+        ),
+        ToolboxEntry(
+            id = "sync",
+            title = AppStrings.ui_synchronization_management,
+            icon = Icons.Default.Sync,
+            onClick = { navigator.push(SyncManageScreen) },
+        ),
+        ToolboxEntry(
+            id = "filters",
+            title = AppStrings.ui_filter_type,
+            icon = Icons.Default.GridView,
+            onClick = { navigator.push(FileFilterScreen()) },
+        ),
+        ToolboxEntry(
+            id = "mcp",
+            title = AppStrings.ui_mcp,
+            icon = Icons.Default.SettingsEthernet,
+            onClick = { navigator.push(McpManageScreen) },
+        ),
+        ToolboxEntry(
+            id = "downloads",
+            title = AppStrings.download_manager_title,
+            icon = Icons.Default.FileDownload,
+            onClick = {
+                if (SettingsUtils.ensureSoftwareConsent()) {
+                    navigator.push(UrlDownloadManagerScreen())
                 }
+            },
+        ),
+    ) + pluginEntries
+
+    AppScaffold(
+        modifier = modifier,
+        topBar = {
+            TopAppBar(
+                title = { Text(AppStrings.ui_toolbox) },
+                navigationIcon = {
+                    IconButton(onClick = { navigator.pop() }) {
+                        Icon(Icons.AutoMirrored.Default.ArrowBack, contentDescription = null)
+                    }
+                }
+            )
+        }
+    ) { paddingValues ->
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = 108.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues),
+        ) {
+            items(
+                items = tools,
+                key = { item -> item.id },
+                contentType = { "toolbox_entry" },
+            ) { item ->
+                ToolboxGridItem(
+                    item = item,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(0.95f),
+                )
             }
         }
     }
 }
 
-private data class ToolboxEntry(
+internal data class ToolboxEntry(
+    val id: String,
     val title: String,
     val icon: ImageVector,
+    val iconContent: (@Composable (Modifier) -> Unit)? = null,
     val onClick: () -> Unit,
 )
 
@@ -169,7 +186,7 @@ private fun ToolboxGridItem(
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Spacer(Modifier.weight(1f))
-            Icon(
+            if (item.iconContent != null) item.iconContent.invoke(Modifier.size(38.dp)) else Icon(
                 imageVector = item.icon,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -1,3 +1,5 @@
 package com.folderspan.di
 
-fun appModule() = listOf(commonModule, commonScreenModule, commonDatabaseModule, platformModule)
+import com.folderspan.pluginModules
+
+fun appModule() = listOf(commonModule, commonScreenModule, commonDatabaseModule) + pluginModules() + platformModule

@@ -10,6 +10,7 @@ keystore.properties
 *.keystore
 *.p12
 *.pfx
+*.fsplugin-signing-key
 !app/androidApp/signing/debug.keystore
 app/androidApp/signing/release.keystore
 .idea
@@ -45,5 +46,11 @@ output/
 docs/distribution-kit/
 /distribution-results/
 /packaging/snap/local/
+
+# 本地验收日志、截图及报告不进入源码提交。
+/docs/verification/paid-plugin-*
+/docs/verification/plugin-remaining-2026-10-20/
+/docs/verification/plugin-remaining-2026-10-20.md
+/openspec/changes/add-cli-agent-tui/verification/
 /openspec/changes/enhance-sync-task-capabilities/evidence/
 /openspec/changes/archive/2026-11-04-fix-sync-task-defects/evidence/

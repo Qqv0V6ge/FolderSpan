@@ -80,6 +80,7 @@ actual object ApplicationDataCleanup {
             deleteDatabase(context)
             deleteRecursively(File(context.filesDir, "tls-identity"))
             deleteRecursively(File(context.filesDir, "url-downloads"))
+            deleteRecursively(File(context.filesDir, "plugins"))
         }
         if (ApplicationDataCleanupCategory.PreferencesAndAccount in categories) {
             deleteRecursively(File(context.filesDir, "datastore"))

@@ -1,0 +1,4 @@
+# 保留验收原始输出的字节内容，包含终端控制字符与行尾空白。
+verification/*.log -text -whitespace
+verification/*.ansi -text -whitespace
+verification/usability-audit-20261101-frames-*/*.txt -text -whitespace

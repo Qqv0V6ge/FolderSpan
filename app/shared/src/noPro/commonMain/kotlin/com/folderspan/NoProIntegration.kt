@@ -18,6 +18,13 @@ import org.koin.core.module.Module
 import strings.AppStrings
 
 internal const val PRO_AVAILABLE = false
+
+internal fun proMarketplaceScreen(): AppScreenRoute? = null
+internal fun proPluginSignInScreen(): AppScreenRoute? = null
+internal fun proPluginOrdersScreen(): AppScreenRoute? = null
+@Composable
+internal fun proPluginAuthorizationGeneration(): Long? = null
+
 internal val officialStorageProtocols = emptyList<NetworkProtocol>()
 internal fun initializeOfficialStorageAuthorization() = Unit
 internal object ProRuntimeDependencies

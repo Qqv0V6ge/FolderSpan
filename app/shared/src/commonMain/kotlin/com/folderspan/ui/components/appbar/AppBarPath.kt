@@ -28,6 +28,7 @@ import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.file.DrawerBookmark
 import com.folderspan.ui.state.main.DeviceState
 import com.folderspan.ui.state.main.NetworkState
+import kotlinx.coroutines.withContext
 import com.folderspan.utils.NaturalOrderComparator
 import com.folderspan.utils.PathUtils
 import com.folderspan.utils.scrollToItemAfterFrame
@@ -248,7 +249,7 @@ internal fun PathSwitchContainer(
     val currentLoadFileAndFolder by rememberUpdatedState(loadFileAndFolder)
 
     LaunchedEffect(path, isHideFile) {
-        val fileAndFolder = currentLoadFileAndFolder(path)
+        val fileAndFolder = withContext(Dispatchers.Default) { currentLoadFileAndFolder(path) }
         if (fileAndFolder.isSuccess) {
             fileInfos = (fileAndFolder.getOrNull() ?: emptyList())
                 .filter { item -> item.isDirectory }

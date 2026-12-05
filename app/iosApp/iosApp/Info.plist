@@ -28,6 +28,7 @@
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>com.folderspan</string>
+				<string>folderspan</string>
 			</array>
 		</dict>
 	</array>

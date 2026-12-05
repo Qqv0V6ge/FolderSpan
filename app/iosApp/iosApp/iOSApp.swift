@@ -57,6 +57,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
+        IosPluginLicenseBootstrap.shared.initialize(
+            publicKey: { PluginLicenseKeychain.shared.publicKey(scope: $0) },
+            signature: { PluginLicenseKeychain.shared.signature(scope: $0, message: $1) }
+        )
         KMPNotifier.shared.initialize(
             configuration: NotificationPlatformConfigurationIos(
                 showPushNotification: true,
@@ -147,6 +151,9 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     private func handle(_ urlContexts: Set<UIOpenURLContext>) {
+        for context in urlContexts {
+            _ = PluginDevelopmentLinkKt.handlePluginDevelopmentLink(value: context.url.absoluteString)
+        }
         IosDocumentOpenCoordinator.handle(urlContexts.map(\.url))
     }
 }

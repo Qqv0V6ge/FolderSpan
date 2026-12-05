@@ -3,7 +3,7 @@
   "prepared_date": "2026-10-27",
   "scope": "Maven metadata refreshed on 2026-10-27 from ordinary-edition Android release and Linux x64 host desktop runtime, resolved without compiling by GitHub Actions run 40427232575. The original 557-component snapshot includes Kotlin metadata variants; it is not a complete all-platform SBOM. Windows/macOS-specific variants and embedded native dependency/source correspondence still require separate review. Upstream license and notice entries include the earlier 2026-10-21 collection and current artifact texts, where applicable; historical native entries are not a claim that a newer native build was fully audited. Existing v1.0.0/v1.0.1 installer bytes and their embedded early notices have not been replaced. The original POM/artifact hashes and upstream declarations are recorded in third-party/maven/current-runtime.json. Bundled JRE source delivery for the two verified v1.0.1 runtimes is indexed at https://github.com/Qqv0V6ge/FolderSpan/releases/download/v1.0.1/JRE_SOURCES.json . The 2026-12-02 dependency update refreshed matching version entries and added WorkManager from an independently resolved ordinary-edition Android release and Linux x64 desktop runtime. Earlier evidence files retain their original snapshots.",
   "maven_inventory_source": "third-party/maven/components.csv",
-  "maven_components": 559,
+  "maven_components": 561,
   "texts": [
     {
       "file": "LICENSE",
@@ -1210,6 +1210,13 @@
       "applies_to": "Current ordinary Android/Linux dependency where included; native subcomponents retain independent terms"
     },
     {
+      "file": "third-party/maven/external-texts/js-joda-timezone-2.26.0/LICENSE",
+      "name": "js-joda timezone 2.26.0",
+      "source_url": "https://registry.npmjs.org/@js-joda/timezone/-/timezone-2.26.0.tgz#package/LICENSE",
+      "sha256": "3475a7cd7ad52f4b3b9fd63633273f8032070a70b94ec46fd4b96497baae1a4e",
+      "applies_to": "core/build.gradle.kts 的 Kotlin/JS 和 Wasm npm 依赖"
+    },
+    {
       "file": "third-party/maven/notice-texts/badbf26924aae2a55517000ee8e8890089292259a02776268e979207e309fbc9.txt",
       "name": "org.apache.sshd:sshd-common:2.20.1 — META-INF/DEPENDENCIES",
       "source_url": "https://repo.maven.apache.org/maven2/org/apache/sshd/sshd-common/2.20.1/sshd-common-2.20.1.jar#META-INF/DEPENDENCIES",
@@ -1231,11 +1238,18 @@
       "applies_to": "Maven runtime archive distributed with the applicable ordinary-edition target."
     },
     {
-      "file": "third-party/maven/external-texts/js-joda-timezone-2.26.0/LICENSE",
-      "name": "js-joda timezone 2.26.0",
-      "source_url": "https://registry.npmjs.org/@js-joda/timezone/-/timezone-2.26.0.tgz#package/LICENSE",
-      "sha256": "3475a7cd7ad52f4b3b9fd63633273f8032070a70b94ec46fd4b96497baae1a4e",
-      "applies_to": "core/build.gradle.kts 的 Kotlin/JS 和 Wasm npm 依赖"
+      "file": "third-party/maven/notice-texts/362ad8b05fc7042f86ac08a5747452052fe422d35cd19a36a28da3f42efffa01.txt",
+      "name": "com.squareup.okhttp3:okhttp-android:5.5.1 — NOTICE",
+      "source_url": "https://raw.githubusercontent.com/square/okhttp/parent-5.5.1/okhttp/src/jvmTest/resources/okhttp3/internal/publicsuffix/NOTICE",
+      "sha256": "362ad8b05fc7042f86ac08a5747452052fe422d35cd19a36a28da3f42efffa01",
+      "applies_to": "Maven runtime archive distributed with the applicable ordinary-edition target."
+    },
+    {
+      "file": "third-party/maven/notice-texts/3e0b8ad3906ef24abf6267d9a10e58c65d8f3c1228946ba2f4b3ad7f8de6ec2b.txt",
+      "name": "OkHttp Android 5.5.1 public suffix data — source availability",
+      "source_url": "https://raw.githubusercontent.com/square/okhttp/parent-5.5.1/okhttp/src/jvmTest/resources/okhttp3/internal/publicsuffix/public_suffix_list.dat",
+      "sha256": "3e0b8ad3906ef24abf6267d9a10e58c65d8f3c1228946ba2f4b3ad7f8de6ec2b",
+      "applies_to": "Maven runtime archive distributed with the applicable ordinary-edition target."
     }
   ],
   "selection_notes": [

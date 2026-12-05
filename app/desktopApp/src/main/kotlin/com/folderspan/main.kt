@@ -89,12 +89,18 @@ private var desktopNotificationsInitialized = false
 
 @OptIn(ExperimentalComposeUiApi::class)
 fun main(args: Array<String>) {
+    desktopMain(args) { runDesktopPluginCliIfRequested(it) }
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+internal fun desktopMain(args: Array<String>, pluginCommand: (Array<String>) -> Int?) {
     if (handleBrowserDownloadRegistration(args)) return
     MacAppStoreAccess.initializeContainer()
     if (isDesktopBrowserDownloadHost(args)) {
         handleDesktopBrowserDownloadHost()
         return
     }
+    pluginCommand(args)?.let { code -> kotlin.system.exitProcess(code) }
     // The app and tray share the platform theme observer instead of polling per window.
     ComposeUiFlags.pollSystemTheme = false
 
@@ -106,6 +112,7 @@ fun main(args: Array<String>) {
     var runtimeJob: Job? = null
     var shutdownHook: Thread? = null
     var browserInbox: DesktopBrowserDownloadInbox? = null
+    var pluginSleepObserver: AutoCloseable? = null
     try {
         ApplicationDataCleanup.completePendingCleanup().getOrThrow()
         val desktopBrowserInbox = DesktopBrowserDownloadInbox.start(
@@ -114,6 +121,7 @@ fun main(args: Array<String>) {
         )
         browserInbox = desktopBrowserInbox
         MacAppStoreAccess.restoreDirectories()
+        pluginSleepObserver = observeDesktopPluginSleep()
         initKoin()
         val ready = CompletableDeferred<Unit>()
         val job = runtimeScope.launch(start = CoroutineStart.LAZY) {
@@ -130,6 +138,8 @@ fun main(args: Array<String>) {
         runBlocking { ready.await() }
     application {
         val softwareConsent by SettingsUtils.welcomeAgreementAccepted.collectAsState()
+
+        LaunchedEffect(Unit) { args.forEach { handlePluginDevelopmentLink(it) } }
 
         val koin = remember { GlobalContext.get() }
         val externalPathArguments = remember(args) { args.toList() }
@@ -295,9 +305,12 @@ fun main(args: Array<String>) {
         browserInbox?.close()
         runtimeJob?.cancel()
         runBlocking { runtimeJob?.join() }
-        runtimeScope.cancel()
-        shutdownHook?.let { hook -> runCatching { Runtime.getRuntime().removeShutdownHook(hook) } }
-        instanceLock?.close()
+        try { pluginSleepObserver?.close() }
+        finally {
+            runtimeScope.cancel()
+            shutdownHook?.let { hook -> runCatching { Runtime.getRuntime().removeShutdownHook(hook) } }
+            instanceLock?.close()
+        }
     }
 }
 

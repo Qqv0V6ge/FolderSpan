@@ -1,0 +1,410 @@
+
+> @folderspan/plugin-tools@0.1.0 pretest
+> node test/fixtures.mjs
+
+
+> @folderspan/plugin-tools@0.1.0 test
+> node --experimental-vm-modules --test --test-concurrency=1 test/*.test.mjs
+
+TAP version 13
+# Subtest: registry SDK: create, strict build, config, resources and failed build preserve output
+ok 1 - registry SDK: create, strict build, config, resources and failed build preserve output
+  ---
+  duration_ms: 24932.20285
+  type: 'test'
+  ...
+# Subtest: plugin metadata and contribution titles use strings in config and manifest
+ok 2 - plugin metadata and contribution titles use strings in config and manifest
+  ---
+  duration_ms: 3.49448
+  type: 'test'
+  ...
+# Subtest: all plugin text fields reject localized objects and other nonstrings
+ok 3 - all plugin text fields reject localized objects and other nonstrings
+  ---
+  duration_ms: 4.554446
+  type: 'test'
+  ...
+# Subtest: numeric, long and non-ASCII directory names create valid plugin projects
+ok 4 - numeric, long and non-ASCII directory names create valid plugin projects
+  ---
+  duration_ms: 16.545379
+  type: 'test'
+  ...
+# Subtest: authenticated pairing, immutable builds, polls, Origin, revocation and epoch restart
+ok 5 - authenticated pairing, immutable builds, polls, Origin, revocation and epoch restart
+  ---
+  duration_ms: 46.350488
+  type: 'test'
+  ...
+# Subtest: DevTools serves packaged assets with a separate same-origin browser session
+ok 6 - DevTools serves packaged assets with a separate same-origin browser session
+  ---
+  duration_ms: 29.701767
+  type: 'test'
+  ...
+# Subtest: WebSocket sends state and wakes host without polling; target and request identities remain exact
+ok 7 - WebSocket sends state and wakes host without polling; target and request identities remain exact
+  ---
+  duration_ms: 276.257638
+  type: 'test'
+  ...
+# Subtest: closing browser resumes pause and host close removes targets; reconnection does not retain old control
+ok 8 - closing browser resumes pause and host close removes targets; reconnection does not retain old control
+  ---
+  duration_ms: 127.867117
+  type: 'test'
+  ...
+# Subtest: WebSocket rejects wrong origins, URL credentials and cross-role authentication; messages and RPC work remain bounded
+ok 9 - WebSocket rejects wrong origins, URL credentials and cross-role authentication; messages and RPC work remain bounded
+  ---
+  duration_ms: 17.397313
+  type: 'test'
+  ...
+# Subtest: socket heartbeat touches live target leases without changing browser state or replaying requests
+ok 10 - socket heartbeat touches live target leases without changing browser state or replaying requests
+  ---
+  duration_ms: 0.365365
+  type: 'test'
+  ...
+# Subtest: real ping/pong keeps an idle host alive beyond target TTL; unauthenticated sockets and shutdown are bounded
+ok 11 - real ping/pong keeps an idle host alive beyond target TTL; unauthenticated sockets and shutdown are bounded
+  ---
+  duration_ms: 16028.621424
+  type: 'test'
+  ...
+# Subtest: WebSocket response byte limit rejects escaped source expansion without losing the session
+ok 12 - WebSocket response byte limit rejects escaped source expansion without losing the session
+  ---
+  duration_ms: 17.492157
+  type: 'test'
+  ...
+# Subtest: paused Web owner HTTP controls share WebSocket queues and deliver results without replay
+ok 13 - paused Web owner HTTP controls share WebSocket queues and deliver results without replay
+  ---
+  duration_ms: 228.427784
+  type: 'test'
+  ...
+# Subtest: WebSocket connection count is bounded independently of browser session and RPC limits
+ok 14 - WebSocket connection count is bounded independently of browser session and RPC limits
+  ---
+  duration_ms: 41.573813
+  type: 'test'
+  ...
+# Subtest: independent browser credentials, target identity, lease and expiry
+ok 15 - independent browser credentials, target identity, lease and expiry
+  ---
+  duration_ms: 1.911896
+  type: 'test'
+  ...
+# Subtest: a paused owner consumes engine commands while Main consumes inspections
+ok 16 - a paused owner consumes engine commands while Main consumes inspections
+  ---
+  duration_ms: 0.690579
+  type: 'test'
+  ...
+# Subtest: private file commands require capability and stay on the host inspection channel during a pause
+ok 17 - private file commands require capability and stay on the host inspection channel during a pause
+  ---
+  duration_ms: 0.945696
+  type: 'test'
+  ...
+# Subtest: host themes are bounded validated target data and theme-only changes push state
+ok 18 - host themes are bounded validated target data and theme-only changes push state
+  ---
+  duration_ms: 0.60859
+  type: 'test'
+  ...
+# Subtest: sources use retained build indices and breakpoint binding uses actual executable locations
+ok 19 - sources use retained build indices and breakpoint binding uses actual executable locations
+  ---
+  duration_ms: 0.981785
+  type: 'test'
+  ...
+# Subtest: source analysis uses only authorized retained indices and validates every bounded option
+ok 20 - source analysis uses only authorized retained indices and validates every bounded option
+  ---
+  duration_ms: 4.2553
+  type: 'test'
+  ...
+# Subtest: malformed pause metadata is rejected before state mutation; release and quotas are bounded
+ok 21 - malformed pause metadata is rejected before state mutation; release and quotas are bounded
+  ---
+  duration_ms: 0.850033
+  type: 'test'
+  ...
+# Subtest: busy-owner intent checks do not dequeue another command or lose manual pause
+ok 22 - busy-owner intent checks do not dequeue another command or lose manual pause
+  ---
+  duration_ms: 0.360048
+  type: 'test'
+  ...
+# Subtest: recorded logs open the original retained build and never fall back to the new source
+ok 23 - recorded logs open the original retained build and never fall back to the new source
+  ---
+  duration_ms: 0.354039
+  type: 'test'
+  ...
+# Subtest: state bounds log bytes while preserving the newest complete records
+ok 24 - state bounds log bytes while preserving the newest complete records
+  ---
+  duration_ms: 4.091435
+  type: 'test'
+  ...
+# Subtest: disabled source breakpoints survive replacement and legacy hosts remain identifiable
+ok 25 - disabled source breakpoints survive replacement and legacy hosts remain identifiable
+  ---
+  duration_ms: 0.478981
+  type: 'test'
+  ...
+# Subtest: directory configuration validates precise source identities and bounded absolute patterns
+ok 26 - directory configuration validates precise source identities and bounded absolute patterns
+  ---
+  duration_ms: 6.798647
+  type: 'test'
+  ...
+# Subtest: graphics labels and issued page survive original source-map translation without argument fields
+ok 27 - graphics labels and issued page survive original source-map translation without argument fields
+  ---
+  duration_ms: 1.400313
+  type: 'test'
+  ...
+# Subtest: graphics diagnostics redact credentials and reject injected resources and unbounded labels
+ok 28 - graphics diagnostics redact credentials and reject injected resources and unbounded labels
+  ---
+  duration_ms: 0.422861
+  type: 'test'
+  ...
+# Subtest: tools and Worker share the native language lookup vectors
+ok 29 - tools and Worker share the native language lookup vectors
+  ---
+  duration_ms: 1.171421
+  type: 'test'
+  ...
+# Subtest: language trust boundaries reject malformed input and preserve empty descriptions
+ok 30 - language trust boundaries reject malformed input and preserve empty descriptions
+  ---
+  duration_ms: 1.211583
+  type: 'test'
+  ...
+# Subtest: language byte budgets are enforced before parsing
+ok 31 - language byte budgets are enforced before parsing
+  ---
+  duration_ms: 7.220308
+  type: 'test'
+  ...
+# Subtest: custom icons use confined asset paths and bounded PNG/JPEG/WebP headers
+ok 32 - custom icons use confined asset paths and bounded PNG/JPEG/WebP headers
+  ---
+  duration_ms: 2.071789
+  type: 'test'
+  ...
+# (node:3353797) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: generic intermediate Widgets retain independent identities and state versions
+ok 33 - generic intermediate Widgets retain independent identities and state versions
+  ---
+  duration_ms: 1912.356766
+  type: 'test'
+  ...
+# Subtest: compiled page and action IDs are independent of Object prototype properties
+ok 34 - compiled page and action IDs are independent of Object prototype properties
+  ---
+  duration_ms: 1163.338812
+  type: 'test'
+  ...
+# Subtest: embedded and external envelopes authenticate mode, key identity, nonce, key and complete archive
+ok 35 - embedded and external envelopes authenticate mode, key identity, nonce, key and complete archive
+  ---
+  duration_ms: 4.738341
+  type: 'test'
+  ...
+# Subtest: keygen never overwrites; key files and production write framing are strict
+ok 36 - keygen never overwrites; key files and production write framing are strict
+  ---
+  duration_ms: 7.346789
+  type: 'test'
+  ...
+# Subtest: exclusive 0600 signing identities and native Node/WebCrypto interoperability
+ok 37 - exclusive 0600 signing identities and native Node/WebCrypto interoperability
+  ---
+  duration_ms: 9.742711
+  type: 'test'
+  ...
+# Subtest: production signing is required and configured, CLI and renamed private keys never enter inputs or artifacts
+ok 38 - production signing is required and configured, CLI and renamed private keys never enter inputs or artifacts
+  ---
+  duration_ms: 3260.182043
+  type: 'test'
+  ...
+# Subtest: 平台请求签名覆盖规范 query 和捕获的原始正文，重试使用新 nonce
+ok 39 - 平台请求签名覆盖规范 query 和捕获的原始正文，重试使用新 nonce
+  ---
+  duration_ms: 23.624485
+  type: 'test'
+  ...
+# Subtest: 刷新跨进程会话、失败登录保留原凭据，退出保留设备身份
+ok 40 - 刷新跨进程会话、失败登录保留原凭据，退出保留设备身份
+  ---
+  duration_ms: 7.39117
+  type: 'test'
+  ...
+# Subtest: 拒绝非 HTTPS origin、不可信路径、无效/超大响应和失效会话
+ok 41 - 拒绝非 HTTPS origin、不可信路径、无效/超大响应和失效会话
+  ---
+  duration_ms: 5.864324
+  type: 'test'
+  ...
+# Subtest: 私有状态拒绝宽松权限、符号链接和并发操作，不覆盖损坏内容
+ok 42 - 私有状态拒绝宽松权限、符号链接和并发操作，不覆盖损坏内容
+  ---
+  duration_ms: 4.066043
+  type: 'test'
+  ...
+# Subtest: 真实 CLI 在无终端时拒绝登录和明文密码参数
+ok 43 - 真实 CLI 在无终端时拒绝登录和明文密码参数
+  ---
+  duration_ms: 511.184625
+  type: 'test'
+  ...
+# Subtest: Windows 权限保护命令不可用时失败关闭
+ok 44 - Windows 权限保护命令不可用时失败关闭
+  ---
+  duration_ms: 3.230436
+  type: 'test'
+  ...
+# Subtest: 刷新 503 保留原会话，权限不足不清除令牌，明确撤销才清理且不无限重试
+ok 45 - 刷新 503 保留原会话，权限不足不清除令牌，明确撤销才清理且不无限重试
+  ---
+  duration_ms: 4.051157
+  type: 'test'
+  ...
+# Subtest: 真实伪终端隐藏密码并在 Ctrl+C 后恢复终端和释放锁
+ok 46 - 真实伪终端隐藏密码并在 Ctrl+C 后恢复终端和释放锁
+  ---
+  duration_ms: 388.809345
+  type: 'test'
+  ...
+# Subtest: 真实进程互斥刷新、重启沿用轮换令牌及撤销会话；HTTPS 不跟随重定向
+ok 47 - 真实进程互斥刷新、重启沿用轮换令牌及撤销会话；HTTPS 不跟随重定向
+  ---
+  duration_ms: 691.664475
+  type: 'test'
+  ...
+# Subtest: 磁盘写满或进程在原子替换前被强杀，旧状态仍完整且死进程锁可恢复
+ok 48 - 磁盘写满或进程在原子替换前被强杀，旧状态仍完整且死进程锁可恢复
+  ---
+  duration_ms: 63.908811
+  type: 'test'
+  ...
+# Subtest: 20 MiB 包和 32 MiB 构建输入超限时不写云端并保留原有效安装包
+ok 49 - 20 MiB 包和 32 MiB 构建输入超限时不写云端并保留原有效安装包
+  ---
+  duration_ms: 4043.960137
+  type: 'test'
+  ...
+# Subtest: 状态查询区分当前上架、批准后下架、旧版在线、缺失、无权及线上故障
+ok 50 - 状态查询区分当前上架、批准后下架、旧版在线、缺失、无权及线上故障
+  ---
+  duration_ms: 5.292312
+  type: 'test'
+  ...
+# Subtest: 配额、503、分块断网、媒体响应丢失和文本拒绝后保持原请求及原包恢复
+ok 51 - 配额、503、分块断网、媒体响应丢失和文本拒绝后保持原请求及原包恢复
+  ---
+  duration_ms: 820.637067
+  type: 'test'
+  ...
+# Subtest: 真实签名构建、完整源码同步和首次/更新送审；候选恢复不重复创建
+ok 52 - 真实签名构建、完整源码同步和首次/更新送审；候选恢复不重复创建
+  ---
+  duration_ms: 1222.877561
+  type: 'test'
+  ...
+# Subtest: 同步与包响应丢失恢复原身份和字节，云端推进/账号串用/缓存损坏安全停止
+ok 53 - 同步与包响应丢失恢复原身份和字节，云端推进/账号串用/缓存损坏安全停止
+  ---
+  duration_ms: 1031.588816
+  type: 'test'
+  ...
+# Subtest: 创建响应丢失、显式绑定确认、占用和投影未应用不误写；明文和媒体仍走固定送审
+ok 54 - 创建响应丢失、显式绑定确认、占用和投影未应用不误写；明文和媒体仍走固定送审
+  ---
+  duration_ms: 1274.271338
+  type: 'test'
+  ...
+# Subtest: 真实 WebSocket 房间首帧、心跳、租约失效与正常释放
+ok 55 - 真实 WebSocket 房间首帧、心跳、租约失效与正常释放
+  ---
+  duration_ms: 1115.913594
+  type: 'test'
+  ...
+# Subtest: 房间占用和终止信号拒绝连接并清理资源
+ok 56 - 房间占用和终止信号拒绝连接并清理资源
+  ---
+  duration_ms: 3.625495
+  type: 'test'
+  ...
+# Subtest: 平台清单与 Go JSON/UTF-8 排序合同一致，排除服务端时间
+ok 57 - 平台清单与 Go JSON/UTF-8 排序合同一致，排除服务端时间
+  ---
+  duration_ms: 1.120812
+  type: 'test'
+  ...
+# Subtest: JPEG、媒体大小与像素、资料文本和截图数量的边界
+ok 58 - JPEG、媒体大小与像素、资料文本和截图数量的边界
+  ---
+  duration_ms: 16.521894
+  type: 'test'
+  ...
+# Subtest: 源码 2048 条目上限和稀疏超大文件在读取前被拒绝
+ok 59 - 源码 2048 条目上限和稀疏超大文件在读取前被拒绝
+  ---
+  duration_ms: 1235.556592
+  type: 'test'
+  ...
+# Subtest: 完整源码保留点文件/空目录/二进制，排除密钥及本机数据
+ok 60 - 完整源码保留点文件/空目录/二进制，排除密钥及本机数据
+  ---
+  duration_ms: 11.465971
+  type: 'test'
+  ...
+# Subtest: 发布资料精确定价、固定媒体、默认文案及路径/格式边界
+ok 61 - 发布资料精确定价、固定媒体、默认文案及路径/格式边界
+  ---
+  duration_ms: 3.600937
+  type: 'test'
+  ...
+# Subtest: TypeScript lexical pages retain comments, templates, regex and UTF-16 positions without executing author code
+ok 62 - TypeScript lexical pages retain comments, templates, regex and UTF-16 positions without executing author code
+  ---
+  duration_ms: 6.85
+  type: 'test'
+  ...
+# Subtest: basic parse diagnostics refer to full-source UTF-16 positions and support TSX, JS and JSON
+ok 63 - basic parse diagnostics refer to full-source UTF-16 positions and support TSX, JS and JSON
+  ---
+  duration_ms: 3.760587
+  type: 'test'
+  ...
+# Subtest: highlighting and diagnostics have independent bounded outputs and do not alter source offsets
+ok 64 - highlighting and diagnostics have independent bounded outputs and do not alter source offsets
+  ---
+  duration_ms: 31.556788
+  type: 'test'
+  ...
+# Subtest: teaching imports use captured source and reject missing or external input
+ok 65 - teaching imports use captured source and reject missing or external input
+  ---
+  duration_ms: 3336.261902
+  type: 'test'
+  ...
+1..65
+# tests 65
+# suites 0
+# pass 65
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 77432.740376

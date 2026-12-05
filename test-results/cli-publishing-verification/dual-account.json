@@ -1,0 +1,17 @@
+{
+  "secondaryAccountId": "f8a5c859-4cf1-4d09-8ee3-8fdec3295a42",
+  "project": {
+    "status": 404,
+    "messageKey": "common.not_found"
+  },
+  "candidate": {
+    "status": 404,
+    "messageKey": "common.not_found"
+  },
+  "roomTicket": {
+    "status": 404,
+    "messageKey": "common.not_found"
+  },
+  "foreignResumeRejected": true,
+  "realSessionRevocation": true
+}

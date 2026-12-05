@@ -10,6 +10,11 @@ import com.folderspan.notification.NotificationPayload
 import com.folderspan.notification.RequestNotificationDispatcher
 import com.folderspan.notification.openAccountNotification
 import com.folderspan.notification.primaryAccountNotificationActionFromPayload
+import com.folderspan.pro.domain.model.AccountPhase
+import com.folderspan.pro.domain.usecase.SharedAccountLifecycle
+import com.folderspan.pro.domain.usecase.currentAccountIdentity
+import com.folderspan.data.main.webrtc.WebRtcOfficialGateway
+import com.folderspan.ui.state.main.DeviceState
 import com.folderspan.pro.core.datastore.AuthSession
 import com.folderspan.pro.core.datastore.AuthSessionStore
 import com.folderspan.pro.core.datastore.SessionManager
@@ -22,6 +27,9 @@ import com.folderspan.pro.di.*
 import com.folderspan.pro.domain.model.AccountNotificationPayloadKeys
 import com.folderspan.pro.domain.model.AppUpdateChannel
 import com.folderspan.pro.presentation.navigation.ProRoutes
+import com.folderspan.pro.presentation.navigation.ProPendingLoginRoute
+import com.folderspan.pro.presentation.navigation.ProAccountManagementRoute
+import com.folderspan.pro.domain.model.AccountManagementSection
 import com.folderspan.pro.presentation.webrtc.WebRtcRoomManageScreen
 import com.folderspan.pro.presentation.webrtc.WebRtcRoomState
 import com.folderspan.pro.presentation.webrtc.appDrawerWebRtc
@@ -41,6 +49,9 @@ import com.folderspan.ui.effects.UserNotificationLifecycleEffect
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.state.main.MainState
 import com.folderspan.utils.SettingsUtils
+import com.folderspan.plugin.PluginRepository
+import com.folderspan.plugin.PluginCurrentUser
+import kotlinx.coroutines.flow.collect
 import com.russhwolf.settings.Settings
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.JsonObject
@@ -54,6 +65,32 @@ import strings.AppStrings
 internal const val PRO_AVAILABLE = true
 internal val officialStorageProtocols = proOfficialStorageProtocols
 internal fun initializeOfficialStorageAuthorization() = installProOfficialStorageAuthorization()
+
+internal fun pluginCurrentUserProvider(): (() -> PluginCurrentUser?)? = {
+    val snapshot = SessionManager.authorizationSnapshot()
+    val user = pluginCurrentUser(snapshot?.session)
+    user.takeIf { SessionManager.authorizationSnapshot() == snapshot }
+}
+
+internal fun pluginCurrentUser(session: AuthSession?): PluginCurrentUser? {
+    val uuid = session?.userUuid?.takeIf(String::isNotBlank) ?: return null
+    val data = session.loginData
+    val profile = data.objectValue("profile")
+    val nested = data.objectValue("user")
+    fun JsonObject?.nickname(): String? = stringValue("name") ?: stringValue("nickname") ?: stringValue("username")
+    val name = if (profile?.keys?.any { it in setOf("name", "nickname", "username") } == true) profile.nickname()
+        else data.nickname() ?: nested.nickname()
+    val avatar = if (profile?.containsKey("avatar") == true) profile.stringValue("avatar")
+        else data.stringValue("avatar") ?: data.stringValue("avatarUrl") ?: nested.stringValue("avatar") ?: nested.stringValue("avatarUrl")
+    return PluginCurrentUser(uuid, name, avatar)
+}
+
+internal fun proMarketplaceScreen(): AppScreenRoute? = ProRoutes.marketplaceScreen()
+internal fun proPluginSignInScreen(): AppScreenRoute? = ProRoutes.userProfileScreen()
+internal fun proPluginOrdersScreen(): AppScreenRoute? = ProRoutes.screen(ProPendingLoginRoute(ProAccountManagementRoute(AccountManagementSection.Orders)))
+
+@Composable
+internal fun proPluginAuthorizationGeneration(): Long? = SessionManager.identityGenerations.collectAsState().value
 
 internal data class ProRuntimeDependencies(
     val accountDeviceTrustRuntime: AccountDeviceTrustRuntime,
@@ -84,6 +121,7 @@ internal suspend fun pullProDeviceSettingsIfLoggedIn(
     val token = SessionManager.currentToken()?.takeIf { it.isNotBlank() } ?: return
     val services = withContext(Dispatchers.Default) { servicesProvider() }
     runCatching {
+        services.accountDeletionController.refresh()
         services.deviceSettingsSyncService.sync(settings, token)
     }
     withContext(NonCancellable + Dispatchers.Default) { services.close() }
@@ -122,10 +160,12 @@ internal suspend fun runProRuntime(dependencies: ProRuntimeDependencies, setting
 
 @Composable
 internal fun ProRuntimeEffects(dependencies: ProRuntimeDependencies, settings: Settings) {
+    PluginStorageRuntimeEffect(settings)
     val accountDeviceTrustRuntime = dependencies.accountDeviceTrustRuntime
     val userNotificationRuntime = dependencies.userNotificationRuntime
     val announcementRuntime = dependencies.announcementRuntime
     val scope = rememberCoroutineScope()
+    var settingsSyncJob by remember { mutableStateOf<Job?>(null) }
     var ignoreFirstResume by remember { mutableStateOf(true) }
     UserNotificationLifecycleEffect(remember(userNotificationRuntime) {
         { foreground ->
@@ -135,16 +175,79 @@ internal fun ProRuntimeEffects(dependencies: ProRuntimeDependencies, settings: S
                 userNotificationRuntime.enterForeground()
             } else {
                 userNotificationRuntime.enterBackground()
+                settingsSyncJob?.cancel()
             }
         }
     })
 
+    val pluginRepository = koinInject<PluginRepository>()
+    val recoverySession by SessionManager.session.collectAsState()
+    val pluginSyncServices = remember(pluginRepository, settings) { AppServices(settings) }
+    DisposableEffect(pluginRepository, pluginSyncServices) {
+        val observer: (String, com.folderspan.plugin.PluginBusinessChangeKind) -> Unit =
+            pluginSyncServices.pluginDeviceSettingsSync::quarantineForeignChange
+        pluginRepository.businessChangeObserver = observer
+        onDispose {
+            if (pluginRepository.businessChangeObserver === observer) pluginRepository.businessChangeObserver = null
+            pluginSyncServices.close()
+        }
+    }
+    LaunchedEffect(pluginRepository, settings, recoverySession?.userUuid) {
+        val seen = pluginRepository.businessChanges.value.mapValues { it.value.revision }.toMutableMap()
+        pluginRepository.businessChanges.collect { changes ->
+            changes.forEach { (id, change) ->
+                if ((seen[id] ?: 0L) >= change.revision) return@forEach
+                seen[id] = change.revision
+                pluginSyncServices.pluginDeviceSettingsSync.changed(id, change.kind)
+            }
+        }
+    }
+    var previousAccount by remember { mutableStateOf(recoverySession) }
+    LaunchedEffect(recoverySession?.userUuid) {
+        val previous = previousAccount
+        previousAccount = recoverySession
+        if (previous != null && previous.userUuid != recoverySession?.userUuid) {
+            pluginSyncServices.userApiService.clearCachedAccount(previous.accessToken)
+        }
+    }
+    val lifecycle by SharedAccountLifecycle.state.collectAsState()
+    val deviceState = koinInject<DeviceState>()
+    LaunchedEffect(lifecycle.identity, lifecycle.canWrite) {
+        if (lifecycle.canWrite && currentAccountIdentity(pluginSyncServices.accountDeletionController.origin) == lifecycle.identity) {
+            settingsSyncJob?.cancel()
+            settingsSyncJob = scope.launch { pullProDeviceSettingsIfLoggedIn(settings) }
+        }
+    }
+    val accountWebRtcStatus by deviceState.webRtcConnectionStatus.collectAsState()
+    LaunchedEffect(lifecycle, recoverySession?.userUuid, SessionManager.generation, accountWebRtcStatus) {
+        if (!lifecycle.canWrite || lifecycle.identity != currentAccountIdentity(pluginSyncServices.accountDeletionController.origin)) {
+            deviceState.disconnectAccountWebRtcRoom(WebRtcOfficialGateway.websocketUrl())
+        }
+        if (lifecycle.expired && currentAccountIdentity(pluginSyncServices.accountDeletionController.origin) == lifecycle.identity) {
+            lifecycle.identity?.let { SessionManager.clearIfCurrent(it.userUuid, it.generation) }
+        }
+    }
+    LaunchedEffect(lifecycle.identity, lifecycle.current?.coolingOffEndsAt, recoverySession?.userUuid) {
+        while (lifecycle.current?.deadline != null && lifecycle.current?.phase != AccountPhase.Active && currentAccountIdentity(pluginSyncServices.accountDeletionController.origin) == lifecycle.identity && !SharedAccountLifecycle.checkDeadline()) {
+            delay(1_000)
+        }
+    }
+    LaunchedEffect(recoverySession?.userUuid) {
+        pluginSyncServices.accountDeletionController.refresh()
+        settingsSyncJob?.cancel()
+        settingsSyncJob = scope.launch { pullProDeviceSettingsIfLoggedIn(settings) }
+        com.folderspan.utils.PluginRecoveryStatus.replace(emptyMap())
+    }
     OnAppResumeEffect {
+        SharedAccountLifecycle.checkDeadline()
+        scope.launch { pluginSyncServices.accountDeletionController.refresh() }
         scope.launch(Dispatchers.Default) {
             accountDeviceTrustRuntime.refreshIfNeeded(force = false)
         }
         if (!ignoreFirstResume) {
             scope.launch { announcementRuntime.refresh(reset = true) }
+            settingsSyncJob?.cancel()
+            settingsSyncJob = scope.launch { pullProDeviceSettingsIfLoggedIn(settings) }
         }
         ignoreFirstResume = false
     }

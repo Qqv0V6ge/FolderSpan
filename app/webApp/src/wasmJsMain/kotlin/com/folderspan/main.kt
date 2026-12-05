@@ -61,6 +61,9 @@ private fun installWebGlDebugRendererInfoGuard() {
     )
 }
 
+@OptIn(ExperimentalWasmJsInterop::class)
+private fun developmentLink(): String? = js("new URL(window.location.href).searchParams.get('pluginDevelopment')")
+
 fun main() {
     initLoggingOnce()
     installWebGlDebugRendererInfoGuard()
@@ -84,6 +87,7 @@ private fun WebApp() {
     LaunchedEffect(Unit) {
         detectWebUiAttachment()
         initKoin()
+        handlePluginDevelopmentLink(developmentLink())
         bootstrapReady = true
     }
     if (!bootstrapReady) return

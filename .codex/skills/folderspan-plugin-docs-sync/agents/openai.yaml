@@ -1,0 +1,5 @@
+interface:
+  display_name: "FolderSpan 插件文档同步"
+  short_description: "同步与全量检查插件开发者文档，使用 Mermaid 并验证实际预览"
+policy:
+  allow_implicit_invocation: true

@@ -82,6 +82,7 @@ private fun WebApp() {
     LaunchedEffect(Unit) {
         detectWebUiAttachment()
         initKoin()
+        handlePluginDevelopmentLink(js("new URL(window.location.href).searchParams.get('pluginDevelopment')") as String?)
         bootstrapReady = true
     }
     if (!bootstrapReady) return

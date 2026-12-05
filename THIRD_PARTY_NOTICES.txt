@@ -307,8 +307,10 @@ com.soywiz:korlibs-time-core-jvm:6.0.0 | :app:desktopApp:runtimeClasspath | MIT
 com.soywiz:korlibs-time-core:6.0.0 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | MIT
 com.soywiz:korlibs-time-jvm:6.0.0 | :app:desktopApp:runtimeClasspath | MIT
 com.soywiz:korlibs-time:6.0.0 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | MIT
+com.squareup.okhttp3:okhttp-android:5.5.1 | :app:androidApp:releaseRuntimeClasspath | Apache-2.0
 com.squareup.okhttp3:okhttp-sse:4.12.0 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
 com.squareup.okhttp3:okhttp:4.12.0 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+com.squareup.okhttp3:okhttp:5.5.1 | :app:androidApp:releaseRuntimeClasspath | Apache-2.0
 com.squareup.okio:okio-jvm:3.18.2 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
 com.squareup.okio:okio:3.18.2 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
 com.squareup.zstd:zstd-kmp-android:0.4.0 | :app:androidApp:releaseRuntimeClasspath | Apache-2.0
@@ -386,8 +388,8 @@ io.ktor:ktor-client-java-jvm:3.6.2 | :app:desktopApp:runtimeClasspath | Apache-2
 io.ktor:ktor-client-java:3.6.2 | :app:desktopApp:runtimeClasspath | Apache-2.0
 io.ktor:ktor-client-logging-jvm:3.6.2 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
 io.ktor:ktor-client-logging:3.6.2 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
-io.ktor:ktor-client-okhttp-jvm:3.0.3 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
-io.ktor:ktor-client-okhttp:3.0.3 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
+io.ktor:ktor-client-okhttp-jvm:3.6.2 | :app:androidApp:releaseRuntimeClasspath | Apache-2.0
+io.ktor:ktor-client-okhttp:3.6.2 | :app:androidApp:releaseRuntimeClasspath | Apache-2.0
 io.ktor:ktor-client-websockets-jvm:3.6.2 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
 io.ktor:ktor-client-websockets:3.6.2 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
 io.ktor:ktor-events-jvm:3.6.2 | :app:androidApp:releaseRuntimeClasspath; :app:desktopApp:runtimeClasspath | Apache-2.0
@@ -41399,6 +41401,51 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ========================================================================
 Upstream notice 129
 
+js-joda timezone 2.26.0
+Source: https://registry.npmjs.org/@js-joda/timezone/-/timezone-2.26.0.tgz#package/LICENSE
+Applies to: core/build.gradle.kts 的 Kotlin/JS 和 Wasm npm 依赖
+
+--- Begin upstream text ---
+BSD License
+
+For js-joda software
+
+Copyright (c) 2016, Philipp Thürwächter & Pattrick Hüper
+ 
+All rights reserved.
+ 
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+ 
+ * Redistributions of source code must retain the above copyright notice,
+   this list of conditions and the following disclaimer.
+ 
+ * Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+ 
+ * Neither the name of js-joda nor the names of its contributors
+   may be used to endorse or promote products derived from this software
+   without specific prior written permission.
+ 
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR
+CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+
+--- End upstream text ---
+
+========================================================================
+Upstream notice 130
+
 org.apache.sshd:sshd-common:2.20.1 — META-INF/DEPENDENCIES
 Source: https://repo.maven.apache.org/maven2/org/apache/sshd/sshd-common/2.20.1/sshd-common-2.20.1.jar#META-INF/DEPENDENCIES
 Applies to: Maven runtime archive distributed with the applicable ordinary-edition target.
@@ -41453,7 +41500,7 @@ From: 'str4d' (https://github.com/str4d/ed25519-java)
 --- End upstream text ---
 
 ========================================================================
-Upstream notice 130
+Upstream notice 131
 
 org.apache.sshd:sshd-core:2.20.1 — META-INF/DEPENDENCIES
 Source: https://repo.maven.apache.org/maven2/org/apache/sshd/sshd-core/2.20.1/sshd-core-2.20.1.jar#META-INF/DEPENDENCIES
@@ -41521,7 +41568,7 @@ From: 'The Apache Software Foundation' (https://www.apache.org/)
 --- End upstream text ---
 
 ========================================================================
-Upstream notice 131
+Upstream notice 132
 
 org.apache.sshd:sshd-sftp:2.20.1 — META-INF/DEPENDENCIES
 Source: https://repo.maven.apache.org/maven2/org/apache/sshd/sshd-sftp/2.20.1/sshd-sftp-2.20.1.jar#META-INF/DEPENDENCIES
@@ -41564,46 +41611,36 @@ From: 'The Apache Software Foundation' (https://www.apache.org/)
 --- End upstream text ---
 
 ========================================================================
-Upstream notice 132
+Upstream notice 133
 
-js-joda timezone 2.26.0
-Source: https://registry.npmjs.org/@js-joda/timezone/-/timezone-2.26.0.tgz#package/LICENSE
-Applies to: core/build.gradle.kts 的 Kotlin/JS 和 Wasm npm 依赖
+com.squareup.okhttp3:okhttp-android:5.5.1 — NOTICE
+Source: https://raw.githubusercontent.com/square/okhttp/parent-5.5.1/okhttp/src/jvmTest/resources/okhttp3/internal/publicsuffix/NOTICE
+Applies to: Maven runtime archive distributed with the applicable ordinary-edition target.
 
 --- Begin upstream text ---
-BSD License
+Note that public_suffix_list.dat is compiled from The Public Suffix List:
+https://publicsuffix.org/list/public_suffix_list.dat
 
-For js-joda software
+It is subject to the terms of the Mozilla Public License, v. 2.0:
+https://mozilla.org/MPL/2.0/
 
-Copyright (c) 2016, Philipp Thürwächter & Pattrick Hüper
- 
-All rights reserved.
- 
-Redistribution and use in source and binary forms, with or without
-modification, are permitted provided that the following conditions are met:
- 
- * Redistributions of source code must retain the above copyright notice,
-   this list of conditions and the following disclaimer.
- 
- * Redistributions in binary form must reproduce the above copyright notice,
-   this list of conditions and the following disclaimer in the documentation
-   and/or other materials provided with the distribution.
- 
- * Neither the name of js-joda nor the names of its contributors
-   may be used to endorse or promote products derived from this software
-   without specific prior written permission.
- 
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
-"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
-LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
-A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR
-CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
-EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
-PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
-PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
-LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
-NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
-SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+--- End upstream text ---
 
+========================================================================
+Upstream notice 134
+
+OkHttp Android 5.5.1 public suffix data — source availability
+Source: https://raw.githubusercontent.com/square/okhttp/parent-5.5.1/okhttp/src/jvmTest/resources/okhttp3/internal/publicsuffix/public_suffix_list.dat
+Applies to: Maven runtime archive distributed with the applicable ordinary-edition target.
+
+--- Begin upstream text ---
+OkHttp Android 5.5.1 public suffix data
+
+This data is available under the Mozilla Public License 2.0.
+Editable upstream Public Suffix List: https://raw.githubusercontent.com/square/okhttp/parent-5.5.1/okhttp/src/jvmTest/resources/okhttp3/internal/publicsuffix/public_suffix_list.dat
+SHA-256: 986879fc41f0a5cc65f5e7d88fa68f6f0d9c366bb620418b8b8045f61a134077
+Upstream generator: https://raw.githubusercontent.com/square/okhttp/parent-5.5.1/okhttp/src/jvmTest/kotlin/okhttp3/internal/publicsuffix/PublicSuffixListGenerator.kt
+The tagged source reproduces assets/PublicSuffixDatabase.list from the published AAR.
+Generated resource SHA-256: c75ab827afd7ffff59a51b14729c25dbfc3b45237eb40ccf02bec7b7d44304a4
 
 --- End upstream text ---

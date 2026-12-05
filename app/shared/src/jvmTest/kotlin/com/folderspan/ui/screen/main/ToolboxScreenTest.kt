@@ -2,12 +2,28 @@ package com.folderspan.ui.screen.main
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.v2.runComposeUiTest
+import com.folderspan.image.ImageFormat
+import com.folderspan.image.encodeImage
+import com.folderspan.plugin.*
+import com.folderspan.pluginToolboxEntries
 import com.folderspan.PRO_AVAILABLE
 import com.folderspan.test.createInMemorySettings
 import com.folderspan.ui.navigation.AppRoute
@@ -16,14 +32,192 @@ import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.MutableAppNavigator
 import com.folderspan.ui.screen.file.filter.FileFilterScreen
 import com.folderspan.ui.screen.file.share.FileShareManageScreen
+import com.folderspan.ui.screen.plugin.PluginPageScreen
+import com.folderspan.ui.screen.plugin.PluginTestBlobStore
+import com.folderspan.ui.screen.plugin.openPluginPage
+import com.folderspan.ui.screen.plugin.pluginFallbackIcon
+import com.folderspan.ui.screen.plugin.signedUiTestFiles
+import java.io.ByteArrayOutputStream
+import java.nio.file.Files
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import java.util.concurrent.atomic.AtomicInteger
 import com.folderspan.utils.SettingsUtils
 import strings.AppStrings
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 
 @OptIn(ExperimentalTestApi::class)
 class ToolboxScreenTest {
+    @Test
+    fun toolboxInheritsCustomPluginIconAndHonorsPageOverrides() {
+        val directory = Files.createTempDirectory("folderspan-toolbox-icons")
+        try {
+            runComposeUiTest {
+                fun png(color: Color): ByteArray {
+                    val image = ImageBitmap(8, 8)
+                    Canvas(image).drawRect(0f, 0f, 8f, 8f, Paint().apply { this.color = color })
+                    return encodeImage(image, ImageFormat.Png).getOrThrow().bytes
+                }
+                val manifest =
+                    PluginManifest(
+                        1,
+                        "org.example.icons",
+                        "Icons",
+                        "1.0.0",
+                        1,
+                        "main.js",
+                        icon = "assets/plugin.png",
+                        contributes =
+                            PluginContributions(
+                                toolboxPages =
+                                    listOf(
+                                        PluginPage("main", "Inherited icon"),
+                                        PluginPage(
+                                            "custom",
+                                            "Page custom icon",
+                                            icon = "assets/page.png",
+                                        ),
+                                        PluginPage(
+                                            "builtin",
+                                            "Page builtin icon",
+                                            icon = "star",
+                                        ),
+                                    )
+                            ), licensing = PluginLicensing("standalone"),
+                        buildSdkVersion = "0.1.0",
+                    )
+                val store = PluginTestBlobStore()
+                val reads = AtomicInteger()
+                val countedStore = object : PluginBlobStore by store {
+                    override suspend fun get(path: String): ByteArray? {
+                        reads.incrementAndGet()
+                        return store.get(path)
+                    }
+                }
+                val repository = PluginRepository(countedStore, { true }, {})
+                val output = ByteArrayOutputStream()
+                ZipOutputStream(output).use { zip ->
+                    for ((name, bytes) in
+                        signedUiTestFiles(mapOf(
+                            "manifest.json" to Json.encodeToString(manifest).encodeToByteArray(),
+                            "main.js" to "export function main() {}".encodeToByteArray(),
+                            "assets/plugin.png" to png(Color.Red),
+                            "assets/page.png" to png(Color.Blue),
+                        ))) {
+                        zip.putNextEntry(ZipEntry(name))
+                        zip.write(bytes)
+                        zip.closeEntry()
+                    }
+                }
+                runBlocking {
+                    assertTrue(repository.install(output.toByteArray()))
+                }
+                reads.set(0)
+                val navigator = MutableAppNavigator(AppRoute.Home)
+                setContent {
+                    CompositionLocalProvider(LocalAppNavigator provides navigator) {
+                        MaterialTheme {
+                            val entries =
+                                pluginToolboxEntries(
+                                    repository.plugins.value.values.toList(),
+                                    true,
+                                )
+                            assertEquals(
+                                pluginFallbackIcon(),
+                                entries.single { it.id.endsWith("/builtin") }.icon,
+                            )
+                            ToolboxContent(
+                                entries.map { entry ->
+                                    entry.copy(
+                                        iconContent =
+                                            entry.iconContent?.let { content ->
+                                                { modifier: Modifier ->
+                                                    content(modifier.testTag(entry.id))
+                                                }
+                                            }
+                                    )
+                                }
+                            )
+                        }
+                    }
+                }
+                for ((page, title, color) in
+                    listOf(
+                        Triple("main", "Inherited icon", Color.Red),
+                        Triple("custom", "Page custom icon", Color.Blue),
+                    )) {
+                    onNodeWithText(title).performScrollTo().assertIsDisplayed()
+                    waitUntil(timeoutMillis = 5000) {
+                        val pixels =
+                            onNodeWithTag("plugin:${manifest.id}/$page", useUnmergedTree = true)
+                                .captureToImage()
+                                .toPixelMap()
+                        pixels[pixels.width / 2, pixels.height / 2] == color
+                    }
+                }
+                assertEquals(0, reads.get(), "Displaying installed icons must use the verified image snapshot")
+            }
+        } finally {
+            directory.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun pluginPagesDisappearWhenDisabledOrUnavailableAndNavigationDoesNotDuplicate() =
+        runComposeUiTest {
+            val navigator = MutableAppNavigator(AppRoute.Home)
+            val manifest =
+                PluginManifest(
+                    1,
+                    "org.example.ui",
+                    "UI",
+                    "1.0.0",
+                    1,
+                    "main.js",
+                    contributes =
+                        PluginContributions(
+                            toolboxPages =
+                                listOf(
+                                    PluginPage("main", "Example page"),
+                                    PluginPage(
+                                        "details",
+                                        "Hidden details",
+                                        showInToolbox = false,
+                                    ),
+                                )
+                        ), licensing = PluginLicensing("standalone"),
+                    buildSdkVersion = "0.1.0",
+                )
+            var installed by mutableStateOf(listOf(InstalledPlugin(manifest)))
+            var available by mutableStateOf(true)
+            setContent {
+                CompositionLocalProvider(LocalAppNavigator provides navigator) {
+                    MaterialTheme { ToolboxContent(pluginToolboxEntries(installed, available)) }
+                }
+            }
+            onNodeWithText(AppStrings.plugin_title).performScrollTo().assertIsDisplayed()
+            onNodeWithText("Hidden details").assertDoesNotExist()
+            onNodeWithText("Example page").performScrollTo().performClick()
+            assertIs<PluginPageScreen>(
+                AppRoutePayloadStore.resolve(assertIs<AppRoute.Payload>(navigator.currentRoute))
+            )
+            val count = navigator.routes.size
+            runOnIdle { navigator.openPluginPage(manifest.id, "main") }
+            assertEquals(count, navigator.routes.size)
+            runOnIdle { available = false }
+            onNodeWithText("Example page").assertDoesNotExist()
+            runOnIdle {
+                available = true
+                installed = listOf(InstalledPlugin(manifest, enabled = false))
+            }
+            onNodeWithText("Example page").assertDoesNotExist()
+        }
+
     @Test
     fun toolboxOpensFileFiltersAndShares() = runComposeUiTest {
         SettingsUtils.init(createInMemorySettings())
@@ -31,7 +225,7 @@ class ToolboxScreenTest {
         val navigator = MutableAppNavigator(AppRoute.Home)
         setContent {
             CompositionLocalProvider(LocalAppNavigator provides navigator) {
-                MaterialTheme { ToolboxScreen().Content() }
+                MaterialTheme { ToolboxContent() }
             }
         }
 

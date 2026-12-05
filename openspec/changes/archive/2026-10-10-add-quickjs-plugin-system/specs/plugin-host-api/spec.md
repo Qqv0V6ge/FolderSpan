@@ -1,0 +1,121 @@
+## Purpose
+
+定义可信宿主 SDK 模块通过私有 `folderspan` 桥接调用的底层宿主接口：键值存储、文件、网络、通知、闹钟、定时器与日志，以及它们的错误码和配额。插件作者通过 `@folderspan/sdk` 使用对应公开能力；所有平台上的底层接口形态与错误语义一致。
+
+## ADDED Requirements
+
+### Requirement: 异步调用与统一错误
+
+私有 `folderspan` 模块向可信宿主 SDK 提供 `storage`、`fs`、`net`、`notify`、`alarms`、`ui` 与 `plugin` 命名空间。作者入口和包内业务模块 SHALL NOT 直接解析该模块；公开 SDK SHALL 在不削弱权限、限额和错误语义的前提下封装这些命名空间。
+
+- 除 `ui.render`、`ui.toast` 与日志外，访问宿主资源的调用 SHALL 返回 Promise。
+- 调用失败时，Promise SHALL 以带 `code` 与 `message` 的错误对象拒绝。`code` 取值为：`permission_denied`、`not_found`、`invalid_argument`、`conflict`、`not_connected`、`unsupported`、`resource_exhausted`、`io_error`、`network_error`、`timeout`、`cancelled`。
+- 宿主 SHALL 在插件实例被终止时取消该实例所有在途调用。
+
+#### Scenario: 调用失败返回错误码
+- **WHEN** 插件读取一个不存在的文件
+- **THEN** Promise 以 `code === "not_found"` 的错误拒绝
+
+### Requirement: 键值存储
+
+授予 `storage` 后，插件 SHALL 能使用 `storage.get(key)`、`set(key, value)`、`remove(key)`、`keys()` 与 `clear()` 读写私有键值数据。
+
+- 值 MUST 是可 JSON 序列化的数据。
+- 单个值序列化后不超过 1 MiB，每个插件总量不超过 5 MiB，超出时 `set` 以 `resource_exhausted` 失败。
+- 数据 SHALL 按插件隔离，并在应用重启、插件升级与实例重启后保留。
+
+#### Scenario: 数据跨重启保留
+- **WHEN** 插件执行 `storage.set("count", 3)`，之后应用重启
+- **THEN** 插件再次调用 `storage.get("count")` 得到 `3`
+
+#### Scenario: 超出配额
+- **WHEN** 插件写入使总量超过 5 MiB 的数据
+- **THEN** `set` 以 `resource_exhausted` 失败，已有数据不变
+
+### Requirement: 文件接口
+
+在 `files.read` 下，插件 SHALL 能使用：
+- `fs.list(ref)`：返回名称、路径、是否目录、大小、修改时间与 MIME 类型；
+- `fs.stat(ref)`；
+- `fs.readText(ref, {offset, length})` 与 `fs.readBytes(ref, {offset, length})`，单次最多返回 1 MiB。
+
+在 `files.write` 下，插件 SHALL 能使用：
+- `fs.writeText` 与 `fs.writeBytes`，支持覆盖或追加，单次最多 512 KiB，可选的期望大小与修改时间用于并发冲突检测；
+- `fs.mkdir`、`fs.rename`、`fs.delete`；
+- `fs.copy(sources, targetDir, {conflict})` 与 `fs.move(sources, targetDir, {conflict})`。
+
+约束：
+- 路径边界遵循插件权限规范。
+- 复制与移动 SHALL 作为任务进入应用任务列表，可暂停与取消。它们返回任务 id，并在任务结束时以成功、跳过与失败的计数完成。
+- 读取超过单次上限的部分时，插件 SHALL 通过 `offset` 分段读取。
+
+#### Scenario: 分段读取大文件
+- **WHEN** 插件以 `offset = 0, length = 1048576` 读取一个 3 MiB 的文件
+- **THEN** 返回前 1 MiB 数据与文件总大小，并标记仍有剩余
+
+#### Scenario: 写入冲突
+- **WHEN** 插件携带期望修改时间写入，而文件在此期间已被修改
+- **THEN** 写入以 `conflict` 失败，文件内容不变
+
+#### Scenario: 复制进入任务列表
+- **WHEN** 插件调用 `fs.copy` 复制一个目录
+- **THEN** 应用任务列表出现该复制任务，用户可以取消，插件在任务结束时得到结果
+
+### Requirement: 网络请求
+
+授予 `network` 后，插件 SHALL 能通过 `net.fetch(url, {method, headers, body, timeoutMs})` 发起 HTTPS 请求，并得到状态码、响应头与响应体（文本或字节）。
+
+- 请求 SHALL 使用独立的网络客户端，不附带应用的登录凭据、设备密钥、Cookie 或代理之外的任何应用身份信息。
+- 响应体上限为 4 MiB，默认超时 30 s、最长 60 s，每个插件最多 4 个并发请求。超限分别以 `resource_exhausted` 或 `timeout` 失败。
+- 在 Web 上，请求受浏览器跨域策略约束，跨域被拒绝时以 `network_error` 失败。
+
+#### Scenario: 成功请求
+- **WHEN** 插件请求白名单内的 HTTPS 地址，服务器返回 200 与 JSON 文本
+- **THEN** 插件得到状态码 200 与响应文本
+
+#### Scenario: 不携带应用凭据
+- **WHEN** 插件向任意白名单主机发起请求
+- **THEN** 请求中不包含应用账号令牌、设备访问密钥或应用 Cookie
+
+### Requirement: 本地通知
+
+授予 `notifications` 后，插件 SHALL 能通过 `notify.show({id, title, body, data})` 显示或更新本地系统通知，通过 `notify.cancel(id)` 移除。
+
+- 通知标题 SHALL 显示插件名称以示来源。
+- 每个插件每分钟最多 10 条，超出时以 `resource_exhausted` 失败。
+- 用户点击通知时，系统 SHALL 启动或唤醒该插件，并投递包含通知 `id` 与 `data` 的 `notificationClick` 事件。
+
+#### Scenario: 点击插件通知
+- **WHEN** 用户点击某插件发出的通知
+- **THEN** 该插件收到带相同 `id` 与 `data` 的点击事件
+
+### Requirement: 持久化闹钟
+
+授予 `alarms` 后，插件 SHALL 能通过 `alarms.set(name, {at | delayMs, periodMinutes})` 设置单次或周期闹钟，并使用 `alarms.clear(name)` 与 `alarms.list()`。
+
+- 周期不少于 1 分钟，每个插件最多 16 个闹钟。
+- 闹钟 SHALL 持久化，并在应用进程运行期间到点触发 `alarm` 事件，必要时启动插件实例。
+- 应用未运行期间错过的闹钟，SHALL 在应用下次启动后补触发一次，不逐次补发。
+- 插件停用或卸载后，其闹钟不再触发。
+
+#### Scenario: 到点触发
+- **WHEN** 插件设置 1 分钟后触发的闹钟，应用保持运行
+- **THEN** 约 1 分钟后插件收到对应名称的 `alarm` 事件
+
+#### Scenario: 错过的周期闹钟只补一次
+- **WHEN** 每 5 分钟一次的闹钟在应用关闭的 1 小时内错过了 12 次
+- **THEN** 应用启动后插件只收到一次该闹钟事件，之后按周期继续
+
+### Requirement: 定时器与日志
+
+系统 SHALL 提供 `setTimeout`、`setInterval` 及对应的清除函数：
+- 最小间隔 10 ms，每个实例最多 64 个活动定时器；
+- 定时器只在实例存活期间有效，不持久化。
+
+系统 SHALL 提供 `console.log/info/warn/error`：
+- 输出记录到该插件的日志，每个插件保留最近 500 条，单条截断到 4 KiB；
+- 日志供插件管理页查看。
+
+#### Scenario: 日志可查看
+- **WHEN** 插件执行 `console.warn("slow")`
+- **THEN** 插件详情的日志中出现一条 warn 级别的 `slow` 记录

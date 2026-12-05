@@ -49,7 +49,7 @@ iOS 通过 Xcode 打开 `app/iosApp/` 并运行。
 
 ## 用户协议与隐私政策
 
-- 当前客户端与开源客户端尚未合并插件实现，软件功能协议不描述插件安装、授权、运行或数据备份能力。插件在线服务条款在适用的账号协议中维护；客户端实际接入后再评估软件协议。
+- 插件实现由私有客户端的可选模块提供，开源客户端不包含该模块。发布启用插件的版本前，按实际支持范围同步评估和更新中英文软件功能协议。插件在线服务条款按实际部署在账号协议中维护，草案保持未生效状态。
 
 - 引导页与“关于软件”共用软件功能协议，正文在 `core/src/commonMain/libres/strings/app_zhHans.xml`、`app_en.xml`，段落及顺序在 `app/shared/src/commonMain/kotlin/com/folderspan/ui/screen/onboarding/WelcomeAgreementModels.kt` 的 `welcomeAgreementDocument` 中维护。不要只修改某一处展示页面。
 - 软件协议网页版在同级 `folder-span-docs/src/pages/legal/software-user-agreement.md`、`software-privacy-policy.md`，英文在 `folder-span-docs/i18n/en/docusaurus-plugin-content-pages/legal/` 的同名文件。客户端中英文正文、网页版正文和段落顺序须保持一致，并按开源范围同步到同级 `FolderSpanPublic/` 的对应资源、模型及必要测试。

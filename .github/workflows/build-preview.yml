@@ -69,6 +69,7 @@ concurrency:
 
 env:
   JAVA_VERSION: "17"
+  FOLDERSPAN_PLUGIN_CHECKOUT_URL: ${{ vars.FOLDERSPAN_PLUGIN_CHECKOUT_URL }}
   ORG_GRADLE_PROJECT_folderspanBuildType: release
 
 jobs:
@@ -120,6 +121,7 @@ jobs:
     needs: targets
     uses: ./.github/workflows/shared-quality.yml
     secrets:
+      PLUGIN_REPOSITORY_TOKEN: ${{ secrets.PLUGIN_REPOSITORY_TOKEN }}
       PROMAIN_REPOSITORY_TOKEN: ${{ secrets.PROMAIN_REPOSITORY_TOKEN }}
 
   android:
@@ -139,9 +141,13 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
+
+      - name: Check out Pro and optional plugin sources
+        if: matrix.edition == 'pro'
+        uses: ./.github/actions/checkout-private-sources
         with:
-          token: ${{ matrix.edition == 'pro' && secrets.PROMAIN_REPOSITORY_TOKEN || github.token }}
-          submodules: ${{ matrix.edition == 'pro' }}
+          pro-token: ${{ secrets.PROMAIN_REPOSITORY_TOKEN || github.token }}
+          plugin-token: ${{ secrets.PLUGIN_REPOSITORY_TOKEN }}
 
       - name: Set up Java
         uses: actions/setup-java@v5
@@ -216,9 +222,13 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
+
+      - name: Check out Pro and optional plugin sources
+        if: matrix.edition == 'pro'
+        uses: ./.github/actions/checkout-private-sources
         with:
-          token: ${{ matrix.edition == 'pro' && secrets.PROMAIN_REPOSITORY_TOKEN || github.token }}
-          submodules: ${{ matrix.edition == 'pro' }}
+          pro-token: ${{ secrets.PROMAIN_REPOSITORY_TOKEN || github.token }}
+          plugin-token: ${{ secrets.PLUGIN_REPOSITORY_TOKEN }}
 
       - name: Set up Java
         uses: actions/setup-java@v5
@@ -268,9 +278,13 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
+
+      - name: Check out Pro and optional plugin sources
+        if: matrix.edition == 'pro'
+        uses: ./.github/actions/checkout-private-sources
         with:
-          token: ${{ matrix.edition == 'pro' && secrets.PROMAIN_REPOSITORY_TOKEN || github.token }}
-          submodules: ${{ matrix.edition == 'pro' }}
+          pro-token: ${{ secrets.PROMAIN_REPOSITORY_TOKEN || github.token }}
+          plugin-token: ${{ secrets.PLUGIN_REPOSITORY_TOKEN }}
 
       - name: Set up Java
         uses: actions/setup-java@v5

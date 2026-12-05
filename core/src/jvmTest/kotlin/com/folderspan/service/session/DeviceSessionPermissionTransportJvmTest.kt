@@ -25,8 +25,11 @@ import com.folderspan.service.file.DeviceDownloadPublication
 import com.folderspan.service.file.DeviceDownloadPublicationState
 import com.folderspan.service.file.DeviceDownloadTarget
 import com.folderspan.service.file.DeviceFileService
+import com.folderspan.service.path.DeviceDirectories
 import com.folderspan.service.path.DevicePathEntries
 import com.folderspan.service.path.DevicePathService
+import com.folderspan.service.operation.HttpTransferStatus
+import com.folderspan.service.http.archive.FolderSpanArchiveStreamCapabilities
 import com.folderspan.service.webrtc.WEB_RTC_DEVICE_SESSION_CHANNEL_LABEL
 import com.folderspan.service.webrtc.WebRtcDeviceSessionByteChannel
 import com.folderspan.service.webrtc.WebRtcDeviceSessionCarrierLimits
@@ -75,6 +78,18 @@ class DeviceSessionPermissionTransportJvmTest {
                     else assertIs<AuthorityException>(result.exceptionOrNull())
                     assertEquals("denied", result.exceptionOrNull()?.message)
                 }
+            }
+        }
+    }
+
+    @Test
+    fun directoryClientReportsUnsupportedForOlderPeer() = runBlocking {
+        for (carrier in PermissionTestCarrier.entries) {
+            val handler = DeviceSessionRequestHandler { request ->
+                DeviceSessionControlResponse(request.requestId, DEVICE_SESSION_RPC_NOT_FOUND, errorMessage = request.method)
+            }
+            withPermissionSession(carrier, handler) { client ->
+                assertIs<UnsupportedOperationException>(client.directories().exceptionOrNull())
             }
         }
     }
@@ -265,6 +280,8 @@ class DeviceSessionPermissionTransportJvmTest {
                 "敏感路径用例必须已有角色读取许可，才能验证敏感策略优先于角色",
             )
             withPermissionSession(carrier, fixture.handler(fixture.roleToken)) { client ->
+                val directories = client.directories().getOrThrow()
+                assertEquals(DeviceDirectories(), directories)
                 assertTrue(client.list(fixture.allowed.absolutePathString()).isSuccess)
                 assertEquals("allowed.txt", client.file(fixture.allowedFile.absolutePathString()).getOrThrow().name)
                 assertEquals(listOf("allowed"), client.lines(fixture.allowedFile.absolutePathString()).getOrThrow())
@@ -301,6 +318,7 @@ class DeviceSessionPermissionTransportJvmTest {
                 assertIs<AuthorityException>(client.file(fixture.allowedFile.absolutePathString()).exceptionOrNull())
             }
             withPermissionSession(carrier, fixture.handler(fixture.shareToken)) { client ->
+                assertIs<AuthorityException>(client.directories().exceptionOrNull())
                 assertTrue(client.list("/allowed").isSuccess)
                 assertIs<AuthorityException>(client.list("/allowed/escape/nested").exceptionOrNull())
                 assertIs<AuthorityException>(client.list(fixture.parent.absolutePathString()).exceptionOrNull())
@@ -319,6 +337,9 @@ class DeviceSessionPermissionTransportJvmTest {
         }
     }
 }
+
+private suspend fun DeviceSessionPeer.directories(): Result<DeviceDirectories> =
+    createDeviceSessionClients(this, HttpTransferStatus.default(), FolderSpanArchiveStreamCapabilities.local()).getDirectories()
 
 private suspend fun DeviceSessionPeer.list(path: String): Result<DevicePathEntries> =
     rpcResult(DEVICE_SESSION_RPC_LIST_PATH, ListRequest(path))
@@ -389,6 +410,7 @@ private class PermissionFixture : AutoCloseable {
     // Share 文件/写入调用刻意验证底层服务边界，即使上层已有更严格白名单也不能放行。
     fun handler(token: String) = DeviceSessionRequestHandler { request ->
         val value = when (request.method) {
+            DEVICE_SESSION_RPC_DIRECTORIES -> paths.directories(token).getOrThrow().let { SerializableResult.success(it) }
             DEVICE_SESSION_RPC_LIST_PATH -> paths.list(token, ProtoBufCodec.decode(request.payload)).getOrThrow().let {
                 SerializableResult.success(it)
             }

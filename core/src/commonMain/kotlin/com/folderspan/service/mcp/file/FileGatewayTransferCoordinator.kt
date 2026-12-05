@@ -308,13 +308,15 @@ class FileGatewayTaskSubmitter(
         sources: List<FileLocator>,
         target: FileLocator,
         policy: FileConflictPolicy = FileConflictPolicy.Error,
-    ): Long = submit(TaskType.Copy, sources, target, policy)
+        restrictedCoordinator: FileGatewayTransferCoordinator? = null,
+    ): Long = submit(TaskType.Copy, sources, target, policy, restrictedCoordinator)
 
     fun submitMove(
         sources: List<FileLocator>,
         target: FileLocator,
         policy: FileConflictPolicy = FileConflictPolicy.Error,
-    ): Long = submit(TaskType.Move, sources, target, policy)
+        restrictedCoordinator: FileGatewayTransferCoordinator? = null,
+    ): Long = submit(TaskType.Move, sources, target, policy, restrictedCoordinator)
 
     fun submitDelete(sources: List<FileLocator>): Long {
         rejectProtectedLocalPaths(sources)
@@ -328,6 +330,8 @@ class FileGatewayTaskSubmitter(
 
     fun retryDeleteSources(taskKey: Long): Boolean {
         val task = taskState.getTask(taskKey) ?: return false
+        // Scoped plugin work cannot regain the application's ordinary filesystem authority.
+        if (task.values["pluginDirectoryScoped"] == "true") return false
         val report = task.values[REPORT_VALUE_KEY]?.let { runCatching { JSON.decodeFromString<FileTransferReport>(it) }.getOrNull() }
             ?: return false
         if (report.sourceDeleteFailedCount == 0) return false
@@ -348,14 +352,17 @@ class FileGatewayTaskSubmitter(
         sources: List<FileLocator>,
         target: FileLocator,
         policy: FileConflictPolicy,
+        restrictedCoordinator: FileGatewayTransferCoordinator? = null,
     ): Long {
         rejectProtectedLocalPaths(sources + target)
-        val task = createTask(type, sources, target, policy)
+        val created = createTask(type, sources, target, policy)
+        val task = if (restrictedCoordinator == null) created else created.copy(values = created.values + ("pluginDirectoryScoped" to "true"))
         taskState.addOrUpdate(task)
         taskState.registerTaskHandler(task) {
             executeTask(task) { control ->
-                if (type == TaskType.Move) coordinator.move(sources, target, policy, control)
-                else coordinator.copy(sources, target, policy, control)
+                val execution = restrictedCoordinator ?: coordinator
+                if (type == TaskType.Move) execution.move(sources, target, policy, control)
+                else execution.copy(sources, target, policy, control)
             }
         }
         return task.key

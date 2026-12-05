@@ -107,7 +107,7 @@ internal actual object NativeFileUtils {
             .getMimeTypeFromExtension(target.extension.lowercase(Locale.ROOT))
             ?: "application/octet-stream"
 
-        val uri = FileProvider.getUriForFile(context, "com.folderspan.provider", target)
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.provider", target)
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, mimeType)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
