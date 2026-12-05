@@ -1,6 +1,7 @@
 package com.folderspan.notification
 
 import com.folderspan.openUrl
+import com.folderspan.pro.core.network.isMembershipPaymentHandoff
 import com.folderspan.pro.domain.model.AccountNotification
 import com.folderspan.pro.domain.model.AccountNotificationPayloadKeys
 import com.folderspan.pro.domain.model.NotificationAction
@@ -19,7 +20,7 @@ internal fun dispatchAccountNotificationAction(
     openScreen: (AppScreenRoute) -> Unit,
 ): Boolean = when (action.kind) {
     NotificationActionKind.Url -> {
-        val url = action.url?.trim()?.takeIf(::isHttpUrl) ?: return false
+        val url = action.url?.trim()?.takeIf(::isAccountNotificationExternalUrl) ?: return false
         openExternalUrl(url)
         true
     }
@@ -36,7 +37,7 @@ internal fun isAccountNotificationActionAvailable(
     action: NotificationAction,
     registry: NotificationRouteRegistry = appNotificationRouteRegistry,
 ): Boolean = when (action.kind) {
-    NotificationActionKind.Url -> action.url?.trim()?.let(::isHttpUrl) == true
+    NotificationActionKind.Url -> action.url?.trim()?.let(::isAccountNotificationExternalUrl) == true
     NotificationActionKind.Route -> {
         val routeKey = action.route?.trim()?.takeIf(String::isNotEmpty) ?: return false
         registry.resolve(routeKey, action.params) != null
@@ -112,6 +113,9 @@ internal fun performAccountNotificationAction(
 private fun AccountNotification.primaryAction(): NotificationAction? =
     actions.firstOrNull { action -> action.style == NotificationActionStyle.Primary }
         ?: actions.firstOrNull()
+
+internal fun isAccountNotificationExternalUrl(value: String): Boolean =
+    isHttpUrl(value) && !isMembershipPaymentHandoff(value)
 
 internal fun isHttpUrl(value: String): Boolean =
     value.startsWith("https://", ignoreCase = true) || value.startsWith("http://", ignoreCase = true)

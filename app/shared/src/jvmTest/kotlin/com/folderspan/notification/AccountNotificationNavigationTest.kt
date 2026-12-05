@@ -48,6 +48,23 @@ class AccountNotificationNavigationTest {
     }
 
     @Test
+    fun notificationsCannotOpenMembershipCheckoutOrPortal() {
+        val targets = listOf(
+            "https://customer-portal.paddle.com/session?token=fixture",
+            "https://sandbox-customer-portal.paddle.com/session?token=fixture",
+            "https://checkout.example.test/membership?transaction_id=txn_fixture",
+            "https://%63ustomer-portal.paddle.com/session",
+            "https:////customer-portal.paddle.com/session",
+        )
+        for (url in targets) {
+            val action = urlAction(url)
+            assertFalse(isAccountNotificationActionAvailable(action, registry))
+            assertFalse(dispatchAccountNotificationAction(action, registry, { error("Unexpected browser handoff") }, {}))
+            assertNull(notificationLinkAction("Payment", url))
+        }
+    }
+
+    @Test
     fun dispatchesRegisteredRouteWithParameters() {
         var openedScreen: AppScreenRoute? = null
 
