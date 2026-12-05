@@ -1,0 +1,8 @@
+OkHttp Android 5.5.1 public suffix data
+
+This data is available under the Mozilla Public License 2.0.
+Editable upstream Public Suffix List: https://raw.githubusercontent.com/square/okhttp/parent-5.5.1/okhttp/src/jvmTest/resources/okhttp3/internal/publicsuffix/public_suffix_list.dat
+SHA-256: 986879fc41f0a5cc65f5e7d88fa68f6f0d9c366bb620418b8b8045f61a134077
+Upstream generator: https://raw.githubusercontent.com/square/okhttp/parent-5.5.1/okhttp/src/jvmTest/kotlin/okhttp3/internal/publicsuffix/PublicSuffixListGenerator.kt
+The tagged source reproduces assets/PublicSuffixDatabase.list from the published AAR.
+Generated resource SHA-256: c75ab827afd7ffff59a51b14729c25dbfc3b45237eb40ccf02bec7b7d44304a4
