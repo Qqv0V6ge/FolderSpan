@@ -1182,33 +1182,16 @@ class LinkShareRouteDispatcher(
             requestedDelivery = delivery,
             fileMimeTypeHint = file.mineType,
         )
-        val headers = presentation.headers.toMutableList()
-        val fileSize = source.totalBytes.coerceAtLeast(0L)
-        val range = parseRangeHeader(request.header("Range"), fileSize)
-        if (fileSize == 0L) {
-            headers += LinkShareHttpHeader("Content-Length", "0")
-            return LinkShareHttpResponse.bytes(
-                bytes = byteArrayOf(),
-                contentType = presentation.contentType,
-                headers = headers,
-            )
-        }
-
-        val start = range?.first ?: 0L
-        val endInclusive = range?.last ?: (fileSize - 1L)
-        val contentLength = endInclusive - start + 1L
-        val statusCode = if (range == null) 200 else 206
-        if (range != null) {
-            headers += LinkShareHttpHeader("Content-Range", "bytes $start-$endInclusive/$fileSize")
-        }
-        headers += LinkShareHttpHeader("Content-Length", contentLength.toString())
+        val range = resolveLinkShareFileRange(request.header("Range"), source.totalBytes.coerceAtLeast(0L))
+        range.emptyResponse(presentation)?.let { return it }
+        val contentLength = checkNotNull(range.contentLength)
         return LinkShareHttpResponse.stream(
-            statusCode = statusCode,
+            statusCode = range.statusCode,
             contentType = presentation.contentType,
             contentLength = contentLength,
-            headers = headers,
+            headers = presentation.headers + range.headers,
         ) {
-            source.streamRange(start, endInclusive + 1L, this)
+            source.streamRange(range.offset, range.offset + contentLength, this)
         }
     }
 
@@ -1224,35 +1207,16 @@ class LinkShareRouteDispatcher(
             requestedDelivery = delivery,
             fileMimeTypeHint = file.mineType,
         )
-        val headers = presentation.headers.toMutableList()
-
-        val fileSize = file.size.coerceAtLeast(0L)
-        val range = parseRangeHeader(request.header("Range"), fileSize)
-        if (fileSize == 0L) {
-            headers += LinkShareHttpHeader("Content-Length", "0")
-            return LinkShareHttpResponse.bytes(
-                bytes = byteArrayOf(),
-                contentType = presentation.contentType,
-                headers = headers,
-            )
-        }
-
-        val start = range?.first ?: 0L
-        val endInclusive = range?.last ?: (fileSize - 1)
-        val contentLength = endInclusive - start + 1
-        var statusCode = 200
-        if (range != null) {
-            statusCode = 206
-            headers += LinkShareHttpHeader("Content-Range", "bytes $start-$endInclusive/$fileSize")
-        }
-        headers += LinkShareHttpHeader("Content-Length", contentLength.toString())
+        val range = resolveLinkShareFileRange(request.header("Range"), file.size.coerceAtLeast(0L))
+        range.emptyResponse(presentation)?.let { return it }
+        val contentLength = checkNotNull(range.contentLength)
         return LinkShareHttpResponse.stream(
-            statusCode = statusCode,
+            statusCode = range.statusCode,
             contentType = presentation.contentType,
             contentLength = contentLength,
-            headers = headers,
+            headers = presentation.headers + range.headers,
         ) {
-            streamSharedFileRange(disk, path, start, endInclusive + 1)
+            streamSharedFileRange(disk, path, range.offset, range.offset + contentLength)
         }
     }
 
@@ -1267,7 +1231,7 @@ class LinkShareRouteDispatcher(
         val pendingReads = mutableMapOf<Long, kotlinx.coroutines.Deferred<ByteArray>>()
 
         fun launchRead(offset: Long) = async(Dispatchers.Default) {
-            val nextOffset = minOf(offset + MAX_LENGTH.toLong(), endOffset)
+            val nextOffset = offset + minOf(MAX_LENGTH.toLong(), endOffset - offset)
             val bytes = readSharedFileRange(disk, path, offset, nextOffset).getOrElse { error -> throw error }
             val expectedSize = (nextOffset - offset).toInt()
             if (bytes.size != expectedSize) {
@@ -1280,7 +1244,7 @@ class LinkShareRouteDispatcher(
             while (nextReadOffset < endOffset && pendingReads.size < SHARED_DOWNLOAD_PREFETCH_CHUNKS) {
                 val offset = nextReadOffset
                 pendingReads[offset] = launchRead(offset)
-                nextReadOffset = minOf(offset + MAX_LENGTH.toLong(), endOffset)
+                nextReadOffset = offset + minOf(MAX_LENGTH.toLong(), endOffset - offset)
             }
         }
 
@@ -1310,16 +1274,6 @@ class LinkShareRouteDispatcher(
             }
             else -> Result.failure(Exception(AppStrings.ui_the_disk_does_not_support_range_reading))
         }
-    }
-
-    private fun parseRangeHeader(rangeHeader: String?, fileSize: Long): LongRange? {
-        if (rangeHeader == null || !rangeHeader.startsWith("bytes=") || fileSize <= 0) return null
-        val rangeParts = rangeHeader.substring(6).split("-", limit = 2)
-        if (rangeParts.size != 2) return null
-        val start = rangeParts[0].toLongOrNull() ?: return null
-        val end = if (rangeParts[1].isNotEmpty()) rangeParts[1].toLongOrNull() ?: return null else fileSize - 1
-        if (start < 0 || end >= fileSize || start > end) return null
-        return start..end
     }
 
     private fun parseUploadContentRange(rangeHeader: String): ShareUploadContentRange? {
