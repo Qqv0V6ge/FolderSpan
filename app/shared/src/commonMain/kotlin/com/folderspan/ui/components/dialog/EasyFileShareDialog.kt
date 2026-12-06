@@ -11,6 +11,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.folderspan.ui.components.file.FileSelectorEntryRegion
+import com.folderspan.ui.components.file.FileSelectorFeatureKeys
+import com.folderspan.ui.components.file.rememberFileSelectorPathMemory
 import com.folderspan.ui.components.model.FileSelectionUiState
 
 @Composable
@@ -24,6 +26,10 @@ fun EasyFileSharePathSelectorDialog(
     var selectedFiles by remember(initialSelectionUiState) {
         mutableStateOf(initialSelectionUiState.files)
     }
+    val pathMemory = rememberFileSelectorPathMemory(
+        featureKey = FileSelectorFeatureKeys.EASY_FILE_SHARE_DEFAULT_PATH,
+        defaultOpenPath = openPath,
+    )
 
     FullSizeFileSelectorDialog(
         onDismissRequest = onDismiss,
@@ -42,13 +48,17 @@ fun EasyFileSharePathSelectorDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(FileSelectionUiState(selectedFiles)) }) {
+            TextButton(onClick = {
+                pathMemory.recordConfirm()
+                onConfirm(FileSelectionUiState(selectedFiles))
+            }) {
                 Text(AppStrings.ui_complete)
             }
         },
     ) {
         FileSelectorEntryRegion(
-            openPath = openPath,
+            openPath = pathMemory.initialOpenPath,
+            pathMemory = pathMemory,
             initialSelectionUiState = FileSelectionUiState(selectedFiles),
             onFilesSelected = { files ->
                 selectedFiles = files

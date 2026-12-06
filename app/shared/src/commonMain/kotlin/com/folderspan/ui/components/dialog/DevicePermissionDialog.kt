@@ -19,6 +19,8 @@ import com.folderspan.data.file.FileFilterType
 import com.folderspan.db.DevicePermission
 import com.folderspan.localization.localizedComment
 import com.folderspan.ui.components.file.FileSelectorEntryRegion
+import com.folderspan.ui.components.file.FileSelectorFeatureKeys
+import com.folderspan.ui.components.file.rememberFileSelectorPathMemory
 import com.folderspan.ui.components.model.FileFilterTypeListUiState
 import com.folderspan.ui.components.model.FileSelectionUiState
 import com.folderspan.utils.PathUtils
@@ -141,8 +143,14 @@ private fun DevicePermissionPathSelectorDialog(
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var currentPath by remember(selectedPath) {
-        mutableStateOf(selectedPath.ifEmpty { PathUtils.getHomePath() })
+    val defaultOpenPath = selectedPath.ifEmpty { PathUtils.getHomePath() }
+    val pathMemory = rememberFileSelectorPathMemory(
+        featureKey = FileSelectorFeatureKeys.DEVICE_PERMISSION_PATH,
+        defaultOpenPath = defaultOpenPath,
+        preferDefaultOpenPath = selectedPath.isNotEmpty(),
+    )
+    var currentPath by remember(pathMemory) {
+        mutableStateOf(pathMemory.initialOpenPath)
     }
     var selectedFolderPath by remember(selectedPath) {
         mutableStateOf(selectedPath.takeIf { it.isNotEmpty() })
@@ -165,6 +173,7 @@ private fun DevicePermissionPathSelectorDialog(
             TextButton(
                 onClick = {
                     val path = selectedFolderPath ?: currentPath
+                    pathMemory.recordConfirm(path)
                     onPathChanged(path)
                     onConfirm(path)
                 },
@@ -175,7 +184,8 @@ private fun DevicePermissionPathSelectorDialog(
         },
     ) {
         FileSelectorEntryRegion(
-            openPath = currentPath,
+            openPath = pathMemory.initialOpenPath,
+            pathMemory = pathMemory,
             initialSelectionUiState = FileSelectionUiState(
                 selectedFolderPath
                     ?.takeIf { path -> path.isNotEmpty() }

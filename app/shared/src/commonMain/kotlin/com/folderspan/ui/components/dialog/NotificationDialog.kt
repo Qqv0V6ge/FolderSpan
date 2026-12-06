@@ -17,6 +17,8 @@ import com.folderspan.data.file.FileFilterType
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.main.Local
 import com.folderspan.ui.components.file.FileSelectorEntryRegion
+import com.folderspan.ui.components.file.FileSelectorFeatureKeys
+import com.folderspan.ui.components.file.rememberFileSelectorPathMemory
 import com.folderspan.ui.components.model.DeviceRoleOptionsUiState
 import com.folderspan.ui.components.model.FileFilterTypeListUiState
 import com.folderspan.ui.components.model.FileSelectionUiState
@@ -30,8 +32,12 @@ fun DeviceShareSavePathDialog(
     openPath: String = PathUtils.getHomePath(),
     title: String = AppStrings.ui_please_select_directory_save
 ) {
+    val pathMemory = rememberFileSelectorPathMemory(
+        featureKey = FileSelectorFeatureKeys.DEVICE_SHARE_SAVE_PATH,
+        defaultOpenPath = openPath,
+    )
     var selectedFolder by remember { mutableStateOf<FileSimpleInfo?>(null) }
-    var currentPath by remember(openPath) { mutableStateOf(openPath) }
+    var currentPath by remember(pathMemory) { mutableStateOf(pathMemory.initialOpenPath) }
 
     FullSizeFileSelectorDialog(
         onDismissRequest = onDismissRequest,
@@ -50,6 +56,7 @@ fun DeviceShareSavePathDialog(
             TextButton(
                 onClick = {
                     val path = selectedFolder?.path ?: currentPath.ifBlank { return@TextButton }
+                    pathMemory.recordConfirm(path)
                     onConfirm(path)
                 },
                 enabled = selectedFolder != null || currentPath.isNotBlank()
@@ -60,7 +67,8 @@ fun DeviceShareSavePathDialog(
     ) {
         FileSelectorEntryRegion(
             deskType = Local(),
-            openPath = openPath,
+            openPath = pathMemory.initialOpenPath,
+            pathMemory = pathMemory,
             initialSelectionUiState = FileSelectionUiState(
                 selectedFolder?.let { folder -> listOf(folder) } ?: emptyList(),
             ),

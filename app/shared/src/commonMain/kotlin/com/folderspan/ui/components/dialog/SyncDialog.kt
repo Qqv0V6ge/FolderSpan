@@ -9,6 +9,8 @@ import androidx.compose.runtime.*
 import com.folderspan.data.main.DiskBase
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.ui.components.file.FileSelectorEntryRegion
+import com.folderspan.ui.components.file.FileSelectorFeatureKeys
+import com.folderspan.ui.components.file.rememberFileSelectorPathMemory
 
 @Composable
 fun SyncPathSelectorDialog(
@@ -17,10 +19,18 @@ fun SyncPathSelectorDialog(
     selectedPath: String,
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
+    featureKey: String = FileSelectorFeatureKeys.SYNC_SOURCE_PATH,
     onConfirmFile: (FileSimpleInfo?) -> Unit = {},
 ) {
-    var currentPath by remember(selectedPath, deskType.pathSeparator) {
-        mutableStateOf(selectedPath.ifBlank { deskType.pathSeparator })
+    val defaultOpenPath = selectedPath.ifBlank { deskType.pathSeparator }
+    val pathMemory = rememberFileSelectorPathMemory(
+        featureKey = featureKey,
+        deskType = deskType,
+        defaultOpenPath = defaultOpenPath,
+        preferDefaultOpenPath = selectedPath.isNotBlank() && selectedPath != deskType.pathSeparator,
+    )
+    var currentPath by remember(pathMemory) {
+        mutableStateOf(pathMemory.initialOpenPath)
     }
     var selectedItem by remember(selectedPath, deskType.pathSeparator) {
         mutableStateOf<FileSimpleInfo?>(null)
@@ -42,7 +52,9 @@ fun SyncPathSelectorDialog(
         confirmButton = {
             TextButton(
                 onClick = {
-                    onConfirm(selectedItem?.path ?: currentPath)
+                    val resolved = selectedItem?.path ?: currentPath
+                    pathMemory.recordConfirm(resolved)
+                    onConfirm(resolved)
                     onConfirmFile(selectedItem)
                 },
                 enabled = selectedItem != null || currentPath.isNotBlank(),
@@ -53,7 +65,8 @@ fun SyncPathSelectorDialog(
     ) {
         FileSelectorEntryRegion(
             deskType = deskType,
-            openPath = currentPath,
+            openPath = pathMemory.initialOpenPath,
+            pathMemory = pathMemory,
             isSingleSelection = true,
             onFilesSelected = { files ->
                 selectedItem = files.lastOrNull()

@@ -27,17 +27,33 @@ internal fun PluginFilePickerHost(hostId: String, target: PluginWindowTarget? = 
         key(request) {
             var selected by remember { mutableStateOf<List<FileSimpleInfo>>(emptyList()) }
             val source = remember(request) { pluginPickerDataSource(request) }
+            val pathMemory = rememberFileSelectorPathMemory(
+                featureKey = request.pluginId?.let { "${FileSelectorFeatureKeys.PLUGIN_RUNTIME_PICKER_PREFIX}$it" }
+                    ?: "${FileSelectorFeatureKeys.PLUGIN_RUNTIME_PICKER_PREFIX}default",
+                defaultOpenPath = request.options.initialDirectory.path,
+                endpointKeyOverride = "plugin-endpoint:${request.options.initialDirectory.endpoint}",
+                pathValidator = source.allowsPath,
+            )
             val displayConstraints = remember(request) { request.options.displayConstraints.selectorConstraints() }
             val selectionConstraints = remember(request) { request.options.selectionConstraints.selectorConstraints() }
             FullSizeFileSelectorDialog(
                 onDismissRequest = { controller.respond(request, null) },
                 title = { Text(AppStrings.ui_select_path) },
                 dismissButton = { TextButton({ controller.respond(request, null) }) { Text(AppStrings.ui_cancel) } },
-                confirmButton = { TextButton({ controller.respond(request, selected.map { it.path }) }, enabled = selected.isNotEmpty()) { Text(AppStrings.ui_confirm) } },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            pathMemory.recordConfirm()
+                            controller.respond(request, selected.map { it.path })
+                        },
+                        enabled = selected.isNotEmpty(),
+                    ) { Text(AppStrings.ui_confirm) }
+                },
             ) {
                 CompositionLocalProvider(LocalFileSelectorDataSource provides source) {
                     FileSelectorEntryRegion(
-                        openPath = request.options.initialDirectory.path,
+                        openPath = pathMemory.initialOpenPath,
+                        pathMemory = pathMemory,
                         onFilesSelected = { values -> selected = values.filter {
                             displayConstraints.evaluate(it) === FileSelectorConstraintResult.Allowed &&
                                 selectionConstraints.evaluate(it) === FileSelectorConstraintResult.Allowed

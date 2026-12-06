@@ -27,6 +27,8 @@ import com.folderspan.pro.presentation.screen.feedback.LocalFeedbackAttachmentTr
 import com.folderspan.pro.presentation.screen.feedback.LocalFeedbackDownloadDestinationPicker
 import com.folderspan.pro.presentation.screen.feedback.sanitizeFeedbackAttachmentFileName
 import com.folderspan.ui.components.file.FileSelectorEntryRegion
+import com.folderspan.ui.components.file.FileSelectorFeatureKeys
+import com.folderspan.ui.components.file.rememberFileSelectorPathMemory
 import com.folderspan.ui.components.file.FileSelectorConstraints
 import com.folderspan.ui.components.file.FileSelectorEntryKind
 import com.folderspan.ui.components.model.FileFilterTypeListUiState
@@ -148,6 +150,10 @@ internal fun FeedbackDownloadDestinationPickerDialog(
     openPath: String = PathUtils.getHomePath(),
 ) {
     var selectedDirectory by remember { mutableStateOf<FileSimpleInfo?>(null) }
+    val pathMemory = rememberFileSelectorPathMemory(
+        featureKey = FileSelectorFeatureKeys.FEEDBACK_DOWNLOAD_DESTINATION,
+        defaultOpenPath = openPath,
+    )
     FullSizeFileSelectorDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -161,13 +167,19 @@ internal fun FeedbackDownloadDestinationPickerDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = { selectedDirectory?.path?.let(onConfirm) },
+                onClick = {
+                    selectedDirectory?.path?.let { target ->
+                        pathMemory.recordConfirm(target)
+                        onConfirm(target)
+                    }
+                },
                 enabled = selectedDirectory != null,
             ) { Text(AppStrings.ui_confirm) }
         },
     ) {
         FileSelectorEntryRegion(
-            openPath = openPath,
+            openPath = pathMemory.initialOpenPath,
+            pathMemory = pathMemory,
             initialSelectionUiState = FileSelectionUiState(
                 selectedDirectory?.let(::listOf).orEmpty(),
             ),
@@ -185,6 +197,10 @@ internal fun FeedbackAttachmentPickerDialog(
     openPath: String = PathUtils.getHomePath(),
 ) {
     var selectedFile by remember { mutableStateOf<FileSimpleInfo?>(null) }
+    val pathMemory = rememberFileSelectorPathMemory(
+        featureKey = FileSelectorFeatureKeys.FEEDBACK_ATTACHMENT,
+        defaultOpenPath = openPath,
+    )
 
     FullSizeFileSelectorDialog(
         onDismissRequest = onDismiss,
@@ -199,13 +215,19 @@ internal fun FeedbackAttachmentPickerDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = { selectedFile?.let(onConfirm) },
+                onClick = {
+                    selectedFile?.let { file ->
+                        pathMemory.recordConfirm()
+                        onConfirm(file)
+                    }
+                },
                 enabled = selectedFile != null,
             ) { Text(AppStrings.ui_add) }
         },
     ) {
         FileSelectorEntryRegion(
-            openPath = openPath,
+            openPath = pathMemory.initialOpenPath,
+            pathMemory = pathMemory,
             initialSelectionUiState = FileSelectionUiState(
                 selectedFile?.let(::listOf).orEmpty(),
             ),

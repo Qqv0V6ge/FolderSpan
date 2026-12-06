@@ -81,6 +81,7 @@ import com.folderspan.db.FolderSpanDatabase
 import com.folderspan.db.deviceReceiveShare.SelectAll
 import com.folderspan.extensions.DeviceIcon
 import com.folderspan.ui.components.dialog.PathSelectorDialog
+import com.folderspan.ui.components.file.FileSelectorFeatureKeys
 import com.folderspan.ui.components.filter.FilterOptionChip
 import com.folderspan.ui.components.filter.FilterSectionCard
 import com.folderspan.ui.components.filter.FilterSheetFrame
@@ -800,6 +801,8 @@ private fun ShareDeviceEditDialog(
         PathSelectorDialog(
             deskType = Local(),
             openPath = path.ifBlank { PathUtils.getHomePath() },
+            featureKey = FileSelectorFeatureKeys.SHARE_RECEIVE_DEVICE_PATH,
+            preferOpenPath = path.isNotBlank(),
             onDismiss = { showPathSelector = false },
             onConfirm = { selected ->
                 showPathSelector = false
@@ -904,6 +907,8 @@ private fun ShareBatchEditDialog(
         PathSelectorDialog(
             deskType = Local(),
             openPath = path.ifBlank { PathUtils.getHomePath() },
+            featureKey = FileSelectorFeatureKeys.SHARE_RECEIVE_BATCH_PATH,
+            preferOpenPath = path.isNotBlank(),
             onDismiss = { showPathSelector = false },
             onConfirm = { selected ->
                 showPathSelector = false

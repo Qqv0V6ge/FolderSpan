@@ -19,6 +19,8 @@ import com.folderspan.pro.presentation.screen.profile.AvatarPicturePicker
 import com.folderspan.pro.presentation.screen.profile.LocalAvatarPicturePicker
 import com.folderspan.ui.components.dialog.FullSizeFileSelectorDialog
 import com.folderspan.ui.components.file.FileSelectorEntryRegion
+import com.folderspan.ui.components.file.FileSelectorFeatureKeys
+import com.folderspan.ui.components.file.rememberFileSelectorPathMemory
 import com.folderspan.ui.components.file.FileSelectorConstraintResult
 import com.folderspan.ui.components.file.FileSelectorConstraints
 import com.folderspan.ui.components.file.FileSelectorEntryKind
@@ -231,6 +233,10 @@ internal fun AvatarSourcePickerDialog(
     openPath: String = PathUtils.getHomePath(),
 ) {
     var selectedFile by remember { mutableStateOf<FileSimpleInfo?>(null) }
+    val pathMemory = rememberFileSelectorPathMemory(
+        featureKey = FileSelectorFeatureKeys.PROFILE_AVATAR,
+        defaultOpenPath = openPath,
+    )
     FullSizeFileSelectorDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -244,13 +250,19 @@ internal fun AvatarSourcePickerDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = { selectedFile?.let(onConfirm) },
+                onClick = {
+                    selectedFile?.let { file ->
+                        pathMemory.recordConfirm()
+                        onConfirm(file)
+                    }
+                },
                 enabled = selectedFile != null,
             ) { Text(AppStrings.ui_confirm) }
         },
     ) {
         FileSelectorEntryRegion(
-            openPath = openPath,
+            openPath = pathMemory.initialOpenPath,
+            pathMemory = pathMemory,
             initialSelectionUiState = FileSelectionUiState(
                 selectedFile?.let(::listOf).orEmpty(),
             ),

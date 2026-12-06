@@ -247,6 +247,7 @@ fun FileSelectorEntryRegion(
     displayConstraints: FileSelectorConstraints = FileSelectorConstraints.Unrestricted,
     selectionConstraints: FileSelectorConstraints = FileSelectorConstraints.Unrestricted,
     initialDirectory: FileSimpleInfo? = null,
+    pathMemory: FileSelectorPathMemoryState? = null,
 ) {
     // 协程作用域
     val scope = rememberCoroutineScope()
@@ -265,11 +266,21 @@ fun FileSelectorEntryRegion(
         initialDirectory?.let { put(it.path, it.copy()) }
     } }
     val rootFileInfos = remember { mutableStateListOf<PathInfo>() }
-    var rootPath by remember(selectorSessionKey) { mutableStateOf(if (injectedDataSource == null) "" else openPath) }
+    val effectiveOpenPath = pathMemory?.initialOpenPath ?: openPath
+    var rootPath by remember(selectorSessionKey) {
+        mutableStateOf(
+            if (injectedDataSource == null) {
+                ""
+            } else {
+                (pathMemory?.fallbackOpenPath ?: effectiveOpenPath)
+            },
+        )
+    }
     // 当前路径
     var path by remember(selectorSessionKey) {
-        mutableStateOf(openPath.ifBlank { pathSeparator })
+        mutableStateOf(effectiveOpenPath.ifBlank { pathSeparator })
     }
+    var hasTriedFallbackPath by remember(selectorSessionKey) { mutableStateOf(false) }
     // 当前路径下的文件列表
     var files by remember(selectorSessionKey, path) {
         mutableStateOf<List<FileSimpleInfo>>(emptyList())
@@ -367,6 +378,18 @@ fun FileSelectorEntryRegion(
                 isLoading = false
             }
             .onFailure { error ->
+                val fallback = pathMemory?.fallbackOpenPath
+                    ?.takeIf { candidate ->
+                        candidate.isNotBlank() &&
+                            candidate != path &&
+                            dataSource.allowsPath(candidate)
+                    }
+                if (!keepContentOnFailure && !hasTriedFallbackPath && fallback != null) {
+                    hasTriedFallbackPath = true
+                    updateRootPathFromPath(fallback, fallbackToFirst = true)
+                    path = fallback
+                    return
+                }
                 isLoading = false
                 if (keepContentOnFailure) {
                     refreshErrorMessage = error.message?.takeIf { item -> item.isNotBlank() }
@@ -393,6 +416,7 @@ fun FileSelectorEntryRegion(
     LaunchedEffect(path) {
         directoryReferences.keys.filter { it != path && !path.startsWith(it.trimEnd('/') + "/") }.forEach(directoryReferences::remove)
         selectionRejectionMessage = null
+        pathMemory?.updateBrowsedPath(path)
         currentOnPathChanged(path)
         loadFilesFromPath()
     }
