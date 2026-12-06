@@ -56,6 +56,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -665,6 +666,7 @@ internal data class ToolboxEntry(
     val subtitle: String? = null,
     val pluginId: String? = null,
     val isDevelopment: Boolean = false,
+    val fullBleedCustomIcon: Boolean = false,
     val iconContent: (@Composable (Modifier) -> Unit)? = null,
     val onClick: () -> Unit,
 )
@@ -687,21 +689,29 @@ private fun ToolboxSystemTile(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.size(52.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    if (item.iconContent != null) {
-                        item.iconContent.invoke(Modifier.size(26.dp))
-                    } else {
-                        Icon(
-                            imageVector = item.icon,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(26.dp),
-                        )
+            if (item.fullBleedCustomIcon && item.iconContent != null) {
+                item.iconContent.invoke(
+                    Modifier
+                        .size(52.dp)
+                        .clip(RoundedCornerShape(percent = 20)),
+                )
+            } else {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.size(52.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        if (item.iconContent != null) {
+                            item.iconContent.invoke(Modifier.size(26.dp))
+                        } else {
+                            Icon(
+                                imageVector = item.icon,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(26.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -741,21 +751,29 @@ private fun ToolboxPluginCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.size(40.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    if (item.iconContent != null) {
-                        item.iconContent.invoke(Modifier.size(24.dp))
-                    } else {
-                        Icon(
-                            imageVector = item.icon,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(24.dp),
-                        )
+            if (item.fullBleedCustomIcon && item.iconContent != null) {
+                item.iconContent.invoke(
+                    Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(percent = 20)),
+                )
+            } else {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        if (item.iconContent != null) {
+                            item.iconContent.invoke(Modifier.size(24.dp))
+                        } else {
+                            Icon(
+                                imageVector = item.icon,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
                     }
                 }
             }

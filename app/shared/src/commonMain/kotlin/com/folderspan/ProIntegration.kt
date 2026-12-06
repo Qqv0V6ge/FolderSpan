@@ -35,6 +35,7 @@ import com.folderspan.pro.presentation.webrtc.WebRtcRoomState
 import com.folderspan.pro.presentation.webrtc.appDrawerWebRtc
 import com.folderspan.pro.presentation.webrtc.rememberAppDrawerWebRtcUiState
 import com.folderspan.pro.presentation.screen.feedback.ErrorLogFeedbackLaunch
+import com.folderspan.pro.presentation.screen.marketplace.InstalledPluginReportDialog
 import com.folderspan.pro.presentation.screen.membership.LocalMembershipResumeEffect
 import com.folderspan.pro.presentation.screen.sync.registerProDeviceSettingChangeSync
 import com.folderspan.pro.presentation.screen.sync.registerProSnapshotChangeSync
@@ -48,6 +49,7 @@ import com.folderspan.ui.effects.OnAppResumeEffect
 import com.folderspan.ui.effects.UserNotificationLifecycleEffect
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.state.main.MainState
+import com.folderspan.utils.ErrorLogFeedbackPayload
 import com.folderspan.utils.SettingsUtils
 import com.folderspan.plugin.PluginRepository
 import com.folderspan.plugin.PluginCurrentUser
@@ -88,6 +90,48 @@ internal fun pluginCurrentUser(session: AuthSession?): PluginCurrentUser? {
 internal fun proMarketplaceScreen(): AppScreenRoute? = ProRoutes.marketplaceScreen()
 internal fun proPluginSignInScreen(): AppScreenRoute? = ProRoutes.userProfileScreen()
 internal fun proPluginOrdersScreen(): AppScreenRoute? = ProRoutes.screen(ProPendingLoginRoute(ProAccountManagementRoute(AccountManagementSection.Orders)))
+internal fun proHasAccessToken(): Boolean = SessionManager.currentToken()?.isNotBlank() == true
+
+@Composable
+internal fun ProInstalledPluginReportDialog(
+    pluginId: String,
+    pluginName: String,
+    version: String,
+    onDismiss: () -> Unit,
+    onReported: () -> Unit,
+    onRequireSignIn: () -> Unit,
+    onOpenFeedback: (AppScreenRoute) -> Unit,
+) {
+    val settings = remember { createSettings() }
+    val services = remember(settings) { AppServices(settings) }
+    DisposableEffect(services) {
+        onDispose { services.close() }
+    }
+    InstalledPluginReportDialog(
+        pluginId = pluginId,
+        pluginName = pluginName,
+        version = version,
+        repository = services.pluginRepository,
+        settings = settings,
+        onDismiss = onDismiss,
+        onReported = onReported,
+        onRequireSignIn = onRequireSignIn,
+        onOpenFeedbackFallback = {
+            ErrorLogFeedbackLaunch.offer(
+                ErrorLogFeedbackPayload(
+                    summary = AppStrings.plugin_report_feedback_prefill.format(
+                        arg0 = pluginName,
+                        arg1 = pluginId,
+                        arg2 = version,
+                    ),
+                    logBytes = ByteArray(0),
+                ),
+            )
+            onDismiss()
+            onOpenFeedback(ProRoutes.feedbackScreen())
+        },
+    )
+}
 
 @Composable
 internal fun proPluginAuthorizationGeneration(): Long? = SessionManager.identityGenerations.collectAsState().value

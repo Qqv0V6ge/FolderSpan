@@ -17,34 +17,45 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.outlined.CleaningServices
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Extension
+import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Storefront
+import androidx.compose.material.icons.outlined.Terminal
+import androidx.compose.material.icons.outlined.TouchApp
+import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.folderspan.PRO_AVAILABLE
+import com.folderspan.ProInstalledPluginReportDialog
 import com.folderspan.ui.components.plugin.PluginEmptyState
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
+import com.folderspan.extensions.formatBytes
 import com.folderspan.plugin.*
+import com.folderspan.proHasAccessToken
 import com.folderspan.proMarketplaceScreen
 import com.folderspan.proPluginAuthorizationGeneration
 import com.folderspan.proPluginOrdersScreen
@@ -80,12 +91,14 @@ internal object PluginManageScreen : AppScreenRoute {
         val language = currentPluginLanguage()
         val repository = koinInject<PluginRepository>()
         val runtime = koinInject<PluginRuntimeManager>()
+        val storageCoordinator = koinInject<PluginStorageCoordinator>()
         val authorizationGeneration = proPluginAuthorizationGeneration()
         val resolver = koinInject<FileEndpointResolver>()
         val navigator = LocalAppNavigator.currentOrThrow
         val plugins by repository.plugins.collectAsState()
         val logs by runtime.logs.collectAsState()
         val runStates by runtime.states.collectAsState()
+        val businessChanges by repository.businessChanges.collectAsState()
         val runtimeUnavailable by runtime.unavailableReason.collectAsState()
         val storageFailures by repository.storageFailures.collectAsState()
         val recoveryErrors by PluginRecoveryStatus.errors.collectAsState()
@@ -98,6 +111,10 @@ internal object PluginManageScreen : AppScreenRoute {
         var busy by remember { mutableStateOf(false) }
         var selectingFile by remember { mutableStateOf(false) }
         var uninstall by remember { mutableStateOf<String?>(null) }
+        var reportingPlugin by remember { mutableStateOf<InstalledPlugin?>(null) }
+        var clearingStorageId by remember { mutableStateOf<String?>(null) }
+        var storageUsageRefreshTick by remember { mutableStateOf(0) }
+        var selectedStorageUsage by remember(selected) { mutableStateOf<PluginStorageUsage?>(null) }
         var signerConflict by remember { mutableStateOf<PluginSignerMismatchException?>(null) }
         var pendingPackage by remember { mutableStateOf<ByteArray?>(null) }
         var selectingKey by remember { mutableStateOf(false) }
@@ -105,6 +122,22 @@ internal object PluginManageScreen : AppScreenRoute {
         var authorizationRetryPackage by remember { mutableStateOf<ByteArray?>(null) }
         var installationFailure by remember { mutableStateOf<String?>(null) }
         LaunchedEffect(runtime) { runtime.toasts.collect { if (!it.global) snackbar.showSnackbar(it.message) } }
+        LaunchedEffect(
+            selected,
+            plugins[selected]?.packageDigest,
+            runStates[selected],
+            businessChanges[selected],
+            storageFailures[selected],
+            storageUsageRefreshTick,
+        ) {
+            val currentId = selected
+            if (currentId == null || currentId !in plugins) {
+                selectedStorageUsage = null
+            } else {
+                runCatching { storageCoordinator.flush(currentId) }
+                selectedStorageUsage = runCatching { repository.storageUsage(currentId) }.getOrNull()
+            }
+        }
         fun operation(pluginId: String? = null, installing: Boolean = false, action: suspend () -> Unit) {
             if (busy) return
             scope.launch {
@@ -204,7 +237,72 @@ internal object PluginManageScreen : AppScreenRoute {
             onPermission = { id, permission, enabled -> operation(id) { repository.setPermission(id, permission, enabled) } },
             onUninstall = { uninstall = it }, onClearLogs = { selected?.let(runtime::clearLogs) },
             onDirectories = { id -> editingDirectories = plugins[id] },
+            storageUsages = selected?.let { id -> selectedStorageUsage?.let { usage -> mapOf(id to usage) } }.orEmpty(),
+            onClearStorage = { id -> clearingStorageId = id },
+            onReport = if (PRO_AVAILABLE) {
+                { target ->
+                    if (proHasAccessToken()) {
+                        reportingPlugin = target
+                    } else {
+                        proPluginSignInScreen()?.let(navigator::push)
+                    }
+                }
+            } else {
+                null
+            },
         )
+        reportingPlugin?.let { target ->
+            ProInstalledPluginReportDialog(
+                pluginId = target.manifest.id,
+                pluginName = target.i18n.name(target.manifest, language),
+                version = target.manifest.version,
+                onDismiss = { reportingPlugin = null },
+                onReported = {
+                    reportingPlugin = null
+                    scope.launch { snackbar.showSnackbar(AppStrings.marketplace_report_success) }
+                },
+                onRequireSignIn = {
+                    reportingPlugin = null
+                    proPluginSignInScreen()?.let(navigator::push)
+                },
+                onOpenFeedback = { route -> navigator.push(route) },
+            )
+        }
+        clearingStorageId?.let { id ->
+            val targetPlugin = plugins[id]
+            val pluginDisplayName = targetPlugin?.let { it.i18n.name(it.manifest, language) } ?: id
+            val dataBytesText = (selectedStorageUsage?.takeIf { selected == id }?.dataBytes ?: 0L).formatBytes()
+            AlertDialog(
+                onDismissRequest = { clearingStorageId = null },
+                title = { Text(AppStrings.plugin_storage_clear_confirm_title) },
+                text = {
+                    Text(
+                        AppStrings.plugin_storage_clear_confirm_message.format(
+                            arg0 = pluginDisplayName,
+                            arg1 = dataBytesText,
+                        ),
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            clearingStorageId = null
+                            operation(id) {
+                                val result = repository.clearStorageData(id, confirmed = true)
+                                storageCoordinator.onExternalDataCleared(id, notifySync = result.hasPendingSyncChanges)
+                                storageUsageRefreshTick++
+                                snackbar.showSnackbar(AppStrings.plugin_storage_clear_success)
+                            }
+                        },
+                    ) {
+                        Text(AppStrings.plugin_storage_clear_action)
+                    }
+                },
+                dismissButton = {
+                    TextButton({ clearingStorageId = null }) { Text(AppStrings.ui_cancel) }
+                },
+            )
+        }
         editingDirectories?.let { current ->
             PluginDirectoryRuleDialog(current.manifest, current.directoryGrants,
                 availableSources = pluginDirectorySourceChoices(),
@@ -320,6 +418,9 @@ internal fun PluginManageContent(
     onAuthorizationRecovery: ((String?, PluginAuthorizationRecovery) -> Unit)? = null,
     installationFailure: String? = null,
     autoSelectFirstOnTwoPanes: Boolean = false,
+    storageUsages: Map<String, PluginStorageUsage> = emptyMap(),
+    onClearStorage: ((String) -> Unit)? = null,
+    onReport: ((InstalledPlugin) -> Unit)? = null,
 ) {
     var moreActions by remember { mutableStateOf(false) }
     var showFilterSheet by remember { mutableStateOf(false) }
@@ -656,19 +757,16 @@ internal fun PluginManageContent(
                                                         }
                                                     },
                                                     leadingContent = {
-                                                        Surface(
-                                                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer,
-                                                            shape = MaterialTheme.shapes.small,
-                                                            modifier = Modifier.size(40.dp),
-                                                        ) {
-                                                            Box(contentAlignment = Alignment.Center) {
-                                                                PluginPackageIcon(
-                                                                    plugin,
-                                                                    plugin.manifest.icon,
-                                                                    tint = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer,
-                                                                )
-                                                            }
-                                                        }
+                                                        PluginContainerPackageIcon(
+                                                            plugin = plugin,
+                                                            name = plugin.manifest.icon,
+                                                            containerSize = 40.dp,
+                                                            fallbackIconSize = 24.dp,
+                                                            fallbackShape = MaterialTheme.shapes.small,
+                                                            fallbackContainerColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer,
+                                                            fallbackTint = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer,
+                                                            modifier = Modifier.testTag("plugin-list-icon-${plugin.manifest.id}"),
+                                                        )
                                                     },
                                                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                                                 )
@@ -754,6 +852,9 @@ internal fun PluginManageContent(
                                         authorizationFailures[it.manifest.id],
                                         onAuthorizationRecovery?.let { recover -> { recovery -> recover(it.manifest.id, recovery) } },
                                         storageFailures[it.manifest.id],
+                                        storageUsage = storageUsages[it.manifest.id],
+                                        onClearStorage = onClearStorage,
+                                        onReport = onReport,
                                     )
                                 }
                             }
@@ -961,289 +1062,1294 @@ private fun PluginManageFilterSheet(
     }
 }
 
+private fun pluginGroupedCardShape(index: Int, count: Int): RoundedCornerShape {
+    val corner = 16.dp
+    return when {
+        count <= 1 -> RoundedCornerShape(corner)
+        index == 0 -> RoundedCornerShape(topStart = corner, topEnd = corner)
+        index == count - 1 -> RoundedCornerShape(bottomStart = corner, bottomEnd = corner)
+        else -> RoundedCornerShape(0.dp)
+    }
+}
+
 @Composable
-private fun PluginDetails(
-    plugin: InstalledPlugin, logs: List<PluginLogEntry>, busy: Boolean,
-    onEnabled: (String, Boolean) -> Unit, onPermission: (String, String, Boolean) -> Unit,
-    onUninstall: (String) -> Unit, onClearLogs: () -> Unit, modifier: Modifier = Modifier,
-    onDirectories: (String) -> Unit = {},
-    language: String = "en",
-    authorizationFailure: PluginLicenseFailure? = null,
-    onAuthorizationRecovery: ((PluginAuthorizationRecovery) -> Unit)? = null,
-    storageFailure: String? = null,
+private fun PluginDetailSectionHeader(
+    title: String,
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+    badgeText: String? = null,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 32.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(18.dp),
+        )
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.semantics { heading() },
+        )
+        if (badgeText != null) {
+            Surface(
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.75f),
+                shape = RoundedCornerShape(999.dp),
+            ) {
+                Text(
+                    text = badgeText,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        trailing?.invoke()
+    }
+}
+
+@Composable
+private fun PluginStorageMetricTile(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    emphasized: Boolean = false,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = RoundedCornerShape(12.dp),
+        modifier = modifier,
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = if (emphasized) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (emphasized) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PluginEnabledStatusCard(
+    plugin: InstalledPlugin,
+    busy: Boolean,
+    storageFailure: String?,
+    authorizationFailure: PluginLicenseFailure?,
+    onEnabled: (String, Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    showReadyHintWhenHealthy: Boolean = false,
+    includeOnlineConditions: Boolean = false,
 ) {
     val manifest = plugin.manifest
-    var level by remember(manifest.id) { mutableStateOf<String?>(null) }
-    val visibleLogs = logs.filter { level == null || it.level == level }
-    Box(modifier) {
-        LazyColumn(
-            Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+    val statusText = authorizationFailure?.let { pluginAuthorizationMessage(it).title }
+        ?: plugin.incompatibleReason
+        ?: when {
+            !plugin.enabled -> AppStrings.plugin_disabled
+            manifest.licensing.mode == "account-online" -> AppStrings.plugin_license_enabled_intent
+            showReadyHintWhenHealthy -> AppStrings.plugin_enabled_ready_hint
+            else -> null
+        }
+
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(16.dp),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-        item("identity") {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.size(52.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            PluginPackageIcon(
-                                plugin,
-                                manifest.icon,
-                                modifier = Modifier.size(28.dp),
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            )
-                        }
-                    }
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
+                    Text(
+                        text = AppStrings.plugin_enabled,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    statusText?.let { text ->
                         Text(
-                            text = plugin.i18n.name(manifest, language),
-                            style = MaterialTheme.typography.headlineSmall,
-                        )
-                        Text(
-                            text = "${manifest.id} · ${manifest.version}",
-                            style = MaterialTheme.typography.bodyMedium,
+                            text = text,
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    OutlinedButton(
-                        onClick = { onUninstall(manifest.id) },
-                        enabled = !busy,
-                        shapes = ButtonDefaults.shapes(),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = MaterialTheme.colorScheme.error,
-                        ),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.DeleteOutline,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(AppStrings.plugin_uninstall)
-                    }
                 }
-                plugin.i18n.description(manifest, language)?.let {
+                Switch(
+                    checked = plugin.enabled,
+                    onCheckedChange = { onEnabled(manifest.id, it) },
+                    enabled = !busy && storageFailure == null && plugin.incompatibleReason == null,
+                )
+            }
+            if (includeOnlineConditions && manifest.licensing.mode == "account-online") {
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.VerifiedUser,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 2.dp).size(18.dp),
+                    )
                     Text(
-                        text = it,
-                        style = MaterialTheme.typography.bodyMedium,
+                        text = AppStrings.plugin_license_online_conditions,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
         }
-
-        item("enabled-switch") {
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                shape = MaterialTheme.shapes.medium,
-            ) {
-                ListItem(
-                    headlineContent = { Text(AppStrings.plugin_enabled) },
-                    supportingContent = {
-                        val statusText = authorizationFailure?.let { pluginAuthorizationMessage(it).title }
-                            ?: plugin.incompatibleReason
-                            ?: when {
-                                !plugin.enabled -> AppStrings.plugin_disabled
-                                manifest.licensing.mode == "account-online" -> AppStrings.plugin_license_enabled_intent
-                                else -> null
-                            }
-                        statusText?.let { Text(it) }
-                    },
-                    trailingContent = {
-                        Switch(plugin.enabled, { onEnabled(manifest.id, it) }, enabled = !busy && storageFailure == null && plugin.incompatibleReason == null)
-                    },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
-            }
-        }
-
-        storageFailure?.let { reason ->
-            item("storage-failure") {
-                StatusWidget(AppStrings.ui_error, supportingText = reason,
-                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                    liveRegionMode = LiveRegionMode.Assertive,
-                ) { Icon(Icons.Outlined.Info, null, Modifier.size(StatusWidgetDefaults.VisualSize)) }
-            }
-        }
-
-          authorizationFailure?.let { reason ->
-              item("authorization") { PluginAuthorizationFeedback(reason, onRecover = onAuthorizationRecovery,
-                  pluginName = plugin.i18n.name(manifest, language)) }
-          }
-
-          if (manifest.licensing.mode == "account-online") {
-              item("online-conditions") {
-                  Text(AppStrings.plugin_license_online_conditions, style = MaterialTheme.typography.bodyMedium)
-              }
-          }
-
-        if (manifest.permissions.isNotEmpty()) {
-            item("permissions-header") {
-                Text(
-                    text = AppStrings.plugin_permissions,
-                    modifier = Modifier.padding(top = 8.dp).semantics { heading() },
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-            manifest.permissions.forEachIndexed { index, permission ->
-                item("permission-$index") {
-                    ListItem(
-                        headlineContent = { Text(pluginPermissionLabel(permission)) },
-                        trailingContent = {
-                            Checkbox(
-                                permission in plugin.grants,
-                                { onPermission(manifest.id, permission, it) },
-                                enabled = !busy && storageFailure == null
-                            )
-                        },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent)
-                    )
-                }
-            }
-
-            if (manifest.permissions.any { it.startsWith("files.") } || "network" in manifest.permissions) {
-                item("scope-details") {
-                    PluginScopeDetails(manifest, directories = plugin.directoryGrants)
-                    if (manifest.permissions.any { it.startsWith("files.") }) {
-                        TextButton({ onDirectories(manifest.id) }, enabled = !busy && storageFailure == null) { Text("编辑目录授权") }
-                    }
-                }
-            }
-        }
-
-        if (manifest.contributes.toolboxPages.isNotEmpty() || manifest.contributes.fileActions.isNotEmpty()) {
-            item("contributions-header") {
-                Text(
-                    text = "功能扩展",
-                    modifier = Modifier.padding(top = 8.dp).semantics { heading() },
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-            manifest.contributes.toolboxPages.forEach { page ->
-                item("page-${page.id}") {
-                    ListItem(
-                        headlineContent = { Text(plugin.i18n.pageTitle(page, language)) },
-                        supportingContent = { Text(AppStrings.plugin_pages) },
-                        leadingContent = { PluginPackageIcon(plugin, page.icon) },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent)
-                    )
-                }
-            }
-            manifest.contributes.fileActions.forEach { action ->
-                item("action-${action.id}") {
-                    ListItem(
-                        headlineContent = { Text(plugin.i18n.actionTitle(action, language)) },
-                        supportingContent = { Text(AppStrings.plugin_actions) },
-                        leadingContent = { PluginPackageIcon(plugin, action.icon) },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent)
-                    )
-                }
-            }
-        }
-
-        item("logs-header") {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = AppStrings.plugin_logs,
-                    Modifier.weight(1f).semantics { heading() },
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                TextButton(onClearLogs, enabled = logs.isNotEmpty()) {
-                    Text(AppStrings.plugin_clear_logs)
-                }
-            }
-        }
-
-        item("logs-filter") {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                (listOf<String?>(null) + listOf("log", "info", "warn", "error")).forEach { filter ->
-                    FilterChip(
-                        selected = level == filter,
-                        onClick = { level = filter },
-                        label = { Text(filter ?: AppStrings.plugin_all_logs) }
-                    )
-                }
-            }
-        }
-
-        if (visibleLogs.isEmpty()) {
-            item("logs-empty") {
-                Text(
-                    text = AppStrings.plugin_logs_empty,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 16.dp)
-                )
-            }
-        } else {
-            visibleLogs.forEach { entry ->
-                item("log-${entry.sequence}") {
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = when(entry.level) {
-                            "error" -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.3f)
-                            "warn" -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.3f)
-                            else -> MaterialTheme.colorScheme.surfaceContainerLow
-                        },
-                    ) {
-                        ListItem(
-                            headlineContent = {
-                                Text(
-                                    text = entry.message,
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
-                            },
-                            supportingContent = {
-                                Text(
-                                    text = "${entry.time} [${entry.level.uppercase()}]",
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
-                            },
-                            colors = ListItemDefaults.colors(
-                                containerColor = Color.Transparent,
-                                headlineColor = when(entry.level) {
-                                    "error" -> MaterialTheme.colorScheme.error
-                                    "warn" -> MaterialTheme.colorScheme.tertiary
-                                    else -> MaterialTheme.colorScheme.onSurface
-                                },
-                            ),
-                        )
-                    }
-                }
-            }
-        }
-    }
     }
 }
 
 @Composable
-private fun PluginInstallFileDialog(onDismiss: () -> Unit, extension: String = "fsplugin", onFile: (FileSimpleInfo) -> Unit) {
+private fun PluginStorageUsageSection(
+    pluginId: String,
+    usage: PluginStorageUsage,
+    busy: Boolean,
+    storageFailure: String?,
+    onClearStorage: ((String) -> Unit)?,
+    isNarrowDetail: Boolean,
+    modifier: Modifier = Modifier,
+    fillCardHeight: Boolean = false,
+) {
+    val canClearData = !busy && storageFailure == null && onClearStorage != null && usage.dataBytes > 0L
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        PluginDetailSectionHeader(
+            title = AppStrings.plugin_storage_section_title,
+            icon = Icons.Outlined.Storage,
+            trailing = if (onClearStorage != null) {
+                {
+                    FilledTonalButton(
+                        onClick = { onClearStorage(pluginId) },
+                        enabled = canClearData,
+                        shapes = ButtonDefaults.shapes(),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        modifier = Modifier
+                            .height(32.dp)
+                            .testTag("plugin-clear-storage-button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.CleaningServices,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = AppStrings.plugin_storage_clear_action,
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
+                }
+            } else {
+                null
+            },
+        )
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (fillCardHeight) Modifier.weight(1f) else Modifier)
+                .testTag("plugin-storage-card"),
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (isNarrowDetail) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PluginStorageMetricTile(
+                            label = AppStrings.plugin_storage_total,
+                            value = usage.totalBytes.formatBytes(),
+                            emphasized = true,
+                            modifier = Modifier.fillMaxWidth().testTag("plugin-storage-total"),
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            PluginStorageMetricTile(
+                                label = AppStrings.plugin_storage_package,
+                                value = usage.packageBytes.formatBytes(),
+                                modifier = Modifier.weight(1f).testTag("plugin-storage-package"),
+                            )
+                            PluginStorageMetricTile(
+                                label = AppStrings.plugin_storage_data,
+                                value = usage.dataBytes.formatBytes(),
+                                emphasized = usage.dataBytes > 0L,
+                                modifier = Modifier.weight(1f).testTag("plugin-storage-data"),
+                            )
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        PluginStorageMetricTile(
+                            label = AppStrings.plugin_storage_total,
+                            value = usage.totalBytes.formatBytes(),
+                            emphasized = true,
+                            modifier = Modifier.weight(1f).testTag("plugin-storage-total"),
+                        )
+                        PluginStorageMetricTile(
+                            label = AppStrings.plugin_storage_package,
+                            value = usage.packageBytes.formatBytes(),
+                            modifier = Modifier.weight(1f).testTag("plugin-storage-package"),
+                        )
+                        PluginStorageMetricTile(
+                            label = AppStrings.plugin_storage_data,
+                            value = usage.dataBytes.formatBytes(),
+                            emphasized = usage.dataBytes > 0L,
+                            modifier = Modifier.weight(1f).testTag("plugin-storage-data"),
+                        )
+                    }
+                }
+                Text(
+                    text = if (usage.dataBytes > 0L) {
+                        AppStrings.plugin_storage_clear_hint
+                    } else {
+                        AppStrings.plugin_storage_clear_empty_hint
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PluginPermissionRowContent(
+    permission: String,
+    checked: Boolean,
+    enabled: Boolean,
+    onToggle: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled) { onToggle(!checked) }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = pluginPermissionLabel(permission),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+        )
+        Checkbox(
+            checked = checked,
+            onCheckedChange = onToggle,
+            enabled = enabled,
+        )
+    }
+}
+
+@Composable
+private fun PluginContributionItemRow(
+    plugin: InstalledPlugin,
+    iconPath: String?,
+    title: String,
+    subtitle: String,
+    iconContainerColor: Color,
+    iconTint: Color,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 11.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PluginContainerPackageIcon(
+            plugin = plugin,
+            name = iconPath,
+            containerSize = 34.dp,
+            fallbackIconSize = 18.dp,
+            fallbackShape = RoundedCornerShape(10.dp),
+            fallbackContainerColor = iconContainerColor,
+            fallbackTint = iconTint,
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PluginContributionSubheader(
+    icon: ImageVector,
+    label: String,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(16.dp),
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PluginDetails(
+    plugin: InstalledPlugin,
+    logs: List<PluginLogEntry>,
+    busy: Boolean,
+    onEnabled: (String, Boolean) -> Unit,
+    onPermission: (String, String, Boolean) -> Unit,
+    onUninstall: (String) -> Unit,
+    onClearLogs: () -> Unit,
+    modifier: Modifier = Modifier,
+    onDirectories: (String) -> Unit = {},
+    language: String = "en",
+    authorizationFailure: PluginLicenseFailure? = null,
+    onAuthorizationRecovery: ((PluginAuthorizationRecovery) -> Unit)? = null,
+    storageFailure: String? = null,
+    storageUsage: PluginStorageUsage? = null,
+    onClearStorage: ((String) -> Unit)? = null,
+    onReport: ((InstalledPlugin) -> Unit)? = null,
+) {
+    val manifest = plugin.manifest
+    var level by remember(manifest.id) { mutableStateOf<String?>(null) }
+    val visibleLogs = logs.filter { level == null || it.level == level }
+    val permissionsList = remember(manifest.permissions) { manifest.permissions.toList() }
+    val grantedPermissionCount = remember(manifest.permissions, plugin.grants) {
+        manifest.permissions.count { it in plugin.grants }
+    }
+    val hasScopeSection = manifest.permissions.any { it.startsWith("files.") } || "network" in manifest.permissions
+    val showStorageSection = storageUsage != null || onClearStorage != null
+    val resolvedUsage = storageUsage ?: PluginStorageUsage(packageBytes = 0L, dataBytes = 0L)
+    val toolboxPages = manifest.contributes.toolboxPages
+    val fileActions = manifest.contributes.fileActions
+
+    BoxWithConstraints(modifier) {
+        val horizontalPadding = if (maxWidth >= 600.dp) 24.dp else 16.dp
+        val isNarrowDetail = maxWidth < 460.dp
+        val isWideDetail = maxWidth >= 820.dp
+
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("plugin-details-list"),
+            contentPadding = PaddingValues(
+                start = horizontalPadding,
+                end = horizontalPadding,
+                top = 18.dp,
+                bottom = 28.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
+        ) {
+            item("identity") {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        PluginContainerPackageIcon(
+                            plugin = plugin,
+                            name = manifest.icon,
+                            containerSize = 52.dp,
+                            fallbackIconSize = 28.dp,
+                            fallbackShape = RoundedCornerShape(14.dp),
+                            fallbackContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            fallbackTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.testTag("plugin-detail-header-icon"),
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = plugin.i18n.name(manifest, language),
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = "${manifest.id} · ${manifest.version}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (!isNarrowDetail) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (onReport != null) {
+                                    OutlinedButton(
+                                        onClick = { onReport(plugin) },
+                                        enabled = !busy,
+                                        shapes = ButtonDefaults.shapes(),
+                                        modifier = Modifier.testTag("plugin-report-button"),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Flag,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(AppStrings.marketplace_report)
+                                    }
+                                }
+                                OutlinedButton(
+                                    onClick = { onUninstall(manifest.id) },
+                                    enabled = !busy,
+                                    shapes = ButtonDefaults.shapes(),
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        contentColor = MaterialTheme.colorScheme.error,
+                                    ),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.DeleteOutline,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(AppStrings.plugin_uninstall)
+                                }
+                            }
+                        }
+                    }
+                    plugin.i18n.description(manifest, language)?.takeIf { it.isNotBlank() }?.let { description ->
+                        Text(
+                            text = description,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    if (isNarrowDetail) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            OutlinedButton(
+                                onClick = { onUninstall(manifest.id) },
+                                enabled = !busy,
+                                shapes = ButtonDefaults.shapes(),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    contentColor = MaterialTheme.colorScheme.error,
+                                ),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.DeleteOutline,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(AppStrings.plugin_uninstall)
+                            }
+                            if (onReport != null) {
+                                OutlinedButton(
+                                    onClick = { onReport(plugin) },
+                                    enabled = !busy,
+                                    shapes = ButtonDefaults.shapes(),
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                                    modifier = Modifier.testTag("plugin-report-button"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Flag,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(AppStrings.marketplace_report)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (isWideDetail && showStorageSection) {
+                storageFailure?.let { reason ->
+                    item("storage-failure") {
+                        Box(Modifier.fillMaxWidth().padding(top = 14.dp)) {
+                            StatusWidget(
+                                AppStrings.ui_error,
+                                supportingText = reason,
+                                containerColor = MaterialTheme.colorScheme.errorContainer,
+                                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                                liveRegionMode = LiveRegionMode.Assertive,
+                            ) {
+                                Icon(Icons.Outlined.Info, null, Modifier.size(StatusWidgetDefaults.VisualSize))
+                            }
+                        }
+                    }
+                }
+
+                authorizationFailure?.let { reason ->
+                    item("authorization") {
+                        Box(Modifier.fillMaxWidth().padding(top = 14.dp)) {
+                            PluginAuthorizationFeedback(
+                                reason,
+                                onRecover = onAuthorizationRecovery,
+                                pluginName = plugin.i18n.name(manifest, language),
+                            )
+                        }
+                    }
+                }
+
+                item("overview-row") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 20.dp)
+                            .height(IntrinsicSize.Max),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            PluginDetailSectionHeader(
+                                title = AppStrings.plugin_filter_status,
+                                icon = Icons.Default.Tune,
+                            )
+                            PluginEnabledStatusCard(
+                                plugin = plugin,
+                                busy = busy,
+                                storageFailure = storageFailure,
+                                authorizationFailure = authorizationFailure,
+                                onEnabled = onEnabled,
+                                showReadyHintWhenHealthy = true,
+                                includeOnlineConditions = true,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        PluginStorageUsageSection(
+                            pluginId = manifest.id,
+                            usage = resolvedUsage,
+                            busy = busy,
+                            storageFailure = storageFailure,
+                            onClearStorage = onClearStorage,
+                            isNarrowDetail = false,
+                            fillCardHeight = true,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                        )
+                    }
+                }
+            } else {
+                item("enabled-switch") {
+                    Box(Modifier.fillMaxWidth().padding(top = 14.dp)) {
+                        PluginEnabledStatusCard(
+                            plugin = plugin,
+                            busy = busy,
+                            storageFailure = storageFailure,
+                            authorizationFailure = authorizationFailure,
+                            onEnabled = onEnabled,
+                            showReadyHintWhenHealthy = isWideDetail,
+                            includeOnlineConditions = false,
+                        )
+                    }
+                }
+
+                storageFailure?.let { reason ->
+                    item("storage-failure") {
+                        Box(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                            StatusWidget(
+                                AppStrings.ui_error,
+                                supportingText = reason,
+                                containerColor = MaterialTheme.colorScheme.errorContainer,
+                                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                                liveRegionMode = LiveRegionMode.Assertive,
+                            ) {
+                                Icon(Icons.Outlined.Info, null, Modifier.size(StatusWidgetDefaults.VisualSize))
+                            }
+                        }
+                    }
+                }
+
+                authorizationFailure?.let { reason ->
+                    item("authorization") {
+                        Box(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                            PluginAuthorizationFeedback(
+                                reason,
+                                onRecover = onAuthorizationRecovery,
+                                pluginName = plugin.i18n.name(manifest, language),
+                            )
+                        }
+                    }
+                }
+
+                if (manifest.licensing.mode == "account-online") {
+                    item("online-conditions") {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 12.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.Top,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.VerifiedUser,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(top = 2.dp).size(18.dp),
+                                )
+                                Text(
+                                    text = AppStrings.plugin_license_online_conditions,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (showStorageSection) {
+                    item("storage-usage") {
+                        PluginStorageUsageSection(
+                            pluginId = manifest.id,
+                            usage = resolvedUsage,
+                            busy = busy,
+                            storageFailure = storageFailure,
+                            onClearStorage = onClearStorage,
+                            isNarrowDetail = isNarrowDetail,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 20.dp),
+                        )
+                    }
+                }
+            }
+
+            if (permissionsList.isNotEmpty()) {
+                if (isWideDetail && hasScopeSection) {
+                    item("permissions-scope-row") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 22.dp),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1.08f),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                PluginDetailSectionHeader(
+                                    title = AppStrings.plugin_permissions,
+                                    icon = Icons.Default.Security,
+                                    badgeText = AppStrings.plugin_permissions_granted_summary.format(
+                                        arg0 = grantedPermissionCount.toString(),
+                                        arg1 = permissionsList.size.toString(),
+                                    ),
+                                )
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    shape = RoundedCornerShape(16.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Column {
+                                        permissionsList.forEachIndexed { index, permission ->
+                                            PluginPermissionRowContent(
+                                                permission = permission,
+                                                checked = permission in plugin.grants,
+                                                enabled = !busy && storageFailure == null,
+                                                onToggle = { onPermission(manifest.id, permission, it) },
+                                            )
+                                            if (index < permissionsList.lastIndex) {
+                                                HorizontalDivider(
+                                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            Column(
+                                modifier = Modifier.weight(0.92f),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                PluginDetailSectionHeader(
+                                    title = AppStrings.plugin_access_scope,
+                                    icon = Icons.Outlined.FolderOpen,
+                                )
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    shape = RoundedCornerShape(16.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    PluginScopeDetails(
+                                        manifest = manifest,
+                                        modifier = Modifier.padding(16.dp),
+                                        directories = plugin.directoryGrants,
+                                        onEditDirectories = if (manifest.permissions.any { it.startsWith("files.") }) {
+                                            { onDirectories(manifest.id) }
+                                        } else {
+                                            null
+                                        },
+                                        editDirectoriesEnabled = !busy && storageFailure == null,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else if (isWideDetail && permissionsList.size >= 2) {
+                    item("permissions-grid") {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 22.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            PluginDetailSectionHeader(
+                                title = AppStrings.plugin_permissions,
+                                icon = Icons.Default.Security,
+                                badgeText = AppStrings.plugin_permissions_granted_summary.format(
+                                    arg0 = grantedPermissionCount.toString(),
+                                    arg1 = permissionsList.size.toString(),
+                                ),
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                permissionsList.chunked(2).forEach { pair ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                    ) {
+                                        pair.forEach { permission ->
+                                            Surface(
+                                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                                shape = RoundedCornerShape(14.dp),
+                                                modifier = Modifier.weight(1f),
+                                            ) {
+                                                PluginPermissionRowContent(
+                                                    permission = permission,
+                                                    checked = permission in plugin.grants,
+                                                    enabled = !busy && storageFailure == null,
+                                                    onToggle = { onPermission(manifest.id, permission, it) },
+                                                )
+                                            }
+                                        }
+                                        if (pair.size == 1) {
+                                            Spacer(Modifier.weight(1f))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    item("permissions-header") {
+                        PluginDetailSectionHeader(
+                            title = AppStrings.plugin_permissions,
+                            icon = Icons.Default.Security,
+                            badgeText = AppStrings.plugin_permissions_granted_summary.format(
+                                arg0 = grantedPermissionCount.toString(),
+                                arg1 = permissionsList.size.toString(),
+                            ),
+                            modifier = Modifier.padding(top = 20.dp, bottom = 10.dp),
+                        )
+                    }
+                    permissionsList.forEachIndexed { index, permission ->
+                        item("permission-$index") {
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                shape = pluginGroupedCardShape(index, permissionsList.size),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column {
+                                    PluginPermissionRowContent(
+                                        permission = permission,
+                                        checked = permission in plugin.grants,
+                                        enabled = !busy && storageFailure == null,
+                                        onToggle = { onPermission(manifest.id, permission, it) },
+                                    )
+                                    if (index < permissionsList.lastIndex) {
+                                        HorizontalDivider(
+                                            modifier = Modifier.padding(horizontal = 16.dp),
+                                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (hasScopeSection) {
+                        item("scope-details") {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 20.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                PluginDetailSectionHeader(
+                                    title = AppStrings.plugin_access_scope,
+                                    icon = Icons.Outlined.FolderOpen,
+                                )
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    shape = RoundedCornerShape(16.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    PluginScopeDetails(
+                                        manifest = manifest,
+                                        modifier = Modifier.padding(16.dp),
+                                        directories = plugin.directoryGrants,
+                                        onEditDirectories = if (manifest.permissions.any { it.startsWith("files.") }) {
+                                            { onDirectories(manifest.id) }
+                                        } else {
+                                            null
+                                        },
+                                        editDirectoriesEnabled = !busy && storageFailure == null,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (toolboxPages.isNotEmpty() || fileActions.isNotEmpty()) {
+                if (isWideDetail) {
+                    item("contributions-wide") {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 22.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            PluginDetailSectionHeader(
+                                title = AppStrings.plugin_extensions,
+                                icon = Icons.Outlined.Extension,
+                                badgeText = (toolboxPages.size + fileActions.size).toString(),
+                            )
+                            if (toolboxPages.isNotEmpty() && fileActions.isNotEmpty()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                    verticalAlignment = Alignment.Top,
+                                ) {
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        PluginContributionSubheader(
+                                            icon = Icons.Outlined.Widgets,
+                                            label = "${AppStrings.plugin_pages} (${toolboxPages.size})",
+                                        )
+                                        Surface(
+                                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                            shape = RoundedCornerShape(16.dp),
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) {
+                                            Column {
+                                                toolboxPages.forEachIndexed { index, page ->
+                                                    PluginContributionItemRow(
+                                                        plugin = plugin,
+                                                        iconPath = page.icon,
+                                                        title = plugin.i18n.pageTitle(page, language),
+                                                        subtitle = page.id,
+                                                        iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                                        iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                    )
+                                                    if (index < toolboxPages.lastIndex) {
+                                                        HorizontalDivider(
+                                                            modifier = Modifier.padding(horizontal = 16.dp),
+                                                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        PluginContributionSubheader(
+                                            icon = Icons.Outlined.TouchApp,
+                                            label = "${AppStrings.plugin_actions} (${fileActions.size})",
+                                        )
+                                        Surface(
+                                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                            shape = RoundedCornerShape(16.dp),
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) {
+                                            Column {
+                                                fileActions.forEachIndexed { index, action ->
+                                                    PluginContributionItemRow(
+                                                        plugin = plugin,
+                                                        iconPath = action.icon,
+                                                        title = plugin.i18n.actionTitle(action, language),
+                                                        subtitle = action.id,
+                                                        iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f),
+                                                        iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                                    )
+                                                    if (index < fileActions.lastIndex) {
+                                                        HorizontalDivider(
+                                                            modifier = Modifier.padding(horizontal = 16.dp),
+                                                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            } else if (toolboxPages.isNotEmpty()) {
+                                PluginContributionSubheader(
+                                    icon = Icons.Outlined.Widgets,
+                                    label = "${AppStrings.plugin_pages} (${toolboxPages.size})",
+                                )
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    toolboxPages.chunked(2).forEach { pair ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                        ) {
+                                            pair.forEach { page ->
+                                                Surface(
+                                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                                    shape = RoundedCornerShape(14.dp),
+                                                    modifier = Modifier.weight(1f),
+                                                ) {
+                                                    PluginContributionItemRow(
+                                                        plugin = plugin,
+                                                        iconPath = page.icon,
+                                                        title = plugin.i18n.pageTitle(page, language),
+                                                        subtitle = page.id,
+                                                        iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                                        iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                    )
+                                                }
+                                            }
+                                            if (pair.size == 1 && toolboxPages.size > 1) {
+                                                Spacer(Modifier.weight(1f))
+                                            }
+                                        }
+                                    }
+                                }
+                            } else {
+                                PluginContributionSubheader(
+                                    icon = Icons.Outlined.TouchApp,
+                                    label = "${AppStrings.plugin_actions} (${fileActions.size})",
+                                )
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    fileActions.chunked(2).forEach { pair ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                        ) {
+                                            pair.forEach { action ->
+                                                Surface(
+                                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                                    shape = RoundedCornerShape(14.dp),
+                                                    modifier = Modifier.weight(1f),
+                                                ) {
+                                                    PluginContributionItemRow(
+                                                        plugin = plugin,
+                                                        iconPath = action.icon,
+                                                        title = plugin.i18n.actionTitle(action, language),
+                                                        subtitle = action.id,
+                                                        iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f),
+                                                        iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                                    )
+                                                }
+                                            }
+                                            if (pair.size == 1 && fileActions.size > 1) {
+                                                Spacer(Modifier.weight(1f))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    item("contributions-header") {
+                        PluginDetailSectionHeader(
+                            title = AppStrings.plugin_extensions,
+                            icon = Icons.Outlined.Extension,
+                            badgeText = (toolboxPages.size + fileActions.size).toString(),
+                            modifier = Modifier.padding(top = 20.dp, bottom = 10.dp),
+                        )
+                    }
+                    if (toolboxPages.isNotEmpty()) {
+                        item("pages-subheader") {
+                            PluginContributionSubheader(
+                                icon = Icons.Outlined.Widgets,
+                                label = "${AppStrings.plugin_pages} (${toolboxPages.size})",
+                                modifier = Modifier.padding(bottom = 8.dp),
+                            )
+                        }
+                        toolboxPages.forEachIndexed { index, page ->
+                            item("page-${page.id}") {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    shape = pluginGroupedCardShape(index, toolboxPages.size),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Column {
+                                        PluginContributionItemRow(
+                                            plugin = plugin,
+                                            iconPath = page.icon,
+                                            title = plugin.i18n.pageTitle(page, language),
+                                            subtitle = page.id,
+                                            iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                            iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        )
+                                        if (index < toolboxPages.lastIndex) {
+                                            HorizontalDivider(
+                                                modifier = Modifier.padding(horizontal = 16.dp),
+                                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (fileActions.isNotEmpty()) {
+                        item("actions-subheader") {
+                            PluginContributionSubheader(
+                                icon = Icons.Outlined.TouchApp,
+                                label = "${AppStrings.plugin_actions} (${fileActions.size})",
+                                modifier = Modifier.padding(
+                                    top = if (toolboxPages.isNotEmpty()) 14.dp else 0.dp,
+                                    bottom = 8.dp,
+                                ),
+                            )
+                        }
+                        fileActions.forEachIndexed { index, action ->
+                            item("action-${action.id}") {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    shape = pluginGroupedCardShape(index, fileActions.size),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Column {
+                                        PluginContributionItemRow(
+                                            plugin = plugin,
+                                            iconPath = action.icon,
+                                            title = plugin.i18n.actionTitle(action, language),
+                                            subtitle = action.id,
+                                            iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f),
+                                            iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                        )
+                                        if (index < fileActions.lastIndex) {
+                                            HorizontalDivider(
+                                                modifier = Modifier.padding(horizontal = 16.dp),
+                                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            item("logs-header") {
+                PluginDetailSectionHeader(
+                    title = AppStrings.plugin_logs,
+                    icon = Icons.Outlined.Terminal,
+                    badgeText = if (logs.isNotEmpty()) logs.size.toString() else null,
+                    modifier = Modifier.padding(top = 22.dp, bottom = 6.dp),
+                    trailing = {
+                        TextButton(
+                            onClick = onClearLogs,
+                            enabled = logs.isNotEmpty(),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        ) {
+                            Text(AppStrings.plugin_clear_logs)
+                        }
+                    },
+                )
+            }
+
+            item("logs-filter") {
+                FlowRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    (listOf<String?>(null) + listOf("log", "info", "warn", "error")).forEach { filter ->
+                        FilterChip(
+                            selected = level == filter,
+                            onClick = { level = filter },
+                            label = { Text(filter ?: AppStrings.plugin_all_logs) },
+                        )
+                    }
+                }
+            }
+
+            if (visibleLogs.isEmpty()) {
+                item("logs-empty") {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = AppStrings.plugin_logs_empty,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 18.dp),
+                        )
+                    }
+                }
+            } else {
+                visibleLogs.forEachIndexed { index, entry ->
+                    item("log-${entry.sequence}") {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = when (entry.level) {
+                                "error" -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f)
+                                "warn" -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.4f)
+                                else -> MaterialTheme.colorScheme.surfaceContainerLow
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = if (index == 0) 0.dp else 6.dp),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    text = entry.message,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = when (entry.level) {
+                                        "error" -> MaterialTheme.colorScheme.error
+                                        "warn" -> MaterialTheme.colorScheme.tertiary
+                                        else -> MaterialTheme.colorScheme.onSurface
+                                    },
+                                )
+                                Text(
+                                    text = "${entry.time} [${entry.level.uppercase()}]",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PluginInstallFileDialog(onDismiss: () -> Unit, extension: String = "fsplugin", onFile: (FileSimpleInfo) -> Unit) {
     var selected by remember { mutableStateOf<FileSimpleInfo?>(null) }
     val title = if (extension == "fsplugin-key") AppStrings.plugin_select_key else AppStrings.plugin_install
+    val featureKey = if (extension == "fsplugin-key") {
+        FileSelectorFeatureKeys.PLUGIN_INSTALL_KEY
+    } else {
+        FileSelectorFeatureKeys.PLUGIN_INSTALL_PACKAGE
+    }
+    val pathMemory = rememberFileSelectorPathMemory(
+        featureKey = featureKey,
+        defaultOpenPath = PathUtils.getHomePath(),
+    )
     FullSizeFileSelectorDialog(onDismiss, title = { Text(title) },
         dismissButton = { TextButton(onDismiss) { Text(AppStrings.ui_cancel) } },
-        confirmButton = { Button({ selected?.let(onFile) }, enabled = selected != null) { Text(AppStrings.ui_confirm) } }) {
-        FileSelectorEntryRegion(openPath = PathUtils.getHomePath(), isSingleSelection = true, onFilesSelected = { selected = it.singleOrNull() },
+        confirmButton = {
+            Button(
+                onClick = {
+                    selected?.let { file ->
+                        pathMemory.recordConfirm()
+                        onFile(file)
+                    }
+                },
+                enabled = selected != null,
+            ) { Text(AppStrings.ui_confirm) }
+        }) {
+        FileSelectorEntryRegion(
+            openPath = pathMemory.initialOpenPath,
+            pathMemory = pathMemory,
+            isSingleSelection = true,
+            onFilesSelected = { selected = it.singleOrNull() },
             displayConstraints = FileSelectorConstraints(allowedExtensions = setOf(extension)),
-            selectionConstraints = FileSelectorConstraints(allowedKinds = setOf(FileSelectorEntryKind.File), allowedExtensions = setOf(extension), maxSizeBytes = if (extension == "fsplugin-key") 4096 else 20L * 1024 * 1024))
+            selectionConstraints = FileSelectorConstraints(allowedKinds = setOf(FileSelectorEntryKind.File), allowedExtensions = setOf(extension), maxSizeBytes = if (extension == "fsplugin-key") 4096 else 20L * 1024 * 1024),
+        )
     }
 }
 

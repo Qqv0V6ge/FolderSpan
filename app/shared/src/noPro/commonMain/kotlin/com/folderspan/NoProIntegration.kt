@@ -22,6 +22,18 @@ internal const val PRO_AVAILABLE = false
 internal fun proMarketplaceScreen(): AppScreenRoute? = null
 internal fun proPluginSignInScreen(): AppScreenRoute? = null
 internal fun proPluginOrdersScreen(): AppScreenRoute? = null
+internal fun proHasAccessToken(): Boolean = false
+
+@Composable
+internal fun ProInstalledPluginReportDialog(
+    pluginId: String,
+    pluginName: String,
+    version: String,
+    onDismiss: () -> Unit,
+    onReported: () -> Unit,
+    onRequireSignIn: () -> Unit,
+    onOpenFeedback: (AppScreenRoute) -> Unit,
+) = Unit
 @Composable
 internal fun proPluginAuthorizationGeneration(): Long? = null
 

@@ -271,7 +271,7 @@
 - openspec/specs/plugin-runtime-module-contract / 签名模块需求、执行前 ABI 检查、当前开发基线与首次发布边界主规范：openspec/specs/plugin-runtime-module-contract/spec.md
 - openspec/specs/plugin-sdk-package-boundary / SDK 外部化、构建需求、开发握手、同源导出与包体积边界主规范；包含从实际编译 SDK 注册表生成必填构建版本及一致性校验：openspec/specs/plugin-sdk-package-boundary/spec.md
 - openspec/specs/plugin-developer-reference-catalog / 文档与测试参考目录归属、应用不编入完整目录、showcase 精简、生成基线与故障隔离主规范：openspec/specs/plugin-developer-reference-catalog/spec.md
-- openspec/specs/manage-plugins / 插件管理、市场优先空状态与顶栏入口、更多菜单侧载安装与开发入口、权限和日志、当前授权状态、显著持久原因与恢复动作主规范：openspec/specs/manage-plugins/spec.md
+- openspec/specs/manage-plugins / 插件管理、市场优先空状态与顶栏入口、更多菜单侧载安装与开发入口、详情分组排版与空间统计清理、权限和日志、当前授权状态、显著持久原因与恢复动作主规范：openspec/specs/manage-plugins/spec.md
 - openspec/specs/plugin-file-actions / 定义插件在文件与目录菜单中贡献的动作：插件如何声明适用条件，系统如何在单项菜单和多选批量菜单中匹配这些条件，以及调用时传给插件的上下文。插件借此在文件管理的主流程中直接处理用户选中的条目。主规范；包含动作及来源名称本地化、标题变化保持匹配与稳定身份：openspec/specs/plugin-file-actions/spec.md
 - openspec/specs/plugin-host-api / 定义可信宿主 SDK 模块通过私有 `folderspan` 桥接调用的底层宿主接口：键值存储、文件、网络、通知、闹钟、定时器与日志，以及它们的错误码和配额。插件作者通过 `@folderspan/sdk` 使用对应公开能力；所有平台上的底层接口形态与错误语义一致。主规范；包含同步语言与消息桥接、统一错误及后台语言事件；包含正式插件 KV 账号隔离、自动同步、仅本地大值及本地调用完成语义；包含 runtime 与 account 异步宿主命名空间：openspec/specs/plugin-host-api/spec.md
 - openspec/specs/plugin-storage-server-sync / 正式插件 KV 默认同账号双向同步、匿名及账号独立空间、云端使用资格、离线合并与删除传播、容量限制、会话隔离、调度及卸载恢复主规范：openspec/specs/plugin-storage-server-sync/spec.md

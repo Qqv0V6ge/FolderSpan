@@ -6,13 +6,16 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
@@ -21,13 +24,16 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.*
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.folderspan.plugin.*
 import com.folderspan.plugin.graphics.host.PluginGraphicsSurface
@@ -55,9 +61,10 @@ internal fun PluginIcon(
     tint: Color = LocalContentColor.current,
     style: String = "outlined",
     filled: Boolean = false,
+    contentScale: ContentScale = ContentScale.Crop,
 ) {
     val bitmap = remember(name, bytes) { decodePluginIcon(bytes) }
-    if (bitmap != null) Image(bitmap, contentDescription, modifier)
+    if (bitmap != null) Image(bitmap, contentDescription, modifier, contentScale = contentScale)
     else if (name in pluginSymbolCodepoints)
         PluginSymbolIcon(
             pluginSymbolCodepoints.getValue(requireNotNull(name)),
@@ -79,6 +86,58 @@ internal fun PluginPackageIcon(
 ) {
     val path = runCatching { pluginIconAssetPath(name) }.getOrNull()
     PluginIcon(name, plugin.images[path], modifier, tint = tint)
+}
+
+internal fun pluginHasCustomIconBitmap(
+    plugin: InstalledPlugin,
+    name: String?,
+): Boolean {
+    val path = runCatching { pluginIconAssetPath(name) }.getOrNull() ?: return false
+    return decodePluginIcon(plugin.images[path]) != null
+}
+
+@Composable
+internal fun PluginContainerPackageIcon(
+    plugin: InstalledPlugin,
+    name: String?,
+    containerSize: Dp,
+    fallbackIconSize: Dp,
+    fallbackShape: Shape,
+    fallbackContainerColor: Color,
+    fallbackTint: Color,
+    modifier: Modifier = Modifier,
+    imageShape: Shape = RoundedCornerShape(percent = 20),
+    contentDescription: String? = null,
+) {
+    val path = remember(name) { runCatching { pluginIconAssetPath(name) }.getOrNull() }
+    val bytes = path?.let { plugin.images[it] }
+    val bitmap = remember(name, bytes) { decodePluginIcon(bytes) }
+    if (bitmap != null) {
+        Image(
+            bitmap = bitmap,
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = modifier
+                .size(containerSize)
+                .clip(imageShape),
+        )
+    } else {
+        Surface(
+            color = fallbackContainerColor,
+            shape = fallbackShape,
+            modifier = modifier.size(containerSize),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                PluginIcon(
+                    name = name,
+                    bytes = null,
+                    modifier = Modifier.size(fallbackIconSize),
+                    contentDescription = contentDescription,
+                    tint = fallbackTint,
+                )
+            }
+        }
+    }
 }
 
 internal fun PluginUiNode.text(key: String, default: String = "") =

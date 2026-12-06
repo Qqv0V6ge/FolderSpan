@@ -5041,4 +5041,29 @@
     <string name="download_manager_refresh">Refresh downloads</string>
     <string name="download_manager_keep_both_action">Keep both files</string>
     <string name="download_manager_operation_failed">The action could not be completed. Check the link and destination.</string>
+    <string name="plugin_storage_section_title">Storage</string>
+    <string name="plugin_storage_total">Total used</string>
+    <string name="plugin_storage_package">Package</string>
+    <string name="plugin_storage_data">Private data</string>
+    <string name="plugin_storage_clear_action">Clear data</string>
+    <string name="plugin_storage_clear_hint">Clearing data removes only the plugin’s private settings and cached files. The plugin and its permissions stay intact.</string>
+    <string name="plugin_storage_clear_empty_hint">No clearable private data.</string>
+    <string name="plugin_storage_clear_confirm_title">Clear plugin data</string>
+    <string name="plugin_storage_clear_confirm_message">Clear private data (${arg1}) saved by “${arg0}”? Any running instance will stop first, and its private settings and cached files will be removed. The plugin and its permissions will be kept.</string>
+    <string name="plugin_storage_clear_success">Cleared private plugin data</string>
+    <string name="plugin_permissions_granted_summary">${arg0} / ${arg1} granted</string>
+    <string name="plugin_access_scope">Access scope</string>
+    <string name="plugin_directory_rules">Directory rules</string>
+    <string name="plugin_directory_rules_empty">No directories authorized</string>
+    <string name="plugin_edit_directory_grants">Edit directory access</string>
+    <string name="plugin_extensions">Extensions</string>
+    <string name="plugin_report_non_marketplace_message">No marketplace release record was found for this plugin (it may have been installed from a local file). You can submit a report through Feedback &amp; suggestions for investigation.</string>
+    <string name="plugin_report_open_feedback">Open Feedback &amp; suggestions</string>
+    <string name="plugin_enabled_ready_hint">Active and available in Toolbox and file menus.</string>
+    <string name="plugin_report_feedback_prefill">[Plugin Report]
+Plugin name: ${arg0}
+Plugin ID: ${arg1}
+Version: ${arg2}
+Issue details:
+</string>
 </resources>

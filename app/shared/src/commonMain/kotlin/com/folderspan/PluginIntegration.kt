@@ -23,6 +23,7 @@ import com.folderspan.ui.screen.plugin.PluginFeedbackHost
 import com.folderspan.ui.screen.plugin.PluginManageScreen
 import com.folderspan.ui.screen.plugin.PluginDevelopmentScreen
 import com.folderspan.ui.screen.plugin.PluginPackageIcon
+import com.folderspan.ui.screen.plugin.pluginHasCustomIconBitmap
 import com.folderspan.ui.screen.plugin.PendingPluginDevelopmentPages
 import com.folderspan.ui.screen.plugin.PlatformPluginWindowLauncher
 import com.folderspan.ui.screen.plugin.PluginProcessRuntimeCoordinator
@@ -192,6 +193,7 @@ internal fun pluginToolboxEntries(): List<ToolboxEntry> {
                     subtitle = pluginName,
                     pluginId = "dev:${project.projectId}:${plugin.manifest.id}",
                     isDevelopment = true,
+                    fullBleedCustomIcon = pluginHasCustomIconBitmap(plugin, icon),
                     iconContent = { modifier ->
                         PluginPackageIcon(plugin, icon, modifier, MaterialTheme.colorScheme.onSurfaceVariant)
                     },
@@ -221,6 +223,7 @@ internal fun pluginToolboxEntries(installed: List<InstalledPlugin>, available: B
                     subtitle = pluginName,
                     pluginId = plugin.manifest.id,
                     isDevelopment = false,
+                    fullBleedCustomIcon = pluginHasCustomIconBitmap(plugin, icon),
                     iconContent = { modifier ->
                         PluginPackageIcon(plugin, icon, modifier, MaterialTheme.colorScheme.onSurfaceVariant)
                     },

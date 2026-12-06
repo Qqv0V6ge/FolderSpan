@@ -32,9 +32,15 @@ import com.folderspan.plugin.validatePluginUiTree
 import com.folderspan.plugin.PluginDevelopmentProject
 import com.folderspan.plugin.PluginDevelopmentStatus
 import com.folderspan.plugin.InstalledPlugin
+import com.folderspan.plugin.PluginContributions
+import com.folderspan.plugin.PluginDirectoryRule
+import com.folderspan.plugin.PluginFileAction
+import com.folderspan.plugin.PluginFileScope
 import com.folderspan.plugin.PluginLogEntry
 import com.folderspan.plugin.PluginManifest
 import com.folderspan.plugin.PluginLicensing
+import com.folderspan.plugin.PluginPage
+import com.folderspan.plugin.PluginStorageUsage
 import com.folderspan.ui.components.pagestate.*
 import com.folderspan.ui.theme.FolderSpanTheme
 import com.folderspan.ui.theme.getDefaultColorScheme
@@ -615,6 +621,186 @@ class PluginUiTest {
             }
         } finally {
             LibresSettings.languageCode = previousLanguage
+        }
+    }
+
+    @Test
+    fun pluginDetailsRendersStructuredSectionsAndSupportsStorageSpaceInspectionAndClearing() {
+        val previousLanguage = LibresSettings.languageCode
+        try {
+            LibresSettings.languageCode = "zhHans"
+            val outputDir = Path.of("build/reports/plugin-details-redesign").also(Files::createDirectories)
+            val realSuiteIcon = Path.of("../../../plugins/storage-governance-suite/assets/icon.png")
+            val suiteIconBytes = if (Files.isRegularFile(realSuiteIcon)) {
+                Files.readAllBytes(realSuiteIcon)
+            } else {
+                val fallbackBitmap = ImageBitmap(64, 64)
+                Canvas(fallbackBitmap).drawRect(0f, 0f, 64f, 64f, Paint().apply { color = Color(0xFF10374A) })
+                encodeImage(fallbackBitmap, ImageFormat.Png).getOrThrow().bytes
+            }
+            val suitePlugin = InstalledPlugin(
+                manifest = PluginManifest(
+                    manifestVersion = 1,
+                    id = "org.folderspan.storage-governance-suite",
+                    name = "存储治理与数字资产管家",
+                    version = "1.0.0",
+                    apiVersion = 1,
+                    main = "main.js",
+                    description = "扫描空间、比较副本、整理文件并核验完整性的一站式本地工作台。",
+                    icon = "assets/icon.png",
+                    permissions = setOf("files.read", "files.write", "storage", "notifications", "alarms"),
+                    files = PluginFileScope(
+                        endpoints = setOf("local"),
+                        directories = listOf(PluginDirectoryRule("local", "/home/webb/图片")),
+                    ),
+                    contributes = PluginContributions(
+                        toolboxPages = listOf(
+                            PluginPage("workbench", "存储治理工作台"),
+                            PluginPage("dedup", "查重对比"),
+                            PluginPage("rules", "规则编辑"),
+                            PluginPage("dry-run", "预演确认"),
+                            PluginPage("tx-detail", "事务详情"),
+                        ),
+                        fileActions = listOf(
+                            PluginFileAction("queue-scan", "排队扫描目录"),
+                            PluginFileAction("join-pipeline", "加入整理流水线"),
+                        ),
+                    ),
+                    licensing = PluginLicensing("standalone"),
+                    buildSdkVersion = "0.1.0",
+                ),
+                grants = setOf("files.read", "files.write", "storage", "notifications", "alarms"),
+                directoryGrants = listOf(PluginDirectoryRule("local", "/home/webb/图片")),
+                images = mapOf("assets/icon.png" to suiteIconBytes),
+            )
+
+            for ((width, height, label) in listOf(Triple(1440, 960, "desktop-wide"), Triple(390, 844, "mobile"))) {
+                for (dark in listOf(false, true)) runDesktopComposeUiTest(width = width, height = height) {
+                    var usage by mutableStateOf(
+                        PluginStorageUsage(
+                            packageBytes = 1_258_291L, // 1.2 MB
+                            dataBytes = 393_216L,      // 384.0 KB
+                        ),
+                    )
+                    var selected by mutableStateOf<String?>(suitePlugin.manifest.id)
+                    var clearedPluginId: String? = null
+                    var reportedPluginId: String? = null
+                    val scheme = getDefaultColorScheme(dark)
+                    setContent {
+                        FolderSpanTheme(darkTheme = dark, dynamicColor = false, overrideColorScheme = scheme) {
+                            Box(Modifier.size(width.dp, height.dp).background(scheme.surface).testTag("plugin-details-root")) {
+                                PluginManageContent(
+                                    plugins = listOf(suitePlugin),
+                                    selectedId = selected,
+                                    logs = listOf(
+                                        PluginLogEntry(1024, "info", "已完成目录索引快照校验", sequence = 1),
+                                        PluginLogEntry(1028, "warn", "跳过 2 个只读符号链接条目", sequence = 2),
+                                    ),
+                                    unavailable = null,
+                                    busy = false,
+                                    snackbar = remember { SnackbarHostState() },
+                                    onSelect = { selected = it },
+                                    onBack = {},
+                                    onInstall = {},
+                                    onEnabled = { _, _ -> },
+                                    onPermission = { _, _, _ -> },
+                                    onUninstall = {},
+                                    onClearLogs = {},
+                                    onMarketplace = {},
+                                    language = "zh-Hans",
+                                    autoSelectFirstOnTwoPanes = true,
+                                    storageUsages = mapOf(suitePlugin.manifest.id to usage),
+                                    onClearStorage = { id ->
+                                        clearedPluginId = id
+                                        usage = usage.copy(dataBytes = 0L)
+                                    },
+                                    onReport = { plugin -> reportedPluginId = plugin.manifest.id },
+                                )
+                            }
+                        }
+                    }
+
+                    onNodeWithTag("plugin-report-button").assertIsDisplayed().performClick()
+                    runOnIdle { assertEquals(suitePlugin.manifest.id, reportedPluginId) }
+                    onNodeWithTag("plugin-storage-card").assertIsDisplayed()
+                    onNodeWithText("1.6 MB").assertIsDisplayed()
+                    onNodeWithText("1.2 MB").assertIsDisplayed()
+                    onNodeWithText("384.0 KB").assertIsDisplayed()
+                    onNodeWithTag("plugin-clear-storage-button").assertIsEnabled()
+
+                    val themeSuffix = if (dark) "dark" else "light"
+                    Files.write(
+                        outputDir.resolve("details-top-$label-$themeSuffix.png"),
+                        encodeImage(onNodeWithTag("plugin-details-root").captureToImage(), ImageFormat.Png).getOrThrow().bytes,
+                    )
+
+                    onNode(hasTestTag("plugin-details-list")).performScrollToNode(hasText("跳过 2 个只读符号链接条目"))
+                    Files.write(
+                        outputDir.resolve("details-bottom-$label-$themeSuffix.png"),
+                        encodeImage(onNodeWithTag("plugin-details-root").captureToImage(), ImageFormat.Png).getOrThrow().bytes,
+                    )
+
+                    onNode(hasTestTag("plugin-details-list")).performScrollToNode(hasTestTag("plugin-clear-storage-button"))
+                    onNodeWithTag("plugin-clear-storage-button").performClick()
+                    runOnIdle { assertEquals(suitePlugin.manifest.id, clearedPluginId) }
+                    onNodeWithText("0 B").assertIsDisplayed()
+                    onNodeWithTag("plugin-clear-storage-button").assertIsNotEnabled()
+                }
+            }
+        } finally {
+            LibresSettings.languageCode = previousLanguage
+        }
+    }
+
+    @Test
+    fun customPluginIconFillsContainerWithoutBackgroundInListAndDetails() = runDesktopComposeUiTest(width = 1280, height = 800) {
+        val bitmap = ImageBitmap(64, 64)
+        Canvas(bitmap).drawRect(0f, 0f, 64f, 64f, Paint().apply { color = Color.Blue })
+        val iconBytes = encodeImage(bitmap, ImageFormat.Png).getOrThrow().bytes
+        val plugin = InstalledPlugin(
+            manifest = PluginManifest(
+                manifestVersion = 1,
+                id = "org.test.fullbleed-icon",
+                name = "Full Bleed Icon Plugin",
+                version = "1.0.0",
+                apiVersion = 1,
+                main = "main.js",
+                icon = "assets/icon.png",
+                licensing = PluginLicensing("standalone"),
+                buildSdkVersion = "0.1.0",
+            ),
+            images = mapOf("assets/icon.png" to iconBytes),
+        )
+        val scheme = getDefaultColorScheme(false)
+        setContent {
+            FolderSpanTheme(darkTheme = false, dynamicColor = false, overrideColorScheme = scheme) {
+                Box(Modifier.size(1280.dp, 800.dp).background(scheme.surface)) {
+                    PluginManageContent(
+                        plugins = listOf(plugin),
+                        selectedId = plugin.manifest.id,
+                        logs = emptyList(),
+                        unavailable = null,
+                        busy = false,
+                        snackbar = remember { SnackbarHostState() },
+                        onSelect = {},
+                        onBack = {},
+                        onInstall = {},
+                        onEnabled = { _, _ -> },
+                        onPermission = { _, _, _ -> },
+                        onUninstall = {},
+                        onClearLogs = {},
+                    )
+                }
+            }
+        }
+
+        for (tag in listOf("plugin-detail-header-icon", "plugin-list-icon-${plugin.manifest.id}")) {
+            val pixels = onNodeWithTag(tag, useUnmergedTree = true).captureToImage().toPixelMap()
+            assertEquals(Color.Blue, pixels[pixels.width / 2, pixels.height / 2], "$tag center")
+            assertEquals(Color.Blue, pixels[2, pixels.height / 2], "$tag left edge")
+            assertEquals(Color.Blue, pixels[pixels.width - 3, pixels.height / 2], "$tag right edge")
+            assertEquals(Color.Blue, pixels[pixels.width / 2, 2], "$tag top edge")
+            assertEquals(Color.Blue, pixels[pixels.width / 2, pixels.height - 3], "$tag bottom edge")
         }
     }
 

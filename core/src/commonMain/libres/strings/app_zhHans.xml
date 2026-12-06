@@ -5041,4 +5041,29 @@
     <string name="download_manager_refresh">刷新下载列表</string>
     <string name="download_manager_keep_both_action">保留两个文件</string>
     <string name="download_manager_operation_failed">操作暂未完成，请检查链接和保存位置。</string>
+    <string name="plugin_storage_section_title">存储空间</string>
+    <string name="plugin_storage_total">总占用</string>
+    <string name="plugin_storage_package">插件包</string>
+    <string name="plugin_storage_data">私有数据</string>
+    <string name="plugin_storage_clear_action">清理空间</string>
+    <string name="plugin_storage_clear_hint">清理空间仅移除插件保存的私有设置与缓存文件，不会卸载插件或撤销已授予的权限。</string>
+    <string name="plugin_storage_clear_empty_hint">当前暂无可清理的私有数据。</string>
+    <string name="plugin_storage_clear_confirm_title">清理插件空间</string>
+    <string name="plugin_storage_clear_confirm_message">确定清理「${arg0}」保存的私有数据（${arg1}）？正在运行的插件实例将先停止，其私有设置与文件缓存将被移除；插件本身及权限授权会保留。</string>
+    <string name="plugin_storage_clear_success">已清理插件私有数据</string>
+    <string name="plugin_permissions_granted_summary">已授权 ${arg0} / ${arg1}</string>
+    <string name="plugin_access_scope">访问范围</string>
+    <string name="plugin_directory_rules">目录规则</string>
+    <string name="plugin_directory_rules_empty">未授权任何目录</string>
+    <string name="plugin_edit_directory_grants">编辑目录授权</string>
+    <string name="plugin_extensions">功能扩展</string>
+    <string name="plugin_report_non_marketplace_message">未在插件市场找到该插件的版本记录（可能来自本地文件安装）。你可以通过「反馈与建议」提交问题说明，我们将核实处理。</string>
+    <string name="plugin_report_open_feedback">前往反馈与建议</string>
+    <string name="plugin_enabled_ready_hint">正常运行中，可在工具箱或文件菜单中调用已声明的扩展能力。</string>
+    <string name="plugin_report_feedback_prefill">【插件问题举报】
+插件名称：${arg0}
+插件 ID：${arg1}
+插件版本：${arg2}
+问题描述：
+</string>
 </resources>
