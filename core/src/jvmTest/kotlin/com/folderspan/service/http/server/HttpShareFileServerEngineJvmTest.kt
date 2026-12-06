@@ -2,11 +2,16 @@ package com.folderspan.service.http.server
 
 import strings.AppStrings
 
+import com.folderspan.service.http.server.linkshare.LinkShareFileDelivery
+import com.folderspan.service.http.server.linkshare.LinkShareHttpRequest
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponse
+import com.folderspan.service.http.server.linkshare.LinkShareHttpResponseBody
+import com.folderspan.service.http.server.linkshare.LinkShareHttpResponseBodyWriter
 import com.folderspan.ui.state.file.FileShareState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import java.io.ByteArrayOutputStream
 import java.net.BindException
 import java.net.ConnectException
 import java.net.InetSocketAddress
@@ -14,6 +19,8 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketTimeoutException
 import java.net.URI
+import java.nio.file.FileSystems
+import java.nio.file.Files
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
 import javax.net.ssl.HttpsURLConnection
@@ -22,10 +29,66 @@ import javax.net.ssl.SSLHandshakeException
 import javax.net.ssl.X509TrustManager
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
 class HttpShareFileServerEngineJvmTest {
+    @Test
+    fun localFileResumesOnlyTheSameVersion() = runBlocking {
+        if ("unix" !in FileSystems.getDefault().supportedFileAttributeViews()) return@runBlocking
+        val target = Files.createTempFile("link-share-resume", ".bin")
+        val server = HttpShareFileServer(PlatformHttpCallbacks(handle = { LinkShareHttpResponse.text(text = "ok") }))
+
+        suspend fun download(vararg headers: Pair<String, List<String>>): LinkShareHttpResponse =
+            server.downloadLocalFile(
+                filePath = target.toString(),
+                file = null,
+                request = LinkShareHttpRequest.from("GET", "/download", headers.toMap()),
+                delivery = LinkShareFileDelivery.Attachment,
+            )
+
+        suspend fun LinkShareHttpResponse.readBody(): String {
+            val stream = body as LinkShareHttpResponseBody.Stream
+            val output = ByteArrayOutputStream()
+            stream.writer(object : LinkShareHttpResponseBodyWriter {
+                override suspend fun write(bytes: ByteArray, offset: Int, length: Int) =
+                    output.write(bytes, offset, length)
+
+                override suspend fun flush() = Unit
+            })
+            return output.toByteArray().decodeToString()
+        }
+
+        try {
+            Files.writeString(target, "01234567")
+            val originalTime = Files.getLastModifiedTime(target)
+            val original = download()
+            assertEquals(200, original.statusCode)
+            assertEquals("01234567", original.readBody())
+            val etag = assertNotNull(original.header("ETag"))
+            val range = "Range" to listOf("bytes=4-")
+            val condition = "If-Range" to listOf(etag)
+
+            val resumed = download(range, condition)
+            assertEquals(206, resumed.statusCode)
+            assertEquals(etag, resumed.header("ETag"))
+            assertEquals("bytes 4-7/8", resumed.header("Content-Range"))
+            assertEquals("4567", resumed.readBody())
+
+            delay(25.milliseconds)
+            Files.writeString(target, "abcdefgh")
+            Files.setLastModifiedTime(target, originalTime)
+            val replaced = download(range, condition)
+            assertEquals(200, replaced.statusCode)
+            assertNotEquals(etag, replaced.header("ETag"))
+            assertEquals("abcdefgh", replaced.readBody())
+        } finally {
+            Files.deleteIfExists(target)
+        }
+    }
+
     @Test
     fun linkShareServerAcceptsLanTcpNotOnlyLoopback() = runBlocking {
         val lanHost = getAllIPAddresses(SocketClientIPEnum.ALL)

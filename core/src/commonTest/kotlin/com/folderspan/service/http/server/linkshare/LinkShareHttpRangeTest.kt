@@ -2,8 +2,48 @@ package com.folderspan.service.http.server.linkshare
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 class LinkShareHttpRangeTest {
+    @Test
+    fun ifRangeResumesOnlyTheSameVersionAndFallsBackToTheWholeCurrentFile() {
+        val current = linkShareStrongFileETag(123, 10, "mtime", "ctime")
+        val previous = linkShareStrongFileETag(123, 10, "mtime", "earlier ctime")
+        val full = downloadRequest().resolveLinkShareFileRange(10, current)
+        assertEquals(200, full.statusCode)
+        assertEquals(listOf(LinkShareHttpHeader("ETag", current)), full.headers)
+        val resumed = downloadRequest("Range" to "bytes=6-", "If-Range" to current).resolveLinkShareFileRange(10, current)
+        assertEquals(LinkShareFileRange(206, 6, 4, "bytes 6-9/10", current), resumed)
+        for (validator in listOf(previous, "W/$current", "Wed, 21 Oct 2015 07:28:00 GMT")) {
+            assertEquals(
+                full,
+                downloadRequest("Range" to "bytes=6-", "If-Range" to validator).resolveLinkShareFileRange(10, current),
+            )
+        }
+        assertEquals(
+            LinkShareFileRange(200, 0, 10),
+            downloadRequest("Range" to "bytes=6-", "If-Range" to current).resolveLinkShareFileRange(10),
+        )
+    }
+
+    @Test
+    fun ifMatchRejectsAnOldVersionBeforeEvaluatingRange() {
+        val etag = "\"current\""
+        for (condition in listOf(etag, "\"other\", $etag", "*")) {
+            val result = downloadRequest("Range" to "bytes=6-", "If-Match" to condition).resolveLinkShareFileRange(10, etag)
+            assertEquals(LinkShareFileRange(206, 6, 4, "bytes 6-9/10", etag), result)
+        }
+        for (condition in listOf("\"other\"", "W/$etag")) {
+            val result = downloadRequest("Range" to "bytes=10-", "If-Match" to condition).resolveLinkShareFileRange(10, etag)
+            assertEquals(412, result.statusCode)
+            assertEquals(0L, result.contentLength)
+            assertNull(result.headers.find { it.name == "Content-Range" })
+        }
+        val unsatisfiable = downloadRequest("Range" to "bytes=10-", "If-Match" to etag).resolveLinkShareFileRange(10, etag)
+        assertEquals(LinkShareFileRange(416, 0, 0, "bytes */10", etag), unsatisfiable)
+        assertEquals(412, downloadRequest("If-Match" to etag).resolveLinkShareFileRange(10).statusCode)
+    }
+
     @Test
     fun suffixIsRelativeToFileEndAndClampedToFileSize() {
         assertEquals(LinkShareFileRange(206, 6, 4, "bytes 6-9/10"), resolveLinkShareFileRange("bytes=-4", 10))
@@ -40,4 +80,7 @@ class LinkShareHttpRangeTest {
         assertEquals(LinkShareFileRange(200, 0, null), resolveLinkShareFileRange("bytes=10-", -1))
         assertEquals(LinkShareFileRange(200, 0, 0), resolveLinkShareFileRange("bytes=-4", 0))
     }
+
+    private fun downloadRequest(vararg headers: Pair<String, String>) =
+        LinkShareHttpRequest.from("GET", "/", headers.associate { (key, value) -> key to listOf(value) })
 }

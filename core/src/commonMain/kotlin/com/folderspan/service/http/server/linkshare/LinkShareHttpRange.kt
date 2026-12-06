@@ -1,13 +1,19 @@
 package com.folderspan.service.http.server.linkshare
 
+import okio.ByteString.Companion.encodeUtf8
+
 internal data class LinkShareFileRange(
     val statusCode: Int,
     val offset: Long,
     val contentLength: Long?,
     private val contentRange: String? = null,
+    private val etag: String? = null,
 ) {
     val headers: List<LinkShareHttpHeader>
-        get() = contentRange?.let { listOf(LinkShareHttpHeader("Content-Range", it)) }.orEmpty()
+        get() = buildList {
+            contentRange?.let { add(LinkShareHttpHeader("Content-Range", it)) }
+            etag?.let { add(LinkShareHttpHeader("ETag", it)) }
+        }
 
     fun emptyResponse(presentation: LinkShareFilePresentation): LinkShareHttpResponse? {
         if (contentLength != 0L) return null
@@ -17,6 +23,25 @@ internal data class LinkShareFileRange(
             headers = presentation.headers + headers,
         )
     }
+}
+
+internal fun linkShareStrongFileETag(vararg versionParts: Any): String =
+    "\"${versionParts.joinToString("\u0000").encodeUtf8().sha256().hex()}\""
+
+internal fun LinkShareHttpRequest.resolveLinkShareFileRange(fileSize: Long, etag: String? = null): LinkShareFileRange {
+    val ifMatch = headers["if-match"]
+    if (ifMatch != null && ifMatch.none { value ->
+            value.trim() == "*" || (etag != null && value.splitToSequence(',').any { it.trim() == etag })
+        }
+    ) {
+        return LinkShareFileRange(412, 0L, 0L, etag = etag)
+    }
+
+    val ifRange = headers["if-range"]
+    val rangeHeader = header("Range").takeIf {
+        ifRange == null || (etag != null && ifRange.singleOrNull()?.trim() == etag)
+    }
+    return resolveLinkShareFileRange(rangeHeader, fileSize).copy(etag = etag)
 }
 
 internal fun resolveLinkShareFileRange(rangeHeader: String?, fileSize: Long): LinkShareFileRange {
