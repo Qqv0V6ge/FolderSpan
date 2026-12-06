@@ -86,3 +86,4 @@
 | `settings.sync.pendingSettingKeys`、`settings.sync.pendingSnapshotKeys` | 本机失败补推队列，不上传到服务器。 |
 | `settings.sync.manualData.selectedCategories` | 手动数据同步页分类开关状态，仅用于本机记住勾选项，不上传到服务器。 |
 | `settings.editor.showLineNumbers`、`settings.editor.automaticWrap` | 编辑器本机显示偏好；自动换行与设备屏幕尺寸相关，不跨设备同步。 |
+| `settings.fileSelector.lastPath.*` | 各业务功能文件选择器上次确认打开的目录路径（按功能与存储端点隔离），本机路径不可跨设备移植。 |

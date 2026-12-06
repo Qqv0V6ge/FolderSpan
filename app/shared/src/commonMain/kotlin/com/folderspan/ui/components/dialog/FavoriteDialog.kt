@@ -11,6 +11,8 @@ import androidx.compose.runtime.remember
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.main.DiskBase
 import com.folderspan.ui.components.file.FileSelectorEntryRegion
+import com.folderspan.ui.components.file.FileSelectorFeatureKeys
+import com.folderspan.ui.components.file.rememberFileSelectorPathMemory
 import com.folderspan.ui.components.model.FileSelectionUiState
 
 @Composable
@@ -21,6 +23,11 @@ fun FavoritePickerDialog(
     onConfirm: (List<FileSimpleInfo>) -> Unit
 ) {
     val selectedFiles = remember { mutableStateListOf<FileSimpleInfo>() }
+    val pathMemory = rememberFileSelectorPathMemory(
+        featureKey = FileSelectorFeatureKeys.FAVORITE_ADD,
+        deskType = deskType,
+        defaultOpenPath = openPath,
+    )
 
     FullSizeFileSelectorDialog(
         onDismissRequest = onDismiss,
@@ -37,7 +44,10 @@ fun FavoritePickerDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = { onConfirm(selectedFiles.toList()) },
+                onClick = {
+                    pathMemory.recordConfirm()
+                    onConfirm(selectedFiles.toList())
+                },
                 enabled = selectedFiles.isNotEmpty()
             ) {
                 Text(AppStrings.ui_add)
@@ -46,7 +56,8 @@ fun FavoritePickerDialog(
     ) {
         FileSelectorEntryRegion(
             deskType = deskType,
-            openPath = openPath,
+            openPath = pathMemory.initialOpenPath,
+            pathMemory = pathMemory,
             initialSelectionUiState = FileSelectionUiState(selectedFiles.toList()),
             onFilesSelected = { files ->
                 selectedFiles.clear()

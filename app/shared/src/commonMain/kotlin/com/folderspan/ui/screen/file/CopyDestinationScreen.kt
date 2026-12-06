@@ -35,6 +35,7 @@ import com.folderspan.data.file.FileProtocol
 import com.folderspan.extensions.formatFileSize
 import com.folderspan.ui.components.file.FileIcon
 import com.folderspan.ui.components.dialog.PathSelectorDialog
+import com.folderspan.ui.components.file.FileSelectorFeatureKeys
 import com.folderspan.ui.components.dialog.FileWarningOperationDialog
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.components.grid.GridListFabPadding
@@ -197,8 +198,13 @@ class CopyDestinationScreen(
         )
         browsing?.let { target ->
             val desk = request.discovery.destinationDesk(target.directory.endpoint)
+            val isDefaultDestination = loads.any { load ->
+                load.destinations.any { it.directory.sameLocation(target.directory) }
+            }
             if (desk != null) PathSelectorDialog(
                 deskType = desk, openPath = target.directory.location.path, initialDirectory = target.directory.file,
+                featureKey = FileSelectorFeatureKeys.COPY_DESTINATION,
+                preferOpenPath = !isDefaultDestination,
                 onDismiss = { browsing = null },
                 onConfirmFiles = { files ->
                     browsing = null

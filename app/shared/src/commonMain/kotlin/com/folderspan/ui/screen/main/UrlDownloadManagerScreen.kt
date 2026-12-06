@@ -79,6 +79,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import com.folderspan.ui.components.dialog.PathSelectorDialog
+import com.folderspan.ui.components.file.FileSelectorFeatureKeys
 import com.folderspan.ui.components.fields.PasswordOutlinedTextField
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.components.showLatestSnackbar
@@ -869,6 +870,7 @@ private fun DownloadTargetPicker(
             deskType = desk,
             openPath = choice.directory.location.path,
             initialDirectory = choice.directory.file,
+            featureKey = FileSelectorFeatureKeys.URL_DOWNLOAD_TARGET,
             onDismiss = { browsing = null },
             onConfirm = { directory ->
                 if (directory != null) {

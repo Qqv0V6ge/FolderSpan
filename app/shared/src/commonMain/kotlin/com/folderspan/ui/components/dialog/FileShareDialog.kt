@@ -29,6 +29,8 @@ import androidx.compose.ui.unit.dp
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.main.device.Device
 import com.folderspan.ui.components.file.FileSelectorEntryRegion
+import com.folderspan.ui.components.file.FileSelectorFeatureKeys
+import com.folderspan.ui.components.file.rememberFileSelectorPathMemory
 import com.folderspan.ui.components.model.FileSelectionUiState
 import com.folderspan.ui.components.model.StringListUiState
 import com.folderspan.utils.scrollToItemAfterFrame
@@ -47,6 +49,10 @@ fun FileShareSelectFilesDialog(
             addAll(initialSelectionUiState.files)
         }
     }
+    val pathMemory = rememberFileSelectorPathMemory(
+        featureKey = FileSelectorFeatureKeys.FILE_SHARE_SELECT_FILES,
+        defaultOpenPath = openPath,
+    )
 
     FullSizeFileSelectorDialog(
         onDismissRequest = onDismiss,
@@ -63,7 +69,10 @@ fun FileShareSelectFilesDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = { onConfirm(FileSelectionUiState(selectedFiles.toList())) },
+                onClick = {
+                    pathMemory.recordConfirm()
+                    onConfirm(FileSelectionUiState(selectedFiles.toList()))
+                },
                 enabled = selectedFiles.isNotEmpty()
             ) {
                 Text(AppStrings.ui_add)
@@ -71,7 +80,8 @@ fun FileShareSelectFilesDialog(
         },
     ) {
         FileSelectorEntryRegion(
-            openPath = openPath,
+            openPath = pathMemory.initialOpenPath,
+            pathMemory = pathMemory,
             initialSelectionUiState = FileSelectionUiState(selectedFiles.toList()),
             onFilesSelected = { selected ->
                 selectedFiles.clear()

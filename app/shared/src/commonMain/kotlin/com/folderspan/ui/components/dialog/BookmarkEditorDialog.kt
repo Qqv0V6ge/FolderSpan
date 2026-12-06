@@ -19,6 +19,8 @@ import com.folderspan.ui.components.menu.EditableExposedDropdownMenu
 import com.folderspan.ui.components.file.FileSelectorConstraints
 import com.folderspan.ui.components.file.FileSelectorEntryKind
 import com.folderspan.ui.components.file.FileSelectorEntryRegion
+import com.folderspan.ui.components.file.FileSelectorFeatureKeys
+import com.folderspan.ui.components.file.rememberFileSelectorPathMemory
 import com.folderspan.ui.components.model.FileFilterTypeListUiState
 import com.folderspan.ui.components.model.FileSelectionUiState
 import com.folderspan.ui.components.model.StringListUiState
@@ -130,6 +132,8 @@ fun BookmarkEditorDialog(
         PathSelectorDialog(
             deskType = deskType,
             openPath = path.ifBlank { PathUtils.getHomePath() },
+            featureKey = FileSelectorFeatureKeys.BOOKMARK_EDITOR,
+            preferOpenPath = path.isNotBlank(),
             onDismiss = { showFileSelector = false },
             onConfirm = { file ->
                 showFileSelector = false
@@ -153,11 +157,19 @@ fun PathSelectorDialog(
     openPath: String,
     onDismiss: () -> Unit,
     initialDirectory: FileSimpleInfo? = null,
+    featureKey: String = FileSelectorFeatureKeys.PATH_SELECTOR_DEFAULT,
+    preferOpenPath: Boolean = false,
     extraActions: @Composable RowScope.() -> Unit = {},
     onConfirmFiles: ((List<FileSimpleInfo>) -> Unit)? = null,
     onConfirm: (FileSimpleInfo?) -> Unit = {},
 ) {
     val folders = remember { FileSelectorConstraints(allowedKinds = setOf(FileSelectorEntryKind.Directory)) }
+    val pathMemory = rememberFileSelectorPathMemory(
+        featureKey = featureKey,
+        deskType = deskType,
+        defaultOpenPath = openPath,
+        preferDefaultOpenPath = preferOpenPath,
+    )
     var selected by remember { mutableStateOf(emptyList<FileSimpleInfo>()) }
 
     FullSizeFileSelectorDialog(
@@ -176,6 +188,7 @@ fun PathSelectorDialog(
         },
         confirmButton = {
             TextButton(onClick = {
+                pathMemory.recordConfirm(selected.lastOrNull()?.path)
                 if (onConfirmFiles != null) onConfirmFiles(selected.toList()) else onConfirm(selected.lastOrNull())
             }, enabled = selected.isNotEmpty()) {
                 Text(AppStrings.ui_ok)
@@ -184,8 +197,9 @@ fun PathSelectorDialog(
     ) {
         FileSelectorEntryRegion(
             deskType = deskType,
-            openPath = openPath,
+            openPath = pathMemory.initialOpenPath,
             initialDirectory = initialDirectory,
+            pathMemory = pathMemory,
             isSingleSelection = onConfirmFiles == null,
             displayConstraints = folders,
             selectionConstraints = folders,

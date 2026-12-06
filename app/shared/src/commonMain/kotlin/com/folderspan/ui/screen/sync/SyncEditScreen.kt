@@ -31,6 +31,7 @@ import com.folderspan.db.FolderSpanDatabase
 import com.folderspan.ignore.normalizeSupportedIgnoreFileNames
 import com.folderspan.ui.components.showLatestSnackbar
 import com.folderspan.ui.components.dialog.SyncPathSelectorDialog
+import com.folderspan.ui.components.file.FileSelectorFeatureKeys
 import com.folderspan.ui.components.grid.GridList
 import com.folderspan.ui.components.grid.GridListFabPadding
 import com.folderspan.ui.components.menu.EditableExposedOutlinedDropdownMenu
@@ -844,6 +845,7 @@ class SyncEditScreen(
                 title = AppStrings.ui_select_target_path,
                 deskType = entry.network,
                 selectedPath = entry.network.pathSeparator,
+                featureKey = FileSelectorFeatureKeys.SYNC_NETWORK_DESTINATION,
                 onConfirm = { selectedDestinationPath = it },
                 onConfirmFile = { file ->
                     val destination = entry.storageDestination(selectedDestinationPath, file?.storageReference)
@@ -859,6 +861,7 @@ class SyncEditScreen(
                 title = AppStrings.ui_select_source_path,
                 deskType = sourceSelectorDesk,
                 selectedPath = selectedSourcePath,
+                featureKey = FileSelectorFeatureKeys.SYNC_SOURCE_PATH,
                 onConfirm = { path ->
                     selectedSourcePath = path
                     sourcePath = path
@@ -874,6 +877,7 @@ class SyncEditScreen(
                 title = AppStrings.ui_select_target_path,
                 deskType = targetSelectorDesk,
                 selectedPath = selectedTargetPath,
+                featureKey = FileSelectorFeatureKeys.SYNC_TARGET_PATH,
                 onConfirm = { path ->
                     selectedTargetPath = path
                     targetPath = path

@@ -22,6 +22,7 @@ import com.folderspan.service.http.isValidFileShareAccessKeyValue
 import com.folderspan.ui.components.showLatestSnackbar
 import com.folderspan.ui.components.dialog.DeviceRoleSelectionDialog
 import com.folderspan.ui.components.dialog.PathSelectorDialog
+import com.folderspan.ui.components.file.FileSelectorFeatureKeys
 import com.folderspan.ui.components.dialog.TextFieldDialog
 import com.folderspan.ui.components.fields.PasswordOutlinedTextField
 import com.folderspan.ui.components.grid.GridList
@@ -399,6 +400,7 @@ class FileShareSettingsScreen : AppScreenRoute {
             PathSelectorDialog(
                 deskType = Local(),
                 openPath = displayDownloadDirectory,
+                featureKey = FileSelectorFeatureKeys.FILE_SHARE_REMOTE_OPEN_DIR,
                 onDismiss = { showRemoteOpenDirectorySelector = false },
                 onConfirm = { selected ->
                     showRemoteOpenDirectorySelector = false

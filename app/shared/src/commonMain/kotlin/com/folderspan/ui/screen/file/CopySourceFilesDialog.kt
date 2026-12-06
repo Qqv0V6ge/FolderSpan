@@ -12,6 +12,8 @@ import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.ui.components.dialog.FullSizeFileSelectorDialog
 import com.folderspan.ui.components.file.FileSelectorEntryRegion
+import com.folderspan.ui.components.file.FileSelectorFeatureKeys
+import com.folderspan.ui.components.file.rememberFileSelectorPathMemory
 import com.folderspan.ui.state.file.*
 import strings.AppStrings
 
@@ -37,6 +39,15 @@ internal fun CopySourceFilesDialog(
         else initial?.file?.let { file ->
             if (file.isDirectory) file.path else file.path.substringBeforeLast(separator, separator)
         } ?: directory?.path.orEmpty()
+    val pathMemory = if (desk != null) {
+        rememberFileSelectorPathMemory(
+            featureKey = FileSelectorFeatureKeys.COPY_SOURCE_FILES,
+            deskType = desk,
+            defaultOpenPath = openPath,
+        )
+    } else {
+        null
+    }
     FullSizeFileSelectorDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -57,14 +68,24 @@ internal fun CopySourceFilesDialog(
         },
         dismissButton = { TextButton(onDismiss) { Text(AppStrings.ui_cancel) } },
         confirmButton = {
-            TextButton({ endpoint?.let { onConfirm(it, selected.toList()) } }, enabled = desk != null && selected.isNotEmpty(),
+            TextButton({
+                endpoint?.let {
+                    pathMemory?.recordConfirm()
+                    onConfirm(it, selected.toList())
+                }
+            }, enabled = desk != null && selected.isNotEmpty(),
                 modifier = Modifier.testTag("copy-confirm-sources")) { Text(AppStrings.ui_add) }
         },
     ) {
         if (desk == null) Text(AppStrings.ui_source_endpoint_unavailable, Modifier.padding(24.dp))
         else key(endpoint) {
-            FileSelectorEntryRegion(deskType = desk, openPath = openPath, initialDirectory = directory,
-                onFilesSelected = { selected = it.toList() })
+            FileSelectorEntryRegion(
+                deskType = desk,
+                openPath = pathMemory?.initialOpenPath ?: openPath,
+                initialDirectory = directory,
+                pathMemory = pathMemory,
+                onFilesSelected = { selected = it.toList() },
+            )
         }
     }
 }

@@ -101,6 +101,8 @@ object SettingsUtils {
     const val KEY_BOOKMARKS_SYNC_SNAPSHOT = "app.bookmarks.snapshot"
     const val KEY_EDITOR_SEARCH_HISTORY_SYNC_SNAPSHOT = "app.editorSearchHistory.snapshot"
     const val KEY_FAVORITES_SYNC_SNAPSHOT = "app.favorites.snapshot"
+    /** Device-local file selector last confirmed path prefix; intentionally absent from syncableSettings. */
+    const val KEY_FILE_SELECTOR_LAST_PATH_PREFIX = "settings.fileSelector.lastPath."
 
     enum class SettingValueType {
         String,
@@ -171,6 +173,7 @@ object SettingsUtils {
     }
 
     private lateinit var settings: Settings
+    private val memoryFileSelectorLastPaths = mutableMapOf<String, String>()
 
     /**
      * 文件共享设置
@@ -195,6 +198,7 @@ object SettingsUtils {
      */
     fun init(settings: Settings) {
         this.settings = settings
+        memoryFileSelectorLastPaths.clear()
         softwareConsent.value = isWelcomeAgreementAccepted()
         fileShare.init(settings)
         mcp.init(settings)
@@ -303,6 +307,48 @@ object SettingsUtils {
      */
     fun setOnboardingCompleted(completed: Boolean) {
         settings.putBoolean(KEY_ONBOARDING_COMPLETED, completed)
+    }
+
+    fun buildFileSelectorLastPathKey(featureKey: String, endpointKey: String = "local"): String =
+        "$KEY_FILE_SELECTOR_LAST_PATH_PREFIX${featureKey.trim()}::${endpointKey.trim()}"
+
+    /**
+     * 按业务功能与端点标识读取文件选择器上一次确认打开的目录路径。
+     */
+    fun getFileSelectorLastPath(featureKey: String, endpointKey: String = "local"): String? {
+        if (featureKey.isBlank() || endpointKey.isBlank()) return null
+        val storageKey = buildFileSelectorLastPathKey(featureKey, endpointKey)
+        return if (::settings.isInitialized) {
+            settings.getStringOrNull(storageKey)?.takeIf { it.isNotBlank() }
+        } else {
+            memoryFileSelectorLastPaths[storageKey]?.takeIf { it.isNotBlank() }
+        }
+    }
+
+    /**
+     * 按业务功能与端点标识保存文件选择器本次确认时的目录路径。
+     */
+    fun putFileSelectorLastPath(featureKey: String, endpointKey: String = "local", path: String) {
+        val normalized = path.trim()
+        if (featureKey.isBlank() || endpointKey.isBlank() || normalized.isEmpty()) return
+        val storageKey = buildFileSelectorLastPathKey(featureKey, endpointKey)
+        if (::settings.isInitialized) {
+            settings.putString(storageKey, normalized)
+        } else {
+            memoryFileSelectorLastPaths[storageKey] = normalized
+        }
+    }
+
+    /**
+     * 清理文件选择器记忆路径（用于测试隔离）。
+     */
+    fun clearFileSelectorLastPaths() {
+        memoryFileSelectorLastPaths.clear()
+        if (::settings.isInitialized) {
+            settings.keys
+                .filter { it.startsWith(KEY_FILE_SELECTOR_LAST_PATH_PREFIX) }
+                .forEach(settings::remove)
+        }
     }
 }
 
