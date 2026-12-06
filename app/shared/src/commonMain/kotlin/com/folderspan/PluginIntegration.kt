@@ -136,15 +136,25 @@ internal fun pluginToolboxEntries(): List<ToolboxEntry> {
     }.flatMap { project ->
         val environment = development.environment(project.projectId) ?: return@flatMap emptyList()
         val plugins by environment.repository.plugins.collectAsState()
-        plugins.values.filter { it.enabled }.flatMap { plugin -> plugin.manifest.contributes.visibleToolboxPages.map { page ->
-            val icon = page.icon ?: plugin.manifest.icon
-            ToolboxEntry("plugin:development/${project.projectId}/${plugin.manifest.id}/${page.id}",
-                "${plugin.i18n.pageTitle(page, language)} · ${AppStrings.plugin_dev_title}", pluginFallbackIcon(), iconContent = { modifier ->
-                    PluginPackageIcon(plugin, icon, modifier, MaterialTheme.colorScheme.onSurfaceVariant)
-                }) {
-                navigator.openPluginPage(plugin.manifest.id, page.id, project.projectId)
+        plugins.values.filter { it.enabled }.flatMap { plugin ->
+            val pluginName = plugin.i18n.name(plugin.manifest, language)
+            plugin.manifest.contributes.visibleToolboxPages.map { page ->
+                val icon = page.icon ?: plugin.manifest.icon
+                ToolboxEntry(
+                    id = "plugin:development/${project.projectId}/${plugin.manifest.id}/${page.id}",
+                    title = "${plugin.i18n.pageTitle(page, language)} · ${AppStrings.plugin_dev_title}",
+                    icon = pluginFallbackIcon(),
+                    subtitle = pluginName,
+                    pluginId = "dev:${project.projectId}:${plugin.manifest.id}",
+                    isDevelopment = true,
+                    iconContent = { modifier ->
+                        PluginPackageIcon(plugin, icon, modifier, MaterialTheme.colorScheme.onSurfaceVariant)
+                    },
+                ) {
+                    navigator.openPluginPage(plugin.manifest.id, page.id, project.projectId)
+                }
             }
-        } }
+        }
     }
     return pluginToolboxEntries(installed.values.toList(), unavailable == null, language) + entries
 }
@@ -156,11 +166,20 @@ internal fun pluginToolboxEntries(installed: List<InstalledPlugin>, available: B
         ToolboxEntry("plugins", AppStrings.plugin_title, pluginFallbackIcon()) { navigator.push(PluginManageScreen) },
     ) + if (!available) emptyList() else installed.filter { it.enabled }
         .sortedBy { it.i18n.name(it.manifest, language) }.flatMap { plugin ->
+            val pluginName = plugin.i18n.name(plugin.manifest, language)
             plugin.manifest.contributes.visibleToolboxPages.map { page ->
                 val icon = page.icon ?: plugin.manifest.icon
-                ToolboxEntry("plugin:${plugin.manifest.id}/${page.id}", plugin.i18n.pageTitle(page, language), pluginFallbackIcon(), iconContent = { modifier ->
-                    PluginPackageIcon(plugin, icon, modifier, MaterialTheme.colorScheme.onSurfaceVariant)
-                }) {
+                ToolboxEntry(
+                    id = "plugin:${plugin.manifest.id}/${page.id}",
+                    title = plugin.i18n.pageTitle(page, language),
+                    icon = pluginFallbackIcon(),
+                    subtitle = pluginName,
+                    pluginId = plugin.manifest.id,
+                    isDevelopment = false,
+                    iconContent = { modifier ->
+                        PluginPackageIcon(plugin, icon, modifier, MaterialTheme.colorScheme.onSurfaceVariant)
+                    },
+                ) {
                     navigator.openPluginPage(plugin.manifest.id, page.id)
                 }
             }

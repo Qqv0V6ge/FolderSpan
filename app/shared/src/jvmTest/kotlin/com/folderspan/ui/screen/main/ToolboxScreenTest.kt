@@ -1,5 +1,8 @@
 package com.folderspan.ui.screen.main
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -19,7 +22,11 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.test.v2.runDesktopComposeUiTest
+import androidx.compose.ui.unit.dp
 import com.folderspan.image.ImageFormat
 import com.folderspan.image.encodeImage
 import com.folderspan.plugin.*
@@ -32,11 +39,16 @@ import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.MutableAppNavigator
 import com.folderspan.ui.screen.file.filter.FileFilterScreen
 import com.folderspan.ui.screen.file.share.FileShareManageScreen
+import com.folderspan.ui.screen.plugin.PluginManageScreen
 import com.folderspan.ui.screen.plugin.PluginPageScreen
 import com.folderspan.ui.screen.plugin.PluginTestBlobStore
 import com.folderspan.ui.screen.plugin.openPluginPage
 import com.folderspan.ui.screen.plugin.pluginFallbackIcon
 import com.folderspan.ui.screen.plugin.signedUiTestFiles
+import com.folderspan.ui.theme.FolderSpanTheme
+import com.folderspan.ui.theme.getDefaultColorScheme
+import io.github.skeptick.libres.LibresSettings
+import java.nio.file.Path
 import java.io.ByteArrayOutputStream
 import java.nio.file.Files
 import java.util.zip.ZipEntry
@@ -200,7 +212,7 @@ class ToolboxScreenTest {
                     MaterialTheme { ToolboxContent(pluginToolboxEntries(installed, available)) }
                 }
             }
-            onNodeWithText(AppStrings.plugin_title).performScrollTo().assertIsDisplayed()
+            onNodeWithText(AppStrings.plugin_title).assertIsDisplayed()
             onNodeWithText("Hidden details").assertDoesNotExist()
             onNodeWithText("Example page").performScrollTo().performClick()
             assertIs<PluginPageScreen>(
@@ -247,5 +259,153 @@ class ToolboxScreenTest {
         val shareRoute = assertIs<AppRoute.Payload>(navigator.currentRoute)
         assertIs<FileShareManageScreen>(AppRoutePayloadStore.resolve(shareRoute))
         navigator.pop()
+    }
+
+    @Test
+    fun toolboxSeparatesSystemAndPluginSectionsSupportsSearchAndScalesWithManyPlugins() {
+        val previousLanguage = LibresSettings.languageCode
+        try {
+            LibresSettings.languageCode = "zhHans"
+            val outputDir = Path.of("build/reports/toolbox-redesign").also(Files::createDirectories)
+            val manyPlugins = listOf(
+                InstalledPlugin(
+                    PluginManifest(
+                        1, "org.example.archive", "归档批处理助手", "1.2.0", 1, "main.js",
+                        icon = "folder_zip",
+                        contributes = PluginContributions(
+                            toolboxPages = listOf(
+                                PluginPage("rename", "批量重命名", icon = "drive_file_rename_outline"),
+                                PluginPage("verify", "压缩包校验", icon = "verified"),
+                            )
+                        ),
+                        licensing = PluginLicensing("standalone"),
+                        buildSdkVersion = "0.1.0",
+                    )
+                ),
+                InstalledPlugin(
+                    PluginManifest(
+                        1, "org.example.media", "媒体工坊", "2.0.1", 1, "main.js",
+                        contributes = PluginContributions(
+                            toolboxPages = listOf(
+                                PluginPage("convert", "图片格式转换", icon = "image"),
+                                PluginPage("exif", "EXIF 信息清理", icon = "photo_camera"),
+                            )
+                        ),
+                        licensing = PluginLicensing("standalone"),
+                        buildSdkVersion = "0.1.0",
+                    )
+                ),
+                InstalledPlugin(
+                    PluginManifest(
+                        1, "org.example.docs", "文档整理箱", "1.0.4", 1, "main.js",
+                        contributes = PluginContributions(
+                            toolboxPages = listOf(
+                                PluginPage("markdown", "Markdown 导出", icon = "description"),
+                                PluginPage("dedup", "重复文件扫描", icon = "find_replace"),
+                            )
+                        ),
+                        licensing = PluginLicensing("standalone"),
+                        buildSdkVersion = "0.1.0",
+                    )
+                ),
+                InstalledPlugin(
+                    PluginManifest(
+                        1, "org.example.hash", "哈希计算器", "1.1.0", 1, "main.js",
+                        contributes = PluginContributions(
+                            toolboxPages = listOf(
+                                PluginPage("main", "哈希计算器", icon = "tag"),
+                                PluginPage("compare", "目录快照比对", icon = "compare_arrows"),
+                            )
+                        ),
+                        licensing = PluginLicensing("standalone"),
+                        buildSdkVersion = "0.1.0",
+                    )
+                ),
+            )
+
+            runDesktopComposeUiTest(width = 460, height = 640) {
+                val navigator = MutableAppNavigator(AppRoute.Home)
+                var installed by mutableStateOf(emptyList<InstalledPlugin>())
+                var marketplaceClicks = 0
+                val scheme = getDefaultColorScheme(true)
+                setContent {
+                    CompositionLocalProvider(LocalAppNavigator provides navigator) {
+                        FolderSpanTheme(darkTheme = true, dynamicColor = false, overrideColorScheme = scheme) {
+                            Box(Modifier.size(460.dp, 640.dp).background(scheme.surface).testTag("toolbox-root")) {
+                                ToolboxContent(
+                                    pluginEntries = pluginToolboxEntries(installed, true, "zh-Hans"),
+                                    onMarketplace = { marketplaceClicks++ },
+                                )
+                            }
+                        }
+                    }
+                }
+                onNodeWithText(AppStrings.ui_device_management).assertIsDisplayed()
+                onNodeWithTag("toolbox-filter-button").assertDoesNotExist()
+                onNodeWithText(AppStrings.plugin_empty_title).performScrollTo().assertIsDisplayed()
+                onNodeWithTag("plugin-empty-marketplace-cta").performScrollTo().assertIsDisplayed().performClick()
+                runOnIdle { assertEquals(1, marketplaceClicks) }
+                Files.write(
+                    outputDir.resolve("empty-plugins-compact-dark.png"),
+                    encodeImage(onNodeWithTag("toolbox-root").captureToImage(), ImageFormat.Png).getOrThrow().bytes,
+                )
+                onNodeWithTag("toolbox-open-plugins").performClick()
+                assertIs<PluginManageScreen>(AppRoutePayloadStore.resolve(assertIs<AppRoute.Payload>(navigator.currentRoute)))
+                runOnIdle { navigator.pop(); installed = manyPlugins }
+
+                onNodeWithText(AppStrings.toolbox_plugins_section).assertIsDisplayed()
+                onNodeWithText("8").assertIsDisplayed()
+                onNodeWithTag("toolbox-filter-button").assertIsDisplayed()
+                Files.write(
+                    outputDir.resolve("many-plugins-compact-dark.png"),
+                    encodeImage(onNodeWithTag("toolbox-root").captureToImage(), ImageFormat.Png).getOrThrow().bytes,
+                )
+
+                onNodeWithTag("toolbox-filter-button").performClick()
+                onNodeWithText(AppStrings.toolbox_plugin_search_placeholder).assertIsDisplayed().performTextInput("媒体工坊")
+                Files.write(
+                    outputDir.resolve("toolbox-filter-sheet-dark.png"),
+                    encodeImage(onNodeWithTag("toolbox-filter-sheet").captureToImage(), ImageFormat.Png).getOrThrow().bytes,
+                )
+                onNodeWithText(AppStrings.ui_application).performScrollTo().performClick()
+                onNodeWithText("2/8").assertIsDisplayed()
+                onNodeWithText("图片格式转换").assertIsDisplayed()
+                onNodeWithText("EXIF 信息清理").assertIsDisplayed()
+                onNodeWithText("批量重命名").assertDoesNotExist()
+
+                onNodeWithTag("toolbox-filter-button").performClick()
+                onNode(androidx.compose.ui.test.hasSetTextAction()).performScrollTo().performTextReplacement("不存在的插件名称")
+                onNodeWithText(AppStrings.ui_application).performScrollTo().performClick()
+                onNodeWithText(AppStrings.toolbox_plugin_search_empty).assertIsDisplayed()
+                onNodeWithText(AppStrings.ui_reset).performClick()
+                onNodeWithText("8").assertIsDisplayed()
+                onNodeWithText("批量重命名").performScrollTo().assertIsDisplayed()
+            }
+
+            for (dark in listOf(true, false)) runDesktopComposeUiTest(width = 1280, height = 800) {
+                val navigator = MutableAppNavigator(AppRoute.Home)
+                val scheme = getDefaultColorScheme(dark)
+                setContent {
+                    CompositionLocalProvider(LocalAppNavigator provides navigator) {
+                        FolderSpanTheme(darkTheme = dark, dynamicColor = false, overrideColorScheme = scheme) {
+                            Box(Modifier.size(1280.dp, 800.dp).background(scheme.surface).testTag("toolbox-desktop-root")) {
+                                ToolboxContent(
+                                    pluginEntries = pluginToolboxEntries(manyPlugins, true, "zh-Hans"),
+                                    onMarketplace = {},
+                                )
+                            }
+                        }
+                    }
+                }
+                onNodeWithText(AppStrings.toolbox_plugins_section).assertIsDisplayed()
+                onNodeWithTag("toolbox-filter-button").assertIsDisplayed()
+                Files.write(
+                    outputDir.resolve("many-plugins-desktop-${if (dark) "dark" else "light"}.png"),
+                    encodeImage(onNodeWithTag("toolbox-desktop-root").captureToImage(), ImageFormat.Png).getOrThrow().bytes,
+                )
+            }
+        } finally {
+            LibresSettings.languageCode = previousLanguage
+        }
     }
 }

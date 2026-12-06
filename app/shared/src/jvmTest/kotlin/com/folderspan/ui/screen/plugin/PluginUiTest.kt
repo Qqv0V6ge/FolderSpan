@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.input.TextFieldValue
@@ -35,6 +36,8 @@ import com.folderspan.plugin.PluginLogEntry
 import com.folderspan.plugin.PluginManifest
 import com.folderspan.plugin.PluginLicensing
 import com.folderspan.ui.components.pagestate.*
+import com.folderspan.ui.theme.FolderSpanTheme
+import com.folderspan.ui.theme.getDefaultColorScheme
 import com.folderspan.utils.WindowSizeClass
 import io.github.skeptick.libres.LibresSettings
 import kotlinx.serialization.json.*
@@ -397,6 +400,7 @@ class PluginUiTest {
         } } }
         onNode(hasText(reason, substring = true) and hasAnyAncestor(hasTestTag("plugin-manage-snackbar"))).assertIsDisplayed()
         onNodeWithTag(PageStateTestTags.RefreshError).assertDoesNotExist()
+        onNodeWithContentDescription(AppStrings.ui_more_actions).performClick()
         onNodeWithText(AppStrings.plugin_install).assertIsEnabled()
     }
 
@@ -424,6 +428,7 @@ class PluginUiTest {
             runOnIdle { assertEquals(broken, uninstalled) }
             onNodeWithText("Healthy").performClick()
             onNodeWithText(AppStrings.plugin_enabled).assertIsDisplayed()
+            onNodeWithContentDescription(AppStrings.ui_more_actions).performClick()
             onNodeWithText(AppStrings.plugin_install).assertIsEnabled()
         }
     }
@@ -438,6 +443,7 @@ class PluginUiTest {
         } } }
         onNodeWithText("org.test.old").assertIsDisplayed()
         onNodeWithText("Missing licensing", substring = true).assertIsDisplayed()
+        onNodeWithText(AppStrings.plugin_empty_title).assertDoesNotExist()
         onNodeWithText(AppStrings.plugin_empty).assertDoesNotExist()
         onNodeWithText(AppStrings.plugin_uninstall).performClick()
         runOnIdle { assertEquals("org.test.old", uninstalled) }
@@ -452,11 +458,12 @@ class PluginUiTest {
         } } }
         onNodeWithTag(PageStateTestTags.Error).assertIsDisplayed()
         onAllNodesWithText(reason, substring = true).onFirst().assertIsDisplayed()
-        onNodeWithText(AppStrings.plugin_install).assertIsNotEnabled()
+        onNodeWithText(AppStrings.plugin_select).assertDoesNotExist()
         System.getenv("FOLDERSPAN_STORAGE_SCREENSHOT")?.let { destination ->
             Files.write(Path.of(destination), encodeImage(onRoot().captureToImage(), ImageFormat.Png).getOrThrow().bytes)
         }
         onNodeWithContentDescription(AppStrings.ui_more_actions).performClick()
+        onNodeWithText(AppStrings.plugin_install).assertIsNotEnabled()
         onNodeWithText(AppStrings.plugin_dev_title).assertIsDisplayed()
     }
 
@@ -466,7 +473,9 @@ class PluginUiTest {
             PluginManageContent(emptyList(), null, emptyList(), null, false, remember { SnackbarHostState() },
                 {}, {}, {}, { _, _ -> }, { _, _, _ -> }, {}, {})
         } } }
-        onNodeWithText(AppStrings.plugin_empty).assertIsDisplayed()
+        onNodeWithText(AppStrings.plugin_empty_title).assertIsDisplayed()
+        onNodeWithText(AppStrings.plugin_empty_local).assertIsDisplayed()
+        onNodeWithText(AppStrings.plugin_select).assertDoesNotExist()
         listOf("旧插件", "归档", "迁移", "重新安装").forEach { text ->
             onAllNodesWithText(text, substring = true).assertCountEquals(0)
         }
@@ -474,6 +483,138 @@ class PluginUiTest {
         System.getenv("FOLDERSPAN_STORAGE_SCREENSHOT")?.let { destination ->
             Files.write(Path.of(destination.removeSuffix(".png") + "-v1.png"),
                 encodeImage(onRoot().captureToImage(), ImageFormat.Png).getOrThrow().bytes)
+        }
+    }
+
+    @Test
+    fun marketplaceIsProminentInEmptyAndPopulatedStatesWhileFileInstallAndDevStayInMoreMenu() {
+        val previousLanguage = LibresSettings.languageCode
+        try {
+            LibresSettings.languageCode = "zhHans"
+            val outputDir = Path.of("build/reports/plugin-management-redesign").also(Files::createDirectories)
+            for ((width, height, label) in listOf(Triple(1280, 800, "desktop"), Triple(390, 844, "mobile"))) {
+                for (dark in listOf(true, false)) runDesktopComposeUiTest(width = width, height = height) {
+                    var marketplaceOpens = 0
+                    var installOpens = 0
+                    var devOpens = 0
+                    var plugins by mutableStateOf(emptyList<InstalledPlugin>())
+                    var selected by mutableStateOf<String?>(null)
+                    val scheme = getDefaultColorScheme(dark)
+                    setContent {
+                        FolderSpanTheme(darkTheme = dark, dynamicColor = false, overrideColorScheme = scheme) {
+                            Box(Modifier.size(width.dp, height.dp).background(scheme.surface).testTag("plugin-manage-root")) {
+                                PluginManageContent(
+                                    plugins = plugins,
+                                    selectedId = selected,
+                                    logs = listOf(PluginLogEntry(100, "info", "Ready to process files", sequence = 1)),
+                                    unavailable = null,
+                                    busy = false,
+                                    snackbar = remember { SnackbarHostState() },
+                                    onSelect = { selected = it },
+                                    onBack = {},
+                                    onInstall = { installOpens++ },
+                                    onEnabled = { _, _ -> },
+                                    onPermission = { _, _, _ -> },
+                                    onUninstall = {},
+                                    onClearLogs = {},
+                                    onDevelopment = { devOpens++ },
+                                    onMarketplace = { marketplaceOpens++ },
+                                    language = "zh-Hans",
+                                    autoSelectFirstOnTwoPanes = true,
+                                )
+                            }
+                        }
+                    }
+                    onNodeWithTag("plugin-open-marketplace").assertIsDisplayed().performClick()
+                    runOnIdle { assertEquals(1, marketplaceOpens) }
+                    onNodeWithText(AppStrings.plugin_empty_title).assertIsDisplayed()
+                    onNodeWithText(AppStrings.plugin_empty).assertIsDisplayed()
+                    onNodeWithText(AppStrings.plugin_select).assertDoesNotExist()
+                    onNodeWithText(AppStrings.plugin_install).assertDoesNotExist()
+                    onNodeWithText(AppStrings.plugin_dev_title).assertDoesNotExist()
+                    onNodeWithTag("plugin-empty-marketplace-cta").assertIsDisplayed().performClick()
+                    runOnIdle { assertEquals(2, marketplaceOpens) }
+
+                    val themeSuffix = if (dark) "dark" else "light"
+                    Files.write(
+                        outputDir.resolve("empty-$label-$themeSuffix.png"),
+                        encodeImage(onNodeWithTag("plugin-manage-root").captureToImage(), ImageFormat.Png).getOrThrow().bytes,
+                    )
+
+                    onNodeWithContentDescription(AppStrings.ui_more_actions).performClick()
+                    onNodeWithText(AppStrings.plugin_install).assertIsDisplayed().performClick()
+                    runOnIdle { assertEquals(1, installOpens) }
+                    onNodeWithContentDescription(AppStrings.ui_more_actions).performClick()
+                    onNodeWithText(AppStrings.plugin_dev_title).assertIsDisplayed().performClick()
+                    runOnIdle { assertEquals(1, devOpens) }
+
+                    val sampleA = InstalledPlugin(
+                        manifest = PluginManifest(
+                            manifestVersion = 1,
+                            id = "org.folderspan.archive-helper",
+                            name = "归档批处理助手",
+                            version = "1.2.0",
+                            apiVersion = 1,
+                            main = "main.js",
+                            description = "批量整理、重命名并校验跨设备目录中的归档文件。",
+                            permissions = setOf("storage", "files.read"),
+                            licensing = PluginLicensing("standalone"),
+                            buildSdkVersion = "0.1.0",
+                        ),
+                        grants = setOf("storage", "files.read"),
+                    )
+                    val sampleB = InstalledPlugin(
+                        manifest = PluginManifest(
+                            manifestVersion = 1,
+                            id = "org.folderspan.image-convert",
+                            name = "图片格式转换",
+                            version = "0.9.4",
+                            apiVersion = 1,
+                            main = "main.js",
+                            licensing = PluginLicensing("standalone"),
+                            buildSdkVersion = "0.1.0",
+                        ),
+                        enabled = false,
+                    )
+                    runOnIdle { plugins = listOf(sampleA, sampleB) }
+                    onNodeWithTag("plugin-open-marketplace").assertIsDisplayed()
+                    onNodeWithTag("plugin-filter-button").assertIsDisplayed()
+                    if (width >= 600) {
+                        runOnIdle { assertEquals(sampleA.manifest.id, selected) }
+                        onAllNodesWithText("归档批处理助手").assertCountEquals(2)
+                        onNodeWithText(AppStrings.plugin_uninstall).assertIsDisplayed()
+                    } else {
+                        runOnIdle { assertNull(selected) }
+                        onNodeWithText("归档批处理助手").assertIsDisplayed()
+                    }
+                    Files.write(
+                        outputDir.resolve("populated-$label-$themeSuffix.png"),
+                        encodeImage(onNodeWithTag("plugin-manage-root").captureToImage(), ImageFormat.Png).getOrThrow().bytes,
+                    )
+
+                    if (label == "desktop" && dark) {
+                        onNodeWithTag("plugin-filter-button").performClick()
+                        onNodeWithText(AppStrings.plugin_filter_search_placeholder).assertIsDisplayed()
+                        Files.write(
+                            outputDir.resolve("filter-sheet-desktop-dark.png"),
+                            encodeImage(onNodeWithTag("plugin-filter-sheet").captureToImage(), ImageFormat.Png).getOrThrow().bytes,
+                        )
+                        onNodeWithText(AppStrings.plugin_filter_perm_files_read).performScrollTo().performClick()
+                        onNodeWithText(AppStrings.ui_application).performScrollTo().performClick()
+                        onAllNodesWithText("归档批处理助手").assertCountEquals(2)
+                        onNodeWithText("图片格式转换").assertDoesNotExist()
+
+                        onNodeWithTag("plugin-filter-button").performClick()
+                        onNodeWithText(AppStrings.plugin_filter_search_placeholder).performScrollTo().performTextInput("不存在关键字")
+                        onNodeWithText(AppStrings.ui_application).performScrollTo().performClick()
+                        onNodeWithText(AppStrings.plugin_filter_empty).assertIsDisplayed()
+                        onNodeWithText(AppStrings.ui_reset).performClick()
+                        onNodeWithText("图片格式转换").assertIsDisplayed()
+                    }
+                }
+            }
+        } finally {
+            LibresSettings.languageCode = previousLanguage
         }
     }
 
