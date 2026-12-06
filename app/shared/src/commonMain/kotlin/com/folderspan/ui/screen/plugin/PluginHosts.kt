@@ -9,14 +9,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
+import com.folderspan.PluginWindowTarget
 import com.folderspan.plugin.*
-import com.folderspan.utils.LogKit
 import com.folderspan.ui.effects.UserNotificationLifecycleEffect
 import com.folderspan.ui.state.main.MainState
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 import strings.AppStrings
 
@@ -32,13 +28,17 @@ internal fun pluginPermissionLabel(permission: String) = when (permission) {
 }
 
 @Composable
-internal fun PluginConsentHost() {
+internal fun PluginConsentHost(hostId: String, target: PluginWindowTarget? = null, isWindowFocused: Boolean = true) {
     val language = currentPluginLanguage()
     val controller = koinInject<PluginConsentController>()
     val pending by controller.request.collectAsState()
     val directories by controller.directoryRequest.collectAsState()
-    DisposableEffect(controller) { controller.attachHost(); onDispose { controller.detachHost() } }
-    pending?.let { request ->
+    val foreground = pluginWindowForeground()
+    SideEffect {
+        controller.registerHost(PluginUiHostRegistration(hostId, target?.pluginId, target?.projectId, isWindowFocused, foreground))
+    }
+    DisposableEffect(controller, hostId) { onDispose { controller.unregisterHost(hostId) } }
+    pending?.takeIf { it.targetHostId == hostId }?.let { request ->
         val manifest = request.details.manifest
         AlertDialog(
             onDismissRequest = { controller.respond(request, false) },
@@ -115,7 +115,7 @@ internal fun PluginConsentHost() {
             },
         )
     }
-    directories?.let { request ->
+    directories?.takeIf { it.targetHostId == hostId }?.let { request ->
         PluginDirectoryRuleDialog(request.details.manifest, request.details.rules,
             onConfirm = { controller.respond(request, it) }, onDismiss = { controller.respond(request, null) },
             reason = request.details.reason, developmentSource = request.details.developmentSource,
@@ -179,20 +179,20 @@ internal fun PluginScopeDetails(manifest: PluginManifest, modifier: Modifier = M
 }
 
 @Composable
-internal fun PluginRuntimeEffect() {
-    val manager = koinInject<PluginRuntimeManager>()
-    val scheduler = koinInject<PluginAlarmScheduler>()
-    val development = koinInject<PluginDevelopmentManager>()
-    LaunchedEffect(manager) {
-        try {
-            manager.initialize()
-            development.initialize()
-            scheduler.start(this)
-            awaitCancellation()
-        } catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) { LogKit.w("Plugin initialization failed; see plugin management for details") }
-        finally { scheduler.stop(); withContext(NonCancellable) { development.close(); manager.close() } }
-    }
+internal fun pluginWindowForeground(): Boolean {
+    var foreground by remember { mutableStateOf(false) }
+    UserNotificationLifecycleEffect(remember { { value: Boolean -> foreground = value } })
+    return foreground
+}
+
+@Composable
+internal fun PluginProcessWindowEffect() {
+    val coordinator = koinInject<PluginProcessRuntimeCoordinator>()
+    val host = remember { Any() }
+    UserNotificationLifecycleEffect(remember(coordinator, host) {
+        { foreground -> coordinator.setHostForeground(host, foreground) }
+    })
+    DisposableEffect(coordinator, host) { onDispose { coordinator.removeHost(host) } }
 }
 
 @Composable

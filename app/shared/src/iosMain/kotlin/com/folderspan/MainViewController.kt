@@ -25,6 +25,7 @@ fun MainViewController() = run {
     ApplicationDataCleanup.completePendingCleanup()
         .onFailure { error -> LogKit.e(AppStrings.ui_clear_folderspan_local_data_failed, error) }
     initKoin()
+    ensurePluginProcessRuntimeStarted()
     ComposeUIViewController {
         App(onSoftwareConsentGranted = ::startBackgroundShareServicesOnce)
     }

@@ -52,6 +52,7 @@ import com.folderspan.ui.state.settings.SettingsState
 import com.folderspan.ui.tray.FolderSpanTray
 import com.folderspan.utils.DesktopDpiSupport
 import com.folderspan.utils.DesktopFileDropHandler
+import com.folderspan.utils.LogKit
 import com.folderspan.utils.awaitDatabaseReady
 import com.folderspan.composeapp.generated.resources.Res
 import com.folderspan.composeapp.generated.resources.app_icon
@@ -71,6 +72,7 @@ import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.painterResource
 import org.koin.core.context.GlobalContext
 import java.awt.EventQueue
+import java.awt.Frame
 import java.awt.SystemTray
 import java.awt.event.ComponentAdapter
 import java.awt.event.ComponentEvent
@@ -82,7 +84,6 @@ import com.folderspan.utils.MacAppStoreAccess
 import java.nio.file.Files
 import strings.AppStrings
 import com.folderspan.utils.SettingsUtils
-import kotlinx.coroutines.flow.collectLatest
 import java.awt.Window as AwtWindow
 
 private var desktopNotificationsInitialized = false
@@ -142,21 +143,38 @@ internal fun desktopMain(args: Array<String>, pluginCommand: (Array<String>) -> 
         LaunchedEffect(Unit) { args.forEach { handlePluginDevelopmentLink(it) } }
 
         val koin = remember { GlobalContext.get() }
+        LaunchedEffect(koin, softwareConsent) {
+            if (softwareConsent) ensurePluginProcessRuntimeStarted(koin)
+        }
         val externalPathArguments = remember(args) { args.toList() }
         var platformRuntimeReady by remember { mutableStateOf(false) }
         var isWindowVisible by remember { mutableStateOf(true) }
+        var isExiting by remember { mutableStateOf(false) }
+        val pluginWindows by desktopPluginWindows.collectAsState()
         var appWindow: AwtWindow? by remember { mutableStateOf(null) }
         val initialWindowScale = remember { DesktopDpiSupport.resolveWindowSizeScale(startupSystemScale) }
         var activeWindowScale by remember { mutableFloatStateOf(initialWindowScale) }
         var trayConnectDevice by remember { mutableStateOf<SocketDevice?>(null) }
         val isTraySupported = remember { SystemTray.isSupported() }
-        val openApp = {
-            EventQueue.invokeLater {
+        val openAppOnEventQueue = Runnable {
+            if (!isExiting) {
                 isWindowVisible = true
-                appWindow?.apply {
-                    isVisible = true
-                    toFront()
-                    requestFocus()
+                appWindow?.let(::bringDesktopWindowToFront)
+            }
+        }
+        val openApp = {
+            if (EventQueue.isDispatchThread()) openAppOnEventQueue.run()
+            else EventQueue.invokeLater(openAppOnEventQueue)
+        }
+
+        fun handleClose(event: DesktopCloseEvent) {
+            if (isExiting) return
+            when (desktopCloseAction(event, isTraySupported, isWindowVisible, desktopPluginWindows.value.size)) {
+                DesktopCloseAction.KeepRunning -> Unit
+                DesktopCloseAction.HideMainWindow -> isWindowVisible = false
+                DesktopCloseAction.ExitApplication -> {
+                    isExiting = true
+                    closeAllDesktopPluginWindows()
                 }
             }
         }
@@ -183,13 +201,7 @@ internal fun desktopMain(args: Array<String>, pluginCommand: (Array<String>) -> 
                 width = 350.dp * minimumWindowScale,
                 height = 600.dp * minimumWindowScale,
             ),
-            onCloseRequest = {
-                if (isTraySupported) {
-                    isWindowVisible = false
-                } else {
-                    exitApplication()
-                }
-            },
+            onCloseRequest = { handleClose(DesktopCloseEvent.MainWindowClosed) },
         ) {
             val windowScale = rememberWindowSystemScale(
                 window = window,
@@ -256,6 +268,26 @@ internal fun desktopMain(args: Array<String>, pluginCommand: (Array<String>) -> 
             }
         }
 
+        if (!isExiting) {
+            DesktopPluginWindowsHost(startupSystemScale) { route ->
+                openApp()
+                if (route != null) navigateMainAppForPluginRecovery(koin.get<MainState>(), route)
+            }
+        }
+        LaunchedEffect(isWindowVisible, pluginWindows.size) {
+            handleClose(DesktopCloseEvent.PluginWindowsChanged)
+        }
+        LaunchedEffect(isExiting) {
+            if (!isExiting) return@LaunchedEffect
+            try {
+                shutdownPluginProcessRuntime(koin)
+            } catch (error: Exception) {
+                LogKit.w("关闭插件运行时失败", error)
+            } finally {
+                exitApplication()
+            }
+        }
+
         if (platformRuntimeReady && softwareConsent) {
             val settingsState = remember(koin) { koin.get<SettingsState>() }
             val resolvedLanguage by settingsState.resolvedAppLanguage.collectAsState()
@@ -265,7 +297,7 @@ internal fun desktopMain(args: Array<String>, pluginCommand: (Array<String>) -> 
                     isTraySupported = isTraySupported,
                     onOpenApp = openApp,
                     onRequestNewDevice = { item -> trayConnectDevice = item },
-                    onExit = { exitApplication() },
+                    onExit = { handleClose(DesktopCloseEvent.TrayExit) },
                 )
             }
 
@@ -314,6 +346,15 @@ internal fun desktopMain(args: Array<String>, pluginCommand: (Array<String>) -> 
     }
 }
 
+internal fun bringDesktopWindowToFront(window: AwtWindow) {
+    if (window is Frame && window.extendedState and Frame.ICONIFIED != 0) {
+        window.extendedState = window.extendedState and Frame.ICONIFIED.inv()
+    }
+    window.isVisible = true
+    window.toFront()
+    window.requestFocus()
+}
+
 private fun resolveDesktopExternalEntries(arguments: List<String>): List<FileSimpleInfo> {
     val seen = mutableSetOf<String>()
     return arguments.mapNotNull { argument ->
@@ -347,7 +388,7 @@ private fun initializeDesktopNotifications() {
 }
 
 @Composable
-private fun rememberWindowSystemScale(
+internal fun rememberWindowSystemScale(
     window: AwtWindow,
     startupSystemScale: Float?
 ): Float? {
@@ -424,7 +465,7 @@ private fun rememberWindowSystemScale(
 }
 
 @Composable
-private fun ProvideDesktopDensity(
+internal fun ProvideDesktopDensity(
     systemScale: Float?,
     content: @Composable () -> Unit
 ) {

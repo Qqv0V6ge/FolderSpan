@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.folderspan.PluginDevelopmentLinks
+import com.folderspan.closeStandalonePluginProject
 import com.folderspan.plugin.*
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.navigation.*
@@ -25,9 +26,13 @@ import org.koin.compose.koinInject
 import strings.AppStrings
 
 internal object PluginDevelopmentScreen : AppScreenRoute {
+    override val requiresSoftwareConsent = true
+
     @Composable
     override fun Content() {
         val manager = koinInject<PluginDevelopmentManager>()
+        val pendingPages = koinInject<PendingPluginDevelopmentPages>()
+        val blockedPages by pendingPages.pages.collectAsState()
         val enabled by manager.enabled.collectAsState()
         val unavailable by manager.unavailableReason.collectAsState()
         val projects by manager.projects.collectAsState()
@@ -75,11 +80,20 @@ internal object PluginDevelopmentScreen : AppScreenRoute {
             onBack = { navigator.pop() }, onLink = { link = it },
             onPair = { operation { if (manager.pair(link.trim())) link = "" } },
             onOpen = { project -> project.manifest?.let { manifest ->
-                manifest.contributes.visibleToolboxPages.firstOrNull()?.let { navigator.openPluginPage(manifest.id, it.id, project.projectId) }
+                manifest.contributes.visibleToolboxPages.firstOrNull()?.let {
+                    pendingPages.open(PluginDevelopmentOpenPage(project.projectId, manifest.id, it.id))
+                }
             } },
             onReload = { operation { manager.reload(it) } },
             onRestart = { operation { manager.reload(it, true) } },
-            onReset = { resetting = it }, onRevoke = { operation { manager.revoke(it) } })
+            onReset = { resetting = it },
+            onRevoke = { projectId -> operation {
+                manager.revoke(projectId)
+                pendingPages.remove(projectId)
+                closeStandalonePluginProject(projectId)
+            } },
+            blockedPages = blockedPages,
+            onOpenBlockedPage = { pendingPages.open(it) })
         resetting?.let { id ->
             AlertDialog(onDismissRequest = { resetting = null }, title = { Text(AppStrings.plugin_dev_reset) },
                 text = { Text(AppStrings.plugin_dev_reset_message) },
@@ -100,6 +114,8 @@ internal fun PluginDevelopmentContent(
     unavailable: String? = null,
     language: String = "en",
     cloudConfigured: Boolean = false,
+    blockedPages: Map<String, PluginDevelopmentOpenPage> = emptyMap(),
+    onOpenBlockedPage: (PluginDevelopmentOpenPage) -> Unit = {},
 ) {
     val projectErrors = projects.mapNotNull { project -> project.status.error?.let { project.projectId to it } }
     LaunchedEffect(unavailable, projectErrors) {
@@ -196,8 +212,18 @@ internal fun PluginDevelopmentContent(
                                 color = MaterialTheme.colorScheme.onSecondaryContainer
                             )
                         }
+                        val blockedPage = blockedPages[project.projectId]?.takeIf { enabled && project.status.phase != "revoked" }
+                        if (blockedPage != null) {
+                            Text(
+                                if (language.startsWith("zh")) "插件窗口未打开，请手动重试。"
+                                else "The plugin window didn’t open. Try opening it manually.",
+                                Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                            )
+                        }
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilledTonalButton({ onOpen(project) }, enabled = enabled && project.manifest != null && project.status.phase != "revoked") {
+                            FilledTonalButton({
+                                if (blockedPage == null) onOpen(project) else onOpenBlockedPage(blockedPage)
+                            }, enabled = enabled && project.manifest != null && project.status.phase != "revoked") {
                                 Text(AppStrings.plugin_dev_open)
                             }
                             OutlinedButton({ onReload(project.projectId) }, enabled = enabled && !busy && project.status.phase != "revoked") {

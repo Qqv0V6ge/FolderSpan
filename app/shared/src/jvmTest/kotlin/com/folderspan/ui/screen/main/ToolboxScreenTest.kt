@@ -20,6 +20,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
@@ -27,11 +28,11 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
+import com.folderspan.PRO_AVAILABLE
 import com.folderspan.image.ImageFormat
 import com.folderspan.image.encodeImage
 import com.folderspan.plugin.*
 import com.folderspan.pluginToolboxEntries
-import com.folderspan.PRO_AVAILABLE
 import com.folderspan.test.createInMemorySettings
 import com.folderspan.ui.navigation.AppRoute
 import com.folderspan.ui.navigation.AppRoutePayloadStore
@@ -40,21 +41,21 @@ import com.folderspan.ui.navigation.MutableAppNavigator
 import com.folderspan.ui.screen.file.filter.FileFilterScreen
 import com.folderspan.ui.screen.file.share.FileShareManageScreen
 import com.folderspan.ui.screen.plugin.PluginManageScreen
-import com.folderspan.ui.screen.plugin.PluginPageScreen
+import com.folderspan.PluginWindowTarget
+import com.folderspan.ui.screen.plugin.PluginWindowLaunchDispatcher
 import com.folderspan.ui.screen.plugin.PluginTestBlobStore
-import com.folderspan.ui.screen.plugin.openPluginPage
 import com.folderspan.ui.screen.plugin.pluginFallbackIcon
 import com.folderspan.ui.screen.plugin.signedUiTestFiles
 import com.folderspan.ui.theme.FolderSpanTheme
 import com.folderspan.ui.theme.getDefaultColorScheme
+import com.folderspan.utils.SettingsUtils
 import io.github.skeptick.libres.LibresSettings
-import java.nio.file.Path
 import java.io.ByteArrayOutputStream
 import java.nio.file.Files
+import java.nio.file.Path
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
-import java.util.concurrent.atomic.AtomicInteger
-import com.folderspan.utils.SettingsUtils
 import strings.AppStrings
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -180,7 +181,7 @@ class ToolboxScreenTest {
     }
 
     @Test
-    fun pluginPagesDisappearWhenDisabledOrUnavailableAndNavigationDoesNotDuplicate() =
+    fun pluginPagesDisappearWhenDisabledOrUnavailableAndOpenStandalone() =
         runComposeUiTest {
             val navigator = MutableAppNavigator(AppRoute.Home)
             val manifest =
@@ -214,13 +215,18 @@ class ToolboxScreenTest {
             }
             onNodeWithText(AppStrings.plugin_title).assertIsDisplayed()
             onNodeWithText("Hidden details").assertDoesNotExist()
-            onNodeWithText("Example page").performScrollTo().performClick()
-            assertIs<PluginPageScreen>(
-                AppRoutePayloadStore.resolve(assertIs<AppRoute.Payload>(navigator.currentRoute))
-            )
-            val count = navigator.routes.size
-            runOnIdle { navigator.openPluginPage(manifest.id, "main") }
-            assertEquals(count, navigator.routes.size)
+            val launches = mutableListOf<PluginWindowTarget>()
+            val previous = PluginWindowLaunchDispatcher.openOverride
+            PluginWindowLaunchDispatcher.openOverride = { launches.add(it) }
+            try {
+                repeat(2) { onNodeWithText("Example page").performScrollTo().performClick() }
+                runOnIdle {
+                    assertEquals(List(2) { PluginWindowTarget(manifest.id, "main") }, launches)
+                    assertEquals(listOf(AppRoute.Home), navigator.routes)
+                }
+            } finally {
+                PluginWindowLaunchDispatcher.openOverride = previous
+            }
             runOnIdle { available = false }
             onNodeWithText("Example page").assertDoesNotExist()
             runOnIdle {

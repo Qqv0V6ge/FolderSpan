@@ -160,7 +160,6 @@ internal suspend fun runProRuntime(dependencies: ProRuntimeDependencies, setting
 
 @Composable
 internal fun ProRuntimeEffects(dependencies: ProRuntimeDependencies, settings: Settings) {
-    PluginStorageRuntimeEffect(settings)
     val accountDeviceTrustRuntime = dependencies.accountDeviceTrustRuntime
     val userNotificationRuntime = dependencies.userNotificationRuntime
     val announcementRuntime = dependencies.announcementRuntime

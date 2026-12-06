@@ -86,10 +86,18 @@ class PluginDevelopmentKeyboardTest {
                     developmentSource = "https://development.example/原始来源")
                 try {
                     runComposeUiTest {
-                        setContent { KoinContext(application.koin) { MaterialTheme { PluginConsentHost() } } }
+                        setContent {
+                            KoinContext(application.koin) {
+                                MaterialTheme {
+                                    PluginConsentHost("main-window")
+                                    PluginConsentHost("plugin-window", com.folderspan.PluginWindowTarget(manifest.id, "main"))
+                                }
+                            }
+                        }
                         waitForIdle()
                         val cancelled = scope.async { controller.confirm(request) }
                         waitUntil(timeoutMillis = 5_000) { onAllNodesWithText(title).fetchSemanticsNodes().size == 1 }
+                        assertEquals("plugin-window", controller.request.value?.targetHostId)
                         onNodeWithText(title).assertIsDisplayed()
                         onNodeWithText(manifest.name).assertIsDisplayed()
                         onNodeWithText("${manifest.id} · ${manifest.version}").assertIsDisplayed()

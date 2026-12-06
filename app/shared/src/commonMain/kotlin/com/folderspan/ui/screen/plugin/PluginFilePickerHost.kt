@@ -3,27 +3,27 @@ package com.folderspan.ui.screen.plugin
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
+import com.folderspan.PluginWindowTarget
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.file.PathInfo
 import com.folderspan.plugin.*
 import com.folderspan.ui.components.dialog.FullSizeFileSelectorDialog
 import com.folderspan.ui.components.file.*
-import com.folderspan.ui.effects.UserNotificationLifecycleEffect
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.*
 import org.koin.compose.koinInject
 import strings.AppStrings
 
 @Composable
-internal fun PluginFilePickerHost() {
+internal fun PluginFilePickerHost(hostId: String, target: PluginWindowTarget? = null, isWindowFocused: Boolean = true) {
     val controller = koinInject<PluginFilePickerController>()
     val requests by controller.requests.collectAsState()
-    DisposableEffect(controller) {
-        controller.attachHost()
-        onDispose { controller.detachHost() }
+    val foreground = pluginWindowForeground()
+    SideEffect {
+        controller.registerHost(PluginUiHostRegistration(hostId, target?.pluginId, target?.projectId, isWindowFocused, foreground))
     }
-    UserNotificationLifecycleEffect(remember(controller) { controller::setForeground })
-    requests.firstOrNull()?.let { request ->
+    DisposableEffect(controller, hostId) { onDispose { controller.unregisterHost(hostId) } }
+    requests.firstOrNull { it.targetHostId == hostId }?.let { request ->
         key(request) {
             var selected by remember { mutableStateOf<List<FileSimpleInfo>>(emptyList()) }
             val source = remember(request) { pluginPickerDataSource(request) }

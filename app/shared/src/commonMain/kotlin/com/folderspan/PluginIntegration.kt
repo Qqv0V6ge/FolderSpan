@@ -6,6 +6,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalWindowInfo
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.main.DiskBase
 import com.folderspan.di.pluginModule
@@ -22,29 +23,71 @@ import com.folderspan.ui.screen.plugin.PluginFeedbackHost
 import com.folderspan.ui.screen.plugin.PluginManageScreen
 import com.folderspan.ui.screen.plugin.PluginDevelopmentScreen
 import com.folderspan.ui.screen.plugin.PluginPackageIcon
-import com.folderspan.ui.screen.plugin.PluginPageScreen
+import com.folderspan.ui.screen.plugin.PendingPluginDevelopmentPages
+import com.folderspan.ui.screen.plugin.PlatformPluginWindowLauncher
+import com.folderspan.ui.screen.plugin.PluginProcessRuntimeCoordinator
+import com.folderspan.ui.screen.plugin.PluginProcessWindowEffect
+import com.folderspan.ui.screen.plugin.PluginStandaloneShell
 import com.folderspan.ui.state.main.MainState
-import com.folderspan.ui.screen.plugin.PluginRuntimeEffect as StartPluginRuntime
-import com.folderspan.ui.screen.plugin.openPluginPage
+import com.folderspan.ui.screen.plugin.openPluginWindow
 import com.folderspan.ui.screen.plugin.pluginFileMenuActions as buildPluginFileMenuActions
 import com.folderspan.ui.screen.plugin.pluginFallbackIcon
 import com.folderspan.ui.screen.plugin.currentPluginLanguage
+import com.folderspan.utils.SettingsUtils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import io.ktor.http.URLProtocol
 import io.ktor.http.Url
 import kotlinx.serialization.json.*
+import org.koin.compose.getKoin
 import org.koin.compose.koinInject
 import org.koin.core.Koin
+import org.koin.mp.KoinPlatformTools
 import strings.AppStrings
 
 internal fun pluginModules() = listOf(pluginModule)
 
+fun ensurePluginProcessRuntimeStarted(koin: Koin = KoinPlatformTools.defaultContext().get()) {
+    koin.get<PluginProcessRuntimeCoordinator>().ensureStarted()
+}
+
+suspend fun shutdownPluginProcessRuntime(koin: Koin = KoinPlatformTools.defaultContext().get()) {
+    koin.get<PluginProcessRuntimeCoordinator>().shutdown()
+}
+
+fun openStandalonePluginPage(target: PluginWindowTarget): Boolean =
+    openPluginWindow(target.pluginId, target.pageId, target.projectId)
+
+fun closeStandalonePluginPage(target: PluginWindowTarget) = PlatformPluginWindowLauncher.close(target)
+
+fun closeStandalonePluginProject(projectId: String) = PlatformPluginWindowLauncher.closeProject(projectId)
+
+fun navigateMainAppForPluginRecovery(mainState: MainState, route: PluginMainRecoveryRoute) {
+    when (route) {
+        PluginMainRecoveryRoute.SignIn -> proPluginSignInScreen()?.let(mainState::requestOpenScreen)
+        PluginMainRecoveryRoute.Marketplace -> proMarketplaceScreen()?.let(mainState::requestOpenScreen)
+        PluginMainRecoveryRoute.Orders -> proPluginOrdersScreen()?.let(mainState::requestOpenScreen)
+        PluginMainRecoveryRoute.ManagePlugins -> mainState.requestOpenScreen(PluginManageScreen)
+        PluginMainRecoveryRoute.WelcomeAgreement -> SettingsUtils.ensureSoftwareConsent()
+    }
+}
+
+@Composable
+fun PluginStandaloneWindowContent(
+    target: PluginWindowTarget,
+    hostId: String,
+    isWindowFocused: Boolean = true,
+    onCloseContainer: () -> Unit,
+    onOpenMainRecovery: (PluginMainRecoveryRoute) -> Unit,
+    onMetadataChanged: (title: String, pluginName: String, iconBytes: ByteArray?) -> Unit = { _, _, _ -> },
+) = PluginStandaloneShell(target, hostId, isWindowFocused, onCloseContainer, onOpenMainRecovery, onMetadataChanged)
+
 @Composable
 internal fun PluginContentHosts() {
-    PluginConsentHost()
-    PluginFilePickerHost()
+    val focused = LocalWindowInfo.current.isWindowFocused
+    PluginConsentHost("main-window", isWindowFocused = focused)
+    PluginFilePickerHost("main-window", isWindowFocused = focused)
     PluginFeedbackHost()
     val development = koinInject<PluginDevelopmentManager>()
     val mainState = koinInject<MainState>()
@@ -53,15 +96,13 @@ internal fun PluginContentHosts() {
     val devtoolsTheme = remember(darkTheme, colorScheme) { pluginDevtoolsTheme(colorScheme, darkTheme) }
     SideEffect { development.updateDevtoolsTheme(devtoolsTheme) }
     val pending by PluginDevelopmentLinks.pending.collectAsState()
-    LaunchedEffect(pending) {
+    val softwareConsent by SettingsUtils.welcomeAgreementAccepted.collectAsState()
+    LaunchedEffect(pending, softwareConsent) {
         if (pending != null && mainState.navigator?.routes?.none { it.matchesScreen(PluginDevelopmentScreen) } != false) mainState.requestOpenScreen(PluginDevelopmentScreen)
     }
-    LaunchedEffect(development, mainState) {
-        development.openPages.collect {
-            val navigator = mainState.navigator
-            if (navigator == null) mainState.requestOpenScreen(PluginPageScreen(it.pluginId, it.pageId, it.projectId))
-            else navigator.openPluginPage(it.pluginId, it.pageId, it.projectId)
-        }
+    val pendingPages = koinInject<PendingPluginDevelopmentPages>()
+    LaunchedEffect(development, pendingPages) {
+        development.openPages.collect { pendingPages.open(it) }
     }
 }
 
@@ -85,7 +126,11 @@ internal fun pluginDevtoolsTheme(colors: ColorScheme, dark: Boolean) = buildJson
 }
 
 @Composable
-internal fun PluginRuntimeEffect() = StartPluginRuntime()
+internal fun PluginRuntimeEffect() {
+    val koin = getKoin()
+    LaunchedEffect(koin) { ensurePluginProcessRuntimeStarted(koin) }
+    PluginProcessWindowEffect()
+}
 
 @Composable
 internal fun PluginFileFeedbackEffect(snackbar: SnackbarHostState) {
@@ -130,7 +175,7 @@ internal fun pluginToolboxEntries(): List<ToolboxEntry> {
     val development = koinInject<PluginDevelopmentManager>()
     val enabled by development.enabled.collectAsState()
     val projects by development.projects.collectAsState()
-    val navigator = LocalAppNavigator.currentOrThrow
+    val pendingPages = koinInject<PendingPluginDevelopmentPages>()
     val entries = if (!enabled) emptyList() else projects.values.sortedBy { project ->
         project.manifest?.let { project.i18n.name(it, language) } ?: project.projectId
     }.flatMap { project ->
@@ -151,7 +196,7 @@ internal fun pluginToolboxEntries(): List<ToolboxEntry> {
                         PluginPackageIcon(plugin, icon, modifier, MaterialTheme.colorScheme.onSurfaceVariant)
                     },
                 ) {
-                    navigator.openPluginPage(plugin.manifest.id, page.id, project.projectId)
+                    pendingPages.open(PluginDevelopmentOpenPage(project.projectId, plugin.manifest.id, page.id))
                 }
             }
         }
@@ -180,7 +225,7 @@ internal fun pluginToolboxEntries(installed: List<InstalledPlugin>, available: B
                         PluginPackageIcon(plugin, icon, modifier, MaterialTheme.colorScheme.onSurfaceVariant)
                     },
                 ) {
-                    navigator.openPluginPage(plugin.manifest.id, page.id)
+                    openPluginWindow(plugin.manifest.id, page.id)
                 }
             }
         }
@@ -188,6 +233,7 @@ internal fun pluginToolboxEntries(installed: List<InstalledPlugin>, available: B
 
 internal fun handlePluginNotificationClick(data: NotificationPayload, scope: CoroutineScope, koin: () -> Koin): Boolean {
     val pluginId = data["pluginId"] ?: return false
+    if (!SettingsUtils.welcomeAgreementAccepted.value) return true
     scope.launch {
         val projectId = data["pluginProjectId"]
         val environment = projectId?.let { koin().get<PluginDevelopmentManager>().environment(it) }

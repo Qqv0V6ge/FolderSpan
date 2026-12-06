@@ -12,6 +12,10 @@ import com.folderspan.ui.state.main.DeviceState
 import com.folderspan.ui.state.main.NetworkState
 import com.folderspan.ui.state.main.TaskState
 import com.folderspan.ui.state.settings.SettingsState
+import com.folderspan.ui.screen.plugin.PendingPluginDevelopmentPages
+import com.folderspan.ui.screen.plugin.PluginProcessRuntimeCoordinator
+import com.folderspan.ui.screen.plugin.runPluginProcessRuntime
+import com.folderspan.utils.SettingsUtils
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
@@ -25,6 +29,15 @@ val pluginModule = module {
     single(pluginScope) { CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate) }
     single { PluginConsentController() }
     single { PluginFilePickerController() }
+    single { PendingPluginDevelopmentPages() }
+    single {
+        PluginProcessRuntimeCoordinator(get(pluginScope), SettingsUtils.welcomeAgreementAccepted) { foreground, onReady ->
+            runPluginProcessRuntime(
+                settings = get(), repository = get(), manager = get(), development = get(),
+                scheduler = get(), storage = get(), host = get(), foreground = foreground, onReady = onReady,
+            )
+        }
+    }
     single {
         val devices = get<DeviceState>()
         val networks = get<NetworkState>()

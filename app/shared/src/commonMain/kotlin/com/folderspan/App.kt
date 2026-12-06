@@ -186,6 +186,8 @@ fun App(
     val koin = getKoin()
     var runtimeDependencies by remember(koin) { mutableStateOf<AppRuntimeDependencies?>(null) }
 
+    if (runtimeReady) PluginRuntimeEffect()
+
     val currentOnSoftwareConsentGranted by rememberUpdatedState(onSoftwareConsentGranted)
     LaunchedEffect(runtimeReady, softwareConsent) {
         if (runtimeReady && softwareConsent) currentOnSoftwareConsentGranted()
@@ -356,7 +358,6 @@ private fun AppRuntimeEffects(
         McpHttpServiceLifecycle(mcpHttpService, mcpSettingsStore::read)
     }
 
-    PluginRuntimeEffect()
     if (PlatformType != DeviceType.JVM) {
         McpServerLifecycleEffect(mcpServiceLifecycle)
     }

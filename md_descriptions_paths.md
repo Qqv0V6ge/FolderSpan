@@ -4,6 +4,17 @@
 
 本文件用于汇总仓库中的专项 Markdown 文件及其路径；同步范围排除根目录其他通用文档和 `server/`，`openspec/` 仅登记主规范、活跃变更与已归档变更；描述按“目录名 + 文档内容”生成。
 
+- openspec/specs/plugin-standalone-containers / 四端独立容器启动、单入口聚焦复用、进程级保活、异常兜底与网页同源协同主规范：openspec/specs/plugin-standalone-containers/spec.md
+- openspec/changes/archive/2026-12-06-open-plugins-in-standalone-containers / 插件页面在移动端独立 Activity 与模态控制器、桌面端二级窗口、网页端新标签页统一独立打开提案：openspec/changes/archive/2026-12-06-open-plugins-in-standalone-containers/proposal.md
+- openspec/changes/archive/2026-12-06-open-plugins-in-standalone-containers / 进程级运行时保活、窗口级交互路由、四端容器形态与 Web 同源会话存储开发连接协同设计：openspec/changes/archive/2026-12-06-open-plugins-in-standalone-containers/design.md
+- openspec/changes/archive/2026-12-06-open-plugins-in-standalone-containers / 跨端独立插件容器、同源多标签同步及全平台验证任务清单：openspec/changes/archive/2026-12-06-open-plugins-in-standalone-containers/tasks.md
+- openspec/changes/archive/2026-12-06-open-plugins-in-standalone-containers/specs/plugin-standalone-containers / 四端独立容器启动、单入口聚焦复用、进程级保活、异常兜底与网页同源协同规范：openspec/changes/archive/2026-12-06-open-plugins-in-standalone-containers/specs/plugin-standalone-containers/spec.md
+- openspec/changes/archive/2026-12-06-open-plugins-in-standalone-containers/specs/plugin-toolbox-pages / 工具箱插件入口独立容器打开与聚焦复用增量规范：openspec/changes/archive/2026-12-06-open-plugins-in-standalone-containers/specs/plugin-toolbox-pages/spec.md
+- openspec/changes/archive/2026-12-06-open-plugins-in-standalone-containers/specs/plugin-development-mode / 开发项目独立容器打开、浏览器异步弹窗降级入口与多标签单连接协调增量规范：openspec/changes/archive/2026-12-06-open-plugins-in-standalone-containers/specs/plugin-development-mode/spec.md
+- openspec/changes/archive/2026-12-06-open-plugins-in-standalone-containers/specs/plugin-directory-access / 多窗口与独立插件容器下的动态目录申请弹窗归属增量规范：openspec/changes/archive/2026-12-06-open-plugins-in-standalone-containers/specs/plugin-directory-access/spec.md
+- openspec/changes/archive/2026-12-06-open-plugins-in-standalone-containers/specs/plugin-file-picker / 多窗口与独立插件容器下的安全文件选择器归属增量规范：openspec/changes/archive/2026-12-06-open-plugins-in-standalone-containers/specs/plugin-file-picker/spec.md
+
+
 - openspec/specs/manage-url-downloads / 全平台下载管理、分段续传、目标交付和平台入口：openspec/specs/manage-url-downloads/spec.md
 - openspec/changes/archive/2026-12-01-add-cross-platform-download-manager / 全平台 URL 下载管理、可写数据源目标与交付范围：openspec/changes/archive/2026-12-01-add-cross-platform-download-manager/proposal.md
 - openspec/changes/archive/2026-12-01-add-cross-platform-download-manager / 下载检查点、目标安全写入、平台后台、宿主归属和 WebRTC 目标恢复：openspec/changes/archive/2026-12-01-add-cross-platform-download-manager/design.md
@@ -164,7 +175,7 @@
 - openspec/specs/manage-file-operation-tasks / 文件操作任务恢复、失败项重试、共享自适应调速与多端控制，含运行时文件操作、取消与删除、成果保护、清理失败及拖拽任务交接：openspec/specs/manage-file-operation-tasks/spec.md
 - openspec/specs/mcp-automation-tools / MCP 自动化工具的权限和任务归属、书签、收藏、最近记录、网络与跨数据源操作、同步模式、待处理状态与运行检查、终态清理及同 ID 重试：openspec/specs/mcp-automation-tools/spec.md
 - openspec/specs/mcp-http-server / MCP Streamable HTTP 传输、会话、Bearer Token 权限、TLS、Host/Origin 校验与限流规范：openspec/specs/mcp-http-server/spec.md
-- openspec/specs/plugin-directory-access / 四类来源精确身份、通配目录、用户修改、动态用途与逐次执行边界规范：openspec/specs/plugin-directory-access/spec.md
+- openspec/specs/plugin-directory-access / 四类来源精确身份、通配目录、用户修改、动态用途、多窗口独立容器弹窗归属与逐次执行边界规范：openspec/specs/plugin-directory-access/spec.md
 - openspec/specs/plugin-endpoint-sdk / Endpoint 来源专用对象、本地/设备标准目录和书签、当前授权及引用衔接规范：openspec/specs/plugin-endpoint-sdk/spec.md
 - openspec/specs/device-session-over-webrtc / WebRTC 作为统一 Device Session 载体的建连、有序可靠通道、背压、审批绑定与跨平台行为规范：openspec/specs/device-session-over-webrtc/spec.md
 - openspec/specs/connect-browser-device-webrtc / 浏览器经 HTTP 信令建立 WebRTC 并在对等连接上完成 Device Session 后暴露远端能力规范：openspec/specs/connect-browser-device-webrtc/spec.md
@@ -268,11 +279,11 @@
 - openspec/specs/plugin-package / 插件清单和作者签名、平台受控分发、许可模式、侧载账号设备验证、密文材料与签名身份主规范；包含签名覆盖的必填实际 buildSdkVersion：openspec/specs/plugin-package/spec.md
 - openspec/specs/plugin-permissions / 定义插件权限的声明方式、安装和升级时征得用户同意的流程、事后撤销，以及文件路径访问边界、敏感路径排除和网络域名白名单。插件只能使用用户明确同意过的能力。主规范；包含 account.read 三字段资料授权说明与单独撤权：openspec/specs/plugin-permissions/spec.md
 - openspec/specs/plugin-quickjs-runtime / 跨平台JavaScript执行、隔离和按需回收、在线实例启动授权、退款断网五秒内停止与免费独立运行主规范：openspec/specs/plugin-quickjs-runtime/spec.md
-- openspec/specs/plugin-toolbox-pages / 定义插件在工具箱中贡献页面的方式，以及声明式 UI 协议 v1：插件提交组件树，宿主按应用 Material 3 主题渲染，用户交互以事件形式回传给插件。整个过程不使用 WebView，也不执行插件提供的原生界面代码。主规范；包含工具箱独立插件扩展分区、搜索定位、本地化入口与页面标题、按展示名称排序及稳定路由：openspec/specs/plugin-toolbox-pages/spec.md
+- openspec/specs/plugin-toolbox-pages / 定义插件在工具箱中贡献页面的方式，以及声明式 UI 协议 v1：插件提交组件树，宿主按应用 Material 3 主题渲染，用户交互以事件形式回传给插件。整个过程不使用 WebView，也不执行插件提供的原生界面代码。主规范；包含工具箱独立插件扩展分区、搜索定位、独立容器打开与聚焦复用、本地化入口与页面标题、按展示名称排序及稳定容器身份：openspec/specs/plugin-toolbox-pages/spec.md
 
 - openspec/specs/plugin-developer-tooling / 插件单一配置、签名许可、独立正式包与在线送审材料、开发构建、商城送审恢复及文档站外部 Agent 提词主规范：openspec/specs/plugin-developer-tooling/spec.md
 
-- openspec/specs/plugin-development-mode / 开发页直接配对、显式授权与撤销、revision 更新、状态恢复与重启、失败回退、正式环境隔离和跨平台连接主规范：openspec/specs/plugin-development-mode/spec.md
+- openspec/specs/plugin-development-mode / 开发页直接配对、显式授权与撤销、独立容器打开与网页多标签单连接协调、revision 更新、状态恢复与重启、失败回退、正式环境隔离和跨平台连接主规范：openspec/specs/plugin-development-mode/spec.md
 
 - openspec/specs/plugin-widget-sdk / 唯一 TypeScript Widget 页面、内部导航与完整快照、生命周期、稳定组件身份、Material 3 布局、响应式上下文和输入连续性主规范；包含完整应用语言上下文、首次构建一致性与切换语言时的状态保持：openspec/specs/plugin-widget-sdk/spec.md
 
@@ -400,7 +411,7 @@
 - openspec/changes/archive/2026-11-08-add-plugin-host-context-and-picker/specs/plugin-package / 必填构建 SDK 版本及原有签名包安全契约的增量规范：openspec/changes/archive/2026-11-08-add-plugin-host-context-and-picker/specs/plugin-package/spec.md
 - openspec/changes/archive/2026-11-08-add-plugin-host-context-and-picker/specs/plugin-sdk-package-boundary / CLI 与 Studio 按实际 SDK 元数据生成构建版本的增量规范：openspec/changes/archive/2026-11-08-add-plugin-host-context-and-picker/specs/plugin-sdk-package-boundary/spec.md
 - openspec/specs/plugin-runtime-info / 可信宿主环境、构建与宿主 SDK 版本、能力四态及自身当前权限快照主规范：openspec/specs/plugin-runtime-info/spec.md
-- openspec/specs/plugin-file-picker / 当前目录授权内的文件与目录选择、显示和选择筛选、确认校验、取消及实例生命周期主规范：openspec/specs/plugin-file-picker/spec.md
+- openspec/specs/plugin-file-picker / 当前目录授权内的文件与目录选择、显示和选择筛选、确认校验、多窗口独立容器归属、取消及实例生命周期主规范：openspec/specs/plugin-file-picker/spec.md
 - openspec/specs/plugin-account-profile / account.read 明确授权后的三字段当前用户快照、会话隔离、撤权和模拟环境边界主规范：openspec/specs/plugin-account-profile/spec.md
 - tools/storage-test-services / NFS、HTTP、自托管云盘和无界面运行时的 Podman 验证服务、性能与请求计数、跨位置故障恢复复现说明：tools/storage-test-services/README.md
 - openspec/changes/archive/2026-11-06-enhance-sync-task-capabilities / 普通同步及多目标备份组四模式、删除保护、预览、触发条件与复制调速优化提案：openspec/changes/archive/2026-11-06-enhance-sync-task-capabilities/proposal.md

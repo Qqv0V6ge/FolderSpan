@@ -1,6 +1,16 @@
 package com.folderspan
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import org.koin.core.Koin
+
+data class DesktopPluginWindowSession(val instanceId: Long, val target: PluginWindowTarget, val focusRequests: Long)
+
+val desktopPluginWindows: StateFlow<List<DesktopPluginWindowSession>> = MutableStateFlow(emptyList())
+
+fun closeDesktopPluginWindow(@Suppress("UNUSED_PARAMETER") session: DesktopPluginWindowSession) = Unit
+
+fun closeAllDesktopPluginWindows() = Unit
 
 fun observeDesktopPluginSleep(): AutoCloseable = AutoCloseable {}
 

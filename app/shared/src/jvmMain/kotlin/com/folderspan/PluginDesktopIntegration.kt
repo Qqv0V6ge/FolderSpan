@@ -6,6 +6,7 @@ import com.folderspan.plugin.PluginRepository
 import com.folderspan.plugin.PluginRuntimeManager
 import com.folderspan.plugin.PluginStorageCoordinator
 import com.folderspan.plugin.createDesktopPluginSleepObserver
+import com.folderspan.ui.screen.plugin.PlatformPluginWindowLauncher
 import com.russhwolf.settings.Settings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -15,6 +16,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -27,6 +29,14 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.koin.core.Koin
 import org.koin.core.qualifier.named
+
+data class DesktopPluginWindowSession(val instanceId: Long, val target: PluginWindowTarget, val focusRequests: Long)
+
+val desktopPluginWindows: StateFlow<List<DesktopPluginWindowSession>> = PlatformPluginWindowLauncher.controller.windows
+
+fun closeDesktopPluginWindow(session: DesktopPluginWindowSession) = PlatformPluginWindowLauncher.controller.close(session)
+
+fun closeAllDesktopPluginWindows() = PlatformPluginWindowLauncher.controller.closeAll()
 
 fun observeDesktopPluginSleep(): AutoCloseable = createDesktopPluginSleepObserver()
 
