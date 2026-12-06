@@ -105,7 +105,7 @@ actual class HttpShareFileServer actual constructor(callbacks: PlatformHttpCallb
     ): LinkShareHttpResponse {
         val resolvedFile = FileUtils.getFile(FileAccessPermission.Allowed, filePath).getOrNull()
             ?: return LinkShareHttpResponse.text(404, AppStrings.ui_arg0_does_not_exist.format(arg0 = filePath))
-        val range = resolveLinkShareFileRange(request.header("Range"), resolvedFile.size.coerceAtLeast(0L))
+        val range = request.resolveLinkShareFileRange(resolvedFile.size.coerceAtLeast(0L))
         val presentation = resolveLinkShareFilePresentation(
             fileName = resolvedFile.name,
             requestedDelivery = delivery,

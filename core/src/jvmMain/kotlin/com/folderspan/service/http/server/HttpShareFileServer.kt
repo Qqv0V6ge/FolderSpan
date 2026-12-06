@@ -4,9 +4,9 @@ import strings.AppStrings
 
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.service.http.server.linkshare.LinkShareFileDelivery
-import com.folderspan.service.http.server.linkshare.LinkShareFilePresentation
 import com.folderspan.service.http.server.linkshare.LinkShareHttpRequest
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponse
+import com.folderspan.service.http.server.linkshare.linkShareStrongFileETag
 import com.folderspan.service.http.server.linkshare.resolveLinkShareFilePresentation
 import com.folderspan.service.http.server.linkshare.resolveLinkShareFileRange
 import com.folderspan.utils.LogKit
@@ -16,6 +16,7 @@ import java.io.File
 import java.io.InputStream
 import java.net.ServerSocket
 import java.nio.file.Files
+import java.nio.file.Path
 
 actual class HttpShareFileServer actual constructor(callbacks: PlatformHttpCallbacks) :
     HttpShareFileServerCommon(callbacks) {
@@ -103,35 +104,23 @@ actual class HttpShareFileServer actual constructor(callbacks: PlatformHttpCallb
         if (!target.exists()) {
             return LinkShareHttpResponse.text(404, AppStrings.ui_arg0_does_not_exist.format(arg0 = filePath))
         }
-        val platformMimeType = runCatching { Files.probeContentType(target.toPath()) }.getOrNull()
+        val path = target.toPath()
+        val platformMimeType = runCatching { Files.probeContentType(path) }.getOrNull()
         val presentation = resolveLinkShareFilePresentation(
             fileName = target.name,
             requestedDelivery = delivery,
             fileMimeTypeHint = file?.mineType,
             platformMimeTypeHint = platformMimeType,
         )
-        return respondDownload(
-            fileSize = target.length(),
-            presentation = presentation,
-            notFoundMessage = AppStrings.ui_arg0_does_not_exist.format(arg0 = filePath),
-            rangeHeader = request.header("Range"),
-            inputProvider = { target.inputStream() }
-        )
-    }
-
-    private fun respondDownload(
-        fileSize: Long,
-        presentation: LinkShareFilePresentation,
-        notFoundMessage: String,
-        rangeHeader: String?,
-        inputProvider: () -> InputStream?,
-    ): LinkShareHttpResponse {
-        val input = runCatching { inputProvider() }
+        val version = path.downloadETag()
+        val input = runCatching { target.inputStream() }
             .onFailure { error -> LogKit.w(AppStrings.ui_failed_open_download_stream_arg0.format(arg0 = (error.message).toString())) }
             .getOrNull()
-            ?: return LinkShareHttpResponse.text(404, notFoundMessage)
+            ?: return LinkShareHttpResponse.text(404, AppStrings.ui_arg0_does_not_exist.format(arg0 = filePath))
 
-        val range = resolveLinkShareFileRange(rangeHeader, fileSize)
+        val openedSize = runCatching { input.channel.size() }.getOrNull()
+        val etag = version?.takeIf { openedSize != null && path.downloadETag(openedSize) == it }
+        val range = request.resolveLinkShareFileRange(openedSize ?: target.length(), etag)
         range.emptyResponse(presentation)?.let { response ->
             input.close()
             return response
@@ -177,6 +166,22 @@ actual class HttpShareFileServer actual constructor(callbacks: PlatformHttpCallb
         } while (reservedPorts.contains(candidate))
         return candidate
     }
+}
+
+private fun Path.downloadETag(expectedSize: Long? = null): String? {
+    // shortcut: providers without Unix change-time keep plain Range until they expose a file version.
+    val attrs = runCatching {
+        Files.readAttributes(this, "unix:isRegularFile,dev,ino,size,lastModifiedTime,ctime")
+    }.getOrNull() ?: return null
+    val size = attrs["size"] ?: return null
+    if (attrs["isRegularFile"] != true || (expectedSize != null && size != expectedSize)) return null
+    return linkShareStrongFileETag(
+        attrs["dev"] ?: return null,
+        attrs["ino"] ?: return null,
+        size,
+        attrs["lastModifiedTime"] ?: return null,
+        attrs["ctime"] ?: return null,
+    )
 }
 
 internal fun InputStream.skipFully(target: Long) {

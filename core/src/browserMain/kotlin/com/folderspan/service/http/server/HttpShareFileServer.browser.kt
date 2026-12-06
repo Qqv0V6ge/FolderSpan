@@ -16,7 +16,7 @@ actual class HttpShareFileServer actual constructor(callbacks: PlatformHttpCallb
     override suspend fun downloadLocalFile(filePath: String, file: FileSimpleInfo?, request: LinkShareHttpRequest, delivery: LinkShareFileDelivery): LinkShareHttpResponse {
         val target = FileUtils.getFile(FileAccessPermission.Allowed, filePath).getOrThrow()
         val presentation = resolveLinkShareFilePresentation(target.name, delivery, file?.mineType ?: target.mineType)
-        val range = resolveLinkShareFileRange(request.header("Range"), target.size)
+        val range = request.resolveLinkShareFileRange(target.size)
         range.emptyResponse(presentation)?.let { return it }
         val start = range.offset
         val length = checkNotNull(range.contentLength)

@@ -2,7 +2,10 @@ package com.folderspan.service.http.server
 
 import strings.AppStrings
 
+import android.os.Build
 import android.provider.OpenableColumns
+import android.system.Os
+import android.system.OsConstants
 import androidx.core.net.toUri
 import com.folderspan.androidContext
 import com.folderspan.data.file.FileSimpleInfo
@@ -10,12 +13,14 @@ import com.folderspan.service.http.server.linkshare.LinkShareFileDelivery
 import com.folderspan.service.http.server.linkshare.LinkShareFilePresentation
 import com.folderspan.service.http.server.linkshare.LinkShareHttpRequest
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponse
+import com.folderspan.service.http.server.linkshare.linkShareStrongFileETag
 import com.folderspan.service.http.server.linkshare.resolveLinkShareFilePresentation
 import com.folderspan.service.http.server.linkshare.resolveLinkShareFileRange
 import com.folderspan.utils.LogKit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileInputStream
 import java.io.InputStream
 import java.net.ServerSocket
 
@@ -110,11 +115,10 @@ actual class HttpShareFileServer actual constructor(callbacks: PlatformHttpCallb
             platformMimeTypeHint = target.contentType,
         )
         return respondDownload(
-            fileSize = target.fileSize,
+            target = target,
             presentation = presentation,
             notFoundMessage = AppStrings.ui_arg0_does_not_exist.format(arg0 = filePath),
-            rangeHeader = request.header("Range"),
-            inputProvider = target.inputProvider
+            request = request,
         )
     }
 
@@ -122,6 +126,7 @@ actual class HttpShareFileServer actual constructor(callbacks: PlatformHttpCallb
         val fileName: String,
         val fileSize: Long,
         val contentType: String,
+        val isNativeFile: Boolean = false,
         val inputProvider: () -> InputStream?,
     )
 
@@ -149,22 +154,37 @@ actual class HttpShareFileServer actual constructor(callbacks: PlatformHttpCallb
 
         val file = File(filePath)
         if (!file.exists()) return null
-        return DownloadTarget(file.name, file.length(), "application/octet-stream") { file.inputStream() }
+        return DownloadTarget(file.name, file.length(), "application/octet-stream", isNativeFile = true) {
+            file.inputStream()
+        }
     }
 
     private fun respondDownload(
-        fileSize: Long,
+        target: DownloadTarget,
         presentation: LinkShareFilePresentation,
         notFoundMessage: String,
-        rangeHeader: String?,
-        inputProvider: () -> InputStream?,
+        request: LinkShareHttpRequest,
     ): LinkShareHttpResponse {
-        val input = runCatching { inputProvider() }
+        val input = runCatching { target.inputProvider() }
             .onFailure { error -> LogKit.w(AppStrings.ui_failed_open_download_stream_arg0.format(arg0 = (error.message).toString())) }
             .getOrNull()
             ?: return LinkShareHttpResponse.text(404, notFoundMessage)
 
-        val range = resolveLinkShareFileRange(rangeHeader, fileSize)
+        // content:// streams may expose only a slice of the backing descriptor.
+        val stat = if (target.isNativeFile && input is FileInputStream) {
+            runCatching { Os.fstat(input.fd) }.getOrNull()?.takeIf { OsConstants.S_ISREG(it.st_mode) }
+        } else {
+            null
+        }
+        val etag = if (stat != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            linkShareStrongFileETag(
+                stat.st_dev, stat.st_ino, stat.st_size,
+                stat.st_mtim.tv_sec, stat.st_mtim.tv_nsec, stat.st_ctim.tv_sec, stat.st_ctim.tv_nsec,
+            )
+        } else {
+            null
+        }
+        val range = request.resolveLinkShareFileRange(stat?.st_size ?: target.fileSize, etag)
         range.emptyResponse(presentation)?.let { response ->
             input.close()
             return response

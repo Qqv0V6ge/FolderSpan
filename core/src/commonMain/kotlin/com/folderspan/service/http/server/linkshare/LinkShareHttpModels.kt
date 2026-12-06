@@ -433,6 +433,7 @@ fun linkShareReasonPhrase(statusCode: Int): String {
         405 -> "Method Not Allowed"
         409 -> "Conflict"
         411 -> "Length Required"
+        412 -> "Precondition Failed"
         413 -> "Content Too Large"
         415 -> "Unsupported Media Type"
         416 -> "Range Not Satisfiable"

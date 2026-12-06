@@ -1182,7 +1182,7 @@ class LinkShareRouteDispatcher(
             requestedDelivery = delivery,
             fileMimeTypeHint = file.mineType,
         )
-        val range = resolveLinkShareFileRange(request.header("Range"), source.totalBytes.coerceAtLeast(0L))
+        val range = request.resolveLinkShareFileRange(source.totalBytes.coerceAtLeast(0L))
         range.emptyResponse(presentation)?.let { return it }
         val contentLength = checkNotNull(range.contentLength)
         return LinkShareHttpResponse.stream(
@@ -1207,7 +1207,7 @@ class LinkShareRouteDispatcher(
             requestedDelivery = delivery,
             fileMimeTypeHint = file.mineType,
         )
-        val range = resolveLinkShareFileRange(request.header("Range"), file.size.coerceAtLeast(0L))
+        val range = request.resolveLinkShareFileRange(file.size.coerceAtLeast(0L))
         range.emptyResponse(presentation)?.let { return it }
         val contentLength = checkNotNull(range.contentLength)
         return LinkShareHttpResponse.stream(
