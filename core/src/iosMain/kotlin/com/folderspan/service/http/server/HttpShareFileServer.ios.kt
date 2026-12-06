@@ -6,10 +6,10 @@ import strings.AppStrings
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.extensions.classNames
 import com.folderspan.service.http.server.linkshare.LinkShareFileDelivery
-import com.folderspan.service.http.server.linkshare.LinkShareHttpHeader
 import com.folderspan.service.http.server.linkshare.LinkShareHttpRequest
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponse
 import com.folderspan.service.http.server.linkshare.resolveLinkShareFilePresentation
+import com.folderspan.service.http.server.linkshare.resolveLinkShareFileRange
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.SettingsUtils
@@ -105,44 +105,23 @@ actual class HttpShareFileServer actual constructor(callbacks: PlatformHttpCallb
     ): LinkShareHttpResponse {
         val resolvedFile = FileUtils.getFile(FileAccessPermission.Allowed, filePath).getOrNull()
             ?: return LinkShareHttpResponse.text(404, AppStrings.ui_arg0_does_not_exist.format(arg0 = filePath))
-        val fileSize = resolvedFile.size
-        val range = parseRangeHeader(request.header("Range"), fileSize)
+        val range = resolveLinkShareFileRange(request.header("Range"), resolvedFile.size.coerceAtLeast(0L))
         val presentation = resolveLinkShareFilePresentation(
             fileName = resolvedFile.name,
             requestedDelivery = delivery,
             fileMimeTypeHint = file?.mineType ?: resolvedFile.mineType,
         )
-        val headers = presentation.headers.toMutableList()
-        val statusCode: Int
-        val start: Long
-        val length: Long
-        if (range != null) {
-            statusCode = 206
-            start = range.first
-            length = range.last - range.first + 1
-            headers += LinkShareHttpHeader("Content-Range", "bytes ${range.first}-${range.last}/$fileSize")
-        } else {
-            statusCode = 200
-            start = 0L
-            length = fileSize
-        }
-        headers += LinkShareHttpHeader("Content-Length", length.coerceAtLeast(0).toString())
-        if (length <= 0L) {
-            return LinkShareHttpResponse.bytes(
-                bytes = byteArrayOf(),
-                contentType = presentation.contentType,
-                headers = headers,
-            )
-        }
+        range.emptyResponse(presentation)?.let { return it }
+        val length = checkNotNull(range.contentLength)
         return LinkShareHttpResponse.stream(
-            statusCode = statusCode,
+            statusCode = range.statusCode,
             contentLength = length,
             contentType = presentation.contentType,
-            headers = headers,
+            headers = presentation.headers + range.headers,
         ) {
             runCatching {
                 FileSystem.SYSTEM.openReadOnly(filePath.toPath()).use { handle ->
-                    handle.source(start).buffer().use { source ->
+                    handle.source(range.offset).buffer().use { source ->
                         val buffer = ByteArray(IO_BUFFER_SIZE)
                         var remaining = length
                         while (remaining > 0) {
@@ -164,16 +143,6 @@ actual class HttpShareFileServer actual constructor(callbacks: PlatformHttpCallb
 }
 
 private const val IO_BUFFER_SIZE = 8 * 1024
-
-internal fun parseRangeHeader(rangeHeader: String?, fileSize: Long): LongRange? {
-    if (rangeHeader == null || !rangeHeader.startsWith("bytes=") || fileSize <= 0) return null
-    val rangeParts = rangeHeader.substring(6).split("-", limit = 2)
-    if (rangeParts.size != 2) return null
-    val start = rangeParts[0].toLongOrNull() ?: return null
-    val end = if (rangeParts[1].isNotEmpty()) rangeParts[1].toLongOrNull() ?: return null else fileSize - 1
-    if (start < 0 || end >= fileSize || start > end) return null
-    return start..end
-}
 
 private fun Throwable.isExpectedClientDisconnect(): Boolean {
     var current: Throwable? = this

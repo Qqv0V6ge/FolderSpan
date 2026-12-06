@@ -8,6 +8,8 @@ import com.folderspan.service.http.clipboard.ClipboardUrlDownloadPlatformCapabil
 import com.folderspan.service.http.clipboard.ClipboardUrlShareInspectionResult
 import com.folderspan.service.http.clipboard.ClipboardUrlShareSourceRegistry
 import com.folderspan.service.http.clipboard.DefaultClipboardUrlShareInspector
+import com.folderspan.service.http.server.HttpShareFileServer
+import com.folderspan.service.http.server.PlatformHttpCallbacks
 import com.folderspan.ui.state.file.FileShareState
 import com.folderspan.ui.state.file.ShareTokenFingerprint
 import com.folderspan.ui.state.main.NotificationState
@@ -60,12 +62,12 @@ class LinkShareRouteDispatcherJvmTest : ChineseLocalizationTest() {
                                 ),
                             )
 
-                            "bytes=2-4" -> respond(
-                                content = ByteReadChannel("CDE".encodeToByteArray()),
+                            "bytes=5-7" -> respond(
+                                content = ByteReadChannel("FGH".encodeToByteArray()),
                                 status = HttpStatusCode.PartialContent,
                                 headers = headersOf(
                                     HttpHeaders.ContentLength to listOf("3"),
-                                    HttpHeaders.ContentRange to listOf("bytes 2-4/8"),
+                                    HttpHeaders.ContentRange to listOf("bytes 5-7/8"),
                                     HttpHeaders.ContentType to listOf("application/octet-stream"),
                                 ),
                             )
@@ -96,17 +98,26 @@ class LinkShareRouteDispatcherJvmTest : ChineseLocalizationTest() {
                     files = listOf(inspected.file),
                 )
 
-                val response = dispatcher(state).dispatch(
-                    authorizedRequest("/${inspected.file.name}", session.token, range = "bytes=2-4")
+                val route = dispatcher(state)
+                val rejected = route.dispatch(
+                    authorizedRequest("/${inspected.file.name}", session.token, range = "bytes=8-")
                 )
-                val body = response.body as LinkShareHttpResponseBody.Stream
-                val writer = RecordingResponseWriter()
-                body.writer(writer)
+                assertEquals(416, rejected.statusCode)
+                assertEquals("bytes */8", rejected.header("Content-Range"))
+                assertEquals("0", rejected.header("Content-Length"))
+                assertEquals("", rejected.bodyText())
+                assertEquals(listOf<String?>("bytes=0-0"), upstreamRanges)
 
-                assertEquals(206, response.statusCode)
-                assertEquals("bytes 2-4/8", response.header("Content-Range"))
-                assertContentEquals("CDE".encodeToByteArray(), writer.bytes())
-                assertEquals(listOf<String?>("bytes=0-0", "bytes=2-4"), upstreamRanges)
+                for (range in listOf("bytes=-3", "bytes=5-99")) {
+                    val response = route.dispatch(authorizedRequest("/${inspected.file.name}", session.token, range = range))
+                    assertEquals(206, response.statusCode)
+                    assertEquals("bytes 5-7/8", response.header("Content-Range"))
+                    assertEquals("3", response.header("Content-Length"))
+                    val writer = RecordingResponseWriter()
+                    (response.body as LinkShareHttpResponseBody.Stream).writer(writer)
+                    assertContentEquals("FGH".encodeToByteArray(), writer.bytes())
+                }
+                assertEquals(listOf<String?>("bytes=0-0", "bytes=5-7", "bytes=5-7"), upstreamRanges)
             } finally {
                 inspected.release()
                 ClipboardUrlShareSourceRegistry.releaseAll()
@@ -163,6 +174,40 @@ class LinkShareRouteDispatcherJvmTest : ChineseLocalizationTest() {
                 assertEquals("4", response.header("Content-Length"))
                 assertTrue(response.header("Content-Disposition").orEmpty().startsWith("inline;"))
                 assertEquals("2345", response.bodyText())
+
+                val realResponder = HttpShareFileServer(PlatformHttpCallbacks(handle = { LinkShareHttpResponse.bytes(404) }))
+                val suffix = dispatcher(state, platformFileResponder = realResponder).dispatch(
+                    sharedFileRequest(root, "clip.mp4", sessionToken, preview = true, range = "bytes=-4")
+                )
+                assertEquals(206, suffix.statusCode)
+                assertEquals("bytes 6-9/10", suffix.header("Content-Range"))
+                assertEquals("4", suffix.header("Content-Length"))
+                val writer = RecordingResponseWriter()
+                (suffix.body as LinkShareHttpResponseBody.Stream).writer(writer)
+                assertContentEquals("6789".encodeToByteArray(), writer.bytes())
+            }
+        }
+    }
+
+    @Test
+    fun directFileDownloadClipsOrRejectsRangesPastTheEnd() = runBlocking(Dispatchers.IO) {
+        withTestKoin {
+            withSharedLocalFile("notes.txt", "0123456789".encodeToByteArray()) { root, state, sessionToken ->
+                val responder = HttpShareFileServer(PlatformHttpCallbacks(handle = { LinkShareHttpResponse.bytes(404) }))
+                val route = dispatcher(state, platformFileResponder = responder)
+                val clipped = route.dispatch(sharedFileRequest(root, "notes.txt", sessionToken, range = "bytes=7-99"))
+                assertEquals(206, clipped.statusCode)
+                assertEquals("bytes 7-9/10", clipped.header("Content-Range"))
+                assertEquals("3", clipped.header("Content-Length"))
+                val writer = RecordingResponseWriter()
+                (clipped.body as LinkShareHttpResponseBody.Stream).writer(writer)
+                assertContentEquals("789".encodeToByteArray(), writer.bytes())
+
+                val rejected = route.dispatch(sharedFileRequest(root, "notes.txt", sessionToken, range = "bytes=11-99"))
+                assertEquals(416, rejected.statusCode)
+                assertEquals("bytes */10", rejected.header("Content-Range"))
+                assertEquals("0", rejected.header("Content-Length"))
+                assertEquals("", rejected.bodyText())
             }
         }
     }
@@ -190,7 +235,9 @@ class LinkShareRouteDispatcherJvmTest : ChineseLocalizationTest() {
     fun unknownPreviewTypeFallsBackToAttachmentAndEmptyFileKeepsZeroLength() = runBlocking(Dispatchers.IO) {
         withTestKoin {
             withSharedLocalFile("payload.folderspan-unknown", byteArrayOf()) { root, state, sessionToken ->
-                val response = dispatcher(state).dispatch(
+                val responder = HttpShareFileServer(PlatformHttpCallbacks(handle = { LinkShareHttpResponse.bytes(404) }))
+                val route = dispatcher(state, platformFileResponder = responder)
+                val response = route.dispatch(
                     sharedFileRequest(root, "payload.folderspan-unknown", sessionToken, preview = true)
                 )
 
@@ -198,6 +245,14 @@ class LinkShareRouteDispatcherJvmTest : ChineseLocalizationTest() {
                 assertEquals("application/octet-stream", response.header("Content-Type"))
                 assertEquals("0", response.header("Content-Length"))
                 assertTrue(response.header("Content-Disposition").orEmpty().startsWith("attachment;"))
+
+                val rejected = route.dispatch(
+                    sharedFileRequest(root, "payload.folderspan-unknown", sessionToken, range = "bytes=0-")
+                )
+                assertEquals(416, rejected.statusCode)
+                assertEquals("bytes */0", rejected.header("Content-Range"))
+                assertEquals("0", rejected.header("Content-Length"))
+                assertEquals("", rejected.bodyText())
             }
         }
     }
@@ -1179,10 +1234,11 @@ class LinkShareRouteDispatcherJvmTest : ChineseLocalizationTest() {
         passwordAttemptLimiter: LinkSharePasswordAttemptLimiter = LinkSharePasswordAttemptLimiter(),
         passwordVerifier: LinkSharePasswordVerifier = LinkSharePasswordVerifier(iterations = 1),
         advertisedHosts: Set<String> = setOf("127.0.0.1", "localhost"),
+        platformFileResponder: LinkSharePlatformFileResponder? = null,
     ): LinkShareRouteDispatcher {
         return LinkShareRouteDispatcher(
             fileShareState = state,
-            platformFileResponder = object : LinkSharePlatformFileResponder {
+            platformFileResponder = platformFileResponder ?: object : LinkSharePlatformFileResponder {
                 override suspend fun downloadLocalFile(
                     filePath: String,
                     file: FileSimpleInfo?,
