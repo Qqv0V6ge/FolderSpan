@@ -148,11 +148,13 @@ internal class LinkShareRawHttpServer(
     private suspend fun handleClient(socket: Socket) {
         socket.use { client ->
             withContext(Dispatchers.IO) {
+                var responseStarted = false
                 try {
                     client.soTimeout = SOCKET_TIMEOUT_MS
                     if (client is SSLSocket) client.startHandshake()
                     val output = client.getOutputStream()
                     while (currentCoroutineContext().isActive) {
+                        responseStarted = false
                         val request = try {
                             parseRequest(client)
                         } catch (_: EOFException) {
@@ -166,18 +168,22 @@ internal class LinkShareRawHttpServer(
                                 true
                             }.getOrDefault(false)
                         }
+                        responseStarted = true
                         writeResponse(output, response, keepAlive)
                         if (!keepAlive) break
                     }
                 } catch (_: EOFException) {
                     // 客户端提前断开，忽略。
                 } catch (_: LinkShareRequestBodyTooLargeException) {
+                    if (responseStarted) return@withContext
                     runCatching {
                         writeResponse(client.getOutputStream(), requestBodyTooLargeResponse(), keepAlive = false)
                     }
                 } catch (error: Throwable) {
                     if (error.isExpectedLinkShareClientDisconnect()) return@withContext
                     LogKit.e(AppStrings.ui_linksharerawhttpserver_arg0_request_processing_exception_arg1.format(arg0 = scheme, arg1 = (error.message).toString()), error)
+                    // Closing a partial response preserves framing; another status line would become its body.
+                    if (responseStarted) return@withContext
                     runCatching {
                         writeResponse(
                             client.getOutputStream(),

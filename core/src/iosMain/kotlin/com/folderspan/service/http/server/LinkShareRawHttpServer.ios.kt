@@ -204,6 +204,7 @@ internal class LinkShareRawHttpServer(
             return
         }
         var connection: LinkShareConnection? = null
+        var responseStarted = false
         try {
             if (ssl != null && (fm_ssl_set_socket(ssl, clientFd) != 1 || SSL_accept(ssl) != 1)) {
                 return
@@ -211,6 +212,7 @@ internal class LinkShareRawHttpServer(
             val activeConnection = if (ssl != null) SslLinkShareConnection(ssl) else FdLinkShareConnection(clientFd)
             connection = activeConnection
             while (currentCoroutineContext().isActive) {
+                responseStarted = false
                 val request = try {
                     parseRequest(activeConnection, remoteHost, requestScheme)
                 } catch (_: LinkShareRawEofException) {
@@ -224,11 +226,13 @@ internal class LinkShareRawHttpServer(
                         true
                     }.getOrDefault(false)
                 }
+                responseStarted = true
                 writeResponse(activeConnection, response, keepAlive)
                 if (!keepAlive) break
             }
         } catch (error: Throwable) {
             if (error is LinkShareRequestBodyTooLargeException) {
+                if (responseStarted) return
                 runCatching {
                     connection?.let { writeResponse(it, requestBodyTooLargeResponse(), keepAlive = false) }
                 }
@@ -236,6 +240,8 @@ internal class LinkShareRawHttpServer(
             }
             if (!error.isExpectedClientDisconnect()) {
                 LogKit.e(AppStrings.ui_ios_linksharerawhttpserver_arg0_arg1_request_processing_exception_arg2.format(arg0 = scheme, arg1 = requestScheme, arg2 = (error.message).toString()), error)
+                // Closing a partial response preserves framing; another status line would become its body.
+                if (responseStarted) return
                 runCatching { connection?.let { writeResponse(it, LinkShareHttpResponse.bytes(500), keepAlive = false) } }
             }
         } finally {
