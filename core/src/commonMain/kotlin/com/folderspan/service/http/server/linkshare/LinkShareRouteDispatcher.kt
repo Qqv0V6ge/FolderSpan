@@ -1191,7 +1191,7 @@ class LinkShareRouteDispatcher(
             contentLength = contentLength,
             headers = presentation.headers + range.headers,
         ) {
-            source.streamRange(range.offset, range.offset + contentLength, this)
+            source.streamRange(range.offset, range.offset + contentLength, this, bufferFirstBlock = range.statusCode == 206)
         }
     }
 

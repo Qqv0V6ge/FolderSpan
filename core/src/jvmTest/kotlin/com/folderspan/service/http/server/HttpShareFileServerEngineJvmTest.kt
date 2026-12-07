@@ -3,6 +3,7 @@ package com.folderspan.service.http.server
 import strings.AppStrings
 
 import com.folderspan.service.http.server.linkshare.LinkShareFileDelivery
+import com.folderspan.service.http.server.linkshare.LinkShareHttpHeader
 import com.folderspan.service.http.server.linkshare.LinkShareHttpRequest
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponse
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponseBody
@@ -35,6 +36,59 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
 class HttpShareFileServerEngineJvmTest {
+    @Test
+    fun streamingFailureClosesResponseWithoutAppendingAnError() = runBlocking {
+        val port = allocateLocalPort()
+        val server = LinkShareRawHttpServer("http") { request ->
+            when (request.path) {
+                "/health" -> LinkShareHttpResponse.text(text = "ok")
+                "/partial" -> LinkShareHttpResponse.stream(
+                    statusCode = 206,
+                    contentLength = 10L,
+                    headers = listOf(LinkShareHttpHeader("Content-Range", "bytes 0-9/10")),
+                ) {
+                    write("part".encodeToByteArray())
+                    flush()
+                    error("Test stream failed after writing a prefix")
+                }
+                else -> error("Test handler failed before writing headers")
+            }
+        }
+
+        try {
+            server.start(port, host = "127.0.0.1")
+            Socket("127.0.0.1", port).use { client ->
+                client.soTimeout = 5_000
+                val request = "GET /partial HTTP/1.1\r\nHost: 127.0.0.1:$port\r\nRange: bytes=0-9\r\n\r\n"
+                client.getOutputStream().apply {
+                    write(request.encodeToByteArray())
+                    flush()
+                }
+
+                val (head, body) = client.getInputStream().readBytes().decodeToString().split("\r\n\r\n", limit = 2)
+                assertTrue(head.startsWith("HTTP/1.1 206 "))
+                assertTrue(head.lineSequence().any { it.equals("Content-Length: 10", ignoreCase = true) })
+                assertEquals("part", body)
+            }
+
+            Socket("127.0.0.1", port).use { client ->
+                client.soTimeout = 5_000
+                val requests = "GET /health HTTP/1.1\r\nHost: 127.0.0.1:$port\r\n\r\n" +
+                    "GET /fail HTTP/1.1\r\nHost: 127.0.0.1:$port\r\n\r\n"
+                client.getOutputStream().apply {
+                    write(requests.encodeToByteArray())
+                    flush()
+                }
+
+                val input = client.getInputStream().buffered()
+                assertEquals(200, input.readFileResponse().code)
+                assertEquals(500, input.readFileResponse().code)
+            }
+        } finally {
+            server.stop()
+        }
+    }
+
     @Test
     fun localFileResumesOnlyTheSameVersion() = runBlocking {
         if ("unix" !in FileSystems.getDefault().supportedFileAttributeViews()) return@runBlocking
@@ -337,6 +391,33 @@ class HttpShareFileServerEngineJvmTest {
         } finally {
             runBlocking { server.stop() }
         }
+    }
+
+    private data class FileResponse(val code: Int, val headers: Map<String, String>, val bytes: ByteArray)
+
+    private fun InputStream.readFileResponse(): FileResponse {
+        fun readLine(): String {
+            val line = ByteArrayOutputStream()
+            while (true) {
+                val next = read()
+                check(next >= 0) { "Connection closed before the response head was complete" }
+                if (next == '\n'.code) return line.toString(Charsets.UTF_8).removeSuffix("\r")
+                line.write(next)
+            }
+        }
+
+        val code = readLine().split(' ', limit = 3)[1].toInt()
+        val headers = buildMap {
+            while (true) {
+                val line = readLine()
+                if (line.isEmpty()) break
+                put(line.substringBefore(':').lowercase(), line.substringAfter(':').trim())
+            }
+        }
+        val length = headers.getValue("content-length").toInt()
+        val bytes = readNBytes(length)
+        assertEquals(length, bytes.size)
+        return FileResponse(code, headers, bytes)
     }
 
     private fun sendRawHttp(port: Int, request: String): Int {
