@@ -31,6 +31,8 @@ import com.folderspan.ensurePluginProcessRuntimeStarted
 import com.folderspan.plugin.*
 import com.folderspan.proPluginAuthorizationGeneration
 import com.folderspan.plugin.graphics.host.GraphicsHostEnvironment
+import com.folderspan.service.mcp.file.FileEndpointErrorCode
+import com.folderspan.service.mcp.file.FileEndpointException
 import com.folderspan.ui.components.pagestate.*
 import com.folderspan.ui.components.error.ErrorBase
 import com.folderspan.ui.components.crash.CrashBoundary
@@ -243,7 +245,7 @@ private fun PluginStandalonePage(
             awaitCancellation()
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (error: PluginAuthorizationException) { failureGeneration = authorizationGeneration; authorizationFailure = error.reason }
-        catch (error: Exception) { failure = error.message ?: AppStrings.ui_operation_failed }
+        catch (error: Exception) { failure = pluginHostFailureMessage(error) }
         finally { withContext(NonCancellable) {
             if (environment != null) runCatching { environment.send(id, buildJsonObject { put("type", "pageClose"); put("pageId", page) }) }
             else manager.closePage(id, page)
@@ -255,7 +257,7 @@ private fun PluginStandalonePage(
             try { send(buildJsonObject { put("type", "pageContext"); put("pageId", page); put("context", it) }) }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (error: PluginAuthorizationException) { failureGeneration = authorizationGeneration; authorizationFailure = error.reason }
-            catch (error: Exception) { failure = error.message ?: AppStrings.ui_operation_failed }
+            catch (error: Exception) { failure = pluginHostFailureMessage(error) }
         }
     }
     val tree = trees[id]?.get(page)
@@ -281,7 +283,7 @@ private fun PluginStandalonePage(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                snackbar.showSnackbar(error.message.orEmpty())
+                snackbar.showSnackbar(pluginHostFailureMessage(error))
             }
         }
     }
@@ -291,7 +293,7 @@ private fun PluginStandalonePage(
                 if (projectId != null) development.reload(projectId) else { manager.stop(id); reload++ }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: PluginAuthorizationException) { failureGeneration = authorizationGeneration; authorizationFailure = error.reason }
-            catch (error: Exception) { snackbar.showSnackbar(error.message ?: AppStrings.ui_operation_failed) }
+            catch (error: Exception) { snackbar.showSnackbar(pluginHostFailureMessage(error)) }
         }
     }
     val visiblePage = installed?.manifest?.contributes?.toolboxPages?.firstOrNull { it.id == (navigation?.pageId ?: page) }
@@ -336,11 +338,22 @@ private fun PluginStandalonePage(
                         if (environment != null) environment.sendUserEvent(id, eventMessage) else manager.sendUserEvent(id, eventMessage)
                     } catch (cancelled: CancellationException) { throw cancelled }
                     catch (error: PluginAuthorizationException) { failureGeneration = authorizationGeneration; authorizationFailure = error.reason }
-                    catch (error: Exception) { snackbar.showSnackbar(error.message.orEmpty()) }
+                    catch (error: Exception) { snackbar.showSnackbar(pluginHostFailureMessage(error)) }
                 }
             },
         )
     }
+}
+
+internal fun pluginHostFailureMessage(error: Throwable): String = when (error) {
+    is PluginAuthorizationException -> pluginAuthorizationMessage(error.reason).title
+    is PluginStorageException -> AppStrings.plugin_runtime_storage_failed
+    is PluginUnavailableException -> AppStrings.plugin_unavailable
+    is FileEndpointException -> when (error.code) {
+        FileEndpointErrorCode.PermissionDenied -> AppStrings.plugin_picker_folder_reauthorize
+        else -> AppStrings.ui_operation_failed
+    }
+    else -> error.message?.takeIf { it.isNotBlank() } ?: AppStrings.ui_operation_failed
 }
 
 internal fun pluginPageViewState(enabled: Boolean, unavailable: String?, failure: String?,
@@ -351,9 +364,9 @@ internal fun pluginPageViewState(enabled: Boolean, unavailable: String?, failure
     }
     if (!enabled) return PageViewState.Empty(AppStrings.plugin_disabled)
     val error = when {
-        unavailable != null -> PageErrorState(PageErrorType.General, AppStrings.plugin_unavailable + ": " + unavailable)
+        unavailable != null -> PageErrorState(PageErrorType.General, AppStrings.plugin_unavailable)
         failure != null || runtime?.phase == "crashed" || runtime?.phase == "stopped" && !hasTree ->
-            PageErrorState(PageErrorType.General, failure ?: runtime?.message)
+            PageErrorState(PageErrorType.General, failure ?: AppStrings.plugin_runtime_execution_failed)
         else -> null
     }
     return resolvePageViewState(

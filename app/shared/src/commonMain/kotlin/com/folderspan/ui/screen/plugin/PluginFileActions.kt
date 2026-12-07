@@ -42,7 +42,7 @@ internal fun pluginFileMenuActions(
                     // Recheck current grants and action declaration after a menu has been left open.
                     manager.sendFileAction(matched.manifest.id, matched.action.id, selected, directory)
                 } catch (cancelled: CancellationException) { throw cancelled }
-                catch (failure: Exception) { onFailure(failure.message.orEmpty()) }
+                catch (failure: Exception) { onFailure(pluginHostFailureMessage(failure)) }
             }
         }
     }

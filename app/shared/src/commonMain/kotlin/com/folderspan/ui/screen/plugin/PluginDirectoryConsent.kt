@@ -60,24 +60,22 @@ internal fun PluginDirectoryRuleDialog(
         onDismissRequest = onDismiss,
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("目录访问授权 · $displayName")
+                Text(AppStrings.plugin_directory_consent_title.format(arg0 = displayName))
                 Text("${manifest.id} · ${manifest.version}", style = MaterialTheme.typography.bodySmall)
             }
         },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                developmentSource?.let { Text("开发来源：$it", color = MaterialTheme.colorScheme.primary) }
-                reason?.let { Text("申请原因：$it", style = MaterialTheme.typography.bodyMedium) }
-                Text("请逐项确认。可以修改来源和目录；文件读写能力由插件已声明并获批准的 files.read / files.write 权限决定。",
-                    style = MaterialTheme.typography.bodySmall)
-                Text("* 不跨目录，** 匹配多层目录；授权包含匹配目录的子树及以后新增的匹配目录。",
-                    style = MaterialTheme.typography.bodySmall)
+                developmentSource?.let { Text("${AppStrings.plugin_dev_source}: $it", color = MaterialTheme.colorScheme.primary) }
+                reason?.let { Text(AppStrings.plugin_directory_consent_reason.format(arg0 = it), style = MaterialTheme.typography.bodyMedium) }
+                Text(AppStrings.plugin_directory_consent_review, style = MaterialTheme.typography.bodySmall)
+                Text(AppStrings.plugin_directory_consent_wildcards, style = MaterialTheme.typography.bodySmall)
                 PluginDirectoryRulesEditor(manifest, rules, { rules = it }, singleRule = singleRule, availableSources = availableSources)
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
-        confirmButton = { TextButton({ onConfirm(selected) }, enabled = error == null) { Text("确认授权") } },
-        dismissButton = { TextButton(onDismiss) { Text("取消") } },
+        confirmButton = { TextButton({ onConfirm(selected) }, enabled = error == null) { Text(AppStrings.plugin_directory_consent_confirm) } },
+        dismissButton = { TextButton(onDismiss) { Text(AppStrings.ui_cancel) } },
     )
 }
 
@@ -91,14 +89,14 @@ internal fun PluginDirectoryRulesEditor(
     availableSources: List<PluginEndpointInfo> = emptyList(),
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        if (rules.isEmpty()) Text("尚未授权任何目录。", style = MaterialTheme.typography.bodyMedium)
+        if (rules.isEmpty()) Text(AppStrings.plugin_directory_rules_empty, style = MaterialTheme.typography.bodyMedium)
         rules.forEachIndexed { index, rule ->
             fun replace(value: PluginDirectoryRule) = onChange(rules.toMutableList().also { it[index] = value })
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 var choosing by remember(index) { mutableStateOf(false) }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) {
-                        TextButton({ choosing = true }) { Text("来源：${rule.endpoint}") }
+                        TextButton({ choosing = true }) { Text(AppStrings.ui_source_arg0.format(arg0 = rule.endpoint)) }
                         DropdownMenu(choosing, { choosing = false }) {
                             manifest.files.endpoints.forEach { endpoint ->
                                 DropdownMenuItem(text = { Text(endpoint) }, onClick = {
@@ -108,11 +106,11 @@ internal fun PluginDirectoryRulesEditor(
                             }
                         }
                     }
-                    TextButton({ onChange(rules.filterIndexed { i, _ -> i != index }) }) { Text("移除") }
+                    TextButton({ onChange(rules.filterIndexed { i, _ -> i != index }) }) { Text(AppStrings.ui_remove) }
                 }
                 if (rule.endpoint != "local") {
                     OutlinedTextField(rule.id.orEmpty(), { replace(rule.copy(id = it)) },
-                        label = { Text("具体来源 ID（必填）") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                        label = { Text(AppStrings.plugin_directory_consent_source_id) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                     val choices = availableSources.filter { it.endpoint.protocol.name.lowercase() == rule.endpoint && !it.endpoint.sourceId.isNullOrBlank() }
                     if (choices.isNotEmpty()) Box {
                         var selectingSource by remember(index, rule.endpoint) { mutableStateOf(false) }
@@ -127,14 +125,14 @@ internal fun PluginDirectoryRulesEditor(
                         }
                     }
                 }
-                OutlinedTextField(rule.pattern, { replace(rule.copy(pattern = it)) }, label = { Text("绝对目录或通配规则") },
+                OutlinedTextField(rule.pattern, { replace(rule.copy(pattern = it)) }, label = { Text(AppStrings.plugin_directory_consent_pattern) },
                     modifier = Modifier.fillMaxWidth(), singleLine = true)
             }
         }
         if (!singleRule && rules.size < 64 && manifest.files.endpoints.isNotEmpty()) TextButton({
             val endpoint = manifest.files.endpoints.first()
             onChange(rules + PluginDirectoryRule(endpoint, "", if (endpoint == "local") null else ""))
-        }) { Text("新增目录规则") }
+        }) { Text(AppStrings.plugin_directory_consent_add_rule) }
     }
 }
 

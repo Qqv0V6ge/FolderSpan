@@ -334,10 +334,12 @@ internal fun PluginFeedbackHost() {
         appForeground && LocalWindowInfo.current.isWindowFocused,
         onManage = { mainState.requestOpenScreen(PluginManageScreen) })
     val snackbar = remember { SnackbarHostState() }
+    val toastLanguage by rememberUpdatedState(language)
     LaunchedEffect(manager) {
         manager.toasts.collect { event ->
             if (event.global) {
-                val name = repository.plugins.value[event.pluginId]?.manifest?.name ?: event.pluginId
+                val name = repository.plugins.value[event.pluginId]?.let { it.i18n.name(it.manifest, toastLanguage) }
+                    ?: event.pluginId
                 snackbar.showSnackbar("$name · ${event.message}")
             }
         }

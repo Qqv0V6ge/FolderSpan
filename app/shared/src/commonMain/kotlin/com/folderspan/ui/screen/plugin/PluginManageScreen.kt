@@ -62,6 +62,7 @@ import com.folderspan.proPluginOrdersScreen
 import com.folderspan.proPluginSignInScreen
 import com.folderspan.service.mcp.file.*
 import com.folderspan.ui.components.dialog.FullSizeFileSelectorDialog
+import com.folderspan.ui.components.error.ErrorBase
 import com.folderspan.ui.components.file.*
 import com.folderspan.ui.components.filter.FilterOptionChip
 import com.folderspan.ui.components.filter.FilterSectionCard
@@ -101,7 +102,8 @@ internal object PluginManageScreen : AppScreenRoute {
         val businessChanges by repository.businessChanges.collectAsState()
         val runtimeUnavailable by runtime.unavailableReason.collectAsState()
         val storageFailures by repository.storageFailures.collectAsState()
-        val recoveryErrors by PluginRecoveryStatus.errors.collectAsState()
+        val recoveryFailures by PluginRecoveryStatus.errors.collectAsState()
+        val recoveryErrors = recoveryFailures.mapValues { (_, failure) -> failure.message }
         val unavailable = storageFailures["*"] ?: runtimeUnavailable
         val scope = rememberCoroutineScope()
         val snackbar = remember { SnackbarHostState() }
@@ -184,12 +186,12 @@ internal object PluginManageScreen : AppScreenRoute {
         suspend fun readSelectedFile(file: FileSimpleInfo, limit: Long): ByteArray {
             val gateway = resolver.resolve(FileEndpointRef(FileProtocol.Local))
             val size = gateway.info(file.path).getOrThrow().size
-            require(size in 1..limit) { "文件为空或超过大小限制" }
+            require(size in 1..limit) { AppStrings.plugin_package_file_size_invalid }
             val bytes = ByteArray(size.toInt())
             var offset = 0
             while (offset < bytes.size) {
                 val chunk = gateway.readRange(file.path, offset.toLong(), minOf(1024 * 1024, bytes.size - offset)).getOrThrow()
-                require(chunk.totalSize == size && chunk.bytes.isNotEmpty()) { "文件在读取时发生变化" }
+                require(chunk.totalSize == size && chunk.bytes.isNotEmpty()) { AppStrings.ui_source_file_has_changed }
                 chunk.bytes.copyInto(bytes, offset); offset += chunk.bytes.size
             }
             return bytes
@@ -320,10 +322,10 @@ internal object PluginManageScreen : AppScreenRoute {
         signerConflict?.let { conflict ->
             AlertDialog(
                 onDismissRequest = { signerConflict = null },
-                title = { Text("无法升级插件") },
+                title = { Text(AppStrings.plugin_signer_mismatch_title) },
                 text = {
                     SelectionContainer {
-                        Text(requireNotNull(conflict.message), Modifier.verticalScroll(rememberScrollState())
+                        Text(conflict.message, Modifier.verticalScroll(rememberScrollState())
                             .semantics { liveRegion = LiveRegionMode.Assertive })
                     }
                 },
@@ -398,7 +400,7 @@ private fun pluginFilterPermissionChipLabel(permission: String): String = when (
     else -> permission
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun PluginManageContent(
     plugins: List<InstalledPlugin>, selectedId: String?, logs: List<PluginLogEntry>, unavailable: String?,
@@ -424,6 +426,7 @@ internal fun PluginManageContent(
 ) {
     var moreActions by remember { mutableStateOf(false) }
     var showFilterSheet by remember { mutableStateOf(false) }
+    var storageDiagnostic by remember { mutableStateOf<String?>(null) }
     var searchQuery by remember { mutableStateOf("") }
     var searchDraft by remember { mutableStateOf("") }
     var statusFilter by remember { mutableStateOf(PluginManageStatusFilter.All) }
@@ -536,8 +539,8 @@ internal fun PluginManageContent(
     }
 
     val storageMessage = when {
-        unavailable != null && hasListItems -> AppStrings.plugin_unavailable + ": " + unavailable
-        storageFailures[selectedId] != null -> storageFailures[selectedId] + "；请卸载后重新安装并确认权限。"
+        unavailable != null && hasListItems -> AppStrings.plugin_unavailable
+        storageFailures[selectedId] != null -> "${AppStrings.plugin_storage_verification_failed}\n${AppStrings.plugin_storage_reinstall_hint}"
         else -> null
     }
     LaunchedEffect(storageMessage) {
@@ -639,6 +642,13 @@ internal fun PluginManageContent(
                             leadingIcon = { Icon(Icons.Outlined.Code, contentDescription = null) },
                             onClick = { moreActions = false; onDevelopment() },
                         )
+                        if (unavailable != null && hasListItems) {
+                            DropdownMenuItem(
+                                text = { Text(AppStrings.ui_view_details) },
+                                leadingIcon = { Icon(Icons.Outlined.Info, contentDescription = null) },
+                                onClick = { moreActions = false; storageDiagnostic = unavailable },
+                            )
+                        }
                     }
                 }
             })
@@ -660,13 +670,20 @@ internal fun PluginManageContent(
                 }
                 if (!hasListItems) {
                     val emptyState = if (unavailable != null) {
-                        PageViewState.Error(PageErrorState(PageErrorType.General, unavailable))
+                        PageViewState.Error(PageErrorState(PageErrorType.General, AppStrings.plugin_unavailable))
                     } else {
                         PageViewState.Empty(if (onMarketplace != null) AppStrings.plugin_empty else AppStrings.plugin_empty_local)
                     }
                     PageStateLayout(
                         state = emptyState,
                         modifier = Modifier.weight(1f).fillMaxWidth(),
+                        error = { state ->
+                            ErrorBase(
+                                text = state.message ?: AppStrings.plugin_unavailable,
+                                actionLabel = AppStrings.ui_view_details,
+                                onAction = { storageDiagnostic = unavailable },
+                            )
+                        },
                         empty = { message ->
                             PluginEmptyState(
                                 message = message ?: if (onMarketplace != null) AppStrings.plugin_empty else AppStrings.plugin_empty_local,
@@ -743,7 +760,7 @@ internal fun PluginManageContent(
                                                     supportingContent = {
                                                         Text(
                                                             text = authorizationFailures[plugin.manifest.id]?.let { pluginAuthorizationMessage(it).title }
-                                                                ?: storageFailures[plugin.manifest.id]
+                                                                ?: storageFailures[plugin.manifest.id]?.let { AppStrings.plugin_storage_verification_failed }
                                                                 ?: recoveryErrors[plugin.manifest.id]
                                                                 ?: plugin.incompatibleReason
                                                                 ?: "${plugin.manifest.version} · ${if (plugin.enabled) AppStrings.plugin_enabled else if (plugin.crashes.size >= 3) AppStrings.plugin_auto_disabled else AppStrings.plugin_disabled}",
@@ -785,9 +802,12 @@ internal fun PluginManageContent(
                                                     headlineContent = { Text(id) },
                                                     supportingContent = {
                                                         Column {
-                                                            Text("${AppStrings.ui_error}: $reason")
-                                                            TextButton({ onUninstall(id) }, enabled = !busy && unavailable == null) {
-                                                                Text(AppStrings.plugin_uninstall)
+                                                            Text(AppStrings.plugin_storage_verification_failed)
+                                                            FlowRow {
+                                                                TextButton({ storageDiagnostic = reason }) { Text(AppStrings.ui_view_details) }
+                                                                TextButton({ onUninstall(id) }, enabled = !busy && unavailable == null) {
+                                                                    Text(AppStrings.plugin_uninstall)
+                                                                }
                                                             }
                                                         }
                                                     },
@@ -855,6 +875,7 @@ internal fun PluginManageContent(
                                         storageUsage = storageUsages[it.manifest.id],
                                         onClearStorage = onClearStorage,
                                         onReport = onReport,
+                                        onViewStorageDiagnostic = { storageDiagnostic = it },
                                     )
                                 }
                             }
@@ -899,6 +920,18 @@ internal fun PluginManageContent(
                 )
             }
         }
+    }
+    storageDiagnostic?.let { reason ->
+        AlertDialog(
+            onDismissRequest = { storageDiagnostic = null },
+            title = { Text(AppStrings.ui_details) },
+            text = {
+                SelectionContainer {
+                    Text(reason, Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState()).testTag("plugin-storage-diagnostic"))
+                }
+            },
+            confirmButton = { TextButton({ storageDiagnostic = null }) { Text(AppStrings.ui_close) } },
+        )
     }
 }
 
@@ -1474,6 +1507,7 @@ private fun PluginDetails(
     storageUsage: PluginStorageUsage? = null,
     onClearStorage: ((String) -> Unit)? = null,
     onReport: ((InstalledPlugin) -> Unit)? = null,
+    onViewStorageDiagnostic: (String) -> Unit,
 ) {
     val manifest = plugin.manifest
     var level by remember(manifest.id) { mutableStateOf<String?>(null) }
@@ -1635,17 +1669,7 @@ private fun PluginDetails(
             if (isWideDetail && showStorageSection) {
                 storageFailure?.let { reason ->
                     item("storage-failure") {
-                        Box(Modifier.fillMaxWidth().padding(top = 14.dp)) {
-                            StatusWidget(
-                                AppStrings.ui_error,
-                                supportingText = reason,
-                                containerColor = MaterialTheme.colorScheme.errorContainer,
-                                contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                                liveRegionMode = LiveRegionMode.Assertive,
-                            ) {
-                                Icon(Icons.Outlined.Info, null, Modifier.size(StatusWidgetDefaults.VisualSize))
-                            }
-                        }
+                        PluginStorageWarning(Modifier.fillMaxWidth().padding(top = 14.dp)) { onViewStorageDiagnostic(reason) }
                     }
                 }
 
@@ -1721,17 +1745,7 @@ private fun PluginDetails(
 
                 storageFailure?.let { reason ->
                     item("storage-failure") {
-                        Box(Modifier.fillMaxWidth().padding(top = 12.dp)) {
-                            StatusWidget(
-                                AppStrings.ui_error,
-                                supportingText = reason,
-                                containerColor = MaterialTheme.colorScheme.errorContainer,
-                                contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                                liveRegionMode = LiveRegionMode.Assertive,
-                            ) {
-                                Icon(Icons.Outlined.Info, null, Modifier.size(StatusWidgetDefaults.VisualSize))
-                            }
-                        }
+                        PluginStorageWarning(Modifier.fillMaxWidth().padding(top = 12.dp)) { onViewStorageDiagnostic(reason) }
                     }
                 }
 
@@ -2313,6 +2327,22 @@ private fun PluginDetails(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun PluginStorageWarning(modifier: Modifier, onViewDetails: () -> Unit) {
+    StatusWidget(
+        title = AppStrings.plugin_storage_verification_failed,
+        modifier = modifier,
+        supportingText = AppStrings.plugin_storage_reinstall_hint,
+        actionLabel = AppStrings.ui_view_details,
+        onAction = onViewDetails,
+        containerColor = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        liveRegionMode = LiveRegionMode.Assertive,
+    ) {
+        Icon(Icons.Outlined.Info, null, Modifier.size(StatusWidgetDefaults.VisualSize))
     }
 }
 

@@ -51,6 +51,7 @@ internal object PluginDevelopmentScreen : AppScreenRoute {
                 try { action() }
                 catch (cancelled: CancellationException) { throw cancelled }
                 catch (failure: Exception) {
+                    if (manager.unavailableReason.value != null) return@launch
                     val cloud = link.startsWith("https://") || "?url=" in link
                     snackbar.showSnackbar(if (cloud) {
                         if ((failure as? PluginApiException)?.code == "unsupported") AppStrings.plugin_dev_cloud_unsupported
@@ -71,11 +72,13 @@ internal object PluginDevelopmentScreen : AppScreenRoute {
         LaunchedEffect(manager) {
             try { manager.setEnabled(true) }
             catch (cancelled: CancellationException) { throw cancelled }
-            catch (failure: Exception) { snackbar.showSnackbar(failure.message ?: AppStrings.ui_operation_failed) }
+            catch (failure: Exception) {
+                if (manager.unavailableReason.value == null) snackbar.showSnackbar(failure.message ?: AppStrings.ui_operation_failed)
+            }
         }
         PluginDevelopmentContent(enabled, projects.values.toList(), diagnostics, link, busy, snackbar,
             language = currentPluginLanguage(),
-            unavailable = unavailable,
+            unavailable = unavailable?.message,
             cloudConfigured = manager.cloudConfigured,
             onBack = { navigator.pop() }, onLink = { link = it },
             onPair = { operation { if (manager.pair(link.trim())) link = "" } },

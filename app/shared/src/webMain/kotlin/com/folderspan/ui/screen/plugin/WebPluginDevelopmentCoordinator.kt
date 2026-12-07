@@ -19,6 +19,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import strings.AppStrings
 import kotlin.uuid.Uuid
 
 internal class WebPluginDevelopmentCoordinator(
@@ -94,7 +95,7 @@ internal class WebPluginDevelopmentCoordinator(
             when (withTimeoutOrNull(20_000L) { request.result.await() }) {
                 "true" -> true
                 "false" -> false
-                else -> throw PluginApiException("development_action_failed", "开发插件标签页未能完成此操作")
+                else -> throw PluginApiException("development_action_failed", AppStrings.plugin_dev_tab_action_failed)
             }
         } finally {
             pending.remove(id)

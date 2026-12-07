@@ -7,6 +7,8 @@ import com.folderspan.PluginWindowTarget
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.file.PathInfo
 import com.folderspan.plugin.*
+import com.folderspan.service.mcp.file.FileEndpointErrorCode
+import com.folderspan.service.mcp.file.FileEndpointException
 import com.folderspan.ui.components.dialog.FullSizeFileSelectorDialog
 import com.folderspan.ui.components.file.*
 import kotlinx.coroutines.CancellationException
@@ -86,10 +88,22 @@ internal fun pluginPickerDataSource(request: PendingPluginFilePicker) = FileSele
                     createdDate = 0, updatedDate = entry.getValue("updatedAt").jsonPrimitive.long)
             })
         } catch (cancelled: CancellationException) { throw cancelled }
-        catch (error: Exception) { Result.failure(error) }
+        catch (error: Exception) { Result.failure(pluginPickerLoadFailure(error)) }
     },
     allowsPath = { path -> request.roots.any { path == it || path.startsWith(it.trimEnd('/') + "/") } },
 )
+
+internal fun pluginPickerLoadFailure(error: Exception): IllegalStateException {
+    val denied = when (error) {
+        is FileEndpointException -> error.code == FileEndpointErrorCode.PermissionDenied
+        is PluginApiException -> error.code == "permission_denied"
+        else -> false
+    }
+    return IllegalStateException(
+        if (denied) AppStrings.plugin_picker_folder_reauthorize else AppStrings.ui_file_loading_failed,
+        error,
+    )
+}
 
 private fun PluginFilePickerConstraints.selectorConstraints() = FileSelectorConstraints(
     allowedKinds = allowedKinds.map { if (it == "file") FileSelectorEntryKind.File else FileSelectorEntryKind.Directory }.toSet(),

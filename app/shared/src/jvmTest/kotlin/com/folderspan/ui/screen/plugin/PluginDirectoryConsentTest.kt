@@ -20,6 +20,7 @@ import strings.AppStrings
 import com.folderspan.plugin.PluginFileScope
 import com.folderspan.plugin.PluginManifest
 import com.folderspan.plugin.PluginLicensing
+import io.github.skeptick.libres.LibresSettings
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.Test
@@ -42,16 +43,16 @@ class PluginDirectoryConsentTest {
             PluginDirectoryRuleDialog(manifest, listOf(initial), { approved = it }, {},
                 singleRule = true, availableSources = choices)
         } }
-        onNodeWithText("确认授权").assertIsNotEnabled()
+        onNodeWithText(AppStrings.plugin_directory_consent_confirm).assertIsNotEnabled()
         onNodeWithText(AppStrings.plugin_choose_endpoint_source).performScrollTo().performClick()
         onNodeWithText("Other share · other-share").assertDoesNotExist()
         onNodeWithText("Acceptance SFTP · network:acceptance").performClick()
-        onNodeWithText("确认授权").assertIsEnabled().performClick()
+        onNodeWithText(AppStrings.plugin_directory_consent_confirm).assertIsEnabled().performClick()
         runOnIdle { assertEquals(listOf(initial.copy(id = "network:acceptance")), approved) }
     }
 
     @Test
-    fun purposeIsVisibleAndEditedIdentityAndPathAreReturnedWithoutDuplicatePermissions() {
+    fun purposeIsVisibleAndEditedIdentityAndPathAreReturnedWithoutDuplicatePermissions() = withLanguage("zhHans") {
         for ((width, height) in listOf(360 to 640, 640 to 360)) for (dark in listOf(false, true)) runSkikoComposeUiTest(size = Size(width.toFloat(), height.toFloat()), testTimeout = 60.seconds) {
             val manifest = PluginManifest(1, "org.example.reports", "报表插件", "1.0.0", 1, "main.js",
                 permissions = setOf("files.read", "files.write"), files = PluginFileScope(setOf("local", "device")), licensing = PluginLicensing("standalone"), buildSdkVersion = "0.1.0")
@@ -74,6 +75,43 @@ class PluginDirectoryConsentTest {
                 encodeImage(onAllNodes(isRoot()).onLast().captureToImage(), ImageFormat.Png).getOrThrow().bytes)
             onNodeWithText("确认授权").assertIsEnabled().performClick()
             runOnIdle { assertEquals(listOf(initial.copy(id = "device-002", pattern = "/data/selected/exports")), approved) }
+        }
+    }
+
+    @Test
+    fun directoryConsentLocalizesItsCopyButKeepsThePluginReasonUnchanged() {
+        for (chinese in listOf(false, true)) withLanguage(if (chinese) "zhHans" else "en") {
+            runSkikoComposeUiTest(size = Size(640f, 720f)) {
+                val manifest = PluginManifest(1, "org.example.reports", "Reports", "1.0.0", 1, "main.js",
+                    permissions = setOf("files.read"), files = PluginFileScope(setOf("local")),
+                    licensing = PluginLicensing("standalone"), buildSdkVersion = "0.1.0")
+                val pluginReason = "Read \${report} / 读取报表"
+                val pathLabel = if (chinese) "绝对目录或通配规则" else "Absolute directory path or wildcard pattern"
+                val confirm = if (chinese) "确认授权" else "Grant access"
+                setContent { MaterialTheme {
+                    PluginDirectoryRuleDialog(manifest, listOf(PluginDirectoryRule("local", "reports")), {}, {},
+                        reason = pluginReason, singleRule = true)
+                } }
+                onNodeWithText(if (chinese) "目录访问授权 · Reports" else "Directory access · Reports").assertIsDisplayed()
+                onNodeWithText(if (chinese) "申请原因：$pluginReason" else "Reason for requesting access: $pluginReason").assertIsDisplayed()
+                onNodeWithText(if (chinese) "取消" else "Cancel").assertIsDisplayed()
+                onNodeWithText(if (chinese) "目录路径必须为绝对路径" else "Enter an absolute directory path.")
+                    .performScrollTo().assertIsDisplayed()
+                onNodeWithText(confirm).assertIsNotEnabled()
+                onNode(hasSetTextAction() and hasText("reports")).performScrollTo().performTextClearance()
+                onNode(hasSetTextAction() and hasText(pathLabel)).performTextInput("/data/reports")
+                onNodeWithText(confirm).assertIsEnabled()
+            }
+        }
+    }
+
+    private inline fun withLanguage(language: String, test: () -> Unit) {
+        val previousLanguage = LibresSettings.languageCode
+        try {
+            LibresSettings.languageCode = language
+            test()
+        } finally {
+            LibresSettings.languageCode = previousLanguage
         }
     }
 }

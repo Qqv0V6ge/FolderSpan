@@ -28,6 +28,9 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.folderspan.image.ImageFormat
 import com.folderspan.image.encodeImage
+import com.folderspan.localization.AppLanguageController
+import com.folderspan.localization.AppLanguageMode
+import com.folderspan.localization.AppLanguagePlatform
 import com.folderspan.plugin.validatePluginUiTree
 import com.folderspan.plugin.PluginDevelopmentProject
 import com.folderspan.plugin.PluginDevelopmentStatus
@@ -41,9 +44,11 @@ import com.folderspan.plugin.PluginManifest
 import com.folderspan.plugin.PluginLicensing
 import com.folderspan.plugin.PluginPage
 import com.folderspan.plugin.PluginStorageUsage
+import com.folderspan.test.createInMemorySettings
 import com.folderspan.ui.components.pagestate.*
 import com.folderspan.ui.theme.FolderSpanTheme
 import com.folderspan.ui.theme.getDefaultColorScheme
+import com.folderspan.utils.SettingsUtils.KEY_APPEARANCE_LANGUAGE
 import com.folderspan.utils.WindowSizeClass
 import io.github.skeptick.libres.LibresSettings
 import kotlinx.serialization.json.*
@@ -404,7 +409,9 @@ class PluginUiTest {
                 {}, {}, {}, { _, _ -> }, { _, _, _ -> }, {}, {},
                 storageFailures = mapOf(plugin.manifest.id to reason))
         } } }
-        onNode(hasText(reason, substring = true) and hasAnyAncestor(hasTestTag("plugin-manage-snackbar"))).assertIsDisplayed()
+        onNode(hasText(AppStrings.plugin_storage_verification_failed, substring = true) and
+            hasAnyAncestor(hasTestTag("plugin-manage-snackbar"))).assertIsDisplayed()
+        onNodeWithText(reason).assertDoesNotExist()
         onNodeWithTag(PageStateTestTags.RefreshError).assertDoesNotExist()
         onNodeWithContentDescription(AppStrings.ui_more_actions).performClick()
         onNodeWithText(AppStrings.plugin_install).assertIsEnabled()
@@ -424,7 +431,8 @@ class PluginUiTest {
             } } }
             onNodeWithText("Healthy").assertIsDisplayed()
             onNodeWithText(broken).assertIsDisplayed()
-            onNodeWithText("Missing licensing", substring = true).assertIsDisplayed()
+            onNodeWithText(AppStrings.plugin_storage_verification_failed).assertIsDisplayed()
+            onNodeWithText("Missing licensing").assertDoesNotExist()
             System.getenv("FOLDERSPAN_PLUGIN_FAILURE_SCREENSHOT_DIR")?.let { destination ->
                 val directory = Files.createDirectories(Path.of(destination))
                 Files.write(directory.resolve("plugin-management-$width.png"),
@@ -448,11 +456,52 @@ class PluginUiTest {
                 storageFailures = mapOf("org.test.old" to "Missing licensing"))
         } } }
         onNodeWithText("org.test.old").assertIsDisplayed()
-        onNodeWithText("Missing licensing", substring = true).assertIsDisplayed()
+        onNodeWithText(AppStrings.plugin_storage_verification_failed).assertIsDisplayed()
+        onNodeWithText("Missing licensing").assertDoesNotExist()
+        onNodeWithText(AppStrings.ui_view_details).performClick()
+        onNode(hasTestTag("plugin-storage-diagnostic") and hasText("Missing licensing")).assertIsDisplayed()
+        onNodeWithText(AppStrings.ui_close).performClick()
         onNodeWithText(AppStrings.plugin_empty_title).assertDoesNotExist()
         onNodeWithText(AppStrings.plugin_empty).assertDoesNotExist()
         onNodeWithText(AppStrings.plugin_uninstall).performClick()
         runOnIdle { assertEquals("org.test.old", uninstalled) }
+    }
+
+    @Test
+    fun managementStorageSummaryFollowsLanguageWhileCachedDiagnosticStaysAvailable() = runComposeUiTest {
+        val previousLanguage = LibresSettings.languageCode
+        try {
+            val controller = AppLanguageController(
+                createInMemorySettings(KEY_APPEARANCE_LANGUAGE to AppLanguageMode.SimplifiedChinese.name),
+                object : AppLanguagePlatform {
+                    override fun preferredLanguageTags() = listOf("en")
+                },
+            )
+            val cachedReason = AppStrings.plugin_storage_file_missing.format(arg0 = "registry.json")
+            val failures = mapOf("org.test.old" to cachedReason)
+            setContent {
+                val language by controller.resolvedLanguage.collectAsState()
+                key(language) {
+                    MaterialTheme { Box(Modifier.size(360.dp, 640.dp)) {
+                        PluginManageContent(emptyList(), null, emptyList(), null, false, remember { SnackbarHostState() },
+                            {}, {}, {}, { _, _ -> }, { _, _, _ -> }, {}, {},
+                            storageFailures = failures, language = language.languageTag)
+                    } }
+                }
+            }
+            onNodeWithText("插件私有存储验证失败。").assertIsDisplayed()
+            onNodeWithText(cachedReason).assertDoesNotExist()
+
+            runOnIdle { controller.setMode(AppLanguageMode.English) }
+            onNodeWithText("Plugin private storage could not be verified.").assertIsDisplayed()
+            onNodeWithText("插件私有存储验证失败。").assertDoesNotExist()
+            onNodeWithText(cachedReason).assertDoesNotExist()
+            onNodeWithText("View details").performClick()
+            onNode(hasTestTag("plugin-storage-diagnostic") and hasText(cachedReason)).assertIsDisplayed()
+            onNodeWithText("Close").assertIsDisplayed()
+        } finally {
+            LibresSettings.languageCode = previousLanguage
+        }
     }
 
     @Test
@@ -463,7 +512,11 @@ class PluginUiTest {
                 {}, {}, {}, { _, _ -> }, { _, _, _ -> }, {}, {})
         } } }
         onNodeWithTag(PageStateTestTags.Error).assertIsDisplayed()
-        onAllNodesWithText(reason, substring = true).onFirst().assertIsDisplayed()
+        onNodeWithText(AppStrings.plugin_unavailable).assertIsDisplayed()
+        onNodeWithText(reason).assertDoesNotExist()
+        onNodeWithText(AppStrings.ui_view_details).performClick()
+        onNode(hasTestTag("plugin-storage-diagnostic") and hasText(reason)).assertIsDisplayed()
+        onNodeWithText(AppStrings.ui_close).performClick()
         onNodeWithText(AppStrings.plugin_select).assertDoesNotExist()
         System.getenv("FOLDERSPAN_STORAGE_SCREENSHOT")?.let { destination ->
             Files.write(Path.of(destination), encodeImage(onRoot().captureToImage(), ImageFormat.Png).getOrThrow().bytes)
