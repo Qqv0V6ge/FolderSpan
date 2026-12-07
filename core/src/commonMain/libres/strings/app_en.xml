@@ -4651,4 +4651,10 @@
     <string name="download_manager_refresh">Refresh downloads</string>
     <string name="download_manager_keep_both_action">Keep both files</string>
     <string name="download_manager_operation_failed">The action could not be completed. Check the link and destination.</string>
+    <string name="ui_web_ui_login_target_required">Choose a runtime address.</string>
+    <string name="ui_web_ui_login_target_changed">The runtime address changed during sign-in. Try again.</string>
+    <string name="ui_web_ui_login_runtime_unreachable">Could not reach the runtime. Check the address and TLS certificate.</string>
+    <string name="ui_web_ui_login_protocol_mismatch">The Web UI and runtime use incompatible versions. Update them together.</string>
+    <string name="ui_web_ui_login_incomplete_response">The runtime returned incomplete sign-in information. Check that it is up to date.</string>
+    <string name="ui_web_ui_login_connection_failed">Could not open the management connection. Try signing in again.</string>
 </resources>

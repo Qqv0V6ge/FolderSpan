@@ -5,6 +5,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.intOrNull
+import strings.AppStrings
 
 /** Authentication and platform events only; all business state belongs to the caller. */
 class WebUiRemoteClient(
@@ -17,7 +18,7 @@ class WebUiRemoteClient(
     private var generation = 0L
 
     private fun requireCurrent(attempt: Long, target: WebUiRuntimeAddress) {
-        check(generation == attempt && WebUiAttachment.target === target) { "Runtime login context changed" }
+        check(generation == attempt && WebUiAttachment.target === target) { AppStrings.ui_web_ui_login_target_changed }
     }
 
     private suspend fun retire(target: WebUiRuntimeAddress?, token: String, opened: WebUiManagementConnection? = null) =
@@ -31,29 +32,39 @@ class WebUiRemoteClient(
         }
 
     suspend fun login(secret: String): Result<Unit> = platformResult {
-        val target = checkNotNull(WebUiAttachment.target) { "请选择 Runtime 地址" }
+        val target = checkNotNull(WebUiAttachment.target) { AppStrings.ui_web_ui_login_target_required }
         val attempt = ++generation
         clearSession()
         requireCurrent(attempt, target)
-        val bootstrap = WebUiBrowserHttp.exchange("GET", target.httpUrl(WEB_UI_BOOTSTRAP_PATH))
+        val bootstrap = loginStep({ AppStrings.ui_web_ui_login_runtime_unreachable }) {
+            WebUiBrowserHttp.exchange("GET", target.httpUrl(WEB_UI_BOOTSTRAP_PATH))
+        }
         requireCurrent(attempt, target)
-        check(bootstrap.status == 200) { "无法连接 Runtime，请检查地址和 TLS 证书" }
-        val capabilities = json.parseToJsonElement(bootstrap.body.decodeToString()).jsonObject
+        check(bootstrap.status == 200) { AppStrings.ui_web_ui_login_runtime_unreachable }
+        val capabilities = loginStep({ AppStrings.ui_web_ui_login_incomplete_response }) {
+            json.parseToJsonElement(bootstrap.body.decodeToString()).jsonObject
+        }
         check(capabilities["protocolVersion"]?.jsonPrimitive?.intOrNull == WEB_UI_PROTOCOL_VERSION &&
-            capabilities["transport"]?.jsonPrimitive?.content == "websocket") { "协议不兼容，请配套更新 Web 和 Runtime" }
-        val response = WebUiBrowserHttp.exchange("POST", target.httpUrl(WEB_UI_LOGIN_PATH),
-            body = json.encodeToString(WebUiLoginRequest(secret.trim(), WEB_UI_PROTOCOL_VERSION)).encodeToByteArray(), contentType = "application/json")
-        check(response.status == 200) { "登录失败，请检查管理密钥" }
-        val login = json.decodeFromString<WebUiLoginResponse>(response.body.decodeToString())
-        check(login.sessionToken.isNotBlank())
+            capabilities["transport"]?.jsonPrimitive?.content == "websocket") { AppStrings.ui_web_ui_login_protocol_mismatch }
+        val response = loginStep({ AppStrings.ui_web_ui_login_runtime_unreachable }) {
+            WebUiBrowserHttp.exchange("POST", target.httpUrl(WEB_UI_LOGIN_PATH),
+                body = json.encodeToString(WebUiLoginRequest(secret.trim(), WEB_UI_PROTOCOL_VERSION)).encodeToByteArray(), contentType = "application/json")
+        }
+        check(response.status == 200) { AppStrings.ui_web_ui_login_failed }
+        val login = loginStep({ AppStrings.ui_web_ui_login_incomplete_response }) {
+            json.decodeFromString<WebUiLoginResponse>(response.body.decodeToString())
+        }
+        check(login.sessionToken.isNotBlank()) { AppStrings.ui_web_ui_login_incomplete_response }
         var opened: WebUiManagementConnection? = null
         try {
             requireCurrent(attempt, target)
-            val host = checkNotNull(login.host) { "Runtime 未提供平台信息" }
+            val host = checkNotNull(login.host) { AppStrings.ui_web_ui_login_incomplete_response }
             val socketUrl = target.httpUrl(WEB_UI_SOCKET_PATH).let {
                 if (it.startsWith("https:")) "wss:" + it.removePrefix("https:") else "ws:" + it.removePrefix("http:")
             }
-            val active = WebUiManagementConnection.connect(socketUrl, login.sessionToken, scope, WebUiPlatformClient::enqueue)
+            val active = loginStep({ AppStrings.ui_web_ui_login_connection_failed }) {
+                WebUiManagementConnection.connect(socketUrl, login.sessionToken, scope, WebUiPlatformClient::enqueue)
+            }
             opened = active
             requireCurrent(attempt, target)
             connection = active
@@ -74,6 +85,14 @@ class WebUiRemoteClient(
             retire(target, login.sessionToken, opened)
             throw error
         }
+    }
+
+    private inline fun <T> loginStep(message: () -> String, block: () -> T): T = try {
+        block()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (failure: Exception) {
+        throw IllegalStateException(message(), failure)
     }
 
     suspend fun checkConnection() {

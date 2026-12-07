@@ -1,8 +1,8 @@
 "share_importing_title" = "Importing items";
-"share_reading_items" = "Reading the selected items";
+"share_reading_files" = "Reading the selected items";
 "share_done" = "Done";
 "share_app_icon" = "FolderSpan app icon";
-"share_no_items" = "No items were found to import";
+"share_no_files" = "No items were found to import";
 "share_reading_count" = "Reading %d items";
 "share_group_unavailable" = "Shared storage is unavailable. Check the App Group configuration.";
 "share_staging_failed" = "Failed to stage the items";

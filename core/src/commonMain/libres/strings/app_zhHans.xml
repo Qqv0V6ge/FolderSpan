@@ -4651,4 +4651,10 @@
     <string name="download_manager_refresh">刷新下载列表</string>
     <string name="download_manager_keep_both_action">保留两个文件</string>
     <string name="download_manager_operation_failed">操作暂未完成，请检查链接和保存位置。</string>
+    <string name="ui_web_ui_login_target_required">请选择 Runtime 地址。</string>
+    <string name="ui_web_ui_login_target_changed">登录期间 Runtime 地址已变更，请重试。</string>
+    <string name="ui_web_ui_login_runtime_unreachable">无法连接 Runtime，请检查地址和 TLS 证书。</string>
+    <string name="ui_web_ui_login_protocol_mismatch">协议不兼容，请配套更新 Web 和 Runtime。</string>
+    <string name="ui_web_ui_login_incomplete_response">Runtime 未提供完整的登录信息，请检查是否使用最新版本。</string>
+    <string name="ui_web_ui_login_connection_failed">无法建立管理连接，请重新登录。</string>
 </resources>
