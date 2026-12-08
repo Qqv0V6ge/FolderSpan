@@ -30,17 +30,22 @@ internal fun pluginFileMenuActions(
     }
     val directory = pluginFileReference(endpoint.first, endpoint.second, path)
     return PluginFileActionMatcher.match(plugins, selected, available).map { matched ->
-        val installed = plugins.first { it.manifest.id == matched.manifest.id }
-        FileMenuAction("$namespace${matched.manifest.id}/${matched.action.id}",
-            "${installed.i18n.actionTitle(matched.action, language)} · ${installed.i18n.name(matched.manifest, language)}",
-            pluginFallbackIcon(), iconContent = { modifier ->
-                PluginPackageIcon(installed, matched.action.icon, modifier)
-            }) {
+        val id = matched.manifest.id
+        val installed = plugins.first { it.manifest.id == id }
+        val pluginIcon = matched.manifest.icon
+        FileMenuAction(
+            id = "$namespace$id/${matched.action.id}",
+            pluginId = "$namespace$id",
+            pluginName = installed.i18n.name(matched.manifest, language),
+            title = installed.i18n.actionTitle(matched.action, language),
+            pluginIcon = { PluginPackageIcon(installed, pluginIcon) },
+            icon = { PluginPackageIcon(installed, matched.action.icon?.takeUnless { it.isBlank() } ?: pluginIcon) },
+        ) {
             scope.launch {
                 try {
                     check(isActive()) { "Development environment was closed" }
                     // Recheck current grants and action declaration after a menu has been left open.
-                    manager.sendFileAction(matched.manifest.id, matched.action.id, selected, directory)
+                    manager.sendFileAction(id, matched.action.id, selected, directory)
                 } catch (cancelled: CancellationException) { throw cancelled }
                 catch (failure: Exception) { onFailure(failure.message.orEmpty()) }
             }
