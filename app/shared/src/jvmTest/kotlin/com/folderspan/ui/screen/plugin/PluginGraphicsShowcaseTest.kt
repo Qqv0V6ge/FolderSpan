@@ -20,6 +20,7 @@ import com.folderspan.plugin.graphics.host.GraphicsHostEnvironment
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlinx.coroutines.*
+import kotlinx.coroutines.swing.Swing
 import kotlinx.serialization.json.*
 import kotlin.test.*
 
@@ -37,7 +38,7 @@ class PluginGraphicsShowcaseTest {
         val repository = PluginRepository(PluginTestBlobStore(), { true }, { runtime.stop(it) })
         val engines = mutableListOf<QuickJsPluginEngine>()
         runtime = PluginRuntimeManager(repository, scope, { _, _, _ -> JsonNull }, {}, engineFactory = {
-            QuickJsPluginEngine().also { engines += it }
+            QuickJsPluginEngine(Dispatchers.Swing.immediate).also { engines += it }
         })
         val heap = mutableListOf<JsonObject>()
         fun property(target: Any, name: String): Any = target.javaClass.methods.first {

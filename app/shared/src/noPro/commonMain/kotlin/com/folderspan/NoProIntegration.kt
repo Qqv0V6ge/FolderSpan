@@ -24,6 +24,12 @@ internal fun proPluginSignInScreen(): AppScreenRoute? = null
 internal fun proPluginOrdersScreen(): AppScreenRoute? = null
 internal fun proHasAccessToken(): Boolean = false
 
+// 非 Pro 构建不提供插件使用文档入口。
+internal fun proPluginDocsScreen(pluginId: String): AppScreenRoute? = null
+
+@Composable
+internal fun proPluginHasDocs(pluginId: String): Boolean = false
+
 @Composable
 internal fun ProInstalledPluginReportDialog(
     pluginId: String,

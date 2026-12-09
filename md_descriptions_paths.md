@@ -14,6 +14,12 @@
 - openspec/changes/archive/2026-12-06-open-plugins-in-standalone-containers/specs/plugin-directory-access / 多窗口与独立插件容器下的动态目录申请弹窗归属增量规范：openspec/changes/archive/2026-12-06-open-plugins-in-standalone-containers/specs/plugin-directory-access/spec.md
 - openspec/changes/archive/2026-12-06-open-plugins-in-standalone-containers/specs/plugin-file-picker / 多窗口与独立插件容器下的安全文件选择器归属增量规范：openspec/changes/archive/2026-12-06-open-plugins-in-standalone-containers/specs/plugin-file-picker/spec.md
 
+- openspec/specs/plugin-docs-viewer / 插件使用文档入口、页面导航、Markdown 渲染与图片及可见性规则：openspec/specs/plugin-docs-viewer/spec.md
+- openspec/changes/archive/2026-12-09-add-plugin-docs-wiki / 插件使用文档（Wiki）跨仓库提案：客户端只读查看、两个入口、渲染安全与可见性：openspec/changes/archive/2026-12-09-add-plugin-docs-wiki/proposal.md
+- openspec/changes/archive/2026-12-09-add-plugin-docs-wiki / 第三方 Markdown 渲染库验证、入口判定、页内历史栈与图片缓存设计：openspec/changes/archive/2026-12-09-add-plugin-docs-wiki/design.md
+- openspec/changes/archive/2026-12-09-add-plugin-docs-wiki / 依赖基线、数据层、文档页、入口文案与联合验收任务：openspec/changes/archive/2026-12-09-add-plugin-docs-wiki/tasks.md
+- openspec/changes/archive/2026-12-09-add-plugin-docs-wiki/specs/plugin-docs-viewer / 文档入口、宽窄屏目录、正文布局、互链、重试与返回历史、图片与外链及渲染安全：openspec/changes/archive/2026-12-09-add-plugin-docs-wiki/specs/plugin-docs-viewer/spec.md
+- openspec/changes/archive/2026-12-09-add-plugin-docs-wiki/specs/manage-plugins / 已安装插件详情页文档入口与非 Pro 构建隐藏规则增量规范：openspec/changes/archive/2026-12-09-add-plugin-docs-wiki/specs/manage-plugins/spec.md
 
 - openspec/specs/manage-url-downloads / 全平台下载管理、分段续传、目标交付和平台入口：openspec/specs/manage-url-downloads/spec.md
 - openspec/changes/archive/2026-12-01-add-cross-platform-download-manager / 全平台 URL 下载管理、可写数据源目标与交付范围：openspec/changes/archive/2026-12-01-add-cross-platform-download-manager/proposal.md

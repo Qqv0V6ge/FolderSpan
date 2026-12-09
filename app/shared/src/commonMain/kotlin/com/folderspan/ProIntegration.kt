@@ -92,6 +92,32 @@ internal fun proPluginSignInScreen(): AppScreenRoute? = ProRoutes.userProfileScr
 internal fun proPluginOrdersScreen(): AppScreenRoute? = ProRoutes.screen(ProPendingLoginRoute(ProAccountManagementRoute(AccountManagementSection.Orders)))
 internal fun proHasAccessToken(): Boolean = SessionManager.currentToken()?.isNotBlank() == true
 
+/** 已安装插件详情页的「使用文档」入口；非 Pro 构建返回 null。 */
+internal fun proPluginDocsScreen(pluginId: String): AppScreenRoute? =
+    pluginId.takeIf(String::isNotBlank)?.let { ProRoutes.pluginDocsScreen(it) }
+
+/**
+ * 已安装插件详情页是否显示「使用文档」按钮。
+ * 目录并行加载期间、请求失败、离线或依赖不可用时都返回 false，不阻塞详情页。
+ */
+@Composable
+internal fun proPluginHasDocs(pluginId: String): Boolean {
+    if (pluginId.isBlank()) return false
+    var hasDocs by remember(pluginId) { mutableStateOf(false) }
+    LaunchedEffect(pluginId) {
+        hasDocs = runCatching {
+            val services = AppServices(createSettings())
+            try {
+                (services.pluginRepository.docs(pluginId) as? com.folderspan.pro.core.common.ApiResult.Success)
+                    ?.data?.pages?.isNotEmpty() == true
+            } finally {
+                services.close()
+            }
+        }.getOrDefault(false)
+    }
+    return hasDocs
+}
+
 @Composable
 internal fun ProInstalledPluginReportDialog(
     pluginId: String,

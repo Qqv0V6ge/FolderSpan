@@ -4368,6 +4368,17 @@
     <string name="marketplace_report_success">举报已提交，我们会尽快核实处理。</string>
     <string name="marketplace_report_invalid">请填写举报原因并检查内容长度。</string>
     <string name="marketplace_report_retry">重试</string>
+    <string name="marketplace_docs_title">使用文档</string>
+    <string name="marketplace_docs_open">查看使用文档</string>
+    <string name="marketplace_docs_view_all">查看全部</string>
+    <string name="marketplace_docs_toc">文档目录</string>
+    <string name="marketplace_docs_pages">共 ${arg0} 页</string>
+    <string name="marketplace_docs_loading">正在加载使用文档…</string>
+    <string name="marketplace_docs_unavailable">该插件暂无公开的使用文档。</string>
+    <string name="marketplace_docs_load_failed">使用文档加载失败，请重试。</string>
+    <string name="marketplace_docs_offline">当前设备无法连接网络，请检查网络后重试。</string>
+    <string name="marketplace_docs_image_zoom">放大查看图片</string>
+    <string name="marketplace_docs_image_close">关闭图片预览</string>
     <string name="ui_account_deletion_title">注销账号</string>
     <string name="ui_account_deletion_intro">申请前请先处理下列事项。申请受理后，云端修改和账号在线功能暂停；本地文件、书签和插件数据保留。</string>
     <string name="ui_account_deletion_consequences">请确认已保存需要的云端内容。冷静期截止前可以主动撤回；截止后账号将失效，无法继续登录或撤回。账号失效不表示服务端数据已全部清理。</string>

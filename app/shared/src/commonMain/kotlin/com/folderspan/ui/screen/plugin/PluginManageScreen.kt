@@ -58,6 +58,8 @@ import com.folderspan.plugin.*
 import com.folderspan.proHasAccessToken
 import com.folderspan.proMarketplaceScreen
 import com.folderspan.proPluginAuthorizationGeneration
+import com.folderspan.proPluginDocsScreen
+import com.folderspan.proPluginHasDocs
 import com.folderspan.proPluginOrdersScreen
 import com.folderspan.proPluginSignInScreen
 import com.folderspan.service.mcp.file.*
@@ -1511,6 +1513,10 @@ private fun PluginDetails(
 ) {
     val manifest = plugin.manifest
     var level by remember(manifest.id) { mutableStateOf<String?>(null) }
+    // 文档目录并行加载；无公开文档、请求失败或离线时不显示按钮，也不阻塞详情页。
+    val hasDocs = proPluginHasDocs(manifest.id)
+    val docsRoute = remember(manifest.id, hasDocs) { if (hasDocs) proPluginDocsScreen(manifest.id) else null }
+    val navigator = LocalAppNavigator.current
     val visibleLogs = logs.filter { level == null || it.level == level }
     val permissionsList = remember(manifest.permissions) { manifest.permissions.toList() }
     val grantedPermissionCount = remember(manifest.permissions, plugin.grants) {
@@ -1579,6 +1585,22 @@ private fun PluginDetails(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
+                                if (docsRoute != null) {
+                                    OutlinedButton(
+                                        onClick = { navigator?.push(docsRoute) },
+                                        enabled = !busy,
+                                        shapes = ButtonDefaults.shapes(),
+                                        modifier = Modifier.testTag("plugin-docs-button"),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Info,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(AppStrings.marketplace_docs_open)
+                                    }
+                                }
                                 if (onReport != null) {
                                     OutlinedButton(
                                         onClick = { onReport(plugin) },
@@ -1627,6 +1649,23 @@ private fun PluginDetails(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
+                            if (docsRoute != null) {
+                                OutlinedButton(
+                                    onClick = { navigator?.push(docsRoute) },
+                                    enabled = !busy,
+                                    shapes = ButtonDefaults.shapes(),
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                                    modifier = Modifier.testTag("plugin-docs-button"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Info,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(AppStrings.marketplace_docs_open)
+                                }
+                            }
                             OutlinedButton(
                                 onClick = { onUninstall(manifest.id) },
                                 enabled = !busy,

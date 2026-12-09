@@ -4368,6 +4368,17 @@
     <string name="marketplace_report_success">Your report was submitted. We will investigate it.</string>
     <string name="marketplace_report_invalid">Enter a reason and check the length of your text.</string>
     <string name="marketplace_report_retry">Retry</string>
+    <string name="marketplace_docs_title">User guide</string>
+    <string name="marketplace_docs_open">Open user guide</string>
+    <string name="marketplace_docs_view_all">View all</string>
+    <string name="marketplace_docs_toc">Contents</string>
+    <string name="marketplace_docs_pages">${arg0} pages</string>
+    <string name="marketplace_docs_loading">Loading the user guide…</string>
+    <string name="marketplace_docs_unavailable">This plugin has no published user guide.</string>
+    <string name="marketplace_docs_load_failed">The user guide could not be loaded. Try again.</string>
+    <string name="marketplace_docs_offline">This device is offline. Check your connection and try again.</string>
+    <string name="marketplace_docs_image_zoom">Enlarge image</string>
+    <string name="marketplace_docs_image_close">Close image preview</string>
     <string name="ui_account_deletion_title">Delete account</string>
     <string name="ui_account_deletion_intro">Resolve the items below before applying. Once accepted, cloud changes and account connections pause. Local files, bookmarks and plugin data remain.</string>
     <string name="ui_account_deletion_consequences">Save any cloud content you need. You can explicitly withdraw before the cooling-off deadline. After that, account access ends and withdrawal is unavailable. Expiry does not mean all server data has been erased.</string>

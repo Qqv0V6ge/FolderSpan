@@ -39,6 +39,8 @@ material3 = "1.12.0-alpha03"
 material-kolor = "5.0.1"
 reorderable = "3.1.0"
 libres = "1.2.4"
+# 插件使用文档（Wiki）的只读 Markdown 渲染；仅私有 proMain 引入，版本与 Kotlin 2.4.21 对齐。
+markdown-renderer = "0.46.0"
 
 # 导航
 androidx-navigation3 = "1.2.2"
@@ -147,6 +149,7 @@ compose-settings-ui-extended = { module = "com.github.alorma.compose-settings:ui
 material-kolor = { module = "com.materialkolor:material-kolor", version.ref = "material-kolor" }
 reorderable = { module = "sh.calvin.reorderable:reorderable", version.ref = "reorderable" }
 libres = { module = "io.github.skeptick.libres:libres-compose", version.ref = "libres" }
+markdown-renderer-m3 = { module = "com.mikepenz:multiplatform-markdown-renderer-m3", version.ref = "markdown-renderer" }
 
 # 导航
 androidx-navigation3-runtime = { module = "androidx.navigation3:navigation3-runtime", version.ref = "androidx-navigation3" }
