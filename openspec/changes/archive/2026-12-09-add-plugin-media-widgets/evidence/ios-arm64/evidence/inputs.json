@@ -1,0 +1,29 @@
+{
+  "device": {
+    "UDID": "2D0F7D0E-BA75-4372-87B6-2D03F22A59EF",
+    "deviceType": "com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro",
+    "isDeleted": false,
+    "isEphemeral": false,
+    "name": "FolderSpan Media Widget",
+    "runtime": "com.apple.CoreSimulator.SimRuntime.iOS-27-2",
+    "runtimePolicy": "System",
+    "state": 1
+  },
+  "files": {
+    "samples/org.folderspan.media-widget-demo-1.0.0.fsplugin": "c2108fc157801096381ba31c2e9b152fd89a7a53398ea40a7926b93a41c706b8",
+    "samples/fixtures/captions.srt": "f199df835d87d722521ff913435ac519bd77895eeeb6a8232bcfba2fecb24ac1",
+    "samples/fixtures/captions.vtt": "2b100cac1891baa927fdee5ed1d900dc11ca23d5b138c936ca404340d05f3bf3",
+    "samples/fixtures/init.mp4": "ac01107c4c93f6c06df38d4e006fc128a719c31467c74fc8e7f7d869d16afe49",
+    "samples/fixtures/pattern.mp4": "2cd3d2a49764db9e56edd420a8bc7261425b5454cebe44c2ee63a942ba28af07",
+    "samples/fixtures/poster.jpg": "1130616fba2e76ec0f4f8facd97c8841fc9d0576343b4e2662ed82b9eeb70744",
+    "samples/fixtures/segment-0.m4s": "4d9abeae3c0bbf02de8f4477da56f95dfef4a67f028ecbae722c51512f5034e9",
+    "samples/fixtures/segment-1.m4s": "f048ecc032ee44e84fd1551b7926eb9324e45a02783359c9c4b96f828769cba1",
+    "samples/fixtures/segment-2.m4s": "c6c0468c05e59fee4ad08022c50627c94041d64ef016a3d5b63dd51e08036927",
+    "samples/fixtures/stream.m3u8": "da65b1fa6c9e1966bfbc1c60ee20c84d9695cc6d50765570ea319cea9c38be22",
+    "samples/fixtures/tone.mp3": "a9bd899b24aeee60f72ef08ebcf8bb19ac160e179bb878fd4fa2acec9c0fec42",
+    "ios-tools/build-ios.sh": "58a8a403c95baa4a2df6e2a5c5125a2c1f7844409d9744ad737035ede9fe2fe8",
+    "ios-tools/ui-step.py": "afa677b04baed66f744637898e0c1e9eeb82b07845f216f9b95fed06e2e74061",
+    "initial/app/shared/src/commonMain/kotlin/com/folderspan/ui/screen/plugin/PluginInlineMedia.kt": "f4fd1448e33f340bc46754cb38e84a9b9a062370072d717c5e01577747b2c469",
+    "initial/app/shared/src/commonMain/kotlin/com/folderspan/ui/screen/plugin/PluginVideoPreviewPanel.kt": "89c3f35732a8d5731d97855c498244bf048e3d66c0f167cf889de07b7b92c786"
+  }
+}

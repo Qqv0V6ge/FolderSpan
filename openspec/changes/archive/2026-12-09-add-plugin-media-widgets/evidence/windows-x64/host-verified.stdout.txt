@@ -1,0 +1,4 @@
+Original archive passed current JVM host signature and manifest verification
+Validated signed demo VideoPreview descriptor through QuickJS
+Validated signed demo AudioPlayer descriptor through QuickJS
+Current Skiko classes with Windows x64 native: exact raster pixel verified

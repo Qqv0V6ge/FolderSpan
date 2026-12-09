@@ -1,0 +1,4 @@
+Media Foundation decoded different H.264 frames at 500 and 2500 ms, 320x180
+Pure-audio Media Foundation session ready: MediaInfo(durationMs=6060, width=0, height=0, hasVideo=false, hasAudio=true, title=null, mimeType=audio/mpeg, bitrate=64000, frameRate=null, audioChannels=1, audioSampleRate=44100)
+Pure-audio Media Foundation clock, pause and seek verified while muted
+Media Foundation live sessions returned to zero

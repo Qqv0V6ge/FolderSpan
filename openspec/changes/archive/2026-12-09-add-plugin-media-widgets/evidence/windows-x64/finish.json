@@ -1,0 +1,24 @@
+﻿{
+    "fixtureSha256":  "c2108fc157801096381ba31c2e9b152fd89a7a53398ea40a7926b93a41c706b8",
+    "extractedMediaDLL":  [
+                              {
+                                  "Path":  "C:\\Users\\Win10\\AppData\\Local\\Temp\\folderspan-media-run_001fbb7e9d07\\verify-x64-qxwV2YBG\\localappdata\\nucleus\\native\\win32-x64\\694223595-241152\\nucleus_mediaplayer.dll",
+                                  "Hash":  "19E1220BAD481B315852AFFA42FEF5DACFF947813F700AD2169F214267F53EAC"
+                              }
+                          ],
+    "checkedProcessIds":  [
+                              5916,
+                              3048,
+                              5088,
+                              5288,
+                              6152,
+                              8224
+                          ],
+    "supervisorPidsStillAlive":  [
+
+                                 ],
+    "explorerProcessCount":  0,
+    "queryUserOutput":  [
+                            "No User exists for *"
+                        ]
+}

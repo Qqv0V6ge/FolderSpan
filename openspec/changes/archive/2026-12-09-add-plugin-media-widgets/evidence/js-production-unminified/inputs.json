@@ -1,0 +1,31 @@
+{
+  "hostSha256": "81b9f4b96a54abbc52376b069911d2d410b133f3f494e878b29e9fe7962af52f",
+  "sampleSha256": "c2108fc157801096381ba31c2e9b152fd89a7a53398ea40a7926b93a41c706b8",
+  "web": {
+    "212adadbbfd809bb54b5.js": "50cfb1bb005f35897f421eaa1efd374122caad5b5615168b917d209e69dda984",
+    "236.js": "eaca756ce88dec79b6e6d723a3b61aa873ac62ed3ca4a75f67579e127dd4cc3b",
+    "5c6bc9d28e20d4234c2e.mjs": "f9efdbb757d97a219f7c5c84afa41a6ea5d939e6b3989bb4490af973f1689358",
+    "6c56c39d16176f79727d.wasm": "53150ae84bf182a4584e868620b46867485b7874a83a7ecd9f208f96e4280acc",
+    "folderspan-plugin-canvas-presenter.worker.mjs": "77ec7257ed8395365af94984b2604bcd924510641710b3e8029669cfca82e612",
+    "folderspan-plugin-dev-debugger.mjs": "fe04e2b7c4a2df6fe3cf5ea6dcc01b0e7eebc440810ba32e7c32d8b95a306d3a",
+    "folderspan-plugin-engine.worker.mjs": "c13468bc764d602354b5ef89ad4388a2487c32a07371a72c3a5a050daf46bbb4",
+    "folderspan-plugin-frame-texture.mjs": "f7c2d493c5b2b86a7286c6985166d5d111e72b0b3e73d4766fae9d12be29ee29",
+    "folderspan-plugin-graphics-port.mjs": "095a7d7cdb964cce9f24e74bd0ff0c3fbfbed7c88e794f1ca0414b42680ef6c3",
+    "folderspan-plugin-graphics-roots.mjs": "29609b2ff40ab6f9f0c9f97debda9027813817f730accdea545286a355a31b4c",
+    "folderspan-plugin-host-sdk.mjs": "162071882be202a3acae7c1241644b732246cf955d88fc45e36f2c3dd74df49d",
+    "folderspan-plugin-native-graphics.mjs": "5122fa2f2325041806a3bc0edfda91dd22b66c6c588410b0b15864881f4b9e1f",
+    "folderspan-plugin-owner-runtime.mjs": "68092e21d4dff73c0b9ee366cac1ae60c5a6168bff674a929fc02e71628fb5be",
+    "folderspan-plugin-package-assets.mjs": "191fc10f16a0df2ac1668725f1e9f492050e99118dac96d6f4dc2c73b9274a88",
+    "folderspan-plugin-vm-owners.mjs": "b3c70d6c3364656d2a77dd33119c57a0ffd3138e6213ef17ad9aca0401bc936c",
+    "folderspan-plugin-web.mjs": "17cbcd8486e8a86b971687d3f58d3ec77c6160564458f435d03340c5903ae878",
+    "index.html": "fe0a0f3508c9defa495ce301fa6ae6045698f36a653ebf42d00a6bfd0b014c4f",
+    "js-skiko-reexport-symbols.mjs": "38a1e06b266f53b9d5b26561ef4620e807cbf9f192344f9e743bbb9d70573814",
+    "skiko.mjs": "b8962ce158037b2930e0a976133c38ae3cd836cbf2c0426cec19fb6c95a76512",
+    "skiko.wasm": "53150ae84bf182a4584e868620b46867485b7874a83a7ecd9f208f96e4280acc",
+    "skikod8.mjs": "ac3b2e8bb0be4b0190208515bda57cfae7bf594ac4b68eb10964c0a41c258eec",
+    "sql-wasm.js": "2ef9c614e826f1e6fee7d6b8ed6a42676ac2c296fc47fdb7b9ac59699b992ba5",
+    "sql-wasm.wasm": "18fc45ef410e6015296dad9fa775684c96e71e7007b99f2d87799a18a354e750",
+    "sqljs.worker.js": "50cfb1bb005f35897f421eaa1efd374122caad5b5615168b917d209e69dda984",
+    "webApp.js": "a2f151785256122c6a5509db68762751822e2becb0e924af39b445e9171c38a6"
+  }
+}

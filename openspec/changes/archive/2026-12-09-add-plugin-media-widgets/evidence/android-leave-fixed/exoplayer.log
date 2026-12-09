@@ -1,0 +1,4 @@
+   244.707  3053  3053 I ExoPlayerImpl: Init 3dc0a19 [AndroidXMedia3/1.10.1] [emu64xa, sdk_gphone64_x86_64, Google, 36]
+   274.944  3053  3053 I ExoPlayerImpl: Release 3dc0a19 [AndroidXMedia3/1.10.1] [emu64xa, sdk_gphone64_x86_64, Google, 36] [media3.common, media3.database, media3.exoplayer, media3.decoder, media3.datasource, media3.extractor]
+   295.395  3053  3053 I ExoPlayerImpl: Init 31cef8d [AndroidXMedia3/1.10.1] [emu64xa, sdk_gphone64_x86_64, Google, 36]
+   310.663  3053  3053 I ExoPlayerImpl: Release 31cef8d [AndroidXMedia3/1.10.1] [emu64xa, sdk_gphone64_x86_64, Google, 36] [media3.common, media3.database, media3.exoplayer, media3.decoder, media3.datasource, media3.extractor]

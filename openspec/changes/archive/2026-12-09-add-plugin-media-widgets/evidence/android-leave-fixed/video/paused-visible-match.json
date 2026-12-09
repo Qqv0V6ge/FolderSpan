@@ -1,0 +1,31 @@
+{
+  "source": "/tmp/folderspan-media-widget-kpYvjz/fixtures/pattern.mp4",
+  "image": "evidence/paused-visible.png",
+  "fps": 24,
+  "frameCandidates": [
+    {
+      "frame": 73,
+      "pts": 3.0416666666666665,
+      "correlation": 0.9932178854942322,
+      "templateY": 19
+    },
+    {
+      "frame": 72,
+      "pts": 3.0,
+      "correlation": 0.9826953411102295,
+      "templateY": 18
+    },
+    {
+      "frame": 74,
+      "pts": 3.0833333333333335,
+      "correlation": 0.9799650311470032,
+      "templateY": 21
+    },
+    {
+      "frame": 71,
+      "pts": 2.9583333333333335,
+      "correlation": 0.9778401851654053,
+      "templateY": 16
+    }
+  ]
+}

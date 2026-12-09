@@ -1,0 +1,14 @@
+{
+  "run": "av-pause",
+  "action": "pause",
+  "monotonicOriginNs": 367631775644573,
+  "pid": "2658",
+  "recordRequest": 1.086805042,
+  "recordAck": 3.787317661,
+  "markerRequest": 4.787541945,
+  "markerAck": 5.313060289,
+  "inputRequest": 7.46323345,
+  "inputAck": 7.536436797,
+  "stopRequest": 12.568673363,
+  "stopAck": 13.57580939
+}

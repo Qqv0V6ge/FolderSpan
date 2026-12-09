@@ -1,0 +1,76 @@
+{
+  "date": "2026-12-09",
+  "platform": "Windows 10 AMD64, console session 1",
+  "status": "passed_local_video_and_audio",
+  "originalSignedPackage": "c2108fc157801096381ba31c2e9b152fd89a7a53398ea40a7926b93a41c706b8",
+  "baseline": {
+    "observedFinalError": "Plugin event queue is full or stopped",
+    "jdkFlightRecorder": [
+      "java.lang.UnsatisfiedLinkError: QuickJs.nativeHasKeptObjectEntries",
+      "java.lang.UnsatisfiedLinkError: QuickJs.nativeConfigureJobOwners"
+    ],
+    "loadedNativeSha256": "b36447b437a3593a4c28be550880172117bfa3d96bbfc51756475eb8b5cbd146",
+    "diagnosis": "The failing test JAR contained the unpatched upstream Windows DLL from a Linux-produced JVM distribution. Its resource SHA matched the DLL actually loaded by the Windows process. Both required exports were absent."
+  },
+  "corrected": {
+    "launch": "Temurin 24.0.2 java.exe @app.args → com.folderspan.MainKt; isolated Windows desktop profile, same release dependency classpath with the QuickJS JAR alone reassembled",
+    "jvmClasspathEntries": 218,
+    "previousJarSha256": "3a96a58429ddcc69ddd2fb1aaafe49f2fd8cb32d3ed3f24de1d66a25f515269c",
+    "testJarSha256": "502f3d4bd1374c5cf816da581a8b73ada34e73ec137a2136d55fb3eb7898bffa",
+    "windowsDllSha256": "dd63db955458ddda1324f9a1a67db4f5f9049bfeebeb43cef63d0071940513de",
+    "sourceLockSha256": "75f60b38164ffab911856dd6a0b807dac17f0f579f37de5ce3c41416d37a248d",
+    "finalBuildDllSha256MatchesLoaded": true,
+    "toolchain": "Zig 0.15.2 with the Windows JDK JNI headers, CMake and Ninja, from the pinned source archive cache",
+    "buildCommand": "python3 plugin/quickjs-patched/native/build.py --platform jvm --jvm-target windows_x64 --offline --work <verified-source-cache> --output <jni-output> --java-home <windows-jdk-headers>",
+    "exports": [
+      "Java_com_dokar_quickjs_QuickJs_nativeConfigureJobOwners",
+      "Java_com_dokar_quickjs_QuickJs_nativeHasKeptObjectEntries"
+    ],
+    "processId": 5524
+  },
+  "playback": {
+    "sourcesAuthorized": "Only the separate synthetic sample directory was authorized for successful access. Attempt from the temporary profile path was denied; no file-access bypass.",
+    "video": {
+      "source": "pattern.mp4",
+      "frameWatermarks": [
+        "00:00:01.500",
+        "00:00:03.083"
+      ],
+      "pausedBeforeSeekMs": 3292,
+      "pausedAfterSeekMs": 4376,
+      "durationMs": 6000,
+      "audioSessionMeter": {
+        "samples": 22,
+        "activeSamples": 22,
+        "nonzeroSamples": 22,
+        "maxPeak": 0.130336255
+      }
+    },
+    "audio": {
+      "source": "tone.mp3",
+      "controls": "custom",
+      "pausedBeforeSeekMs": 2771,
+      "pausedAfterSeekMs": 1000,
+      "durationMs": 6060,
+      "activeSessionMeter": {
+        "samples": 23,
+        "activeSamples": 23,
+        "nonzeroSamples": 23,
+        "maxPeak": 0.118804887
+      },
+      "afterPlayerHiddenSessionMeter": {
+        "samples": 26,
+        "activeSamples": 0,
+        "nonzeroSamples": 0,
+        "maxPeak": 0
+      }
+    }
+  },
+  "cleanup": {
+    "pid": 5524,
+    "exited": true,
+    "scheduledTaskRemoved": true,
+    "discardedPlaybackProfile": true,
+    "discardedMediaFixtureDirectory": true
+  }
+}

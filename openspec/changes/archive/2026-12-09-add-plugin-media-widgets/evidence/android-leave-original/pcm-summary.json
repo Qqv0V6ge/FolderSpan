@@ -1,0 +1,196 @@
+{
+  "av-back": {
+    "realFlacFrames": 125,
+    "unbrokenFrameSequence": true,
+    "samples": 512000,
+    "sampleRate": 48000,
+    "captureCoverage": [
+      0.0,
+      10.680333333333333
+    ],
+    "pilotMin50ms": 0.00047601,
+    "pilotWeakWindowCenters": [],
+    "pilotMedianAfterOneSecond": 0.0007133129801648566,
+    "preTap440Hz": 0.002381996382308531,
+    "tTap": 5.8510872,
+    "tToolbox": 6.23,
+    "last440HzCenter": 6.8276666666666666,
+    "toneAfterTap": 0.9765794666666663,
+    "toneAfterToolbox": 0.5976666666666661,
+    "appPiid": 167,
+    "appSession": 153,
+    "trackSamples": [
+      [
+        -1.0,
+        -0.9578,
+        "started"
+      ],
+      [
+        0.0001,
+        0.0333,
+        "started"
+      ],
+      [
+        0.3001,
+        0.5036,
+        "started"
+      ],
+      [
+        0.7001,
+        0.9565,
+        "started"
+      ],
+      [
+        1.0004,
+        1.0639,
+        "paused"
+      ],
+      [
+        2.0,
+        2.0292,
+        "absent"
+      ],
+      [
+        3.0,
+        3.0319,
+        "absent"
+      ],
+      [
+        4.2,
+        4.2334,
+        "absent"
+      ]
+    ],
+    "maxPacketPtsGapSec": 0.04466666666666656
+  },
+  "av-back-repeat": {
+    "realFlacFrames": 124,
+    "unbrokenFrameSequence": true,
+    "samples": 507904,
+    "sampleRate": 48000,
+    "captureCoverage": [
+      0.0,
+      10.539333333333333
+    ],
+    "pilotMin50ms": 0.0007131,
+    "pilotWeakWindowCenters": [],
+    "pilotMedianAfterOneSecond": 0.0007133016710466161,
+    "preTap440Hz": 0.002381846484026612,
+    "tTap": 5.708187753000001,
+    "tToolbox": 6.096,
+    "last440HzCenter": 6.684,
+    "toneAfterTap": 0.9758122469999995,
+    "toneAfterToolbox": 0.5880000000000001,
+    "appPiid": 215,
+    "appSession": 193,
+    "trackSamples": [
+      [
+        -1.0,
+        -0.9284,
+        "started"
+      ],
+      [
+        -0.0001,
+        0.0544,
+        "started"
+      ],
+      [
+        0.3002,
+        0.4316,
+        "started"
+      ],
+      [
+        0.6999,
+        0.7919,
+        "started"
+      ],
+      [
+        0.9999,
+        1.1621,
+        "absent"
+      ],
+      [
+        1.9999,
+        2.0607,
+        "absent"
+      ],
+      [
+        3.0002,
+        3.0568,
+        "absent"
+      ],
+      [
+        4.2,
+        4.2302,
+        "absent"
+      ]
+    ],
+    "maxPacketPtsGapSec": 0.09166666666666666
+  },
+  "av-pause": {
+    "realFlacFrames": 125,
+    "unbrokenFrameSequence": true,
+    "samples": 512000,
+    "sampleRate": 48000,
+    "captureCoverage": [
+      0.0,
+      10.671333333333333
+    ],
+    "pilotMin50ms": 9.893e-05,
+    "pilotWeakWindowCenters": [
+      5.77867
+    ],
+    "pilotMedianAfterOneSecond": 0.0007133166165700607,
+    "preTap440Hz": 0.002381915260756614,
+    "tTap": 5.7081731609999995,
+    "tToolbox": null,
+    "last440HzCenter": 5.979666666666667,
+    "toneAfterTap": 0.2714935056666672,
+    "toneAfterToolbox": null,
+    "appPiid": 167,
+    "appSession": 153,
+    "trackSamples": [
+      [
+        -1.0001,
+        -0.9439,
+        "started"
+      ],
+      [
+        -0.0001,
+        0.0497,
+        "started"
+      ],
+      [
+        0.2999,
+        0.4414,
+        "paused"
+      ],
+      [
+        0.6999,
+        0.8094,
+        "paused"
+      ],
+      [
+        0.9999,
+        1.0644,
+        "paused"
+      ],
+      [
+        1.9999,
+        2.0431,
+        "paused"
+      ],
+      [
+        3.0,
+        3.0256,
+        "paused"
+      ],
+      [
+        4.1999,
+        4.2493,
+        "paused"
+      ]
+    ],
+    "maxPacketPtsGapSec": 0.04866666666666668
+  }
+}

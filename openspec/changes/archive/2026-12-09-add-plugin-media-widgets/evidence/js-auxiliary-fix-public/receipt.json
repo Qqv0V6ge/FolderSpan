@@ -1,0 +1,106 @@
+{
+  "origin": "http://127.0.0.1:57901",
+  "checks": [
+    "signed package installed",
+    "registered plugin.web-window reached signed sample main page",
+    "video playback progress, pause and seek",
+    "video expansion in same page",
+    "audio playback progress, pause and seek",
+    "mute, volume, playback rate, loop, stop, +2 dB gain and 440 Hz/+3 dB filter with a nonzero audio signal",
+    "authorized fMP4 HLS decoded in the inline video widget",
+    "in-flight HTTPS segment download cancelled and partial copy unavailable offline",
+    "authorized HLS decoded, original segments cached and played offline without a media request, copy deleted",
+    "browser picker grant and local pattern.mp4 playback",
+    "browser picker grant and local tone.mp3 playback"
+  ],
+  "resources": [
+    "/pattern.mp4",
+    "/poster.jpg",
+    "/tone.mp3",
+    "/poster.jpg",
+    "/pattern.mp4",
+    "/poster.jpg",
+    "/stream.m3u8",
+    "/init.mp4",
+    "/segment-0.m4s",
+    "/segment-1.m4s",
+    "/segment-2.m4s",
+    "/poster.jpg",
+    "/captions.vtt",
+    "/stream.m3u8",
+    "/init.mp4",
+    "/segment-0.m4s",
+    "/stream.m3u8",
+    "/init.mp4",
+    "/segment-0.m4s",
+    "/segment-1.m4s",
+    "/segment-2.m4s",
+    "/poster.jpg",
+    "/stream.m3u8",
+    "/init.mp4",
+    "/segment-0.m4s",
+    "/segment-1.m4s",
+    "/segment-2.m4s",
+    "/poster.jpg",
+    "/tone.mp3"
+  ],
+  "pageErrors": [],
+  "browser": "148.0.7778.97",
+  "onboarding": "preconfigured for this disposable browser profile",
+  "credentialProvidedAtLoginRequest": true,
+  "videoDecoder": [
+    {
+      "tag": "VIDEO",
+      "paused": false,
+      "ready": 4,
+      "time": 0.057047,
+      "rate": 1,
+      "volume": 0.6,
+      "muted": false,
+      "loop": false,
+      "width": 320,
+      "height": 180,
+      "frames": 6,
+      "audioBytes": 2474
+    }
+  ],
+  "audioDecoder": [
+    {
+      "tag": "VIDEO",
+      "paused": true,
+      "ready": 0,
+      "time": 0,
+      "rate": 1,
+      "volume": 0.6,
+      "muted": false,
+      "loop": false,
+      "width": 0,
+      "height": 0,
+      "frames": 0,
+      "audioBytes": 0
+    },
+    {
+      "tag": "AUDIO",
+      "paused": false,
+      "ready": 4,
+      "time": 0.061998,
+      "rate": 1,
+      "volume": 0.6,
+      "muted": false,
+      "loop": false,
+      "audioBytes": 3134
+    }
+  ],
+  "audioEffects": [
+    {
+      "gain": 1.258925437927246
+    },
+    {
+      "rms": 0.010271400993926596
+    },
+    {
+      "bandHz": 440,
+      "bandDb": 3
+    }
+  ]
+}

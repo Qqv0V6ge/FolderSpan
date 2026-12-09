@@ -1,0 +1,24 @@
+{
+  "devices" : {
+    "com.apple.CoreSimulator.SimRuntime.iOS-27-2-iPhone19-4" : [
+
+    ],
+    "com.apple.CoreSimulator.SimRuntime.tvOS-27-0" : [
+
+    ],
+    "com.apple.CoreSimulator.SimRuntime.iOS-27-2" : [
+      {
+        "dataPath" : "\/private\/tmp\/folderspan-media-run_001fbb7e9d07\/simulators\/2D0F7D0E-BA75-4372-87B6-2D03F22A59EF\/data",
+        "dataPathSize" : 2796191744,
+        "logPath" : "\/Users\/webb\/Library\/Logs\/CoreSimulator\/2D0F7D0E-BA75-4372-87B6-2D03F22A59EF",
+        "udid" : "2D0F7D0E-BA75-4372-87B6-2D03F22A59EF",
+        "lastUsedAt" : "2026-12-08T18:32:31Z",
+        "isAvailable" : true,
+        "logPathSize" : 262144,
+        "deviceTypeIdentifier" : "com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro",
+        "state" : "Shutdown",
+        "name" : "FolderSpan Media Widget"
+      }
+    ]
+  }
+}

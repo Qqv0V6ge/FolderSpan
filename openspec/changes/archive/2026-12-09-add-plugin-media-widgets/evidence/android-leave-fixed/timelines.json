@@ -1,0 +1,28 @@
+{
+  "av-back": {
+    "guestEstimatedTap": 274.5631638850318,
+    "finish": 274.754,
+    "activityPaused": 274.837,
+    "mainResumed": 275.025,
+    "activityStopped": 275.95,
+    "activityDestroyed": 276.01,
+    "exoReleased": 274.944,
+    "releaseAfterFinish": 0.18999999999999773,
+    "pauseToStop": 1.1129999999999995,
+    "toolboxAfterEstimatedTap": 0.8489204059999995,
+    "toneAfterToolbox": -0.5586666666666664
+  },
+  "av-back-repeat": {
+    "guestEstimatedTap": 310.58405585202854,
+    "finish": 310.642,
+    "activityPaused": 310.652,
+    "mainResumed": 310.728,
+    "activityStopped": 311.616,
+    "activityDestroyed": 311.648,
+    "exoReleased": 310.663,
+    "releaseAfterFinish": 0.021000000000015007,
+    "pauseToStop": 0.9639999999999986,
+    "toolboxAfterEstimatedTap": 0.38478025900000024,
+    "toneAfterToolbox": -0.32699999999999996
+  }
+}

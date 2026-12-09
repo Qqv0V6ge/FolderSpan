@@ -1,0 +1,1 @@
+{"sid": "2D0F7D0E-BA75-4372-87B6-2D03F22A59EF", "pids": {"UIKitApplication:com.folderspan.FolderSpan[133c][rb-legacy]": "62855"}, "exitCode": 0, "out": "{\"status\":0,\"blocks\":188,\"samples\":96256,\"rms\":0.017969789,\"peak\":0.025800075}\n", "err": "pid=62855 object=111 status=0 runningOutput=1\n"}

@@ -1,0 +1,118 @@
+{
+  "sourceSnapshot": "5d9f73bb221faa149014ecfad343a3f363ef55955b7c5faf685e38b3badbf065",
+  "package": "c2108fc157801096381ba31c2e9b152fd89a7a53398ea40a7926b93a41c706b8",
+  "projectJars": 5,
+  "classpathEntries": 217,
+  "screenshots": 19,
+  "snapshots": 168,
+  "stateEvidence": {
+    "插件已安装": {
+      "插件已安装": "1796746871360449000-ax.json"
+    },
+    "playing · 766/6000 ms": {
+      "playing · 766/6000 ms · 缓冲 6037 ms": "1796746942973415000-ax.json"
+    },
+    "playing · 1302/6000 ms": {
+      "playing · 1302/6000 ms · 缓冲 6044 ms": "1796746943801250000-ax.json"
+    },
+    "ended · 6000/6000 ms": {
+      "ended · 6000/6000 ms · 缓冲 6000 ms": "1796746951091850000-ax.json"
+    },
+    "playing · 795/6034 ms": {
+      "playing · 795/6034 ms · 缓冲 6060 ms": "1796746974025543000-ax.json"
+    },
+    "playing · 1781/6034 ms": {
+      "playing · 1781/6034 ms · 缓冲 6093 ms": "1796746975418651000-ax.json"
+    },
+    "playing · 3246/6034 ms": {
+      "playing · 3246/6034 ms · 缓冲 6089 ms": "1796746976762679000-ax.json"
+    },
+    "paused · 1000/6034 ms": {
+      "paused · 1000/6034 ms · 缓冲 5007 ms": "1796746996343524000-ax.json",
+      "paused · 1000/6034 ms · 缓冲 6034 ms": "1796746997771403000-ax.json"
+    },
+    "stopped · 0/6034 ms": {
+      "stopped · 0/6034 ms · 缓冲 5034 ms": "1796747000649552000-ax.json"
+    },
+    "FolderSpan synthetic subtitles (WebVTT)": {
+      "FolderSpan synthetic subtitles (WebVTT)": "1796747083336072000-ax.json"
+    },
+    "FolderSpan synthetic subtitles (SRT)": {
+      "FolderSpan synthetic subtitles (SRT)": "1796747130805815000-ax.json"
+    },
+    "退出页内放大": {
+      "退出页内放大": "1796747091408634000-ax.json"
+    },
+    "未授权任何目录": {
+      "未授权任何目录": "1796746866127721000-ax.json"
+    },
+    "stopped · 0/? ms": {
+      "stopped · 0/? ms · 缓冲 ? ms": "1796747174105092000-ax.json"
+    },
+    "error · 0/? ms": {
+      "error · 0/? ms · 缓冲 ? ms": "1796747180982530000-ax.json"
+    },
+    "cancelled": {
+      "cancelled": "1796747180982530000-ax.json"
+    }
+  },
+  "audio": {
+    "baseline": {
+      "blocks": 106,
+      "medianRms": 0.050362981883464136,
+      "peak": 0.07129233330488205
+    },
+    "gain": {
+      "blocks": 106,
+      "medianRms": 0.0632381831748387,
+      "peak": 0.10017907619476318
+    },
+    "equalizer": {
+      "blocks": 106,
+      "medianRms": 0.08971837519281442,
+      "peak": 0.12678956985473633
+    },
+    "muted": {
+      "blocks": 75,
+      "medianRms": 0.0,
+      "peak": 0.0
+    },
+    "restored": {
+      "blocks": 75,
+      "medianRms": 0.08955831052179915,
+      "peak": 0.13470123708248138
+    },
+    "read_revoked": {
+      "blocks": 74,
+      "medianRms": 0.0,
+      "peak": 0.0
+    },
+    "revoked": {
+      "blocks": 74,
+      "medianRms": 0.0,
+      "peak": 0.0
+    }
+  },
+  "gainDb": 1.9773589675345606,
+  "additionalEqDb": 3.038040313208383,
+  "bufferBeyondDuration": {
+    "playing · 766/6000 ms · 缓冲 6037 ms": "1796746942973415000-ax.json",
+    "playing · 1302/6000 ms · 缓冲 6044 ms": "1796746943801250000-ax.json",
+    "playing · 795/6034 ms · 缓冲 6060 ms": "1796746974025543000-ax.json",
+    "playing · 969/6034 ms · 缓冲 6120 ms": "1796746974442398000-ax.json",
+    "playing · 1781/6034 ms · 缓冲 6093 ms": "1796746975418651000-ax.json",
+    "playing · 2379/6034 ms · 缓冲 6067 ms": "1796746975787687000-ax.json",
+    "playing · 3246/6034 ms · 缓冲 6089 ms": "1796746976762679000-ax.json",
+    "playing · 1854/6034 ms · 缓冲 6083 ms": "1796746993987271000-ax.json",
+    "playing · 531/6000 ms · 缓冲 6017 ms": "1796747083336072000-ax.json",
+    "playing · 193/6034 ms · 缓冲 6052 ms": "1796747366781239000-ax.json",
+    "playing · 3466/6034 ms · 缓冲 6057 ms": "1796747370014284000-ax.json",
+    "playing · 670/6034 ms · 缓冲 6094 ms": "1796747373803793000-ax.json",
+    "playing · 2201/6034 ms · 缓冲 6098 ms": "1796747387670208000-ax.json"
+  },
+  "cleanup": {
+    "pid": 48108,
+    "alive": false,
+    "jobLoaded": false
+  }
+}

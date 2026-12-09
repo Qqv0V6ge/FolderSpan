@@ -1,0 +1,9 @@
+{
+  "sampleStart": 9.50460333,
+  "sampleEnd": 9.553263316,
+  "tracks": [
+    "AudioPlaybackConfiguration piid:95 deviceIds:[] type:android.media.SoundPool u/pid:10194/966 state:idle attr:AudioAttributes: usage=USAGE_ASSISTANCE_SONIFICATION content=CONTENT_TYPE_SONIFICATION flags=0x800(FLAG_MUTE_HAPTIC)  tags= bundle=null sessionId:0 mutedState:none  FormatInfo{isSpatialized=false, channelMask=0x0, sampleRate=0}",
+    "AudioPlaybackConfiguration piid:111 deviceIds:[21] type:android.media.AudioTrack u/pid:2000/4423 state:started attr:AudioAttributes: usage=USAGE_MEDIA content=CONTENT_TYPE_UNKNOWN flags=0x800(FLAG_MUTE_HAPTIC)  tags= bundle=null sessionId:113 mutedState:none  FormatInfo{isSpatialized=false, channelMask=0x1, sampleRate=48000}",
+    "AudioPlaybackConfiguration piid:127 deviceIds:[21] type:android.media.AudioTrack u/pid:10227/3053 state:paused attr:AudioAttributes: usage=USAGE_MEDIA content=CONTENT_TYPE_MOVIE flags=0xA00(FLAG_DEEP_BUFFER+FLAG_MUTE_HAPTIC)  tags= bundle=null sessionId:105 mutedState:none  FormatInfo{isSpatialized=false, channelMask=0x1, sampleRate=44100}"
+  ]
+}

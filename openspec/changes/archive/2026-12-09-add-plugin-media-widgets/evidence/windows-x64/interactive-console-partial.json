@@ -1,0 +1,39 @@
+{
+  "date": "2026-12-09",
+  "platform": "Windows 10 x64",
+  "session": {
+    "kind": "console",
+    "id": 1,
+    "stateAtStart": "Active"
+  },
+  "application": {
+    "pid": 9064,
+    "title": "FolderSpan",
+    "windowId": "w-66332",
+    "jdk": "Temurin 24.0.2",
+    "entry": "com.folderspan.MainKt",
+    "classpathEntries": 218,
+    "distribution": "Retained desktop release application dependencies plus the same five project JARs as the earlier Windows Widget probe; isolated synthetic profile",
+    "jvmArguments": [
+      "-Djava.util.prefs.PreferencesFactory=ProbePrefs",
+      "-Dfolderspan.preferencesNode=media-console-Ll2zwL"
+    ],
+    "mediaEngineSha256": "b0174f50fc7322f57319188101e9f8377ccf4bbefda9b430f25bc1a6b63c26fc"
+  },
+  "originalSignedFixture": {
+    "filename": "org.folderspan.media-widget-demo-1.0.0.fsplugin",
+    "sha256": "c2108fc157801096381ba31c2e9b152fd89a7a53398ea40a7926b93a41c706b8",
+    "hashVerified": true,
+    "installationVerified": false
+  },
+  "uiObserved": [
+    "欢迎使用 FolderSpan",
+    "仅使用本地功能",
+    "工具箱",
+    "插件",
+    "更多操作",
+    "从文件安装"
+  ],
+  "blockedAt": "SSH connection was closed or timed out before the server banner when attempting to open the local install picker. No confirmed file install, Widget window, decoded frame, seek, or process audio output.",
+  "desktopAcceptance": "incomplete"
+}

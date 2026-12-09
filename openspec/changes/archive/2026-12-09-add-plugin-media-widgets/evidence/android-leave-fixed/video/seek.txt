@@ -1,0 +1,14 @@
+00:04	54	655
+Playback position	720	655
+00:06	1386	655
+Play	64	719
+Rewind 10 seconds	127	719
+Forward 10 seconds	190	719
+Mute	1117	719
+Volume	1208	718
+Playback speed	1307	718
+1×	1307	718
+Expand player	1377	719
+paused · 4324/6000 ms · 缓冲 6034 ms	211	782
+none · 0/? B	76	825
+FolderSpan synthetic pattern	160	868

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="PluginVideoPreviewTest[jvm]" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-08T14:30:14.040Z" hostname="fedora" time="0.138">
+  <properties/>
+  <testcase name="browserSelectionBindingOnlyLivesForThePendingOriginalPickerAndAuthorization[jvm]" classname="com.folderspan.plugin.PluginVideoPreviewTest" time="0.02"/>
+  <testcase name="missingPlayerDependencyIsUnavailableWithoutPublishingARequest[jvm]" classname="com.folderspan.plugin.PluginVideoPreviewTest" time="0.007"/>
+  <testcase name="closedAndReopenedHostDoesNotReceiveLateMountAndReportsAvailabilitySeparately[jvm]" classname="com.folderspan.plugin.PluginVideoPreviewTest" time="0.024"/>
+  <testcase name="focusedFileMenuRetainsItsExactForegroundHost[jvm]" classname="com.folderspan.plugin.PluginVideoPreviewTest" time="0.007"/>
+  <testcase name="closingCancelsARangeAlreadyWaitingAtTheAuthorizedGateway[jvm]" classname="com.folderspan.plugin.PluginVideoPreviewTest" time="0.017"/>
+  <testcase name="quickJsAuthorCanUseOnlyTheLiveFileActionAndCannotReplayOrReadItsProof[jvm]" classname="com.folderspan.plugin.PluginVideoPreviewTest" time="0.014"/>
+  <testcase name="actorRejectsForgedAndReplayedEventsAndUsesOnlyTheCapturedContainer[jvm]" classname="com.folderspan.plugin.PluginVideoPreviewTest" time="0.021"/>
+  <testcase name="protectedOrReplacedTargetsAndRevokedReadsNeverFallBack[jvm]" classname="com.folderspan.plugin.PluginVideoPreviewTest" time="0.028"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

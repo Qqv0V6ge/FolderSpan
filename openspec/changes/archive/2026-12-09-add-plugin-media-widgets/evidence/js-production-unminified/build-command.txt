@@ -1,0 +1,17 @@
+2026-12-09T01:30:54+08:00
+cwd=/home/webb/FolderSpanProjects/FolderSpan
+JAVA_HOME=/home/webb/.jdks/temurin-24.0.2
+NODE_OPTIONS=--max-old-space-size=8192
+command: ./gradlew --no-daemon --no-configuration-cache --max-workers=1 --init-script /tmp/folderspan-media-js-prod-unminified.rPkolY7U/production-output.init.gradle :app:webApp:jsBrowserDistribution 
+dec56394a9ba7abcef67cafcd0ab9df45e647eea
+openjdk version "24.0.2" 2025-07-15
+OpenJDK Runtime Environment Temurin-24.0.2+12 (build 24.0.2+12)
+OpenJDK 64-Bit Server VM Temurin-24.0.2+12 (build 24.0.2+12, mixed mode, sharing)
+v25.6.1
+16
+               total        used        free      shared  buff/cache   available
+Mem:            30Gi        16Gi       7.3Gi       1.9Gi       9.2Gi        14Gi
+Swap:           47Gi        20Gi        27Gi
+文件系统        大小  已用  可用 已用% 挂载点
+tmpfs            16G   11G  4.6G   71% /tmp
+/dev/nvme0n1p3  952G  757G  184G   81% /home

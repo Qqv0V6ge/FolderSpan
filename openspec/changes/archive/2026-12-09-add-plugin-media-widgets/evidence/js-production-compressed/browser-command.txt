@@ -1,0 +1,4 @@
+2026-12-09T02:22:20+08:00
+FOLDERSPAN_CHROMIUM=/home/webb/.cache/puppeteer/chrome/linux-148.0.7778.97/chrome-linux64/chrome
+FOLDERSPAN_PLAYWRIGHT=/home/webb/FolderSpanProjects/folderspan-plugin-studio/node_modules/playwright
+command: /home/webb/FolderSpanProjects/FolderSpan/scripts/verify_plugin_media_isolated.sh /tmp/folderspan-media-js-prod-compressed.lb5ghtwM/distribution /home/webb/.cache/folderspan-media-host.iwhPTvjK/pro-host /tmp/folderspan-media-widget-kpYvjz /tmp/folderspan-media-js-prod-compressed.lb5ghtwM/browser-attempt.Q78zbZDs 

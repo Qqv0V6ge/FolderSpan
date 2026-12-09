@@ -1,0 +1,14 @@
+{
+  "target": ":app:webApp:jsBrowserDevelopmentExecutableDistribution",
+  "command": "NODE_OPTIONS=--max-old-space-size=8192 ./gradlew --no-daemon --no-configuration-cache --max-workers=1 --init-script /home/webb/.cache/folderspan-media-js-final.9eBh80N8/output.gradle :app:webApp:jsBrowserDevelopmentExecutableDistribution",
+  "distribution": "/home/webb/.cache/folderspan-media-js-final.9eBh80N8/distribution/js",
+  "firstAttempt": "Webpack exhausted its default Node heap",
+  "buildExit": 0,
+  "webAppSha256": "1c0a3a2759c3289ee6a93ce8e0229651bd9f144e22bad890c9784ca737ac958c",
+  "sources": {
+    "app/shared/src/commonMain/kotlin/com/folderspan/ui/screen/plugin/PluginInlineMedia.kt": "f4fd1448e33f340bc46754cb38e84a9b9a062370072d717c5e01577747b2c469",
+    "app/shared/src/commonMain/kotlin/com/folderspan/ui/screen/plugin/PluginVideoPreviewPanel.kt": "89c3f35732a8d5731d97855c498244bf048e3d66c0f167cf889de07b7b92c786",
+    "plugin/sdk/src/media.ts": "659edb6a8050fc3b7f08dacbc28c76c59bef8aba046c5d426683205be313931c",
+    "plugin/src/commonMain/kotlin/com/folderspan/plugin/PluginMediaNetwork.kt": "cd3b22f402aa0fdd383f3f407726440a87b8f5e5e0329acb21150ddbb0f6893c"
+  }
+}

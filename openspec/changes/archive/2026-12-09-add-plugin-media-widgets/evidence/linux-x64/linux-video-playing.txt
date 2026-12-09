@@ -1,0 +1,1 @@
+samples=32768 rms=1679.127 peak=2557 frequency=439.45Hz

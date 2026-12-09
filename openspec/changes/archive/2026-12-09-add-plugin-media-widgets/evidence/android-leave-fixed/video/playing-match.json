@@ -1,0 +1,31 @@
+{
+  "source": "/tmp/folderspan-media-widget-kpYvjz/fixtures/pattern.mp4",
+  "image": "evidence/playing.png",
+  "fps": 24,
+  "frameCandidates": [
+    {
+      "frame": 36,
+      "pts": 1.5,
+      "correlation": 0.9922665953636169,
+      "templateY": 19
+    },
+    {
+      "frame": 37,
+      "pts": 1.5416666666666667,
+      "correlation": 0.977530837059021,
+      "templateY": 19
+    },
+    {
+      "frame": 35,
+      "pts": 1.4583333333333333,
+      "correlation": 0.9772405624389648,
+      "templateY": 18
+    },
+    {
+      "frame": 38,
+      "pts": 1.5833333333333333,
+      "correlation": 0.9529944658279419,
+      "templateY": 20
+    }
+  ]
+}

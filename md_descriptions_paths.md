@@ -14,6 +14,15 @@
 - openspec/changes/archive/2026-12-06-open-plugins-in-standalone-containers/specs/plugin-directory-access / 多窗口与独立插件容器下的动态目录申请弹窗归属增量规范：openspec/changes/archive/2026-12-06-open-plugins-in-standalone-containers/specs/plugin-directory-access/spec.md
 - openspec/changes/archive/2026-12-06-open-plugins-in-standalone-containers/specs/plugin-file-picker / 多窗口与独立插件容器下的安全文件选择器归属增量规范：openspec/changes/archive/2026-12-06-open-plugins-in-standalone-containers/specs/plugin-file-picker/spec.md
 
+- openspec/changes/archive/2026-12-09-add-plugin-video-preview / Nucleus 全平台插件视频预览、文件授权、Compose ABI 与移动模拟器、桌面应用实播验收提案：openspec/changes/archive/2026-12-09-add-plugin-video-preview/proposal.md
+- openspec/changes/archive/2026-12-09-add-plugin-video-preview / Nucleus 与 Tao 宿主、媒体数据源、撤权生命周期、ABI 配套及验收范围设计：openspec/changes/archive/2026-12-09-add-plugin-video-preview/design.md
+- openspec/changes/archive/2026-12-09-add-plugin-video-preview/specs/plugin-video-preview / 本地视频预览、前台容器隔离和移动模拟器、桌面各架构与 Web 播放验收规范：openspec/changes/archive/2026-12-09-add-plugin-video-preview/specs/plugin-video-preview/spec.md
+- openspec/changes/archive/2026-12-09-add-plugin-video-preview/specs/plugin-host-api / 异步预览接口与统一宿主错误增量规范：openspec/changes/archive/2026-12-09-add-plugin-video-preview/specs/plugin-host-api/spec.md
+- openspec/changes/archive/2026-12-09-add-plugin-video-preview/specs/plugin-runtime-info / 视频预览支持状态与授权独立增量规范：openspec/changes/archive/2026-12-09-add-plugin-video-preview/specs/plugin-runtime-info/spec.md
+- openspec/changes/archive/2026-12-09-add-plugin-video-preview / Nucleus 接入、Compose 升级、模拟器及可运行桌面应用实播和跨仓联验任务：openspec/changes/archive/2026-12-09-add-plugin-video-preview/tasks.md
+- openspec/changes/archive/2026-12-09-add-plugin-video-preview / 签名候选、模拟器和桌面实播、Web 隔离、iOS/Web 首次定位读取、Headless 配套、桌面验收历史与用户实测确认：openspec/changes/archive/2026-12-09-add-plugin-video-preview/acceptance.md
+- openspec/specs/plugin-video-preview / 已授权本地视频预览、前台交互、各平台与架构交付和资源释放主规范：openspec/specs/plugin-video-preview/spec.md
+
 - openspec/specs/plugin-docs-viewer / 插件使用文档入口、页面导航、Markdown 渲染与图片及可见性规则：openspec/specs/plugin-docs-viewer/spec.md
 - openspec/changes/archive/2026-12-09-add-plugin-docs-wiki / 插件使用文档（Wiki）跨仓库提案：客户端只读查看、两个入口、渲染安全与可见性：openspec/changes/archive/2026-12-09-add-plugin-docs-wiki/proposal.md
 - openspec/changes/archive/2026-12-09-add-plugin-docs-wiki / 第三方 Markdown 渲染库验证、入口判定、页内历史栈与图片缓存设计：openspec/changes/archive/2026-12-09-add-plugin-docs-wiki/design.md
@@ -279,7 +288,7 @@
 - openspec/specs/plugin-developer-reference-catalog / 文档与测试参考目录归属、应用不编入完整目录、showcase 精简、生成基线与故障隔离主规范：openspec/specs/plugin-developer-reference-catalog/spec.md
 - openspec/specs/manage-plugins / 插件管理、市场优先空状态与顶栏入口、更多菜单侧载安装与开发入口、详情分组排版与空间统计清理、权限和日志、当前授权状态、显著持久原因与恢复动作主规范：openspec/specs/manage-plugins/spec.md
 - openspec/specs/plugin-file-actions / 定义插件在文件与目录菜单中贡献的动作：插件如何声明适用条件，系统如何在单项菜单和多选批量菜单中匹配这些条件，以及调用时传给插件的上下文。插件借此在文件管理的主流程中直接处理用户选中的条目。主规范；包含动作及来源名称本地化、标题变化保持匹配与稳定身份：openspec/specs/plugin-file-actions/spec.md
-- openspec/specs/plugin-host-api / 定义可信宿主 SDK 模块通过私有 `folderspan` 桥接调用的底层宿主接口：键值存储、文件、网络、通知、闹钟、定时器与日志，以及它们的错误码和配额。插件作者通过 `@folderspan/sdk` 使用对应公开能力；所有平台上的底层接口形态与错误语义一致。主规范；包含同步语言与消息桥接、统一错误及后台语言事件；包含正式插件 KV 账号隔离、自动同步、仅本地大值及本地调用完成语义；包含 runtime 与 account 异步宿主命名空间：openspec/specs/plugin-host-api/spec.md
+- openspec/specs/plugin-host-api / 定义可信宿主 SDK 模块通过私有 `folderspan` 桥接调用的底层宿主接口：键值存储、文件、网络、通知、闹钟、定时器与日志，以及它们的错误码和配额。插件作者通过 `@folderspan/sdk` 使用对应公开能力；所有平台上的底层接口形态与错误语义一致。主规范；包含同步语言与消息桥接、统一错误及后台语言事件；包含正式插件 KV 账号隔离、自动同步、仅本地大值及本地调用完成语义；包含 runtime 与 account 异步宿主命名空间及视频预览调用：openspec/specs/plugin-host-api/spec.md
 - openspec/specs/plugin-storage-server-sync / 正式插件 KV 默认同账号双向同步、匿名及账号独立空间、云端使用资格、离线合并与删除传播、容量限制、会话隔离、调度及卸载恢复主规范：openspec/specs/plugin-storage-server-sync/spec.md
 - openspec/specs/plugin-i18n / 插件包内语言字典与预算、应用完整语言来源、逐键回退、同步翻译与命名参数、宿主文案和稳定身份、运行时更新及实例隔离主规范：openspec/specs/plugin-i18n/spec.md
 - openspec/specs/plugin-package / 插件清单和作者签名、平台受控分发、许可模式、侧载账号设备验证、密文材料与签名身份主规范；包含签名覆盖的必填实际 buildSdkVersion：openspec/specs/plugin-package/spec.md
@@ -416,7 +425,7 @@
 - openspec/changes/archive/2026-11-08-add-plugin-host-context-and-picker/specs/plugin-permissions / 账号资料读取权限声明、明确说明和撤权的增量规范：openspec/changes/archive/2026-11-08-add-plugin-host-context-and-picker/specs/plugin-permissions/spec.md
 - openspec/changes/archive/2026-11-08-add-plugin-host-context-and-picker/specs/plugin-package / 必填构建 SDK 版本及原有签名包安全契约的增量规范：openspec/changes/archive/2026-11-08-add-plugin-host-context-and-picker/specs/plugin-package/spec.md
 - openspec/changes/archive/2026-11-08-add-plugin-host-context-and-picker/specs/plugin-sdk-package-boundary / CLI 与 Studio 按实际 SDK 元数据生成构建版本的增量规范：openspec/changes/archive/2026-11-08-add-plugin-host-context-and-picker/specs/plugin-sdk-package-boundary/spec.md
-- openspec/specs/plugin-runtime-info / 可信宿主环境、构建与宿主 SDK 版本、能力四态及自身当前权限快照主规范：openspec/specs/plugin-runtime-info/spec.md
+- openspec/specs/plugin-runtime-info / 可信宿主环境、构建与宿主 SDK 版本、能力四态（含视频预览）及自身当前权限快照主规范：openspec/specs/plugin-runtime-info/spec.md
 - openspec/specs/plugin-file-picker / 当前目录授权内的文件与目录选择、显示和选择筛选、确认校验、多窗口独立容器归属、取消及实例生命周期主规范：openspec/specs/plugin-file-picker/spec.md
 - openspec/specs/plugin-account-profile / account.read 明确授权后的三字段当前用户快照、会话隔离、撤权和模拟环境边界主规范：openspec/specs/plugin-account-profile/spec.md
 - tools/storage-test-services / NFS、HTTP、自托管云盘和无界面运行时的 Podman 验证服务、性能与请求计数、跨位置故障恢复复现说明：tools/storage-test-services/README.md
@@ -455,3 +464,9 @@
 - openspec/specs/unified-storage/recommendations / 移除推荐目标与默认上传目标界面、手动选择备份连接和目录、旧推荐任务执行及目标校验保留规范：openspec/specs/unified-storage/recommendations/spec.md
 - docs/product / 同步任务四模式、普通及多目标参与范围、手动添加备份目录与移除推荐入口、旧推荐任务保留执行和编辑确认、模式编辑、更新模式可选冻结预览与通知、删除阈值、回收和中断恢复路径、定时与补跑、设备连接与网络去抖事件、条件等待与本次手动覆盖、最大文件并发、字节调速、共享会话预算和可取消等待，以及元数据比较与校验边界、旧推荐目标本机固定、账户变化重确认、历史实际参与端、分类结果分页和回收/恢复路径、Android唯一系统排程及停止重试、Android16系统执行许可与中断重试：docs/product/sync-tasks.md
 - openspec/specs/headless-runtime / FolderSpanHeadless 原生启动、配套界面、桌面实例锁、会话资源回收：openspec/specs/headless-runtime/spec.md
+- 内嵌音视频 Widget 提案：openspec/changes/archive/2026-12-09-add-plugin-media-widgets/proposal.md
+- 内嵌媒体宿主会话、受控读取、离线副本及配套回退设计：openspec/changes/archive/2026-12-09-add-plugin-media-widgets/design.md
+- 内嵌媒体授权、控制和七端验收规范：openspec/changes/archive/2026-12-09-add-plugin-media-widgets/specs/plugin-media-widgets/spec.md
+- 内嵌媒体实现和验证任务：openspec/changes/archive/2026-12-09-add-plugin-media-widgets/tasks.md
+- 迁移前内嵌媒体签名样例、验证命令与平台实测回执；当前媒体课程并入 SDK Showcase：openspec/changes/archive/2026-12-09-add-plugin-media-widgets/acceptance.md
+- openspec/specs/plugin-media-widgets / 内嵌音视频 Widget、受控读取与离线副本、同一接口跨端验收主规范：openspec/specs/plugin-media-widgets/spec.md

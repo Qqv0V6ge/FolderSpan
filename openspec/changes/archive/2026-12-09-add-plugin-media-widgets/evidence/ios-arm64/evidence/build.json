@@ -1,0 +1,41 @@
+[
+  {
+    "attempt": "build-01",
+    "exit": 65,
+    "sha256": "d73acd0248bf329495ac0a358a2484aef85615252ecb9a9a9bbb42a56e2abf60",
+    "evidence": [
+      "error: Set folderspan.graphics.ios.konanc to the actual pinned macOS 2.4.20 compiler",
+      "PhaseScriptExecution Compile\\ Kotlin\\ Framework /tmp/folderspan-media-run_001fbb7e9d07/DerivedData/Build/Intermediates.noindex/iosApp.build/Debug-iphonesimulator/iosApp.build/Script-DE0DD26D89847F44BDFADF30.sh (in target 'iosApp' from project 'iosApp')"
+    ]
+  },
+  {
+    "attempt": "build-02",
+    "exit": 65,
+    "sha256": "fbe609f16acdf1a8090f8557e7065a02cef71a19bcaf2ce0ba1b04dbc305dd39",
+    "evidence": [
+      "TypeError: extract() got an unexpected keyword argument 'filter'",
+      "PhaseScriptExecution Compile\\ Kotlin\\ Framework /tmp/folderspan-media-run_001fbb7e9d07/DerivedData/Build/Intermediates.noindex/iosApp.build/Debug-iphonesimulator/iosApp.build/Script-DE0DD26D89847F44BDFADF30.sh (in target 'iosApp' from project 'iosApp')"
+    ]
+  },
+  {
+    "attempt": "build-03",
+    "exit": 65,
+    "sha256": "7aad416590f50467f3798c17f57b5613392739e49a4998a0617158ee055aca66",
+    "evidence": [
+      "CMake Error: CMake was unable to find a build program corresponding to \"Ninja\".  CMAKE_MAKE_PROGRAM is not set.  You probably need to select a different build tool.",
+      "PhaseScriptExecution Compile\\ Kotlin\\ Framework /tmp/folderspan-media-run_001fbb7e9d07/DerivedData/Build/Intermediates.noindex/iosApp.build/Debug-iphonesimulator/iosApp.build/Script-DE0DD26D89847F44BDFADF30.sh (in target 'iosApp' from project 'iosApp')"
+    ]
+  },
+  {
+    "attempt": "build-04",
+    "exit": 0,
+    "sha256": "96d1baaefeca36cd0849e938de4a00cef0ef9edfffe1b71b07b0d474a1fc4e37",
+    "evidence": [
+      "BUILD SUCCESSFUL in 5m 24s",
+      "** BUILD SUCCEEDED **",
+      "PhaseScriptExecution Compile\\ Kotlin\\ Framework /tmp/folderspan-media-run_001fbb7e9d07/DerivedData/Build/Intermediates.noindex/iosApp.build/Debug-iphonesimulator/iosApp.build/Script-DE0DD26D89847F44BDFADF30.sh (in target 'iosApp' from project 'iosApp')",
+      "> Task :plugin:compileKotlinIosSimulatorArm64",
+      "> Task :app:shared:compileKotlinIosSimulatorArm64"
+    ]
+  }
+]

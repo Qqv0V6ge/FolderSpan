@@ -1,0 +1,13 @@
+{
+  "sourceInputsVerified": 31,
+  "generatedEntriesVerified": 96,
+  "distributionSidecarsVerified": 93,
+  "workerBootstrap": "5c6bc9d28e20d4234c2e.mjs",
+  "workerSha256": "f9efdbb757d97a219f7c5c84afa41a6ea5d939e6b3989bb4490af973f1689358",
+  "workerReferencedByWebAppJs": true,
+  "workerManifestSha256": "c65a33adb22a17d115fe8d282efb61a608eb717c5def55596f27ff32fdd85d7d",
+  "hostSdkRegistrySha256": "19da637f7c4f4072a353374ce61f03813bdc5dd314f40b9ed20b2c91f64e2fb2",
+  "kotlinProductionLinkSha256": "d76368fd45f7653d003b3bafeb0b87da8decb180370c83efbe796e3fdde95dab",
+  "webAppSha256": "202bc08de507ae2f112361fcfa096d0abef3359c04592977e51bd96c783c0b28",
+  "distribution": "/tmp/folderspan-media-js-prod-compressed.lb5ghtwM/distribution"
+}

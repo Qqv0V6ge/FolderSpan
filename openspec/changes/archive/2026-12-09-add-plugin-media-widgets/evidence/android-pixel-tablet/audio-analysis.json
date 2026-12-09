@@ -1,0 +1,230 @@
+{
+  "android-video": {
+    "samples": 172757,
+    "sampleRate": 48000,
+    "rms": 0.0017365567618981004,
+    "wholeClipPeakHz": 440.11,
+    "windowsWithMajorityTone": 31,
+    "windows": [
+      {
+        "startMs": 0,
+        "dominantHz": 780,
+        "powerFraction430To450Hz": 0.0138
+      },
+      {
+        "startMs": 100,
+        "dominantHz": 0,
+        "powerFraction430To450Hz": 0.0171
+      },
+      {
+        "startMs": 200,
+        "dominantHz": 0,
+        "powerFraction430To450Hz": 0.0
+      },
+      {
+        "startMs": 300,
+        "dominantHz": 260,
+        "powerFraction430To450Hz": 0.0172
+      },
+      {
+        "startMs": 400,
+        "dominantHz": 440,
+        "powerFraction430To450Hz": 0.8977
+      },
+      {
+        "startMs": 500,
+        "dominantHz": 440,
+        "powerFraction430To450Hz": 0.9993
+      },
+      {
+        "startMs": 600,
+        "dominantHz": 440,
+        "powerFraction430To450Hz": 0.9993
+      },
+      {
+        "startMs": 700,
+        "dominantHz": 440,
+        "powerFraction430To450Hz": 0.9993
+      },
+      {
+        "startMs": 800,
+        "dominantHz": 440,
+        "powerFraction430To450Hz": 0.9995
+      },
+      {
+        "startMs": 900,
+        "dominantHz": 440,
+        "powerFraction430To450Hz": 0.9993
+      },
+      {
+        "startMs": 1000,
+        "dominantHz": 440,
+        "powerFraction430To450Hz": 0.9995
+      },
+      {
+        "startMs": 1100,
+        "dominantHz": 440,
+        "powerFraction430To450Hz": 0.9993
+      },
+      {
+        "startMs": 1200,
+        "dominantHz": 440,
+        "powerFraction430To450Hz": 0.9996
+      },
+      {
+        "startMs": 1300,
+        "dominantHz": 440,
+        "powerFraction430To450Hz": 0.9995
+      },
+      {
+        "startMs": 1400,
+        "dominantHz": 440,
+        "powerFraction430To450Hz": 0.9994
+      },
+      {
+        "startMs": 1500,
+        "dominantHz": 440,
+        "powerFraction430To450Hz": 0.9995
+      },
+      {
+        "startMs": 1600,
+        "dominantHz": 440,
+        "powerFraction430To450Hz": 0.9993
+      },
+      {
+        "startMs": 1700,
+        "dominantHz": 440,
+        "powerFraction430To450Hz": 0.9996
+      },
+      {
+        "startMs": 1800,
+        "dominantHz": 440,
+        "powerFraction430To450Hz": 0.9993
+      },
+      {
+        "startMs": 1900,
+        "dominantHz": 440,
+        "powerFraction430To450Hz": 0.9995
+      },
+      {
+        "startMs": 2000,
+        "dominantHz": 440,
+        "powerFraction430To450Hz": 0.9995
+      },
+      {
+        "startMs": 2100,
+        "dominantHz": 440,
+        "powerFraction430To450Hz": 0.9995
+      },
+      {
+        "startMs": 2200,
+        "dominantHz": 440,
+        "powerFraction430To450Hz": 0.9995
+      },
+      {
+        "startMs": 2300,
+        "dominantHz": 440,
+        "powerFraction430To450Hz": 0.9993
+      },
+      {
+        "startMs": 2400,
+        "dominantHz": 440,
+        "powerFraction430To450Hz": 0.9996
+      },
+      {
+        "startMs": 2500,
+        "dominantHz": 440,
+        "powerFraction430To450Hz": 0.9993
+      },
+      {
+        "startMs": 2600,
+        "dominantHz": 440,
+        "powerFraction430To450Hz": 0.9994
+      },
+      {
+        "startMs": 2700,
+        "dominantHz": 440,
+        "powerFraction430To450Hz": 0.9993
+      },
+      {
+        "startMs": 2800,
+        "dominantHz": 440,
+        "powerFraction430To450Hz": 0.9992
+      },
+      {
+        "startMs": 2900,
+        "dominantHz": 440,
+        "powerFraction430To450Hz": 0.9996
+      },
+      {
+        "startMs": 3000,
+        "dominantHz": 440,
+        "powerFraction430To450Hz": 0.9995
+      },
+      {
+        "startMs": 3100,
+        "dominantHz": 440,
+        "powerFraction430To450Hz": 0.9996
+      },
+      {
+        "startMs": 3200,
+        "dominantHz": 440,
+        "powerFraction430To450Hz": 0.9992
+      },
+      {
+        "startMs": 3300,
+        "dominantHz": 440,
+        "powerFraction430To450Hz": 0.9994
+      },
+      {
+        "startMs": 3400,
+        "dominantHz": 440,
+        "powerFraction430To450Hz": 0.9996
+      }
+    ]
+  },
+  "android-audio": {
+    "samples": 37895,
+    "sampleRate": 48000,
+    "rms": 0.0017103988211601973,
+    "wholeClipPeakHz": 435.73,
+    "windowsWithMajorityTone": 2,
+    "windows": [
+      {
+        "startMs": 0,
+        "dominantHz": 10,
+        "powerFraction430To450Hz": 0.0095
+      },
+      {
+        "startMs": 100,
+        "dominantHz": 760,
+        "powerFraction430To450Hz": 0.0166
+      },
+      {
+        "startMs": 200,
+        "dominantHz": 10,
+        "powerFraction430To450Hz": 0.015
+      },
+      {
+        "startMs": 300,
+        "dominantHz": 140,
+        "powerFraction430To450Hz": 0.0101
+      },
+      {
+        "startMs": 400,
+        "dominantHz": 5650,
+        "powerFraction430To450Hz": 0.0553
+      },
+      {
+        "startMs": 500,
+        "dominantHz": 430,
+        "powerFraction430To450Hz": 0.5746
+      },
+      {
+        "startMs": 600,
+        "dominantHz": 440,
+        "powerFraction430To450Hz": 0.663
+      }
+    ]
+  }
+}

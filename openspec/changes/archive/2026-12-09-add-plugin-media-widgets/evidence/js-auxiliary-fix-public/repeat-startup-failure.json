@@ -1,0 +1,13 @@
+{
+  "origin": "http://127.0.0.1:54699",
+  "checks": [
+    "signed package installed"
+  ],
+  "resources": [],
+  "pageErrors": [],
+  "browser": "148.0.7778.97",
+  "onboarding": "preconfigured for this disposable browser profile",
+  "credentialProvidedAtLoginRequest": true,
+  "error": "TimeoutError: locator.waitFor: Timeout 90000ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: 'HTTPS 样片', exact: true }).or(getByRole('menuitem', { name: 'HTTPS 样片', exact: true })).or(getByRole('tab', { name: 'HTTPS 样片', exact: true })).or(getByText('HTTPS 样片', { exact: true })).first() to be visible\n",
+  "lastDecoder": []
+}

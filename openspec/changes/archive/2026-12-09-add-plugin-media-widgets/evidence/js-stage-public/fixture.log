@@ -1,0 +1,4 @@
+"GET /pattern.mp4 HTTP/1.1" 200 -
+"GET /poster.jpg HTTP/1.1" 200 -
+"GET /tone.mp3 HTTP/1.1" 200 -
+"GET /poster.jpg HTTP/1.1" 200 -

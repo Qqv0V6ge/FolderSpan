@@ -1,0 +1,273 @@
+{
+  "任务": "插件内嵌媒体的受限 HTTPS、HLS、离线缓存、浏览器同源 Blob、真实网络回归及 Web 验收制品",
+  "设备": "本机 fedora / Linux x86_64",
+  "样片与签名": "网络专项读取同一套 examples/media-widget-demo/fixtures 二进制；各测试进程临时签名并安装其最小测试插件。正式签名 demo 整应用操作由协调者单独记录。",
+  "源码": "FolderSpan 8b2eb14fa 与插件 43c386d 的当前共享未提交工作区，单独的提交不能复现此制品。",
+  "源码摘要": "/tmp/folderspan-media-network.Uy1CNcxM/source-sha256.json",
+  "宿主接口": "PluginMediaNetwork.bind 创建绑定插件、资料、当前授权和页面的可关闭会话；open、resource、download、hasDownload、deleteDownload 均为宿主方法。解码端使用字节范围或可撤销同源 Blob。",
+  "持久化": "记录插入安装私有存储，不在业务备份命名空间。记录只保存当前媒体字节与已访问 origins，键使用用户标识、来源和格式的散列。正式与开发安装均在最后一次索引替换前重验调用 Job 和授权。",
+  "JVM": {
+    "回执": {
+      "tests": "1",
+      "skipped": "0",
+      "failures": "0",
+      "errors": "0",
+      "timestamp": "2026-12-08T14:56:44.511Z"
+    },
+    "允许请求数": 31,
+    "按路径": {
+      "/captions.srt": 1,
+      "/captions.vtt": 1,
+      "/deny-hop": 5,
+      "/deny-key": 1,
+      "/deny-map": 1,
+      "/deny-segment": 1,
+      "/deny-variant": 1,
+      "/init": 3,
+      "/joined": 2,
+      "/key": 2,
+      "/list": 1,
+      "/master": 1,
+      "/pattern.mp4": 2,
+      "/pending-hop": 1,
+      "/poster.jpg": 2,
+      "/range-list": 1,
+      "/segment": 1,
+      "/start": 1,
+      "/tone.mp3": 3
+    },
+    "授权字节范围": 2,
+    "未授权 HTTP 请求数": 0,
+    "认证头数": 0,
+    "离线回放与来源复验出站数": 0,
+    "撤权后重定向目标请求数": 0,
+    "日志": "/tmp/folderspan-media-network.Uy1CNcxM/jvm.xml"
+  },
+  "Web JS": {
+    "回执": {
+      "tests": "1",
+      "skipped": "0",
+      "failures": "0",
+      "errors": "0",
+      "timestamp": "2026-12-08T14:58:28.544Z"
+    },
+    "请求": {
+      "credentialHeaders": 0,
+      "requests": {
+        "cdn.example.test/init": 3,
+        "cdn.example.test/key": 2,
+        "cdn.example.test/list": 1,
+        "cdn.example.test/segment": 1,
+        "media.example.test/captions.vtt": 1,
+        "media.example.test/denied-key": 1,
+        "media.example.test/denied-map": 1,
+        "media.example.test/denied-segment": 1,
+        "media.example.test/denied-variant": 1,
+        "media.example.test/master": 1,
+        "media.example.test/poster.jpg": 1,
+        "media.example.test/redirect-allowed": 1,
+        "media.example.test/redirect-denied": 1,
+        "media.example.test/tone.mp3": 1
+      },
+      "unauthorizedRequests": 0
+    },
+    "日志": "/tmp/folderspan-media-network.Uy1CNcxM/gradle-browser-js4.log"
+  },
+  "Web Wasm 专项": {
+    "回执": {
+      "tests": "1",
+      "skipped": "0",
+      "failures": "0",
+      "errors": "0",
+      "timestamp": "2026-12-08T15:11:35.322Z"
+    },
+    "请求": {
+      "credentialHeaders": 0,
+      "requests": {
+        "cdn.example.test/init": 3,
+        "cdn.example.test/key": 2,
+        "cdn.example.test/list": 1,
+        "cdn.example.test/segment": 1,
+        "media.example.test/captions.vtt": 1,
+        "media.example.test/denied-key": 1,
+        "media.example.test/denied-map": 1,
+        "media.example.test/denied-segment": 1,
+        "media.example.test/denied-variant": 1,
+        "media.example.test/master": 1,
+        "media.example.test/poster.jpg": 1,
+        "media.example.test/redirect-allowed": 1,
+        "media.example.test/redirect-denied": 1,
+        "media.example.test/tone.mp3": 1
+      },
+      "unauthorizedRequests": 0
+    },
+    "日志": "/tmp/folderspan-media-network.Uy1CNcxM/dist-focused.log",
+    "范围": "完整插件生产源码、签名安装辅助代码与同一个浏览器媒体用例；测试链接仅选择媒体所需的测试源、关闭 Wasm 增量并启用 DCE。"
+  },
+  "浏览器验证范围": "Chrome for Testing 148.0.7778.97；媒体用例核对授权 HTTPS、master、子清单、初始化、AES-128 密钥、分片、图片、VTT 和同源 Blob，HTMLVideoElement 读出 320×180 元数据并触发撤销。未在此用例执行插件 Widget 的播放手势。",
+  "运行条件": "Web 需要 CORS。按 Fetch 规则，浏览器 manual 跳转的 Location 不可见时，授权及未授权跳转均被拒绝。原生客户端最多手工跟踪五次跳转。",
+  "覆盖边界": "单对象最多 64 MiB。HLS 为有限 VOD、单一复用变体，支持初始化、Range 与 identity AES-128。直播、外置音轨、DRM 及多初始化段未实现。字幕上限 1 MiB，图片 8 MiB。iOS、Android、Windows/macOS 播放器未在该网络工作项实测。",
+  "宿主契约": "Rust 普通版、公开版及 Pro 未新增路由。签名安装、实时授权及页面身份由插件宿主管理，浏览器解码器取得的是同源 Blob。后端未引入接收目的地址的 HTTP 代理。",
+  "Web 开发制品": {
+    "JS": {
+      "目录": "/tmp/folderspan-media-network.Uy1CNcxM/headless-distribution/js",
+      "webApp.js SHA-256": "cc0cd58f658b6bfb224786e34dc3567a82ce6bea6a68d8b76cce63e9e02555b1"
+    },
+    "Wasm": {
+      "目录": "/tmp/folderspan-media-network.Uy1CNcxM/headless-distribution/wasmJs",
+      "webApp.js SHA-256": "79b1315b3d99b43627172a0d886eee99c49926dda0a09760a6a006ae65a31cc0"
+    },
+    "Wasm原始开发模块": "V8 拒绝含 10340 字段的类型，限额 10000；开发制品可构建，不能记为浏览器运行通过。"
+  },
+  "复现": {
+    "JVM": "在 FolderSpan 运行 ./gradlew --no-daemon --no-configuration-cache :plugin:jvmTest --tests \"*PluginMediaNetworkTest\"。",
+    "JS": "在 FolderSpan 运行 python3 plugin/src/webTest/PluginMediaNetworkBrowser.py --chrome <支持 H.264/AAC 的 Chrome> -- ./gradlew --no-daemon --no-configuration-cache --max-workers=1 :plugin:jsBrowserTest --rerun --tests \"*PluginMediaNetworkBrowserTest*\"。",
+    "Wasm": "同一浏览器测试启动器运行 ./gradlew --no-daemon --no-configuration-cache --max-workers=1 -I plugin/src/webTest/PluginMediaNetworkWasm.gradle :plugin:wasmJsBrowserTest --rerun --tests \"*PluginMediaNetworkBrowserTest*\"。",
+    "整应用": "临时 Gradle init 只重定向验收输出；生产路径使用 :app:webApp:wasmJsBrowserDistribution。"
+  },
+  "早期失败": {
+    "Chromium 141": "同一分片在该浏览器缺少 H.264/AAC 支持。Chrome for Testing 148 对相同字节及真正插件网络用例均读出视频元数据。",
+    "全量 Wasm 浏览器测试": "开发态全量测试与单独添加 DCE 参数的链接均超过 V8 结构体字段限制。原失败保存在 gradle-browser-wasm2.log 与 gradle-browser-wasm-dce.log。",
+    "装配": "仅在 QuickJS 重复项逐字节相同的情况下去重。修复前的两条 Development Distribution 失败回执在 app-gradle.log。"
+  },
+  "Wasm 生产制品": {
+    "目录": "/tmp/folderspan-media-network.Uy1CNcxM/production-distribution/wasmJs",
+    "webApp.js SHA-256": "aed43305089d4e8372be3e0d9dee17890c75db3498f0436e6f82357c6c0f38bf"
+  },
+  "Wasm 生产制品浏览器回执": {
+    "wasm": "c008ad8f4a992845fcd0.wasm",
+    "sha256": "1fd44339d8f591cb93eaf0c67d1a4b0187c9d0a3f3b984c846f08ecb27d48321",
+    "compile": true,
+    "pageErrors": [],
+    "instantiations": [
+      {
+        "url": "http://127.0.0.1:40647/6c56c39d16176f79727d.wasm",
+        "ok": true
+      },
+      {
+        "url": "http://127.0.0.1:40647/c008ad8f4a992845fcd0.wasm",
+        "ok": true
+      }
+    ],
+    "browser": "148.0.7778.97",
+    "canvasCount": 1
+  },
+  "附属媒体错误修复的最终候选": {
+    "两种模式组合 Gradle 退出码": "1",
+    "PluginInlineMedia.kt 构建前 SHA-256": "bd9803e0cee1e37b36fb7d3e2cc393c313d7ece42c46d724317b49b23cdfbb02",
+    "PluginInlineMedia.kt 构建后 SHA-256": "f4fd1448e33f340bc46754cb38e84a9b9a062370072d717c5e01577747b2c469",
+    "JS Development Distribution": {
+      "目录": "/tmp/folderspan-media-network.Uy1CNcxM/final-distribution/js",
+      "webApp.js SHA-256": "f8844453aedb9ede9c7062fc3b175020199b479ebafdfdf06b2b06c0cc511805"
+    },
+    "Wasm Production Distribution": {
+      "目录": "/tmp/folderspan-media-network.Uy1CNcxM/final-distribution/wasmJs",
+      "webApp.js SHA-256": "e60b2c838bb6d9482c5caf934029819b7632a4b46a219dd8b31145976e7b845d"
+    },
+    "构建日志": "/tmp/folderspan-media-network.Uy1CNcxM/final-production.log",
+    "输入身份": {
+      "sources": {
+        "PluginInlineMedia.kt": {
+          "sha256": "f4fd1448e33f340bc46754cb38e84a9b9a062370072d717c5e01577747b2c469",
+          "mtime": 1796744519717280993
+        },
+        "PluginVideoPreviewPanel.kt": {
+          "sha256": "89c3f35732a8d5731d97855c498244bf048e3d66c0f167cf889de07b7b92c786",
+          "mtime": 1796744519716844424
+        }
+      },
+      "klib_mtime": {
+        "js": 1796744499570130461,
+        "wasmJs": 1796744667859520998
+      },
+      "observed_before_wasm_task": [
+        "f4fd1448e33f340bc46754cb38e84a9b9a062370072d717c5e01577747b2c469  FolderSpan/app/shared/src/commonMain/kotlin/com/folderspan/ui/screen/plugin/PluginInlineMedia.kt",
+        "89c3f35732a8d5731d97855c498244bf048e3d66c0f167cf889de07b7b92c786  FolderSpan/app/shared/src/commonMain/kotlin/com/folderspan/ui/screen/plugin/PluginVideoPreviewPanel.kt"
+      ],
+      "older_js_sources": "JS shared 的编译完成早于两个配色文件修改；包含附属封面/字幕异常修复。",
+      "wasm_sources": "Wasm shared 的编译完成晚于两个配色文件修改，执行前后复核摘要。",
+      "compiler_records": [
+        {
+          "time": "2026-12-08 23:41:20.547",
+          "panel": true,
+          "inline": true,
+          "wasm": false,
+          "compiler_record_sha256": "bf598ccbb9ac7796601bbddeb713590f2b7a8679026550b32b5809a35f4ae191"
+        },
+        {
+          "time": "2026-12-08 23:44:09.194",
+          "panel": true,
+          "inline": true,
+          "wasm": true,
+          "compiler_record_sha256": "0b18cf50e79352630862492569d034c06e090ffdf11df13c0ebd33474d03df47"
+        }
+      ]
+    }
+  },
+  "独立 Wasm 装配": {
+    "退出码": "0",
+    "复用模块 SHA-256 校验前": [
+      "af5bcee3cf0b6599dbebeeb9c673d700d1d5e0570bb29e32f06fe64da9bd386d  app/webApp/build/compileSync/wasmJs/main/productionExecutable/kotlin/FolderSpan-app-webApp.wasm",
+      "c23cbc353e15e9f2568a350cd17433056fa85c0f04fca2f07adaddb85ed03b7f  app/webApp/build/compileSync/wasmJs/main/productionExecutable/optimized/FolderSpan-app-webApp.wasm"
+    ],
+    "复用模块 SHA-256 校验后": [
+      "af5bcee3cf0b6599dbebeeb9c673d700d1d5e0570bb29e32f06fe64da9bd386d  app/webApp/build/compileSync/wasmJs/main/productionExecutable/kotlin/FolderSpan-app-webApp.wasm",
+      "c23cbc353e15e9f2568a350cd17433056fa85c0f04fca2f07adaddb85ed03b7f  app/webApp/build/compileSync/wasmJs/main/productionExecutable/optimized/FolderSpan-app-webApp.wasm"
+    ],
+    "构建日志": "/tmp/folderspan-media-network.Uy1CNcxM/final-package.log",
+    "原始失败日志": "/tmp/folderspan-media-network.Uy1CNcxM/final-production.log"
+  },
+  "最终 Worker 配套校验": {
+    "sourceInputsVerified": 31,
+    "generatedEntriesVerified": 96,
+    "sidecarEntriesVerified": 93,
+    "licenseVerified": true,
+    "webpackModuleInputsVerified": 3,
+    "mainModule": "762a2c51b69759dfeb89.wasm",
+    "mainSha256": "c23cbc353e15e9f2568a350cd17433056fa85c0f04fca2f07adaddb85ed03b7f",
+    "workerBootstrap": "5c6bc9d28e20d4234c2e.mjs",
+    "workerSha256": "f9efdbb757d97a219f7c5c84afa41a6ea5d939e6b3989bb4490af973f1689358",
+    "workerReferencedByWebAppJs": true,
+    "manifestSha256": "c65a33adb22a17d115fe8d282efb61a608eb717c5def55596f27ff32fdd85d7d",
+    "sourceRecord": "/home/webb/FolderSpanProjects/FolderSpan/plugin/build/generated/worker-graphics/wasmJs/production/worker-resources.json",
+    "distribution": "/tmp/folderspan-media-network.Uy1CNcxM/final-distribution/wasmJs"
+  },
+  "最终 Wasm 浏览器回执": {
+    "wasm": "762a2c51b69759dfeb89.wasm",
+    "sha256": "c23cbc353e15e9f2568a350cd17433056fa85c0f04fca2f07adaddb85ed03b7f",
+    "compile": true,
+    "pageErrors": [],
+    "instantiations": [
+      {
+        "url": "http://127.0.0.1:36985/6c56c39d16176f79727d.wasm",
+        "ok": true
+      },
+      {
+        "url": "http://127.0.0.1:36985/762a2c51b69759dfeb89.wasm",
+        "ok": true
+      }
+    ],
+    "browser": "148.0.7778.97",
+    "canvasCount": 1
+  },
+  "其他回执": {
+    "Wasm 开发制品 Chrome 编译": {
+      "wasm": "1ba924d77900d3398b35.wasm",
+      "sha256": "8034721c629b310e29482e4755c54ecc53359fdecf77d6c9f075ca061a095414",
+      "compile": "CompileError: WebAssembly.compileStreaming(): , field count of 10340 exceeds internal limit of 10000 @+682949",
+      "pageErrors": [],
+      "instantiations": [],
+      "browser": "148.0.7778.97"
+    },
+    "生产 Kotlin 链接模块 Chrome 编译": {
+      "wasm": "FolderSpan-app-webApp.wasm",
+      "sha256": "4e23a7e6f2415c15371c9b8996a7532f692a17991434803c462570dfea3ebe83",
+      "compile": true,
+      "pageErrors": [],
+      "instantiations": [],
+      "browser": "148.0.7778.97"
+    },
+    "iOS 平台接线静态检查": "本机 Kotlin/Native 2.4.21 分别编译未改写的 PluginMediaNetwork.ios.kt、真实 Ktor Darwin/系统平台库和最小宿主声明，得到 ios_arm64-media.klib 与 ios_simulator_arm64-media.klib。没有链接或运行 Apple 应用。",
+    "生产构建第一次中断": "Gradle 客户端收到 SIGTERM，退出 143；守护日志记载客户端断连。随后复用缓存，BINARYEN_CORES=1、--max-workers=1，由用户级 systemd 服务重试。"
+  }
+}

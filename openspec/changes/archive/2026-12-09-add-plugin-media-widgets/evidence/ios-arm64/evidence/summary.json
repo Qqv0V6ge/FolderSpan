@@ -1,0 +1,104 @@
+{
+  "device": "2D0F7D0E-BA75-4372-87B6-2D03F22A59EF",
+  "pluginSha256": "c2108fc157801096381ba31c2e9b152fd89a7a53398ea40a7926b93a41c706b8",
+  "mainDylibSha256": "41e986ee50ddb29cd3294f4b4b2a9c2551ce8df38cd241703ab955ecc7288005",
+  "screenshots": 30,
+  "inputs": 131,
+  "ocrAssertions": 13,
+  "process": "62855",
+  "signals": {
+    "normal": {
+      "status": 0,
+      "blocks": 188,
+      "samples": 96256,
+      "rms": 0.017969789,
+      "peak": 0.025800075
+    },
+    "gain": {
+      "status": 0,
+      "blocks": 187,
+      "samples": 95744,
+      "rms": 0.022827351,
+      "peak": 0.032306347
+    },
+    "eq": {
+      "status": 0,
+      "blocks": 188,
+      "samples": 96256,
+      "rms": 0.032247961,
+      "peak": 0.045632768
+    },
+    "muted": {
+      "status": 0,
+      "blocks": 188,
+      "samples": 96256,
+      "rms": 0.0,
+      "peak": 0.0
+    },
+    "restored": {
+      "status": 0,
+      "blocks": 187,
+      "samples": 95744,
+      "rms": 0.032249804,
+      "peak": 0.045634255
+    },
+    "before_home": {
+      "status": 0,
+      "blocks": 188,
+      "samples": 96256,
+      "rms": 0.032200588,
+      "peak": 0.045630112
+    },
+    "after_home": {
+      "status": 0,
+      "blocks": 188,
+      "samples": 96256,
+      "rms": 0.016219682,
+      "peak": 0.048400462
+    },
+    "after_foreground": {
+      "status": 0,
+      "blocks": 187,
+      "samples": 95744,
+      "rms": 0.0,
+      "peak": 0.0
+    },
+    "before-home-3": {
+      "status": 0,
+      "blocks": 187,
+      "samples": 95744,
+      "rms": 0.018122579,
+      "peak": 0.025673548
+    },
+    "after-home-3": {
+      "status": 0,
+      "blocks": 188,
+      "samples": 96256,
+      "rms": 0.0,
+      "peak": 0.0
+    },
+    "active_pre_exit": {
+      "status": 0,
+      "blocks": 188,
+      "samples": 96256,
+      "rms": 0.01812209,
+      "peak": 0.025663313
+    },
+    "plugin_exited": {
+      "status": 0,
+      "blocks": 188,
+      "samples": 96256,
+      "rms": 0.0,
+      "peak": 0.0
+    },
+    "after_scope_removed": {
+      "status": 0,
+      "blocks": 188,
+      "samples": 96256,
+      "rms": 0.0,
+      "peak": 0.0
+    }
+  },
+  "gainDb": 2.0782507805285757,
+  "eqDb": 3.000934864174657
+}

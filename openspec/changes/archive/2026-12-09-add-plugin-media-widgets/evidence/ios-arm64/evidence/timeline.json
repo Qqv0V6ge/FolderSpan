@@ -1,0 +1,1372 @@
+[
+  {
+    "label": "iosd-01-onboarding",
+    "screenshot_ns": 1796754804259869000
+  },
+  {
+    "label": "iosd-02-consent",
+    "begin_ns": 1796754822163300000,
+    "ack_ns": 1796754822164436000,
+    "ack": {
+      "elapsedMs": 0.24,
+      "id": "iosd-02-consent",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796754823413057000
+  },
+  {
+    "label": "iosd-03-continue",
+    "begin_ns": 1796754825397027000,
+    "ack_ns": 1796754825397322000,
+    "ack": {
+      "elapsedMs": 0.08,
+      "id": "iosd-03-continue",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796754826283650000
+  },
+  {
+    "label": "iosd-04-after-consent",
+    "screenshot_ns": 1796754839655293000
+  },
+  {
+    "label": "iosd-05-no-notifications",
+    "begin_ns": 1796754858107893000,
+    "ack_ns": 1796754858108582000,
+    "ack": {
+      "elapsedMs": 0.3,
+      "id": "iosd-05-no-notifications",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796754858949005000
+  },
+  {
+    "label": "iosd-06-skip-tutorial",
+    "begin_ns": 1796754860513169000,
+    "ack_ns": 1796754860513928000,
+    "ack": {
+      "elapsedMs": 0.17,
+      "id": "iosd-06-skip-tutorial",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796754861392957000
+  },
+  {
+    "label": "iosd-07-current",
+    "screenshot_ns": 1796754909355648000
+  },
+  {
+    "label": "iosd-08-toolbox",
+    "begin_ns": 1796754914179350000,
+    "ack_ns": 1796754914179920000,
+    "ack": {
+      "elapsedMs": 0.16,
+      "id": "iosd-08-toolbox",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796754914883083000
+  },
+  {
+    "label": "iosd-09-toolbox-ready",
+    "screenshot_ns": 1796754919954414000
+  },
+  {
+    "label": "iosd-10-manage",
+    "begin_ns": 1796754926097609000,
+    "ack_ns": 1796754926097870000,
+    "ack": {
+      "elapsedMs": 0.05,
+      "id": "iosd-10-manage",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796754926786025000
+  },
+  {
+    "label": "iosd-11-menu",
+    "begin_ns": 1796754931926446000,
+    "ack_ns": 1796754931926713000,
+    "ack": {
+      "elapsedMs": 0.06,
+      "id": "iosd-11-menu",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796754932633732000
+  },
+  {
+    "label": "iosd-12-file-picker",
+    "begin_ns": 1796754937915258000,
+    "ack_ns": 1796754937915500000,
+    "ack": {
+      "elapsedMs": 0.06,
+      "id": "iosd-12-file-picker",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796754938593516000
+  },
+  {
+    "label": "iosd-13-documents",
+    "begin_ns": 1796754948811819000,
+    "ack_ns": 1796754948812081000,
+    "ack": {
+      "elapsedMs": 0.05,
+      "id": "iosd-13-documents",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796754949497991000
+  },
+  {
+    "label": "iosd-14-package",
+    "begin_ns": 1796754954768760000,
+    "ack_ns": 1796754954769040000,
+    "ack": {
+      "elapsedMs": 0.05,
+      "id": "iosd-14-package",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796754955470848000
+  },
+  {
+    "label": "iosd-15-install-review",
+    "begin_ns": 1796754957950124000,
+    "ack_ns": 1796754957950468000,
+    "ack": {
+      "elapsedMs": 0.06,
+      "id": "iosd-15-install-review",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796754958653394000
+  },
+  {
+    "label": "iosd-16-installed",
+    "begin_ns": 1796754964511848000,
+    "ack_ns": 1796754964512073000,
+    "ack": {
+      "elapsedMs": 0.04,
+      "id": "iosd-16-installed",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796754965201565000
+  },
+  {
+    "label": "iosd-17-open-toolbox",
+    "begin_ns": 1796754970254665000,
+    "ack_ns": 1796754970254922000,
+    "ack": {
+      "elapsedMs": 0.05,
+      "id": "iosd-17-open-toolbox",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796754970933424000
+  },
+  {
+    "label": "iosd-18-open-plugin",
+    "begin_ns": 1796754976468352000,
+    "ack_ns": 1796754976468634000,
+    "ack": {
+      "elapsedMs": 0.05,
+      "id": "iosd-18-open-plugin",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796754977155496000
+  },
+  {
+    "label": "iosd-19-focus-path",
+    "begin_ns": 1796754986212009000,
+    "ack_ns": 1796754986212280000,
+    "ack": {
+      "elapsedMs": 0.05,
+      "id": "iosd-19-focus-path",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796754986886458000
+  },
+  {
+    "label": "iosd-20-enter-path",
+    "begin_ns": 1796754989328526000,
+    "ack_ns": 1796754989376892000,
+    "ack": {
+      "elapsedMs": 47.91,
+      "id": "iosd-20-enter-path",
+      "ok": true,
+      "sent": true
+    },
+    "action": "type",
+    "screenshot_ns": 1796754990649990000
+  },
+  {
+    "label": "iosd-21-path-check",
+    "screenshot_ns": 1796755002041804000
+  },
+  {
+    "label": "iosd-22-directory-request",
+    "begin_ns": 1796755009559122000,
+    "ack_ns": 1796755009559376000,
+    "ack": {
+      "elapsedMs": 0.06,
+      "id": "iosd-22-directory-request",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755010275161000
+  },
+  {
+    "label": "iosd-23-granted",
+    "begin_ns": 1796755017226142000,
+    "ack_ns": 1796755017226403000,
+    "ack": {
+      "elapsedMs": 0.06,
+      "id": "iosd-23-granted",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755017895187000
+  },
+  {
+    "label": "iosd-24-video-picker",
+    "begin_ns": 1796755020286862000,
+    "ack_ns": 1796755020287168000,
+    "ack": {
+      "elapsedMs": 0.05,
+      "id": "iosd-24-video-picker",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755020975208000
+  },
+  {
+    "label": "iosd-25-focus-for-check",
+    "begin_ns": 1796755072251030000,
+    "ack_ns": 1796755072251264000,
+    "ack": {
+      "elapsedMs": 0.04,
+      "id": "iosd-25-focus-for-check",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755072954632000
+  },
+  {
+    "label": "iosd-26-paste-exact",
+    "screenshot_ns": 1796755084175482000
+  },
+  {
+    "label": "iosd-27-exact-directory",
+    "begin_ns": 1796755092277075000,
+    "ack_ns": 1796755092277310000,
+    "ack": {
+      "elapsedMs": 0.05,
+      "id": "iosd-27-exact-directory",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755092967509000
+  },
+  {
+    "label": "iosd-28-approve-directory",
+    "begin_ns": 1796755095279050000,
+    "ack_ns": 1796755095279269000,
+    "ack": {
+      "elapsedMs": 0.05,
+      "id": "iosd-28-approve-directory",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755095969167000
+  },
+  {
+    "label": "iosd-29-authorized-picker",
+    "begin_ns": 1796755098256843000,
+    "ack_ns": 1796755098257206000,
+    "ack": {
+      "elapsedMs": 0.05,
+      "id": "iosd-29-authorized-picker",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755098944716000
+  },
+  {
+    "label": "iosd-30-refocus",
+    "begin_ns": 1796755123648026000,
+    "ack_ns": 1796755123648238000,
+    "ack": {
+      "elapsedMs": 0.05,
+      "id": "iosd-30-refocus",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755124337797000
+  },
+  {
+    "label": "iosd-31-cleared",
+    "screenshot_ns": 1796755128962642000
+  },
+  {
+    "label": "iosd-32-paste-from-dedicated-clipboard",
+    "screenshot_ns": 1796755137332306000
+  },
+  {
+    "label": "iosd-33-corrected-directory",
+    "begin_ns": 1796755147445340000,
+    "ack_ns": 1796755147445589000,
+    "ack": {
+      "elapsedMs": 0.05,
+      "id": "iosd-33-corrected-directory",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755148133662000
+  },
+  {
+    "label": "iosd-34-grant",
+    "begin_ns": 1796755150459515000,
+    "ack_ns": 1796755150459778000,
+    "ack": {
+      "elapsedMs": 0.06,
+      "id": "iosd-34-grant",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755151151088000
+  },
+  {
+    "label": "iosd-35-video-list",
+    "begin_ns": 1796755153580942000,
+    "ack_ns": 1796755153581230000,
+    "ack": {
+      "elapsedMs": 0.06,
+      "id": "iosd-35-video-list",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755154266295000
+  },
+  {
+    "label": "iosd-36-open-grant",
+    "begin_ns": 1796755163036869000,
+    "ack_ns": 1796755163037124000,
+    "ack": {
+      "elapsedMs": 0.05,
+      "id": "iosd-36-open-grant",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755163741617000
+  },
+  {
+    "label": "iosd-37-grant-dialog",
+    "screenshot_ns": 1796755166541441000
+  },
+  {
+    "label": "iosd-38-grant-confirm",
+    "begin_ns": 1796755172679736000,
+    "ack_ns": 1796755172679991000,
+    "ack": {
+      "elapsedMs": 0.06,
+      "id": "iosd-38-grant-confirm",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755173424775000
+  },
+  {
+    "label": "iosd-39-grant-result",
+    "screenshot_ns": 1796755176637850000
+  },
+  {
+    "label": "iosd-40-choose-video",
+    "begin_ns": 1796755183437247000,
+    "ack_ns": 1796755183437474000,
+    "ack": {
+      "elapsedMs": 0.05,
+      "id": "iosd-40-choose-video",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755184115750000
+  },
+  {
+    "label": "iosd-41-choose-result",
+    "screenshot_ns": 1796755186885415000
+  },
+  {
+    "label": "iosd-42-pattern",
+    "begin_ns": 1796755194172504000,
+    "ack_ns": 1796755194172784000,
+    "ack": {
+      "elapsedMs": 0.05,
+      "id": "iosd-42-pattern",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755194873556000
+  },
+  {
+    "label": "iosd-43-video-loaded",
+    "begin_ns": 1796755197130936000,
+    "ack_ns": 1796755197131252000,
+    "ack": {
+      "elapsedMs": 0.08,
+      "id": "iosd-43-video-loaded",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755197801361000
+  },
+  {
+    "label": "iosd-44-video-ready",
+    "screenshot_ns": 1796755203343701000
+  },
+  {
+    "label": "iosd-45-video-playing",
+    "begin_ns": 1796755211560443000,
+    "ack_ns": 1796755211560713000,
+    "ack": {
+      "elapsedMs": 0.05,
+      "id": "iosd-45-video-playing",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755212252773000
+  },
+  {
+    "label": "iosd-46-video-progress",
+    "screenshot_ns": 1796755213012536000
+  },
+  {
+    "label": "iosd-47-video-pause",
+    "begin_ns": 1796755213273536000,
+    "ack_ns": 1796755213273917000,
+    "ack": {
+      "elapsedMs": 0.07,
+      "id": "iosd-47-video-pause",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755213917130000
+  },
+  {
+    "label": "iosd-48-video-paused",
+    "screenshot_ns": 1796755214908086000
+  },
+  {
+    "label": "iosd-49-subs-picker",
+    "begin_ns": 1796755231269722000,
+    "ack_ns": 1796755231270028000,
+    "ack": {
+      "elapsedMs": 0.06,
+      "id": "iosd-49-subs-picker",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755231974141000
+  },
+  {
+    "label": "iosd-50-pick-vtt",
+    "begin_ns": 1796755241374979000,
+    "ack_ns": 1796755241375238000,
+    "ack": {
+      "elapsedMs": 0.04,
+      "id": "iosd-50-pick-vtt",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755242073629000
+  },
+  {
+    "label": "iosd-51-attach-vtt",
+    "begin_ns": 1796755242323403000,
+    "ack_ns": 1796755242323690000,
+    "ack": {
+      "elapsedMs": 0.05,
+      "id": "iosd-51-attach-vtt",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755242976451000
+  },
+  {
+    "label": "iosd-52-custom",
+    "begin_ns": 1796755243230368000,
+    "ack_ns": 1796755243230624000,
+    "ack": {
+      "elapsedMs": 0.05,
+      "id": "iosd-52-custom",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755243866176000
+  },
+  {
+    "label": "iosd-53-scroll-controls",
+    "begin_ns": 1796755249167173000,
+    "ack_ns": 1796755249658240000,
+    "ack": {
+      "elapsedMs": 489.91,
+      "id": "iosd-53-scroll-controls",
+      "ok": true,
+      "sent": true
+    },
+    "action": "swipe",
+    "screenshot_ns": 1796755250347535000
+  },
+  {
+    "label": "iosd-54-vtt-on",
+    "begin_ns": 1796755256324290000,
+    "ack_ns": 1796755256324591000,
+    "ack": {
+      "elapsedMs": 0.06,
+      "id": "iosd-54-vtt-on",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755257031393000
+  },
+  {
+    "label": "iosd-55-seek-video",
+    "begin_ns": 1796755257288470000,
+    "ack_ns": 1796755257288738000,
+    "ack": {
+      "elapsedMs": 0.05,
+      "id": "iosd-55-seek-video",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755257948559000
+  },
+  {
+    "label": "iosd-56-vtt-at-one-second",
+    "screenshot_ns": 1796755258711381000
+  },
+  {
+    "label": "iosd-57-back-to-mode",
+    "begin_ns": 1796755264946452000,
+    "ack_ns": 1796755265367856000,
+    "ack": {
+      "elapsedMs": 420.97,
+      "id": "iosd-57-back-to-mode",
+      "ok": true,
+      "sent": true
+    },
+    "action": "swipe",
+    "screenshot_ns": 1796755266079798000
+  },
+  {
+    "label": "iosd-58-audio-mode",
+    "begin_ns": 1796755273467598000,
+    "ack_ns": 1796755273467920000,
+    "ack": {
+      "elapsedMs": 0.05,
+      "id": "iosd-58-audio-mode",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755274149826000
+  },
+  {
+    "label": "iosd-59-audio-picker",
+    "begin_ns": 1796755274390541000,
+    "ack_ns": 1796755274390863000,
+    "ack": {
+      "elapsedMs": 0.08,
+      "id": "iosd-59-audio-picker",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755275042040000
+  },
+  {
+    "label": "iosd-60-tone",
+    "begin_ns": 1796755280576659000,
+    "ack_ns": 1796755280576930000,
+    "ack": {
+      "elapsedMs": 0.06,
+      "id": "iosd-60-tone",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755281265650000
+  },
+  {
+    "label": "iosd-61-audio-attach",
+    "begin_ns": 1796755281522738000,
+    "ack_ns": 1796755281523056000,
+    "ack": {
+      "elapsedMs": 0.06,
+      "id": "iosd-61-audio-attach",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755282173805000
+  },
+  {
+    "label": "iosd-62-audio-ready",
+    "screenshot_ns": 1796755282939737000
+  },
+  {
+    "label": "iosd-63-audio-loop",
+    "begin_ns": 1796755290229026000,
+    "ack_ns": 1796755290229317000,
+    "ack": {
+      "elapsedMs": 0.05,
+      "id": "iosd-63-audio-loop",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755290919368000
+  },
+  {
+    "label": "iosd-64-audio-play",
+    "begin_ns": 1796755291173600000,
+    "ack_ns": 1796755291173880000,
+    "ack": {
+      "elapsedMs": 0.06,
+      "id": "iosd-64-audio-play",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755291828952000
+  },
+  {
+    "label": "iosd-65-audio-progress",
+    "screenshot_ns": 1796755292552600000
+  },
+  {
+    "label": "iosd-66-audio-later",
+    "screenshot_ns": 1796755300947585000
+  },
+  {
+    "label": "iosd-67-gain",
+    "begin_ns": 1796755309865511000,
+    "ack_ns": 1796755309865809000,
+    "ack": {
+      "elapsedMs": 0.06,
+      "id": "iosd-67-gain",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755310552196000
+  },
+  {
+    "label": "iosd-68-eq",
+    "begin_ns": 1796755313224590000,
+    "ack_ns": 1796755313224837000,
+    "ack": {
+      "elapsedMs": 0.05,
+      "id": "iosd-68-eq",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755313866252000
+  },
+  {
+    "label": "iosd-69-mute",
+    "begin_ns": 1796755316498873000,
+    "ack_ns": 1796755316499150000,
+    "ack": {
+      "elapsedMs": 0.05,
+      "id": "iosd-69-mute",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755317147834000
+  },
+  {
+    "label": "iosd-70-unmute",
+    "begin_ns": 1796755319811888000,
+    "ack_ns": 1796755319812170000,
+    "ack": {
+      "elapsedMs": 0.05,
+      "id": "iosd-70-unmute",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755320472416000
+  },
+  {
+    "label": "iosd-71-pause",
+    "begin_ns": 1796755323147350000,
+    "ack_ns": 1796755323147588000,
+    "ack": {
+      "elapsedMs": 0.05,
+      "id": "iosd-71-pause",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755323802937000
+  },
+  {
+    "label": "iosd-72-seek",
+    "begin_ns": 1796755324054106000,
+    "ack_ns": 1796755324054359000,
+    "ack": {
+      "elapsedMs": 0.06,
+      "id": "iosd-72-seek",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755324689584000
+  },
+  {
+    "label": "iosd-73-audio-paused-seek",
+    "screenshot_ns": 1796755325424533000
+  },
+  {
+    "label": "iosd-74-stop",
+    "begin_ns": 1796755364788817000,
+    "ack_ns": 1796755364789073000,
+    "ack": {
+      "elapsedMs": 0.05,
+      "id": "iosd-74-stop",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755365498495000
+  },
+  {
+    "label": "iosd-75-stopped",
+    "screenshot_ns": 1796755366506878000
+  },
+  {
+    "label": "iosd-76-replay",
+    "begin_ns": 1796755366767531000,
+    "ack_ns": 1796755366767757000,
+    "ack": {
+      "elapsedMs": 0.05,
+      "id": "iosd-76-replay",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755367404947000
+  },
+  {
+    "label": "iosd-77-background",
+    "screenshot_ns": 1796755371310597000
+  },
+  {
+    "label": "iosd-78-foreground",
+    "screenshot_ns": 1796755375677616000
+  },
+  {
+    "label": "iosd-79-video-remount",
+    "begin_ns": 1796755397031087000,
+    "ack_ns": 1796755397031420000,
+    "ack": {
+      "elapsedMs": 0.08,
+      "id": "iosd-79-video-remount",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755397724753000
+  },
+  {
+    "label": "iosd-80-audio-remount",
+    "begin_ns": 1796755397985821000,
+    "ack_ns": 1796755397986091000,
+    "ack": {
+      "elapsedMs": 0.06,
+      "id": "iosd-80-audio-remount",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755398641234000
+  },
+  {
+    "label": "iosd-81-audio-play-again",
+    "begin_ns": 1796755398894130000,
+    "ack_ns": 1796755398894434000,
+    "ack": {
+      "elapsedMs": 0.05,
+      "id": "iosd-81-audio-play-again",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755399599107000
+  },
+  {
+    "label": "iosd-82-replay-state",
+    "screenshot_ns": 1796755400347771000
+  },
+  {
+    "label": "iosd-83-home-settled",
+    "screenshot_ns": 1796755415487559000
+  },
+  {
+    "label": "iosd-84-returned-stopped",
+    "screenshot_ns": 1796755423272424000
+  },
+  {
+    "label": "iosd-85-remount-video",
+    "begin_ns": 1796755444289602000,
+    "ack_ns": 1796755444289872000,
+    "ack": {
+      "elapsedMs": 0.05,
+      "id": "iosd-85-remount-video",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755444967508000
+  },
+  {
+    "label": "iosd-86-remount-audio",
+    "begin_ns": 1796755445221958000,
+    "ack_ns": 1796755445222227000,
+    "ack": {
+      "elapsedMs": 0.05,
+      "id": "iosd-86-remount-audio",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755445873051000
+  },
+  {
+    "label": "iosd-87-loop-audio",
+    "begin_ns": 1796755446117203000,
+    "ack_ns": 1796755446117417000,
+    "ack": {
+      "elapsedMs": 0.05,
+      "id": "iosd-87-loop-audio",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755446767144000
+  },
+  {
+    "label": "iosd-88-restart-audio",
+    "begin_ns": 1796755447025255000,
+    "ack_ns": 1796755447025511000,
+    "ack": {
+      "elapsedMs": 0.06,
+      "id": "iosd-88-restart-audio",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755447674506000
+  },
+  {
+    "label": "iosd-89-loop-evidence",
+    "screenshot_ns": 1796755455464115000
+  },
+  {
+    "label": "iosd-90-springboard",
+    "screenshot_ns": 1796755462292117000
+  },
+  {
+    "label": "iosd-91-no-autoplay",
+    "screenshot_ns": 1796755466661997000
+  },
+  {
+    "label": "iosd-92-remount-video",
+    "begin_ns": 1796755478265132000,
+    "ack_ns": 1796755478265450000,
+    "ack": {
+      "elapsedMs": 0.06,
+      "id": "iosd-92-remount-video",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755478948064000
+  },
+  {
+    "label": "iosd-93-remount-audio",
+    "begin_ns": 1796755479206944000,
+    "ack_ns": 1796755479207172000,
+    "ack": {
+      "elapsedMs": 0.05,
+      "id": "iosd-93-remount-audio",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755479875293000
+  },
+  {
+    "label": "iosd-94-start",
+    "begin_ns": 1796755480138703000,
+    "ack_ns": 1796755480138943000,
+    "ack": {
+      "elapsedMs": 0.05,
+      "id": "iosd-94-start",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755480806698000
+  },
+  {
+    "label": "iosd-95-leave-plugin",
+    "screenshot_ns": 1796755485541973000
+  },
+  {
+    "label": "iosd-96-ios-back-swipe",
+    "begin_ns": 1796755493872547000,
+    "ack_ns": 1796755494394914000,
+    "ack": {
+      "elapsedMs": 521.99,
+      "id": "iosd-96-ios-back-swipe",
+      "ok": true,
+      "sent": true
+    },
+    "action": "swipe",
+    "screenshot_ns": 1796755495089328000
+  },
+  {
+    "label": "iosd-97-back-result",
+    "screenshot_ns": 1796755503412275000
+  },
+  {
+    "label": "iosd-98-close-check",
+    "screenshot_ns": 1796755516006290000
+  },
+  {
+    "label": "iosd-99-reopen-for-exit",
+    "begin_ns": 1796755525421281000,
+    "ack_ns": 1796755525421508000,
+    "ack": {
+      "elapsedMs": 0.05,
+      "id": "iosd-99-reopen-for-exit",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755526105720000
+  },
+  {
+    "label": "iosd-100-audio-mode",
+    "begin_ns": 1796755526350832000,
+    "ack_ns": 1796755526351052000,
+    "ack": {
+      "elapsedMs": 0.05,
+      "id": "iosd-100-audio-mode",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755527000869000
+  },
+  {
+    "label": "iosd-101-focus",
+    "begin_ns": 1796755527249097000,
+    "ack_ns": 1796755527249335000,
+    "ack": {
+      "elapsedMs": 0.05,
+      "id": "iosd-101-focus",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755527879953000
+  },
+  {
+    "label": "iosd-102-reopen-audio-picker",
+    "begin_ns": 1796755530266534000,
+    "ack_ns": 1796755530266786000,
+    "ack": {
+      "elapsedMs": 0.05,
+      "id": "iosd-102-reopen-audio-picker",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755530958468000
+  },
+  {
+    "label": "iosd-103-select-tone",
+    "begin_ns": 1796755536745503000,
+    "ack_ns": 1796755536745988000,
+    "ack": {
+      "elapsedMs": 0.05,
+      "id": "iosd-103-select-tone",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755537448194000
+  },
+  {
+    "label": "iosd-104-confirm-tone",
+    "begin_ns": 1796755537696232000,
+    "ack_ns": 1796755537696503000,
+    "ack": {
+      "elapsedMs": 0.07,
+      "id": "iosd-104-confirm-tone",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755538344902000
+  },
+  {
+    "label": "iosd-105-root-custom",
+    "begin_ns": 1796755538589718000,
+    "ack_ns": 1796755538589958000,
+    "ack": {
+      "elapsedMs": 0.05,
+      "id": "iosd-105-root-custom",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755539241648000
+  },
+  {
+    "label": "iosd-106-loop",
+    "begin_ns": 1796755546434032000,
+    "ack_ns": 1796755546434353000,
+    "ack": {
+      "elapsedMs": 0.06,
+      "id": "iosd-106-loop",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755547113436000
+  },
+  {
+    "label": "iosd-107-start-close-test",
+    "begin_ns": 1796755547355165000,
+    "ack_ns": 1796755547355455000,
+    "ack": {
+      "elapsedMs": 0.06,
+      "id": "iosd-107-start-close-test",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755548004182000
+  },
+  {
+    "label": "iosd-108-toolbox-after-playing",
+    "screenshot_ns": 1796755553176906000
+  },
+  {
+    "label": "iosd-109-manage-again",
+    "begin_ns": 1796755561466963000,
+    "ack_ns": 1796755561467204000,
+    "ack": {
+      "elapsedMs": 0.05,
+      "id": "iosd-109-manage-again",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755562156058000
+  },
+  {
+    "label": "iosd-110-open-installed-details",
+    "begin_ns": 1796755562408254000,
+    "ack_ns": 1796755562408494000,
+    "ack": {
+      "elapsedMs": 0.05,
+      "id": "iosd-110-open-installed-details",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755563071275000
+  },
+  {
+    "label": "iosd-111-scope-section",
+    "begin_ns": 1796755570166020000,
+    "ack_ns": 1796755570632817000,
+    "ack": {
+      "elapsedMs": 466.39,
+      "id": "iosd-111-scope-section",
+      "ok": true,
+      "sent": true
+    },
+    "action": "swipe",
+    "screenshot_ns": 1796755571344530000
+  },
+  {
+    "label": "iosd-112-edit-scope",
+    "begin_ns": 1796755578626933000,
+    "ack_ns": 1796755578627229000,
+    "ack": {
+      "elapsedMs": 0.05,
+      "id": "iosd-112-edit-scope",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755579327919000
+  },
+  {
+    "label": "iosd-113-remove-rule",
+    "begin_ns": 1796755584547999000,
+    "ack_ns": 1796755584548258000,
+    "ack": {
+      "elapsedMs": 0.05,
+      "id": "iosd-113-remove-rule",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755585233258000
+  },
+  {
+    "label": "iosd-114-no-authorized-directories",
+    "begin_ns": 1796755591211860000,
+    "ack_ns": 1796755591212119000,
+    "ack": {
+      "elapsedMs": 0.05,
+      "id": "iosd-114-no-authorized-directories",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755591895028000
+  },
+  {
+    "label": "iosd-115-reopen-denied",
+    "begin_ns": 1796755597625640000,
+    "ack_ns": 1796755597625901000,
+    "ack": {
+      "elapsedMs": 0.05,
+      "id": "iosd-115-reopen-denied",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755598308307000
+  },
+  {
+    "label": "iosd-116-denied-page-check",
+    "screenshot_ns": 1796755605304931000
+  },
+  {
+    "label": "iosd-117-details-back",
+    "begin_ns": 1796755612573288000,
+    "ack_ns": 1796755612573516000,
+    "ack": {
+      "elapsedMs": 0.05,
+      "id": "iosd-117-details-back",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755613276606000
+  },
+  {
+    "label": "iosd-118-manage-back",
+    "begin_ns": 1796755613527970000,
+    "ack_ns": 1796755613528259000,
+    "ack": {
+      "elapsedMs": 0.06,
+      "id": "iosd-118-manage-back",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755614182856000
+  },
+  {
+    "label": "iosd-119-open-after-revocation",
+    "begin_ns": 1796755614434627000,
+    "ack_ns": 1796755614434893000,
+    "ack": {
+      "elapsedMs": 0.05,
+      "id": "iosd-119-open-after-revocation",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755615094335000
+  },
+  {
+    "label": "iosd-120-focus-after-revocation",
+    "begin_ns": 1796755615344516000,
+    "ack_ns": 1796755615344731000,
+    "ack": {
+      "elapsedMs": 0.04,
+      "id": "iosd-120-focus-after-revocation",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755616007537000
+  },
+  {
+    "label": "iosd-121-denied-video",
+    "begin_ns": 1796755623699312000,
+    "ack_ns": 1796755623699672000,
+    "ack": {
+      "elapsedMs": 0.07,
+      "id": "iosd-121-denied-video",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755624409011000
+  },
+  {
+    "label": "iosd-122-post-revoke-video",
+    "screenshot_ns": 1796755625144187000
+  },
+  {
+    "label": "iosd-123-after-revoke-audio",
+    "begin_ns": 1796755625395793000,
+    "ack_ns": 1796755625396061000,
+    "ack": {
+      "elapsedMs": 0.05,
+      "id": "iosd-123-after-revoke-audio",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755626044183000
+  },
+  {
+    "label": "iosd-124-denied-audio",
+    "begin_ns": 1796755626300881000,
+    "ack_ns": 1796755626301167000,
+    "ack": {
+      "elapsedMs": 0.05,
+      "id": "iosd-124-denied-audio",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755626954527000
+  },
+  {
+    "label": "iosd-125-post-revoke-audio",
+    "screenshot_ns": 1796755627683556000
+  },
+  {
+    "label": "iosd-126-recheck-field",
+    "begin_ns": 1796755639559779000,
+    "ack_ns": 1796755639560078000,
+    "ack": {
+      "elapsedMs": 0.05,
+      "id": "iosd-126-recheck-field",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755640246840000
+  },
+  {
+    "label": "iosd-127-verify-denied-audio",
+    "begin_ns": 1796755644666823000,
+    "ack_ns": 1796755644667074000,
+    "ack": {
+      "elapsedMs": 0.06,
+      "id": "iosd-127-verify-denied-audio",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755645358774000
+  },
+  {
+    "label": "iosd-128-final-denied-audio",
+    "screenshot_ns": 1796755646096135000
+  },
+  {
+    "label": "iosd-129-video-mode-denied",
+    "begin_ns": 1796755646350779000,
+    "ack_ns": 1796755646351042000,
+    "ack": {
+      "elapsedMs": 0.05,
+      "id": "iosd-129-video-mode-denied",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755647005551000
+  },
+  {
+    "label": "iosd-130-verify-denied-video",
+    "begin_ns": 1796755647259744000,
+    "ack_ns": 1796755647259996000,
+    "ack": {
+      "elapsedMs": 0.05,
+      "id": "iosd-130-verify-denied-video",
+      "ok": true,
+      "sent": true
+    },
+    "action": "tap",
+    "screenshot_ns": 1796755648059106000
+  },
+  {
+    "label": "iosd-131-final-denied-video",
+    "screenshot_ns": 1796755648792995000
+  }
+]

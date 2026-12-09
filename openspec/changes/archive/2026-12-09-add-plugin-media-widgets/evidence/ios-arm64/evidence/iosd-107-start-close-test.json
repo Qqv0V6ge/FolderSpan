@@ -1,0 +1,1 @@
+{"label": "iosd-107-start-close-test", "begin_ns": 1796755547355165000, "ack_ns": 1796755547355455000, "ack": {"elapsedMs": 0.06, "id": "iosd-107-start-close-test", "ok": true, "sent": true}, "action": "tap", "screenshot_ns": 1796755548004182000}

@@ -1,0 +1,55 @@
+{
+  "scope": "SDK contracts and Web SDK loader, not hardware playback",
+  "dist": "/tmp/folderspan-media-sdk-final.CFjr5xgO/dist",
+  "archive": "/tmp/folderspan-media-sdk-final.CFjr5xgO/folderspan-sdk-0.1.0.tgz",
+  "archiveSha256": "ca6e5b94e0fd330a8b78ac691f8cd53e665f8935eb52f5b945bb38255b089522",
+  "registrySha256": "19da637f7c4f4072a353374ce61f03813bdc5dd314f40b9ed20b2c91f64e2fb2",
+  "abi": "1",
+  "publicExportsUnchanged": true,
+  "declarationsUnchanged": true,
+  "sdkTestsPassed": 43,
+  "signedPackages": [
+    {
+      "path": "/tmp/folderspan-media-widget-kpYvjz/org.folderspan.media-widget-demo-1.0.0.fsplugin",
+      "sha256": "c2108fc157801096381ba31c2e9b152fd89a7a53398ea40a7926b93a41c706b8",
+      "verified": true,
+      "loaded": true,
+      "bytesUnchanged": true
+    },
+    {
+      "path": "/home/webb/FolderSpanProjects/plugins/install/org.folderspan.invoice-credential-vault-1.0.0.fsplugin",
+      "sha256": "2f1d0dda0da1adb5af577afb3924bfa11ef49190ad8e83cdab53d0b5bb5c9b7b",
+      "verified": true,
+      "loaded": true,
+      "bytesUnchanged": true
+    },
+    {
+      "path": "/home/webb/FolderSpanProjects/plugins/install/org.folderspan.knowledge-data-workbench-1.0.0.fsplugin",
+      "sha256": "c4d39c0a7ea162ca61e45cdf6e208a18540ccc5081102dd7dc8d688381f483d7",
+      "verified": true,
+      "loaded": true,
+      "bytesUnchanged": true
+    },
+    {
+      "path": "/home/webb/FolderSpanProjects/plugins/install/org.folderspan.storage-governance-suite-1.0.0.fsplugin",
+      "sha256": "d9456dfdd14bd7c8a6f34f1e25652c17ab120481e154705608bbe8fc745d11bd",
+      "verified": true,
+      "loaded": true,
+      "bytesUnchanged": true
+    },
+    {
+      "path": "/home/webb/FolderSpanProjects/plugins/install/org.folderspan.visual-batch-studio-1.0.0.fsplugin",
+      "sha256": "f45e50f8f660105703b163b590192b3f057f8d4ddb5817a5271fadcc32a57c24",
+      "verified": true,
+      "loaded": true,
+      "bytesUnchanged": true
+    },
+    {
+      "path": "/home/webb/FolderSpanProjects/plugins/install/org.folderspan.workflow-staging-hub-1.0.0.fsplugin",
+      "sha256": "ed99d1216b113aacc322fe5238762fcad70694f063cb70703d28a581b61d5b1d",
+      "verified": true,
+      "loaded": true,
+      "bytesUnchanged": true
+    }
+  ]
+}

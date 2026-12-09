@@ -1,0 +1,61 @@
+{
+  "snapshotSha256": "5d9f73bb221faa149014ecfad343a3f363ef55955b7c5faf685e38b3badbf065",
+  "image": "/home/webb/.cache/folderspan-media-widget-live.yKD0zbAV/src/app/desktopApp/build/compose/binaries/main/app/FolderSpan/lib/app",
+  "jars": [
+    {
+      "module": "app/desktopApp",
+      "path": "/home/webb/.cache/folderspan-media-widget-live.yKD0zbAV/src/app/desktopApp/build/libs/desktopApp.jar",
+      "bytes": 540067,
+      "sha256": "14e1e2a41ddece192cd4445bb0b7e7ad5ba47ecedc21ce6ec5a0d530282771e2",
+      "imageMatches": [
+        "/home/webb/.cache/folderspan-media-widget-live.yKD0zbAV/src/app/desktopApp/build/compose/binaries/main/app/FolderSpan/lib/app/desktopApp-c90e7e1542c73b1795c1e379acf9e15.jar"
+      ],
+      "nativeEntries": [],
+      "classCount": 74
+    },
+    {
+      "module": "app/shared",
+      "path": "/home/webb/.cache/folderspan-media-widget-live.yKD0zbAV/src/app/shared/build/libs/shared-jvm.jar",
+      "bytes": 13335812,
+      "sha256": "26300f412a9e97c9e5126bb7f0e29d2f303003c76454d13cf443a9a99b5035f7",
+      "imageMatches": [
+        "/home/webb/.cache/folderspan-media-widget-live.yKD0zbAV/src/app/desktopApp/build/compose/binaries/main/app/FolderSpan/lib/app/shared-jvm-f84c795725b875534f57281180ef437c.jar"
+      ],
+      "nativeEntries": [],
+      "classCount": 2601
+    },
+    {
+      "module": "core",
+      "path": "/home/webb/.cache/folderspan-media-widget-live.yKD0zbAV/src/core/build/libs/core-jvm.jar",
+      "bytes": 20413400,
+      "sha256": "e9e8d0fe56facf3620ef8d2c3d1f3ba554e3639fcfc7706d271b51153b146b88",
+      "imageMatches": [
+        "/home/webb/.cache/folderspan-media-widget-live.yKD0zbAV/src/app/desktopApp/build/compose/binaries/main/app/FolderSpan/lib/app/core-jvm-163ce28d90454e9b9b3c6632e9ba4c.jar"
+      ],
+      "nativeEntries": [],
+      "classCount": 8484
+    },
+    {
+      "module": "plugin",
+      "path": "/home/webb/.cache/folderspan-media-widget-live.yKD0zbAV/src/plugin/build/libs/plugin-jvm.jar",
+      "bytes": 3519117,
+      "sha256": "29ef3d0a326fe3b563e34d23e5e256c1e90ac3b33485f0163e8515d04aff6340",
+      "imageMatches": [
+        "/home/webb/.cache/folderspan-media-widget-live.yKD0zbAV/src/app/desktopApp/build/compose/binaries/main/app/FolderSpan/lib/app/plugin-jvm-db17dfd3a6da0793f7c2d431831efbd.jar"
+      ],
+      "nativeEntries": [],
+      "classCount": 1144
+    },
+    {
+      "module": "proMain",
+      "path": "/home/webb/.cache/folderspan-media-widget-live.yKD0zbAV/src/proMain/build/libs/proMain-jvm.jar",
+      "bytes": 4635642,
+      "sha256": "2f3bbe1a86ff7444e39478ca7fc5aac692532cb84008ff8139fb488df798d7b7",
+      "imageMatches": [
+        "/home/webb/.cache/folderspan-media-widget-live.yKD0zbAV/src/app/desktopApp/build/compose/binaries/main/app/FolderSpan/lib/app/proMain-jvm-b61d493ddfc5c9c15a625b26fad8b.jar"
+      ],
+      "nativeEntries": [],
+      "classCount": 1689
+    }
+  ]
+}

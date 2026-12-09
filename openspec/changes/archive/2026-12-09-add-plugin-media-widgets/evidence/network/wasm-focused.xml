@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="wasmJsBrowserTest.com.folderspan" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-08T15:11:35.322Z" hostname="fedora" time="0.003">
+  <properties/>
+  <testcase name="allowedHlsBecomesRevocableSameOriginMedia[wasmJs, browser, pluginPluginMediaNetworkBrowserTest.FolderSpanMediaFixture/41585, com.folderspan.pluginPluginMediaNetworkBrowserTest.FolderSpanMediaFixture/41585]" classname="wasmJsBrowserTest.com.folderspan" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

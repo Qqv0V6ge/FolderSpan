@@ -1,0 +1,578 @@
+[
+  {
+    "start": 5.392223529,
+    "end": 5.458752606,
+    "activity": [
+      "topResumedActivity=ActivityRecord{91249535 u0 com.folderspan/.PluginHostActivity t13}",
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{91249535 u0 com.folderspan/.PluginHostActivity t13}"
+    ]
+  },
+  {
+    "start": 5.524515189,
+    "end": 5.656606325,
+    "activity": [
+      "topResumedActivity=ActivityRecord{91249535 u0 com.folderspan/.PluginHostActivity t13}",
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{91249535 u0 com.folderspan/.PluginHostActivity t13}"
+    ]
+  },
+  {
+    "start": 5.72217369,
+    "end": 5.758637248,
+    "activity": [
+      "topResumedActivity=ActivityRecord{91249535 u0 com.folderspan/.PluginHostActivity t13}",
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{91249535 u0 com.folderspan/.PluginHostActivity t13}"
+    ]
+  },
+  {
+    "start": 5.824148968,
+    "end": 5.883356315,
+    "activity": [
+      "topResumedActivity=ActivityRecord{91249535 u0 com.folderspan/.PluginHostActivity t13}",
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{91249535 u0 com.folderspan/.PluginHostActivity t13}"
+    ]
+  },
+  {
+    "start": 5.949023235,
+    "end": 6.019945523,
+    "activity": [
+      "topResumedActivity=ActivityRecord{91249535 u0 com.folderspan/.PluginHostActivity t13}",
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{91249535 u0 com.folderspan/.PluginHostActivity t13}"
+    ]
+  },
+  {
+    "start": 6.086372401,
+    "end": 6.134900088,
+    "activity": [
+      "topResumedActivity=ActivityRecord{91249535 u0 com.folderspan/.PluginHostActivity t13}",
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{91249535 u0 com.folderspan/.PluginHostActivity t13}"
+    ]
+  },
+  {
+    "start": 6.201377421,
+    "end": 6.267780425,
+    "activity": [
+      "topResumedActivity=ActivityRecord{91249535 u0 com.folderspan/.PluginHostActivity t13}",
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{91249535 u0 com.folderspan/.PluginHostActivity t13}"
+    ]
+  },
+  {
+    "start": 6.333456834,
+    "end": 6.466086979,
+    "activity": [
+      "topResumedActivity=ActivityRecord{91249535 u0 com.folderspan/.PluginHostActivity t13}",
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{91249535 u0 com.folderspan/.PluginHostActivity t13}"
+    ]
+  },
+  {
+    "start": 6.531585007,
+    "end": 6.586003264,
+    "activity": [
+      "topResumedActivity=ActivityRecord{91249535 u0 com.folderspan/.PluginHostActivity t13}",
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{91249535 u0 com.folderspan/.PluginHostActivity t13}"
+    ]
+  },
+  {
+    "start": 6.651509721,
+    "end": 6.717003561,
+    "activity": [
+      "topResumedActivity=ActivityRecord{91249535 u0 com.folderspan/.PluginHostActivity t13}",
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{91249535 u0 com.folderspan/.PluginHostActivity t13}"
+    ]
+  },
+  {
+    "start": 6.78273954,
+    "end": 6.826826573,
+    "activity": [
+      "topResumedActivity=ActivityRecord{91249535 u0 com.folderspan/.PluginHostActivity t13}",
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{91249535 u0 com.folderspan/.PluginHostActivity t13}"
+    ]
+  },
+  {
+    "start": 6.89353309,
+    "end": 6.950768377,
+    "activity": [
+      "topResumedActivity=ActivityRecord{91249535 u0 com.folderspan/.PluginHostActivity t13}",
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{91249535 u0 com.folderspan/.PluginHostActivity t13}"
+    ]
+  },
+  {
+    "start": 7.018523641,
+    "end": 7.067628013,
+    "activity": [
+      "topResumedActivity=ActivityRecord{91249535 u0 com.folderspan/.PluginHostActivity t13}",
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{91249535 u0 com.folderspan/.PluginHostActivity t13}"
+    ]
+  },
+  {
+    "start": 7.133918555,
+    "end": 7.172564062,
+    "activity": [
+      "topResumedActivity=ActivityRecord{91249535 u0 com.folderspan/.PluginHostActivity t13}",
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{91249535 u0 com.folderspan/.PluginHostActivity t13}"
+    ]
+  },
+  {
+    "start": 7.238930027,
+    "end": 7.323885841,
+    "activity": [
+      "topResumedActivity=ActivityRecord{91249535 u0 com.folderspan/.PluginHostActivity t13}",
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{91249535 u0 com.folderspan/.PluginHostActivity t13}"
+    ]
+  },
+  {
+    "start": 7.389515747,
+    "end": 7.441888136,
+    "activity": [
+      "topResumedActivity=ActivityRecord{91249535 u0 com.folderspan/.PluginHostActivity t13}",
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{91249535 u0 com.folderspan/.PluginHostActivity t13}"
+    ]
+  },
+  {
+    "start": 7.507500237,
+    "end": 7.621533026,
+    "activity": [
+      "topResumedActivity=ActivityRecord{91249535 u0 com.folderspan/.PluginHostActivity t13}",
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{91249535 u0 com.folderspan/.PluginHostActivity t13}"
+    ]
+  },
+  {
+    "start": 7.687007993,
+    "end": 7.742660099,
+    "activity": [
+      "topResumedActivity=ActivityRecord{91249535 u0 com.folderspan/.PluginHostActivity t13}",
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{91249535 u0 com.folderspan/.PluginHostActivity t13}"
+    ]
+  },
+  {
+    "start": 7.812496061,
+    "end": 7.949476064,
+    "activity": [
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "topResumedActivity=ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{91249535 u0 com.folderspan/.PluginHostActivity t13 f}}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}"
+    ]
+  },
+  {
+    "start": 8.01510227,
+    "end": 8.073797006,
+    "activity": [
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "topResumedActivity=ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{91249535 u0 com.folderspan/.PluginHostActivity t13 f}}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}"
+    ]
+  },
+  {
+    "start": 8.139448237,
+    "end": 8.274321471,
+    "activity": [
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "topResumedActivity=ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{91249535 u0 com.folderspan/.PluginHostActivity t13 f}}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}"
+    ]
+  },
+  {
+    "start": 8.340716637,
+    "end": 8.454219655,
+    "activity": [
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "topResumedActivity=ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{91249535 u0 com.folderspan/.PluginHostActivity t13 f}}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}"
+    ]
+  },
+  {
+    "start": 8.520844047,
+    "end": 8.653982348,
+    "activity": [
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "topResumedActivity=ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{91249535 u0 com.folderspan/.PluginHostActivity t13 f}}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}"
+    ]
+  },
+  {
+    "start": 8.720493172,
+    "end": 8.880160857,
+    "activity": [
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "topResumedActivity=ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{91249535 u0 com.folderspan/.PluginHostActivity t13 f}}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}"
+    ]
+  },
+  {
+    "start": 8.945898494,
+    "end": 9.10578367,
+    "activity": [
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "topResumedActivity=ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}"
+    ]
+  },
+  {
+    "start": 9.17143471,
+    "end": 9.243266276,
+    "activity": [
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "topResumedActivity=ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}"
+    ]
+  },
+  {
+    "start": 9.309510095,
+    "end": 9.342926114,
+    "activity": [
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "topResumedActivity=ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}"
+    ]
+  },
+  {
+    "start": 9.408527672,
+    "end": 9.447974086,
+    "activity": [
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "topResumedActivity=ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}"
+    ]
+  },
+  {
+    "start": 9.513497056,
+    "end": 9.558781161,
+    "activity": [
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "topResumedActivity=ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}"
+    ]
+  },
+  {
+    "start": 9.62437972,
+    "end": 9.677017191,
+    "activity": [
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "topResumedActivity=ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}"
+    ]
+  },
+  {
+    "start": 9.742686164,
+    "end": 9.804710782,
+    "activity": [
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "topResumedActivity=ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}"
+    ]
+  },
+  {
+    "start": 9.870154856,
+    "end": 9.92134141,
+    "activity": [
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "topResumedActivity=ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}"
+    ]
+  },
+  {
+    "start": 9.986953285,
+    "end": 10.016226786,
+    "activity": [
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "topResumedActivity=ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}"
+    ]
+  },
+  {
+    "start": 10.081806997,
+    "end": 10.117023253,
+    "activity": [
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "topResumedActivity=ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}"
+    ]
+  },
+  {
+    "start": 10.182577655,
+    "end": 10.214411797,
+    "activity": [
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "topResumedActivity=ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}"
+    ]
+  },
+  {
+    "start": 10.279936409,
+    "end": 10.313596696,
+    "activity": [
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "topResumedActivity=ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}"
+    ]
+  },
+  {
+    "start": 10.379724131,
+    "end": 10.427821826,
+    "activity": [
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "topResumedActivity=ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}"
+    ]
+  },
+  {
+    "start": 10.493326421,
+    "end": 10.544417346,
+    "activity": [
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "topResumedActivity=ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}"
+    ]
+  },
+  {
+    "start": 10.609919785,
+    "end": 10.636718308,
+    "activity": [
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "topResumedActivity=ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}"
+    ]
+  },
+  {
+    "start": 10.702212139,
+    "end": 10.729331145,
+    "activity": [
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "topResumedActivity=ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}"
+    ]
+  },
+  {
+    "start": 10.795278343,
+    "end": 10.824486457,
+    "activity": [
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "topResumedActivity=ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}"
+    ]
+  },
+  {
+    "start": 10.889939669,
+    "end": 10.92677931,
+    "activity": [
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "topResumedActivity=ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}"
+    ]
+  },
+  {
+    "start": 10.99225306,
+    "end": 11.015860243,
+    "activity": [
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "topResumedActivity=ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}"
+    ]
+  },
+  {
+    "start": 11.081349003,
+    "end": 11.104558807,
+    "activity": [
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "topResumedActivity=ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}"
+    ]
+  },
+  {
+    "start": 11.170045407,
+    "end": 11.191432021,
+    "activity": [
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "topResumedActivity=ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}"
+    ]
+  },
+  {
+    "start": 11.25693061,
+    "end": 11.282393126,
+    "activity": [
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "topResumedActivity=ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}"
+    ]
+  },
+  {
+    "start": 11.347820523,
+    "end": 11.372947305,
+    "activity": [
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "topResumedActivity=ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}"
+    ]
+  },
+  {
+    "start": 11.438404273,
+    "end": 11.467222344,
+    "activity": [
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "topResumedActivity=ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}"
+    ]
+  },
+  {
+    "start": 11.532684036,
+    "end": 11.560748432,
+    "activity": [
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "topResumedActivity=ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}"
+    ]
+  },
+  {
+    "start": 11.626224009,
+    "end": 11.653143754,
+    "activity": [
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "topResumedActivity=ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}"
+    ]
+  },
+  {
+    "start": 11.718585999,
+    "end": 11.741610092,
+    "activity": [
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "topResumedActivity=ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}"
+    ]
+  },
+  {
+    "start": 11.807052876,
+    "end": 11.830193558,
+    "activity": [
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "topResumedActivity=ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}"
+    ]
+  },
+  {
+    "start": 11.895552615,
+    "end": 11.938121645,
+    "activity": [
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "topResumedActivity=ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}"
+    ]
+  },
+  {
+    "start": 12.003492278,
+    "end": 12.084776868,
+    "activity": [
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "topResumedActivity=ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}"
+    ]
+  },
+  {
+    "start": 12.150489992,
+    "end": 12.24154199,
+    "activity": [
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "topResumedActivity=ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}"
+    ]
+  },
+  {
+    "start": 12.307094732,
+    "end": 12.4470387,
+    "activity": [
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "topResumedActivity=ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}"
+    ]
+  },
+  {
+    "start": 12.512598295,
+    "end": 12.549549363,
+    "activity": [
+      "mLastPausedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "topResumedActivity=ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}",
+      "mLastPausedActivity: ActivityRecord{194005419 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}",
+      "ResumedActivity: ActivityRecord{168136033 u0 com.folderspan/.MainActivity t11}"
+    ]
+  }
+]

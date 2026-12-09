@@ -1,0 +1,13 @@
+{
+  "app": "/private/tmp/folderspan-media-run_001fbb7e9d07/DerivedData/Build/Products/Debug-iphonesimulator/FolderSpan.app",
+  "bundle": "com.folderspan.FolderSpan",
+  "architecture": "arm64",
+  "artifacts": {
+    "FolderSpan": "ca0462d6dba8e6795f30d12f6fe725aae6304986639e7c2e7526f8f6a6865dba",
+    "Info.plist": "e6f921984348223ae55c02059d63ed9730abf9c29da17370ea6c9d3bf9e0c89f",
+    "FolderSpan.debug.dylib": "41e986ee50ddb29cd3294f4b4b2a9c2551ce8df38cd241703ab955ecc7288005",
+    "Frameworks/WebRTC.framework/WebRTC": "8edfc958c71ea1fd80f69693dc4da9a7348bc2c833ebdc9ed231224f9c1796d3"
+  },
+  "data": "/private/tmp/folderspan-media-run_001fbb7e9d07/simulators/2D0F7D0E-BA75-4372-87B6-2D03F22A59EF/data/Containers/Data/Application/46D4FD1A-EEAE-4747-B77C-BC317949AB44",
+  "samples": "/private/tmp/folderspan-media-run_001fbb7e9d07/simulators/2D0F7D0E-BA75-4372-87B6-2D03F22A59EF/data/Containers/Data/Application/46D4FD1A-EEAE-4747-B77C-BC317949AB44/Documents/MediaWidgetSamples"
+}

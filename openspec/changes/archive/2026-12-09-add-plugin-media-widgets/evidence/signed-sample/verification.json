@@ -1,0 +1,10 @@
+{
+  "bundle": "/tmp/folderspan-media-widget-kpYvjz/org.folderspan.media-widget-demo-1.0.0.fsplugin",
+  "fixtures": "/tmp/folderspan-media-widget-kpYvjz/fixtures",
+  "sha256": "c2108fc157801096381ba31c2e9b152fd89a7a53398ea40a7926b93a41c706b8",
+  "runtimeModules": {
+    "@folderspan/sdk": "1"
+  },
+  "signerFingerprint": "625cde09b57ad9473d826e3d9e90356ab61ee7f0a9517b043c2fb722e497627b",
+  "tamperedRejected": true
+}

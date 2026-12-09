@@ -1,0 +1,101 @@
+{
+  "date": "2026-12-09",
+  "platform": "Windows 10 x64 development machine",
+  "session": {
+    "kind": "console",
+    "id": 1
+  },
+  "app": {
+    "pid": 6940,
+    "classPathEntries": 218,
+    "java": "Temurin 24.0.2",
+    "launch": "java.exe @app.args; com.folderspan.MainKt, matched retained Windows release dependencies plus five project JARs from the media Widget build",
+    "isolatedProfile": true,
+    "projectJars": [
+      {
+        "file": "desktopApp.jar",
+        "sha256": "14e1e2a41ddece192cd4445bb0b7e7ad5ba47ecedc21ce6ec5a0d530282771e2"
+      },
+      {
+        "file": "core-jvm.jar",
+        "sha256": "e9e8d0fe56facf3620ef8d2c3d1f3ba554e3639fcfc7706d271b51153b146b88"
+      },
+      {
+        "file": "graphics-jvm-ad2d8e4aed3ccb78d55fe65ccd66220.jar",
+        "sha256": "a5e251ccad1017c198a3ed9f9afffed1424cb8cb6c2ffada400bc04dc23c9384"
+      },
+      {
+        "file": "media-engine-jvm-c6f62af1ee45a1bdcb9d53884e7bfd9c.jar",
+        "sha256": "b0174f50fc7322f57319188101e9f8377ccf4bbefda9b430f25bc1a6b63c26fc"
+      },
+      {
+        "file": "plugin-jvm.jar",
+        "sha256": "29ef3d0a326fe3b563e34d23e5e256c1e90ac3b33485f0163e8515d04aff6340"
+      },
+      {
+        "file": "proMain-jvm.jar",
+        "sha256": "2f3bbe1a86ff7444e39478ca7fc5aac692532cb84008ff8139fb488df798d7b7"
+      },
+      {
+        "file": "shared-jvm.jar",
+        "sha256": "26300f412a9e97c9e5126bb7f0e29d2f303003c76454d13cf443a9a99b5035f7"
+      }
+    ]
+  },
+  "inputs": [
+    {
+      "file": "org.folderspan.media-widget-demo-1.0.0.fsplugin",
+      "sha256": "c2108fc157801096381ba31c2e9b152fd89a7a53398ea40a7926b93a41c706b8"
+    },
+    {
+      "file": "pattern.mp4",
+      "sha256": "2cd3d2a49764db9e56edd420a8bc7261425b5454cebe44c2ee63a942ba28af07"
+    },
+    {
+      "file": "tone.mp3",
+      "sha256": "a9bd899b24aeee60f72ef08ebcf8bb19ac160e179bb878fd4fa2acec9c0fec42"
+    }
+  ],
+  "steps": [
+    "Installed the original signed local fixture and observed the normal install review and enabled state.",
+    "Opened the same installed fixture via Toolbox into its own application window.",
+    "Enabled the software-consent state inside the disposable test profile. No account login, remote-media selection or share creation.",
+    "When the runtime tried to open the page it showed the event-queue error. Reload and reopening did not restore the page; the plugin manager reported automatic disable after repeated errors."
+  ],
+  "runtimeObservations": [
+    {
+      "capture": "resume-widget-mounted.json",
+      "messages": [
+        "Plugin event queue is full or stopped"
+      ]
+    },
+    {
+      "capture": "resume-widget-reload.json",
+      "messages": [
+        "Plugin event queue is full or stopped"
+      ]
+    },
+    {
+      "capture": "resume-final-disabled-list.json",
+      "messages": [
+        "媒体 Widget 合成样例 1.0.0 · 插件多次异常，已自动停用"
+      ]
+    }
+  ],
+  "result": {
+    "status": "failed_before_playback",
+    "sampleInstalled": true,
+    "standaloneWindowOpened": true,
+    "widgetMounted": false,
+    "videoPlayback": "not reached",
+    "seek": "not reached",
+    "audioOutput": "not reached",
+    "cause": "not isolated"
+  },
+  "cleanup": {
+    "pid": 6940,
+    "exited": true,
+    "testTaskRemoved": true,
+    "syntheticProfileRemoved": true
+  }
+}

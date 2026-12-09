@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="PluginMediaNetworkTest[jvm]" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-08T14:56:44.511Z" hostname="fedora" time="3.798">
+  <properties/>
+  <testcase name="authorizedHttpsAndOfflineResources[jvm]" classname="com.folderspan.plugin.PluginMediaNetworkTest" time="3.793"/>
+  <system-out><![CDATA[SLF4J(W): No SLF4J providers were found.
+SLF4J(W): Defaulting to no-operation (NOP) logger implementation
+SLF4J(W): See https://www.slf4j.org/codes.html#noProviders for further details.
+allowedRequests={/captions.srt=1, /captions.vtt=1, /deny-hop=5, /deny-key=1, /deny-map=1, /deny-segment=1, /deny-variant=1, /init=3, /joined=2, /key=2, /list=1, /master=1, /pattern.mp4=2, /pending-hop=1, /poster.jpg=2, /range-list=1, /segment=1, /start=1, /tone.mp3=3} verifiedRanges=2 credentialHeaders=0 unauthorizedRequests=0
+
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

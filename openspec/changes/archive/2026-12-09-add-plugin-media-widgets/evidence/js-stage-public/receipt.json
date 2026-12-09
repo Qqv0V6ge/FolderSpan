@@ -1,0 +1,51 @@
+{
+  "origin": "http://127.0.0.1:43601",
+  "checks": [
+    "signed package installed",
+    "registered plugin.web-window reached signed sample main page",
+    "video playback progress, pause and seek",
+    "video expansion in same page",
+    "audio playback progress, pause and seek"
+  ],
+  "resources": [
+    "/pattern.mp4",
+    "/poster.jpg",
+    "/tone.mp3",
+    "/poster.jpg"
+  ],
+  "pageErrors": [],
+  "browser": "148.0.7778.97",
+  "onboarding": "preconfigured for this disposable browser profile",
+  "credentialProvidedAtLoginRequest": true,
+  "videoDecoder": [
+    {
+      "tag": "VIDEO",
+      "paused": false,
+      "ready": 4,
+      "time": 0.051904,
+      "width": 320,
+      "height": 180,
+      "frames": 5,
+      "audioBytes": 2474
+    }
+  ],
+  "audioDecoder": [
+    {
+      "tag": "VIDEO",
+      "paused": true,
+      "ready": 0,
+      "time": 0,
+      "width": 0,
+      "height": 0,
+      "frames": 0,
+      "audioBytes": 0
+    },
+    {
+      "tag": "AUDIO",
+      "paused": false,
+      "ready": 4,
+      "time": 0.058955,
+      "audioBytes": 3134
+    }
+  ]
+}

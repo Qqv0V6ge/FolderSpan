@@ -1,0 +1,1 @@
+samples=32768 rms=0.000 peak=0

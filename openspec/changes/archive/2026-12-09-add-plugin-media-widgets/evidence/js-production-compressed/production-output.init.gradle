@@ -1,0 +1,12 @@
+gradle.projectsEvaluated {
+    def app = gradle.rootProject.project(':app:webApp')
+    def overrides = new File('/tmp/folderspan-media-js-prod-compressed.lb5ghtwM/webpack.config.d')
+    app.tasks.named('jsBrowserProductionWebpack').configure {
+        outputDirectory.set(new File('/tmp/folderspan-media-js-prod-compressed.lb5ghtwM/webpack'))
+        inputs.dir(overrides)
+        webpackConfigApplier({ config -> config.setConfigDirectory(overrides) } as org.gradle.api.Action)
+    }
+    app.tasks.named('jsBrowserDistribution').configure {
+        into(new File('/tmp/folderspan-media-js-prod-compressed.lb5ghtwM/distribution'))
+    }
+}

@@ -1,0 +1,2 @@
+8daae112ffc21d74df3dbe42ce26112fffe9b67908bddc15d1b6e84f89861f05  ../initial/gradlew
+542a6a1f3d469f723327e19526f825d410e59c48d983bb6caad511d8f7ddd950  ../initial/gradle.properties

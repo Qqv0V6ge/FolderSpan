@@ -1,0 +1,22 @@
+{
+  "video": {
+    "captureSha256": "47522c75f026d2e434706e11ab13a806bfde9263a3aff5562889dcc161fa27f2",
+    "sampleRateHz": 48000,
+    "decodedSampleCount": 172757,
+    "windowStartMs": 2980.0,
+    "windowDurationMs": 500.0,
+    "rms": 0.0017746996600180864,
+    "peakHz": 440.0,
+    "peakAmplitude": 0.03559180721640587
+  },
+  "audio": {
+    "captureSha256": "fe249a6c849212afe532a386aee097241318649ca68ff9ee1c4da14b7a219aab",
+    "sampleRateHz": 48000,
+    "decodedSampleCount": 37895,
+    "windowStartMs": 0.0,
+    "windowDurationMs": 500.0,
+    "rms": 0.001956137828528881,
+    "peakHz": 774.0,
+    "peakAmplitude": 0.03546859696507454
+  }
+}

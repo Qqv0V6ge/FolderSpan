@@ -1,0 +1,4 @@
+- button "Close"
+- text: 媒体 Widget 合成样例
+- heading "The plugin stopped before it could finish. Open plugin management for diagnostics, then try again."
+- button "Reload"
