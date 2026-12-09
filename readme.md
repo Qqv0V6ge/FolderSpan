@@ -10,7 +10,8 @@
   <a href="https://github.com/Qqv0V6ge/FolderSpan/releases/latest">下载 Pro</a> ·
   <a href="#界面截图">界面截图</a> ·
   <a href="#源码运行">源码运行</a> ·
-  <a href="https://github.com/Qqv0V6ge/FolderSpan/issues">问题反馈</a>
+  <a href="https://github.com/Qqv0V6ge/FolderSpan/issues">问题反馈</a> ·
+  <a href="https://afdian.com/a/folderspan">在爱发电支持 FolderSpan</a>
 </p>
 
 FolderSpan 是基于 Kotlin Multiplatform 与 Compose Multiplatform 的跨平台文件管理与分享工具。你可以在一个界面中浏览本机文件、访问已连接设备和网络存储，也可以通过链接分享文件，或创建文件同步任务。
