@@ -374,4 +374,127 @@ class PluginPageLayerTest {
             assertNull(host.focusRestoreTarget)
         }
     }
+
+    @Test
+    fun alertDialogAndPageLayersProvideBoundedConstraintsToScrollableChildren() {
+        val hScroll = """[{"op":"fillMaxWidth","fraction":1},{"op":"horizontalScroll"}]"""
+        val vScroll = """[{"op":"fillMaxWidth","fraction":1},{"op":"height","value":120},{"op":"verticalScroll"}]"""
+        for (dialogJson in listOf(
+            """{
+              "type":"AlertDialog",
+              "props":{"key":"workspace-dialog","onDismissRequest":"dismiss"},
+              "slots":{
+                "title":${text("管理工作目录")},
+                "text":{
+                  "type":"Column",
+                  "children":[
+                    {
+                      "type":"Row",
+                      "props":{"key":"dialog-tools","modifier":$hScroll},
+                      "children":[${text("添加文件夹")},${text("清空选择")}]
+                    },
+                    {
+                      "type":"LazyRow",
+                      "props":{"key":"dialog-lazy-row"},
+                      "children":[${text("懒加载行项")}]
+                    },
+                    {
+                      "type":"Column",
+                      "props":{"key":"dialog-vscroll","modifier":$vScroll},
+                      "children":[${text("垂直滚动区")}]
+                    }
+                  ]
+                },
+                "confirmButton":$confirm
+              }
+            }""",
+            """{
+              "type":"TimePickerDialog",
+              "props":{"key":"time-dialog","onDismissRequest":"dismiss"},
+              "slots":{
+                "title":${text("选择时间")},
+                "content":{
+                  "type":"Column",
+                  "children":[
+                    {
+                      "type":"Row",
+                      "props":{"key":"time-tools","modifier":$hScroll},
+                      "children":[${text("添加文件夹")}]
+                    },
+                    {
+                      "type":"LazyColumn",
+                      "props":{"key":"time-list"},
+                      "children":[${text("懒加载行项")}]
+                    }
+                  ]
+                },
+                "confirmButton":$confirm
+              }
+            }""",
+        )) {
+            runDesktopComposeUiTest(width = 960, height = 680) {
+                val node = validatePluginUiTree(flat(Json.parseToJsonElement(dialogJson)), emptySet()).copy(generation = 1)
+                setContent {
+                    MaterialTheme {
+                        PluginUiRenderer(node, emptyMap(), {})
+                    }
+                }
+                waitForIdle()
+                onNodeWithText("添加文件夹").assertIsDisplayed()
+                onNodeWithText("懒加载行项").assertIsDisplayed()
+            }
+        }
+    }
+
+    @Test
+    fun alertDialogUpdatesContentAndActionHandlersWhileOpen() = runDesktopComposeUiTest(width = 960, height = 680) {
+        fun buildDialog(generation: Long, statusText: String, enabled: Boolean, handler: String) =
+            validatePluginUiTree(
+                flat(
+                    Json.parseToJsonElement(
+                        """{
+                          "type":"AlertDialog",
+                          "props":{"key":"workspace-dialog","onDismissRequest":"dismiss"},
+                          "slots":{
+                            "title":${text("工作区目录")},
+                            "text":{
+                              "type":"Column",
+                              "children":[
+                                ${text(statusText)},
+                                {
+                                  "type":"TextButton",
+                                  "props":{"key":"add-btn","enabled":$enabled,"onClick":"$handler"},
+                                  "slots":{"content":${text("添加目录")}}
+                                }
+                              ]
+                            },
+                            "confirmButton":$confirm
+                          }
+                        }"""
+                    )
+                ),
+                emptySet(),
+            ).copy(generation = generation)
+
+        val clicked = mutableListOf<Pair<Long, String>>()
+        var current by mutableStateOf(buildDialog(1, "尚未授权目录", false, "noop"))
+        setContent {
+            MaterialTheme {
+                PluginUiRenderer(current, emptyMap(), { event -> clicked += event.generation to event.handlerId })
+            }
+        }
+        waitForIdle()
+        onNodeWithText("尚未授权目录").assertIsDisplayed()
+        onNodeWithText("添加目录").assertIsNotEnabled()
+
+        runOnIdle {
+            current = buildDialog(2, "目录授权已通过，请再点一次选择具体文件夹。", true, "pick-second")
+        }
+        waitForIdle()
+        onNodeWithText("目录授权已通过，请再点一次选择具体文件夹。").assertIsDisplayed()
+        onNodeWithText("添加目录").assertIsEnabled().performClick()
+        runOnIdle {
+            assertEquals(listOf(2L to "pick-second"), clicked)
+        }
+    }
 }

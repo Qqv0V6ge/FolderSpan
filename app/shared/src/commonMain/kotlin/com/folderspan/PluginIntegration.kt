@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalWindowInfo
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.main.DiskBase
+import com.folderspan.data.main.device.DeviceType
 import com.folderspan.di.pluginModule
 import com.folderspan.notification.NotificationPayload
 import com.folderspan.plugin.*
@@ -46,6 +47,8 @@ import org.koin.compose.koinInject
 import org.koin.core.Koin
 import org.koin.mp.KoinPlatformTools
 import strings.AppStrings
+
+internal const val MAIN_PLUGIN_HOST_ID = "main-window"
 
 internal fun pluginModules() = listOf(pluginModule)
 
@@ -87,11 +90,11 @@ fun PluginStandaloneWindowContent(
 @Composable
 internal fun PluginContentHosts() {
     val focused = LocalWindowInfo.current.isWindowFocused
-    PluginConsentHost("main-window", isWindowFocused = focused)
-    PluginFilePickerHost("main-window", isWindowFocused = focused)
+    val mainState = koinInject<MainState>()
+    PluginConsentHost(MAIN_PLUGIN_HOST_ID, isWindowFocused = focused)
+    PluginFilePickerHost(MAIN_PLUGIN_HOST_ID, isWindowFocused = focused, videoLifecycleKey = mainState.navigator?.routes?.lastOrNull())
     PluginFeedbackHost()
     val development = koinInject<PluginDevelopmentManager>()
-    val mainState = koinInject<MainState>()
     val darkTheme by mainState.currentDarkTheme.collectAsState()
     val colorScheme = MaterialTheme.colorScheme
     val devtoolsTheme = remember(darkTheme, colorScheme) { pluginDevtoolsTheme(colorScheme, darkTheme) }
@@ -149,6 +152,7 @@ internal fun pluginFileMenuActionsProvider(
     val language = currentPluginLanguage()
     val repository = koinInject<PluginRepository>()
     val manager = koinInject<PluginRuntimeManager>()
+    val picker = koinInject<PluginFilePickerController>()
     val plugins by repository.plugins.collectAsState()
     val unavailable by manager.unavailableReason.collectAsState()
     val development = koinInject<PluginDevelopmentManager>()
@@ -157,10 +161,18 @@ internal fun pluginFileMenuActionsProvider(
     val environments = if (developmentEnabled) projects.keys.mapNotNull(development::environment) else emptyList()
     val developmentPlugins = environments.associateWith { it.repository.plugins.collectAsState().value }
     return { selected, desk, path ->
-        buildPluginFileMenuActions(plugins.values, unavailable == null, selected, desk, path, manager, scope, onFailure, language = language) +
+        val capturePreviewOrigin = { popupFocused: Boolean ->
+            if (PlatformType == DeviceType.Android && popupFocused) {
+                picker.videoPreview.captureFocusedFileMenu(MAIN_PLUGIN_HOST_ID)
+            } else {
+                picker.videoPreview.capture(MAIN_PLUGIN_HOST_ID)
+            }
+        }
+        buildPluginFileMenuActions(plugins.values, unavailable == null, selected, desk, path, manager, scope, onFailure,
+            capturePreviewOrigin, language = language) +
             environments.flatMap { environment ->
                 buildPluginFileMenuActions(developmentPlugins[environment].orEmpty().values, true, selected, desk, path,
-                    environment.runtime, scope, onFailure, "development/${environment.projectId}/",
+                    environment.runtime, scope, onFailure, capturePreviewOrigin, "development/${environment.projectId}/",
                     { development.environment(environment.projectId) === environment }, language)
             }
     }

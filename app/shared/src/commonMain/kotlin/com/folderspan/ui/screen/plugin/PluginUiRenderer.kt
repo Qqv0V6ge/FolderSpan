@@ -411,6 +411,12 @@ private fun PluginNodeContent(node: PluginUiNode, context: PluginRenderContext, 
             if (width > 0) drawRect(color, Offset(width / 2, width / 2), Size(size.width - width, size.height - width), style = Stroke(width))
         }
     } else base
+    if (node.type == "VideoPreview" || node.type == "AudioPlayer") {
+        key(context.generation, node.type, node.properties["source"]) {
+            PluginInlineMedia(node, context, decorated)
+        }
+        return
+    }
     if (node.type == "Canvas" || node.type == "Chart") {
         val handle = requireNotNull(node.graphicsSurface)
         val theme = currentPluginGraphicsTheme()
@@ -486,7 +492,8 @@ internal fun PluginControllerEffect(
     context: PluginRenderContext,
     state: () -> JsonObject,
     settled: () -> Boolean = { true },
-    execute: suspend (String, JsonElement) -> JsonElement,
+    mediaCommand: (suspend (String, JsonElement, PluginVideoPreviewOrigin?) -> JsonElement)? = null,
+    execute: suspend (String, JsonElement) -> JsonElement = { _, _ -> error("Unknown controller command") },
 ) {
     if ("controller" !in node.properties) return
     val latestContext by rememberUpdatedState(context)
@@ -494,27 +501,26 @@ internal fun PluginControllerEffect(
     val latestState by rememberUpdatedState(state)
     val latestSettled by rememberUpdatedState(settled)
     val latestExecute by rememberUpdatedState(execute)
-    val queue = remember(context.generation, node.text("key")) { Channel<JsonObject>(16) }
+    val latestMediaCommand by rememberUpdatedState(mediaCommand)
+    val queue = remember(context.generation, node.text("key")) { Channel<Pair<JsonObject, PluginVideoPreviewOrigin?>>(16) }
     var enqueued by remember(queue) { mutableLongStateOf(0) }
     SideEffect {
         val commands =
             (node.properties.getValue("controller") as JsonObject)["commands"] as JsonArray
         commands.filterIsInstance<JsonObject>().forEach { command ->
             val id = command.getValue("id").jsonPrimitive.long
-            if (id > enqueued && queue.trySend(command).isSuccess) enqueued = id
+            if (id > enqueued && queue.trySend(command to context.frame.mediaGesture).isSuccess) enqueued = id
         }
     }
     DisposableEffect(queue) { onDispose { queue.close() } }
     LaunchedEffect(queue) {
-        suspend fun perform(command: JsonObject) {
+        suspend fun perform(command: JsonObject, origin: PluginVideoPreviewOrigin?) {
             var result: JsonElement = JsonNull
             var failure: String? = null
             try {
-                result =
-                    latestExecute(
-                        command.getValue("method").jsonPrimitive.content,
-                        command.getValue("args"),
-                    )
+                val method = command.getValue("method").jsonPrimitive.content
+                val args = command.getValue("args")
+                result = latestMediaCommand?.invoke(method, args, origin) ?: latestExecute(method, args)
             } catch (cancelled: CancellationException) {
                 coroutineContext.ensureActive()
                 failure = "Controller operation interrupted"
@@ -532,15 +538,15 @@ internal fun PluginControllerEffect(
                 },
             )
         }
-        for (command in queue) {
+        for ((command, origin) in queue) {
             val kind = (latestNode.properties["controller"] as JsonObject).string("kind")
             val method = command.string("method")
             if (
                 kind == "snackbar" && method == "showSnackbar" ||
                     kind == "tooltip" && method == "show"
             )
-                launch { perform(command) }
-            else perform(command)
+                launch { perform(command, origin) }
+            else perform(command, origin)
         }
     }
     LaunchedEffect(queue) {

@@ -40,6 +40,8 @@ class FolderSpanTrayIconTest {
             Image.makeFromEncoded(pngBytes).use { image ->
                 assertTrue(image.width > 0)
                 assertTrue(image.height > 0)
+                assertEquals(image.width % 256, icoBytes[6].toInt() and 0xff)
+                assertEquals(image.height % 256, icoBytes[7].toInt() and 0xff)
             }
 
             assertContentEquals(ICO_HEADER, icoBytes.copyOfRange(0, ICO_HEADER.size))

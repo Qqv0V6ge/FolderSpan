@@ -19,16 +19,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -628,7 +629,7 @@ data class FileMenuAction(
     val title: String,
     val pluginIcon: @Composable () -> Unit,
     val icon: @Composable () -> Unit,
-    val onClick: () -> Unit,
+    val onClick: (popupFocused: Boolean) -> Unit,
 )
 
 @Composable
@@ -672,6 +673,7 @@ fun FileMenu(
             expanded = menuExpanded,
             onDismissRequest = { updateExpanded(false) }
         ) {
+            val popupWindowInfo = LocalWindowInfo.current
             FileMenuItems(
                 permission = resolvedPermission,
                 isFavorite = isFavorite,
@@ -689,6 +691,7 @@ fun FileMenu(
                 onStorageCopy = onStorageCopy,
                 onStorageVersions = onStorageVersions,
                 onStorageSharing = onStorageSharing,
+                popupHasFocus = { popupWindowInfo.isWindowFocused },
             )
         }
     }
@@ -728,6 +731,7 @@ internal fun FileMenuItems(
     onStorageCopy: (() -> Unit)? = null,
     onStorageVersions: (() -> Unit)? = null,
     onStorageSharing: (() -> Unit)? = null,
+    popupHasFocus: () -> Boolean = { false },
 ) {
     val hasFileOperations = permission.copy || permission.move || permission.delete
     val hasConfigOperations = permission.read || permission.rename
@@ -904,7 +908,7 @@ internal fun FileMenuItems(
             key(pluginId) {
                 val first = actions.first()
                 if (actions.size == 1) {
-                    PluginFileMenuItem(first, "${first.title} · ${first.pluginName}", onMenuDismiss)
+                    PluginFileMenuItem(first, "${first.title} · ${first.pluginName}", onMenuDismiss, popupHasFocus)
                 } else {
                     PluginFileSubmenu(actions, onMenuDismiss)
                 }
@@ -930,6 +934,7 @@ private fun PluginFileSubmenu(actions: List<FileMenuAction>, onMenuDismiss: () -
             popupPositionProvider = MenuDefaults.rememberDropdownMenuPopupPositionProvider(MenuAnchorPosition.End),
             properties = PopupProperties(focusable = true),
         ) {
+            val popupWindowInfo = LocalWindowInfo.current
             val focusManager = LocalFocusManager.current
             val firstActionFocus = remember { FocusRequester() }
             LaunchedEffect(expanded) {
@@ -964,6 +969,7 @@ private fun PluginFileSubmenu(actions: List<FileMenuAction>, onMenuDismiss: () -
                                     expanded = false
                                     onMenuDismiss()
                                 },
+                                popupHasFocus = { popupWindowInfo.isWindowFocused },
                             )
                         }
                     }
@@ -978,6 +984,7 @@ private fun PluginFileMenuItem(
     action: FileMenuAction,
     title: String,
     onMenuDismiss: () -> Unit,
+    popupHasFocus: () -> Boolean,
     modifier: Modifier = Modifier,
 ) {
     DropdownMenuItem(
@@ -985,8 +992,9 @@ private fun PluginFileMenuItem(
         modifier = modifier,
         leadingIcon = action.icon,
         onClick = {
+            val popupFocused = popupHasFocus()
             onMenuDismiss()
-            action.onClick()
+            action.onClick(popupFocused)
         },
     )
 }

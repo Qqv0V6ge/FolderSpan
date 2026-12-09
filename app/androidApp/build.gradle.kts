@@ -102,7 +102,14 @@ configurations.matching { it.name == "releaseRuntimeClasspath" }.configureEach {
 
 android {
     namespace = "com.folderspan"
-    compileSdk = libs.versions.android.compileSdk.get().toInt()
+    val androidApi = libs.versions.android.compileSdk.get().toInt()
+    if (rootProject.findProject(":plugin") != null) {
+        compileSdk {
+            version = release(androidApi) { minorApiLevel = 1 }
+        }
+    } else {
+        compileSdk = androidApi
+    }
 
     signingConfigs {
         if (hasDebugSigning) {

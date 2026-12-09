@@ -10,7 +10,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.dp
-import com.kdroid.composetray.utils.IconRenderProperties
+import com.folderspan.DesktopTrayIconRenderProperties
 import kotlinx.coroutines.Dispatchers
 import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.EncodedImageFormat
@@ -29,12 +29,15 @@ internal data class FolderSpanTrayIconFiles(
 )
 
 internal fun renderFolderSpanTrayIconFiles(fillColor: Color): FolderSpanTrayIconFiles {
-    val renderProperties = IconRenderProperties.forCurrentOperatingSystem()
+    val renderProperties = DesktopTrayIconRenderProperties.forCurrentOperatingSystem()
     val pngBytes = renderFolderSpanTrayIconPng(fillColor, renderProperties)
     val pngFile = createTrayIconFile(".png", pngBytes)
     val icoFile = createTrayIconFile(
         suffix = ".ico",
-        bytes = pngBytes.toIco(renderProperties.targetWidth, renderProperties.targetHeight),
+        bytes = pngBytes.toIco(
+            width = if (renderProperties.requiresScaling) renderProperties.targetWidth else renderProperties.sceneWidth,
+            height = if (renderProperties.requiresScaling) renderProperties.targetHeight else renderProperties.sceneHeight,
+        ),
     )
     return FolderSpanTrayIconFiles(
         iconPath = pngFile.toComposeNativeTrayPath(),
@@ -49,7 +52,7 @@ internal fun composeNativeTrayPathToFile(path: String): File =
 
 private fun renderFolderSpanTrayIconPng(
     fillColor: Color,
-    renderProperties: IconRenderProperties,
+    renderProperties: DesktopTrayIconRenderProperties,
 ): ByteArray {
     val scene = ImageComposeScene(
         width = renderProperties.sceneWidth,

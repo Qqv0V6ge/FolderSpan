@@ -2,6 +2,10 @@
 
 下方已保存的平台和网络证据使用迁移前的独立插件 `org.folderspan.media-widget-demo`、`main` 页及原签包，保留其历史测试对象和结果。当前媒体示例已并入 `plugin/examples/sdk-showcase/`，从「SDK 功能示例」目录打开 `media` 页面；当前整合尚未重跑这批平台矩阵。夹具现位于 `plugin/examples/sdk-showcase/fixtures/media/`。历史原签包 SHA-256 为 `c2108fc157801096381ba31c2e9b152fd89a7a53398ea40a7926b93a41c706b8`，复核历史证据时仍使用原验收附件 `org.folderspan.media-widget-demo-1.0.0.fsplugin` 及对应的 `SIGNED_FIXTURE`。历史构建产物和本机夹具链接不随 Git 源码提交；[签名回执](evidence/signed-sample/verification.json)用于核对原包。
 
+## 归档提交前源码复验
+
+在本机 Fedora x86_64 用隔离源码快照验证本次待提交的客户端和私有插件代码，未带入其他工作区改动。已通过桌面 Kotlin 编译，以及 `PluginMediaCommitTest`、`PluginMediaWidgetSchemaTest`、`PluginVideoPreviewTest` 共 12 项 JVM 专项。仓内 SDK Showcase 使用同次宿主构建的 SDK 成功生成临时签名示例包；通用插件模板仍使用发布的 SDK。签名为临时测试身份，产物和密钥不随提交。这次源码复验不替代原来的各平台实播。
+
 ## SDK
 
 最终 SDK tarball SHA-256 为 `ca6e5b94e0fd330a8b78ac691f8cd53e665f8935eb52f5b945bb38255b089522`。运行时模块 `@folderspan/sdk` 的 ABI 为 `1`。隔离构建与 43 项定向测试通过，Web SDK 加载器已对新样例和五个旧签名包完成验签、加载和字节核对。测试还覆盖了倍速、响度和均衡器边界及篡改拒绝。[SDK 与签名包回执](evidence/compatibility/sdk.json)

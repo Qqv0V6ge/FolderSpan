@@ -38,6 +38,9 @@ kotlin {
                 else -> null
             }
             if (includePlugin && mode != null) linkSyncTask.configure {
+                val skikoRuntime = tasks.named<Sync>("preparePluginSkikoRuntime${targetName.replaceFirstChar(Char::uppercaseChar)}")
+                dependsOn(skikoRuntime)
+                from.from(skikoRuntime.map { it.destinationDir })
                 dependsOn(":plugin:packagePluginGraphicsWorker${targetName.replaceFirstChar(Char::uppercaseChar)}$mode")
                 from.from(project(":plugin").layout.buildDirectory.dir("generated/worker-graphics/$targetName/${mode.lowercase()}"))
                 from.from(rootProject.file("plugin/graphics/src/webMain/resources"))
@@ -71,6 +74,25 @@ tasks.withType<KotlinWebpack>().matching { it.name.endsWith("ProductionWebpack")
 if (includePlugin) {
     tasks.withType<KotlinWebpack>().configureEach {
         inputs.file(rootProject.file("plugin/webpack-worker-resources.cjs"))
+    }
+    // Webpack carries the Worker sidecars as assets and ProcessResources carries their originals.
+    val quickJsFiles = setOf("quickjs-custom/LICENSE", "quickjs-custom/emscripten-module.mjs", "quickjs-custom/emscripten-module.wasm")
+    val workerSource = rootProject.layout.projectDirectory.dir("plugin/src/webMain/resources")
+    val webDistributions = setOf(
+        "jsBrowserDistribution", "wasmJsBrowserDistribution",
+        "jsBrowserDevelopmentExecutableDistribution", "wasmJsBrowserDevelopmentExecutableDistribution",
+    )
+    tasks.withType<AbstractCopyTask>().matching { it.name in webDistributions }.configureEach {
+        inputs.files(quickJsFiles.map { workerSource.file(it) })
+        eachFile {
+            val resource = relativePath.pathString
+            if (resource in quickJsFiles) {
+                check(file.readBytes().contentEquals(workerSource.file(resource).asFile.readBytes())) {
+                    "The Web distribution QuickJS resource differs from its production input: $resource"
+                }
+                duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+            }
+        }
     }
     // Rebuilt graphics KLIBs need whole linking to retain scalar companions and unique vTables.
     tasks.withType<KotlinJsIrLink>().configureEach {

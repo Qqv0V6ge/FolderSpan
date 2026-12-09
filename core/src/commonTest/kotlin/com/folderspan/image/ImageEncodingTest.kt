@@ -5,11 +5,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.v2.runComposeUiTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
+@OptIn(ExperimentalTestApi::class)
 class ImageEncodingTest {
     @Test
     fun supportedFormatsReportMatchingContentTypes() {
@@ -19,7 +22,7 @@ class ImageEncodingTest {
     }
 
     @Test
-    fun pngRoundTripPreservesDimensions() {
+    fun pngRoundTripPreservesDimensions() = runComposeUiTest {
         val source = patternedImage(width = 17, height = 11)
 
         val encoded = encodeImage(source, ImageFormat.Png).getOrThrow()
@@ -32,7 +35,7 @@ class ImageEncodingTest {
     }
 
     @Test
-    fun jpegQualityOrderingDoesNotGrowAtLowerQuality() {
+    fun jpegQualityOrderingDoesNotGrowAtLowerQuality() = runComposeUiTest {
         val source = patternedImage(width = 96, height = 96)
 
         val lowQuality = encodeImage(source, ImageFormat.Jpeg, quality = 35).getOrThrow()
@@ -53,7 +56,7 @@ class ImageEncodingTest {
     }
 
     @Test
-    fun unavailableFormatReturnsTypedFailureWithoutSubstitution() {
+    fun unavailableFormatReturnsTypedFailureWithoutSubstitution() = runComposeUiTest {
         val failure = encodeImageWith(
             image = patternedImage(width = 4, height = 4),
             format = ImageFormat.WebP,

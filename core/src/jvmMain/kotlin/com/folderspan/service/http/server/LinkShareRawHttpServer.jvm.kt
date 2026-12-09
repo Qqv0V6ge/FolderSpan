@@ -9,6 +9,7 @@ import com.folderspan.service.http.server.linkshare.LinkShareHttpResponse
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponseBody
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponseBodyWriter
 import com.folderspan.service.http.server.linkshare.LinkShareRequestBodyLimits
+import com.folderspan.service.http.server.linkshare.encodeLinkShareResponseHead
 import com.folderspan.service.http.tls.DeviceTlsIdentity
 import com.folderspan.service.http.tls.restrictToModernTls
 import com.folderspan.utils.LogKit
@@ -152,12 +153,16 @@ internal class LinkShareRawHttpServer(
                 var responseStarted = false
                 try {
                     client.soTimeout = SOCKET_TIMEOUT_MS
+                    client.tcpNoDelay = true
                     if (client is SSLSocket) client.startHandshake()
+                    val socketInput = client.getInputStream()
+                    // Upgrade handlers read directly from the socket and must not lose prefetched bytes.
+                    val input = if (upgrade == null) socketInput.buffered() else socketInput
                     val output = client.getOutputStream()
                     while (currentCoroutineContext().isActive) {
                         responseStarted = false
                         val request = try {
-                            parseRequest(client)
+                            parseRequest(client, input)
                         } catch (_: EOFException) {
                             break
                         }
@@ -200,8 +205,7 @@ internal class LinkShareRawHttpServer(
         }
     }
 
-    private fun parseRequest(socket: Socket): LinkShareHttpRequest {
-        val input = socket.getInputStream()
+    private fun parseRequest(socket: Socket, input: InputStream): LinkShareHttpRequest {
         val requestLine = input.readHttpLine().takeIf { item -> item.isNotBlank() }
             ?: throw EOFException(AppStrings.ui_empty_request_line)
         val requestParts = requestLine.split(" ")
@@ -315,9 +319,7 @@ internal class LinkShareRawHttpServer(
         response: LinkShareHttpResponse,
         headers: List<LinkShareHttpHeader>,
     ) {
-        writeAscii("HTTP/1.1 ${response.statusCode} ${response.reasonPhrase}\r\n")
-        headers.forEach { header -> writeAscii("${header.name}: ${header.value}\r\n") }
-        writeAscii("\r\n")
+        write(response.encodeLinkShareResponseHead(headers))
     }
 
     private class FixedOutputWriter(private val output: OutputStream) : LinkShareHttpResponseBodyWriter {
@@ -472,10 +474,6 @@ internal class LinkShareRawHttpServer(
             ?.map { item -> item.trim().lowercase() }
             .orEmpty()
         return "close" !in connectionTokens
-    }
-
-    private fun OutputStream.writeAscii(value: String) {
-        write(value.encodeToByteArray())
     }
 
     companion object {

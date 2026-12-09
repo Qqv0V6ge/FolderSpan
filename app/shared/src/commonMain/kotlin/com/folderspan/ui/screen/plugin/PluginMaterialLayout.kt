@@ -18,6 +18,7 @@ import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.*
@@ -336,11 +337,11 @@ internal fun nativePluginModifier(
                     )
                 "clip" -> modifier.clip(pluginShape(operation.string("shape")))
                 "verticalScroll" ->
-                    modifier.verticalScroll(
+                    modifier.guardBoundedHeight(context).verticalScroll(
                         context.viewState.scrolls.getOrPut(node.text("key")) { ScrollState(0) }
                     )
                 "horizontalScroll" ->
-                    modifier.horizontalScroll(
+                    modifier.guardBoundedWidth(context).horizontalScroll(
                         context.viewState.scrolls.getOrPut(node.text("key")) { ScrollState(0) }
                     )
                 "semantics" -> {
@@ -370,6 +371,30 @@ internal fun nativePluginModifier(
     }
     return modifier
 }
+
+internal fun Modifier.guardBoundedWidth(context: PluginRenderContext): Modifier =
+    layout { measurable, constraints ->
+        val safe =
+            if (constraints.hasBoundedWidth) constraints
+            else {
+                val fallback = context.overlays.coordinates?.size?.width?.takeIf { it > 0 } ?: 560.dp.roundToPx()
+                constraints.copy(maxWidth = fallback.coerceAtLeast(constraints.minWidth))
+            }
+        val placeable = measurable.measure(safe)
+        layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
+    }
+
+internal fun Modifier.guardBoundedHeight(context: PluginRenderContext): Modifier =
+    layout { measurable, constraints ->
+        val safe =
+            if (constraints.hasBoundedHeight) constraints
+            else {
+                val fallback = context.overlays.coordinates?.size?.height?.takeIf { it > 0 } ?: 560.dp.roundToPx()
+                constraints.copy(maxHeight = fallback.coerceAtLeast(constraints.minHeight))
+            }
+        val placeable = measurable.measure(safe)
+        layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
+    }
 
 internal val LocalPluginAppBarScrollBehavior =
     staticCompositionLocalOf<TopAppBarScrollBehavior?> { null }
@@ -517,7 +542,7 @@ internal fun PluginMaterialLayout(
             }
             if (node.type == "LazyColumn")
                 LazyColumn(
-                    modifier,
+                    modifier.guardBoundedHeight(context),
                     state,
                     pluginPadding(node.properties["contentPadding"]),
                     node.flag("reverseLayout"),
@@ -528,7 +553,7 @@ internal fun PluginMaterialLayout(
                 )
             else
                 LazyRow(
-                    modifier,
+                    modifier.guardBoundedWidth(context),
                     state,
                     pluginPadding(node.properties["contentPadding"]),
                     node.flag("reverseLayout"),
@@ -653,7 +678,7 @@ internal fun PluginMaterialLayout(
             if (node.type == "LazyVerticalGrid")
                 LazyVerticalGrid(
                     GridCells.Fixed(node.integer("columns")),
-                    modifier,
+                    modifier.guardBoundedHeight(context),
                     state,
                     pluginPadding(node.properties["contentPadding"]),
                     node.flag("reverseLayout"),
@@ -665,7 +690,7 @@ internal fun PluginMaterialLayout(
             else
                 LazyHorizontalGrid(
                     GridCells.Fixed(node.integer("rows")),
-                    modifier,
+                    modifier.guardBoundedWidth(context),
                     state,
                     pluginPadding(node.properties["contentPadding"]),
                     node.flag("reverseLayout"),

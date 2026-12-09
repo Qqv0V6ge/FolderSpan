@@ -12,6 +12,11 @@ fun closeDesktopPluginWindow(@Suppress("UNUSED_PARAMETER") session: DesktopPlugi
 
 fun closeAllDesktopPluginWindows() = Unit
 
+fun recoverDesktopPluginWindowCrash(
+    @Suppress("UNUSED_PARAMETER") koin: Koin,
+    @Suppress("UNUSED_PARAMETER") session: DesktopPluginWindowSession,
+) = Unit
+
 fun observeDesktopPluginSleep(): AutoCloseable = AutoCloseable {}
 
 suspend fun runDesktopPluginCommand(koin: Koin, id: String, output: (String) -> Unit, error: (String) -> Unit): Int {

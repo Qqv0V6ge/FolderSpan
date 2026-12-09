@@ -9,6 +9,7 @@ import android.system.OsConstants
 import androidx.core.net.toUri
 import com.folderspan.androidContext
 import com.folderspan.data.file.FileSimpleInfo
+import com.folderspan.service.http.server.linkshare.LINK_SHARE_STREAM_BUFFER_BYTES
 import com.folderspan.service.http.server.linkshare.LinkShareFileDelivery
 import com.folderspan.service.http.server.linkshare.LinkShareFilePresentation
 import com.folderspan.service.http.server.linkshare.LinkShareHttpRequest
@@ -41,15 +42,6 @@ actual class HttpShareFileServer actual constructor(callbacks: PlatformHttpCallb
             val httpsPort = defaultLinkShareHttpsPort(port)
             val internalHttpPort = if (httpsPort != null) allocateInternalServerPort(port) else port
             val internalHttpsPort = httpsPort?.let { allocateInternalServerPort(port, internalHttpPort) }
-            if (httpsPort != null && internalHttpsPort != null) {
-                schemeSwitchingHttpProxy.start(
-                    publicHttpPort = port,
-                    internalHttpPort = internalHttpPort,
-                    internalTlsPort = internalHttpsPort,
-                    bindLan = true,
-                    allowPlainHttpOnLan = true,
-                )
-            }
             configureLinkSharePorts(port, httpsPort)
             LogKit.i(
                 AppStrings.ui_start_httpsharefileserver_raw_http_https_port_arg0.format(arg0 = (port).toString()) +
@@ -68,6 +60,16 @@ actual class HttpShareFileServer actual constructor(callbacks: PlatformHttpCallb
                 val https = LinkShareRawHttpServer("https") { request -> dispatchLinkShareRequest(request) }
                 https.start(port = internalHttpsPort, host = "127.0.0.1", tls = true)
                 httpsServer = https
+                schemeSwitchingHttpProxy.start(
+                    publicHttpPort = port,
+                    internalHttpPort = internalHttpPort,
+                    internalTlsPort = internalHttpsPort,
+                    bindLan = true,
+                    allowPlainHttpOnLan = true,
+                    directHttpHandler = { socket, input ->
+                        http.handleProxiedPlainClient(socket, input, fallbackPort = internalHttpPort)
+                    },
+                )
             }
 
             callbacks.running(true)
@@ -198,8 +200,9 @@ actual class HttpShareFileServer actual constructor(callbacks: PlatformHttpCallb
         ) {
             input.use { stream ->
                 if (range.offset > 0L) stream.skipFully(range.offset)
-                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
                 var remaining = range.contentLength
+                val maxRead = LINK_SHARE_STREAM_BUFFER_BYTES.toLong()
+                val buffer = ByteArray(minOf(remaining ?: maxRead, maxRead).toInt())
                 while (remaining == null || remaining > 0L) {
                     val readLength = remaining?.let { item -> minOf(buffer.size.toLong(), item).toInt() } ?: buffer.size
                     val read = stream.read(buffer, 0, readLength)

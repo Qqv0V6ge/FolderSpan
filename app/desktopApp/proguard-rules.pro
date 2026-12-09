@@ -4,3 +4,6 @@
 
 # QuickJS JNI entry points and callback models.
 -keep class com.dokar.quickjs.** { *; }
+
+# Tao, tray and media native libraries resolve JNI classes and callbacks by name.
+-keep class dev.nucleusframework.** { *; }

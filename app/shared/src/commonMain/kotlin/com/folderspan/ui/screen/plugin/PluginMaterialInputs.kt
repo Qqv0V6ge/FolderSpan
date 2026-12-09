@@ -557,6 +557,7 @@ internal fun PluginMaterialInputs(
                     Column(
                         Modifier.horizontalScroll(rememberScrollState())
                             .verticalScroll(rememberScrollState())
+                            .sizeIn(minWidth = 280.dp, maxWidth = 560.dp, maxHeight = 560.dp)
                             .padding(24.dp),
                         verticalArrangement = Arrangement.spacedBy(24.dp),
                     ) {

@@ -2,6 +2,7 @@ package com.folderspan
 
 import com.folderspan.plugin.PluginApiException
 import com.folderspan.plugin.PluginAuthorizationException
+import com.folderspan.plugin.PluginDevelopmentManager
 import com.folderspan.plugin.PluginRepository
 import com.folderspan.plugin.PluginRuntimeManager
 import com.folderspan.plugin.PluginStorageCoordinator
@@ -37,6 +38,23 @@ val desktopPluginWindows: StateFlow<List<DesktopPluginWindowSession>> = Platform
 fun closeDesktopPluginWindow(session: DesktopPluginWindowSession) = PlatformPluginWindowLauncher.controller.close(session)
 
 fun closeAllDesktopPluginWindows() = PlatformPluginWindowLauncher.controller.closeAll()
+
+fun recoverDesktopPluginWindowCrash(koin: Koin, session: DesktopPluginWindowSession) {
+    closeDesktopPluginWindow(session)
+    val scope = koin.getOrNull<CoroutineScope>(named("pluginScope")) ?: return
+    val target = session.target
+    scope.launch {
+        runCatching {
+            val projectId = target.projectId
+            if (projectId != null) {
+                koin.getOrNull<PluginDevelopmentManager>()
+                    ?.environment(projectId)?.runtime?.stop(target.pluginId)
+            } else {
+                koin.getOrNull<PluginRuntimeManager>()?.stop(target.pluginId)
+            }
+        }
+    }
+}
 
 fun observeDesktopPluginSleep(): AutoCloseable = createDesktopPluginSleepObserver()
 

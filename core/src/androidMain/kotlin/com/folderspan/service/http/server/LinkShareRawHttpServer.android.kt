@@ -9,6 +9,7 @@ import com.folderspan.service.http.server.linkshare.LinkShareHttpResponse
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponseBody
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponseBodyWriter
 import com.folderspan.service.http.server.linkshare.LinkShareRequestBodyLimits
+import com.folderspan.service.http.server.linkshare.encodeLinkShareResponseHead
 import com.folderspan.service.http.tls.DeviceTlsIdentity
 import com.folderspan.service.http.tls.restrictToModernTls
 import com.folderspan.utils.LogKit
@@ -58,18 +59,12 @@ internal class LinkShareRawHttpServer(
                 LogKit.i(AppStrings.ui_linksharerawhttpserver_arg0_starts_listening_arg1_arg2.format(arg0 = scheme, arg1 = host ?: "0.0.0.0", arg2 = (port).toString()))
                 while (isActive) {
                     val client = withContext(Dispatchers.IO) { socket.accept() }
-                    if (!clientSemaphore.tryAcquire()) {
-                        LogKit.w(AppStrings.ui_linksharerawhttpserver_arg0_number_connections_has_reached_upper_limit_new.format(arg0 = scheme))
-                        runCatching { client.close() }
-                        continue
-                    }
-                    trackClient(client)
+                    if (!admitClient(client)) continue
                     launch {
                         try {
                             handleClient(client)
                         } finally {
-                            untrackClient(client)
-                            clientSemaphore.release()
+                            releaseClient(client)
                         }
                     }
                 }
@@ -108,16 +103,34 @@ internal class LinkShareRawHttpServer(
 
     fun isRunning(): Boolean = serverSocket != null && acceptJob?.isActive == true
 
-    private fun trackClient(socket: Socket) {
-        synchronized(activeClients) {
-            activeClients += socket
+    suspend fun handleProxiedPlainClient(socket: Socket, input: InputStream, fallbackPort: Int) {
+        check(scheme == "http")
+        if (!admitClient(socket)) return
+        try {
+            // Keep the logical peer used for share authorization before bypassing the loopback hop.
+            handleClient(socket, input, fallbackPort, remoteHost = "127.0.0.1")
+        } finally {
+            releaseClient(socket)
         }
     }
 
-    private fun untrackClient(socket: Socket) {
+    private fun admitClient(socket: Socket): Boolean {
+        if (!clientSemaphore.tryAcquire()) {
+            LogKit.w(AppStrings.ui_linksharerawhttpserver_arg0_number_connections_has_reached_upper_limit_new.format(arg0 = scheme))
+            runCatching { socket.close() }
+            return false
+        }
+        synchronized(activeClients) {
+            activeClients += socket
+        }
+        return true
+    }
+
+    private fun releaseClient(socket: Socket) {
         synchronized(activeClients) {
             activeClients -= socket
         }
+        clientSemaphore.release()
     }
 
     private fun closeActiveClients() {
@@ -145,18 +158,25 @@ internal class LinkShareRawHttpServer(
         }
     }
 
-    private suspend fun handleClient(socket: Socket) {
+    private suspend fun handleClient(
+        socket: Socket,
+        prefetchedInput: InputStream? = null,
+        fallbackPort: Int = socket.localPort,
+        remoteHost: String? = socket.inetAddress?.hostAddress,
+    ) {
         socket.use { client ->
             withContext(Dispatchers.IO) {
                 var responseStarted = false
                 try {
                     client.soTimeout = SOCKET_TIMEOUT_MS
+                    client.tcpNoDelay = true
                     if (client is SSLSocket) client.startHandshake()
+                    val input = prefetchedInput ?: client.getInputStream().buffered()
                     val output = client.getOutputStream()
                     while (currentCoroutineContext().isActive) {
                         responseStarted = false
                         val request = try {
-                            parseRequest(client)
+                            parseRequest(input, fallbackPort, remoteHost)
                         } catch (_: EOFException) {
                             break
                         }
@@ -196,8 +216,7 @@ internal class LinkShareRawHttpServer(
         }
     }
 
-    private fun parseRequest(socket: Socket): LinkShareHttpRequest {
-        val input = socket.getInputStream()
+    private fun parseRequest(input: InputStream, fallbackPort: Int, remoteHost: String?): LinkShareHttpRequest {
         val requestLine = input.readHttpLine().takeIf { item -> item.isNotBlank() }
             ?: throw EOFException(AppStrings.ui_empty_request_line)
         val requestParts = requestLine.split(" ")
@@ -243,12 +262,12 @@ internal class LinkShareRawHttpServer(
             isUpload -> InputStreamLinkShareRequestBody(input, contentLength)
             else -> LinkShareHttpRequestBody.Bytes(input.readExactCapped(contentLength.toInt(), maxBodyBytes))
         }
-        val endpoint = headerMap.hostAndPort(socket.localPort)
+        val endpoint = headerMap.hostAndPort(fallbackPort)
         return LinkShareHttpRequest.from(
             method = method,
             rawUri = target,
             headers = headerMap,
-            remoteHost = socket.inetAddress?.hostAddress,
+            remoteHost = remoteHost,
             scheme = scheme,
             host = endpoint.first,
             port = endpoint.second,
@@ -311,9 +330,7 @@ internal class LinkShareRawHttpServer(
         response: LinkShareHttpResponse,
         headers: List<LinkShareHttpHeader>,
     ) {
-        writeAscii("HTTP/1.1 ${response.statusCode} ${response.reasonPhrase}\r\n")
-        headers.forEach { header -> writeAscii("${header.name}: ${header.value}\r\n") }
-        writeAscii("\r\n")
+        write(response.encodeLinkShareResponseHead(headers))
     }
 
     private class FixedOutputWriter(private val output: OutputStream) : LinkShareHttpResponseBodyWriter {
@@ -468,10 +485,6 @@ internal class LinkShareRawHttpServer(
             ?.map { item -> item.trim().lowercase() }
             .orEmpty()
         return "close" !in connectionTokens
-    }
-
-    private fun OutputStream.writeAscii(value: String) {
-        write(value.encodeToByteArray())
     }
 
     companion object {

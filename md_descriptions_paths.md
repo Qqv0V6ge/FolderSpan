@@ -120,7 +120,7 @@
 - docs / 跨模块文档分类、主题索引与维护约定：docs/README.md
 - docs/delivery / App Store 普通版中英文上架准备、Apple 隐私清单、Mac 商店沙盒目录书签、本机库加载适配、签名打包命令、各平台检查结果与生产验收边界，含可跳过协议的本地模式、功能解锁与 Web 执行设备边界：docs/delivery/appstore-preparation.md
 - docs/delivery / 普通版 iOS 与 macOS 的法国销售状态、加密实现清单、ANSSI 申报、Apple 文稿关联与恢复法国供应待办：docs/delivery/app-store-france-launch.md
-- docs/delivery / FolderSpan CI 单 Pro 单格式与本地多格式打包、Pro 与插件子模块启用规则、Android、桌面端（含 macOS 中英文原生安装器、签名公证、双架构 Linux 与 Windows ARM64 createReleaseDistributable 便携包及原生 WebRTC 限制）、原生 FolderSpanHeadless 的启动与无内置界面、JS/Wasm 便携打包、iOS 普通版与 Pro 版及网页端发布版打包命令、Apple CI 自动签名与版本覆盖、JS/Wasm 独立分发与可选兼容合包、体积优化与字体回退、网页端编译内存、签名准备及产物位置：docs/delivery/release-packaging.md
+- docs/delivery / FolderSpan CI 单 Pro 单格式与本地多格式打包、Pro 与插件子模块启用规则、Android、桌面端（含 macOS 中英文原生安装器、签名公证、双架构 Linux 与 Windows ARM64 便携包、Nucleus/Tao 原生库、Linux GStreamer 视频依赖、Linux x64 EGL 和 Windows x64 BGRA 重建锁）、原生 FolderSpanHeadless 的启动与无内置界面、JS/Wasm 便携打包、iOS 普通版与 Pro 版及网页端发布版打包命令、Apple CI 自动签名与版本覆盖、JS/Wasm 独立分发与可选兼容合包、体积优化与字体回退、网页端编译内存、签名准备及产物位置：docs/delivery/release-packaging.md
 - docs/delivery / FolderSpan master 分支持续集成与预览触发、私有 Pro 与插件子模块及各自的只读访问令牌配置、共享 Linux 虚拟显示与音频测试环境、macOS 原生安装器测试与打包、Apple 商店签名与官网公证工作流入口、X11 输入扩展运行库及分支缓存、正式网关与网页端内存/超时配置、JS/Wasm 独立目标、Pro 单版本与每个平台架构单格式构建矩阵、客户端发布工作流及标签、公开 Headless 普通版与私有 Pro 构建、跨平台 Bash 打包、独立发布草稿、Android 临时签名密钥配置、私钥解密排查及源码/R8 配置、多平台产物和故障排查：docs/delivery/ci-cd-pipeline.md
 - docs/delivery / 既有 build-release 工作流内的 Apple CI/CD、统一手动与标签发布入口、固定 Pro 商店构建、iOS 主应用及分享扩展 IPA 签名导出、Mac App Store 单架构 PKG、官网双架构 Developer ID 签名公证与票据装订、证书及描述文件 Secrets、版本构建号、渠道开关与临时钥匙串清理：docs/delivery/apple-ci-cd.md
 - app/desktopApp/installer / macOS 原生中英文安装器、复制与替换保护、路径隔离、最低系统版本同步、预览测试、Gradle 与持续集成接入和签名公证：app/desktopApp/installer/README.md
@@ -252,7 +252,7 @@
 - openspec/changes/archive/2026-10-20-add-plugin-i18n/specs/plugin-widget-sdk / 应用完整语言上下文、首次构建一致性与语言切换状态保持增量规范：openspec/changes/archive/2026-10-20-add-plugin-i18n/specs/plugin-widget-sdk/spec.md
 
 - docs/product / 插件签名、许可清单、作者候选与平台受控包协议、密文和运行材料边界、持续在线运行守卫、平台生命周期限制及 Paddle 结账构建配置：docs/product/plugin-signing.md
-- plugin / 独立私有插件仓库结构、SDK 与工具构建、常规 JVM 画刷/着色器、作者 ShaderBrush 九阶段原生对照、Paint 空 Shader 依赖与 Brush 元数据退款及文字缓存/字体更新/720 组布局查询及四种 drawText 原生对照、HTTPS npm 仓库分发、私有文件分块存储和物理路径及可选子模块接入；宿主 SDK 外部化、签名模块 ABI、Worker 执行与参考目录及文档同步资料本地保留说明；Windows/macOS JNI 构建工具、重建入口及 macOS 签名核对；Compose API 参考统一在文档站查阅：plugin/README.md
+- plugin / 独立私有插件仓库结构、SDK 与工具构建、常规 JVM 画刷/着色器、作者 ShaderBrush 九阶段原生对照、Paint 空 Shader 依赖与 Brush 元数据退款及文字缓存/字体更新/720 组布局查询及四种 drawText 原生对照、HTTPS npm 仓库分发、私有文件分块存储和物理路径及可选子模块接入；宿主 SDK 外部化、签名模块 ABI、Worker 执行与参考目录及文档同步资料本地保留说明；Windows/macOS JNI 构建工具、按目标打包及禁止异平台上游库回退、Windows x64 定向构建入口和 macOS 签名核对；Compose API 参考统一在文档站查阅：plugin/README.md
 
 - openspec/changes/archive/2026-10-07-add-plugin-endpoint-sdk / Endpoint 四类来源对象、标准目录、书签与共享入口的变更提案：openspec/changes/archive/2026-10-07-add-plugin-endpoint-sdk/proposal.md
 - openspec/changes/archive/2026-10-07-add-plugin-endpoint-sdk / 来源专用 API、标准目录 Session/WebRTC 查询、授权检查及文件引用设计：openspec/changes/archive/2026-10-07-add-plugin-endpoint-sdk/design.md

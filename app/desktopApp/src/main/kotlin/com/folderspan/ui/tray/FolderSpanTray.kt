@@ -3,7 +3,8 @@ package com.folderspan.ui.tray
 import strings.AppStrings
 
 import androidx.compose.runtime.*
-import androidx.compose.ui.window.ApplicationScope
+import com.folderspan.DesktopTray
+import com.folderspan.clipboard.writeClipboardText
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.main.Local
 import com.folderspan.data.main.device.Device
@@ -28,15 +29,12 @@ import com.folderspan.ui.theme.isPlatformInDarkTheme
 import com.folderspan.ui.theme.parseHexColor
 import com.folderspan.ui.theme.withCustomColors
 import com.folderspan.utils.SettingsUtils
-import com.kdroid.composetray.tray.api.Tray
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
-import java.awt.Toolkit
-import java.awt.datatransfer.StringSelection
 
 @Composable
-fun ApplicationScope.FolderSpanTray(
+internal fun FolderSpanTray(
     isTraySupported: Boolean,
     onOpenApp: () -> Unit,
     onRequestNewDevice: (SocketDevice) -> Unit,
@@ -90,9 +88,7 @@ fun ApplicationScope.FolderSpanTray(
     }
 
     fun copyToClipboard(text: String) {
-        runCatching {
-            Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null)
-        }
+        scope.launch { writeClipboardText(text) }
     }
 
     fun buildLinkShareUrl(address: String): String {
@@ -172,14 +168,7 @@ fun ApplicationScope.FolderSpanTray(
         }
     }
 
-    // File-path overload avoids ComposeNativeTray's older Skia renderer; icon paths must be file URIs.
-    @Suppress("DEPRECATION")
-    Tray(
-        iconPath = trayIconFiles.iconPath,
-        windowsIconPath = trayIconFiles.windowsIconPath,
-        tooltip = "FolderSpan",
-        primaryAction = { onOpenApp() }
-    ) {
+    DesktopTray(trayIconFiles, onOpenApp) {
         SubMenu(label = AppStrings.ui_device_arg0.format(arg0 = (deviceState.socketDevices.size).toString())) {
             val connectedDevices = deviceState.socketDevices.filter { item ->  item.connectType == Connect }
             SubMenu(label = AppStrings.ui_connected_device_arg0.format(arg0 = (connectedDevices.size).toString())) {

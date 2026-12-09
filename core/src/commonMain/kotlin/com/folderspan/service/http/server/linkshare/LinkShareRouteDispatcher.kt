@@ -40,6 +40,7 @@ import com.folderspan.ui.state.file.LinkShareAuthorization
 import com.folderspan.ui.state.file.LinkShareSession
 import com.folderspan.ui.state.file.LinkShareUploadPermissionRequestResult
 import com.folderspan.ui.state.file.ShareTokenFingerprint
+import com.folderspan.ui.state.file.isLinkShareDiskAllowed
 import com.folderspan.ui.state.main.MainState
 import com.folderspan.ui.theme.getDefaultColorScheme
 import com.folderspan.utils.FileUtils
@@ -120,32 +121,33 @@ class LinkShareRouteDispatcher(
     }
 
     suspend fun dispatch(request: LinkShareHttpRequest): LinkShareHttpResponse {
+        val advertisedHosts = advertisedHostProvider.get()
         val corsPreflight = LinkShareHttpHeaderPolicies.corsPreflightResponse(
             request,
-            advertisedHostProvider.get(),
+            advertisedHosts,
         )
         if (corsPreflight != null) {
-            return corsPreflight.withCommonHeaders(request)
+            return corsPreflight.withCommonHeaders(request, advertisedHosts)
         }
-        rejectedLinkShareHostResponse(request)?.let { response ->
-            return response.withCommonHeaders(request)
+        rejectedLinkShareHostResponse(request, advertisedHosts)?.let { response ->
+            return response.withCommonHeaders(request, advertisedHosts)
         }
 
         return try {
-            val pageConfig = request.buildLinkSharePageConfig()
             val exchange = LinkShareHttpExchange(request)
             if (requiresLinkShareDeviceGuard(request)) {
-                val guardResponse = prepareLinkShareAccess(exchange, pageConfig)
+                val guardResponse = prepareLinkShareAccess(exchange)
                 if (guardResponse != null) {
-                    return guardResponse.withExchangeCookies(exchange).withCommonHeaders(request)
+                    return guardResponse.withExchangeCookies(exchange).withCommonHeaders(request, advertisedHosts)
                 }
             }
-            router.dispatch(exchange).withExchangeCookies(exchange).withCommonHeaders(request)
+            router.dispatch(exchange).withExchangeCookies(exchange).withCommonHeaders(request, advertisedHosts)
         } catch (error: CancellationException) {
             throw error
         } catch (error: Throwable) {
             LogKit.e(AppStrings.ui_link_sharing_request_processing_exception_arg0.format(arg0 = (error.message).toString()), error)
-            LinkShareHttpResponse.text(500, AppStrings.ui_service_handles_exceptions).withCommonHeaders(request)
+            LinkShareHttpResponse.text(500, AppStrings.ui_service_handles_exceptions)
+                .withCommonHeaders(request, advertisedHosts)
         }
     }
 
@@ -153,21 +155,21 @@ class LinkShareRouteDispatcher(
         return request.path != "/favicon.ico" && !request.path.startsWith("/static/")
     }
 
-    private fun rejectedLinkShareHostResponse(request: LinkShareHttpRequest): LinkShareHttpResponse? {
+    private fun rejectedLinkShareHostResponse(
+        request: LinkShareHttpRequest,
+        advertisedHosts: Set<String>,
+    ): LinkShareHttpResponse? {
         val host = request.host.trim()
         if (host.isEmpty()) return LinkShareHttpResponse.bytes(statusCode = 403)
         val normalized = normalizeHostHeader(host) ?: return LinkShareHttpResponse.bytes(statusCode = 403)
-        return if (isAdvertisedOrLoopbackHost(normalized, advertisedHostProvider.get())) {
+        return if (isAdvertisedOrLoopbackHost(normalized, advertisedHosts)) {
             null
         } else {
             LinkShareHttpResponse.bytes(statusCode = 403)
         }
     }
 
-    private suspend fun prepareLinkShareAccess(
-        exchange: LinkShareHttpExchange,
-        pageConfig: LinkSharePageConfig,
-    ): LinkShareHttpResponse? {
+    private suspend fun prepareLinkShareAccess(exchange: LinkShareHttpExchange): LinkShareHttpResponse? {
         val request = exchange.request
         val rawDevice = request.getClientDeviceInfo()
         if (rawDevice == null) {
@@ -234,7 +236,9 @@ class LinkShareRouteDispatcher(
             )
             exchange.put(LINK_SHARE_AUTHORIZATION_KEY, session.authorization())
             exchange.put(LINK_SHARE_SESSION_TOKEN_KEY, session.token)
-            fileShareState.removePendingLinkShareDevice(device.id)
+            if (fileShareState.pendingLinkShareDevices.any { item -> item.id == device.id }) {
+                fileShareState.removePendingLinkShareDevice(device.id)
+            }
             return null
         }
 
@@ -278,6 +282,7 @@ class LinkShareRouteDispatcher(
             exchange.put(LINK_SHARE_PENDING_SESSION_COOKIE_KEY, linkShareSessionCookie(request, autoSession.token))
             exchange.put(LINK_SHARE_AUTHORIZATION_KEY, autoSession.authorization())
             exchange.put(LINK_SHARE_SESSION_TOKEN_KEY, autoSession.token)
+            fileShareState.removePendingLinkShareDevice(device.id)
             LogKit.i(AppStrings.ui_automatic_approval_of_link_sharing_and_session_signing_clientid_arg0.format(arg0 = (device.id)))
             return null
         }
@@ -456,14 +461,7 @@ class LinkShareRouteDispatcher(
             }
         }
 
-        val rawParentFileSimpleInfo = authorizedFiles.files.find { item -> urlPath.matchesSharedRoot(item) }
-        if (rawParentFileSimpleInfo != null && !fileShareState.isLinkShareFileAllowed(rawParentFileSimpleInfo)) {
-            LogKit.w(AppStrings.ui_the_file_cannot_be_shared_arg0.format(arg0 = (urlPath)))
-            return respondShareForbidden(AppStrings.ui_no_right_to_share_this_path)
-        }
-
-        val files = fileShareState.filterShareableFiles(authorizedFiles.files)
-        val parentFileSimpleInfo = files.find { item -> urlPath.matchesSharedRoot(item) }
+        val parentFileSimpleInfo = authorizedFiles.files.find { item -> urlPath.matchesSharedRoot(item) }
         if (parentFileSimpleInfo == null) {
             LogKit.w(AppStrings.ui_the_path_does_not_exist_redirecting_to_the_root_directory_arg0.format(arg0 = (urlPath)))
             return if (request.isApiRequest()) {
@@ -473,7 +471,7 @@ class LinkShareRouteDispatcher(
             }
         }
         val shareDisk = fileShareState.resolveLinkShareDisk(parentFileSimpleInfo)
-        if (!fileShareState.isLinkShareFileAllowed(parentFileSimpleInfo) || shareDisk == null) {
+        if (shareDisk == null || !isLinkShareDiskAllowed(shareDisk)) {
             LogKit.w(AppStrings.ui_link_sharing_disk_unavailable_or_no_permissions_arg0.format(arg0 = (urlPath)))
             return respondShareForbidden(AppStrings.ui_no_right_to_share_this_path)
         }
@@ -506,7 +504,8 @@ class LinkShareRouteDispatcher(
         if (!authorizedFiles.allowHidden && containsHiddenSharedPath(
                 root = parentFileSimpleInfo,
                 disk = shareDisk,
-                relativeSegments = relativeSegments
+                relativeSegments = relativeSegments,
+                resolvedLeaf = fileSimpleInfoResult,
             )
         ) {
             LogKit.w(AppStrings.ui_unable_to_access_hidden_file_arg0.format(arg0 = (urlPath)))
@@ -1435,10 +1434,16 @@ class LinkShareRouteDispatcher(
         return true
     }
 
-    private suspend fun containsHiddenSharedPath(root: FileSimpleInfo, disk: DiskBase, relativeSegments: List<String>): Boolean {
+    private suspend fun containsHiddenSharedPath(
+        root: FileSimpleInfo,
+        disk: DiskBase,
+        relativeSegments: List<String>,
+        resolvedLeaf: FileSimpleInfo? = null,
+    ): Boolean {
         if (root.isHidden || root.name.isHiddenSharedPathSegment()) return true
         if (relativeSegments.any { segment -> segment.isHiddenSharedPathSegment() }) return true
         return relativeSegments.indices.any { index ->
+            if (index == relativeSegments.lastIndex && resolvedLeaf != null) return@any resolvedLeaf.isHidden
             val segments = relativeSegments.subList(0, index + 1)
             val checkPath = buildSharedPath(root.path, segments, disk.pathSeparator)
             getSharedFileInfo(root, disk, checkPath, segments).getOrNull()?.isHidden == true
@@ -1961,7 +1966,10 @@ class LinkShareRouteDispatcher(
         return bytes.toByteArray().decodeToString()
     }
 
-    private fun LinkShareHttpResponse.withCommonHeaders(request: LinkShareHttpRequest): LinkShareHttpResponse {
+    private fun LinkShareHttpResponse.withCommonHeaders(
+        request: LinkShareHttpRequest,
+        advertisedHosts: Set<String>,
+    ): LinkShareHttpResponse {
         val existing = headers.toMutableList()
         val headerNames = existing.map { item -> item.name.lowercase() }.toMutableSet()
         fun addIfAbsent(header: LinkShareHttpHeader) {
@@ -1971,7 +1979,7 @@ class LinkShareRouteDispatcher(
             }
         }
         LinkShareHttpHeaderPolicies.securityHeaders(request.path).forEach(::addIfAbsent)
-        LinkShareHttpHeaderPolicies.corsHeaders(request, advertisedHostProvider.get()).forEach(::addIfAbsent)
+        LinkShareHttpHeaderPolicies.corsHeaders(request, advertisedHosts).forEach(::addIfAbsent)
         return copy(headers = existing)
     }
 

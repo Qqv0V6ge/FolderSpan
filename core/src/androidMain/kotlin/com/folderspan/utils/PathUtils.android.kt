@@ -244,7 +244,7 @@ internal actual object NativePathUtils {
         primary = {
             runCatching {
                 Os.lstat(path)
-                File(path).toFileSimpleInfo().getOrThrow()
+                File(path).toFileSimpleInfo(includeDirectoryEntryCount = false).getOrThrow()
             }
         },
         fallback = { client -> client.getFile(path) },

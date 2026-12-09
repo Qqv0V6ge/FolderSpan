@@ -52,7 +52,7 @@ val pluginModule = module {
     }
     single {
         val consent = get<PluginConsentController>()
-        PluginRepository(get(), consent::confirm, { id -> get<PluginRuntimeManager>().stop(id) }, consent::confirmDirectories)
+        PluginRepository(get(), consent::confirm, { id -> get<PluginRuntimeManager>().stop(id) }, consent::confirmDirectories, mediaProfile = ::pluginStorageAccount)
     }
     single {
         val submitter = get<FileGatewayTaskSubmitter>()

@@ -1,9 +1,12 @@
 package com.folderspan.service.http.server
 
 import android.os.Build
+import android.system.Os
 import androidx.test.platform.app.InstrumentationRegistry
 import com.folderspan.service.http.server.linkshare.LinkShareFileDelivery
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponse
+import com.folderspan.utils.FileAccessPermission
+import com.folderspan.utils.PathUtils
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.Proxy
@@ -14,11 +17,30 @@ import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class HttpShareFileServerRangeAndroidTest {
+    @Test
+    fun sharedDirectoryCheckDoesNotFollowSymbolicLinks() = runBlocking(Dispatchers.IO) {
+        val cache = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
+        val directory = File.createTempFile("link-share-path-", "", cache)
+        val outside = File.createTempFile("link-share-outside-", ".txt", cache)
+        try {
+            assertTrue(directory.delete() && directory.mkdir())
+            val inside = directory.resolve("inside.txt").apply { writeText("inside") }
+            val link = directory.resolve("link.txt")
+            Os.symlink(outside.absolutePath, link.absolutePath)
+            assertTrue(PathUtils.isPathWithinRoot(FileAccessPermission.Allowed, directory.path, inside.path))
+            assertFalse(PathUtils.isPathWithinRoot(FileAccessPermission.Allowed, directory.path, link.path))
+        } finally {
+            directory.deleteRecursively()
+            outside.delete()
+        }
+    }
+
     @Test
     fun suffixRangeServesOnlyTheEndOfAnAndroidFile() = runBlocking(Dispatchers.IO) {
         withSharedFile(".mp4") { uri, _, content ->

@@ -1,9 +1,8 @@
 package com.folderspan.service.http.server
 
+import com.folderspan.service.http.server.linkshare.LINK_SHARE_STREAM_BUFFER_BYTES
 import kotlinx.coroutines.*
-import java.io.ByteArrayInputStream
 import java.io.InputStream
-import java.io.SequenceInputStream
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
@@ -23,6 +22,7 @@ internal class HttpPortSchemeSwitchingProxy {
         internalTlsPort: Int,
         bindLan: Boolean = false,
         allowPlainHttpOnLan: Boolean = true,
+        directHttpHandler: (suspend (Socket, InputStream) -> Unit)? = null,
     ) {
         if (acceptJobs.any { job -> job.isActive } || serverSockets.isNotEmpty()) return
         val sockets = createBindSockets(publicHttpPort, bindLan)
@@ -34,7 +34,14 @@ internal class HttpPortSchemeSwitchingProxy {
             acceptJobs += scope.launch {
                 try {
                     while (isActive) {
-                        val client = withContext(Dispatchers.IO) { socket.accept() }
+                        val client = socket.accept()
+                        val tracked = synchronized(activeSockets) {
+                            !socket.isClosed && activeSockets.add(client)
+                        }
+                        if (!tracked) {
+                            runCatching { client.close() }
+                            continue
+                        }
                         launch {
                             try {
                                 handleClient(
@@ -43,12 +50,16 @@ internal class HttpPortSchemeSwitchingProxy {
                                     internalTlsPort,
                                     bindLan = bindLan,
                                     allowPlainHttpOnLan = allowPlainHttpOnLan,
+                                    directHttpHandler = directHttpHandler,
                                 )
                             } catch (error: CancellationException) {
                                 throw error
                             } catch (_: Exception) {
                                 runCatching { client.close() }
                             }
+                        }.invokeOnCompletion {
+                            runCatching { client.close() }
+                            untrackSocket(client)
                         }
                     }
                 } catch (_: CancellationException) {
@@ -84,31 +95,25 @@ internal class HttpPortSchemeSwitchingProxy {
         internalTlsPort: Int,
         bindLan: Boolean,
         allowPlainHttpOnLan: Boolean,
+        directHttpHandler: (suspend (Socket, InputStream) -> Unit)?,
     ) {
-        trackSocket(client)
-        try {
-            withContext(Dispatchers.IO) {
-                client.use { clientSocket ->
-                    clientSocket.soTimeout = SOCKET_TIMEOUT_MS
-                    val input = clientSocket.getInputStream()
-                    val firstBytes = readInitialBytes(input)
-                    if (firstBytes.isEmpty()) return@use
-                    val combinedInput = SequenceInputStream(ByteArrayInputStream(firstBytes), input)
-                    val httpRequest = isHttpRequest(firstBytes)
-                    if (
-                        bindLan &&
-                        !allowPlainHttpOnLan &&
-                        httpRequest &&
-                        !clientSocket.inetAddress.isLoopbackAddress
-                    ) {
-                        return@use
-                    }
-                    val upstreamPort = if (httpRequest) internalHttpPort else internalTlsPort
-                    proxyTcp(clientSocket, combinedInput, upstreamPort)
-                }
+        client.use { clientSocket ->
+            clientSocket.soTimeout = SOCKET_TIMEOUT_MS
+            val input = clientSocket.getInputStream().buffered()
+            input.mark(INITIAL_BYTES)
+            val firstBytes = readInitialBytes(input)
+            if (firstBytes.isEmpty()) return@use
+            input.reset()
+            val httpRequest = isHttpRequest(firstBytes)
+            if (bindLan && !allowPlainHttpOnLan && httpRequest && !clientSocket.inetAddress.isLoopbackAddress) {
+                return@use
             }
-        } finally {
-            untrackSocket(client)
+            if (httpRequest && directHttpHandler != null) {
+                directHttpHandler(clientSocket, input)
+            } else {
+                val upstreamPort = if (httpRequest) internalHttpPort else internalTlsPort
+                proxyTcp(clientSocket, input, upstreamPort)
+            }
         }
     }
 
@@ -135,34 +140,35 @@ internal class HttpPortSchemeSwitchingProxy {
         return HTTP_METHOD_PREFIXES.any { method -> prefix.startsWith(method) }
     }
 
-    private fun proxyTcp(client: Socket, clientInput: InputStream, upstreamPort: Int) {
+    private suspend fun proxyTcp(client: Socket, clientInput: InputStream, upstreamPort: Int) {
         Socket("127.0.0.1", upstreamPort).use { upstream ->
             trackSocket(upstream)
             try {
                 client.soTimeout = 0
                 upstream.soTimeout = 0
-                val closeBoth = {
+                client.tcpNoDelay = true
+                upstream.tcpNoDelay = true
+                fun closeBoth() {
                     runCatching { upstream.close() }
                     runCatching { client.close() }
                 }
-                val clientToUpstream = scope.async(Dispatchers.IO) {
+                coroutineScope {
+                    launch {
+                        try {
+                            runCatching {
+                                upstream.getInputStream().copyTo(client.getOutputStream(), LINK_SHARE_STREAM_BUFFER_BYTES)
+                            }
+                            runCatching { client.shutdownOutput() }
+                        } finally {
+                            closeBoth()
+                        }
+                    }
                     try {
                         runCatching { clientInput.copyTo(upstream.getOutputStream()) }
                         runCatching { upstream.shutdownOutput() }
                     } finally {
                         closeBoth()
                     }
-                }
-                val upstreamToClient = scope.async(Dispatchers.IO) {
-                    try {
-                        runCatching { upstream.getInputStream().copyTo(client.getOutputStream()) }
-                        runCatching { client.shutdownOutput() }
-                    } finally {
-                        closeBoth()
-                    }
-                }
-                runBlocking {
-                    awaitAll(clientToUpstream, upstreamToClient)
                 }
             } finally {
                 untrackSocket(upstream)

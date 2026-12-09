@@ -152,6 +152,12 @@ app/desktopApp/build/compose/binaries/main-release/
 
 ### Linux
 
+私有插件版使用 Nucleus/Tao 桌面宿主，构建与打包至少需要 JDK 17。无插件版仍使用原有的 AWT 宿主。视频预览需要 GStreamer 1.20 或更高版本、Base 和 GL 运行库，以及提供 HTTP、MP4、H.264 和 AAC 支持的插件。常见发行版使用 GStreamer Good 和 Libav 插件包。可用 `gst-inspect-1.0` 核对 `playbin3`、`souphttpsrc`、`qtdemux` 和相应解码器（如 `avdec_h264`、`avdec_aac`）。缺少依赖时插件报告预览暂不可用，安装后重启应用即可重新探测，其他桌面功能照常运行。Tao 托盘使用桌面会话的 StatusNotifier，Linux 没有可用的托盘宿主时，关闭主窗口不会隐藏到不可见的托盘。
+
+私有 Linux x64 构建会重制 Nucleus 3.0.4 的媒体 JAR，只替换其中的 Linux x64 原生库。首次构建需要 Python 3、`tar`、`patch` 和 Podman 或 Docker，并访问锁定的源码、容器镜像与 Ubuntu 软件包快照。上游输入、补丁、构建配方和重建库的 SHA-256 记录于 [Linux x64 原生库锁](../../app/desktopApp/src/plugin/native/linux-x64/nucleus-media.lock.json)，摘要不匹配时构建失败。Linux ARM64、Windows、macOS 和无插件版不使用这套替换。安装后的应用不依赖这些构建工具。
+
+该补丁保留桌面 OpenGL、DMA-BUF 导入和无表面上下文检查，只移除 GBM 对 pbuffer 的不必要筛选。视频无法创建 EGL 输出时向应用报告播放失败，不降级为黑屏伴音。Linux x64 的 TAR 制品已在 Intel/Mesa 加速 Xwayland 上实测 H.264/AAC 画面、定位及关闭释放，在隔离 GStreamer 基础插件后亦验证应用保持运行并显示中英文安装提示。[Nucleus 3.0.4 Linux 渲染实现](https://github.com/NucleusFramework/Nucleus/blob/v3.0.4/media-engine/src/main/native/linux/video_output.c#L199-L220)
+
 分别生成各格式：
 
 ```bash
@@ -209,9 +215,17 @@ app/desktopApp/build/compose/binaries/main-release/zip/FolderSpan-<version>-wind
 
 该 ZIP 不依赖 WiX，解压后直接运行 `FolderSpan.exe`。项目当前的 WebRTC 依赖配置未提供 Windows ARM64 原生库，因此 ARM64 便携包暂不支持本机 WebRTC；Windows x64 MSI/EXE 不受此限制。
 
+私有插件版的视频解码使用系统 Media Foundation，Windows N 版需要安装 [Media Feature Pack](https://support.microsoft.com/en-us/windows/experience/platform-variants/media-feature-pack-list-for-windows-n-editions)。Nucleus 3.0.4 的发布依赖中已核对 Windows、macOS、Linux 各自 x64 和 ARM64 的 Tao、托盘和播放器库，六种目标的库均与包内架构路径相符。此项是依赖制品检查，不替代目标系统上的安装、签名和实际播放验收。
+
+私有 Windows x64 打包会重制 Nucleus 3.0.4 媒体 JAR 中的 Windows x64 DLL。Media Foundation 输出和对应的 D3D11 共享纹理统一使用 BGRA，保留原有 DXGI 管理器。构建需要 Python 3、Visual Studio C++ x64 Build Tools、Windows SDK 以及带 JNI 头的 JDK 17 或更高版本。安装后的应用无需这些构建工具。Windows ARM64 和无插件版不使用这套替换，其他平台的媒体库不受影响。
+
+上游源码、打补丁后的源码和待替换的 JAR/DLL 由 [Windows x64 媒体库锁](../../app/desktopApp/src/plugin/native/windows-x64/nucleus-media.lock.json) 固定。离线打包可以传入 `-PnucleusMediaSourceArchive=C:\path\to\nucleus-source.tar.gz`，该官方源码归档仍按同一摘要校验。实际使用的工具链与重建 DLL 的 SHA-256 记录在 `app/desktopApp/build/generated/windows-x64-media-runtime/verification.json`，编译日志与该回执放在同一目录。
+
 ### macOS
 
 GitHub Actions 已支持官网版 Developer ID 签名、公证和票据装订，以及独立的 Mac App Store PKG；所需证书和开关见 [Apple CI/CD 打包](apple-ci-cd.md)。
+
+私有插件版 JVM 启动器启用 `-XstartOnFirstThread`，以便由 macOS 主线程启动 Tao。官网版和商店版签名仍由现有打包流程处理，沙盒版本需把当前架构的 Nucleus 原生库和其他 JNI 库一同放入签名应用包，不依赖运行时从 JAR 解包执行。
 
 Desktop 的 DMG 使用原生 SwiftUI 安装器。打开 DMG 后双击 `FolderSpan Installer.app`，界面自动按系统首选语言显示中文或英文，默认安装到 `/Applications`，支持选择目录、确认替换已有应用和安装后打开。构建需要 Xcode 或 Swift/macOS SDK；Intel 和 Apple Silicon Runner 分别生成对应架构。安装器的最低 macOS 版本从编译产物读取并写入元数据，当前本地 Swift 6.4 构建要求 macOS 12。
 

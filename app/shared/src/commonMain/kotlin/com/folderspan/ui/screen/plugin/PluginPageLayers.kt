@@ -52,17 +52,16 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
 /** Layers share the plugin's owner, constraints and clipping, including nested modal content. */
-internal class PluginPageLayer(val content: State<@Composable () -> Unit>)
+internal class PluginPageLayer {
+    var content by mutableStateOf<@Composable () -> Unit>({}, neverEqualPolicy())
+}
 
 @Composable
 internal fun PluginPageLayer(host: PluginOverlayHost, content: @Composable () -> Unit) {
     val locals = currentCompositionLocalContext
-    val latest =
-        rememberUpdatedState<@Composable () -> Unit> {
-            CompositionLocalProvider(locals, content = content)
-        }
-    DisposableEffect(host) {
-        val layer = PluginPageLayer(latest)
+    val layer = remember(host) { PluginPageLayer() }
+    layer.content = { CompositionLocalProvider(locals, content = content) }
+    DisposableEffect(host, layer) {
         host.layers.add(layer)
         onDispose { host.layers.remove(layer) }
     }
@@ -84,7 +83,7 @@ internal fun PluginPageLayers(host: PluginOverlayHost) {
             host.focusRestoreTarget = null
         }
     }
-    host.layers.toList().forEach { layer -> key(layer) { layer.content.value() } }
+    host.layers.toList().forEach { layer -> key(layer) { layer.content() } }
 }
 
 @Composable
@@ -151,11 +150,12 @@ internal class PluginPageDialogOverride(private val host: PluginOverlayHost) :
     override fun BasicAlertDialogOverrideScope.BasicAlertDialog() {
         PluginPageModal(host, onDismissRequest, properties.dismissOnClickOutside) {
             Box(
-                modifier
-                    .sizeIn(minWidth = 280.dp, maxWidth = 560.dp)
+                Modifier
                     .clipToBounds()
                     .focusRestorer()
-                    .horizontalScroll(rememberScrollState()),
+                    .horizontalScroll(rememberScrollState())
+                    .sizeIn(minWidth = 280.dp, maxWidth = 560.dp)
+                    .then(modifier),
                 propagateMinConstraints = true,
             ) {
                 content()

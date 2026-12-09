@@ -2,6 +2,8 @@ package com.folderspan.service.http.server.linkshare
 
 import kotlinx.serialization.Serializable
 
+internal const val LINK_SHARE_STREAM_BUFFER_BYTES = 64 * 1024
+
 data class LinkShareHttpRequest(
     val method: String,
     val rawUri: String,
@@ -248,6 +250,16 @@ data class LinkShareHttpResponse(
         }
     }
 }
+
+// A single write avoids splitting the response head into many small TCP writes or TLS records.
+internal fun LinkShareHttpResponse.encodeLinkShareResponseHead(headers: List<LinkShareHttpHeader>): ByteArray =
+    buildString {
+        append("HTTP/1.1 ").append(statusCode).append(' ').append(reasonPhrase).append("\r\n")
+        headers.forEach { header ->
+            append(header.name).append(": ").append(header.value).append("\r\n")
+        }
+        append("\r\n")
+    }.encodeToByteArray()
 
 class LinkShareHttpResponseBuilder {
     var statusCode: Int = 200

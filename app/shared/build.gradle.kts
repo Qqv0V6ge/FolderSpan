@@ -329,6 +329,7 @@ kotlin {
             api(projects.core)
             if (includePlugin) {
                 implementation(project(":plugin"))
+                implementation(libs.nucleus.media.player)
             }
             if (includeProMain) {
                 api(project(":proMain"))

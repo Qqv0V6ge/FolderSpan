@@ -72,7 +72,7 @@ internal fun PluginStandaloneShell(
                 if (accepted && runtimeState == PluginProcessRuntimeState.Ready) {
                     PluginConsentHost(hostId, target, isWindowFocused)
                     PluginFilePickerHost(hostId, target, isWindowFocused)
-                    PluginStandalonePage(target, onCloseContainer, onOpenMainRecovery, onMetadataChanged)
+                    PluginStandalonePage(target, hostId, onCloseContainer, onOpenMainRecovery, onMetadataChanged)
                 } else {
                     val title = AppStrings.plugin_title
                     PluginWindowMetadata(title, title, null, onMetadataChanged)
@@ -170,6 +170,7 @@ private fun PluginWindowMetadata(
 @Composable
 private fun PluginStandalonePage(
     target: PluginWindowTarget,
+    hostId: String,
     onCloseContainer: () -> Unit,
     onOpenMainRecovery: (PluginMainRecoveryRoute) -> Unit,
     onMetadataChanged: (String, String, ByteArray?) -> Unit,
@@ -186,6 +187,7 @@ private fun PluginStandalonePage(
     } else null
     val repository = environment?.repository ?: koinInject<PluginRepository>()
     val manager = environment?.runtime ?: koinInject<PluginRuntimeManager>()
+    val picker = koinInject<PluginFilePickerController>()
     val authorizationGeneration = proPluginAuthorizationGeneration()
     val fontResolver = LocalFontFamilyResolver.current
     val currentFontResolver by rememberUpdatedState(fontResolver)
@@ -307,6 +309,11 @@ private fun PluginStandalonePage(
         title, viewState == PageViewState.Content, onCloseContainer, routeIds, back,
         onRetry = if (viewState == PageViewState.Loading) ::requestReload else null,
     ) {
+        val foreground = pluginWindowForeground()
+        val mediaHost = remember(manager, picker, hostId, id, page, routeId, tree?.generation, pageAuthorizationGeneration, foreground) {
+            PluginWidgetMediaHost(manager, picker, hostId, id, page, routeId, tree?.generation ?: -1, foreground)
+        }
+        CompositionLocalProvider(LocalWidgetMediaHost provides mediaHost) {
         PluginPageContent(
             title = title,
             language = language,
@@ -328,20 +335,24 @@ private fun PluginStandalonePage(
             inspection = environment?.let { PluginPageInspection(it, id, page) },
             onContext = { context = it },
             onEvent = { event ->
-                eventSequence[0] = event.sequence
+                val previewOrigin = if (event.eventName == "onClick" && event.generation == tree?.generation &&
+                    event.sequence > eventSequence[0]) picker.videoPreview.capture(hostId) else null
+                eventSequence[0] = maxOf(eventSequence[0], event.sequence)
                 scope.launch {
                     try {
                         val eventMessage = buildJsonObject {
                             put("type", "uiEvent"); put("pageId", page); put("handlerId", event.handlerId); put("value", event.value)
                             put("nodeKey", event.nodeKey); put("eventName", event.eventName); put("generation", event.generation); put("sequence", event.sequence)
                         }
-                        if (environment != null) environment.sendUserEvent(id, eventMessage) else manager.sendUserEvent(id, eventMessage)
+                        if (environment != null) environment.sendUserEvent(id, eventMessage, previewOrigin)
+                        else manager.sendUserEvent(id, eventMessage, previewOrigin)
                     } catch (cancelled: CancellationException) { throw cancelled }
                     catch (error: PluginAuthorizationException) { failureGeneration = authorizationGeneration; authorizationFailure = error.reason }
                     catch (error: Exception) { snackbar.showSnackbar(pluginHostFailureMessage(error)) }
                 }
             },
         )
+        }
     }
 }
 

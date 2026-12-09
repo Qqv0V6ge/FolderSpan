@@ -10,6 +10,7 @@ import com.folderspan.data.main.DiskBase
 import com.folderspan.data.main.device.Device
 import com.folderspan.data.main.Local
 import com.folderspan.data.main.network.NetworkAccess
+import com.folderspan.ui.state.file.FileDropDestination
 import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.file.FileDropSessionRegistry
 import com.folderspan.ui.state.file.ShareListDropRegistry
@@ -103,88 +104,7 @@ object DesktopFileDropHandler {
                 if (dtde.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) {
                     moveFileDrag(dtde.dropTargetContext.component, dtde.location)
                 }
-                val destination = FileDropSessionRegistry.captureEndpoint()?.let(fileState::captureFileDropDestination)
-                FileDropSessionRegistry.end()
-                val success = runCatching {
-                    val transferable = dtde.transferable
-                    if (!transferable.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) {
-                        val text = readDesktopDropText(transferable) ?: return@runCatching false
-                        return@runCatching onTextDrop(text)
-                    }
-                    val files = transferable.getTransferData(DataFlavor.javaFileListFlavor) as? List<*>
-                        ?: return@runCatching false
-                    val droppedFiles = files.filterIsInstance<File>()
-                    if (destination != null) {
-                        fileState.mainScope.launch(Dispatchers.Main) {
-                            fileState.dropCopyCoordinator.submit(destination) {
-                                withContext(Dispatchers.Default) { prepareDesktopExternalFiles(droppedFiles) }
-                            }
-                        }
-                        return@runCatching true
-                    }
-                    val preparedBatch = prepareDesktopExternalFiles(droppedFiles)
-                    val preparedFiles = preparedBatch.files
-                    val target = preparedFiles.firstOrNull() ?: return@runCatching false
-
-                    if (ShareListDropRegistry.hasReceiver()) {
-                        val shareFiles = normalizeShareListDropFiles(
-                            preparedFiles
-                        )
-                        if (shareFiles.isEmpty()) {
-                            LogKit.w(AppStrings.ui_share_drop_no_importable_content)
-                            return@runCatching false
-                        }
-                        if (ShareListDropRegistry.deliver(shareFiles)) {
-                            return@runCatching true
-                        }
-                    }
-
-                    fileState.mainScope.launch {
-                        when (val desk = fileState.deskType.value) {
-                            is Local -> {
-                                val targetPath = if (target.isDirectory) {
-                                    target.path
-                                } else {
-                                    File(target.path).parentFile?.absolutePath
-                                }
-
-                                if (targetPath.isNullOrBlank()) {
-                                    LogKit.d(AppStrings.ui_file_drag_drop_unable_identify_drag_target_arg0.format(arg0 = target.name))
-                                    return@launch
-                                }
-
-                                LogKit.i(AppStrings.ui_file_drag_drop_open_path_arg0.format(arg0 = targetPath))
-                                fileState.updatePath(targetPath)
-                            }
-
-                            is Device -> {
-                                val sourcePaths = preparedFiles.map { item -> item.path }
-                                homeState.requestDeviceDropUpload(desk.id, fileState.path.value, sourcePaths)
-                            }
-
-                            else -> {
-                                val permission = desk.menuPermission
-                                if (permission?.paste == true) {
-                                    val targetPath = fileState.path.value
-                                        .ifBlank { fileState.rootPath.value.path }
-                                    val sourcePaths = preparedFiles.map { item -> item.path }
-                                    val dropTarget = resolveDropTarget(desk)
-                                    if (dropTarget == null) {
-                                        LogKit.d(AppStrings.ui_desktop_file_drag_drop_unable_identify_drag_target_arg0.format(arg0 = (desk::class.simpleName).toString()))
-                                        return@launch
-                                    }
-                                    startDropUpload(fileState, dropTarget, targetPath, sourcePaths)
-                                } else {
-                                    LogKit.d(AppStrings.ui_file_drag_drop_current_disk_type_does_not_support.format(arg0 = (desk::class.simpleName).toString()))
-                                }
-                            }
-                        }
-                    }
-                    true
-                }.onFailure { item ->
-                    LogKit.e(AppStrings.ui_file_drag_failed, item)
-                }.getOrDefault(false)
-
+                val success = accept({ dtde.transferable }, fileState, homeState, onTextDrop)
                 dtde.dropComplete(success)
             }
         }
@@ -211,6 +131,102 @@ object DesktopFileDropHandler {
                 runCatching { target.removeDropTargetListener(dropListener) }
             }
         }
+    }
+
+    /** Shares destination resolution with the Tao Compose drag-and-drop target. */
+    fun accept(
+        getTransferable: () -> Transferable,
+        fileState: FileState,
+        homeState: HomeState,
+        onTextDrop: (String) -> Boolean,
+    ): Boolean {
+        val destination = FileDropSessionRegistry.captureEndpoint()?.let(fileState::captureFileDropDestination)
+        FileDropSessionRegistry.end()
+        return runCatching {
+            val transferable = getTransferable()
+            if (transferable.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) {
+                val files = transferable.getTransferData(DataFlavor.javaFileListFlavor) as? List<*>
+                    ?: return@runCatching false
+                acceptFiles(files.filterIsInstance<File>(), destination, fileState, homeState)
+            } else {
+                readDesktopDropText(transferable)?.let(onTextDrop) ?: false
+            }
+        }.onFailure { LogKit.e(AppStrings.ui_file_drag_failed, it) }.getOrDefault(false)
+    }
+
+    private fun acceptFiles(
+        droppedFiles: List<File>,
+        destination: FileDropDestination?,
+        fileState: FileState,
+        homeState: HomeState,
+    ): Boolean {
+        if (destination != null) {
+            fileState.mainScope.launch(Dispatchers.Main) {
+                fileState.dropCopyCoordinator.submit(destination) {
+                    withContext(Dispatchers.Default) { prepareDesktopExternalFiles(droppedFiles) }
+                }
+            }
+            return true
+        }
+        val preparedBatch = prepareDesktopExternalFiles(droppedFiles)
+        val preparedFiles = preparedBatch.files
+        val target = preparedFiles.firstOrNull() ?: return false
+
+        if (ShareListDropRegistry.hasReceiver()) {
+            val shareFiles = normalizeShareListDropFiles(
+                preparedFiles
+            )
+            if (shareFiles.isEmpty()) {
+                LogKit.w(AppStrings.ui_share_drop_no_importable_content)
+                return false
+            }
+            if (ShareListDropRegistry.deliver(shareFiles)) {
+                return true
+            }
+        }
+
+        fileState.mainScope.launch {
+            when (val desk = fileState.deskType.value) {
+                is Local -> {
+                    val targetPath = if (target.isDirectory) {
+                        target.path
+                    } else {
+                        File(target.path).parentFile?.absolutePath
+                    }
+
+                    if (targetPath.isNullOrBlank()) {
+                        LogKit.d(AppStrings.ui_file_drag_drop_unable_identify_drag_target_arg0.format(arg0 = target.name))
+                        return@launch
+                    }
+
+                    LogKit.i(AppStrings.ui_file_drag_drop_open_path_arg0.format(arg0 = targetPath))
+                    fileState.updatePath(targetPath)
+                }
+
+                is Device -> {
+                    val sourcePaths = preparedFiles.map { item -> item.path }
+                    homeState.requestDeviceDropUpload(desk.id, fileState.path.value, sourcePaths)
+                }
+
+                else -> {
+                    val permission = desk.menuPermission
+                    if (permission?.paste == true) {
+                        val targetPath = fileState.path.value
+                            .ifBlank { fileState.rootPath.value.path }
+                        val sourcePaths = preparedFiles.map { item -> item.path }
+                        val dropTarget = resolveDropTarget(desk)
+                        if (dropTarget == null) {
+                            LogKit.d(AppStrings.ui_desktop_file_drag_drop_unable_identify_drag_target_arg0.format(arg0 = (desk::class.simpleName).toString()))
+                            return@launch
+                        }
+                        startDropUpload(fileState, dropTarget, targetPath, sourcePaths)
+                    } else {
+                        LogKit.d(AppStrings.ui_file_drag_drop_current_disk_type_does_not_support.format(arg0 = (desk::class.simpleName).toString()))
+                    }
+                }
+            }
+        }
+        return true
     }
 }
 

@@ -343,8 +343,8 @@ private fun rememberFileSelectorMetadata(file: FileSimpleInfo): String? {
             }
         }
     }
-    val dateText = remember(file.createdDate) {
-        file.createdDate.takeIf { timestamp -> timestamp >= 0 }?.timestampToSyncDate()
+    val dateText = remember(file.createdDate, file.updatedDate) {
+        (file.createdDate.takeIf { it >= 0 } ?: file.updatedDate.takeIf { it > 0 })?.timestampToSyncDate()
     }
     return remember(sizeText, dateText) {
         listOfNotNull(sizeText, dateText).joinToString(" · ").ifEmpty { null }

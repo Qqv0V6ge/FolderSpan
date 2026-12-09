@@ -11,13 +11,21 @@ import com.folderspan.service.mcp.file.FileEndpointErrorCode
 import com.folderspan.service.mcp.file.FileEndpointException
 import com.folderspan.ui.components.dialog.FullSizeFileSelectorDialog
 import com.folderspan.ui.components.file.*
+import com.folderspan.utils.LogKit
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
 import org.koin.compose.koinInject
 import strings.AppStrings
 
 @Composable
-internal fun PluginFilePickerHost(hostId: String, target: PluginWindowTarget? = null, isWindowFocused: Boolean = true) {
+internal fun PluginFilePickerHost(
+    hostId: String,
+    target: PluginWindowTarget? = null,
+    isWindowFocused: Boolean = true,
+    videoLifecycleKey: Any? = null,
+) {
     val controller = koinInject<PluginFilePickerController>()
     val requests by controller.requests.collectAsState()
     val foreground = pluginWindowForeground()
@@ -25,6 +33,7 @@ internal fun PluginFilePickerHost(hostId: String, target: PluginWindowTarget? = 
         controller.registerHost(PluginUiHostRegistration(hostId, target?.pluginId, target?.projectId, isWindowFocused, foreground))
     }
     DisposableEffect(controller, hostId) { onDispose { controller.unregisterHost(hostId) } }
+    key(videoLifecycleKey) { PluginVideoPreviewPresenter(controller, hostId) }
     requests.firstOrNull { it.targetHostId == hostId }?.let { request ->
         key(request) {
             var selected by remember { mutableStateOf<List<FileSimpleInfo>>(emptyList()) }
@@ -43,9 +52,14 @@ internal fun PluginFilePickerHost(hostId: String, target: PluginWindowTarget? = 
                 title = { Text(AppStrings.ui_select_path) },
                 dismissButton = { TextButton({ controller.respond(request, null) }) { Text(AppStrings.ui_cancel) } },
                 confirmButton = {
+                    PluginBrowserVideoPickerButton(controller, request)
                     TextButton(
                         onClick = {
-                            pathMemory.recordConfirm()
+                            try {
+                                pathMemory.recordConfirm()
+                            } catch (failure: Exception) {
+                                LogKit.w("Could not remember the plugin file picker path", failure)
+                            }
                             controller.respond(request, selected.map { it.path })
                         },
                         enabled = selected.isNotEmpty(),
@@ -71,22 +85,18 @@ internal fun PluginFilePickerHost(hostId: String, target: PluginWindowTarget? = 
     }
 }
 
+@Composable
+internal expect fun PluginBrowserVideoPickerButton(controller: PluginFilePickerController, request: PendingPluginFilePicker)
+
 internal fun pluginPickerDataSource(request: PendingPluginFilePicker) = FileSelectorDataSource(
     sessionKey = "plugin-picker:${request.hashCode()}",
     pathSeparator = "/",
     loadRootPaths = { Result.success(request.roots.map { PathInfo(it, 0, 0) }) },
     loadFiles = { path ->
         try {
-            Result.success(request.loadFiles(path).map { value ->
-                val entry = value.jsonObject
-                FileSimpleInfo(name = entry.getValue("name").jsonPrimitive.content,
-                    isDirectory = entry.getValue("isDirectory").jsonPrimitive.boolean,
-                    isHidden = entry.getValue("name").jsonPrimitive.content.startsWith('.'),
-                    path = entry.getValue("path").jsonPrimitive.content,
-                    mineType = entry["mimeType"]?.jsonPrimitive?.content.orEmpty(),
-                    size = entry.getValue("size").jsonPrimitive.long,
-                    createdDate = 0, updatedDate = entry.getValue("updatedAt").jsonPrimitive.long)
-            })
+            withContext(Dispatchers.Default) {
+                Result.success(request.loadFiles(path).map { it.jsonObject.toPluginPickerFile() })
+            }
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (error: Exception) { Result.failure(pluginPickerLoadFailure(error)) }
     },
@@ -102,6 +112,21 @@ internal fun pluginPickerLoadFailure(error: Exception): IllegalStateException {
     return IllegalStateException(
         if (denied) AppStrings.plugin_picker_folder_reauthorize else AppStrings.ui_file_loading_failed,
         error,
+    )
+}
+
+internal fun JsonObject.toPluginPickerFile(): FileSimpleInfo {
+    val name = getValue("name").jsonPrimitive.content
+    val isDirectory = getValue("isDirectory").jsonPrimitive.boolean
+    return FileSimpleInfo(
+        name = name,
+        isDirectory = isDirectory,
+        isHidden = name.startsWith('.'),
+        path = getValue("path").jsonPrimitive.content,
+        mineType = this["mimeType"]?.jsonPrimitive?.content.orEmpty(),
+        size = if (isDirectory) this["childCount"]?.jsonPrimitive?.longOrNull ?: -1L else getValue("size").jsonPrimitive.long,
+        createdDate = -1,
+        updatedDate = getValue("updatedAt").jsonPrimitive.long,
     )
 }
 
