@@ -209,7 +209,7 @@
 - plugin/sdk/src/charts / 十四种原生图表的数据、气泡面积与显式分箱/统计/累计、有身份的四种标注、当前布局背景/前景覆盖与稳定绘图回调、控制器、视口与跟随、可访问数据及图像导出接口：plugin/sdk/src/charts/README.md
 
 - plugin/tooling / CLI 构建 SDK 来源、开发配对和显式账号模拟：plugin/tooling/README.md
-- plugin/examples/sdk-showcase / 中英多语言课程、逐键回退与语言事件、状态保持和后台消息、保持 1.0.0 的开发示例包；插件私有目录免授权读写与 32 MiB 分块文件示例、普通文件目录授权、UI/SDK 独立页面、稳定 Canvas、十四图与滤镜/字体/标注/覆盖/自定义绘制及交互课程、覆盖检查和三种模式签名演示包；宿主 SDK 外部化、签名模块 ABI、Worker 执行与参考目录说明；SDK/工具 0.1.0 固定 HTTPS 仓库安装与模板 .npmrc；Compose API 参考统一在文档站查阅，移除应用与示例中的重复参考页：plugin/examples/sdk-showcase/README.md
+- plugin/examples/sdk-showcase / 中英多语言课程、逐键回退与语言事件、状态保持和后台消息、保持 1.0.0 的开发示例包；媒体播放课程、合成夹具和生成脚本；插件私有目录免授权读写与 32 MiB 分块文件示例、普通文件目录授权、UI/SDK 独立页面、稳定 Canvas、十四图与滤镜/字体/标注/覆盖/自定义绘制及交互课程、覆盖检查和三种模式签名演示包；宿主 SDK 外部化、签名模块 ABI、Worker 执行与参考目录说明；SDK/工具 0.1.0 固定 HTTPS 仓库安装与模板 .npmrc；Compose API 参考统一在文档站查阅，移除应用与示例中的重复参考页：plugin/examples/sdk-showcase/README.md
 
 - docs/product / 全量 Material Symbols 与单 Widget 代码、图标搜索、工具箱图标继承、页面内浮层边界、官网 36 类组件与全部样式、144 个原生工厂、命名插槽、Modifier、主题令牌、按钮、图标按钮与 Card 背景内容色配对及固定高度默认内边距、控制器与唯一 API 1 契约：docs/product/plugin-material3-ui.md
 - openspec/changes/archive/2026-10-09-redesign-plugin-ui-material3 / 无兼容层重设计插件 UI、对齐完整 Material 3 与 Expressive 的变更提案：openspec/changes/archive/2026-10-09-redesign-plugin-ui-material3/proposal.md

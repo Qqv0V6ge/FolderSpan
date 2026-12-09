@@ -9,7 +9,7 @@
 从客户端根目录可构建当前包含媒体课程的 SDK Showcase 包。该包不会改写下方迁移前的历史签名证据。
 
 ```bash
-./gradlew --no-daemon :plugin:packageShowcasePlugin -Pfolderspan.pluginSigningKey=/abs/author.fsplugin-signing-key
+./gradlew --no-daemon :plugin:packageShowcasePlugin -Pfolderspan.pluginEncryption=none -Pfolderspan.pluginSigningKey=/abs/author.fsplugin-signing-key
 ```
 
 ## Studio 与文档
