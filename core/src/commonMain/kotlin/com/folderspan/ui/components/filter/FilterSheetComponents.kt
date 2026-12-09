@@ -4,8 +4,6 @@ import strings.AppStrings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -38,18 +38,23 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 
 @Composable
-internal fun FilterSheetFrame(
+fun FilterSheetFrame(
     activeFilterCount: Int,
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
     searchPlaceholder: String,
     onReset: () -> Unit,
     onApply: () -> Unit,
+    modifier: Modifier = Modifier,
+    applyEnabled: Boolean = true,
     showSearch: Boolean = true,
+    resetButtonModifier: Modifier = Modifier,
+    applyButtonModifier: Modifier = Modifier,
+    footerSlot: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp, vertical = 18.dp),
@@ -102,29 +107,38 @@ internal fun FilterSheetFrame(
                 onClick = onReset,
                 enabled = activeFilterCount > 0,
                 shapes = ButtonDefaults.shapes(),
+                modifier = resetButtonModifier,
             ) {
                 Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(AppStrings.ui_reset)
             }
             Spacer(modifier = Modifier.width(8.dp))
-            Button(onClick = onApply, shapes = ButtonDefaults.shapes()) {
+            Button(
+                onClick = onApply,
+                enabled = applyEnabled,
+                shapes = ButtonDefaults.shapes(),
+                modifier = applyButtonModifier,
+            ) {
                 Icon(Icons.Default.TaskAlt, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(AppStrings.ui_application)
             }
         }
+
+        footerSlot?.invoke(this)
     }
 }
 
 @Composable
-internal fun FilterSectionCard(
+fun FilterSectionCard(
     title: String,
     icon: ImageVector,
+    modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = MaterialTheme.shapes.large,
         tonalElevation = 1.dp,
@@ -154,14 +168,16 @@ internal fun FilterSectionCard(
 }
 
 @Composable
-internal fun FilterOptionChip(
+fun FilterOptionChip(
     selected: Boolean,
     label: String,
-    onClick: () -> Unit
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
 ) {
     FilterChip(
         selected = selected,
         onClick = onClick,
+        modifier = modifier,
         label = { Text(label) },
         leadingIcon = if (selected) {
             {
