@@ -4,6 +4,8 @@ import com.russhwolf.settings.Settings
 import kotlinx.serialization.json.Json
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import korlibs.crypto.sha256
+import kotlin.io.encoding.Base64
 
 /**
  * 设置工具类，用于快速读取设置值
@@ -309,8 +311,15 @@ object SettingsUtils {
         settings.putBoolean(KEY_ONBOARDING_COMPLETED, completed)
     }
 
-    fun buildFileSelectorLastPathKey(featureKey: String, endpointKey: String = "local"): String =
-        "$KEY_FILE_SELECTOR_LAST_PATH_PREFIX${featureKey.trim()}::${endpointKey.trim()}"
+    fun buildFileSelectorLastPathKey(featureKey: String, endpointKey: String = "local"): String {
+        val feature = featureKey.trim()
+        val endpoint = endpointKey.trim()
+        val key = "$KEY_FILE_SELECTOR_LAST_PATH_PREFIX$feature::$endpoint"
+        // Keep existing keys within the JVM Preferences limit.
+        if (key.length <= 80) return key
+        val digest = "${feature.length}:$feature$endpoint".encodeToByteArray().sha256()
+        return KEY_FILE_SELECTOR_LAST_PATH_PREFIX + Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT).encode(digest.bytes)
+    }
 
     /**
      * 按业务功能与端点标识读取文件选择器上一次确认打开的目录路径。
