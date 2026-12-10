@@ -46,10 +46,10 @@
 - `folder-span-docs` 的 `document-cross-platform-download-manager` 承接 3.6 的文档站部分。
 - `FolderSpanHeadless` 的 Specify `specs/001-persistent-url-downloads` 承接 4.1–4.3。
 - `FolderSpanHeadlessPublic` 的 Specify `specs/001-public-url-downloads` 承接 4.5、5.3 的普通版部分。
-- `FolderSpanHeadlessPro` 的 Specify `specs/001-pro-url-downloads` 承接 4.5、5.3 的 Pro 部分。
+- `FolderSpanHeadlessPro` 的 Specify `specs/archive/2026-12-10-001-pro-url-downloads` 承接 4.5、5.3 的 Pro 部分。
 - `FolderSpanPublic` 的 `docs/product/download-manager-sync.md` 承接 5.1 的开源同步和验收。
 
-4.5 与 5.3 的 Pro 验收覆盖实际 Pro 宿主、受限 Runtime 密钥、WebDAV 及 WebRTC 设备目标。Pro 云盘 OAuth 账号绑定和下载任务复用上传偏移仍在关联 Specify 的 T001、T002 跟踪。
+4.5 与 5.3 的 Pro 验收覆盖实际 Pro 宿主、受限 Runtime 密钥、WebDAV 及 WebRTC 设备目标。2026-12-10 补齐关联 Specify 的 T001、T002。Google Drive 和 Dropbox 的本机契约测试覆盖换账号和撤权拒绝、复用服务端确认偏移、丢失最终回执后核实同一文件。配套 Pro JS 和 Wasm 均在真实宿主打开下载管理，云盘交付使用本地服务商夹具验收。
 
 ## Linux 验证记录
 

@@ -33,7 +33,7 @@
 - openspec/specs/manage-url-downloads / 全平台下载管理、分段续传、目标交付和平台入口：openspec/specs/manage-url-downloads/spec.md
 - openspec/changes/archive/2026-12-01-add-cross-platform-download-manager / 全平台 URL 下载管理、可写数据源目标与交付范围：openspec/changes/archive/2026-12-01-add-cross-platform-download-manager/proposal.md
 - openspec/changes/archive/2026-12-01-add-cross-platform-download-manager / 下载检查点、目标安全写入、平台后台、宿主归属和 WebRTC 目标恢复：openspec/changes/archive/2026-12-01-add-cross-platform-download-manager/design.md
-- openspec/changes/archive/2026-12-01-add-cross-platform-download-manager / 下载管理实现顺序、跨平台验收任务、设备和网络交付及桌面浏览器交接验证记录：openspec/changes/archive/2026-12-01-add-cross-platform-download-manager/tasks.md
+- openspec/changes/archive/2026-12-01-add-cross-platform-download-manager / 下载管理实现顺序、跨平台验收、设备和 Pro 云盘交付及桌面浏览器交接验证记录：openspec/changes/archive/2026-12-01-add-cross-platform-download-manager/tasks.md
 - openspec/changes/archive/2026-12-01-add-cross-platform-download-manager/specs/manage-url-downloads / 队列、动态分段、恢复与本机、设备和网络目标写入：openspec/changes/archive/2026-12-01-add-cross-platform-download-manager/specs/manage-url-downloads/spec.md
 - openspec/changes/archive/2026-12-01-add-cross-platform-download-manager/specs/headless-runtime / 宿主持久下载、会话释放与断点恢复：openspec/changes/archive/2026-12-01-add-cross-platform-download-manager/specs/headless-runtime/spec.md
 - openspec/changes/archive/2026-12-01-add-cross-platform-download-manager/specs/headless-management-api / 下载能力声明、显式鉴权、任务归属与幂等受理：openspec/changes/archive/2026-12-01-add-cross-platform-download-manager/specs/headless-management-api/spec.md

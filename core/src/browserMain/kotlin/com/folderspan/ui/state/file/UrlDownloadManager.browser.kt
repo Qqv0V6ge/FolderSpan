@@ -72,8 +72,9 @@ private class BrowserUrlDownloadManager(
 
     override fun supportsTarget(desk: DiskBase): Boolean = when (desk) {
         is Local -> "local" in client.destinations
-        is Network -> "network" in client.destinations && desk.protocol == NetworkProtocol.WebDav.name &&
-            desk.extras.contentEncryption?.enabled != false && desk.menuPermission.paste
+        is Network -> client.supportsNetworkDestination(desk.protocol) && desk.menuPermission.paste &&
+            (desk.extras.contentEncryption == null ||
+                desk.protocol == NetworkProtocol.WebDav.name && desk.extras.contentEncryption?.enabled == true)
         is Device -> "device" in client.destinations && (
             desk.downloadHandle() != null ||
                 client.supportsDeviceRelay && desk.transportType == DeviceTransportType.WebRtc
@@ -107,7 +108,10 @@ private class BrowserUrlDownloadManager(
             FileProtocol.Network -> {
                 val network = fileState.networkState.networks.firstOrNull { it.protocolId == location.protocolId }
                     ?.takeIf(::supportsTarget) ?: error(AppStrings.message_task_target_network_disconnected)
-                WebUiDownloadEndpoint("network", network.downloadIdentity())
+                val directoryId = location.storageReference?.id?.takeIf {
+                    it.isNotEmpty() && network.protocol != NetworkProtocol.WebDav.name
+                }
+                WebUiDownloadEndpoint("network", network.downloadIdentity(), directoryId)
             }
             FileProtocol.Device -> WebUiDownloadEndpoint("device", location.protocolId)
             else -> error(AppStrings.ui_target_endpoint_unavailable)

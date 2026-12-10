@@ -42,6 +42,8 @@ class WebUiWireTest {
         )
         val optionsHost = newHost.replace("\"version\":1", "\"version\":1,\"requestOptions\":true")
         assertTrue(WebUiPlatformClient.json.decodeFromString<WebUiHostInfo>(optionsHost).downloadManager!!.requestOptions)
+        val cloudHost = newHost.replace("\"version\":1", "\"version\":1,\"cloudDestinations\":true")
+        assertTrue(WebUiPlatformClient.json.decodeFromString<WebUiHostInfo>(cloudHost).downloadManager!!.cloudDestinations)
     }
 
     @Test
@@ -77,6 +79,8 @@ class WebUiWireTest {
         val encodedRemote =
             json.parseToJsonElement(json.encodeToString(WebUiDownloadAdmission.serializer(), remote)).jsonObject
         assertEquals("runtime-session-handle", encodedRemote.getValue("destinationHandle").jsonPrimitive.content)
+        val cloudEndpoint = remote.target.endpoint.copy(directoryId = "cloud-folder-id")
+        assertEquals(cloudEndpoint, json.decodeFromString<WebUiDownloadEndpoint>(json.encodeToString(WebUiDownloadEndpoint.serializer(), cloudEndpoint)))
         assertEquals(
             "network-identity",
             encodedRemote.getValue("target").jsonObject.getValue("endpoint").jsonObject.getValue("id").jsonPrimitive.content,
