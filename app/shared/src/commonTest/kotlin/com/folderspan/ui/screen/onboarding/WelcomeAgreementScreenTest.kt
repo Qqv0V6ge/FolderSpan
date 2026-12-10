@@ -42,6 +42,7 @@ class WelcomeAgreementScreenTest : ChineseLocalizationTest() {
         assertTrue(userAgreement.paragraphs.contains(AppStrings.agreement_user_remote_services))
         assertTrue(privacyPolicy.paragraphs.contains(AppStrings.agreement_privacy_clipboard_and_imports))
         assertTrue(AppStrings.agreement_privacy_clipboard_and_imports.contains("受保护的上传会话"))
+        assertTrue(AppStrings.agreement_privacy_clipboard_and_imports.contains("Pro 云盘目标"))
         assertTrue(AppStrings.agreement_privacy_clipboard_and_imports.contains("发送给该 Runtime，用于当前管理会话"))
         assertTrue(AppStrings.agreement_privacy_clipboard_and_imports.contains("下载通知显示当前阶段和进度"))
         assertTrue(AppStrings.agreement_privacy_clipboard_and_imports.contains("iOS 会将符合后台条件的 HTTPS 文件链接及分段请求交给系统后台传输"))

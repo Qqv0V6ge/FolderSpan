@@ -48,6 +48,7 @@ data class WebUiDownloadCapability(
     val maxConnections: Int = 8,
     val conflictModes: Boolean = false,
     val sourceProbe: Boolean = false,
+    val cloudDestinations: Boolean = false,
 )
 
 @Serializable

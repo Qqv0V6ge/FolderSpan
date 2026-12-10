@@ -17,6 +17,7 @@ import kotlinx.serialization.Serializable
 internal data class WebUiDownloadEndpoint(
     val kind: String,
     @EncodeDefault(EncodeDefault.Mode.NEVER) val id: String? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val directoryId: String? = null,
 )
 
 @Serializable
@@ -106,6 +107,7 @@ internal class WebUiDownloadClient private constructor(
     val maximumConnections: Int,
     val supportsConflictModes: Boolean,
     val supportsSourceProbe: Boolean,
+    val supportsCloudDestinations: Boolean,
 ) {
     val canSubmitSource: Boolean get() = target.protectsDeviceCredentials
 
@@ -114,10 +116,14 @@ internal class WebUiDownloadClient private constructor(
             WebUiAttachment.hasSession && !connection.closed.isCompleted) { "Runtime download session changed" }
     }
 
+    fun supportsNetworkDestination(protocol: String): Boolean =
+        "network" in destinations && (protocol == "WebDav" ||
+            supportsCloudDestinations && protocol in setOf("GoogleDrive", "Dropbox"))
+
     suspend fun openNetworkDestination(config: NetworkConnectionConfig): String = networkMutex.withLock {
         requireCurrent()
         check(canSubmitSource) { "Download destinations require a protected Runtime connection" }
-        require(config.protocol == "WebDav" && config.extras.contentEncryption == null)
+        require(supportsNetworkDestination(config.protocol) && config.extras.contentEncryption == null)
         if (networkSession !== connection) {
             networkHandles.clear()
             networkSession = connection
@@ -126,7 +132,7 @@ internal class WebUiDownloadClient private constructor(
             .encodeToByteArray().sha256().hexLower
         networkHandles[key]?.let { return@withLock it }
         WebUiPlatformClient.post<WebUiNetworkOpen, WebUiHandle>(
-            "/networks", WebUiNetworkOpen("url-download-webdav", config),
+            "/networks", WebUiNetworkOpen("url-download-network", config),
         ).id.also {
             requireCurrent()
             networkHandles[key] = it
@@ -220,6 +226,7 @@ internal class WebUiDownloadClient private constructor(
             return WebUiDownloadClient(
                 target, connection, capability.destinations, label, capability.deviceRelay, capability.requestOptions,
                 capability.maxConnections, capability.conflictModes, capability.sourceProbe,
+                capability.cloudDestinations,
             )
         }
     }
