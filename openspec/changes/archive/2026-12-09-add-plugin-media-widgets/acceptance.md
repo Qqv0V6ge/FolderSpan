@@ -1,6 +1,10 @@
 # 内嵌媒体验收记录
 
-下方已保存的平台和网络证据使用迁移前的独立插件 `org.folderspan.media-widget-demo`、`main` 页及原签包，保留其历史测试对象和结果。当前媒体示例已并入 `plugin/examples/sdk-showcase/`，从「SDK 功能示例」目录打开 `media` 页面；当前整合尚未重跑这批平台矩阵。夹具现位于 `plugin/examples/sdk-showcase/fixtures/media/`。历史原签包 SHA-256 为 `c2108fc157801096381ba31c2e9b152fd89a7a53398ea40a7926b93a41c706b8`，复核历史证据时仍使用原验收附件 `org.folderspan.media-widget-demo-1.0.0.fsplugin` 及对应的 `SIGNED_FIXTURE`。历史构建产物和本机夹具链接不随 Git 源码提交；[签名回执](evidence/signed-sample/verification.json)用于核对原包。
+下方的平台和网络证据使用迁移前的独立插件 `org.folderspan.media-widget-demo`、`main` 页及原签包。当前媒体示例已并入 `plugin/examples/sdk-showcase/`，从「SDK 功能示例」目录打开 `media` 页面。合并后的示例尚未重跑这批平台测试。
+
+媒体夹具位于 `plugin/examples/sdk-showcase/fixtures/media/`。固定插件子模块中的 10 个夹具与 [iOS 历史验收输入](evidence/ios-arm64/evidence/inputs.json) 的 SHA-256 逐项一致。[查看固定版本的媒体夹具](https://github.com/Qqv0V6ge/plugin/tree/67d158e85b99ae0f5a095ea55621bdf55f471683/examples/sdk-showcase/fixtures/media)
+
+本机复核历史证据时，`SIGNED_FIXTURE` 指向本归档下的 `evidence/signed-sample/`，其中包含原验收签包、签名回执和 `fixtures/`。若使用本机 `fixtures` 软链接，其相对目标为 `../../../../../../plugin/examples/sdk-showcase/fixtures/media`。原验收附件 `org.folderspan.media-widget-demo-1.0.0.fsplugin` 的 SHA-256 为 `c2108fc157801096381ba31c2e9b152fd89a7a53398ea40a7926b93a41c706b8`，可对照[签名回执](evidence/signed-sample/verification.json)。历史构建产物和本机软链接不提交到 Git。
 
 ## 归档提交前源码复验
 

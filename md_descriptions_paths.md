@@ -468,5 +468,5 @@
 - 内嵌媒体宿主会话、受控读取、离线副本及配套回退设计：openspec/changes/archive/2026-12-09-add-plugin-media-widgets/design.md
 - 内嵌媒体授权、控制和七端验收规范：openspec/changes/archive/2026-12-09-add-plugin-media-widgets/specs/plugin-media-widgets/spec.md
 - 内嵌媒体实现和验证任务：openspec/changes/archive/2026-12-09-add-plugin-media-widgets/tasks.md
-- 迁移前内嵌媒体签名样例、验证命令与平台实测回执；当前媒体课程并入 SDK Showcase：openspec/changes/archive/2026-12-09-add-plugin-media-widgets/acceptance.md
+- 迁移前内嵌媒体签名样例和平台实测回执，以及 SDK Showcase 的媒体夹具路径和摘要核对说明：openspec/changes/archive/2026-12-09-add-plugin-media-widgets/acceptance.md
 - openspec/specs/plugin-media-widgets / 内嵌音视频 Widget、受控读取与离线副本、同一接口跨端验收主规范：openspec/specs/plugin-media-widgets/spec.md
