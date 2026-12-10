@@ -9,6 +9,7 @@ import com.folderspan.service.http.server.linkshare.LinkShareHttpResponse
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponseBody
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponseBodyWriter
 import com.folderspan.service.http.server.linkshare.LinkShareRequestBodyLimits
+import com.folderspan.service.http.server.linkshare.encodeLinkShareResponseHead
 import com.folderspan.service.http.tls.DeviceTlsIdentity
 import com.folderspan.utils.LogKit
 import kotlinx.cinterop.ByteVar
@@ -391,9 +392,8 @@ internal class LinkShareRawHttpServer(
         response: LinkShareHttpResponse,
         headers: List<LinkShareHttpHeader>,
     ) {
-        connection.writeAscii("HTTP/1.1 ${response.statusCode} ${response.reasonPhrase}\r\n")
-        headers.forEach { header -> connection.writeAscii("${header.name}: ${header.value}\r\n") }
-        connection.writeAscii("\r\n")
+        val head = response.encodeLinkShareResponseHead(headers)
+        connection.writeFully(head, 0, head.size)
     }
 
     private class FixedConnectionOutputWriter(private val connection: LinkShareConnection) : LinkShareHttpResponseBodyWriter {

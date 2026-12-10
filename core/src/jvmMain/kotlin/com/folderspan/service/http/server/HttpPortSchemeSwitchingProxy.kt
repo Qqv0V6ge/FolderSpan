@@ -1,9 +1,8 @@
 package com.folderspan.service.http.server
 
+import com.folderspan.service.http.server.linkshare.LINK_SHARE_STREAM_BUFFER_BYTES
 import kotlinx.coroutines.*
-import java.io.ByteArrayInputStream
 import java.io.InputStream
-import java.io.SequenceInputStream
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
@@ -90,10 +89,11 @@ internal class HttpPortSchemeSwitchingProxy {
             withContext(Dispatchers.IO) {
                 client.use { clientSocket ->
                     clientSocket.soTimeout = SOCKET_TIMEOUT_MS
-                    val input = clientSocket.getInputStream()
+                    val input = clientSocket.getInputStream().buffered()
+                    input.mark(INITIAL_BYTES)
                     val firstBytes = readInitialBytes(input)
                     if (firstBytes.isEmpty()) return@use
-                    val combinedInput = SequenceInputStream(ByteArrayInputStream(firstBytes), input)
+                    input.reset()
                     val httpRequest = isHttpRequest(firstBytes)
                     if (
                         bindLan &&
@@ -104,7 +104,7 @@ internal class HttpPortSchemeSwitchingProxy {
                         return@use
                     }
                     val upstreamPort = if (httpRequest) internalHttpPort else internalTlsPort
-                    proxyTcp(clientSocket, combinedInput, upstreamPort)
+                    proxyTcp(clientSocket, input, upstreamPort)
                 }
             }
         } finally {
@@ -135,34 +135,35 @@ internal class HttpPortSchemeSwitchingProxy {
         return HTTP_METHOD_PREFIXES.any { method -> prefix.startsWith(method) }
     }
 
-    private fun proxyTcp(client: Socket, clientInput: InputStream, upstreamPort: Int) {
+    private suspend fun proxyTcp(client: Socket, clientInput: InputStream, upstreamPort: Int) {
         Socket("127.0.0.1", upstreamPort).use { upstream ->
             trackSocket(upstream)
             try {
                 client.soTimeout = 0
                 upstream.soTimeout = 0
-                val closeBoth = {
+                client.tcpNoDelay = true
+                upstream.tcpNoDelay = true
+                fun closeBoth() {
                     runCatching { upstream.close() }
                     runCatching { client.close() }
                 }
-                val clientToUpstream = scope.async(Dispatchers.IO) {
+                coroutineScope {
+                    launch {
+                        try {
+                            runCatching {
+                                upstream.getInputStream().copyTo(client.getOutputStream(), LINK_SHARE_STREAM_BUFFER_BYTES)
+                            }
+                            runCatching { client.shutdownOutput() }
+                        } finally {
+                            closeBoth()
+                        }
+                    }
                     try {
                         runCatching { clientInput.copyTo(upstream.getOutputStream()) }
                         runCatching { upstream.shutdownOutput() }
                     } finally {
                         closeBoth()
                     }
-                }
-                val upstreamToClient = scope.async(Dispatchers.IO) {
-                    try {
-                        runCatching { upstream.getInputStream().copyTo(client.getOutputStream()) }
-                        runCatching { client.shutdownOutput() }
-                    } finally {
-                        closeBoth()
-                    }
-                }
-                runBlocking {
-                    awaitAll(clientToUpstream, upstreamToClient)
                 }
             } finally {
                 untrackSocket(upstream)

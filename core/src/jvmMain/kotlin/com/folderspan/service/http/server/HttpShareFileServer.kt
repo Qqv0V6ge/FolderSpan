@@ -3,6 +3,7 @@ package com.folderspan.service.http.server
 import strings.AppStrings
 
 import com.folderspan.data.file.FileSimpleInfo
+import com.folderspan.service.http.server.linkshare.LINK_SHARE_STREAM_BUFFER_BYTES
 import com.folderspan.service.http.server.linkshare.LinkShareFileDelivery
 import com.folderspan.service.http.server.linkshare.LinkShareHttpRequest
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponse
@@ -134,8 +135,9 @@ actual class HttpShareFileServer actual constructor(callbacks: PlatformHttpCallb
         ) {
             input.use { stream ->
                 if (range.offset > 0L) stream.skipFully(range.offset)
-                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
                 var remaining = range.contentLength
+                val maxRead = LINK_SHARE_STREAM_BUFFER_BYTES.toLong()
+                val buffer = ByteArray(minOf(remaining ?: maxRead, maxRead).toInt())
                 while (remaining == null || remaining > 0L) {
                     val readLength = remaining?.let { item -> minOf(buffer.size.toLong(), item).toInt() } ?: buffer.size
                     val read = stream.read(buffer, 0, readLength)

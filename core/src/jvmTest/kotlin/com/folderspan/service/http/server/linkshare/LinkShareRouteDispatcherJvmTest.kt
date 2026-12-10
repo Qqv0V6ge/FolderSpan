@@ -4,10 +4,13 @@ import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.main.Local
 import com.folderspan.data.main.device.Device
 import com.folderspan.data.main.device.DeviceType
+import com.folderspan.notification.RequestNotificationFactory
+import com.folderspan.notification.RequestNotificationKind
 import com.folderspan.service.http.clipboard.ClipboardUrlDownloadPlatformCapabilities
 import com.folderspan.service.http.clipboard.ClipboardUrlShareInspectionResult
 import com.folderspan.service.http.clipboard.ClipboardUrlShareSourceRegistry
 import com.folderspan.service.http.clipboard.DefaultClipboardUrlShareInspector
+import com.folderspan.service.http.server.AdvertisedHostProvider
 import com.folderspan.service.http.server.HttpShareFileServer
 import com.folderspan.service.http.server.PlatformHttpCallbacks
 import com.folderspan.ui.state.file.FileShareState
@@ -27,6 +30,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteReadChannel
+import org.koin.core.context.GlobalContext
 import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
 import org.koin.dsl.module
@@ -38,9 +42,44 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class LinkShareRouteDispatcherJvmTest : ChineseLocalizationTest() {
+    @Test
+    fun establishedDownloadSessionDoesNotNeedNotificationCleanup() = runBlocking(Dispatchers.IO) {
+        withTestKoin(registerNotificationState = false) {
+            withSingleSharedLocalFile("notes.txt", "0123456789".encodeToByteArray(), "text/plain") { state, token ->
+                val route = dispatcher(state)
+                repeat(2) {
+                    val response = route.dispatch(authorizedRequest("/notes.txt", token, range = "bytes=2-5"))
+                    assertEquals(206, response.statusCode, response.bodyText())
+                    assertEquals("bytes 2-5/10", response.header("Content-Range"))
+                    assertEquals("2345", response.bodyText())
+                }
+            }
+        }
+    }
+
+    @Test
+    fun establishedDownloadSessionStillClearsPendingApproval() = runBlocking(Dispatchers.IO) {
+        withTestKoin {
+            withSingleSharedLocalFile("notes.txt", "0123456789".encodeToByteArray(), "text/plain") { state, token ->
+                val notifications = GlobalContext.get().get<NotificationState>()
+                val requestId = RequestNotificationFactory.requestId(RequestNotificationKind.LinkShare, CLIENT_ID)
+                state.addPendingLinkShareDevice(Device(CLIENT_ID, "Browser", "/", mutableMapOf(), DeviceType.JS, ""))
+                assertNotNull(notifications.findByRequestId(requestId))
+
+                val response = dispatcher(state).dispatch(authorizedRequest("/notes.txt", token, range = "bytes=2-5"))
+
+                assertEquals(206, response.statusCode, response.bodyText())
+                assertEquals("2345", response.bodyText())
+                assertTrue(state.pendingLinkShareDevices.isEmpty())
+                assertNull(notifications.findByRequestId(requestId))
+            }
+        }
+    }
+
     @Test
     fun inspectedUrlFileStreamsThroughTheShareRouteWithoutLocalFileAccess() = runBlocking(Dispatchers.IO) {
         withTestKoin {
@@ -327,7 +366,7 @@ class LinkShareRouteDispatcherJvmTest : ChineseLocalizationTest() {
             withSharedLocalFile("notes.txt", "hello".encodeToByteArray()) { root, state, sessionToken ->
                 val response = dispatcher(
                     state = state,
-                    advertisedHosts = setOf("192.168.1.20", "127.0.0.1"),
+                    advertisedHostProvider = { setOf("192.168.1.20", "127.0.0.1") },
                 ).dispatch(
                     authorizedRequest(
                         rawUri = "/${root.name}",
@@ -338,6 +377,53 @@ class LinkShareRouteDispatcherJvmTest : ChineseLocalizationTest() {
                 assertEquals(403, response.statusCode, response.bodyText())
                 assertRejectedHostSecurityHeaders(response)
                 assertFalse("share.example" in response.bodyText())
+            }
+        }
+    }
+
+    @Test
+    fun rangeAndStaticRequestsShareOneHostSnapshotWithoutCachingAcrossRequests() = runBlocking(Dispatchers.IO) {
+        withTestKoin {
+            withSharedLocalFile("notes.txt", "0123456789".encodeToByteArray()) { root, state, sessionToken ->
+                val oldHost = "192.168.1.20"
+                val newHost = "192.168.1.21"
+                val oldOrigin = "http://$oldHost:1204"
+                val newOrigin = "http://$newHost:1204"
+                var hosts = setOf(oldHost)
+                var calls = 0
+                val route = dispatcher(state, advertisedHostProvider = { hosts.also { calls++ } })
+                val range = sharedFileRequest(root, "notes.txt", sessionToken, range = "bytes=2-5").let { request ->
+                    request.copy(
+                        host = oldHost,
+                        port = 1204,
+                        headers = request.headers + ("origin" to listOf(oldOrigin)),
+                    )
+                }
+
+                val partial = route.dispatch(range)
+                assertEquals(206, partial.statusCode, partial.bodyText())
+                assertEquals("2345", partial.bodyText())
+                assertEquals(oldOrigin, partial.header("Access-Control-Allow-Origin"))
+                assertEquals(1, calls)
+
+                hosts = setOf(newHost)
+                val rejected = route.dispatch(range)
+                assertEquals(403, rejected.statusCode)
+                assertNull(rejected.header("Access-Control-Allow-Origin"))
+                assertEquals(2, calls)
+
+                val css = route.dispatch(
+                    LinkShareHttpRequest.from(
+                        method = "GET",
+                        rawUri = "/static/styles/shared-styles.css",
+                        headers = linkShareHeadersOf("Origin" to newOrigin),
+                        host = newHost,
+                        port = 1204,
+                    ),
+                )
+                assertEquals(200, css.statusCode)
+                assertEquals(newOrigin, css.header("Access-Control-Allow-Origin"))
+                assertEquals(3, calls)
             }
         }
     }
@@ -1071,14 +1157,10 @@ class LinkShareRouteDispatcherJvmTest : ChineseLocalizationTest() {
         }
     }
 
-    private suspend fun withTestKoin(block: suspend () -> Unit) {
+    private suspend fun withTestKoin(registerNotificationState: Boolean = true, block: suspend () -> Unit) {
         stopKoin()
         startKoin {
-            modules(
-                module {
-                    single { NotificationState() }
-                }
-            )
+            if (registerNotificationState) modules(module { single { NotificationState() } })
         }
         try {
             block()
@@ -1233,7 +1315,7 @@ class LinkShareRouteDispatcherJvmTest : ChineseLocalizationTest() {
         state: FileShareState,
         passwordAttemptLimiter: LinkSharePasswordAttemptLimiter = LinkSharePasswordAttemptLimiter(),
         passwordVerifier: LinkSharePasswordVerifier = LinkSharePasswordVerifier(iterations = 1),
-        advertisedHosts: Set<String> = setOf("127.0.0.1", "localhost"),
+        advertisedHostProvider: AdvertisedHostProvider = { setOf("127.0.0.1", "localhost") },
         platformFileResponder: LinkSharePlatformFileResponder? = null,
     ): LinkShareRouteDispatcher {
         return LinkShareRouteDispatcher(
@@ -1275,7 +1357,7 @@ class LinkShareRouteDispatcherJvmTest : ChineseLocalizationTest() {
             },
             passwordAttemptLimiter = passwordAttemptLimiter,
             passwordVerifier = passwordVerifier,
-            advertisedHostProvider = { advertisedHosts },
+            advertisedHostProvider = advertisedHostProvider,
         )
     }
 

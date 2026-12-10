@@ -3,6 +3,7 @@ package com.folderspan.service.http.server.linkshare
 import com.folderspan.test.runSuspendTest
 import kotlin.test.Test
 import kotlin.test.assertContains
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
@@ -78,6 +79,26 @@ class LinkShareHttpRuntimeTest {
         assertEquals("0", response.header("Content-Length"))
         assertEquals(2, response.headerValues("Set-Cookie").size)
         assertIs<LinkShareHttpResponseBody.Empty>(response.body)
+    }
+
+    @Test
+    fun responseHeadKeepsWireOrderAndEmptyBodyFraming() {
+        val response = LinkShareHttpResponse(statusCode = 308)
+        val headers = listOf(
+            LinkShareHttpHeader("Content-Length", "0"),
+            LinkShareHttpHeader("X-Display-Name", "指南.pdf"),
+            LinkShareHttpHeader("Set-Cookie", "client=abc"),
+            LinkShareHttpHeader("Set-Cookie", "session=def"),
+        )
+
+        assertContentEquals(
+            ("HTTP/1.1 308 Permanent Redirect\r\n" +
+                "Content-Length: 0\r\n" +
+                "X-Display-Name: 指南.pdf\r\n" +
+                "Set-Cookie: client=abc\r\n" +
+                "Set-Cookie: session=def\r\n\r\n").encodeToByteArray(),
+            response.encodeLinkShareResponseHead(headers),
+        )
     }
 
     @Test

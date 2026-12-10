@@ -5,6 +5,7 @@ import strings.AppStrings
 import com.folderspan.service.http.server.linkshare.LinkShareFileDelivery
 import com.folderspan.service.http.server.linkshare.LinkShareHttpHeader
 import com.folderspan.service.http.server.linkshare.LinkShareHttpRequest
+import com.folderspan.service.http.server.linkshare.LinkShareHttpRequestBody
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponse
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponseBody
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponseBodyWriter
@@ -30,6 +31,7 @@ import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLHandshakeException
 import javax.net.ssl.X509TrustManager
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
@@ -37,6 +39,76 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
 class HttpShareFileServerEngineJvmTest {
+    @Test
+    fun nonVideoFilesKeepRangeResponsesFramedOnOneConnection() = runBlocking {
+        val directory = Files.createTempDirectory("link-share-test")
+        val fixtures = listOf("guide.pdf", "archive.zip", "payload")
+            .mapIndexed { i, name -> name to ByteArray(8_199) { byte -> (byte * 31 + i).toByte() } }
+        val port = allocateLocalPort()
+        lateinit var server: HttpShareFileServer
+        server = HttpShareFileServer(
+            PlatformHttpCallbacks(handle = { request ->
+                server.downloadLocalFile(
+                    filePath = directory.resolve(request.path.removePrefix("/")).toString(),
+                    file = null,
+                    request = request,
+                    delivery = LinkShareFileDelivery.Attachment,
+                )
+            }),
+        )
+
+        try {
+            fixtures.forEach { (name, bytes) -> Files.write(directory.resolve(name), bytes) }
+            server.start(port)
+            assertTrue(server.isRunning())
+            Socket().use { client ->
+                client.soTimeout = 5_000
+                client.connect(InetSocketAddress("127.0.0.1", port), 2_000)
+                val input = client.getInputStream().buffered()
+                val output = client.getOutputStream()
+
+                fun get(name: String, range: String? = null, ifRange: String? = null): FileResponse {
+                    val request = buildString {
+                        append("GET /$name HTTP/1.1\r\nHost: 127.0.0.1:$port\r\n")
+                        range?.let { append("Range: $it\r\n") }
+                        ifRange?.let { append("If-Range: $it\r\n") }
+                        append("\r\n")
+                    }
+                    output.write(request.encodeToByteArray())
+                    output.flush()
+                    return input.readFileResponse()
+                }
+
+                fixtures.forEach { (name, bytes) ->
+                    val first = get(name, "bytes=0-15")
+                    assertEquals(206, first.code, name)
+                    assertEquals("bytes 0-15/${bytes.size}", first.headers["content-range"])
+                    assertContentEquals(bytes.copyOfRange(0, 16), first.bytes)
+
+                    val tag = first.headers["etag"]
+                    val tail = get(name, "bytes=8190-", ifRange = tag)
+                    assertEquals(206, tail.code, name)
+                    assertEquals(tag, tail.headers["etag"], name)
+                    assertEquals("bytes 8190-8198/${bytes.size}", tail.headers["content-range"])
+                    assertContentEquals(bytes.copyOfRange(8190, bytes.size), tail.bytes)
+
+                    val rejected = get(name, "bytes=${bytes.size}-")
+                    assertEquals(416, rejected.code, name)
+                    assertEquals("bytes */${bytes.size}", rejected.headers["content-range"])
+                    assertEquals("0", rejected.headers["content-length"])
+                    assertContentEquals(byteArrayOf(), rejected.bytes)
+
+                    val complete = get(name)
+                    assertEquals(200, complete.code, name)
+                    assertContentEquals(bytes, complete.bytes)
+                }
+            }
+        } finally {
+            server.stop()
+            directory.toFile().deleteRecursively()
+        }
+    }
+
     @Test
     fun streamingFailureClosesResponseWithoutAppendingAnError() = runBlocking {
         val port = allocateLocalPort()
@@ -87,6 +159,55 @@ class HttpShareFileServerEngineJvmTest {
             }
         } finally {
             server.stop()
+        }
+    }
+
+    @Test
+    fun proxyPreservesFragmentedPrefixAndPipelinedRangeRequest() = runBlocking {
+        val port = allocateLocalPort()
+        val upstreamPort = allocateLocalPort(port)
+        val payload = byteArrayOf(12, -89, 0, 23, 100)
+        val postBody = byteArrayOf(0, -1, 13, 10, 13, 10, 0)
+        val target = Files.createTempFile("link-share-pipelined", ".zip")
+        val fileServer = HttpShareFileServer(PlatformHttpCallbacks(handle = { LinkShareHttpResponse.bytes(404) }))
+        val server = LinkShareRawHttpServer("http") { request ->
+            when (request.path) {
+                "/body" -> LinkShareHttpResponse.bytes(bytes = (request.body as LinkShareHttpRequestBody.Bytes).copyBytes())
+                else -> fileServer.downloadLocalFile(target.toString(), null, request, LinkShareFileDelivery.Attachment)
+            }
+        }
+        val proxy = HttpPortSchemeSwitchingProxy()
+        try {
+            Files.write(target, payload)
+            server.start(upstreamPort, host = "127.0.0.1")
+            proxy.start(port, upstreamPort, upstreamPort)
+            Socket("127.0.0.1", port).use { client ->
+                client.soTimeout = 5_000
+                client.tcpNoDelay = true
+                val input = client.getInputStream().buffered()
+                val postHead = "POST /body HTTP/1.1\r\nHost: 127.0.0.1:$port\r\n" +
+                    "Content-Type: application/octet-stream\r\nContent-Length: ${postBody.size}\r\n\r\n"
+                val get = "GET /payload.zip HTTP/1.1\r\nHost: 127.0.0.1:$port\r\n" +
+                    "Range: bytes=1-3\r\nConnection: close\r\n\r\n"
+                val requests = postHead.encodeToByteArray() + postBody + get.encodeToByteArray()
+                val output = client.getOutputStream()
+                output.write(requests, 0, 3)
+                delay(20.milliseconds)
+                output.write(requests, 3, requests.size - 3)
+
+                val echoed = input.readFileResponse()
+                assertEquals(200, echoed.code)
+                assertContentEquals(postBody, echoed.bytes)
+
+                val partial = input.readFileResponse()
+                assertEquals(206, partial.code)
+                assertEquals("bytes 1-3/${payload.size}", partial.headers["content-range"])
+                assertContentEquals(payload.copyOfRange(1, 4), partial.bytes)
+            }
+        } finally {
+            proxy.stop()
+            server.stop()
+            Files.deleteIfExists(target)
         }
     }
 
