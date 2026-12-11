@@ -41,6 +41,7 @@ val pluginSourceExcludes = listOf(
     "**/PluginModule.kt",
     "**/PluginEndpointSources.kt",
     "**/ui/screen/plugin/**",
+    "**/ui/components/file/PluginFilePickerUiTest.kt",
     "**/ui/screen/main/ToolboxScreenTest.kt",
 )
 val proSourceExcludes = listOf(

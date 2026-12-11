@@ -4,11 +4,11 @@ on:
   workflow_call:
     secrets:
       PLUGIN_REPOSITORY_TOKEN:
-        description: "读取私有插件子模块的可选令牌"
-        required: false
+        description: "读取私有插件子模块的令牌"
+        required: true
       PROMAIN_REPOSITORY_TOKEN:
         description: "读取私有 Pro 子模块的令牌"
-        required: false
+        required: true
 
 permissions:
   contents: read
@@ -36,11 +36,11 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v6
 
-      - name: Check out Pro and optional plugin sources
+      - name: Check out pinned Pro and plugin sources
         if: matrix.edition == 'pro'
         uses: ./.github/actions/checkout-private-sources
         with:
-          pro-token: ${{ secrets.PROMAIN_REPOSITORY_TOKEN || github.token }}
+          pro-token: ${{ secrets.PROMAIN_REPOSITORY_TOKEN }}
           plugin-token: ${{ secrets.PLUGIN_REPOSITORY_TOKEN }}
 
       - name: Set up Java

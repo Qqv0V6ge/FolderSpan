@@ -219,8 +219,13 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          token: ${{ needs.prepare.outputs.apple_edition == 'pro' && secrets.PROMAIN_REPOSITORY_TOKEN || github.token }}
-          submodules: ${{ needs.prepare.outputs.apple_edition == 'pro' }}
+          persist-credentials: false
+      - name: Check out pinned private Pro sources
+        if: needs.prepare.outputs.apple_edition == 'pro'
+        uses: ./.github/actions/checkout-private-sources
+        with:
+          pro-token: ${{ secrets.PROMAIN_REPOSITORY_TOKEN }}
+          plugin-token: ${{ secrets.PLUGIN_REPOSITORY_TOKEN }}
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -305,8 +310,13 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          token: ${{ needs.prepare.outputs.apple_edition == 'pro' && secrets.PROMAIN_REPOSITORY_TOKEN || github.token }}
-          submodules: ${{ needs.prepare.outputs.apple_edition == 'pro' }}
+          persist-credentials: false
+      - name: Check out pinned private Pro sources
+        if: needs.prepare.outputs.apple_edition == 'pro'
+        uses: ./.github/actions/checkout-private-sources
+        with:
+          pro-token: ${{ secrets.PROMAIN_REPOSITORY_TOKEN }}
+          plugin-token: ${{ secrets.PLUGIN_REPOSITORY_TOKEN }}
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -369,11 +379,11 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v6
 
-      - name: Check out Pro and optional plugin sources
+      - name: Check out pinned Pro and plugin sources
         if: matrix.edition == 'pro'
         uses: ./.github/actions/checkout-private-sources
         with:
-          pro-token: ${{ secrets.PROMAIN_REPOSITORY_TOKEN || github.token }}
+          pro-token: ${{ secrets.PROMAIN_REPOSITORY_TOKEN }}
           plugin-token: ${{ secrets.PLUGIN_REPOSITORY_TOKEN }}
 
       - name: Set up Java
@@ -456,11 +466,11 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v6
 
-      - name: Check out Pro and optional plugin sources
+      - name: Check out pinned Pro and plugin sources
         if: matrix.edition == 'pro'
         uses: ./.github/actions/checkout-private-sources
         with:
-          pro-token: ${{ secrets.PROMAIN_REPOSITORY_TOKEN || github.token }}
+          pro-token: ${{ secrets.PROMAIN_REPOSITORY_TOKEN }}
           plugin-token: ${{ secrets.PLUGIN_REPOSITORY_TOKEN }}
 
       - name: Set up Java
@@ -512,11 +522,11 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v6
 
-      - name: Check out Pro and optional plugin sources
+      - name: Check out pinned Pro and plugin sources
         if: matrix.edition == 'pro'
         uses: ./.github/actions/checkout-private-sources
         with:
-          pro-token: ${{ secrets.PROMAIN_REPOSITORY_TOKEN || github.token }}
+          pro-token: ${{ secrets.PROMAIN_REPOSITORY_TOKEN }}
           plugin-token: ${{ secrets.PLUGIN_REPOSITORY_TOKEN }}
 
       - name: Set up Java

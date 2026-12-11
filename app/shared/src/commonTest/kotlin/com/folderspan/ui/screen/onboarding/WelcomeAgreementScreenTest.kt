@@ -40,6 +40,12 @@ class WelcomeAgreementScreenTest : ChineseLocalizationTest() {
         assertEquals(22, privacyPolicy.paragraphs.size)
         assertTrue(userAgreement.paragraphs.contains(AppStrings.agreement_user_instructions_and_automation))
         assertTrue(userAgreement.paragraphs.contains(AppStrings.agreement_user_remote_services))
+        assertTrue(AppStrings.agreement_user_scope.contains("版本 1.2"))
+        assertTrue(AppStrings.agreement_privacy_scope.contains("版本 1.2"))
+        assertTrue(AppStrings.agreement_privacy_scope.contains("连接原生 Headless"))
+        assertTrue(AppStrings.agreement_user_instructions_and_automation.contains("选择远端设备或网盘作为目标不会自动取得写入权限"))
+        assertTrue(AppStrings.agreement_privacy_link_sharing.contains("在内存中临时缓存"))
+        assertTrue(AppStrings.ui_folderspan_saves_necessary_data_such_device_name_connection_configuration.contains("该目录记忆不参加账号配置同步"))
         assertTrue(privacyPolicy.paragraphs.contains(AppStrings.agreement_privacy_clipboard_and_imports))
         assertTrue(AppStrings.agreement_privacy_clipboard_and_imports.contains("受保护的上传会话"))
         assertTrue(AppStrings.agreement_privacy_clipboard_and_imports.contains("Pro 云盘目标"))
@@ -61,8 +67,8 @@ class WelcomeAgreementScreenTest : ChineseLocalizationTest() {
         assertTrue(combinedText.contains("MCP"))
         assertTrue(combinedText.contains(AppStrings.ui_test_welcome_agreement_screen_active))
         assertTrue(combinedText.contains(AppStrings.ui_test_welcome_agreement_screen_do_not_automatically_upload))
-        assertFalse(combinedText.contains("插件"))
-        assertFalse(combinedText.contains("plugin", ignoreCase = true))
+        assertTrue(AppStrings.agreement_user_remote_services.contains("仅在包含插件运行环境的版本中"))
+        assertTrue(AppStrings.agreement_privacy_third_parties.contains("在被授予的范围内"))
         assertFalse(combinedText.contains("proMain"))
     }
 

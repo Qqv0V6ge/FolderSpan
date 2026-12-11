@@ -32,7 +32,7 @@ GitHub Actions 的预览和发布仅构建 Pro；每个平台/架构只保留一
 ./gradlew --no-daemon :app:webApp:jsBrowserDistribution -PincludeProMain=false
 ```
 
-恢复 Pro 时先运行 `git submodule update --init proMain`，再省略该参数或传入 `-PincludeProMain=true`；缺少 Pro 源码时仍构建普通版。插件源码保存在私有仓库 `git@github.com:Qqv0V6ge/plugin.git`；需要插件时先运行 `git submodule update --init plugin`。未初始化子模块、子模块目录为空或缺少 `plugin/` 时，无需额外参数，构建自动关闭插件与 QuickJS，Pro 和本地功能仍可运行。也可设置环境变量 `ORG_GRADLE_PROJECT_includeProMain=false`，供 CI 或 Xcode 调用的 Gradle 使用。插件没有独立构建开关；切换到 `no-pro` 或移除插件源码不会删除已安装的插件数据。Web 构建会清理此前启用插件的构建留下的插件资源，即使当前没有插件目录也能清理，无需先执行 `clean`。
+恢复 Pro 时先运行 `git submodule update --init proMain`，再省略该参数或传入 `-PincludeProMain=true`；缺少 Pro 源码时仍构建普通版。插件源码保存在私有仓库 `git@github.com:Qqv0V6ge/plugin.git`；需要插件时先运行 `git submodule update --init plugin`。构建当前私有 Pro 版时需同时初始化两个子模块。无需 Pro 或插件时显式使用 `-PincludeProMain=false`。也可设置环境变量 `ORG_GRADLE_PROJECT_includeProMain=false`，供 CI 或 Xcode 调用的 Gradle 使用。插件和 Pro 不单独切换。当前 Pro 模块直接依赖插件模块，私有 Pro CI 必须能读取固定的 `proMain` 和 `plugin` 子模块，分别使用 `PROMAIN_REPOSITORY_TOKEN` 与 `PLUGIN_REPOSITORY_TOKEN`。公开客户端不会检出该私有插件仓库。切换到 `no-pro` 不会删除已安装的插件数据。Web 构建会清理此前启用插件的构建留下的插件资源，即使当前没有插件目录也能清理，无需先执行 `clean`。
 
 Web 关闭插件后 npm 依赖减少，因此仅警告 Yarn 锁文件差异，并保留仓库中的完整版本锁文件；启用插件时仍严格校验。配置使用 [Kotlin 的锁文件差异设置](https://kotlinlang.org/docs/js-project-setup.html#reporting-that-yarn-lock-has-been-updated)。
 
