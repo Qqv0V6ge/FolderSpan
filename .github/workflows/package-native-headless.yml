@@ -132,6 +132,12 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v6
+      - name: Set the formal Web application version
+        if: inputs.release_package
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("native-headless/Cargo.toml","rb"))["package"]["version"])')
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "ORG_GRADLE_PROJECT_releaseVersion=$version" >> "$GITHUB_ENV"
       - name: Build production Web
         run: ./gradlew --no-daemon --max-workers=1 ":app:webApp:${WEB_TARGET}BrowserDistribution" --stacktrace
       - name: Seal Web and record the client revision
