@@ -63,7 +63,7 @@ internal fun CopyDestinationSample() {
         onToggle = { target -> if (selected.any { it.directory.sameLocation(target.directory) }) state.remove(target.directory) else state.select(target) },
         onToggleResource = { group -> if (group.all { target -> selected.any { it.directory.sameLocation(target.directory) } }) group.forEach { state.remove(it.directory) } else state.selectAll(group) },
         onRemove = { target -> state.remove(target.directory); removed.add(target.directory) },
-        onBrowse = {}, onRetry = {}, onSubmit = {}, onAddSources = {}, onRemoveSource = {})
+        onBrowse = {}, onSubmit = {}, onAddSources = {}, onRemoveSource = {})
 }
 
 @Preview(name = "Compact", widthDp = 360, heightDp = 800)

@@ -77,29 +77,39 @@ class CopyDestinationUiTest : ChineseLocalizationTest() {
         }
     }
 
-    @Test fun addedDirectoriesStaySeparateAndUnavailableSelectionsCanBeRemoved() = runSkikoComposeUiTest(size = Size(1000f, 900f)) {
+    @Test fun hidesUnwritableOfflineAndUnverifiedTargets() = runSkikoComposeUiTest(size = Size(1366f, 900f)) {
         val (state, targets) = sampleCopyDestinationState()
-        val unavailable = targets.first().copy(unavailableReason = "Permission revoked")
-        val extra = targets.first().copy(name = "照片", directory = CopyFileSnapshot(targets.first().directory.endpoint,
-            targets.first().directory.file.copy(path = "/home/webb/Pictures")))
-        state.updateAvailability(targets.first().directory, "Permission revoked")
-        setContent { MaterialTheme { TestPage(state, listOf(unavailable) + targets.drop(1) + extra) } }
-        onNodeWithTag("copy-submit").assertIsNotEnabled()
-        onNodeWithTag("copy-select-directory:Local:/home/webb").performClick()
-        onNodeWithTag("copy-select-directory:Local:/home/webb/Pictures").performClick()
+        val local = targets.first()
+        val readOnly = targets.first { it.directory.endpoint == local.directory.endpoint && it != local }
+        val readOnlyResource = targets.last()
+        val offline = targets.first { it.directory.endpoint.connectionBinding == "Device" }
+        val checking = targets.first { it.directory.endpoint.connectionBinding == "Network" }
+        val candidates = targets.map { target ->
+            if (target == readOnly || target == readOnlyResource) target.copy(unavailableReason = "Read-only") else target
+        }
+        var checkedNetwork by mutableStateOf(false)
+        setContent {
+            MaterialTheme {
+                TestPage(state, candidates, loads = listOf(
+                    CopyDestinationLoad(offline.directory.endpoint, offline.connectionName, loading = false, error = "Connection failed"),
+                    CopyDestinationLoad(checking.directory.endpoint, checking.connectionName, listOf(checking), loading = !checkedNetwork),
+                ))
+            }
+        }
+        onNodeWithTag("copy-resource:Local").assertIsDisplayed()
+        onNodeWithTag("copy-target:Local:${readOnly.directory.location.path}").assertDoesNotExist()
+        onNodeWithTag("copy-resource:Device").assertDoesNotExist()
+        onNodeWithTag("copy-resource:${readOnlyResource.directory.endpoint.connectionBinding}").assertDoesNotExist()
+        onNodeWithTag("copy-resource:Network").assertDoesNotExist()
         onNodeWithTag("copy-submit").assertIsEnabled()
-        runOnIdle { assertEquals("/home/webb/Pictures", state.selected.value.single().directory.file.path) }
+        runOnIdle { checkedNetwork = true }
+        onNodeWithTag("copy-resource:Network").assertIsDisplayed()
     }
 
     @Test fun resourceCardsGroupFoldersAndAddDoesNotToggleTheResource() = runSkikoComposeUiTest(size = Size(1366f, 900f)) {
         val (state, targets) = sampleCopyDestinationState()
-        var retries = 0
         var browsing = ""
-        var showFailure by mutableStateOf(true)
-        val failed = CopyDestinationLoad(targets[1].directory.endpoint, "Redmi K30 Pro", loading = false, error = "Connection failed")
-        setContent { MaterialTheme { TestPage(state, targets, loads = if (showFailure) listOf(failed) else emptyList(), onRetry = { retries++ }, onBrowse = { browsing = it.connectionName }) } }
-        onAllNodesWithText(AppStrings.copy_destination_retry).onFirst().performClick()
-        runOnIdle { assertEquals(1, retries); showFailure = false }
+        setContent { MaterialTheme { TestPage(state, targets, onBrowse = { browsing = it.connectionName }) } }
         val localCard = onNodeWithTag("copy-resource:Local")
         localCard.onChildren().filterToOne(hasTestTag("copy-target:Local:/home/webb")).assertExists()
         onNode(hasTestTag("copy-target:Local:/mnt/Archive/Photos/2026/Travel/Originals") and hasAnyAncestor(hasTestTag("copy-resource:Local"))).assertExists()
@@ -178,10 +188,7 @@ class CopyDestinationUiTest : ChineseLocalizationTest() {
 
     @Test fun wideGridUsesMultipleColumnsAndFillsTheSpaceUnderShorterCards() = runSkikoComposeUiTest(size = Size(1100f, 900f)) {
         val (state, targets) = sampleCopyDestinationState()
-        val reason = "此目录当前只读，请重新授权后重试。".repeat(8)
-        val varyingTargets = listOf(targets.first().copy(unavailableReason = reason)) + targets.drop(1)
-        state.updateAvailability(targets.first().directory, reason)
-        setContent { MaterialTheme { TestPage(state, varyingTargets) } }
+        setContent { MaterialTheme { TestPage(state, targets) } }
         fun bounds(target: CopyDestination) = onNodeWithTag("copy-resource:${target.directory.endpoint.connectionBinding}").fetchSemanticsNode().boundsInRoot
         val ordered = targets.distinctBy { it.directory.endpoint }.sortedBy { it.directory.endpoint.endpoint.protocol.ordinal }
         val first = bounds(ordered[0])
@@ -191,7 +198,6 @@ class CopyDestinationUiTest : ChineseLocalizationTest() {
         assertEquals(first.top, second.top)
         assertEquals(first.top, third.top)
         assertTrue(first.left < second.left && second.left < third.left)
-        assertTrue(first.height > second.height)
         assertTrue(next.top >= minOf(second.bottom, third.bottom) && next.top < first.bottom)
         val file = File("build/reports/copy-destination/waterfall.png")
         file.parentFile.mkdirs()
@@ -268,7 +274,7 @@ class CopyDestinationUiTest : ChineseLocalizationTest() {
         onNodeWithText(AppStrings.copy_destination_sources_locked).assertIsDisplayed()
     }
 
-    @Composable private fun TestPage(state: CopyDestinationState, targets: List<CopyDestination>, loads: List<CopyDestinationLoad> = emptyList(), onRetry: (CopyEndpointIdentity) -> Unit = {}, onBrowse: (CopyDestination) -> Unit = {}, onSubmit: () -> Unit = {}, accepted: List<CopyDestination> = emptyList(), onAddSources: () -> Unit = {}) {
+    @Composable private fun TestPage(state: CopyDestinationState, targets: List<CopyDestination>, loads: List<CopyDestinationLoad> = emptyList(), onBrowse: (CopyDestination) -> Unit = {}, onSubmit: () -> Unit = {}, accepted: List<CopyDestination> = emptyList(), onAddSources: () -> Unit = {}) {
         val removed = remember { mutableStateListOf<CopyFileSnapshot>() }
         val controls by state.controls.collectAsState()
         val selected by state.selected.collectAsState()
@@ -281,7 +287,7 @@ class CopyDestinationUiTest : ChineseLocalizationTest() {
             onToggle = { target -> if (selected.any { it.directory.sameLocation(target.directory) }) state.remove(target.directory) else state.select(target) },
             onToggleResource = { group -> if (group.all { target -> selected.any { it.directory.sameLocation(target.directory) } }) group.forEach { state.remove(it.directory) } else state.selectAll(group) },
             onRemove = { target -> state.remove(target.directory); removed.add(target.directory) },
-            onBrowse = onBrowse, onRetry = onRetry, onSubmit = onSubmit,
+            onBrowse = onBrowse, onSubmit = onSubmit,
             onAddSources = onAddSources, onRemoveSource = { source -> sources = sources.filterNot { it.sameLocation(source) } })
     }
 }
