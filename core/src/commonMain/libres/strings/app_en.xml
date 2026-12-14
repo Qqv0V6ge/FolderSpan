@@ -4416,6 +4416,15 @@
     <string name="ui_account_deletion_block_orders">Resolve unfinished transactions first.</string>
     <string name="ui_account_deletion_block_tickets">Resolve related open support cases first.</string>
     <string name="ui_account_deletion_reference">Request reference</string>
+    <string name="ui_account_sign_in_preferences">Sign-in and preferences</string>
+    <string name="ui_account_privacy_settings">Privacy and account</string>
+    <string name="ui_account_signed_in_devices">Signed-in devices</string>
+    <string name="ui_account_password_rules">Password requirements</string>
+    <string name="ui_account_password_length">At least 6 characters, up to 72 UTF-8 bytes</string>
+    <string name="ui_account_password_match">Both new passwords match</string>
+    <string name="ui_account_password_identity">Do not use your email address or nickname as your password.</string>
+    <string name="ui_account_rule_met">Met</string>
+    <string name="ui_account_rule_pending">Not yet met</string>
     <string name="ui_account_management_title">Publishing and orders</string>
     <string name="ui_account_management_plugins">Plugins</string>
     <string name="ui_account_management_earnings">Earnings</string>

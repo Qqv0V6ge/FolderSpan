@@ -4416,6 +4416,15 @@
     <string name="ui_account_deletion_block_orders">请先处理未完成的交易。</string>
     <string name="ui_account_deletion_block_tickets">请先处理关联的未结案工单。</string>
     <string name="ui_account_deletion_reference">申请编号</string>
+    <string name="ui_account_sign_in_preferences">登录与偏好</string>
+    <string name="ui_account_privacy_settings">隐私与账号</string>
+    <string name="ui_account_signed_in_devices">登录设备</string>
+    <string name="ui_account_password_rules">新密码要求</string>
+    <string name="ui_account_password_length">至少 6 个字符，最多 72 字节</string>
+    <string name="ui_account_password_match">两次输入的新密码一致</string>
+    <string name="ui_account_password_identity">不能与邮箱或昵称相同。中文通常每字占 3 字节。</string>
+    <string name="ui_account_rule_met">已满足</string>
+    <string name="ui_account_rule_pending">待满足</string>
     <string name="ui_account_management_title">发布与交易</string>
     <string name="ui_account_management_plugins">插件发布</string>
     <string name="ui_account_management_earnings">销售收益</string>
