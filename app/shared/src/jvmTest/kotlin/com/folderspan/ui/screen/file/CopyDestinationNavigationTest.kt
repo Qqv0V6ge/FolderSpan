@@ -20,12 +20,14 @@ import com.folderspan.data.file.FileProtocol
 import com.folderspan.db.*
 import com.folderspan.service.*
 import com.folderspan.test.ChineseLocalizationTest
+import com.folderspan.test.createInMemorySettings
 import com.folderspan.ui.navigation.*
 import com.folderspan.ui.state.file.*
 import com.folderspan.ui.state.main.*
 import com.folderspan.utils.DatabaseReady
 import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
+import com.folderspan.utils.SettingsUtils
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.runBlocking
@@ -141,40 +143,44 @@ class CopyDestinationNavigationTest : ChineseLocalizationTest() {
         }
     }
 
-    @Test fun deviceChangesUpdateCardsAndDiscardUnselectedCachedLocations() {
-        fixture { fileState, _, root ->
-            val device = ConnectedDevice("live-device", "Live device", "/", mutableMapOf(), DeviceType.JVM, "fixture-token")
-            fileState.deviceState.devices.add(device)
-            val request = fileState.createCopyDestinationRequest(listOf(runBlocking {
-                FileUtils.getFile(FileAccessPermission.Allowed, root.resolve("input.txt").toString()).getOrThrow()
-            }))
-            val endpoint = request.discovery.loads.value.single { it.endpoint.endpoint.sourceId == device.id }.endpoint
-            val target = CopyDestination(CopyFileSnapshot(endpoint,
-                FileSimpleInfo.pathFileSimpleInfo("/saved").copy(protocol = FileProtocol.Device, protocolId = device.id)), "Saved", device.name)
-            request.state.select(target)
-            val stack = mutableStateListOf<AppRoute>(object : AppScreenRoute { @Composable override fun Content() { Text("Source page") } }.toAppRoute())
-            val navigator = BackStackAppNavigator(stack)
-            navigator.push(CopyDestinationScreen(request))
-            runSkikoComposeUiTest(size = Size(1000f, 800f)) {
-                setContent { MaterialTheme { CompositionLocalProvider(LocalAppNavigator provides navigator) {
-                    (stack.last() as AppRoute.Payload).let(AppRoutePayloadStore::resolve)?.Content()
-                } } }
-                val cardTag = "copy-resource:${endpoint.connectionBinding}"
-                onNodeWithTag(cardTag).assertIsDisplayed()
-                runOnIdle { fileState.deviceState.devices.clear() }
-                waitUntil(timeoutMillis = 10_000) { request.discovery.loads.value.none { it.endpoint == endpoint } && request.state.selected.value.single().unavailableReason != null }
-                onNodeWithTag(cardTag).assertIsDisplayed()
-                onNodeWithTag("copy-submit").assertIsNotEnabled()
-                onNodeWithTag("copy-resource-select:${endpoint.connectionBinding}").performClick()
-                onNodeWithTag(cardTag).assertDoesNotExist()
-                runOnIdle { fileState.deviceState.devices.add(device.copy(id = "new-device", name = "New live device")) }
-                waitUntilAtLeastOneExists(hasText("New live device"), timeoutMillis = 10_000)
-                onNodeWithText("New live device").assertIsDisplayed()
-                runOnIdle { fileState.deviceState.devices.clear() }
-                waitUntilDoesNotExist(hasText("New live device"), timeoutMillis = 10_000)
-                runOnIdle { assertTrue(request.state.selected.value.isEmpty()) }
+    @Test fun unreachableDeviceIsHiddenAndDoesNotBlockTheOtherSelection() {
+        val previousConsent = SettingsUtils.welcomeAgreementAccepted.value
+        SettingsUtils.init(createInMemorySettings(SettingsUtils.KEY_WELCOME_AGREEMENT_ACCEPTED to true))
+        try {
+            fixture { fileState, _, root ->
+                val device = ConnectedDevice("offline-device", "Offline device", "/", mutableMapOf(), DeviceType.JVM, "fixture-token")
+                fileState.deviceState.devices.add(device)
+                val request = fileState.createCopyDestinationRequest(listOf(runBlocking {
+                    FileUtils.getFile(FileAccessPermission.Allowed, root.resolve("input.txt").toString()).getOrThrow()
+                }))
+                val endpoint = request.discovery.loads.value.single { it.endpoint.endpoint.sourceId == device.id }.endpoint
+                val local = request.discovery.loads.value.single { it.endpoint.endpoint.protocol == FileProtocol.Local }.endpoint
+                val target = CopyDestination(CopyFileSnapshot(endpoint,
+                    FileSimpleInfo.pathFileSimpleInfo("/saved").copy(protocol = FileProtocol.Device, protocolId = device.id)), "Saved", device.name)
+                val localTarget = runBlocking {
+                    request.resolveDirectory(local, FileSimpleInfo.pathFileSimpleInfo(root.resolve("one").toString()))
+                }
+                assertEquals(CopyDestinationSelectionResult.Added, request.state.select(target))
+                assertEquals(CopyDestinationSelectionResult.Added, request.state.select(localTarget))
+                val stack = mutableStateListOf<AppRoute>(object : AppScreenRoute { @Composable override fun Content() { Text("Source page") } }.toAppRoute())
+                val navigator = BackStackAppNavigator(stack)
+                navigator.push(CopyDestinationScreen(request))
+                runSkikoComposeUiTest(size = Size(1000f, 800f)) {
+                    setContent { MaterialTheme { CompositionLocalProvider(LocalAppNavigator provides navigator) {
+                        (stack.last() as AppRoute.Payload).let(AppRoutePayloadStore::resolve)?.Content()
+                    } } }
+                    waitUntil(timeoutMillis = 10_000) {
+                        request.state.selected.value == listOf(localTarget) && request.discovery.loads.value.any {
+                            it.endpoint == local && it.destinations.isNotEmpty()
+                        }
+                    }
+                    onNodeWithTag("copy-resource:${endpoint.connectionBinding}").assertDoesNotExist()
+                    onNodeWithTag("copy-submit").assertIsEnabled()
+                }
+                AppRoutePayloadStore.release(navigator.routes)
             }
-            AppRoutePayloadStore.release(navigator.routes)
+        } finally {
+            SettingsUtils.setWelcomeAgreementAccepted(previousConsent)
         }
     }
 
