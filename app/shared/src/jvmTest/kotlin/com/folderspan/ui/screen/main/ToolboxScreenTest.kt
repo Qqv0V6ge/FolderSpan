@@ -361,6 +361,8 @@ class ToolboxScreenTest {
 
                 onNodeWithText(AppStrings.toolbox_plugins_section).assertIsDisplayed()
                 onNodeWithText("8").assertIsDisplayed()
+                onNodeWithTag("toolbox-open-marketplace").assertIsDisplayed().performClick()
+                runOnIdle { assertEquals(2, marketplaceClicks) }
                 onNodeWithTag("toolbox-filter-button").assertIsDisplayed()
                 Files.write(
                     outputDir.resolve("many-plugins-compact-dark.png"),

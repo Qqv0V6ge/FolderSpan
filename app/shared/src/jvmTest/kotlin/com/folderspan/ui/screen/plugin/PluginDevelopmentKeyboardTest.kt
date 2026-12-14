@@ -156,4 +156,89 @@ class PluginDevelopmentKeyboardTest {
             }
         } finally { LibresSettings.languageCode = previous }
     }
+
+    @Test
+    fun masterDetailRailAndMediumSwitcherSwitchActiveProject() {
+        val firstManifest = PluginManifest(
+            manifestVersion = 1,
+            id = "org.example.alpha",
+            name = "Alpha Project",
+            version = "0.2.0",
+            apiVersion = 1,
+            main = "main.js",
+            licensing = PluginLicensing("standalone"),
+            buildSdkVersion = "0.1.0",
+        )
+        val secondManifest = PluginManifest(
+            manifestVersion = 1,
+            id = "org.example.beta",
+            name = "Beta Project",
+            version = "0.4.0",
+            apiVersion = 1,
+            main = "main.js",
+            licensing = PluginLicensing("standalone"),
+            buildSdkVersion = "0.1.0",
+        )
+        val projects = listOf(
+            PluginDevelopmentProject("alpha-dev", "https://dev.example/alpha", firstManifest, PluginDevelopmentStatus("connected", 4)),
+            PluginDevelopmentProject("beta-dev", "https://dev.example/beta", secondManifest, PluginDevelopmentStatus("updating", 9)),
+        )
+
+        runComposeUiTest {
+            setContent {
+                MaterialTheme {
+                    Box(Modifier.size(1366.dp, 900.dp)) {
+                        PluginDevelopmentContent(
+                            enabled = true,
+                            projects = projects,
+                            diagnostics = emptyMap(),
+                            link = "",
+                            busy = false,
+                            snackbar = remember { SnackbarHostState() },
+                            onBack = {},
+                            onLink = {},
+                            onPair = {},
+                            onOpen = {},
+                            onReload = {},
+                            onRestart = {},
+                            onReset = {},
+                            onRevoke = {},
+                            cloudConfigured = true,
+                        )
+                    }
+                }
+            }
+            onNodeWithText("org.example.alpha · 0.2.0").assertIsDisplayed()
+            onNodeWithTag("plugin-dev-rail-beta-dev").performClick()
+            onNodeWithText("org.example.beta · 0.4.0").assertIsDisplayed()
+        }
+
+        runComposeUiTest {
+            setContent {
+                MaterialTheme {
+                    Box(Modifier.size(720.dp, 900.dp)) {
+                        PluginDevelopmentContent(
+                            enabled = true,
+                            projects = projects,
+                            diagnostics = emptyMap(),
+                            link = "",
+                            busy = false,
+                            snackbar = remember { SnackbarHostState() },
+                            onBack = {},
+                            onLink = {},
+                            onPair = {},
+                            onOpen = {},
+                            onReload = {},
+                            onRestart = {},
+                            onReset = {},
+                            onRevoke = {},
+                            cloudConfigured = true,
+                        )
+                    }
+                }
+            }
+            onNodeWithTag("plugin-dev-tab-beta-dev").performClick()
+            onNodeWithText("org.example.beta · 0.4.0").assertIsDisplayed()
+        }
+    }
 }
