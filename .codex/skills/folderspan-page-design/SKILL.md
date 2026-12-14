@@ -1,65 +1,38 @@
 ---
 name: folderspan-page-design
-description: Design, redesign, implement, or review FolderSpan Compose Multiplatform pages using the repository's page guidelines, reference page, responsive window utilities, and shared page-state components. Use for shared page or screen layout, responsive panes, loading/error/empty/content states, and page-level component reuse in FolderSpan; do not use for unrelated non-UI work or an isolated primitive component that does not affect a page.
+description: 用 FolderSpan 客户端的 Material 3 Expressive 风格设计、重构或评审 Compose Multiplatform 页面。适用于文件列表、设置表单、工具网格、任务进度、账号与插件等页面的布局、交互、视觉对齐和多窗口适配。仅适用于 FolderSpan 客户端及其工作树，不用于文档站、管理后台、Plugin Studio 或其他项目。
 ---
 
-# FolderSpan Page Design
+# FolderSpan 客户端页面设计
 
-Build FolderSpan pages from the bundled design guideline and the repository's live reference implementation and components. The bundled guideline is the normative design source for this skill.
+让用户能快速找到对象、判断当前状态、完成下一步。跨页面统一导航、排版、反馈和操作习惯，按任务选择内容结构。保留用户已指定的页面方向。
 
-## Source routing
+## 先看项目
 
-Resolve paths from the FolderSpan repository root and follow the nearest `AGENTS.md` files before editing.
+- 从工作区进入本次指定的客户端仓库或工作树，以下源码路径都相对该仓库根目录。遵守适用的 `AGENTS.md`，阅读[页面设计规范](references/PAGE_DESIGN_GUIDELINES.md)。入口与规范冲突时以规范为准，用户明确要求优先。
+- 查看目标页面、相邻页面、入口和 UI 状态。保留路由参数、权限、业务判断、已有测试标记与无障碍语义。界面重构不改变数据含义。
+- 新建或重排页面、调整分栏或页面状态时，参照 `app/shared/src/commonMain/kotlin/com/folderspan/ui/screen/design/PageDesignReference.kt` 的入口、模板和状态传递方式。复用前查找 `core/src/commonMain/kotlin/com/folderspan/ui/components/` 和 `app/shared/src/commonMain/kotlin/com/folderspan/ui/components/`，用项目代码图定位，再读对应源码确认签名。
+- 颜色、字体、形状和动效跟随 `FolderSpanTheme`。主题定义在 `core/src/commonMain/kotlin/com/folderspan/ui/theme/`。窗口分级参考 `core/src/commonMain/kotlin/com/folderspan/utils/WindowUtils.kt`。
 
-1. For every page design, redesign, implementation, or review, read [references/PAGE_DESIGN_GUIDELINES.md](references/PAGE_DESIGN_GUIDELINES.md) completely before deciding the layout.
-2. For a new page, a material page restructure, responsive pane work, or page-state work, inspect `app/shared/src/commonMain/kotlin/com/folderspan/ui/screen/design/PageDesignReference.kt`. Treat it as an architectural example, not a business-specific template to copy verbatim.
-3. Before creating loading, error, empty, refresh, pagination, or generic status UI, search `core/src/commonMain/kotlin/com/folderspan/ui/components` with the repository code graph. Read the exact selected component source before using or changing its API.
-4. Inspect the target page, its UI state, and its existing callers. Preserve the target feature's behavior and reuse its state containers instead of introducing page-local business logic.
+## 按任务选布局
 
-If the reference page and the bundled guideline differ, follow the bundled guideline. Explicit user requirements and repository instructions remain controlling.
+先确定用户在看什么、最常比较哪些信息、下一步做什么。新页面或大幅改版先用简短草图比较窄窗和宽窗，检查是否有重复标题、空面板、被拉远的操作或与业务无关的装饰。局部修正只处理受影响的区域。
 
-## Shared component map
+| 任务 | 窄窗 | 宽窗 |
+| --- | --- | --- |
+| 浏览文件、设备或历史记录 | 主信息和关键状态放首行，次要信息放第二行，点入详情后返回原位置 | 根据列表自身宽度对齐可比字段，需要核对单条记录时再分出详情 |
+| 修改设置、填写表单 | 标签、输入、说明和错误靠近，键盘弹出时仍可提交 | 相关字段成组，独立分区可并列。保持阅读和焦点顺序，不为填空增加预览栏 |
+| 查找工具、插件或媒体 | 突出图标、名称和可用状态，内容过长时优先保留名称 | 按容器宽度调整网格列数。只有存在真实预览、筛选或详情时才加辅助区域 |
+| 跟踪传输、同步或下载 | 保留当前对象、进度、异常和当前可执行动作 | 对齐进度、速度、状态与行操作，按需展开原因或日志，避免频繁刷新导致行跳动 |
 
-Use this map only for discovery; verify current signatures in source:
+## 落地与复核
 
-- `pagestate/PageState.kt`: `PageViewState`, refresh/append states, `resolvePageViewState`, throwable mapping, and load-more threshold logic.
-- `pagestate/PageStateLayout.kt`: mutually exclusive loading/error/empty/content rendering, retry, refresh, and default error presentation.
-- `pagestate/PageAppend.kt`: append footer, near-end loading, and lazy-list append helpers.
-- `loading/Loading.kt`: standard loading presentation.
-- `error/Error.kt`: standard empty, connection, blocked, and general error presentations.
-- `status/StatusWidget.kt`: generic centered status presentation with accessibility announcements and an optional action.
+1. 让页面占满可用窗口。禁止用固定最大宽度居中整页。根据窗格可用空间重排内容，控件与其作用对象保持邻近。具体断点、间距和主题角色见规范第 3、4 节。
+2. 仅在存在同级分区时使用紧凑的胶囊导航。选中项同时有形状或标记和语义。强调一处业务信息，例如文件预览、同步进度或交易金额。没有关键数值时无需数字摘要。
+3. 区分首次加载、空数据、已有内容刷新失败和追加失败。优先使用 core 的 `pagestate/PageState.kt`、`PageStateLayout.kt`、`PageAppend.kt`。加载、空态、错误和通用状态按需复用 `loading/Loading.kt`、`error/Error.kt`、`status/StatusWidget.kt`。
+4. 在真实主题和目标语言下检查长内容、空态和关键操作。核对手机、短横窗、桌面与超宽窗的截图，检查可见边缘和操作反馈。新增布局判断或修复交互缺陷时补对应测试。按仓库要求验证，区分实测、预览和未验证平台。
+5. 评审任务给出具体位置、影响和修正建议。实施任务说明实际改动、验证方式与限制。仓库内 Markdown 有变更时同步 `md_descriptions_paths.md`。
 
-Prefer these shared components when their semantics fit. Extend a shared API only when multiple consumers benefit; otherwise compose its slots at the page level.
+## 参考案例的边界
 
-## Page decisions
-
-- Keep shared page UI in `commonMain` and use Material 3 only.
-- Use `MaterialTheme.colorScheme`, `typography`, and `shapes`, plus Material 3 component defaults. Use explicit Compose `Dp` values where page layout needs them; do not reintroduce a custom dimensions `CompositionLocal` or page-private token object.
-- Derive responsive structure from `WindowSizeClass`, `WindowPaneMode`, and normalized window capabilities. Do not branch on platform name, device model, browser identity, or orientation booleans.
-- Make the Scaffold content, page body, and panes consume all available space. Pass Scaffold content padding through once, and never add top padding to the body itself.
-- Use a flat page structure by default. Do not wrap the body, panes, continuous lists, or metadata rows in `Card` or rounded tonal `Surface`; use typography, spacing, and a restrained number of `HorizontalDivider` or `VerticalDivider` elements where separation is needed.
-- Connect state only at the page entry. Pass immutable data and callbacks to widgets; do not inject a ViewModel or call services from a page-region widget.
-- Preserve accessibility semantics, stable lazy-list keys, scrolling in short windows, and keyboard, pointer, and touch usability.
-- Add a third pane only when it has real supporting content and navigation behavior; declaring `WindowPaneMode.ThreePane` alone is not a reason to render an empty pane.
-
-## Implementation workflow
-
-1. Identify the page's state priority, primary actions, list/detail/supporting regions, and window behavior.
-2. Search both repository component locations before creating a new widget:
-   - `core/src/commonMain/kotlin/com/folderspan/ui/components`
-   - `app/shared/src/commonMain/kotlin/com/folderspan/ui/components`
-3. Separate the page entry, template, page-region widgets, composed widgets, and basic widgets only as far as reuse and readability justify.
-4. Implement the smallest coherent change while preserving unrelated worktree changes.
-5. Add or update previews for the relevant width classes and a short landscape window. Add `commonTest` coverage for layout selection and state priority when those behaviors change.
-6. Run focused tests first, then the validation required by the nearest repository instructions. If browser tests require unavailable Chrome, distinguish that environment failure from compilation or unit-test failures.
-7. When a Markdown file changes, update `md_descriptions_paths.md` in the repository's existing format.
-
-## Review checklist
-
-When reviewing rather than editing, report concrete violations against the live guideline and cite local file locations. Check at minimum:
-
-- shared component reuse and page-state handling;
-- full-space body and pane layout with no duplicated top padding;
-- flat hierarchy without default card styling;
-- Material theme tokens and responsive window utilities;
-- state hoisting, callback boundaries, accessibility, scrolling, and preview/test coverage.
+有 Pro 模块时，可在 `proMain/kotlin/com/folderspan/pro/presentation/screen/` 下查看 `marketplace/MarketplacePage.kt` 的状态标记与连续分组，以及 `account/AccountManagementPage.kt` 的列表重排、复制反馈和整行对齐。凭单缺口、虚线、金额特写只适合相应业务。普通版不依赖私有模块，其他页面不照搬交易字段、分栏比例或控件偏移量。

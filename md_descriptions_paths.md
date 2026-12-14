@@ -410,7 +410,8 @@
 - openspec/changes/archive/2026-12-02-add-cli-agent-tui/specs/plugin-cli-agent-tui / 终端交互、无用量额度阻断、旧会话继续及未知请求保护的历史增量规范：openspec/changes/archive/2026-12-02-add-cli-agent-tui/specs/plugin-cli-agent-tui/spec.md
 - openspec/changes/archive/2026-12-02-add-cli-agent-tui/specs/plugin-cli-agent / CLI 与 TUI 共用的无累计额度执行、凭据、请求身份及未知结果保护历史增量规范：openspec/changes/archive/2026-12-02-add-cli-agent-tui/specs/plugin-cli-agent/spec.md
 
-- .codex/skills/folderspan-page-design / FolderSpan 页面设计技能入口、仓库根目录与页面规范引用：.codex/skills/folderspan-page-design/SKILL.md
+- .codex/skills/folderspan-page-design / FolderSpan 客户端页面设计技能，按浏览、编辑、工具与任务选择布局并复核交互：.codex/skills/folderspan-page-design/SKILL.md
+- .codex/skills/folderspan-page-design/references / 客户端 Material 3 Expressive 主题、连续分组、整行对齐、全宽自适应与页面验收规范：.codex/skills/folderspan-page-design/references/PAGE_DESIGN_GUIDELINES.md
 - openspec/changes/archive/2026-08-08-simplify-account-device-lan-auto-connect / 同账号设备局域网自动连接设计及迁移后后端契约基线路径：openspec/changes/archive/2026-08-08-simplify-account-device-lan-auto-connect/design.md
 - openspec/changes/archive/2026-08-08-simplify-account-device-lan-auto-connect / 同账号设备局域网自动连接提案及迁移后后端契约基线路径：openspec/changes/archive/2026-08-08-simplify-account-device-lan-auto-connect/proposal.md
 - openspec/changes/archive/2026-08-11-add-feedback-ticket / 反馈工单提案与迁移后的后端 Swagger 契约位置：openspec/changes/archive/2026-08-11-add-feedback-ticket/proposal.md
