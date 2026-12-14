@@ -339,7 +339,7 @@
 - openspec/changes/archive/2026-10-21-add-account-deletion-client / Pro 配置冷静期暂停、原账号保留与确认恢复后续传增量规范：openspec/changes/archive/2026-10-21-add-account-deletion-client/specs/sync-pro-configuration-settings/spec.md
 - docs/product / 账号注销、固定截止与显式撤回、云端暂停、独立后台监控、按账号及登录代次清理插件凭证并保护本地成果：docs/product/account-deletion.md
 - openspec/changes/archive/2026-10-21-add-account-deletion-client / 注销与本人管理契约、幂等恢复、阶段访问及本地清理范围、自动化证据与平台验收矩阵：openspec/changes/archive/2026-10-21-add-account-deletion-client/implementation.md
-- docs/product / 本人插件下架确认、销售收益与人工结算记录、交易历史、分页/身份隔离及权威注销条件边界：docs/product/account-management.md
+- docs/product / 发布与交易页面、插件下架确认、销售收益与人工结算记录、交易历史、分页/身份隔离及权威注销条件边界：docs/product/account-management.md
 - openspec/specs/account-deletion-client / 本人注销条件、密码确认、固定截止、显式撤回、幂等恢复及本人插件/收益/交易管理主规范：openspec/specs/account-deletion-client/spec.md
 - openspec/specs/account-lifecycle-client-access / 账号云能力截止、原身份隔离、在线插件退出切号与到期停止、凭证清理及本地成果保护主规范：openspec/specs/account-lifecycle-client-access/spec.md
 - openspec/specs/cross-source-file-drop-copy / 全来源拖拽复制、临时本地落点、固定快照与目录回退、连接等待、多端外部导入和指针预览规范：openspec/specs/cross-source-file-drop-copy/spec.md
