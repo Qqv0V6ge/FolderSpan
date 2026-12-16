@@ -157,6 +157,7 @@ internal data class DeviceSessionConnectResponse(
     @ProtoNumber(3) val recommendedChunkBytes: Int,
     @ProtoNumber(4) val archiveCapabilities: FolderSpanArchiveStreamCapabilities,
     @ProtoNumber(5) val supportsTransferFeedback: Boolean = false,
+    @ProtoNumber(6) val supportsWebRtcShare: Boolean = false,
 ) {
     init {
         require(maxFileStreams > 0) { "maxFileStreams must be positive" }

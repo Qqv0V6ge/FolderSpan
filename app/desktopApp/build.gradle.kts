@@ -10,6 +10,7 @@ import org.gradle.api.tasks.Optional
 import org.gradle.process.ExecOperations
 import org.gradle.api.file.FileSystemOperations
 import java.io.ByteArrayOutputStream
+import java.util.Properties
 import javax.inject.Inject
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import org.jetbrains.compose.desktop.application.tasks.AbstractJLinkTask
@@ -187,12 +188,34 @@ fun resolveJdkHome(path: String?): String? {
     }
 }
 
-val desktopJavaHome = listOf(
-    providers.gradleProperty("compose.desktop.java.home").orNull,
-    providers.environmentVariable("JAVA_HOME").orNull,
-    providers.gradleProperty("org.gradle.java.home").orNull,
-    System.getProperty("java.home")
-).firstNotNullOfOrNull(::resolveJdkHome)
+val isStandardEdition = rootProject.findProject(":proMain") == null
+val desktopMinimumJava = if (isStandardEdition) 11 else 21
+
+object DesktopJdk {
+    fun major(home: String): Int {
+        val release = File(home, "release")
+        if (!release.isFile) return 0
+        val properties = Properties()
+        release.inputStream().use { properties.load(it) }
+        return properties.getProperty("JAVA_VERSION").orEmpty().trim('"').takeWhile { it.isDigit() }.toIntOrNull() ?: 0
+    }
+}
+
+val configuredDesktopHome = providers.gradleProperty("compose.desktop.java.home").orNull
+val desktopJavaHome = if (configuredDesktopHome != null) {
+    resolveJdkHome(configuredDesktopHome)
+        ?: error("compose.desktop.java.home must point to a full JDK with jmods")
+} else {
+    val candidates = listOf(
+        providers.environmentVariable("JAVA_HOME").orNull,
+        providers.environmentVariable(
+            if (System.getProperty("os.arch") in setOf("aarch64", "arm64")) "JAVA_HOME_21_ARM64" else "JAVA_HOME_21_X64"
+        ).orNull,
+        providers.gradleProperty("org.gradle.java.home").orNull,
+        System.getProperty("java.home"),
+    ).mapNotNull(::resolveJdkHome)
+    candidates.firstOrNull { DesktopJdk.major(it) >= desktopMinimumJava } ?: candidates.firstOrNull()
+}
 
 kotlin {
     compilerOptions {
@@ -232,7 +255,6 @@ tasks.processResources {
     }
 }
 
-val isStandardEdition = rootProject.findProject(":proMain") == null
 if (isStandardEdition) {
     sourceSets.named("main") {
         resources.srcDir(rootProject.tasks.named("prepareLicenseBundle"))
@@ -461,10 +483,17 @@ if (System.getProperty("os.name").lowercase().contains("mac") && !macAppStoreEna
 }
 
 tasks.withType<AbstractJLinkTask>().configureEach {
+    // Pro Markdown rendering libraries contain Java 21 class files, even when Kotlin targets 17.
+    val minimum = desktopMinimumJava
+    inputs.property("desktopRuntimeMinimum", minimum)
+    inputs.property("desktopRuntimeMajor", javaHome.map { DesktopJdk.major(it) })
     // Share constant strings; ZIP compression makes the outer installer/archive larger.
     freeArgs.add("--compress=1")
     doFirst {
         val javaHomePath = javaHome.get()
+        check(DesktopJdk.major(javaHomePath) >= minimum) {
+            "Desktop packaging requires JDK $minimum or newer. Set -Pcompose.desktop.java.home to a compatible JDK (current: $javaHomePath)."
+        }
         check(File(javaHomePath, "jmods").isDirectory) {
             "Packaging requires a full JDK with jmods. Set compose.desktop.java.home, JAVA_HOME, or org.gradle.java.home."
         }

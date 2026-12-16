@@ -21,6 +21,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.NonCancellable
@@ -114,9 +115,18 @@ fun acquireRuntimeLockOrNull(directory: Path? = null): FolderSpanInstanceLock? {
     }
 }
 
+// A shutdown hook can run after the UI dispatcher has stopped. The job belongs to
+// the runtime scope, so timing out the join never cancels the caller's dispatcher.
+suspend fun stopDesktopRuntime(job: Job, timeoutMillis: Long = 15_000): Boolean {
+    job.cancel()
+    return withTimeoutOrNull(timeoutMillis) { job.join(); true } ?: false
+}
+
 fun installRuntimeShutdownHook(job: Job, lock: FolderSpanInstanceLock?): Thread = Thread({
     try {
-        runBlocking { job.cancelAndJoin() }
+        if (!runBlocking { stopDesktopRuntime(job) }) {
+            System.err.println("FolderSpan runtime shutdown timed out")
+        }
     } finally {
         lock?.close()
     }

@@ -3,7 +3,10 @@ package com.folderspan.service.session
 import com.folderspan.service.webrtc.models.WebRtcIceSnapshot
 import kotlinx.coroutines.CoroutineScope
 
-internal typealias DeviceSessionConnectivityProbe = suspend () -> Boolean
+internal fun interface DeviceSessionConnectivityProbe {
+    suspend operator fun invoke(): Boolean
+    val supportsWebRtcShare: Boolean get() = false
+}
 
 internal fun interface WebRtcDeviceSessionServerLauncher {
     suspend fun run(

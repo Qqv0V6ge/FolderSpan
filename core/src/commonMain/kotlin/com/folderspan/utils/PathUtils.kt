@@ -212,3 +212,5 @@ expect object PathUtils {
      */
     suspend fun deleteDirectory(permission: FileAccessPermission, path: String)
 }
+
+expect val defaultRemoteOpenDirectory: String

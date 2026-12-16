@@ -20,20 +20,14 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.folderspan.openUrl
-import com.folderspan.ui.components.agreement.AgreementDocumentDialog
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.currentOrThrow
-import com.folderspan.ui.screen.onboarding.WelcomeAgreementDocumentType
-import com.folderspan.ui.screen.onboarding.welcomeAgreementDocument
 import com.folderspan.ui.state.settings.SettingsState
 import com.folderspan.utils.currentAppVersion
 import org.koin.compose.koinInject
@@ -72,8 +66,8 @@ internal fun LocalAboutSoftwareContent(
     autoCaptureLogs: Boolean,
     onAutoCaptureLogsChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenLink: (String) -> Unit = { openUrl(it) },
 ) {
-    var selectedDocumentType by remember { mutableStateOf<WelcomeAgreementDocumentType?>(null) }
     BoxWithConstraints(modifier = modifier) {
         Column(
             modifier = Modifier.align(Alignment.TopCenter)
@@ -89,17 +83,12 @@ internal fun LocalAboutSoftwareContent(
             AboutSoftwareIdentitySection(version, Modifier.fillMaxWidth())
             Column(Modifier.fillMaxWidth()) {
                 AboutSoftwareLinks(
-                    onOpenLink = { openUrl(it) },
+                    onOpenLink = onOpenLink,
                     autoCaptureLogs = autoCaptureLogs,
                     onAutoCaptureLogsChange = onAutoCaptureLogsChange,
-                    onOpenDocument = { selectedDocumentType = it },
                 )
             }
         }
-    }
-    selectedDocumentType?.let { type ->
-        val document = welcomeAgreementDocument(type)
-        AgreementDocumentDialog(document.title, document.paragraphs, onDismiss = { selectedDocumentType = null })
     }
 }
 

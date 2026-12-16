@@ -261,3 +261,5 @@ internal actual object NativePathUtils {
         return file.delete()
     }
 }
+
+actual val defaultRemoteOpenDirectory: String get() = PathUtils.getCachePath()

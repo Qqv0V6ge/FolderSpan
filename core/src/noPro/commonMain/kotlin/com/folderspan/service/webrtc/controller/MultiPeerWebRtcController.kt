@@ -1,6 +1,8 @@
 package com.folderspan.service.webrtc.controller
 
 import com.folderspan.service.webrtc.WebRtcDownloadRelayCarrier
+import com.folderspan.service.webrtc.WebRtcShareChannel
+import com.folderspan.service.webrtc.signaling.SignalingDevice
 
 import com.folderspan.service.data.DeviceSessionBootstrapAuthorization
 import com.folderspan.service.data.DeviceThemeResponse
@@ -56,6 +58,8 @@ class MultiPeerWebRtcController(
     fun approveConnectRequest(remoteId: String, authorization: DeviceSessionBootstrapAuthorization) = Unit
     fun rejectConnectRequest(remoteId: String, message: String = AppStrings.webrtc_connection_request_rejected) = Unit
     internal fun deviceSessionClients(remoteId: String): DeviceSessionClients? = null
+    internal var incomingShare: (suspend (SignalingDevice, WebRtcShareChannel) -> Unit)? = null
+    internal suspend fun openShareChannel(remoteId: String): WebRtcShareChannel? = null
     internal fun isShareSession(remoteId: String): Boolean = false
     internal suspend fun openDownloadRelay(remoteId: String): WebRtcDownloadRelayCarrier? = null
 

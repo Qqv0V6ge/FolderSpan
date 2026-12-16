@@ -85,6 +85,8 @@ import com.folderspan.service.webrtc.models.WebRtcConfig
 import com.folderspan.service.webrtc.models.WebRtcConnectionStatus
 import com.folderspan.service.webrtc.signaling.HttpWebRtcDiscoveryClient
 import com.folderspan.service.webrtc.signaling.SignalingDevice
+import com.folderspan.service.webrtc.WebRtcShareChannel
+import com.folderspan.service.message.newDeviceMessageId
 import com.folderspan.service.webrtc.signaling.buildBrowserWebRtcDeviceBaseUrl
 import com.folderspan.service.webrtc.signaling.canEnableBrowserWebRtcSignaling
 import com.folderspan.ui.state.device.DeviceCertificateState
@@ -359,12 +361,12 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
         scope = mainScope,
         deviceMessageEndpointRegistry = deviceMessageEndpointRegistry,
         incomingDeviceMessageCoordinator = incomingDeviceMessageCoordinator,
-    )
+    ).also { it.incomingShare = ::receiveWebRtcShare }
     private val browserWebRtcController = MultiPeerWebRtcController(
         scope = mainScope,
         deviceMessageEndpointRegistry = deviceMessageEndpointRegistry,
         incomingDeviceMessageCoordinator = incomingDeviceMessageCoordinator,
-    )
+    ).also { it.incomingShare = ::receiveWebRtcShare }
 
     private val _isDeviceAdd: MutableStateFlow<Boolean> = MutableStateFlow(false)
     val isDeviceAdd: StateFlow<Boolean> = _isDeviceAdd
@@ -1987,6 +1989,11 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
         status: FileShareStatus,
         message: String = ""
     ) {
+        val pending = incomingWebRtcShares[deviceId]
+        if (pending != null && shareRequestDevices[deviceId]?.shareConnectNonce == pending.first) {
+            if (status == FileShareStatus.REJECTED) pending.second.decision.complete(false)
+            return
+        }
         shareConnectionResults[deviceId] = DeviceShareConnectionResult(status, message)
     }
 
@@ -2149,6 +2156,87 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
         shareTimeoutJobs.remove(deviceId)?.cancel()
     }
 
+    private val incomingWebRtcShares = sharedSnapshotState { mutableStateMapOf<String, Pair<String, WebRtcShareChannel>>() }
+
+    private suspend fun receiveWebRtcShare(peer: SignalingDevice, channel: WebRtcShareChannel) {
+        val id = peer.id
+        if (!SettingsUtils.ensureSoftwareConsent() || id in incomingWebRtcShares ||
+            id in shareRequest || hasActiveShareConnection(id)) return
+        val nonce = "rtc-" + newDeviceMessageId()
+        val device = peer.toWebRtcSocketDevice(ConnectType.Loading).withCopy(shareConnectNonce = nonce)
+        incomingWebRtcShares[id] = nonce to channel
+        try {
+            val policy = database.deviceReceiveShareQueries.selectById(id).executeAsOneOrNullAwait()
+            when {
+                policy?.connectionType == DeviceConnectType.PERMANENTLY_BANNED ||
+                    (policy == null && !SettingsUtils.getBoolean(SettingsUtils.KEY_EASY_FILE_SHARE_ALLOW_DEVICE_SHARE, true)) ->
+                    channel.decision.complete(false)
+                policy?.connectionType == DeviceConnectType.AUTO_CONNECT ->
+                    connectShare(device, DeviceShareRequestAction.AutoSave)
+                else -> {
+                    rememberShareRequestDevice(device, nonce)
+                    updateShareRequest(id, DeviceConnectType.WAITING, Clock.System.now().toEpochMilliseconds(), device.name)
+                }
+            }
+            channel.receive(device)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            channel.result.completeExceptionally(error)
+            LogKit.w("WebRTC share receive failed: ${error::class.simpleName}")
+        } finally {
+            incomingWebRtcShares.remove(id)
+            if (shareRequestDevices[id]?.shareConnectNonce == nonce) removeShareRequest(id)
+        }
+    }
+
+    private suspend fun recordOutgoingShare(device: SocketDevice, files: List<FileSimpleInfo>) {
+        withContext(Dispatchers.Default) {
+            files.forEach { fileSimpleInfo ->
+                shareHistoryStore.add(
+                    ShareHistoryInput(
+                        fileName = fileSimpleInfo.name,
+                        filePath = fileSimpleInfo.path,
+                        fileSize = fileSimpleInfo.size,
+                        isDirectory = fileSimpleInfo.isDirectory,
+                        sourceDeviceId = "",
+                        sourceDeviceName = AppStrings.ui_me,
+                        sourceDeviceType = DeviceType.JS,
+                        targetDeviceId = device.id,
+                        targetDeviceName = device.name,
+                        targetDeviceType = device.type,
+                        isOutgoing = true,
+                        status = FileShareStatus.WAITING,
+                        errorMessage = "",
+                        savePath = "",
+                    )
+                )
+            }
+        }
+    }
+
+    private suspend fun sendWebRtcShare(device: SocketDevice, channel: WebRtcShareChannel) {
+        val id = device.id
+        try {
+            val files = fileShareState.shareToDevices[id]?.second.orEmpty()
+            val paths = DeviceSharePathScope(files.map { DeviceSharePathGrant(it.path, it.isDirectory, it.name) })
+            check(paths.grants.isNotEmpty())
+            fileShareState.sendFile[id] = FileShareStatus.WAITING
+            recordOutgoingShare(device, files)
+            val accepted = channel.serve(id, authorize = {
+                checkNotNull(issueWebRtcBootstrapAuthorization(id, newDeviceMessageId(), channel.localId,
+                    allowDefaultRole = true, sharePathScope = paths))
+            }, connected = {
+                fileShareState.sendFile[id] = FileShareStatus.COMPLETED
+            })
+            currentCoroutineContext().ensureActive()
+            if (!accepted) markShareRejected(id)
+            else if (fileShareState.sendFile[id] == FileShareStatus.WAITING) fileShareState.sendFile[id] = FileShareStatus.ERROR
+        } finally {
+            channel.close()
+        }
+    }
+
     fun share(device: SocketDevice) {
         // 若已存在任务则先取消，确保最新会话
         shareJobs.remove(device.id)?.cancel()
@@ -2172,6 +2260,13 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
             }
 
             try {
+                if (device.transportType == DeviceTransportType.WebRtc) {
+                    val channel = resolveWebRtcControllerForPeer(device.id).openShareChannel(device.id)
+                    if (channel != null) {
+                        sendWebRtcShare(device, channel)
+                        return@launch
+                    }
+                }
                 val trustedDevice = DeviceIdentityTrust.shared.resolve(device)
                 if (trustedDevice !== device) {
                     val index = socketDevices.indexOfFirst { it.matchesRecord(device) }
@@ -2289,28 +2384,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
                             LogKit.d(AppStrings.ui_shared_short_polling_waiting_confirmation_other_party_deviceid_arg0.format(arg0 = trustedDevice.id))
                             if (!recordedWaiting) {
                                 recordedWaiting = true
-                                withContext(Dispatchers.Default) {
-                                    fileShareState.shareToDevices[trustedDevice.id]?.second?.forEach { fileSimpleInfo ->
-                                        shareHistoryStore.add(
-                                            ShareHistoryInput(
-                                                fileName = fileSimpleInfo.name,
-                                                filePath = fileSimpleInfo.path,
-                                                fileSize = fileSimpleInfo.size,
-                                                isDirectory = fileSimpleInfo.isDirectory,
-                                                sourceDeviceId = "",
-                                                sourceDeviceName = AppStrings.ui_me,
-                                                sourceDeviceType = DeviceType.JS,
-                                                targetDeviceId = trustedDevice.id,
-                                                targetDeviceName = trustedDevice.name,
-                                                targetDeviceType = trustedDevice.type,
-                                                isOutgoing = true,
-                                                status = fileShareStatus,
-                                                errorMessage = "",
-                                                savePath = "",
-                                            )
-                                        )
-                                    }
-                                }
+                                recordOutgoingShare(trustedDevice, fileShareState.shareToDevices[trustedDevice.id]?.second.orEmpty())
                             }
                         }
                     }
@@ -2324,7 +2398,8 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
                     }
                     delay(if (completedOnce) 2000.milliseconds else 1000.milliseconds)
                 }
-            } catch (_: CancellationException) {
+            } catch (error: CancellationException) {
+                if (isActive && !completedOnce) fileShareState.sendFile[device.id] = FileShareStatus.ERROR
                 // 取消分享会话：重置状态
                 LogKit.d(AppStrings.ui_shared_short_polling_session_canceled_deviceid_arg0.format(arg0 = device.id))
             } catch (e: Exception) {
@@ -2430,6 +2505,16 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
     }
 
     private suspend fun connectShareGrantedSession(device: SocketDevice): Share {
+        if (device.transportType == DeviceTransportType.WebRtc) {
+            val channel = withContext(Dispatchers.Main.immediate) {
+                incomingWebRtcShares[device.id]?.takeIf { it.first == device.shareConnectNonce }?.second
+            }
+            if (device.shareConnectNonce.orEmpty().startsWith("rtc-")) {
+                checkNotNull(channel)
+                check(channel.decision.complete(true))
+                return channel.result.await()
+            }
+        }
         val sessionDevice = device.withCopy(
             transportType = DeviceTransportType.Session,
             shareConnectNonce = device.shareConnectNonce,

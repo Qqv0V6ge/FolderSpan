@@ -18,14 +18,14 @@ class WelcomeAgreementInteractionTest : ChineseLocalizationTest() {
     fun localActionWorksWithoutConsentAndDocumentsDoNotCheckTheBox() = runComposeUiTest {
         var localStarts = 0
         var unlocks = 0
-        var documentRequests = 0
+        val requests = mutableListOf<String>()
         setContent {
             var accepted by remember { mutableStateOf(false) }
             MaterialTheme {
                 WelcomeAgreementBottomBar(
                     agreementAccepted = accepted,
                     onAgreementAcceptedChange = { accepted = it },
-                    onDocumentRequested = { documentRequests++ },
+                    onDocumentRequested = softwareDocumentOpener { requests += it },
                     onContinue = { unlocks++ },
                     onLocalContinue = { localStarts++ },
                 )
@@ -33,7 +33,11 @@ class WelcomeAgreementInteractionTest : ChineseLocalizationTest() {
         }
         onNodeWithText(AppStrings.welcome_agree_unlock).assertIsNotEnabled()
         onNodeWithText(AppStrings.ui_privacy_policy).performClick()
-        assertEquals(1, documentRequests)
+        onNodeWithText(AppStrings.ui_user_agreement).performClick()
+        assertEquals(listOf(
+            "https://folderspan.com/legal/software-privacy-policy/",
+            "https://folderspan.com/legal/software-user-agreement/",
+        ), requests)
         onNodeWithText(AppStrings.welcome_agree_unlock).assertIsNotEnabled()
         onNodeWithText(AppStrings.welcome_local_continue).performClick()
         assertEquals(1, localStarts)

@@ -19,6 +19,7 @@ import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.PathUtils
+import com.folderspan.utils.defaultRemoteOpenDirectory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -216,7 +217,7 @@ class HomeState : KoinComponent {
     private fun startRemoteOpenDownload(file: FileSimpleInfo) {
         val configuredDirectory = settingsState.remoteOpenDownloadDirectory.value.trim()
         val targetDirectory = configuredDirectory.ifBlank {
-            PathUtils.getCachePath()
+            defaultRemoteOpenDirectory
         }
         clearRemoteOpenRequest()
         fileState.downloadRemoteFile(file, targetDirectory)

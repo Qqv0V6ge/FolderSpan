@@ -19,7 +19,9 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assume.assumeTrue
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.attribute.PosixFilePermission
+import java.nio.file.attribute.AclEntryType
+import java.nio.file.attribute.AclFileAttributeView
+import java.nio.file.attribute.PosixFileAttributeView
 import java.security.MessageDigest
 import java.util.UUID
 import kotlin.test.*
@@ -276,10 +278,15 @@ internal fun readNetworkContentEncryptionFixture(case: String): JsonObject {
     val file = System.getenv("FOLDERSPAN_ENCRYPTION_ACCEPTANCE_CONFIG")
     assumeTrue("Set a private FOLDERSPAN_ENCRYPTION_ACCEPTANCE_CONFIG for real-service acceptance", !file.isNullOrBlank())
     val path = Path.of(file!!)
-    val permissions = Files.getPosixFilePermissions(path)
-    assertTrue(permissions.none { it in setOf(PosixFilePermission.GROUP_READ, PosixFilePermission.GROUP_WRITE,
-        PosixFilePermission.GROUP_EXECUTE, PosixFilePermission.OTHERS_READ, PosixFilePermission.OTHERS_WRITE,
-        PosixFilePermission.OTHERS_EXECUTE) }, "Real-service credentials must be owner-only")
+    val posix = Files.getFileAttributeView(path, PosixFileAttributeView::class.java)
+    val ownerOnly = if (posix != null) {
+        posix.readAttributes().permissions().all { it.name.startsWith("OWNER_") }
+    } else {
+        val view = requireNotNull(Files.getFileAttributeView(path, AclFileAttributeView::class.java))
+        val owner = view.owner
+        view.acl.none { it.type() == AclEntryType.ALLOW && it.principal() != owner }
+    }
+    assertTrue(ownerOnly, "Real-service credentials must be owner-only")
     val fixtures = try { Json.parseToJsonElement(Files.readString(path)).jsonObject }
     catch (_: Exception) { throw IllegalArgumentException("Malformed private acceptance fixture JSON") }
     assumeTrue("No disposable $case service configured; not a passing real-service acceptance", case in fixtures)

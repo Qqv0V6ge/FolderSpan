@@ -24,12 +24,39 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.folderspan.composeapp.generated.resources.Res
-import com.folderspan.ui.components.agreement.AgreementDocumentDialog
+import androidx.compose.foundation.text.selection.SelectionContainer
+import com.folderspan.openUrl
+import io.github.skeptick.libres.LibresSettings
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.utils.SettingsUtils
 import com.seiko.imageloader.model.ImageRequest
 import com.seiko.imageloader.rememberImagePainter
+
+@Composable
+internal fun softwareDocumentOpener(
+    open: (String) -> Unit = { openUrl(it) },
+): (WelcomeAgreementDocumentType) -> Unit {
+    var failedUrl by remember { mutableStateOf<String?>(null) }
+    failedUrl?.let { url ->
+        AlertDialog(
+            onDismissRequest = { failedUrl = null },
+            title = { Text(AppStrings.software_browser_error) },
+            text = { SelectionContainer { Text(url) } },
+            confirmButton = {
+                TextButton(onClick = { failedUrl = null }) { Text(AppStrings.ui_got_it) }
+            },
+        )
+    }
+    return { document ->
+        val url = document.url(LibresSettings.languageCode)
+        try {
+            open(url)
+        } catch (_: Exception) {
+            failedUrl = url
+        }
+    }
+}
 
 class WelcomeAgreementScreen(
     private val onAccepted: () -> Unit,
@@ -38,7 +65,7 @@ class WelcomeAgreementScreen(
     @Composable
     override fun Content() {
         var agreementAccepted by rememberSaveable { mutableStateOf(false) }
-        var selectedDocumentType by remember { mutableStateOf<WelcomeAgreementDocumentType?>(null) }
+        val openDocument = softwareDocumentOpener()
 
         AppScaffold { padding ->
             Column(
@@ -55,14 +82,14 @@ class WelcomeAgreementScreen(
                     )
                     WelcomeAgreementContent(
                         layout = contentLayout,
-                        onDocumentRequested = { item -> selectedDocumentType = item },
+                        onDocumentRequested = openDocument,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
                 WelcomeAgreementBottomBar(
                     agreementAccepted = agreementAccepted,
                     onAgreementAcceptedChange = { item -> agreementAccepted = item },
-                    onDocumentRequested = { item -> selectedDocumentType = item },
+                    onDocumentRequested = openDocument,
                     onLocalContinue = onLocalContinue,
                     onContinue = {
                         if (canContinueWelcomeAgreement(agreementAccepted)) {
@@ -73,15 +100,6 @@ class WelcomeAgreementScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
             }
-        }
-
-        selectedDocumentType?.let { type ->
-            val document = welcomeAgreementDocument(type)
-            AgreementDocumentDialog(
-                title = document.title,
-                paragraphs = document.paragraphs,
-                onDismiss = { selectedDocumentType = null }
-            )
         }
     }
 }
@@ -441,6 +459,11 @@ internal fun AgreementConsent(
             onCheckedChange = onAgreementAcceptedChange
         )
         Column {
+            Text(
+                text = AppStrings.software_consent_version.format(arg0 = SettingsUtils.SOFTWARE_AGREEMENT_VERSION),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             Text(
                 text = AppStrings.ui_i_have_read_agree,
                 style = MaterialTheme.typography.bodyMedium,

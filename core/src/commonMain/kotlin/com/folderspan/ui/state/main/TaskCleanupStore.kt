@@ -46,9 +46,15 @@ class TempTaskCleanupStore(
     private val basePath: String = PrivateFileStorage.getCachePath().trimEnd('/', '\\') +
         PrivateFileStorage.getPathSeparator() + "task-cleanup",
 ) : TaskCleanupStore {
-    private val lock = TaskRuntimeStoreLock()
+    private class JournalLock {
+        val lock = TaskRuntimeStoreLock()
+        var users = 0
+    }
 
-    override fun load(taskKey: Long): List<TaskArtifact>? = locked {
+    private val indexLock = TaskRuntimeStoreLock()
+    private val journals = mutableMapOf<Long, JournalLock>()
+
+    override fun load(taskKey: Long): List<TaskArtifact>? = locked(taskKey) {
         val directory = directory(taskKey)
         if (!taskCleanupPathExists(directory)) return@locked null
         val files = PrivateFileStorage.getFileAndFolder(FileAccessPermission.Allowed, directory).getOrThrow()
@@ -63,7 +69,7 @@ class TempTaskCleanupStore(
         }
     }
 
-    override fun find(taskKey: Long, entryId: String): TaskArtifact? = locked {
+    override fun find(taskKey: Long, entryId: String): TaskArtifact? = locked(taskKey) {
         val path = directory(taskKey) + PrivateFileStorage.getPathSeparator() + entryId.encodeToByteArray().sha256().hexLower + ".pb64"
         check(!taskCleanupPathExists("$path.tmp")) { "journal_unreadable" }
         if (!taskCleanupPathExists(path)) return@locked null
@@ -73,7 +79,7 @@ class TempTaskCleanupStore(
         artifact
     }
 
-    override fun save(taskKey: Long, artifact: TaskArtifact) = locked {
+    override fun save(taskKey: Long, artifact: TaskArtifact) = locked(taskKey) {
         val directory = directory(taskKey)
         PrivateFileStorage.createDirectoryIfNotExists(FileAccessPermission.Allowed, directory)
         val name = artifact.entryId.encodeToByteArray().sha256().hexLower + ".pb64"
@@ -82,7 +88,7 @@ class TempTaskCleanupStore(
         replaceTaskCleanupFile(path, text)
     }
 
-    override fun remove(taskKey: Long) = locked {
+    override fun remove(taskKey: Long) = locked(taskKey) {
         val path = directory(taskKey)
         if (taskCleanupPathExists(path)) {
             PrivateFileStorage.deleteDirectory(FileAccessPermission.Allowed, path)
@@ -90,9 +96,23 @@ class TempTaskCleanupStore(
     }
 
     private fun directory(taskKey: Long) = basePath + PrivateFileStorage.getPathSeparator() + taskKey
-    private inline fun <T> locked(block: () -> T): T {
-        lock.lock()
-        try { return block() } finally { lock.unlock() }
+    // A large residual scan must not block an unrelated task writing its own journal.
+    private inline fun <T> locked(taskKey: Long, block: () -> T): T {
+        val journal = indexLock.withLock {
+            journals.getOrPut(taskKey) { JournalLock() }.also { it.users++ }
+        }
+        try {
+            return journal.lock.withLock(block)
+        } finally {
+            indexLock.withLock {
+                if (--journal.users == 0) journals.remove(taskKey)
+            }
+        }
+    }
+
+    private inline fun <T> TaskRuntimeStoreLock.withLock(block: () -> T): T {
+        lock()
+        try { return block() } finally { unlock() }
     }
 }
 

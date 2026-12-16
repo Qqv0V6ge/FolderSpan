@@ -32,6 +32,7 @@ import com.folderspan.runtime.acquireRuntimeLockOrNull
 import com.folderspan.runtime.exitIfRuntimeLocked
 import com.folderspan.runtime.startFolderSpanRuntime
 import com.folderspan.runtime.installRuntimeShutdownHook
+import com.folderspan.runtime.stopDesktopRuntime
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import com.folderspan.service.data.ConnectType
@@ -66,6 +67,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.system.exitProcess
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.painterResource
@@ -128,7 +131,20 @@ fun main(args: Array<String>) {
         shutdownHook = installRuntimeShutdownHook(job, instanceLock)
         job.start()
         runBlocking { ready.await() }
-    application {
+    application(exitProcessOnExit = false) {
+        var exiting by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) {
+            com.folderspan.crash.awaitDesktopExit()
+            exiting = true
+        }
+        LaunchedEffect(exiting) {
+            if (!exiting) return@LaunchedEffect
+            try {
+                if (!stopDesktopRuntime(job)) System.err.println("FolderSpan runtime shutdown timed out")
+            } finally {
+                exitApplication()
+            }
+        }
         val softwareConsent by SettingsUtils.welcomeAgreementAccepted.collectAsState()
 
         val koin = remember { GlobalContext.get() }
@@ -177,7 +193,7 @@ fun main(args: Array<String>) {
                 if (isTraySupported) {
                     isWindowVisible = false
                 } else {
-                    exitApplication()
+                    exiting = true
                 }
             },
         ) {
@@ -255,7 +271,7 @@ fun main(args: Array<String>) {
                     isTraySupported = isTraySupported,
                     onOpenApp = openApp,
                     onRequestNewDevice = { item -> trayConnectDevice = item },
-                    onExit = { exitApplication() },
+                    onExit = { exiting = true },
                 )
             }
 
@@ -294,11 +310,12 @@ fun main(args: Array<String>) {
     } finally {
         browserInbox?.close()
         runtimeJob?.cancel()
-        runBlocking { runtimeJob?.join() }
+        runBlocking { withTimeoutOrNull(5_000) { runtimeJob?.join() } }
         runtimeScope.cancel()
         shutdownHook?.let { hook -> runCatching { Runtime.getRuntime().removeShutdownHook(hook) } }
         instanceLock?.close()
     }
+    exitProcess(0)
 }
 
 private fun resolveDesktopExternalEntries(arguments: List<String>): List<FileSimpleInfo> {

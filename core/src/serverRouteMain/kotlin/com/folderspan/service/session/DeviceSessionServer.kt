@@ -522,12 +522,15 @@ internal class DeviceSessionServer(
             if (!downloadDeliveryOnly && dispatcher.deviceCertificateState.getDeviceSharePathScope(response.token) == null) {
                 registerMessageEndpoint(body.device.id, response.token)
             }
-            onAuthenticated {
-                val nonce = newDeviceMessageId().encodeToByteArray()
-                dispatcher.deviceCertificateState.isTokenValid(response.token) &&
-                    transport.connection.ping(nonce).contentEquals(nonce) &&
-                    dispatcher.deviceCertificateState.isTokenValid(response.token)
-            }
+            onAuthenticated(object : DeviceSessionConnectivityProbe {
+                override val supportsWebRtcShare = body.supportsWebRtcShare
+                override suspend fun invoke(): Boolean {
+                    val nonce = newDeviceMessageId().encodeToByteArray()
+                    return dispatcher.deviceCertificateState.isTokenValid(response.token) &&
+                        transport.connection.ping(nonce).contentEquals(nonce) &&
+                        dispatcher.deviceCertificateState.isTokenValid(response.token)
+                }
+            })
             LogKit.i(AppStrings.ui_device_is_bound_to_token_device_arg0_remote_arg1.format(arg0 = (body.device.id), arg1 = (remoteHost).toString()))
         } else {
             LogKit.w(AppStrings.ui_device_session_connect_token_missing_device_arg0_type_arg1.format(arg0 = (body.device.id), arg1 = (response.connectType).toString()))
@@ -538,6 +541,7 @@ internal class DeviceSessionServer(
             recommendedChunkBytes = sessionPlan.recommendedChunkBytes(),
             archiveCapabilities = FolderSpanArchiveStreamCapabilities.local(),
             supportsTransferFeedback = !downloadDeliveryOnly,
+            supportsWebRtcShare = approvalContext is DeviceSessionServerApprovalContext.Preapproved && !downloadDeliveryOnly,
         )
         return DeviceSessionControlResponse(
             requestId = request.requestId,

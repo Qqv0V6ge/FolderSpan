@@ -59,13 +59,18 @@ class NoProIntegrationTest : ChineseLocalizationTest() {
 
     @Test
     fun aboutKeepsVersionAndAgreementsWithoutOnlineUpdates() = runComposeUiTest {
+        val urls = mutableListOf<String>()
         setContent {
-            MaterialTheme { LocalAboutSoftwareContent("1.2.3", false, {}) }
+            MaterialTheme { LocalAboutSoftwareContent("1.2.3", false, {}, onOpenLink = { urls += it }) }
         }
         onNodeWithText("1.2.3").assertIsDisplayed()
         onNodeWithTag("about-software-check").assertDoesNotExist()
         onNodeWithTag("about-software-history").assertDoesNotExist()
         onNodeWithTag("about-software-user-agreement").performScrollTo().performClick()
-        onNodeWithText(AppStrings.ui_got_it).assertIsDisplayed()
+        onNodeWithTag("about-software-privacy-policy").performScrollTo().performClick()
+        assertEquals(listOf(
+            "https://folderspan.com/legal/software-user-agreement/",
+            "https://folderspan.com/legal/software-privacy-policy/",
+        ), urls)
     }
 }

@@ -1691,7 +1691,7 @@ class LinkShareRouteDispatcher(
 
     private fun LinkShareHttpRequest.resolveLinkShareClientId(): String {
         val existing = cookies[LINK_SHARE_CLIENT_COOKIE]?.takeIf { item -> item.isSafeLinkShareToken() }
-        return existing ?: deriveStableLinkShareClientId(remoteHost, header("User-Agent"))
+        return existing ?: newLinkShareClientId()
     }
 
     private fun LinkShareHttpRequest.resolveLinkShareSession(

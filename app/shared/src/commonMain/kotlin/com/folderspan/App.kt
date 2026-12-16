@@ -163,7 +163,8 @@ internal fun shouldRetrySystemShareResumeRefresh(previousPaths: Set<String>, cur
 }
 
 internal fun shouldShowWelcomeAgreement(): Boolean =
-    !SettingsUtils.isWelcomeAgreementAccepted() && !SettingsUtils.isOnboardingCompleted()
+    !SettingsUtils.isWelcomeAgreementAccepted() &&
+        (!SettingsUtils.isOnboardingCompleted() || SettingsUtils.needsSoftwareReconfirmation())
 
 internal fun shouldShowStandaloneOnboarding(): Boolean =
     SettingsUtils.isWelcomeAgreementAccepted() && !SettingsUtils.isOnboardingCompleted()
@@ -179,7 +180,7 @@ fun App(
     val crashInfo by crashState.crashInfo.collectAsState()
     val restartToken by crashState.restartToken.collectAsState()
     val softwareConsent by SettingsUtils.welcomeAgreementAccepted.collectAsState()
-    var welcomeSkipped by remember { mutableStateOf(SettingsUtils.isOnboardingCompleted()) }
+    var welcomeSkipped by remember { mutableStateOf(!shouldShowWelcomeAgreement()) }
     val showWelcomeAgreement = !softwareConsent && !welcomeSkipped
     var showStandaloneOnboarding by remember { mutableStateOf(shouldShowStandaloneOnboarding()) }
     val runtimeReady = rememberAppRuntimeReady(onFirstFrameRendered)
@@ -236,6 +237,7 @@ fun App(
                                 showWelcomeAgreement -> {
                                     WelcomeAgreementScreen(
                                         onLocalContinue = {
+                                            SettingsUtils.setWelcomeAgreementAccepted(false)
                                             SettingsUtils.setOnboardingCompleted(true)
                                             welcomeSkipped = true
                                             showStandaloneOnboarding = false

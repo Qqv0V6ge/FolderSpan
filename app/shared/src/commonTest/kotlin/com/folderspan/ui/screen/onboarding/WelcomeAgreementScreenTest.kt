@@ -29,47 +29,14 @@ class WelcomeAgreementScreenTest : ChineseLocalizationTest() {
     }
 
     @Test
-    fun agreementDocumentsMatchFolderSpanDataAndNetworkBehavior() {
-        val userAgreement = welcomeAgreementDocument(WelcomeAgreementDocumentType.UserAgreement)
-        val privacyPolicy = welcomeAgreementDocument(WelcomeAgreementDocumentType.PrivacyPolicy)
-        val combinedText = (userAgreement.paragraphs + privacyPolicy.paragraphs).joinToString()
-
-        assertEquals(AppStrings.ui_user_agreement, userAgreement.title)
-        assertEquals(AppStrings.ui_privacy_policy, privacyPolicy.title)
-        assertEquals(15, userAgreement.paragraphs.size)
-        assertEquals(22, privacyPolicy.paragraphs.size)
-        assertTrue(userAgreement.paragraphs.contains(AppStrings.agreement_user_instructions_and_automation))
-        assertTrue(userAgreement.paragraphs.contains(AppStrings.agreement_user_remote_services))
-        assertTrue(AppStrings.agreement_user_scope.contains("版本 1.2"))
-        assertTrue(AppStrings.agreement_privacy_scope.contains("版本 1.2"))
-        assertTrue(AppStrings.agreement_privacy_scope.contains("连接原生 Headless"))
-        assertTrue(AppStrings.agreement_user_instructions_and_automation.contains("选择远端设备或网盘作为目标不会自动取得写入权限"))
-        assertTrue(AppStrings.agreement_privacy_link_sharing.contains("在内存中临时缓存"))
-        assertTrue(AppStrings.ui_folderspan_saves_necessary_data_such_device_name_connection_configuration.contains("该目录记忆不参加账号配置同步"))
-        assertTrue(privacyPolicy.paragraphs.contains(AppStrings.agreement_privacy_clipboard_and_imports))
-        assertTrue(AppStrings.agreement_privacy_clipboard_and_imports.contains("受保护的上传会话"))
-        assertTrue(AppStrings.agreement_privacy_clipboard_and_imports.contains("Pro 云盘目标"))
-        assertTrue(AppStrings.agreement_privacy_clipboard_and_imports.contains("发送给该 Runtime，用于当前管理会话"))
-        assertTrue(AppStrings.agreement_privacy_clipboard_and_imports.contains("下载通知显示当前阶段和进度"))
-        assertTrue(AppStrings.agreement_privacy_clipboard_and_imports.contains("iOS 会将符合后台条件的 HTTPS 文件链接及分段请求交给系统后台传输"))
-        assertTrue(AppStrings.agreement_privacy_clipboard_and_imports.contains("可通过 iOS 的「文件」应用访问"))
-        assertTrue(AppStrings.agreement_privacy_clipboard_and_imports.contains("加密后的文件内容"))
-        assertTrue(privacyPolicy.paragraphs.contains(AppStrings.agreement_privacy_sync_and_backup))
-        assertTrue(privacyPolicy.paragraphs.contains(AppStrings.agreement_privacy_content_encryption))
-        assertTrue(privacyPolicy.paragraphs.contains(AppStrings.agreement_privacy_mcp))
-        assertTrue(privacyPolicy.paragraphs.contains(AppStrings.agreement_privacy_logs))
-        assertTrue(combinedText.contains(AppStrings.ui_test_welcome_agreement_screen_local_file))
-        assertTrue(combinedText.contains(AppStrings.ui_test_welcome_agreement_screen_local_network))
-        assertTrue(combinedText.contains("FTP"))
-        assertTrue(AppStrings.agreement_privacy_network_drives.contains("九十天"))
-        assertTrue(AppStrings.agreement_user_minors.contains("十八周岁"))
-        assertTrue(combinedText.contains("WebRTC"))
-        assertTrue(combinedText.contains("MCP"))
-        assertTrue(combinedText.contains(AppStrings.ui_test_welcome_agreement_screen_active))
-        assertTrue(combinedText.contains(AppStrings.ui_test_welcome_agreement_screen_do_not_automatically_upload))
-        assertTrue(AppStrings.agreement_user_remote_services.contains("仅在包含插件运行环境的版本中"))
-        assertTrue(AppStrings.agreement_privacy_third_parties.contains("在被授予的范围内"))
-        assertFalse(combinedText.contains("proMain"))
+    fun softwareDocumentsUseLocalizedExternalLinks() {
+        for ((type, path) in listOf(
+            WelcomeAgreementDocumentType.UserAgreement to "software-user-agreement",
+            WelcomeAgreementDocumentType.PrivacyPolicy to "software-privacy-policy",
+        )) {
+            assertEquals("https://folderspan.com/legal/$path/", type.url("zhHans"))
+            assertEquals("https://folderspan.com/en/legal/$path/", type.url("en"))
+        }
     }
 
     @Test

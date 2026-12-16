@@ -90,7 +90,12 @@ object SettingsUtils {
     const val DEFAULT_APP_UPDATE_CHANNEL = "release"
     /** Device-local diagnostic capture; intentionally absent from syncableSettings. */
     const val KEY_AUTO_CAPTURE_LOGS = "settings.app.autoCaptureLogs"
-    const val KEY_WELCOME_AGREEMENT_ACCEPTED = "settings.app.welcomeAgreement.accepted"
+    const val SOFTWARE_AGREEMENT_VERSION = "2.0"
+    private const val LEGACY_SOFTWARE_ACCEPTED = "settings.app.welcomeAgreement.accepted"
+    const val KEY_WELCOME_AGREEMENT_ACCEPTED = "$LEGACY_SOFTWARE_ACCEPTED.$SOFTWARE_AGREEMENT_VERSION"
+
+    fun needsSoftwareReconfirmation(): Boolean =
+        !settings.hasKey(KEY_WELCOME_AGREEMENT_ACCEPTED) && settings.getBoolean(LEGACY_SOFTWARE_ACCEPTED, false)
     const val KEY_ONBOARDING_COMPLETED = "settings.app.onboarding.completed"
     const val KEY_SETTINGS_SYNC_LAST_TIMESTAMP = "settings.sync.lastTimestamp"
     const val KEY_SETTINGS_SYNC_ENTRY_TIMESTAMPS = "settings.sync.entryTimestamps"

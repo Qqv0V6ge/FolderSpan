@@ -11,7 +11,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.folderspan.ui.components.agreement.AgreementDocumentDialog
 import com.folderspan.utils.SettingsUtils
 import strings.AppStrings
 
@@ -25,7 +24,7 @@ internal fun SoftwareConsentDialogHost() {
 @Composable
 internal fun SoftwareConsentDialog(onDismiss: () -> Unit) {
     var accepted by rememberSaveable { mutableStateOf(false) }
-    var documentType by remember { mutableStateOf<WelcomeAgreementDocumentType?>(null) }
+    val openDocument = softwareDocumentOpener()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(AppStrings.welcome_agree_unlock) },
@@ -35,7 +34,7 @@ internal fun SoftwareConsentDialog(onDismiss: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(AppStrings.welcome_unlock_description)
-                AgreementConsent(accepted, { accepted = it }, { documentType = it })
+                AgreementConsent(accepted, { accepted = it }, openDocument)
             }
         },
         confirmButton = {
@@ -51,8 +50,4 @@ internal fun SoftwareConsentDialog(onDismiss: () -> Unit) {
             TextButton(onClick = onDismiss) { Text(AppStrings.welcome_local_continue) }
         },
     )
-    documentType?.let { type ->
-        val document = welcomeAgreementDocument(type)
-        AgreementDocumentDialog(document.title, document.paragraphs, onDismiss = { documentType = null })
-    }
 }
