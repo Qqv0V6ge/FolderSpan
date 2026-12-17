@@ -1,5 +1,6 @@
 package com.folderspan.ui.screen.settings
 
+import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.unit.dp
@@ -291,7 +292,7 @@ class AboutSoftwareScreenTest : ChineseLocalizationTest() {
 
     @Test
     fun legalDocumentsCanBeReviewedFromAboutSoftware() = runComposeUiTest {
-        val urls = mutableListOf<String>()
+        val urls = MutableStateFlow(emptyList<String>())
         setContent {
             MaterialTheme {
                 AboutSoftwareContent(
@@ -299,17 +300,18 @@ class AboutSoftwareScreenTest : ChineseLocalizationTest() {
                     showCheck = false,
                     snapshot = AppUpdateSnapshot(),
                     onCheck = {},
-                    onOpenLink = { urls += it },
+                    onOpenLink = { urls.value += it },
                 )
             }
         }
 
         onNodeWithTag("about-software-user-agreement").performClick()
         onNodeWithTag("about-software-privacy-policy").performClick()
+        waitUntil { urls.value.size == 2 }
         assertEquals(listOf(
             "https://folderspan.com/legal/software-user-agreement/",
             "https://folderspan.com/legal/software-privacy-policy/",
-        ), urls)
+        ), urls.value)
     }
 
     @Test

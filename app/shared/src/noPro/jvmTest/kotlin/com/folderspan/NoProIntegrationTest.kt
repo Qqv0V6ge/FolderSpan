@@ -1,5 +1,6 @@
 package com.folderspan
 
+import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
@@ -59,18 +60,19 @@ class NoProIntegrationTest : ChineseLocalizationTest() {
 
     @Test
     fun aboutKeepsVersionAndAgreementsWithoutOnlineUpdates() = runComposeUiTest {
-        val urls = mutableListOf<String>()
+        val urls = MutableStateFlow(emptyList<String>())
         setContent {
-            MaterialTheme { LocalAboutSoftwareContent("1.2.3", false, {}, onOpenLink = { urls += it }) }
+            MaterialTheme { LocalAboutSoftwareContent("1.2.3", false, {}, onOpenLink = { urls.value += it }) }
         }
         onNodeWithText("1.2.3").assertIsDisplayed()
         onNodeWithTag("about-software-check").assertDoesNotExist()
         onNodeWithTag("about-software-history").assertDoesNotExist()
         onNodeWithTag("about-software-user-agreement").performScrollTo().performClick()
         onNodeWithTag("about-software-privacy-policy").performScrollTo().performClick()
+        waitUntil { urls.value.size == 2 }
         assertEquals(listOf(
             "https://folderspan.com/legal/software-user-agreement/",
             "https://folderspan.com/legal/software-privacy-policy/",
-        ), urls)
+        ), urls.value)
     }
 }
