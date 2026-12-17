@@ -114,7 +114,7 @@ val desktopPackageName = "com.folderspan"
 val desktopAppName = "FolderSpan"
 val desktopPackageVersion = providers.gradleProperty("releaseVersion")
     .map { item -> item.removePrefix("v") }
-    .orElse("1.0.0")
+    .orElse("2.0.0")
     .get()
 val desktopPackageDescription = "FolderSpan"
 val desktopPackageVendor = "FolderSpan"
