@@ -70,6 +70,16 @@
       "group": "account",
       "requiresAuth": true,
       "params": []
+    },
+    {
+      "routeKey": "webrtc_rooms",
+      "displayName": {
+        "zh-CN": "跨网管理",
+        "en-US": "Cross-network rooms"
+      },
+      "group": "account",
+      "requiresAuth": true,
+      "params": []
     }
   ]
 }

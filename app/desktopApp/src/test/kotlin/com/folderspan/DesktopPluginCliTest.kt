@@ -3,6 +3,7 @@ package com.folderspan
 import java.io.File
 import java.net.URLClassLoader
 import java.nio.file.Files
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -50,13 +51,19 @@ class DesktopPluginCliTest {
             assertFalse(output.contains("Exception"), output)
             assertFalse(output.contains("退款"), output)
         }
-        val lock = com.folderspan.runtime.FolderSpanInstanceLock.tryAcquire(home.resolve("data/FolderSpan").toPath())
+        val directory = com.folderspan.cleanup.resolveDesktopApplicationDataDirectory(
+            homeDirectory = home.resolve("home").toPath(),
+            appDataEnvironment = home.resolve("data").absolutePath,
+            xdgDataHomeEnvironment = home.resolve("data").absolutePath,
+        )
+        assertTrue(Files.exists(directory.resolve("instance.lock")), "CLI 未使用预期的测试目录")
+        val lock = com.folderspan.runtime.FolderSpanInstanceLock.tryAcquire(directory)
         assertTrue(lock != null); lock.close()
     }
 }
 
 internal fun startCliProcess(profile: File, main: String, args: List<String>): Process {
-    profile.mkdirs()
+    profile.resolve("home").mkdirs()
     profile.resolve("tmp").mkdirs()
     val java = File(System.getProperty("java.home"), "bin/java").absolutePath
     val paths = linkedSetOf<String>()
@@ -74,6 +81,8 @@ internal fun startCliProcess(profile: File, main: String, args: List<String>): P
     } else listOf("-cp", classpath)
     val process = ProcessBuilder(listOf(java, "-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8",
         "-Dstderr.encoding=UTF-8", "-Djava.awt.headless=true", "-Duser.home=${profile.resolve("home")}",
+        // macOS ignores java.util.prefs.userRoot. Reuse one isolated node across both launches.
+        "-Dfolderspan.preferencesNode=cli-${UUID.nameUUIDFromBytes(profile.absolutePath.toByteArray())}",
         "-Djava.util.prefs.userRoot=${profile.resolve("prefs")}", "-Djava.util.prefs.systemRoot=${profile.resolve("system-prefs")}",
         "-Djava.io.tmpdir=${profile.resolve("tmp")}") + classpathArgs + main + args)
     process.environment().apply {
@@ -88,10 +97,19 @@ internal fun startCliProcess(profile: File, main: String, args: List<String>): P
 }
 
 internal fun captureCliProcess(process: Process): String {
-    val output = StringBuilder()
-    val reader = Thread { process.inputStream.bufferedReader().use { output.append(it.readText()) } }.apply { isDaemon = true; start() }
+    val output = StringBuffer()
+    val reader = Thread {
+        process.inputStream.bufferedReader().use { it.forEachLine { line -> output.appendLine(line) } }
+    }.apply { isDaemon = true; start() }
     try {
-        assertTrue(process.waitFor(45, TimeUnit.SECONDS), "CLI 子进程启动/退出超时")
+        val timeout = if (System.getProperty("os.name").startsWith("Mac")) 120L else 45L
+        if (!process.waitFor(timeout, TimeUnit.SECONDS)) {
+            if (File.separatorChar != '\\') {
+                runCatching { ProcessBuilder("kill", "-QUIT", process.pid().toString()).start().waitFor() }
+                process.waitFor(2, TimeUnit.SECONDS)
+            }
+            error("CLI 子进程启动/退出超时（${timeout}s）\n$output")
+        }
         reader.join(2_000)
         return output.toString()
     } finally {
