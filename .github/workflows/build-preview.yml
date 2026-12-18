@@ -321,7 +321,7 @@ jobs:
         run: >-
           ./gradlew --no-daemon ${{ matrix.platform.tasks }}
           "-Dorg.gradle.jvmargs=-Xmx3g"
-          "-Pkotlin.daemon.jvmargs=-Xmx2g"
+          "-Pkotlin.daemon.jvmargs=-Xmx6g"
           --stacktrace
 
       - name: Package Windows ARM64 preview archive

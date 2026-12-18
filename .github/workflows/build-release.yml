@@ -412,7 +412,7 @@ jobs:
         run: >-
           ./gradlew --no-daemon ${{ matrix.platform.tasks }}
           "-Dorg.gradle.jvmargs=-Xmx3g"
-          "-Pkotlin.daemon.jvmargs=-Xmx2g"
+          "-Pkotlin.daemon.jvmargs=-Xmx6g"
           --stacktrace
 
       - name: Import Developer ID certificates
@@ -432,7 +432,7 @@ jobs:
           identity="$(bash scripts/ci/apple-keychain.sh developer-id-identity)"
           echo "MACOS_SIGNING_IDENTITY=$identity" >> "$GITHUB_ENV"
           ./gradlew --no-daemon :app:desktopApp:createReleaseDistributable :app:desktopApp:packageReleasePkg \
-            "-Dorg.gradle.jvmargs=-Xmx3g" "-Pkotlin.daemon.jvmargs=-Xmx2g" --stacktrace \
+            "-Dorg.gradle.jvmargs=-Xmx3g" "-Pkotlin.daemon.jvmargs=-Xmx6g" --stacktrace \
             -Pcompose.desktop.mac.sign=true "-Pcompose.desktop.mac.signing.identity=$identity" \
             "-Pcompose.desktop.mac.signing.keychain=$APPLE_KEYCHAIN"
 

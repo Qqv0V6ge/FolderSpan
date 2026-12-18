@@ -14,6 +14,31 @@ WORKFLOWS = ROOT / ".github" / "workflows"
 
 
 class SinglePackageWorkflowsTest(unittest.TestCase):
+    def test_pro_compilation_limits(self):
+        quality = (WORKFLOWS / "shared-quality.yml").read_text()
+        self.assertEqual(quality.count("--max-workers=1"), 2)
+        self.assertEqual(quality.count("-Pkotlin.daemon.jvmargs=-Xmx6g"), 2)
+        for name in ("build-preview.yml", "build-release.yml"):
+            self.assertNotIn("-Pkotlin.daemon.jvmargs=-Xmx2g", (WORKFLOWS / name).read_text())
+
+    def test_plugin_checkout_preserves_sdk_source_bytes(self):
+        action = (WORKFLOWS.parent / "actions/checkout-private-sources/action.yml").read_text()
+        step = action.split("name: Check out pinned plugin sources", 1)[1].split("uses:", 1)[0]
+        config = dict(re.findall(r' (GIT_CONFIG_\w+): "?([^"\s]+)', step))
+        with tempfile.TemporaryDirectory() as tmp:
+            def git(*args, **env):
+                return subprocess.check_output(["git", *args], cwd=tmp, env={**os.environ, **env})
+
+            git("init", "-q")
+            git("config", "core.autocrlf", "true")
+            source = Path(tmp) / "types.ts"
+            original = b"type Blend =\n  | 'src'\n  | 'dst'\n"
+            source.write_bytes(original)
+            git("-c", "core.autocrlf=false", "add", "types.ts")
+            source.unlink()
+            git("checkout-index", "types.ts", **config)
+            self.assertEqual(source.read_bytes(), original)
+
     def test_build_and_quality_matrices_only_include_pro(self):
         paths = [
             path for path in WORKFLOWS.glob("build-*.yml") if path.name != "build-release.yml"
