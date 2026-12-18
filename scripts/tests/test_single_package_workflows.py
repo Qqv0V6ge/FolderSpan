@@ -56,23 +56,34 @@ class SinglePackageWorkflowsTest(unittest.TestCase):
         for name in ("build-preview.yml", "build-release.yml"):
             self.assertNotIn("-Pkotlin.daemon.jvmargs=-Xmx2g", (WORKFLOWS / name).read_text())
 
-    def test_plugin_checkout_preserves_sdk_source_bytes(self):
+    def test_private_checkouts_preserve_contract_bytes_on_windows(self):
         action = (WORKFLOWS.parent / "actions/checkout-private-sources/action.yml").read_text()
-        step = action.split("name: Check out pinned plugin sources", 1)[1].split("uses:", 1)[0]
-        config = dict(re.findall(r' (GIT_CONFIG_\w+): "?([^"\s]+)', step))
-        with tempfile.TemporaryDirectory() as tmp:
-            def git(*args, **env):
-                return subprocess.check_output(["git", *args], cwd=tmp, env={**os.environ, **env})
+        cases = (
+            ("Check out Pro sources", "plugin_docs_markdown_contract.json", b'{\n  "pages": []\n}\n'),
+            ("Check out pinned plugin sources", "types.ts", b"type Blend =\n  | 'src'\n  | 'dst'\n"),
+        )
+        for step_name, filename, original in cases:
+            with self.subTest(step=step_name), tempfile.TemporaryDirectory() as tmp:
+                step = action.split(f"name: {step_name}", 1)[1].split("uses:", 1)[0]
+                config = dict(re.findall(r' (GIT_CONFIG_\w+): "?([^"\s]+)', step))
 
-            git("init", "-q")
-            git("config", "core.autocrlf", "true")
-            source = Path(tmp) / "types.ts"
-            original = b"type Blend =\n  | 'src'\n  | 'dst'\n"
-            source.write_bytes(original)
-            git("-c", "core.autocrlf=false", "add", "types.ts")
-            source.unlink()
-            git("checkout-index", "types.ts", **config)
-            self.assertEqual(source.read_bytes(), original)
+                def git(*args, **env):
+                    return subprocess.check_output(["git", *args], cwd=tmp, env={**os.environ, **env})
+
+                git("init", "-q")
+                git("config", "core.autocrlf", "true")
+                source = Path(tmp) / filename
+                source.write_bytes(original)
+                git("-c", "core.autocrlf=false", "add", filename)
+                source.unlink()
+                git("checkout-index", filename, **config)
+                self.assertEqual(source.read_bytes(), original)
+
+    def test_jvm_workflows_collect_independent_failures(self):
+        workflow = (WORKFLOWS / "shared-quality.yml").read_text()
+        for launcher in ("./gradlew ", ".\\gradlew.bat "):
+            command = next(line for line in workflow.splitlines() if launcher in line)
+            self.assertIn("--continue", command)
 
     def test_build_and_quality_matrices_only_include_pro(self):
         paths = [

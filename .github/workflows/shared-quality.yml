@@ -91,7 +91,7 @@ jobs:
             tasks+=(:proMain:jvmTest)
           fi
           gradle_command=(
-            ./gradlew --no-daemon --max-workers=1 --no-configuration-cache
+            ./gradlew --no-daemon --max-workers=1 --no-configuration-cache --continue
             "-Dorg.gradle.jvmargs=-Xmx3g -Dfile.encoding=UTF-8"
             -Pkotlin.daemon.jvmargs=-Xmx6g
             "${tasks[@]}" --stacktrace
@@ -133,7 +133,7 @@ jobs:
           if ($env:ORG_GRADLE_PROJECT_includeProMain -eq 'true') {
             $gradleTasks += ':proMain:jvmTest'
           }
-          & .\gradlew.bat --no-daemon --max-workers=1 --no-configuration-cache `
+          & .\gradlew.bat --no-daemon --max-workers=1 --no-configuration-cache --continue `
             '-Dorg.gradle.jvmargs=-Xmx3g -Dfile.encoding=UTF-8' `
             '-Pkotlin.daemon.jvmargs=-Xmx6g' `
             @gradleTasks --stacktrace

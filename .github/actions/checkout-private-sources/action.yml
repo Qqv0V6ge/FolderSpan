@@ -35,6 +35,11 @@ runs:
         done
 
     - name: Check out Pro sources
+      # Contract fixtures are verified byte-for-byte against the backend digest.
+      env:
+        GIT_CONFIG_COUNT: "1"
+        GIT_CONFIG_KEY_0: core.autocrlf
+        GIT_CONFIG_VALUE_0: "false"
       uses: actions/checkout@v6
       with:
         repository: Qqv0V6ge/proMain

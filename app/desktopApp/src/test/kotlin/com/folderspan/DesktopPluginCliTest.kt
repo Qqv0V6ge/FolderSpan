@@ -57,6 +57,7 @@ class DesktopPluginCliTest {
             xdgDataHomeEnvironment = home.resolve("data").absolutePath,
         )
         assertTrue(Files.exists(directory.resolve("instance.lock")), "CLI 未使用预期的测试目录")
+        assertTrue(Files.notExists(directory.resolve("plugins")), "查询不存在的插件不应初始化插件存储")
         val lock = com.folderspan.runtime.FolderSpanInstanceLock.tryAcquire(directory)
         assertTrue(lock != null); lock.close()
     }

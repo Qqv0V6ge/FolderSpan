@@ -7,6 +7,7 @@ import com.folderspan.plugin.PluginRepository
 import com.folderspan.plugin.PluginRuntimeManager
 import com.folderspan.plugin.PluginStorageCoordinator
 import com.folderspan.plugin.createDesktopPluginSleepObserver
+import com.folderspan.plugin.desktopPluginStorageAbsent
 import com.folderspan.ui.screen.plugin.PlatformPluginWindowLauncher
 import com.russhwolf.settings.Settings
 import kotlinx.coroutines.CancellationException
@@ -59,6 +60,13 @@ fun recoverDesktopPluginWindowCrash(koin: Koin, session: DesktopPluginWindowSess
 fun observeDesktopPluginSleep(): AutoCloseable = createDesktopPluginSleepObserver()
 
 suspend fun runDesktopPluginCommand(koin: Koin, id: String, output: (String) -> Unit, error: (String) -> Unit): Int = coroutineScope {
+    fun missingPlugin(): Int {
+        error("未找到已安装的插件。请先在应用中安装后再运行此命令。")
+        return 2
+    }
+    // The CLI holds the profile lock. A lookup on a new profile must not provision a keychain item.
+    if (desktopPluginStorageAbsent()) return@coroutineScope missingPlugin()
+
     val repository = koin.get<PluginRepository>()
     val runtime = koin.get<PluginRuntimeManager>()
     val coordinator = koin.get<PluginStorageCoordinator>()
@@ -71,8 +79,7 @@ suspend fun runDesktopPluginCommand(koin: Koin, id: String, output: (String) -> 
         ready.await()
         runtime.initialize()
         if (id !in repository.plugins.value) {
-            error("未找到已安装的插件。请先在应用中安装后再运行此命令。")
-            return@coroutineScope 2
+            return@coroutineScope missingPlugin()
         }
         if (runtime.unavailableReason.value != null) {
             error("插件运行环境不可用，无法执行。请在插件管理中查看运行环境诊断后重试。")
