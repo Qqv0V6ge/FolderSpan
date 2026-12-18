@@ -44,11 +44,16 @@ jobs:
           pro-token: ${{ secrets.PROMAIN_REPOSITORY_TOKEN }}
           plugin-token: ${{ secrets.PLUGIN_REPOSITORY_TOKEN }}
 
+      - name: Install Zig for Windows QuickJS
+        if: runner.os == 'Windows' && matrix.edition == 'pro'
+        shell: pwsh
+        run: ./scripts/ci/setup-quickjs-zig.ps1
+
       - name: Set up Java
         uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"
 
       - name: Install Linux desktop test runtime
         if: runner.os == 'Linux'
@@ -101,6 +106,22 @@ jobs:
             xvfb-run --auto-servernum --server-args="-screen 0 1280x1024x24" \
               "${gradle_command[@]}"
           else
+            if [[ "$ORG_GRADLE_PROJECT_includeProMain" == "true" ]]; then
+              # The headless CLI uses the default keychain for plugin storage.
+              previous=$(security default-keychain -d user | sed 's/^[[:space:]]*"//;s/"$//')
+              keychain="$RUNNER_TEMP/folderspan-test.keychain-db"
+              password=$(openssl rand -hex 32)
+              security create-keychain -p "$password" "$keychain"
+              cleanup_test_keychain() {
+                security default-keychain -d user -s "$previous"
+                security delete-keychain "$keychain"
+              }
+              trap cleanup_test_keychain EXIT
+              security set-keychain-settings -lut 3600 "$keychain"
+              security unlock-keychain -p "$password" "$keychain"
+              security default-keychain -d user -s "$keychain"
+              unset password
+            fi
             "${gradle_command[@]}"
           fi
 

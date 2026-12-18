@@ -14,6 +14,41 @@ WORKFLOWS = ROOT / ".github" / "workflows"
 
 
 class SinglePackageWorkflowsTest(unittest.TestCase):
+    def test_pro_desktop_toolchain(self):
+        for name in ("shared-quality", "build-preview", "build-release"):
+            workflow = (WORKFLOWS / f"{name}.yml").read_text()
+            desktop = workflow if name == "shared-quality" else workflow.split("\n  desktop:", 1)[1]
+            self.assertIn('java-version: "21"', desktop)
+            self.assertIn("if: runner.os == 'Windows' && matrix.edition == 'pro'", desktop)
+            self.assertIn("run: ./scripts/ci/setup-quickjs-zig.ps1", desktop)
+        self.assertTrue((WORKFLOWS.parents[1] / "scripts/ci/setup-quickjs-zig.ps1").is_file())
+
+    def test_mac_keychain_restored_when_jvm_tests_fail(self):
+        workflow = (WORKFLOWS / "shared-quality.yml").read_text()
+        section = workflow.split("      - name: Run JVM tests on Linux and macOS", 1)[1]
+        script = textwrap.dedent(section.split("        run: |", 1)[1].split("\n      - name:", 1)[0])
+        with tempfile.TemporaryDirectory() as tmp:
+            mock = """security() {
+                if [[ "$*" == "default-keychain -d user" ]]; then
+                    echo '    "/tmp/previous keychain"'
+                else
+                    echo "$1 ${!#}" >> calls
+                fi
+            }
+            """
+            gradle = Path(tmp) / "gradlew"
+            gradle.write_text("#!/bin/bash\necho test >> calls\nexit 7\n")
+            gradle.chmod(0o755)
+            result = subprocess.run(["bash", "-e", "-c", mock + script], cwd=tmp,
+                                    env=dict(os.environ, RUNNER_OS="macOS", RUNNER_TEMP=tmp,
+                                             ORG_GRADLE_PROJECT_includeProMain="true"))
+            self.assertEqual(result.returncode, 7)
+            keychain = f"{tmp}/folderspan-test.keychain-db"
+            self.assertEqual((Path(tmp) / "calls").read_text().splitlines()[-5:], [
+                f"unlock-keychain {keychain}", f"default-keychain {keychain}", "test",
+                "default-keychain /tmp/previous keychain", f"delete-keychain {keychain}",
+            ])
+
     def test_pro_compilation_limits(self):
         quality = (WORKFLOWS / "shared-quality.yml").read_text()
         self.assertEqual(quality.count("--max-workers=1"), 2)

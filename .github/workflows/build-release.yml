@@ -372,6 +372,11 @@ jobs:
           pro-token: ${{ secrets.PROMAIN_REPOSITORY_TOKEN }}
           plugin-token: ${{ secrets.PLUGIN_REPOSITORY_TOKEN }}
 
+      - name: Install Zig for Windows QuickJS
+        if: runner.os == 'Windows' && matrix.edition == 'pro'
+        shell: pwsh
+        run: ./scripts/ci/setup-quickjs-zig.ps1
+
       - name: Set up Java
         uses: actions/setup-java@v5
         with:
