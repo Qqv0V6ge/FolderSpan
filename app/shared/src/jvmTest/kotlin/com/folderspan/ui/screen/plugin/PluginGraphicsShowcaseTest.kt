@@ -26,7 +26,7 @@ import kotlin.test.*
 @OptIn(ExperimentalTestApi::class)
 class PluginGraphicsShowcaseTest {
     @Test
-    fun showcaseBudgetOnlyOverridesDefaultSlicesInStressScenes() = runBlocking {
+    fun showcaseBudgetOnlyOverridesDefaultSlices() = runBlocking {
         val budgets = mutableListOf<Int>()
         val probe = object : PluginEngine {
             override suspend fun start(pack: PluginPackage): PluginSliceResult = error("Unexpected start")
@@ -36,13 +36,12 @@ class PluginGraphicsShowcaseTest {
             }
             override suspend fun close() = Unit
         }
-        var stress = false
-        val engine = ShowcaseTestEngine(probe) { stress }
-        engine.runSlice(emptyList())
-        stress = true
+        val engine = ShowcaseTestEngine(probe)
         engine.runSlice(emptyList())
         engine.runSlice(emptyList(), 50)
-        assertEquals(listOf(PluginLimits.SLICE_MILLIS, 1_000, 50), budgets)
+        engine.runSlice(emptyList(), 2_000)
+        probe.runSlice(emptyList())
+        assertEquals(listOf(1_000, 50, 2_000, PluginLimits.SLICE_MILLIS), budgets)
     }
 
     @Test
@@ -59,7 +58,7 @@ class PluginGraphicsShowcaseTest {
         runtime = PluginRuntimeManager(repository, scope, { _, _, _ -> JsonNull }, {}, engineFactory = {
             val engine = QuickJsPluginEngine(Dispatchers.Swing.immediate)
             engines += engine
-            ShowcaseTestEngine(engine) { page == "canvas-exercises" }
+            ShowcaseTestEngine(engine)
         })
         val heap = mutableListOf<JsonObject>()
         fun property(target: Any, name: String): Any = target.javaClass.methods.first {
@@ -67,7 +66,7 @@ class PluginGraphicsShowcaseTest {
         }.invoke(target)
         fun recordHeap(phase: String) {
             val field = QuickJsPluginEngine::class.java.getDeclaredField("engine").also { it.isAccessible = true }
-            val vm = field.get(engines.last()) ?: return
+            val vm = assertNotNull(field.get(engines.last()), "No QuickJS engine at $phase")
             val usage = vm.javaClass.getMethod("getMemoryUsage").invoke(vm)
             fun metric(name: String) = usage.javaClass.getMethod("get" + name.replaceFirstChar { it.uppercase() }).invoke(usage) as Long
             val collection = QuickJsPluginEngine::class.java.getDeclaredField("lastGraphicsCollection").also { it.isAccessible = true }.get(engines.last())
@@ -90,6 +89,11 @@ class PluginGraphicsShowcaseTest {
                 put("nativeResources", entries.size)
                 put("canvasDrawScopes", entries.count { property(property(it!!, "reference"), "type") == "androidx.compose.ui.graphics.drawscope.CanvasDrawScope" })
             }
+            assertEquals(
+                SHOWCASE_SLICE_MILLIS.toLong(),
+                row.getValue("evaluationTimeoutMillis").jsonPrimitive.long,
+                "QuickJS timeout at $phase",
+            )
             heap += row
             println("Graphics heap: $row collection=$collection unknown=$unknown owners=" + vm.javaClass.getMethod("jobOwnerStats").invoke(vm))
         }
@@ -132,6 +136,7 @@ class PluginGraphicsShowcaseTest {
             waitForIdle()
             val charts = nodes(requireNotNull(current)).filter { it.type == "Chart" }
             assertEquals(16, charts.size)
+            runOnIdle { recordHeap("charts-open") }
             runOnIdle {
                 val handle = requireNotNull(charts.first().graphicsSurface)
                 val frame = handle.acquireFrame()
@@ -160,6 +165,8 @@ class PluginGraphicsShowcaseTest {
                         assertTrue(colors.size > 4, "$title contains no visible native content")
                     }
                 }
+                val diagnostics = runtime.diagnostics.value[id].orEmpty()
+                assertTrue(diagnostics.isEmpty(), "Chart $title: $diagnostics")
                 if (title.startsWith("热力")) Files.write(output.resolve("heatmap-visible.png"), encodeImage(onNodeWithTag("chart-gallery").captureToImage(), ImageFormat.Png).getOrThrow().bytes)
             }
             runBlocking { runtime.send(id, buildJsonObject { put("type", "pageClose"); put("pageId", page) }) }

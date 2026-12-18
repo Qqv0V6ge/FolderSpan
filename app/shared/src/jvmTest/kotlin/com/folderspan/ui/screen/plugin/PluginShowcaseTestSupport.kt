@@ -20,16 +20,13 @@ internal fun runShowcaseUiTest(width: Int, height: Int, block: suspend SkikoComp
         block = block,
     )
 
-// The virtual Compose clock cannot pause the native QuickJS wall clock. Allow the
-// bundled stress fixtures extra time, but always honor explicit non-default limits.
-private const val SHOWCASE_SLICE_MILLIS = 1_000
+// QuickJS display callbacks inherit the last slice's wall-clock deadline. Keep
+// it stable across page transitions, even while the previous page is drawing.
+internal const val SHOWCASE_SLICE_MILLIS = 1_000
 
-internal class ShowcaseTestEngine(
-    private val engine: PluginEngine,
-    private val isStressScene: () -> Boolean = { true },
-) : PluginEngine by engine {
+internal class ShowcaseTestEngine(private val engine: PluginEngine) : PluginEngine by engine {
     override suspend fun runSlice(inbound: List<JsonObject>, budgetMillis: Int): PluginSliceResult {
-        val stress = budgetMillis == PluginLimits.SLICE_MILLIS && isStressScene()
-        return engine.runSlice(inbound, if (stress) SHOWCASE_SLICE_MILLIS else budgetMillis)
+        val timeout = if (budgetMillis == PluginLimits.SLICE_MILLIS) SHOWCASE_SLICE_MILLIS else budgetMillis
+        return engine.runSlice(inbound, timeout)
     }
 }
