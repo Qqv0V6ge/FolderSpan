@@ -9,7 +9,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.folderspan.plugin.*
 import java.nio.file.Files
@@ -41,7 +40,7 @@ class PluginShowcaseRendererTest {
         height: Int = 760,
         iconsOnly: Boolean = false,
     ) =
-        runDesktopComposeUiTest(width = width, height = height) {
+        runShowcaseUiTest(width = width, height = height) {
             val id = "org.folderspan.sdk-showcase"
             val directory = Files.createTempDirectory("folderspan-material-gallery")
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -53,7 +52,10 @@ class PluginShowcaseRendererTest {
                     { true },
                     { runtime.stop(it) },
                 )
-            runtime = PluginRuntimeManager(repository, scope, { _, _, _ -> JsonNull }, {})
+            runtime = PluginRuntimeManager(
+                repository, scope, { _, _, _ -> JsonNull }, {},
+                engineFactory = { ShowcaseTestEngine(createPluginEngine()) },
+            )
             val packPath = Path.of(System.getProperty("folderspan.showcasePlugin"))
             val bytes = Files.readAllBytes(packPath)
             val pack = runBlocking { PluginPackage.read(bytes) }

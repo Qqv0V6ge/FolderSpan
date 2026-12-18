@@ -11,7 +11,6 @@ import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.folderspan.image.ImageFormat
 import com.folderspan.image.encodeImage
@@ -24,12 +23,30 @@ import kotlinx.coroutines.swing.Swing
 import kotlinx.serialization.json.*
 import kotlin.test.*
 
-private const val CANVAS_STRESS_SLICE_MILLIS = 1_000
-
 @OptIn(ExperimentalTestApi::class)
 class PluginGraphicsShowcaseTest {
     @Test
-    fun realChartsPublishVisiblePixelsThroughTheComposeHost() = runDesktopComposeUiTest(width = 640, height = 900) {
+    fun showcaseBudgetOnlyOverridesDefaultSlicesInStressScenes() = runBlocking {
+        val budgets = mutableListOf<Int>()
+        val probe = object : PluginEngine {
+            override suspend fun start(pack: PluginPackage): PluginSliceResult = error("Unexpected start")
+            override suspend fun runSlice(inbound: List<JsonObject>, budgetMillis: Int): PluginSliceResult {
+                budgets += budgetMillis
+                return PluginSliceResult(emptyList())
+            }
+            override suspend fun close() = Unit
+        }
+        var stress = false
+        val engine = ShowcaseTestEngine(probe) { stress }
+        engine.runSlice(emptyList())
+        stress = true
+        engine.runSlice(emptyList())
+        engine.runSlice(emptyList(), 50)
+        assertEquals(listOf(PluginLimits.SLICE_MILLIS, 1_000, 50), budgets)
+    }
+
+    @Test
+    fun realChartsPublishVisiblePixelsThroughTheComposeHost() = runShowcaseUiTest(width = 640, height = 900) {
         val output = Path.of("build/reports/plugin-graphics-showcase")
         Files.createDirectories(output)
         Files.deleteIfExists(output.resolve("verification.json"))
@@ -42,14 +59,7 @@ class PluginGraphicsShowcaseTest {
         runtime = PluginRuntimeManager(repository, scope, { _, _, _ -> JsonNull }, {}, engineFactory = {
             val engine = QuickJsPluginEngine(Dispatchers.Swing.immediate)
             engines += engine
-            // The virtual frame clock cannot control QuickJS's wall clock. Keep a finite
-            // deadline for the bundled stress scene without changing the production engine.
-            object : PluginEngine by engine {
-                override suspend fun runSlice(inbound: List<JsonObject>, budgetMillis: Int): PluginSliceResult {
-                    val stressScene = page == "canvas-exercises" && budgetMillis == PluginLimits.SLICE_MILLIS
-                    return engine.runSlice(inbound, if (stressScene) CANVAS_STRESS_SLICE_MILLIS else budgetMillis)
-                }
-            }
+            ShowcaseTestEngine(engine) { page == "canvas-exercises" }
         })
         val heap = mutableListOf<JsonObject>()
         fun property(target: Any, name: String): Any = target.javaClass.methods.first {
