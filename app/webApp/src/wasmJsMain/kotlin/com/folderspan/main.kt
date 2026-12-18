@@ -2,7 +2,6 @@
 
 package com.folderspan
 
-import com.folderspan.service.webui.WebUiAttachment
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -61,6 +60,9 @@ private fun installWebGlDebugRendererInfoGuard() {
     )
 }
 
+@OptIn(ExperimentalWasmJsInterop::class)
+private fun developmentLink(): String? = js("new URL(window.location.href).searchParams.get('pluginDevelopment')")
+
 fun main() {
     initLoggingOnce()
     installWebGlDebugRendererInfoGuard()
@@ -79,15 +81,21 @@ fun main() {
 
 @Composable
 private fun WebApp() {
+    val pluginWindow = remember { webPluginWindowTarget() }
+    if (pluginWindow != null) {
+        WebPluginWindowApp(pluginWindow)
+        return
+    }
     var bootstrapReady by remember { mutableStateOf(false) }
     var platformRuntimeReady by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         detectWebUiAttachment()
         initKoin()
+        handlePluginDevelopmentLink(developmentLink())
         bootstrapReady = true
     }
     if (!bootstrapReady) return
-    if (WebUiAttachment.hasSession) App(
+    WebPluginMainTab { App(
         overlayContent = {
             if (platformRuntimeReady) {
                 ExternalFileDropEffect(koinInject<FileState>())
@@ -97,7 +105,7 @@ private fun WebApp() {
             initializeWebRuntime()
             platformRuntimeReady = true
         },
-    )
+    ) }
     WebUiAttachedOverlay()
 }
 

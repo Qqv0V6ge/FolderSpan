@@ -7,10 +7,13 @@ import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.TaskAction
 import org.gradle.api.tasks.Optional
+import org.gradle.api.services.BuildService
+import org.gradle.api.services.BuildServiceParameters
 import org.gradle.process.ExecOperations
 import org.gradle.api.file.FileSystemOperations
 import java.io.ByteArrayOutputStream
 import java.util.Properties
+import java.nio.file.Files
 import javax.inject.Inject
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import org.jetbrains.compose.desktop.application.tasks.AbstractJLinkTask
@@ -22,6 +25,62 @@ plugins {
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeHotReload)
     alias(libs.plugins.composeCompiler)
+}
+
+abstract class DesktopRunClasspath : BuildService<BuildServiceParameters.None>, AutoCloseable {
+    private var snapshot: File? = null
+
+    fun isolate(classpath: Set<File>, workspace: File): List<File> {
+        check(snapshot == null)
+        val directory = Files.createTempDirectory("folderspan-desktop-run-").toFile()
+        snapshot = directory
+        val workspacePath = workspace.toPath().toAbsolutePath().normalize()
+        return classpath.mapIndexed { index, entry ->
+            if (!entry.exists() || !entry.toPath().toAbsolutePath().normalize().startsWith(workspacePath)) {
+                entry
+            } else {
+                directory.resolve(index.toString()).resolve(entry.name).also { destination ->
+                    check(entry.copyRecursively(destination)) { "Could not snapshot desktop runtime entry ${entry.name}" }
+                }
+            }
+        }
+    }
+
+    override fun close() {
+        snapshot?.deleteRecursively()
+    }
+}
+
+abstract class PreparePatchedMediaRuntime : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val originalJar: ConfigurableFileCollection
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val nativeRecipe: DirectoryProperty
+    @get:Input
+    abstract val pythonCommand: Property<String>
+    @get:Input
+    @get:Optional
+    abstract val jdkHome: Property<String>
+    @get:InputFile
+    @get:Optional
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val sourceArchive: RegularFileProperty
+    @get:OutputDirectory
+    abstract val outputDirectory: DirectoryProperty
+    @get:Inject
+    abstract val execOperations: ExecOperations
+
+    @TaskAction
+    fun prepare() {
+        execOperations.exec {
+            commandLine(pythonCommand.get(), nativeRecipe.file("prepare.py").get().asFile,
+                originalJar.singleFile, outputDirectory.get().asFile)
+            jdkHome.orNull?.let { args("--jdk", it) }
+            sourceArchive.orNull?.let { args("--source-archive", it.asFile) }
+        }
+    }
 }
 
 abstract class PrepareMacStoreNatives : DefaultTask() {
@@ -120,10 +179,27 @@ val desktopPackageDescription = "FolderSpan"
 val desktopPackageVendor = "FolderSpan"
 val macAppStoreEnabled = providers.gradleProperty("macAppStore")
     .map(String::toBooleanStrict).orElse(false).get()
+val desktopPluginsEnabled = findProject(":plugin") != null
+val desktopMacOs = System.getProperty("os.name").startsWith("Mac", ignoreCase = true)
+val desktopPluginJvmArgs = if (desktopPluginsEnabled) buildList {
+    if (desktopMacOs) add("-XstartOnFirstThread")
+    add("-Dnucleus.app.id=${if (macAppStoreEnabled) "com.folderspan.FolderSpan" else desktopPackageName}")
+    add("-Dnucleus.app.name=$desktopAppName")
+    add("-Dnucleus.app.linux.desktop.entry.id=$desktopPackageName-$desktopAppName")
+    add("-Dnucleus.app.linux.startup.wm.class=$desktopAppName")
+    add("-Dcompose.native.tray.appId=$desktopPackageName")
+} else emptyList()
 val macAppStoreResources = layout.buildDirectory.dir("generated/mac-appstore-resources")
 val macAppStoreRuntime = layout.buildDirectory.dir("generated/mac-appstore-runtime")
 val macNativeArch = if (System.getProperty("os.arch").lowercase() in setOf("aarch64", "arm64")) "arm64" else "x64"
-val macStoreClasspath = files(configurations.named("runtimeClasspath"))
+val desktopRuntimeClasspath = files(configurations.named("runtimeClasspath"))
+val mediaFixPlatform = if (desktopPluginsEnabled && System.getProperty("os.arch").lowercase() in setOf("amd64", "x86_64")) {
+    when {
+        System.getProperty("os.name").startsWith("Linux", ignoreCase = true) -> "linux"
+        System.getProperty("os.name").startsWith("Windows", ignoreCase = true) -> "windows"
+        else -> null
+    }
+} else null
 val macNativeScript = layout.projectDirectory.file("scripts/prepare-mac-app-store-native-libraries.py").asFile
 val macFolderAccessSource = layout.projectDirectory.file("src/main/native/macos/FolderAccess.m").asFile
 val compileMacAppStoreLoaders = tasks.register<JavaCompile>("compileMacAppStoreLoaders") {
@@ -135,7 +211,7 @@ val compileMacAppStoreLoaders = tasks.register<JavaCompile>("compileMacAppStoreL
 }
 val prepareMacAppStoreNativeLibraries = tasks.register<PrepareMacStoreNatives>("prepareMacAppStoreNativeLibraries") {
     enabled = macAppStoreEnabled
-    runtimeJars.from(macStoreClasspath)
+    runtimeJars.from(desktopRuntimeClasspath)
     script.set(macNativeScript)
     folderAccessSource.set(macFolderAccessSource)
     compatibilityClasses.set(compileMacAppStoreLoaders.flatMap { it.destinationDirectory })
@@ -216,16 +292,34 @@ val desktopJavaHome = if (configuredDesktopHome != null) {
     ).mapNotNull(::resolveJdkHome)
     candidates.firstOrNull { DesktopJdk.major(it) >= desktopMinimumJava } ?: candidates.firstOrNull()
 }
+val prepareMediaRuntime = mediaFixPlatform?.let { platform ->
+    tasks.register<PreparePatchedMediaRuntime>(
+        "prepare${platform.replaceFirstChar { it.uppercaseChar() }}X64MediaRuntime",
+    ) {
+        originalJar.from(desktopRuntimeClasspath.filter { it.name == "media-engine-jvm.jar" })
+        nativeRecipe.set(layout.projectDirectory.dir("src/plugin/native/$platform-x64"))
+        outputDirectory.set(layout.buildDirectory.dir("generated/$platform-x64-media-runtime"))
+        pythonCommand.set(if (platform == "windows") "python" else "python3")
+        if (platform == "windows") {
+            jdkHome.set(checkNotNull(desktopJavaHome) { "Windows x64 plugin media build requires a JDK" })
+            sourceArchive.fileProvider(providers.gradleProperty("nucleusMediaSourceArchive").map { rootProject.file(it) })
+        }
+    }
+}
 
 kotlin {
+    sourceSets.named("main") {
+        kotlin.srcDir(if (desktopPluginsEnabled) "src/plugin/kotlin" else "src/noPlugin/kotlin")
+    }
+    if (desktopPluginsEnabled) sourceSets.named("test") { kotlin.srcDir("src/pluginTest/kotlin") }
     compilerOptions {
-        jvmTarget.set(JvmTarget.JVM_11)
+        jvmTarget.set(if (desktopPluginsEnabled) JvmTarget.JVM_17 else JvmTarget.JVM_11)
     }
 }
 
 java {
-    sourceCompatibility = JavaVersion.VERSION_11
-    targetCompatibility = JavaVersion.VERSION_11
+    sourceCompatibility = if (desktopPluginsEnabled) JavaVersion.VERSION_17 else JavaVersion.VERSION_11
+    targetCompatibility = sourceCompatibility
 }
 
 dependencies {
@@ -235,18 +329,22 @@ dependencies {
     implementation(compose.desktop.currentOs)
     implementation(libs.compose.material3)
     implementation(libs.compose.components.resources)
-    implementation(libs.compose.native.tray)
+    if (!desktopPluginsEnabled) implementation(libs.compose.native.tray)
     implementation(libs.androidx.navigation3.runtime)
     implementation(libs.koin.compose)
     implementation(libs.kotlinx.coroutines.swing)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.napier)
 
-    if (macAppStoreEnabled) {
-        runtimeOnly("${libs.jna.get()}@jar")
-    }
-
     testImplementation(kotlin("test"))
+    if (desktopPluginsEnabled) {
+        val nucleusVersion = libs.versions.nucleus.media.get()
+        implementation("dev.nucleusframework:nucleus.nucleus-application:$nucleusVersion")
+        implementation("dev.nucleusframework:nucleus.tray:$nucleusVersion")
+        implementation(libs.jna)
+        testImplementation(project(":plugin"))
+        testImplementation(libs.kotlinx.serialization.json)
+    }
 }
 
 tasks.processResources {
@@ -267,9 +365,10 @@ compose.desktop {
         desktopJavaHome?.let { item -> javaHome = item }
         jvmArgs += "--enable-native-access=ALL-UNNAMED"
         jvmArgs += desktopNoProxyJvmArgs
+        jvmArgs += desktopPluginJvmArgs
         if (macAppStoreEnabled) {
             disableDefaultConfiguration()
-            fromFiles(macStoreClasspath.filter { it.name !in setOf("webrtc-java-0.20.0.jar", "zstd-kmp-jvm-0.4.0.jar") },
+            fromFiles(desktopRuntimeClasspath.filter { it.name !in setOf("webrtc-java-0.20.0.jar", "zstd-kmp-jvm-0.4.0.jar") },
                 macAppStoreRuntime.map { it.asFileTree.matching { include("*.jar") } })
             mainJar.set(tasks.named<Jar>("jar").flatMap { it.archiveFile })
             fromFiles(tasks.named<Jar>("jar").flatMap { it.archiveFile })
@@ -283,6 +382,13 @@ compose.desktop {
                 "-Dskiko.library.path=\$APPDIR/resources/native",
                 "-Dorg.sqlite.lib.path=\$APPDIR/resources/native",
             )
+        } else if (prepareMediaRuntime != null) {
+            disableDefaultConfiguration()
+            mainJar.set(tasks.named<Jar>("jar").flatMap { it.archiveFile })
+            fromFiles(mainJar, desktopRuntimeClasspath.filter { it.name != "media-engine-jvm.jar" },
+                prepareMediaRuntime.flatMap { it.outputDirectory.file("media-engine-jvm.jar") })
+            dependsOn("jar")
+            dependsOn(prepareMediaRuntime.name)
         }
 
         nativeDistributions {
@@ -306,6 +412,8 @@ compose.desktop {
                 outputBaseDir.set(layout.buildDirectory.dir("compose/appstore"))
             }
             modules("java.sql", "java.net.http")
+            // Nucleus references its Java HTTP proxy on all desktop backends.
+            if (desktopPluginsEnabled) modules("jdk.unsupported", "jdk.httpserver")
 
             linux {
                 iconFile.set(packagingResourcesDir.file("icon-512.png"))
@@ -328,8 +436,6 @@ compose.desktop {
             }
 
             macOS {
-                val signingEnabled = providers.gradleProperty("compose.desktop.mac.sign")
-                    .map(String::toBoolean).orElse(false)
                 iconFile.set(packagingResourcesDir.file("icon.icns"))
                 installationPath = "/Applications"
                 bundleID = if (macAppStoreEnabled) "com.folderspan.FolderSpan" else desktopPackageName
@@ -346,7 +452,8 @@ compose.desktop {
                     providers.gradleProperty("macAppStoreRuntimeProvisioningProfile").orNull?.let {
                         runtimeProvisioningProfile.set(file(it))
                     }
-                } else if (signingEnabled.get()) {
+                }
+                if (!macAppStoreEnabled && providers.gradleProperty("compose.desktop.mac.sign").orNull.toBoolean()) {
                     val directEntitlements = rootProject.layout.projectDirectory.file("packaging/macos/developer-id-entitlements.plist")
                     entitlementsFile.set(directEntitlements)
                     runtimeEntitlementsFile.set(directEntitlements)
@@ -357,7 +464,11 @@ compose.desktop {
                 }
 
                 signing {
-                    sign.set(signingEnabled)
+                    sign.set(
+                        providers.gradleProperty("compose.desktop.mac.sign")
+                            .map { item -> item.toBoolean() }
+                            .orElse(false)
+                    )
                     identity.set(providers.gradleProperty("compose.desktop.mac.signing.identity").orNull)
                     keychain.set(providers.gradleProperty("compose.desktop.mac.signing.keychain").orNull)
                     prefix.set(providers.gradleProperty("compose.desktop.mac.signing.prefix").orNull)
@@ -500,8 +611,20 @@ tasks.withType<AbstractJLinkTask>().configureEach {
     }
 }
 
+val desktopRunClasspath = gradle.sharedServices.registerIfAbsent("folderspanDesktopRunClasspath", DesktopRunClasspath::class) {}
+val desktopWorkspace = rootProject.layout.projectDirectory.asFile
 tasks.withType<JavaExec>().configureEach {
     jvmArgs(desktopNoProxyJvmArgs)
+    if (name == "run") {
+        notCompatibleWithConfigurationCache("Snapshots the mutable local runtime classpath before launch")
+        usesService(desktopRunClasspath)
+        val launchClasspath = objects.fileCollection()
+        doFirst {
+            // Gradle can rewrite project jars while this JVM is still loading their classes.
+            launchClasspath.setFrom(desktopRunClasspath.get().isolate(classpath.files, desktopWorkspace))
+            classpath = launchClasspath
+        }
+    }
 }
 
 if (isStandardEdition) {
@@ -514,5 +637,14 @@ if (isStandardEdition) {
             .withPropertyName("applicationResources")
             .withPathSensitivity(PathSensitivity.RELATIVE)
             .optional()
+    }
+}
+
+// The desktop runtime with plugins exceeds the classic ZIP entry limit.
+tasks.withType<org.gradle.api.tasks.bundling.Zip>().configureEach {
+    if (name.startsWith("packageUberJar")) {
+        isZip64 = true
+        // Dependency signatures describe their original manifests, not the merged JAR.
+        exclude("META-INF/*.SF", "META-INF/*.RSA", "META-INF/*.DSA", "META-INF/*.EC")
     }
 }

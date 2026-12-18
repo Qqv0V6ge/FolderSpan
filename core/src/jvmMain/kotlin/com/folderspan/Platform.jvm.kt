@@ -33,7 +33,7 @@ internal val isMacAppBundle: Boolean = run {
 }
 
 private val desktopSettings: Settings by lazy {
-    val preferences = Preferences.userRoot()
+    val preferences = desktopPreferences()
     val vault = FileAesGcmSecretVault(
         resolveDesktopApplicationDataDirectory().resolve(DESKTOP_SECURE_SETTINGS_DIRECTORY),
     )
@@ -43,6 +43,15 @@ private val desktopSettings: Settings by lazy {
         settings.putString(SettingsUtils.KEY_DEVICE_ID, generateDesktopDeviceId())
     }
     settings
+}
+
+internal fun desktopPreferences(node: String? = System.getProperty("folderspan.preferencesNode")): Preferences {
+    if (node == null) return Preferences.userRoot()
+    require(node.matches(Regex("[A-Za-z0-9][A-Za-z0-9_.-]{0,79}"))) {
+        "folderspan.preferencesNode 必须是 1–80 个字母、数字、点、下划线或连字符，且以字母或数字开头；请修正启动参数。 / folderspan.preferencesNode requires 1–80 letters, digits, dots, underscores or hyphens, starting with a letter or digit; correct the launch argument."
+    }
+    // macOS ignores java.util.prefs.userRoot; a real platform node isolates the profile.
+    return Preferences.userRoot().node(node)
 }
 
 actual fun createSettings(): Settings = desktopSettings

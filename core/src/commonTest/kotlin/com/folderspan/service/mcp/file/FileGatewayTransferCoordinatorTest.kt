@@ -138,6 +138,25 @@ class FileGatewayTransferCoordinatorTest {
     }
 
     @Test
+    fun scopedTransferUsesItsOwnCoordinatorAndCannotRetryWithHostAuthority() = runTest {
+        val source = MemoryGateway(FileEndpointRef(FileProtocol.Device, "source")).apply {
+            putFile("/scoped.txt", "scoped".encodeToByteArray())
+            failDeletes = true
+        }
+        val target = MemoryGateway(FileEndpointRef(FileProtocol.Share, "target"))
+        val state = TaskState(TestTaskFailureResultStore(), TestTaskRuntimePersistenceStore())
+        val submitter = FileGatewayTaskSubmitter(state, FileGatewayTransferCoordinator(FileEndpointResolver()), backgroundScope)
+        val taskId = submitter.submitMove(listOf(FileLocator(source.endpoint, "/scoped.txt")), FileLocator(target.endpoint, "/"),
+            restrictedCoordinator = FileGatewayTransferCoordinator(resolverFor(source, target)))
+        assertEquals("true", assertNotNull(state.getTask(taskId)).values["pluginDirectoryScoped"])
+        withTimeout(3_000) { while (source.deleteCalls == 0) yield() }
+        assertEquals("scoped", target.fileBytes("/scoped.txt")?.decodeToString())
+        source.failDeletes = false
+        assertFalse(submitter.retryDeleteSources(taskId))
+        assertEquals("scoped", source.fileBytes("/scoped.txt")?.decodeToString())
+    }
+
+    @Test
     fun taskSubmitterRejectsProtectedLocalPathBeforeTaskCreation() = runTest {
         val share = MemoryGateway(FileEndpointRef(FileProtocol.Share, "share"))
         val resolver = resolverFor(share)

@@ -1,20 +1,11 @@
 package com.folderspan
 
-import com.folderspan.clipboard.ClipboardTextOpenBus
 import androidx.compose.runtime.*
 import androidx.compose.ui.ComposeUiFlags
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.pollSystemTheme
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.application
-import androidx.compose.ui.window.v2.Window
-import androidx.compose.ui.window.v2.WindowBoundsProvider
-import androidx.compose.ui.window.v2.WindowPositionProvider
-import androidx.compose.ui.window.v2.WindowSizeProvider
-import androidx.compose.ui.window.v2.rememberWindowState
 import com.folderspan.browser.DesktopBrowserDownloadInbox
 import com.folderspan.browser.handleBrowserDownloadRegistration
 import com.folderspan.browser.handleDesktopBrowserDownloadHost
@@ -51,8 +42,7 @@ import com.folderspan.ui.state.main.HomeState
 import com.folderspan.ui.state.main.MainState
 import com.folderspan.ui.state.settings.SettingsState
 import com.folderspan.ui.tray.FolderSpanTray
-import com.folderspan.utils.DesktopDpiSupport
-import com.folderspan.utils.DesktopFileDropHandler
+import com.folderspan.utils.LogKit
 import com.folderspan.utils.awaitDatabaseReady
 import com.folderspan.composeapp.generated.resources.Res
 import com.folderspan.composeapp.generated.resources.app_icon
@@ -64,51 +54,53 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.system.exitProcess
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.compose.resources.painterResource
 import org.koin.core.context.GlobalContext
-import java.awt.EventQueue
-import java.awt.SystemTray
-import java.awt.event.ComponentAdapter
-import java.awt.event.ComponentEvent
-import java.awt.event.WindowAdapter
-import java.awt.event.WindowEvent
-import java.beans.PropertyChangeListener
 import java.io.File
 import com.folderspan.utils.MacAppStoreAccess
 import java.nio.file.Files
 import strings.AppStrings
 import com.folderspan.utils.SettingsUtils
-import kotlinx.coroutines.flow.collectLatest
-import java.awt.Window as AwtWindow
+import kotlin.system.exitProcess
 
 private var desktopNotificationsInitialized = false
 
 @OptIn(ExperimentalComposeUiApi::class)
 fun main(args: Array<String>) {
+    try {
+        desktopMain(args) { runDesktopPluginCliIfRequested(it) }
+    } catch (failure: Throwable) {
+        LogKit.e("桌面应用启动或运行失败", failure)
+        exitProcess(1)
+    }
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+internal fun desktopMain(args: Array<String>, pluginCommand: (Array<String>) -> Int?) {
     if (handleBrowserDownloadRegistration(args)) return
     MacAppStoreAccess.initializeContainer()
     if (isDesktopBrowserDownloadHost(args)) {
         handleDesktopBrowserDownloadHost()
         return
     }
+    pluginCommand(args)?.let(::exitProcess)
     // The app and tray share the platform theme observer instead of polling per window.
     ComposeUiFlags.pollSystemTheme = false
 
     installAppLogging()
     val instanceLock = acquireRuntimeLockOrNull()
     exitIfRuntimeLocked(instanceLock)
-    val startupSystemScale = DesktopDpiSupport.readSystemScale()
+    val startupSystemScale = readDesktopStartupScale()
     val runtimeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     var runtimeJob: Job? = null
     var shutdownHook: Thread? = null
     var browserInbox: DesktopBrowserDownloadInbox? = null
+    var pluginSleepObserver: AutoCloseable? = null
     try {
         ApplicationDataCleanup.completePendingCleanup().getOrThrow()
         val desktopBrowserInbox = DesktopBrowserDownloadInbox.start(
@@ -117,6 +109,7 @@ fun main(args: Array<String>) {
         )
         browserInbox = desktopBrowserInbox
         MacAppStoreAccess.restoreDirectories()
+        pluginSleepObserver = observeDesktopPluginSleep()
         initKoin()
         val ready = CompletableDeferred<Unit>()
         val job = runtimeScope.launch(start = CoroutineStart.LAZY) {
@@ -131,134 +124,127 @@ fun main(args: Array<String>) {
         shutdownHook = installRuntimeShutdownHook(job, instanceLock)
         job.start()
         runBlocking { ready.await() }
-    application(exitProcessOnExit = false) {
-        var exiting by remember { mutableStateOf(false) }
-        LaunchedEffect(Unit) {
-            com.folderspan.crash.awaitDesktopExit()
-            exiting = true
-        }
-        LaunchedEffect(exiting) {
-            if (!exiting) return@LaunchedEffect
-            try {
-                if (!stopDesktopRuntime(job)) System.err.println("FolderSpan runtime shutdown timed out")
-            } finally {
-                exitApplication()
-            }
-        }
+    runDesktopApplication(args) { exitApplication ->
         val softwareConsent by SettingsUtils.welcomeAgreementAccepted.collectAsState()
 
+        LaunchedEffect(Unit) { args.forEach { handlePluginDevelopmentLink(it) } }
+
         val koin = remember { GlobalContext.get() }
+        LaunchedEffect(koin, softwareConsent) {
+            if (softwareConsent) ensurePluginProcessRuntimeStarted(koin)
+        }
         val externalPathArguments = remember(args) { args.toList() }
         var platformRuntimeReady by remember { mutableStateOf(false) }
         var isWindowVisible by remember { mutableStateOf(true) }
-        var appWindow: AwtWindow? by remember { mutableStateOf(null) }
-        val initialWindowScale = remember { DesktopDpiSupport.resolveWindowSizeScale(startupSystemScale) }
-        var activeWindowScale by remember { mutableFloatStateOf(initialWindowScale) }
+        var isExiting by remember { mutableStateOf(false) }
+        val pluginWindows by desktopPluginWindows.collectAsState()
+        var focusRequests by remember { mutableLongStateOf(0L) }
         var trayConnectDevice by remember { mutableStateOf<SocketDevice?>(null) }
-        val isTraySupported = remember { SystemTray.isSupported() }
-        val openApp = {
-            EventQueue.invokeLater {
-                isWindowVisible = true
-                appWindow?.apply {
-                    isVisible = true
-                    toFront()
-                    requestFocus()
+        val isTraySupported = desktopTrayAvailable() && platformRuntimeReady && softwareConsent
+        val windowScope = rememberCoroutineScope()
+        val openApp: () -> Unit = {
+            windowScope.launch {
+                if (!isExiting) {
+                    isWindowVisible = true
+                    focusRequests++
                 }
             }
         }
 
-        val windowState = rememberWindowState(
-            initialBoundsProvider = WindowBoundsProvider(
-                positionProvider = WindowPositionProvider.Default,
-                sizeProvider = WindowSizeProvider.Fixed(
-                    DpSize(
-                        width = 800.dp * initialWindowScale,
-                        height = 600.dp * initialWindowScale,
-                    )
-                ),
-            ),
-        )
-        val minimumWindowScale = activeWindowScale
+        fun handleClose(event: DesktopCloseEvent) {
+            if (isExiting) return
+            when (desktopCloseAction(event, isTraySupported, isWindowVisible, desktopPluginWindows.value.size)) {
+                DesktopCloseAction.KeepRunning -> Unit
+                DesktopCloseAction.HideMainWindow -> isWindowVisible = false
+                DesktopCloseAction.ExitApplication -> {
+                    isExiting = true
+                    closeAllDesktopPluginWindows()
+                }
+            }
+        }
 
-        Window(
+        val drop = if (platformRuntimeReady) remember(koin) {
+            DesktopWindowDrop(koin.get<FileState>(), koin.get<HomeState>())
+        } else null
+        DesktopHostWindow(
             title = AppStrings.app_name,
             icon = painterResource(Res.drawable.app_icon),
-            state = windowState,
+            startupSystemScale = startupSystemScale,
+            size = DpSize(800.dp, 600.dp),
+            minSize = DpSize(350.dp, 600.dp),
             visible = isWindowVisible,
-            minSize = DpSize(
-                width = 350.dp * minimumWindowScale,
-                height = 600.dp * minimumWindowScale,
-            ),
-            onCloseRequest = {
-                if (isTraySupported) {
-                    isWindowVisible = false
-                } else {
-                    exiting = true
-                }
-            },
+            focusRequests = focusRequests,
+            drop = drop,
+            onClose = { handleClose(DesktopCloseEvent.MainWindowClosed) },
+            onSystemQuit = { handleClose(DesktopCloseEvent.TrayExit) },
         ) {
-            val windowScale = rememberWindowSystemScale(
-                window = window,
-                startupSystemScale = startupSystemScale
+            App(
+                onSoftwareConsentGranted = { initializeDesktopNotifications() },
+                onFirstFrameRendered = { platformRuntimeReady = true },
             )
-            val windowSizeScale = DesktopDpiSupport.resolveWindowSizeScale(
-                systemScale = windowScale,
-                nativeScale = LocalDensity.current.density
-            )
-            SideEffect {
-                activeWindowScale = windowSizeScale
-            }
-            ProvideDesktopDensity(systemScale = windowScale) {
-                LaunchedEffect(window) {
-                    appWindow = window
-                }
 
-                App(
-                    onSoftwareConsentGranted = { initializeDesktopNotifications() },
-                    onFirstFrameRendered = {
-                        platformRuntimeReady = true
+            val pendingDevice = trayConnectDevice
+            if (platformRuntimeReady && softwareConsent && pendingDevice != null) {
+                val connectScope = rememberCoroutineScope()
+                val database = remember(koin) { koin.get<FolderSpanDatabase>() }
+                val deviceState = remember(koin) { koin.get<DeviceState>() }
+                DeviceConnectNewDialog(
+                    socketDevice = pendingDevice,
+                    onConnect = { isAuto ->
+                        connectScope.launch {
+                            database.deviceConnectQueries.upsert(
+                                id = pendingDevice.id,
+                                connectionType = if (isAuto) {
+                                    DeviceConnectType.AUTO_CONNECT
+                                } else {
+                                    DeviceConnectType.WAITING
+                                },
+                                category = DeviceCategory.CLIENT,
+                                roleId = -1L,
+                            ).awaitDatabaseReady()
+                            deviceState.updateSocketDeviceConnectType(pendingDevice, ConnectType.Loading)
+                            deviceState.connectInBackground(pendingDevice)
+                            trayConnectDevice = null
+                        }
                     },
+                    onCancel = { trayConnectDevice = null },
                 )
+            }
+        }
 
-                if (platformRuntimeReady) {
-                    val fileState = remember(koin) { koin.get<FileState>() }
-                    val homeState = remember(koin) { koin.get<HomeState>() }
+        if (!isExiting) {
+            DesktopPluginWindowsHost(startupSystemScale) { route ->
+                openApp()
+                if (route != null) navigateMainAppForPluginRecovery(koin.get<MainState>(), route)
+            }
+        }
+        LaunchedEffect(isWindowVisible, pluginWindows.size) {
+            handleClose(DesktopCloseEvent.PluginWindowsChanged)
+        }
+        LaunchedEffect(Unit) {
+            com.folderspan.crash.awaitDesktopExit()
+            isExiting = true
+            closeAllDesktopPluginWindows()
+        }
 
-                    DisposableEffect(fileState, homeState, window) {
-                        val dispose = DesktopFileDropHandler.install(
-                            window, fileState, homeState, ClipboardTextOpenBus::publish,
-                        )
-                        onDispose { dispose() }
+        LaunchedEffect(isExiting) {
+            if (!isExiting) return@LaunchedEffect
+            try {
+                // Plugin shutdown performs non-cancellable cleanup. Await it from the
+                // window loop without making a stalled plugin own that loop forever.
+                val stopping = runtimeScope.launch {
+                    try {
+                        shutdownPluginProcessRuntime(koin)
+                    } catch (error: Exception) {
+                        LogKit.w("关闭插件运行时失败", error)
                     }
                 }
-
-                val pendingDevice = trayConnectDevice
-                if (platformRuntimeReady && softwareConsent && pendingDevice != null) {
-                    val connectScope = rememberCoroutineScope()
-                    val database = remember(koin) { koin.get<FolderSpanDatabase>() }
-                    val deviceState = remember(koin) { koin.get<DeviceState>() }
-                    DeviceConnectNewDialog(
-                        socketDevice = pendingDevice,
-                        onConnect = { isAuto ->
-                            connectScope.launch {
-                                database.deviceConnectQueries.upsert(
-                                    id = pendingDevice.id,
-                                    connectionType = if (isAuto) {
-                                        DeviceConnectType.AUTO_CONNECT
-                                    } else {
-                                        DeviceConnectType.WAITING
-                                    },
-                                    category = DeviceCategory.CLIENT,
-                                    roleId = -1L,
-                                ).awaitDatabaseReady()
-                                deviceState.updateSocketDeviceConnectType(pendingDevice, ConnectType.Loading)
-                                deviceState.connectInBackground(pendingDevice)
-                                trayConnectDevice = null
-                            }
-                        },
-                        onCancel = { trayConnectDevice = null },
-                    )
+                if (withTimeoutOrNull(15_000) { stopping.join() } == null) {
+                    LogKit.w("等待插件运行时关闭超时")
                 }
+                if (!stopDesktopRuntime(job)) LogKit.w("等待桌面服务关闭超时")
+            } finally {
+                exitApplication()
             }
         }
 
@@ -270,8 +256,8 @@ fun main(args: Array<String>) {
                 FolderSpanTray(
                     isTraySupported = isTraySupported,
                     onOpenApp = openApp,
-                    onRequestNewDevice = { item -> trayConnectDevice = item },
-                    onExit = { exiting = true },
+                    onRequestNewDevice = { item -> windowScope.launch { trayConnectDevice = item } },
+                    onExit = { windowScope.launch { handleClose(DesktopCloseEvent.TrayExit) } },
                 )
             }
 
@@ -310,10 +296,14 @@ fun main(args: Array<String>) {
     } finally {
         browserInbox?.close()
         runtimeJob?.cancel()
+        // A native event loop failure may leave the main dispatcher unable to drain finalizers.
         runBlocking { withTimeoutOrNull(5_000) { runtimeJob?.join() } }
-        runtimeScope.cancel()
-        shutdownHook?.let { hook -> runCatching { Runtime.getRuntime().removeShutdownHook(hook) } }
-        instanceLock?.close()
+        try { pluginSleepObserver?.close() }
+        finally {
+            runtimeScope.cancel()
+            shutdownHook?.let { hook -> runCatching { Runtime.getRuntime().removeShutdownHook(hook) } }
+            instanceLock?.close()
+        }
     }
     exitProcess(0)
 }
@@ -348,108 +338,4 @@ private fun initializeDesktopNotifications() {
     )
     initializeDesktopNotificationBackend()
     LocalNotifier.initialize(askPermissionOnStart = false)
-}
-
-@Composable
-private fun rememberWindowSystemScale(
-    window: AwtWindow,
-    startupSystemScale: Float?
-): Float? {
-    var systemScale by remember(window, startupSystemScale) {
-        mutableStateOf(startupSystemScale)
-    }
-    val coroutineScope = rememberCoroutineScope()
-
-    DisposableEffect(window, startupSystemScale, coroutineScope) {
-        var refreshJob: Job? = null
-
-        fun updateFromWindow(fallbackSystemScale: Float?) {
-            DesktopDpiSupport.readWindowScale(
-                graphicsConfiguration = window.graphicsConfiguration,
-                fallbackSystemScale = fallbackSystemScale
-            )?.let { detectedScale ->
-                systemScale = detectedScale
-            }
-        }
-
-        fun requestSystemScaleRefresh(delayMillis: Long = 0L) {
-            refreshJob?.cancel()
-            refreshJob = coroutineScope.launch {
-                if (delayMillis > 0L) delay(delayMillis)
-                val refreshedSystemScale = withContext(Dispatchers.IO) {
-                    DesktopDpiSupport.readSystemScale()
-                }
-                updateFromWindow(refreshedSystemScale ?: systemScale)
-            }
-        }
-
-        val graphicsConfigurationListener = PropertyChangeListener { event ->
-            if (event.propertyName != "graphicsConfiguration") return@PropertyChangeListener
-            updateFromWindow(systemScale)
-            requestSystemScaleRefresh()
-        }
-        val desktopScaleListener = PropertyChangeListener {
-            requestSystemScaleRefresh()
-        }
-        val componentListener = object : ComponentAdapter() {
-            override fun componentMoved(event: ComponentEvent) {
-                updateFromWindow(systemScale)
-                requestSystemScaleRefresh(delayMillis = 300L)
-            }
-
-            override fun componentShown(event: ComponentEvent) {
-                updateFromWindow(systemScale)
-                requestSystemScaleRefresh()
-            }
-        }
-        val focusListener = object : WindowAdapter() {
-            override fun windowGainedFocus(event: WindowEvent) {
-                updateFromWindow(systemScale)
-                requestSystemScaleRefresh()
-            }
-        }
-
-        updateFromWindow(startupSystemScale)
-        window.addPropertyChangeListener("graphicsConfiguration", graphicsConfigurationListener)
-        window.addComponentListener(componentListener)
-        window.addWindowFocusListener(focusListener)
-        window.toolkit.addPropertyChangeListener("gnome.Gdk/WindowScalingFactor", desktopScaleListener)
-
-        onDispose {
-            refreshJob?.cancel()
-            window.removePropertyChangeListener("graphicsConfiguration", graphicsConfigurationListener)
-            window.removeComponentListener(componentListener)
-            window.removeWindowFocusListener(focusListener)
-            window.toolkit.removePropertyChangeListener("gnome.Gdk/WindowScalingFactor", desktopScaleListener)
-        }
-    }
-
-    return systemScale
-}
-
-@Composable
-private fun ProvideDesktopDensity(
-    systemScale: Float?,
-    content: @Composable () -> Unit
-) {
-    val baseDensity = LocalDensity.current
-    val overrideDensity = remember(systemScale, baseDensity.density) {
-        DesktopDpiSupport.resolveDensityOverride(
-            currentDensity = baseDensity.density,
-            systemScale = systemScale
-        )
-    }
-
-    if (overrideDensity == null) {
-        content()
-        return
-    }
-
-    val density = remember(overrideDensity, baseDensity.fontScale) {
-        Density(density = overrideDensity, fontScale = baseDensity.fontScale)
-    }
-
-    CompositionLocalProvider(LocalDensity provides density) {
-        content()
-    }
 }

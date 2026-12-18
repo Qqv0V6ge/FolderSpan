@@ -1,6 +1,8 @@
 import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
+import org.jetbrains.kotlin.gradle.targets.js.ir.KotlinJsIrTarget
+import org.jetbrains.kotlin.gradle.targets.js.ir.KotlinJsIrLink
 import java.io.File
 
 plugins {
@@ -14,7 +16,36 @@ plugins {
 val kotlinVersion = libs.versions.kotlin.get()
 val sqlDelightVersion = libs.versions.sqldelight.get()
 val includeProMain = findProject(":proMain") != null
+val includePlugin = findProject(":plugin") != null
+val androidMaterialAcceptance = providers.gradleProperty("androidMaterialAcceptance").orNull == "true"
+if (includePlugin) {
+    tasks.withType<Test>().configureEach {
+        dependsOn(":plugin:generateWidgetFixtures")
+        inputs.file(rootProject.layout.projectDirectory.file("plugin/build/widget-fixtures/sdk-showcase.fsplugin"))
+        systemProperty("folderspan.showcasePlugin", rootProject.layout.projectDirectory.file("plugin/build/widget-fixtures/sdk-showcase.fsplugin").asFile.absolutePath)
+        systemProperty("folderspan.liveProjectScript", rootProject.layout.projectDirectory.file("plugin/tooling/test/live-project.mjs").asFile.absolutePath)
+        systemProperty("folderspan.devtoolsBrowserAcceptance", providers.gradleProperty("pluginDevtoolsBrowserAcceptance").orNull == "true")
+        inputs.files(rootProject.file("plugin/tooling/test/devtools-live-project.mjs"), rootProject.file("plugin/tooling/test/devtools-live-browser.mjs"))
+    }
+    // Rebuilt graphics KLIBs require whole linking to retain scalar companions.
+    tasks.withType<KotlinJsIrLink>().configureEach {
+        incrementalJsIr = false
+        if (name.endsWith("KotlinJs")) compilerOptions.freeCompilerArgs.add("-Xir-per-module=false")
+    }
+}
+val pluginSourceExcludes = listOf(
+    "**/PluginStorage*.kt",
+    "**/PluginIntegration.kt",
+    "**/PluginDesktopIntegration.kt",
+    "**/PluginIosIntegration.kt",
+    "**/PluginModule.kt",
+    "**/PluginEndpointSources.kt",
+    "**/ui/screen/plugin/**",
+    "**/ui/components/file/PluginFilePickerUiTest.kt",
+    "**/ui/screen/main/ToolboxScreenTest.kt",
+)
 val proSourceExcludes = listOf(
+    "**/PluginStorage*.kt",
     "**/ProIntegration.kt",
     "**/ui/components/avatar/**",
     "**/notification/AccountNotification*.kt",
@@ -26,6 +57,7 @@ val proSourceExcludes = listOf(
     "**/ui/screen/settings/AboutSoftwareScreen*.kt",
     "**/ui/screen/settings/AppUpdateHistoryScreen*.kt",
     "**/AppProAuthSessionInitializationTest.kt",
+    "**/PluginCurrentUserTest.kt",
     "**/ui/components/drawer/AppDrawerAccountHeaderTest.kt",
     "**/ui/components/drawer/AppDrawerMenuTest.kt",
     "**/ui/components/drawer/AppDrawerSignInPromptTest.kt",
@@ -40,6 +72,28 @@ if (!includeProMain) {
     tasks.withType<KotlinJvmCompile>().configureEach {
         exclude(proSourceExcludes)
     }
+}
+
+if (!includePlugin) {
+    tasks.withType<KotlinJvmCompile>().configureEach {
+        exclude(pluginSourceExcludes)
+    }
+}
+
+// Native Compose acceptance needs an Android Activity and instrumentation, not a host JVM.
+tasks.withType<KotlinJvmCompile>().matching { it.name == "compileAndroidHostTest" }.configureEach {
+    exclude(
+        "**/PluginMaterialAdditionalInteractionTest.kt",
+        "**/PluginMaterialControllerTest.kt",
+        "**/PluginMaterialExpressiveParityTest.kt",
+        "**/PluginMaterialFocusTest.kt",
+        "**/PluginMaterialInputDirectionTest.kt",
+        "**/PluginMaterialInputTest.kt",
+        "**/PluginMaterialInteractionTest.kt",
+        "**/PluginMaterialMenuListTest.kt",
+        "**/PluginMaterialParityTest.kt",
+        "**/PluginMaterialStateTest.kt",
+    )
 }
 
 fun iosNativeTargetSuffix(targetName: String): String =
@@ -149,7 +203,9 @@ kotlin {
 
     android {
         namespace = "com.folderspan.shared"
-        compileSdk = libs.versions.android.compileSdk.get().toInt()
+        compileSdk {
+            version = release(libs.versions.android.compileSdk.get().toInt()) { minorApiLevel = 1 }
+        }
         minSdk = libs.versions.android.minSdk.get().toInt()
 
         compilerOptions {
@@ -160,6 +216,19 @@ kotlin {
         }
         withHostTest {
             isIncludeAndroidResources = true
+        }
+        if (androidMaterialAcceptance) {
+            withDeviceTestBuilder {
+                sourceSetTreeName = "test"
+            }.configure {
+                instrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+                execution = "HOST"
+            }
+            packaging.resources {
+                excludes += "/META-INF/{AL2.0,LGPL2.1,DEPENDENCIES}"
+                excludes += "/META-INF/INDEX.LIST"
+                pickFirsts += "/META-INF/LICENSE.md"
+            }
         }
     }
 
@@ -183,7 +252,6 @@ kotlin {
             export(libs.kmpnotifier.local)
             freeCompilerArgs += listOf(
                 "-Xbinary=bundleId=com.folderspan",
-                // Kotlin/Native 2.4.21 exhausts the heap in these whole-program analyses.
                 "-Xdisable-phases=DevirtualizationAnalysis,RemoveRedundantCallsToStaticInitializersPhase",
             )
         }
@@ -213,13 +281,38 @@ kotlin {
         }
     }
 
+    if (includePlugin) {
+        // Kotlin JS imports are relative to the linked entrypoint, including browser tests.
+        targets.withType<KotlinJsIrTarget>().configureEach {
+            compilations.configureEach {
+                binaries.configureEach {
+                    linkSyncTask.configure {
+                        from.from(rootProject.layout.projectDirectory.dir("plugin/src/webMain/resources"))
+                        from.from(rootProject.layout.projectDirectory.dir("plugin/graphics/src/webMain/resources"))
+                    }
+                }
+            }
+        }
+    }
+
     applyDefaultHierarchyTemplate()
 
-    if (!includeProMain) {
+    if (includeProMain) {
+        // Pro room screens reuse the app's navigation, scaffolds and device components.
+        sourceSets.getByName("commonMain").kotlin.srcDir(rootProject.file("proMain/host/commonMain/kotlin"))
+        sourceSets.getByName("commonTest").kotlin.srcDir(rootProject.file("proMain/host/commonTest/kotlin"))
+    } else {
         sourceSets.configureEach {
             // Pro 文件留在原目录；关闭模块时排除接入代码，并使用本地功能入口。
             kotlin.exclude(proSourceExcludes)
             kotlin.srcDir("src/noPro/$name/kotlin")
+        }
+    }
+
+    if (!includePlugin) {
+        sourceSets.configureEach {
+            kotlin.exclude(pluginSourceExcludes)
+            kotlin.srcDir("src/noPlugin/$name/kotlin")
         }
     }
 
@@ -237,6 +330,10 @@ kotlin {
 
         commonMain.dependencies {
             api(projects.core)
+            if (includePlugin) {
+                implementation(project(":plugin"))
+                implementation(libs.nucleus.media.player)
+            }
             if (includeProMain) {
                 api(project(":proMain"))
             }
@@ -270,6 +367,17 @@ kotlin {
             implementation(libs.kotlin.test)
             implementation(libs.compose.ui.test)
         }
+        if (androidMaterialAcceptance) {
+            getByName("androidDeviceTest").apply {
+                dependencies {
+                    implementation("androidx.test.ext:junit:1.3.0")
+                    implementation("androidx.test:runner:1.7.0")
+                    implementation("androidx.test.espresso:espresso-core:3.7.0")
+                    implementation("androidx.compose.ui:ui-test-manifest:1.12.1")
+                    implementation(libs.ktor.client.websockets)
+                }
+            }
+        }
         androidMain.dependencies {
             implementation(libs.androidx.core.ktx)
             implementation(libs.androidx.lifecycle.runtime.compose)
@@ -281,6 +389,10 @@ kotlin {
         }
         jvmTest.dependencies {
             implementation(compose.desktop.currentOs)
+            if (includePlugin) implementation(libs.kotlinx.coroutines.swing)
+            implementation(libs.ktor.client.mock)
+            implementation(libs.ktor.client.content.negotiation)
+            implementation(libs.ktor.serialization.kotlinx.json)
             implementation(libs.apache.sshd.core)
             implementation(libs.apache.sshd.sftp)
         }

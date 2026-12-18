@@ -84,6 +84,8 @@ FolderSpan 是一款跨平台文件管理器。打开侧边栏，就能在本机
 
 本仓库提供 FolderSpan **普通版**的源代码，包括文件管理、设备连接、网络存储、传输、分享与同步。普通版可以独立构建，无需获取私有子模块。
 
+有两个私有仓库读取权限的开发者可运行 `git submodule update --init proMain plugin`，将下方命令中的 `-PincludeProMain=false` 改为 `-PincludeProMain=true` 构建 Pro。CI 分别使用 `PROMAIN_REPOSITORY_TOKEN` 和 `PLUGIN_REPOSITORY_TOKEN`，插件验签公钥通过 `FOLDERSPAN_PLUGIN_PLATFORM_PUBLIC_KEYS` 配置。
+
 插件运行、插件管理、市场和会员服务由完整的 **Pro 客户端**提供。你可以在[插件市场](https://plugin.folderspan.com/market)浏览插件，或使用 [FolderSpan Studio](https://plugin.folderspan.com/studio) 开发和预览自己的插件。
 
 ## 源码运行
@@ -144,7 +146,7 @@ APK 输出到 `app/androidApp/build/outputs/apk/debug/`。这里的 `assembleDeb
 
 ## 开源许可
 
-普通版的自有代码采用 [Apache License 2.0](LICENSE)。私有 `proMain` 子模块不在此授权范围内。详见[许可范围](LICENSING.md)和[第三方声明](THIRD_PARTY_NOTICES.txt)。
+普通版的自有代码采用 [Apache License 2.0](LICENSE)。私有 `proMain` 和 `plugin` 子模块不在此授权范围内。详见[许可范围](LICENSING.md)和[第三方声明](THIRD_PARTY_NOTICES.txt)。
 
 ## English
 
@@ -155,6 +157,6 @@ APK 输出到 `app/androidApp/build/outputs/apk/debug/`。这里的 `assembleDeb
 - **Connect remote storage.** Browse SMB, SFTP, FTP, WebDAV and S3 locations alongside local folders. Create sync tasks for directories you update regularly.
 - **Download from direct links.** Choose a destination and track progress in the download manager. Resuming a transfer depends on server support and whether the source file has changed.
 
-This repository contains the **standard edition** (`no-pro`), licensed under [Apache 2.0](LICENSE). To build it without private submodules, follow the [source setup](#源码运行) above. The full Pro client adds plugins, the marketplace and membership services. For browser access to a server, run [FolderSpanHeadless](https://github.com/Qqv0V6ge/FolderSpanHeadless) on that machine.
+This repository contains the **standard edition** (`no-pro`), licensed under [Apache 2.0](LICENSE). To build it without private submodules, follow the [source setup](#源码运行) above. Authorized developers can run `git submodule update --init proMain plugin` and build with `-PincludeProMain=true`. Both private modules are excluded from the Apache license. The full Pro client adds plugins, the marketplace and membership services. For browser access to a server, run [FolderSpanHeadless](https://github.com/Qqv0V6ge/FolderSpanHeadless) on that machine.
 
 [Download](https://github.com/Qqv0V6ge/FolderSpan/releases/latest) · [English documentation](https://folderspan.com/en/) · [Report an issue](https://github.com/Qqv0V6ge/FolderSpan/issues)

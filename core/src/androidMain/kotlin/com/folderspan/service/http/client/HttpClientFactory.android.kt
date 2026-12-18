@@ -4,17 +4,39 @@ import com.folderspan.service.http.tls.SERVER_CERTIFICATE_FINGERPRINT_MISMATCH_M
 import com.folderspan.service.http.tls.normalizeTlsFingerprintSha256
 import io.ktor.client.*
 import io.ktor.client.engine.cio.*
+import io.ktor.client.engine.okhttp.*
+import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
+import java.net.Proxy
 import java.security.MessageDigest
 import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
+import java.util.concurrent.TimeUnit
 import javax.net.ssl.X509TrustManager
 import strings.AppStrings
 
 /**
- * Android 平台实现：发现与文件 API 都走 CIO。
+ * Android 系统信任使用平台 TLS；证书发现和钉扎保持 CIO。
  */
 actual fun createNoProxyHttpClient(config: HttpClientConfig<*>.() -> Unit): HttpClient =
-    createCioClient(tlsMode = ClientTlsMode.System, config = config)
+    HttpClient(OkHttp) {
+        engine {
+            proxy = Proxy.NO_PROXY
+            config {
+                retryOnConnectionFailure(false)
+                connectTimeout(CIO_CONNECT_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                readTimeout(CIO_SOCKET_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                writeTimeout(CIO_SOCKET_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                callTimeout(CIO_REQUEST_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                connectionPool(ConnectionPool(CIO_MAX_CONNECTIONS, CIO_KEEP_ALIVE_TIME_MS, TimeUnit.MILLISECONDS))
+                dispatcher(Dispatcher().apply {
+                    maxRequests = CIO_MAX_CONNECTIONS
+                    maxRequestsPerHost = CIO_MAX_CONNECTIONS_PER_ROUTE
+                })
+            }
+        }
+        this.config()
+    }
 
 actual fun createPinnedNoProxyHttpClient(
     expectedFingerprintSha256: String,

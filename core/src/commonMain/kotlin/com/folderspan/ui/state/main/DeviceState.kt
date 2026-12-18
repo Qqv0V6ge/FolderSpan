@@ -875,6 +875,10 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
         return true
     }
 
+    fun disconnectAccountWebRtcRoom(officialUrl: String) {
+        if (webRtcRoomConfig.value?.wssUrl == officialUrl) disconnectWebRtcRoom()
+    }
+
     fun disconnectWebRtcRoom() {
         officialRoomSelection++
         pendingWebRtcConnectRequests.clear()

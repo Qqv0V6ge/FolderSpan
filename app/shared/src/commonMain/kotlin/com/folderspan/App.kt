@@ -187,6 +187,8 @@ fun App(
     val koin = getKoin()
     var runtimeDependencies by remember(koin) { mutableStateOf<AppRuntimeDependencies?>(null) }
 
+    if (runtimeReady) PluginRuntimeEffect()
+
     val currentOnSoftwareConsentGranted by rememberUpdatedState(onSoftwareConsentGranted)
     LaunchedEffect(runtimeReady, softwareConsent) {
         if (runtimeReady && softwareConsent) currentOnSoftwareConsentGranted()
@@ -260,6 +262,7 @@ fun App(
                                     MainScreen(windowSizeClass, homeNavigatorContent)
                                     LocalFileRuntimeEffects()
                                     SftpHostKeyDialogHost()
+                                    PluginContentHosts()
                                     DeviceIdentityTrustDialogHost()
                                     TaskCleanupFailureDialogContainer()
                                 }

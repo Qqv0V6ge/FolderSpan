@@ -41,6 +41,7 @@ class NoProIntegrationTest : ChineseLocalizationTest() {
             assertEquals(notification, screen.notification)
             assertNull(proFeedbackScreen())
             assertNull(proManualDataSyncScreen())
+            assertNull(proWebRtcRoomManageScreen())
             assertNull(appDrawerAccountHeaderClickRoute())
         } finally {
             navigator.popToRoot()

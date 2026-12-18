@@ -102,7 +102,9 @@ configurations.matching { it.name == "releaseRuntimeClasspath" }.configureEach {
 
 android {
     namespace = "com.folderspan"
-    compileSdk = libs.versions.android.compileSdk.get().toInt()
+    compileSdk {
+        version = release(libs.versions.android.compileSdk.get().toInt()) { minorApiLevel = 1 }
+    }
 
     signingConfigs {
         if (hasDebugSigning) {

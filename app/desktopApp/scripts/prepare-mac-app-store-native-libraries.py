@@ -51,12 +51,11 @@ def main():
                     name = Path(entry.filename).name
                     candidate = Path(temp) / name
                     candidate.write_bytes(jar.read(entry))
-                    architectures = subprocess.run(
-                        ["/usr/bin/lipo", "-archs", str(candidate)],
+                    valid = subprocess.run(
+                        ["/usr/bin/lipo", "-verify_arch", architecture, str(candidate)],
                         capture_output=True,
-                        text=True,
-                    )
-                    if architectures.returncode != 0 or architecture not in architectures.stdout.split():
+                    ).returncode == 0
+                    if not valid:
                         continue
                     digest = hashlib.sha256(candidate.read_bytes()).hexdigest()
                     if name in copied and copied[name]["sha256"] != digest:

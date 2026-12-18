@@ -1,13 +1,10 @@
 package com.folderspan.clipboard
 
-import java.awt.Toolkit
 import java.awt.datatransfer.DataFlavor
 import java.io.File
 
 actual suspend fun readClipboardContent(): ClipboardContent? {
-    val clipboard = runCatching { Toolkit.getDefaultToolkit().systemClipboard }.getOrNull()
-        ?: return null
-    val transferable = runCatching { clipboard.getContents(null) }.getOrNull() ?: return null
+    val transferable = readDesktopClipboardTransferable() ?: return null
 
     val texts = mutableListOf<String>()
     val filePaths = mutableListOf<String>()

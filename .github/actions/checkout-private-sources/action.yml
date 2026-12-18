@@ -1,0 +1,53 @@
+name: Check out private sources
+description: Check out the pinned Pro sources and plugin with separate credentials.
+
+inputs:
+  pro-token:
+    description: Token with read access to the Pro repository.
+    required: true
+  plugin-token:
+    description: Token with read access to the plugin repository.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Validate credentials and read pinned revisions
+      id: revisions
+      shell: bash
+      env:
+        PRO_TOKEN: ${{ inputs.pro-token }}
+        PLUGIN_TOKEN: ${{ inputs.plugin-token }}
+      run: |
+        if [[ -z "$PRO_TOKEN" || -z "$PLUGIN_TOKEN" ]]; then
+          echo "::error::Pro requires both PROMAIN_REPOSITORY_TOKEN and PLUGIN_REPOSITORY_TOKEN."
+          exit 1
+        fi
+        for entry in proMain plugin; do
+          read -r mode type sha path < <(git ls-tree HEAD -- "$entry")
+          if [[ "$mode" != 160000 || "$type" != commit || "$path" != "$entry" || ! "$sha" =~ ^[a-f0-9]{40}$ ]]; then
+            echo "::error::Missing or invalid Git submodule pin for $entry."
+            exit 1
+          fi
+          key=pro
+          if [[ "$entry" == plugin ]]; then key=plugin; fi
+          printf '%s=%s\n' "$key" "$sha" >> "$GITHUB_OUTPUT"
+        done
+
+    - name: Check out Pro sources
+      uses: actions/checkout@v6
+      with:
+        repository: Qqv0V6ge/proMain
+        ref: ${{ steps.revisions.outputs.pro }}
+        path: proMain
+        token: ${{ inputs.pro-token }}
+        persist-credentials: false
+
+    - name: Check out pinned plugin sources
+      uses: actions/checkout@v6
+      with:
+        repository: Qqv0V6ge/plugin
+        ref: ${{ steps.revisions.outputs.plugin }}
+        path: plugin
+        token: ${{ inputs.plugin-token }}
+        persist-credentials: false

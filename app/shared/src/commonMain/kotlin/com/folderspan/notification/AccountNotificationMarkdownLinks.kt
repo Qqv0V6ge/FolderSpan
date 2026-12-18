@@ -10,7 +10,7 @@ internal fun notificationLinkAction(
 ): NotificationAction? {
     if (label.isEmpty() || target.isEmpty()) return null
     if (target.any { character -> character.isWhitespace() || character.isISOControl() }) return null
-    if (isHttpUrl(target)) {
+    if (isAccountNotificationExternalUrl(target)) {
         return NotificationAction(
             label = label,
             style = NotificationActionStyle.Secondary,

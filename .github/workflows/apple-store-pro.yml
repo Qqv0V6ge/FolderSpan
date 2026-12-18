@@ -19,6 +19,8 @@ on:
         required: true
         type: number
     secrets:
+      PLUGIN_REPOSITORY_TOKEN:
+        required: false
       PROMAIN_REPOSITORY_TOKEN:
         required: true
       APPLE_TEAM_ID:
@@ -92,6 +94,7 @@ jobs:
       APPLE_VERSION: ${{ inputs.version }}
       APPLE_BUILD_NUMBER: ${{ inputs.build_number }}
       ORG_GRADLE_PROJECT_includeProMain: ${{ (inputs.edition || 'pro') == 'pro' }}
+      FOLDERSPAN_PLUGIN_PLATFORM_PUBLIC_KEYS: ${{ vars.FOLDERSPAN_PLUGIN_PLATFORM_PUBLIC_KEYS || '{}' }}
       ORG_GRADLE_PROJECT_folderspanBuildType: release
     steps:
       - name: Validate Apple version and build number
@@ -116,9 +119,13 @@ jobs:
           echo "ORG_GRADLE_PROJECT_releaseVersion=$gradle_version" >> "$GITHUB_ENV"
       - uses: actions/checkout@v6
         with:
-          token: ${{ (inputs.edition || 'pro') == 'pro' && secrets.PROMAIN_REPOSITORY_TOKEN || github.token }}
           persist-credentials: false
-          submodules: ${{ (inputs.edition || 'pro') == 'pro' }}
+      - name: Check out pinned Pro and plugin sources
+        if: ${{ (inputs.edition || 'pro') == 'pro' }}
+        uses: ./.github/actions/checkout-private-sources
+        with:
+          pro-token: ${{ secrets.PROMAIN_REPOSITORY_TOKEN }}
+          plugin-token: ${{ secrets.PLUGIN_REPOSITORY_TOKEN }}
       - uses: actions/setup-java@v5
         with:
           distribution: temurin

@@ -27,6 +27,17 @@ import kotlin.test.assertTrue
 
 class FileEndpointGatewayTest {
     @Test
+    fun missingOrdinaryFilesReturnNotFoundAcrossMetadataReadsAndMutations() = runBlocking {
+        val directory = Files.createTempDirectory("mcp-missing-file-")
+        try {
+            val missing = directory.resolve("missing.txt").toString()
+            val gateway = LocalFileEndpointGateway()
+            val results = listOf(gateway.info(missing), gateway.list(missing), gateway.readRange(missing, 0, 1), gateway.delete(missing))
+            results.forEach { assertEquals(FileEndpointErrorCode.NotFound, assertIs<FileEndpointException>(it.exceptionOrNull()).code) }
+        } finally { directory.toFile().deleteRecursively() }
+    }
+
+    @Test
     fun iosRemoteGatewayDoesNotExposeDiskCapacityAndStillReadsFiles() = runBlocking(Dispatchers.IO) {
         val directory = Files.createTempDirectory("ios-remote-capacity-").toRealPath()
         try {

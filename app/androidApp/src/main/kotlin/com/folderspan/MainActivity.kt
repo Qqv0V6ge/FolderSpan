@@ -1,6 +1,7 @@
 package com.folderspan
 
 import com.folderspan.ui.screen.main.openUrlDownloadDraft
+import android.app.Activity
 import android.app.Application
 import android.content.Intent
 import android.content.res.Configuration
@@ -49,10 +50,14 @@ import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
+import org.koin.core.qualifier.named
 import org.koin.java.KoinJavaComponent.inject
+import org.koin.mp.KoinPlatformTools
 import strings.AppStrings
+import java.util.WeakHashMap
 
 class AndroidApp : Application() {
+    internal val pluginHosts: MutableMap<Activity, PluginWindowTarget> = WeakHashMap()
     private val syncState: SyncState by inject(SyncState::class.java)
     @OptIn(DelicateCoroutinesApi::class)
     override fun onCreate() {
@@ -74,6 +79,9 @@ class AndroidApp : Application() {
         ApplicationDataCleanup.completePendingCleanup()
             .onFailure { error -> Napier.e(AppStrings.ui_clear_folderspan_local_data_failed, error) }
         initKoin()
+        KoinPlatformTools.defaultContext().get().declare<Map<Activity, PluginWindowTarget>>(
+            pluginHosts, named(PluginHostActivity::class.java.name),
+        )
         syncState.startInBackground()
         ShizukuManager.initialize(this)
         RootManager.initialize(this)
@@ -89,6 +97,7 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val ACTION_OPEN_FILE_SHARE = "com.folderspan.action.OPEN_FILE_SHARE"
         const val EXTRA_OPEN_FILE_SHARE = "com.folderspan.extra.OPEN_FILE_SHARE"
+        internal const val EXTRA_PLUGIN_RECOVERY_ROUTE = "com.folderspan.extra.PLUGIN_RECOVERY_ROUTE"
         const val SHORTCUT_ID_OPEN_FILE_SHARE = "open_file_share"
     }
 
@@ -149,6 +158,7 @@ class MainActivity : ComponentActivity() {
             ensureShareIntentHandler()
             prepareInitialScreen(launchIntent)
         }
+        handlePluginRecoveryIntent(launchIntent)
 
         onBackPressedDispatcher.addCallback(this, backPressedCallback)
         enableEdgeToEdge()
@@ -197,14 +207,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun synchronizeAppLanguage() {
-        DefaultAppLanguagePlatform.currentApplicationMode()?.let { platformMode ->
-            settingsState.synchronizePlatformLanguageMode(platformMode)
-        }
-        if (settingsState.appLanguageMode.value == AppLanguageMode.System) {
-            settingsState.refreshSystemLanguage()
-        }
-    }
+    private fun synchronizeAppLanguage() = settingsState.synchronizeAndroidAppLanguage()
 
     override fun onDestroy() {
         if (::shareIntentHandler.isInitialized) {
@@ -251,6 +254,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleEntryIntent(intent: Intent?) {
+        if (handlePluginRecoveryIntent(intent)) return
         if (intent?.action == "com.folderspan.action.OPEN_DOWNLOAD_MANAGER") {
             mainState.openUrlDownloadManager()
             return
@@ -261,10 +265,19 @@ class MainActivity : ComponentActivity() {
             if (link != null) mainState.openUrlDownloadDraft(link)
             return
         }
+        if (handlePluginDevelopmentLink(intent?.dataString)) return
         if (shareIntentHandler.handle(intent)) {
             return
         }
         handleShortcutIntent(intent)
+    }
+
+    private fun handlePluginRecoveryIntent(intent: Intent?): Boolean {
+        val routeName = intent?.getStringExtra(EXTRA_PLUGIN_RECOVERY_ROUTE) ?: return false
+        intent.removeExtra(EXTRA_PLUGIN_RECOVERY_ROUTE)
+        val route = PluginMainRecoveryRoute.entries.firstOrNull { it.name == routeName } ?: return false
+        navigateMainAppForPluginRecovery(mainState, route)
+        return true
     }
 
     private fun handleShortcutIntent(intent: Intent?) {
@@ -288,6 +301,11 @@ class MainActivity : ComponentActivity() {
         Intent.ACTION_VIEW -> true
         else -> false
     }
+}
+
+internal fun SettingsState.synchronizeAndroidAppLanguage() {
+    DefaultAppLanguagePlatform.currentApplicationMode()?.let(::synchronizePlatformLanguageMode)
+    if (appLanguageMode.value == AppLanguageMode.System) refreshSystemLanguage()
 }
 
 @Preview

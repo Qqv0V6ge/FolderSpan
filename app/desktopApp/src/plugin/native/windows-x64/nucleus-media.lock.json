@@ -1,0 +1,14 @@
+{
+  "version": "3.0.4",
+  "source": {
+    "commit": "fe93d4304710c17ee3b53f2ac76db338842dc586",
+    "url": "https://codeload.github.com/NucleusFramework/Nucleus/tar.gz/fe93d4304710c17ee3b53f2ac76db338842dc586",
+    "sha256": "e631048af83d4082e9fc13c2ebf49c3194f433ac26cd9928c2c49eab610c9d0d",
+    "patchedCppSha256": "36a07d6643dd65d488f4758a296676102f0b75f3c41bdd48a324dda64e0b73a1"
+  },
+  "maven": {
+    "jarSha256": "8a01a9c251fdb5681e18de6321299ee7c2129a09401541efd8ae114f1a441b91",
+    "nativeEntry": "nucleus/native/win32-x64/nucleus_mediaplayer.dll",
+    "nativeSha256": "56948fa8a9b72fdfd12e185d23ed1ba6b1ed68ee608e38d260f456790a8aa052"
+  }
+}

@@ -1,5 +1,6 @@
 package com.folderspan
 
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.*
 import com.folderspan.PlatformType
 import com.folderspan.data.main.device.DeviceType
@@ -9,6 +10,11 @@ import com.folderspan.notification.NotificationPayload
 import com.folderspan.notification.RequestNotificationDispatcher
 import com.folderspan.notification.openAccountNotification
 import com.folderspan.notification.primaryAccountNotificationActionFromPayload
+import com.folderspan.pro.domain.model.AccountPhase
+import com.folderspan.pro.domain.usecase.SharedAccountLifecycle
+import com.folderspan.pro.domain.usecase.currentAccountIdentity
+import com.folderspan.data.main.webrtc.WebRtcOfficialGateway
+import com.folderspan.ui.state.main.DeviceState
 import com.folderspan.pro.core.datastore.AuthSession
 import com.folderspan.pro.core.datastore.AuthSessionStore
 import com.folderspan.pro.core.datastore.SessionManager
@@ -21,7 +27,16 @@ import com.folderspan.pro.di.*
 import com.folderspan.pro.domain.model.AccountNotificationPayloadKeys
 import com.folderspan.pro.domain.model.AppUpdateChannel
 import com.folderspan.pro.presentation.navigation.ProRoutes
+import com.folderspan.pro.presentation.navigation.ProPendingLoginRoute
+import com.folderspan.pro.presentation.navigation.ProAccountManagementRoute
+import com.folderspan.pro.domain.model.AccountManagementSection
+import com.folderspan.pro.presentation.webrtc.WebRtcRoomManageScreen
+import com.folderspan.pro.presentation.webrtc.WebRtcRoomState
+import com.folderspan.pro.presentation.webrtc.appDrawerWebRtc
+import com.folderspan.pro.presentation.webrtc.rememberAppDrawerWebRtcUiState
 import com.folderspan.pro.presentation.screen.feedback.ErrorLogFeedbackLaunch
+import com.folderspan.pro.presentation.screen.marketplace.InstalledPluginReportDialog
+import com.folderspan.pro.presentation.screen.membership.LocalMembershipResumeEffect
 import com.folderspan.pro.presentation.screen.sync.registerProDeviceSettingChangeSync
 import com.folderspan.pro.presentation.screen.sync.registerProSnapshotChangeSync
 import com.folderspan.pro.presentation.screen.sync.unregisterProChangeSync
@@ -34,7 +49,11 @@ import com.folderspan.ui.effects.OnAppResumeEffect
 import com.folderspan.ui.effects.UserNotificationLifecycleEffect
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.state.main.MainState
+import com.folderspan.utils.ErrorLogFeedbackPayload
 import com.folderspan.utils.SettingsUtils
+import com.folderspan.plugin.PluginRepository
+import com.folderspan.plugin.PluginCurrentUser
+import kotlinx.coroutines.flow.collect
 import com.russhwolf.settings.Settings
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.JsonObject
@@ -48,6 +67,100 @@ import strings.AppStrings
 internal const val PRO_AVAILABLE = true
 internal val officialStorageProtocols = proOfficialStorageProtocols
 internal fun initializeOfficialStorageAuthorization() = installProOfficialStorageAuthorization()
+
+internal fun pluginCurrentUserProvider(): (() -> PluginCurrentUser?)? = {
+    val snapshot = SessionManager.authorizationSnapshot()
+    val user = pluginCurrentUser(snapshot?.session)
+    user.takeIf { SessionManager.authorizationSnapshot() == snapshot }
+}
+
+internal fun pluginCurrentUser(session: AuthSession?): PluginCurrentUser? {
+    val uuid = session?.userUuid?.takeIf(String::isNotBlank) ?: return null
+    val data = session.loginData
+    val profile = data.objectValue("profile")
+    val nested = data.objectValue("user")
+    fun JsonObject?.nickname(): String? = stringValue("name") ?: stringValue("nickname") ?: stringValue("username")
+    val name = if (profile?.keys?.any { it in setOf("name", "nickname", "username") } == true) profile.nickname()
+        else data.nickname() ?: nested.nickname()
+    val avatar = if (profile?.containsKey("avatar") == true) profile.stringValue("avatar")
+        else data.stringValue("avatar") ?: data.stringValue("avatarUrl") ?: nested.stringValue("avatar") ?: nested.stringValue("avatarUrl")
+    return PluginCurrentUser(uuid, name, avatar)
+}
+
+internal fun proMarketplaceScreen(): AppScreenRoute? = ProRoutes.marketplaceScreen()
+internal fun proPluginSignInScreen(): AppScreenRoute? = ProRoutes.userProfileScreen()
+internal fun proPluginOrdersScreen(): AppScreenRoute? = ProRoutes.screen(ProPendingLoginRoute(ProAccountManagementRoute(AccountManagementSection.Orders)))
+internal fun proHasAccessToken(): Boolean = SessionManager.currentToken()?.isNotBlank() == true
+
+/** 已安装插件详情页的「使用文档」入口；非 Pro 构建返回 null。 */
+internal fun proPluginDocsScreen(pluginId: String): AppScreenRoute? =
+    pluginId.takeIf(String::isNotBlank)?.let { ProRoutes.pluginDocsScreen(it) }
+
+/**
+ * 已安装插件详情页是否显示「使用文档」按钮。
+ * 目录并行加载期间、请求失败、离线或依赖不可用时都返回 false，不阻塞详情页。
+ */
+@Composable
+internal fun proPluginHasDocs(pluginId: String): Boolean {
+    if (pluginId.isBlank()) return false
+    var hasDocs by remember(pluginId) { mutableStateOf(false) }
+    LaunchedEffect(pluginId) {
+        hasDocs = runCatching {
+            val services = AppServices(createSettings())
+            try {
+                (services.pluginRepository.docs(pluginId) as? com.folderspan.pro.core.common.ApiResult.Success)
+                    ?.data?.pages?.isNotEmpty() == true
+            } finally {
+                services.close()
+            }
+        }.getOrDefault(false)
+    }
+    return hasDocs
+}
+
+@Composable
+internal fun ProInstalledPluginReportDialog(
+    pluginId: String,
+    pluginName: String,
+    version: String,
+    onDismiss: () -> Unit,
+    onReported: () -> Unit,
+    onRequireSignIn: () -> Unit,
+    onOpenFeedback: (AppScreenRoute) -> Unit,
+) {
+    val settings = remember { createSettings() }
+    val services = remember(settings) { AppServices(settings) }
+    DisposableEffect(services) {
+        onDispose { services.close() }
+    }
+    InstalledPluginReportDialog(
+        pluginId = pluginId,
+        pluginName = pluginName,
+        version = version,
+        repository = services.pluginRepository,
+        settings = settings,
+        onDismiss = onDismiss,
+        onReported = onReported,
+        onRequireSignIn = onRequireSignIn,
+        onOpenFeedbackFallback = {
+            ErrorLogFeedbackLaunch.offer(
+                ErrorLogFeedbackPayload(
+                    summary = AppStrings.plugin_report_feedback_prefill.format(
+                        arg0 = pluginName,
+                        arg1 = pluginId,
+                        arg2 = version,
+                    ),
+                    logBytes = ByteArray(0),
+                ),
+            )
+            onDismiss()
+            onOpenFeedback(ProRoutes.feedbackScreen())
+        },
+    )
+}
+
+@Composable
+internal fun proPluginAuthorizationGeneration(): Long? = SessionManager.identityGenerations.collectAsState().value
 
 internal data class ProRuntimeDependencies(
     val accountDeviceTrustRuntime: AccountDeviceTrustRuntime,
@@ -78,6 +191,7 @@ internal suspend fun pullProDeviceSettingsIfLoggedIn(
     val token = SessionManager.currentToken()?.takeIf { it.isNotBlank() } ?: return
     val services = withContext(Dispatchers.Default) { servicesProvider() }
     runCatching {
+        services.accountDeletionController.refresh()
         services.deviceSettingsSyncService.sync(settings, token)
     }
     withContext(NonCancellable + Dispatchers.Default) { services.close() }
@@ -120,6 +234,7 @@ internal fun ProRuntimeEffects(dependencies: ProRuntimeDependencies, settings: S
     val userNotificationRuntime = dependencies.userNotificationRuntime
     val announcementRuntime = dependencies.announcementRuntime
     val scope = rememberCoroutineScope()
+    var settingsSyncJob by remember { mutableStateOf<Job?>(null) }
     var ignoreFirstResume by remember { mutableStateOf(true) }
     UserNotificationLifecycleEffect(remember(userNotificationRuntime) {
         { foreground ->
@@ -129,16 +244,79 @@ internal fun ProRuntimeEffects(dependencies: ProRuntimeDependencies, settings: S
                 userNotificationRuntime.enterForeground()
             } else {
                 userNotificationRuntime.enterBackground()
+                settingsSyncJob?.cancel()
             }
         }
     })
 
+    val pluginRepository = koinInject<PluginRepository>()
+    val recoverySession by SessionManager.session.collectAsState()
+    val pluginSyncServices = remember(pluginRepository, settings) { AppServices(settings) }
+    DisposableEffect(pluginRepository, pluginSyncServices) {
+        val observer: (String, com.folderspan.plugin.PluginBusinessChangeKind) -> Unit =
+            pluginSyncServices.pluginDeviceSettingsSync::quarantineForeignChange
+        pluginRepository.businessChangeObserver = observer
+        onDispose {
+            if (pluginRepository.businessChangeObserver === observer) pluginRepository.businessChangeObserver = null
+            pluginSyncServices.close()
+        }
+    }
+    LaunchedEffect(pluginRepository, settings, recoverySession?.userUuid) {
+        val seen = pluginRepository.businessChanges.value.mapValues { it.value.revision }.toMutableMap()
+        pluginRepository.businessChanges.collect { changes ->
+            changes.forEach { (id, change) ->
+                if ((seen[id] ?: 0L) >= change.revision) return@forEach
+                seen[id] = change.revision
+                pluginSyncServices.pluginDeviceSettingsSync.changed(id, change.kind)
+            }
+        }
+    }
+    var previousAccount by remember { mutableStateOf(recoverySession) }
+    LaunchedEffect(recoverySession?.userUuid) {
+        val previous = previousAccount
+        previousAccount = recoverySession
+        if (previous != null && previous.userUuid != recoverySession?.userUuid) {
+            pluginSyncServices.userApiService.clearCachedAccount(previous.accessToken)
+        }
+    }
+    val lifecycle by SharedAccountLifecycle.state.collectAsState()
+    val deviceState = koinInject<DeviceState>()
+    LaunchedEffect(lifecycle.identity, lifecycle.canWrite) {
+        if (lifecycle.canWrite && currentAccountIdentity(pluginSyncServices.accountDeletionController.origin) == lifecycle.identity) {
+            settingsSyncJob?.cancel()
+            settingsSyncJob = scope.launch { pullProDeviceSettingsIfLoggedIn(settings) }
+        }
+    }
+    val accountWebRtcStatus by deviceState.webRtcConnectionStatus.collectAsState()
+    LaunchedEffect(lifecycle, recoverySession?.userUuid, SessionManager.generation, accountWebRtcStatus) {
+        if (!lifecycle.canWrite || lifecycle.identity != currentAccountIdentity(pluginSyncServices.accountDeletionController.origin)) {
+            deviceState.disconnectAccountWebRtcRoom(WebRtcOfficialGateway.websocketUrl())
+        }
+        if (lifecycle.expired && currentAccountIdentity(pluginSyncServices.accountDeletionController.origin) == lifecycle.identity) {
+            lifecycle.identity?.let { SessionManager.clearIfCurrent(it.userUuid, it.generation) }
+        }
+    }
+    LaunchedEffect(lifecycle.identity, lifecycle.current?.coolingOffEndsAt, recoverySession?.userUuid) {
+        while (lifecycle.current?.deadline != null && lifecycle.current?.phase != AccountPhase.Active && currentAccountIdentity(pluginSyncServices.accountDeletionController.origin) == lifecycle.identity && !SharedAccountLifecycle.checkDeadline()) {
+            delay(1_000)
+        }
+    }
+    LaunchedEffect(recoverySession?.userUuid) {
+        pluginSyncServices.accountDeletionController.refresh()
+        settingsSyncJob?.cancel()
+        settingsSyncJob = scope.launch { pullProDeviceSettingsIfLoggedIn(settings) }
+        com.folderspan.utils.PluginRecoveryStatus.replace(emptyMap())
+    }
     OnAppResumeEffect {
+        SharedAccountLifecycle.checkDeadline()
+        scope.launch { pluginSyncServices.accountDeletionController.refresh() }
         scope.launch(Dispatchers.Default) {
             accountDeviceTrustRuntime.refreshIfNeeded(force = false)
         }
         if (!ignoreFirstResume) {
             scope.launch { announcementRuntime.refresh(reset = true) }
+            settingsSyncJob?.cancel()
+            settingsSyncJob = scope.launch { pullProDeviceSettingsIfLoggedIn(settings) }
         }
         ignoreFirstResume = false
     }
@@ -148,7 +326,9 @@ internal fun ProRuntimeEffects(dependencies: ProRuntimeDependencies, settings: S
 internal fun ProContentProviders(content: @Composable () -> Unit) {
     FeedbackTicketFilterSheetProvider {
         FeedbackAttachmentPickerProvider {
-            AvatarPicturePickerProvider(content)
+            AvatarPicturePickerProvider {
+                CompositionLocalProvider(LocalMembershipResumeEffect provides { onResume -> OnAppResumeEffect(onResume) }, content)
+            }
         }
     }
 }
@@ -166,6 +346,14 @@ internal fun proFeedbackScreen(report: String? = null): AppScreenRoute? {
     return AppNotificationRouteScreenFactory().feedbackForm()
 }
 
+internal fun proWebRtcRoomManageScreen(): AppScreenRoute? = WebRtcRoomManageScreen()
+
+@Composable
+internal fun rememberProWebRtcDrawer(): LazyListScope.() -> Unit {
+    val state = rememberAppDrawerWebRtcUiState()
+    return { appDrawerWebRtc(state) }
+}
+
 internal fun proManualDataSyncScreen(): AppScreenRoute? = ProRoutes.manualDataSyncScreen()
 
 internal fun handleProNotificationClick(data: NotificationPayload, mainState: MainState): Boolean {
@@ -175,6 +363,7 @@ internal fun handleProNotificationClick(data: NotificationPayload, mainState: Ma
 }
 
 internal fun Module.proBindings() {
+    single { WebRtcRoomState() }
     single { AccountDeviceTrustRuntime(get(), get(), get()) }
     single {
         UserNotificationRuntime(

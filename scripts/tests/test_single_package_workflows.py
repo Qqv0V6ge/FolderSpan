@@ -105,7 +105,8 @@ class SinglePackageWorkflowsTest(unittest.TestCase):
             edition_check = "${{ (inputs.edition || 'pro') == 'pro' }}"
             self.assertIn("default: pro", text)
             self.assertIn(f"ORG_GRADLE_PROJECT_includeProMain: {edition_check}", text)
-            self.assertIn(f"submodules: {edition_check}", text)
+            self.assertIn(f"if: {edition_check}\n        uses: ./.github/actions/checkout-private-sources", text)
+            self.assertIn("secrets.PLUGIN_REPOSITORY_TOKEN", text)
             self.assertIn("secrets.PROMAIN_REPOSITORY_TOKEN", text)
 
 

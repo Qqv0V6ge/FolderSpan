@@ -2,6 +2,15 @@ package com.folderspan.clipboard
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.ui.screen.main.shouldHandleClipboardFilePasteShortcut
 import com.folderspan.ui.state.file.ExternalFileResourceLease
@@ -32,14 +41,12 @@ import java.nio.file.attribute.PosixFilePermission
 import javax.imageio.ImageIO
 import javax.swing.text.JTextComponent
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.time.Clock
 
 actual suspend fun readClipboardFileBatch(): PreparedExternalFileBatch = withContext(Dispatchers.IO) {
-    val clipboard = runCatching { Toolkit.getDefaultToolkit().systemClipboard }.getOrNull()
-        ?: return@withContext PreparedExternalFileBatch()
-    val transferable = runCatching { clipboard.getContents(null) }.getOrNull()
-        ?: return@withContext PreparedExternalFileBatch()
+    val transferable = readDesktopClipboardTransferable() ?: return@withContext PreparedExternalFileBatch()
     prepareDesktopClipboardTransferable(transferable)
 }
 
@@ -195,6 +202,35 @@ actual fun PlatformClipboardFilePasteEffect(
     onPasteRequest: (ClipboardFileBatchReader) -> Unit,
     onTextPasteRequest: (ClipboardContent) -> Unit,
 ) {
+    val keys = LocalDesktopClipboardKeys.current
+    if (keys != null) {
+        val scope = rememberCoroutineScope()
+        DisposableEffect(keys, enabled, onPasteRequest, onTextPasteRequest) {
+            keys.paste = { event ->
+                val shouldHandle = shouldHandleClipboardFilePasteShortcut(
+                    isFileBrowserActive = enabled,
+                    isEditableContext = false, // Native Window onKeyEvent runs after focused controls.
+                    isVKey = event.key == Key.V,
+                    isCtrlPressed = event.isCtrlPressed,
+                    isMetaPressed = event.isMetaPressed,
+                    isAltPressed = event.isAltPressed,
+                    isShiftPressed = event.isShiftPressed,
+                    isKeyDown = event.type == KeyEventType.KeyDown,
+                )
+                if (shouldHandle) scope.launch {
+                    val transferable = readDesktopClipboardTransferable() ?: return@launch
+                    if (withContext(Dispatchers.IO) { hasDesktopClipboardFilePayload(transferable) }) {
+                        onPasteRequest { withContext(Dispatchers.IO) { prepareDesktopClipboardTransferable(transferable) } }
+                    } else {
+                        desktopClipboardTextContent(transferable)?.let(onTextPasteRequest)
+                    }
+                }
+                shouldHandle
+            }
+            onDispose { keys.paste = null }
+        }
+        return
+    }
     DisposableEffect(enabled, onPasteRequest, onTextPasteRequest) {
         if (!enabled) {
             onDispose {}

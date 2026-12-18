@@ -63,6 +63,7 @@ import com.folderspan.service.http.archive.FolderSpanArchiveReadRequest
 import com.folderspan.service.http.archive.FolderSpanArchiveStreamCapabilities
 import com.folderspan.service.http.archive.FolderSpanArchiveTransferResult
 import com.folderspan.service.http.archive.FolderSpanArchiveWriteRequest
+import com.folderspan.service.path.DeviceDirectories
 import com.folderspan.service.path.DevicePathClient
 import com.folderspan.service.path.DevicePathEntries
 import com.folderspan.service.path.normalizeDeviceTraversePath
@@ -827,6 +828,14 @@ internal class DeviceSessionClients(
 
     override suspend fun controlCopy(requestId: String, action: CopyPathControlAction): Result<Boolean> {
         return peer.rpcResult(DEVICE_SESSION_RPC_COPY_CONTROL, CopyPathControlRequest(requestId, action))
+    }
+
+    override suspend fun getDirectories(): Result<DeviceDirectories> {
+        val result = peer.rpcResult<EmptyRequest, DeviceDirectories>(DEVICE_SESSION_RPC_DIRECTORIES, EmptyRequest())
+        val failure = result.exceptionOrNull()
+        return if (failure is DeviceSessionRpcException && failure.status == DEVICE_SESSION_RPC_NOT_FOUND) {
+            Result.failure(UnsupportedOperationException("Device does not support directory locations", failure))
+        } else result
     }
 
     override suspend fun getRootPaths(requestId: String?, batchId: String?): Result<List<com.folderspan.data.file.PathInfo>> {
