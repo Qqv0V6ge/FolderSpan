@@ -61,9 +61,20 @@ class SinglePackageWorkflowsTest(unittest.TestCase):
                 "default-keychain /tmp/previous keychain", f"delete-keychain {keychain}",
             ])
 
+    def test_graphics_inputs_are_checked_before_jvm_tests(self):
+        quality = (WORKFLOWS / "shared-quality.yml").read_text()
+        before_jvm = quality.split("      - name: Run JVM tests on Linux and macOS", 1)[0]
+        check = before_jvm.split("      - name: Check plugin graphics inputs and configuration cache", 1)[1]
+        self.assertIn("runner.os == 'Linux' && matrix.edition == 'pro'", check)
+        self.assertIn("--configuration-cache --configuration-cache-problems=fail", check)
+        for task in ("prepareGraphicsNestedArrayCarriers", "prepareGraphicsAndroidPathIteratorLifetime",
+                     "prepareGraphicsAndroidNestedArrayModule", "preparePluginSkikoRuntimeJs",
+                     "preparePluginSkikoRuntimeWasmJs"):
+            self.assertIn(task, check)
+
     def test_pro_compilation_limits(self):
         quality = (WORKFLOWS / "shared-quality.yml").read_text()
-        self.assertEqual(quality.count("--max-workers=1"), 2)
+        self.assertEqual(quality.count("--max-workers=1"), 3)
         self.assertEqual(quality.count("-Pkotlin.daemon.jvmargs=-Xmx6g"), 2)
         for name in ("build-preview.yml", "build-release.yml"):
             self.assertNotIn("-Pkotlin.daemon.jvmargs=-Xmx2g", (WORKFLOWS / name).read_text())
