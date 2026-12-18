@@ -82,15 +82,44 @@
 
 - .codex/skills/folderspan-plugin-docs-sync / 仅同步影响插件开发者的公开契约、开发流程与限制，含教程全量检查、操作步骤与示例、Mermaid 图表、编译配置变更后的服务重启与实际预览验收及可配置教程目录：.codex/skills/folderspan-plugin-docs-sync/SKILL.md
 
-- openspec/changes/add-direct-invites-and-shared-webrtc-rooms / Pro 官方跨网房间的变更目的和交付范围：openspec/changes/add-direct-invites-and-shared-webrtc-rooms/proposal.md
-- openspec/changes/add-direct-invites-and-shared-webrtc-rooms / Pro 模块、官方网关、设备传输、成员与跨实例信令设计：openspec/changes/add-direct-invites-and-shared-webrtc-rooms/design.md
-- openspec/changes/add-direct-invites-and-shared-webrtc-rooms / 官方跨网房间和按仓库交付的验收任务：openspec/changes/add-direct-invites-and-shared-webrtc-rooms/tasks.md
-- openspec/changes/add-direct-invites-and-shared-webrtc-rooms / 官方房间的验收证据与本轮验证记录：openspec/changes/add-direct-invites-and-shared-webrtc-rooms/verification.md
-- openspec/changes/add-direct-invites-and-shared-webrtc-rooms/specs/official-webrtc-rooms / 个人房间、房间分享、成员审批与批量操作、数量与通知、撤权：openspec/changes/add-direct-invites-and-shared-webrtc-rooms/specs/official-webrtc-rooms/spec.md
-- openspec/changes/add-direct-invites-and-shared-webrtc-rooms/specs/view-webrtc-settings / Pro 房间入口、界面称呼和旧配置处理：openspec/changes/add-direct-invites-and-shared-webrtc-rooms/specs/view-webrtc-settings/spec.md
-- openspec/changes/add-direct-invites-and-shared-webrtc-rooms/specs/drawer-webrtc-server-connections / Pro 侧边栏、官方房间和设备可见性：openspec/changes/add-direct-invites-and-shared-webrtc-rooms/specs/drawer-webrtc-server-connections/spec.md
-- openspec/changes/add-direct-invites-and-shared-webrtc-rooms/specs/connect-browser-device-webrtc / 通过 JVM Runtime 认证的浏览器官方信令：openspec/changes/add-direct-invites-and-shared-webrtc-rooms/specs/connect-browser-device-webrtc/spec.md
-- openspec/changes/add-direct-invites-and-shared-webrtc-rooms/specs/webrtc-ice-connectivity / 官方房间的直连与 TURN 路径：openspec/changes/add-direct-invites-and-shared-webrtc-rooms/specs/webrtc-ice-connectivity/spec.md
+- openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p / 原生 P2P 设计：openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/design.md
+- openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p / 原生 P2P 提案：openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/proposal.md
+- openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/specs/connect-browser-device-webrtc / 原生 P2P 规格差异：openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/specs/connect-browser-device-webrtc/spec.md
+- openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/specs/connected-device-messaging / 原生 P2P 规格差异：openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/specs/connected-device-messaging/spec.md
+- openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/specs/device-session-over-webrtc / 原生 P2P 规格差异：openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/specs/device-session-over-webrtc/spec.md
+- openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/specs/headless-management-api / 原生 P2P 规格差异：openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/specs/headless-management-api/spec.md
+- openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/specs/headless-runtime / 原生 P2P 规格差异：openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/specs/headless-runtime/spec.md
+- openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/specs/host-device-file-streams / 原生 P2P 规格差异：openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/specs/host-device-file-streams/spec.md
+- openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/specs/native-p2p-transport / 原生 P2P 规格差异：openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/specs/native-p2p-transport/spec.md
+- openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/specs/web-management-client / 原生 P2P 规格差异：openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/specs/web-management-client/spec.md
+- openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/specs/webrtc-data-channel-file-transfer / 原生 P2P 规格差异：openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/specs/webrtc-data-channel-file-transfer/spec.md
+- openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/specs/webrtc-device-bookmark-rpc / 原生 P2P 规格差异：openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/specs/webrtc-device-bookmark-rpc/spec.md
+- openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/specs/webrtc-device-file-rpc / 原生 P2P 规格差异：openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/specs/webrtc-device-file-rpc/spec.md
+- openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/specs/webrtc-device-file-transfer-performance / 原生 P2P 规格差异：openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/specs/webrtc-device-file-transfer-performance/spec.md
+- openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/specs/webrtc-device-path-rpc / 原生 P2P 规格差异：openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/specs/webrtc-device-path-rpc/spec.md
+- openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/specs/webrtc-device-rpc / 原生 P2P 规格差异：openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/specs/webrtc-device-rpc/spec.md
+- openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/specs/webrtc-ice-connectivity / 原生 P2P 规格差异：openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/specs/webrtc-ice-connectivity/spec.md
+- openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/specs/account-lifecycle-client-access / 跨网会话与账号撤权：openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/specs/account-lifecycle-client-access/spec.md
+- openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/specs/device-tls-session-transport / 设备监听和传输反馈边界：openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/specs/device-tls-session-transport/spec.md
+- openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/specs/file-utility-access-control / 原生设备文件权限：openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/specs/file-utility-access-control/spec.md
+- openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/specs/handle-device-share-requests / 跨网分享保存：openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/specs/handle-device-share-requests/spec.md
+- openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/specs/http-file-transfer-status / 设备流控和 HTTP 分享边界：openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/specs/http-file-transfer-status/spec.md
+- openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/specs/manage-file-operation-tasks / 文件流暂停与取消：openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/specs/manage-file-operation-tasks/spec.md
+- openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/specs/mcp-automation-tools / 自动化设备查询与审批：openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/specs/mcp-automation-tools/spec.md
+- openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/specs/refresh-device-scan / Web 设备发现：openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/specs/refresh-device-scan/spec.md
+- openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/specs/share-to-device-device-copy / 设备分享与复制通道：openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/specs/share-to-device-device-copy/spec.md
+- openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/specs/streaming-small-file-archive-transfer / 原生会话 FSAR2 归档：openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/specs/streaming-small-file-archive-transfer/spec.md
+- openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/specs/webrtc-signaling-server / 官方房间的原生对等协商：openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/specs/webrtc-signaling-server/spec.md
+- openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p / 原生 P2P 实施、交付与性能验收任务：openspec/changes/archive/2026-12-18-replace-webrtc-with-native-p2p/tasks.md
+- openspec/changes/archive/2026-12-18-add-direct-invites-and-shared-webrtc-rooms / Pro 官方跨网房间的变更目的和交付范围：openspec/changes/archive/2026-12-18-add-direct-invites-and-shared-webrtc-rooms/proposal.md
+- openspec/changes/archive/2026-12-18-add-direct-invites-and-shared-webrtc-rooms / Pro 模块、官方网关、设备传输、成员与跨实例信令设计：openspec/changes/archive/2026-12-18-add-direct-invites-and-shared-webrtc-rooms/design.md
+- openspec/changes/archive/2026-12-18-add-direct-invites-and-shared-webrtc-rooms / 官方跨网房间和按仓库交付的验收任务：openspec/changes/archive/2026-12-18-add-direct-invites-and-shared-webrtc-rooms/tasks.md
+- openspec/changes/archive/2026-12-18-add-direct-invites-and-shared-webrtc-rooms / 官方房间的验收证据与本轮验证记录：openspec/changes/archive/2026-12-18-add-direct-invites-and-shared-webrtc-rooms/verification.md
+- openspec/changes/archive/2026-12-18-add-direct-invites-and-shared-webrtc-rooms/specs/official-webrtc-rooms / 个人房间、房间分享、成员审批与批量操作、数量与通知、撤权：openspec/changes/archive/2026-12-18-add-direct-invites-and-shared-webrtc-rooms/specs/official-webrtc-rooms/spec.md
+- openspec/changes/archive/2026-12-18-add-direct-invites-and-shared-webrtc-rooms/specs/view-webrtc-settings / Pro 房间入口、界面称呼和旧配置处理：openspec/changes/archive/2026-12-18-add-direct-invites-and-shared-webrtc-rooms/specs/view-webrtc-settings/spec.md
+- openspec/changes/archive/2026-12-18-add-direct-invites-and-shared-webrtc-rooms/specs/drawer-webrtc-server-connections / Pro 侧边栏、官方房间和设备可见性：openspec/changes/archive/2026-12-18-add-direct-invites-and-shared-webrtc-rooms/specs/drawer-webrtc-server-connections/spec.md
+- openspec/changes/archive/2026-12-18-add-direct-invites-and-shared-webrtc-rooms/specs/connect-browser-device-webrtc / 通过 JVM Runtime 认证的浏览器官方信令：openspec/changes/archive/2026-12-18-add-direct-invites-and-shared-webrtc-rooms/specs/connect-browser-device-webrtc/spec.md
+- openspec/changes/archive/2026-12-18-add-direct-invites-and-shared-webrtc-rooms/specs/webrtc-ice-connectivity / 官方房间的直连与 TURN 路径：openspec/changes/archive/2026-12-18-add-direct-invites-and-shared-webrtc-rooms/specs/webrtc-ice-connectivity/spec.md
 
 - openspec/specs/manage-network-drives / 网络新增编辑、内容加密无分隔线的单密码框与1024字符安全密码生成、独立于连接字段的草稿、离线预设保存和联网验证主规范：openspec/specs/manage-network-drives/spec.md
 
