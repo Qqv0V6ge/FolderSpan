@@ -24,6 +24,8 @@ import kotlinx.coroutines.swing.Swing
 import kotlinx.serialization.json.*
 import kotlin.test.*
 
+private const val CANVAS_STRESS_SLICE_MILLIS = 1_000
+
 @OptIn(ExperimentalTestApi::class)
 class PluginGraphicsShowcaseTest {
     @Test
@@ -38,7 +40,16 @@ class PluginGraphicsShowcaseTest {
         val repository = PluginRepository(PluginTestBlobStore(), { true }, { runtime.stop(it) })
         val engines = mutableListOf<QuickJsPluginEngine>()
         runtime = PluginRuntimeManager(repository, scope, { _, _, _ -> JsonNull }, {}, engineFactory = {
-            QuickJsPluginEngine(Dispatchers.Swing.immediate).also { engines += it }
+            val engine = QuickJsPluginEngine(Dispatchers.Swing.immediate)
+            engines += engine
+            // The virtual frame clock cannot control QuickJS's wall clock. Keep a finite
+            // deadline for the bundled stress scene without changing the production engine.
+            object : PluginEngine by engine {
+                override suspend fun runSlice(inbound: List<JsonObject>, budgetMillis: Int): PluginSliceResult {
+                    val stressScene = page == "canvas-exercises" && budgetMillis == PluginLimits.SLICE_MILLIS
+                    return engine.runSlice(inbound, if (stressScene) CANVAS_STRESS_SLICE_MILLIS else budgetMillis)
+                }
+            }
         })
         val heap = mutableListOf<JsonObject>()
         fun property(target: Any, name: String): Any = target.javaClass.methods.first {
@@ -65,6 +76,7 @@ class PluginGraphicsShowcaseTest {
             val row = buildJsonObject {
                 put("phase", phase); put("allocated", metric("mallocSize")); put("used", metric("memoryUsedSize"))
                 put("objects", metric("objCount")); put("properties", metric("propCount")); put("functions", metric("jsFuncCount"))
+                put("evaluationTimeoutMillis", vm.javaClass.getMethod("getEvaluationTimeoutMillis").invoke(vm) as Long)
                 put("nativeResources", entries.size)
                 put("canvasDrawScopes", entries.count { property(property(it!!, "reference"), "type") == "androidx.compose.ui.graphics.drawscope.CanvasDrawScope" })
             }
@@ -189,7 +201,8 @@ class PluginGraphicsShowcaseTest {
                 mainClock.advanceTimeByFrame()
                 waitForIdle()
                 if (it % 200 == 0) runOnIdle { recordHeap("animation-$it") }
-                assertTrue(runtime.diagnostics.value[id].orEmpty().isEmpty(), runtime.diagnostics.value[id].toString())
+                val diagnostics = runtime.diagnostics.value[id].orEmpty()
+                assertTrue(diagnostics.isEmpty(), "Canvas frame ${it + 1}, revision ${exerciseCanvas.state.value.revision}: $diagnostics")
             }
             assertTrue(runtime.diagnostics.value[id].orEmpty().isEmpty() && runtime.states.value[id]?.phase != "failed", "Exercises animation: ${runtime.diagnostics.value[id]} ${runtime.states.value[id]} ${runtime.logs.value[id]?.takeLast(4)}")
             runOnIdle { recordHeap("animation-1000") }
