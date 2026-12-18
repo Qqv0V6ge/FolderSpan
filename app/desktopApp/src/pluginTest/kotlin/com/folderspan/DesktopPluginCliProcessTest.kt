@@ -83,11 +83,24 @@ class DesktopPluginCliProcessTest {
         }
     }
 
-    @Test fun terminationClosesRealEngineAndRetainsCompletedWork() = withFixture("signal") { child, dir ->
+    @Test fun terminationClosesRealEngineAndRetainsCompletedWork() = verifyShutdown("shutdown")
+
+    @Test fun sigtermClosesRealEngineAndRetainsCompletedWork() {
+        // Windows Process.destroy() forcibly terminates the JVM without running shutdown hooks.
+        org.junit.Assume.assumeTrue("SIGTERM requires a Unix process", File.separatorChar != '\\')
+        verifyShutdown("signal")
+    }
+
+    private fun verifyShutdown(mode: String) = withFixture(mode) { child, dir ->
         child.awaitRecord { it["phase"]?.jsonPrimitive?.content == "running" }
         waitFor { dir.resolve("completed.txt").exists() }
-        child.process.destroy()
-        child.finish(143)
+        if (mode == "signal") {
+            child.process.destroy()
+            child.finish(143)
+        } else {
+            child.process.outputStream.bufferedWriter().use { it.write("shutdown\n") }
+            child.finish(0)
+        }
         assertEquals(1, dir.metrics()["closed"]!!.jsonPrimitive.int)
         assertEquals(0, dir.metrics()["peerStarts"]!!.jsonPrimitive.int)
         assertTrue(dir.resolve("completed.txt").exists())
@@ -141,6 +154,11 @@ object DesktopPluginCliFixtureProcess {
                 val owner = checkNotNull(currentCoroutineContext()[Job])
                 val hook = Thread { runBlocking { owner.cancelAndJoin() } }
                 Runtime.getRuntime().addShutdownHook(hook)
+                if (mode == "shutdown") {
+                    kotlin.concurrent.thread(isDaemon = true, name = "fixture-shutdown") {
+                        if (System.`in`.bufferedReader().readLine() == "shutdown") kotlin.system.exitProcess(0)
+                    }
+                }
                 val counts = Metrics()
                 val fixture = paidPackage("import {storage} from '@folderspan/sdk'; setInterval(() => { void storage.set('tick', true); }, 20);")
                 val authority = FixtureAuthority(dir, mode, fixture.key)
