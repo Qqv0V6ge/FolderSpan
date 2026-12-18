@@ -23,6 +23,18 @@ class SinglePackageWorkflowsTest(unittest.TestCase):
             self.assertIn("run: ./scripts/ci/setup-quickjs-zig.ps1", desktop)
         self.assertTrue((WORKFLOWS.parents[1] / "scripts/ci/setup-quickjs-zig.ps1").is_file())
 
+    def test_macos_quality_runner_is_independent_of_packaging(self):
+        workflow = (WORKFLOWS / "shared-quality.yml").read_text()
+        self.assertIn("runs-on: ${{ matrix.platform.os }}", workflow)
+        self.assertIn(
+            "- os: ${{ vars.FOLDERSPAN_MACOS_TEST_ARCH == 'arm64' && 'macos-15' || 'macos-15-intel' }}\n"
+            "            label: macos",
+            workflow,
+        )
+        self.assertIn("swift test --package-path app/desktopApp/installer", workflow)
+        for name in ("build-preview", "build-release"):
+            self.assertNotIn("FOLDERSPAN_MACOS_TEST_ARCH", (WORKFLOWS / f"{name}.yml").read_text())
+
     def test_mac_keychain_restored_when_jvm_tests_fail(self):
         workflow = (WORKFLOWS / "shared-quality.yml").read_text()
         section = workflow.split("      - name: Run JVM tests on Linux and macOS", 1)[1]

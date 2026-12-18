@@ -26,7 +26,9 @@ jobs:
             label: linux
           - os: windows-2025
             label: windows
-          - os: macos-15
+          # Avoid the saturated ARM64 pool for tests. Set the repository variable
+          # FOLDERSPAN_MACOS_TEST_ARCH=arm64 to use Apple Silicon without changing packaging.
+          - os: ${{ vars.FOLDERSPAN_MACOS_TEST_ARCH == 'arm64' && 'macos-15' || 'macos-15-intel' }}
             label: macos
     env:
       ORG_GRADLE_PROJECT_includeProMain: ${{ matrix.edition == 'pro' }}
