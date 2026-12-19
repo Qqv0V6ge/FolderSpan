@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -234,6 +235,28 @@ class ToolboxScreenTest {
                 installed = listOf(InstalledPlugin(manifest, enabled = false))
             }
             onNodeWithText("Example page").assertDoesNotExist()
+        }
+
+    @Test
+    fun compactToolboxDistributesFourColumnsAndKeepsTheLastRowAligned() =
+        runDesktopComposeUiTest(width = 393, height = 800) {
+            val navigator = MutableAppNavigator(AppRoute.Home)
+            setContent {
+                CompositionLocalProvider(LocalAppNavigator provides navigator) {
+                    MaterialTheme { ToolboxContent() }
+                }
+            }
+            val first = onNodeWithText(AppStrings.ui_device_management).getUnclippedBoundsInRoot()
+            val fourth = onNodeWithText(
+                if (PRO_AVAILABLE) AppStrings.ui_network_management else AppStrings.ui_synchronization_management
+            ).getUnclippedBoundsInRoot()
+            val fifth = onNodeWithText(
+                if (PRO_AVAILABLE) AppStrings.ui_synchronization_management else AppStrings.ui_filter_type
+            ).getUnclippedBoundsInRoot()
+            assertEquals(first.top, fourth.top)
+            assertTrue((fourth.left + fourth.right) / 2 > 330.dp)
+            assertTrue(fifth.top > first.top)
+            assertTrue(kotlin.math.abs(((first.left + first.right - fifth.left - fifth.right) / 2).value) <= 1f)
         }
 
     @Test

@@ -93,6 +93,7 @@ internal fun PluginPageModal(
     dismissOnClickOutside: Boolean = true,
     scrim: Color = MaterialTheme.colorScheme.scrim.copy(alpha = .32f),
     alignment: Alignment = Alignment.Center,
+    horizontalMargin: Dp = 0.dp,
     content: @Composable BoxScope.() -> Unit,
 ) {
     PluginPageLayer(host) {
@@ -108,6 +109,7 @@ internal fun PluginPageModal(
             )
             Box(
                 Modifier.align(alignment)
+                    .padding(horizontal = horizontalMargin)
                     .pluginModalFocus(focus)
                     .semantics { dialog() }
                     .pointerInput(Unit) { detectTapGestures {} },
@@ -148,12 +150,17 @@ internal class PluginPageDialogOverride(private val host: PluginOverlayHost) :
     BasicAlertDialogOverride {
     @Composable
     override fun BasicAlertDialogOverrideScope.BasicAlertDialog() {
-        PluginPageModal(host, onDismissRequest, properties.dismissOnClickOutside) {
+        val defaultWidth = properties.usePlatformDefaultWidth
+        PluginPageModal(
+            host, onDismissRequest, properties.dismissOnClickOutside,
+            horizontalMargin = if (defaultWidth) 16.dp else 0.dp,
+        ) {
             Box(
                 Modifier
                     .clipToBounds()
                     .focusRestorer()
-                    .horizontalScroll(rememberScrollState())
+                    // Fixed-width pickers opt out of the default dialog width.
+                    .then(if (defaultWidth) Modifier else Modifier.horizontalScroll(rememberScrollState()))
                     .sizeIn(minWidth = 280.dp, maxWidth = 560.dp)
                     .then(modifier),
                 propagateMinConstraints = true,

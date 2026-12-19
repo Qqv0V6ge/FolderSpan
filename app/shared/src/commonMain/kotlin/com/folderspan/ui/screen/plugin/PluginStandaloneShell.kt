@@ -43,6 +43,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.*
@@ -167,6 +169,33 @@ private fun PluginWindowMetadata(
     }
 }
 
+// UI-thread only. Storage verification can outlast several drag samples.
+internal class PluginUiEventQueue {
+    private class Pending(var event: PluginNodeEvent)
+    private val sending = Mutex()
+    private var tail: Pending? = null
+
+    suspend fun dispatch(event: PluginNodeEvent, send: suspend (PluginNodeEvent) -> Unit) {
+        val last = tail
+        if (event.isSliderChange && last != null && last.event.nodeKey == event.nodeKey &&
+            last.event.generation == event.generation) {
+            last.event = event
+            return
+        }
+        val pending = if (event.isSliderChange) Pending(event) else null
+        tail = pending
+        sending.withLock {
+            if (tail === pending) tail = null
+            send(pending?.event ?: event)
+        }
+    }
+
+    suspend fun back(send: suspend () -> Unit) {
+        tail = null
+        sending.withLock { send() }
+    }
+}
+
 @Composable
 private fun PluginStandalonePage(
     target: PluginWindowTarget,
@@ -213,6 +242,7 @@ private fun PluginStandalonePage(
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     val pluginViewStates = remember(id, page, pageAuthorizationGeneration) { mutableMapOf<String, PluginViewState>() }
+    val events = remember(manager, id, page, pageAuthorizationGeneration) { PluginUiEventQueue() }
     val eventSequence = remember(id, page, pageAuthorizationGeneration) { longArrayOf(0L) }
     var context by remember { mutableStateOf<JsonObject?>(null) }
     var reload by remember { mutableIntStateOf(0) }
@@ -279,9 +309,11 @@ private fun PluginStandalonePage(
         else if (routeIds.size == 1) onCloseContainer()
         else scope.launch {
             try {
-                send(buildJsonObject {
-                    put("type", "pageBack"); put("pageId", page); put("routeId", routeId); put("generation", tree?.generation)
-                })
+                events.back {
+                    send(buildJsonObject {
+                        put("type", "pageBack"); put("pageId", page); put("routeId", routeId); put("generation", tree?.generation)
+                    })
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -340,12 +372,14 @@ private fun PluginStandalonePage(
                 eventSequence[0] = maxOf(eventSequence[0], event.sequence)
                 scope.launch {
                     try {
-                        val eventMessage = buildJsonObject {
-                            put("type", "uiEvent"); put("pageId", page); put("handlerId", event.handlerId); put("value", event.value)
-                            put("nodeKey", event.nodeKey); put("eventName", event.eventName); put("generation", event.generation); put("sequence", event.sequence)
+                        events.dispatch(event) { next ->
+                            val eventMessage = buildJsonObject {
+                                put("type", "uiEvent"); put("pageId", page); put("handlerId", next.handlerId); put("value", next.value)
+                                put("nodeKey", next.nodeKey); put("eventName", next.eventName); put("generation", next.generation); put("sequence", next.sequence)
+                            }
+                            if (environment != null) environment.sendUserEvent(id, eventMessage, previewOrigin)
+                            else manager.sendUserEvent(id, eventMessage, previewOrigin)
                         }
-                        if (environment != null) environment.sendUserEvent(id, eventMessage, previewOrigin)
-                        else manager.sendUserEvent(id, eventMessage, previewOrigin)
                     } catch (cancelled: CancellationException) { throw cancelled }
                     catch (error: PluginAuthorizationException) { failureGeneration = authorizationGeneration; authorizationFailure = error.reason }
                     catch (error: Exception) { snackbar.showSnackbar(pluginHostFailureMessage(error)) }

@@ -65,6 +65,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.folderspan.PRO_AVAILABLE
 import com.folderspan.pluginToolboxEntries
@@ -368,10 +369,11 @@ internal fun ToolboxContent(
                 .padding(paddingValues),
         ) {
             val availableWidth = (maxWidth - 32.dp).coerceAtLeast(0.dp)
-            val pluginCardWidth = when {
-                availableWidth < 340.dp -> availableWidth
-                availableWidth < 500.dp -> (availableWidth - 12.dp) / 2
-                else -> 224.dp
+            val toolColumns = ((availableWidth + 8.dp) / 84.dp).toInt().coerceAtLeast(1)
+            val pluginColumns = when {
+                availableWidth < 340.dp -> 1
+                availableWidth < 500.dp -> 2
+                else -> ((availableWidth + 12.dp) / 236.dp).toInt()
             }
 
             LazyColumn(
@@ -380,17 +382,8 @@ internal fun ToolboxContent(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item(key = "system-tools") {
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        systemTools.forEach { entry ->
-                            ToolboxSystemTile(
-                                item = entry,
-                                modifier = Modifier.width(82.dp),
-                            )
-                        }
+                    ToolboxGrid(systemTools, toolColumns, 8.dp) { entry, cell ->
+                        ToolboxSystemTile(entry, cell)
                     }
                 }
 
@@ -498,17 +491,8 @@ internal fun ToolboxContent(
                             }
                         } else {
                             item(key = "plugin-cards-grid") {
-                                FlowRow(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                                ) {
-                                    filteredPluginPages.forEach { entry ->
-                                        ToolboxPluginCard(
-                                            item = entry,
-                                            modifier = Modifier.width(pluginCardWidth),
-                                        )
-                                    }
+                                ToolboxGrid(filteredPluginPages, pluginColumns, 12.dp) { entry, cell ->
+                                    ToolboxPluginCard(entry, cell)
                                 }
                             }
                         }
@@ -697,6 +681,23 @@ internal data class ToolboxEntry(
     val iconContent: (@Composable (Modifier) -> Unit)? = null,
     val onClick: () -> Unit,
 )
+
+@Composable
+private fun ToolboxGrid(
+    entries: List<ToolboxEntry>,
+    columns: Int,
+    spacing: Dp,
+    content: @Composable (ToolboxEntry, Modifier) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        entries.chunked(columns).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(spacing)) {
+                row.forEach { content(it, Modifier.weight(1f)) }
+                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
 
 @Composable
 private fun ToolboxSystemTile(

@@ -16,6 +16,10 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.folderspan.plugin.validatePluginUiTree
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
@@ -30,6 +34,30 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class PluginSliderConfigurationTest {
+    @Test
+    fun slowStorageKeepsLastDragValueBeforeFinishAndOneBack() = runBlocking {
+        val queue = PluginUiEventQueue()
+        val storage = CompletableDeferred<Unit>()
+        val delivered = mutableListOf<Long>()
+        fun submit(sequence: Long, key: String = "slider", change: Boolean = true) =
+            launch(start = CoroutineStart.UNDISPATCHED) {
+                val name = if (change) "onValueChange" else "onValueChangeFinished"
+                queue.dispatch(PluginNodeEvent("handler", key, name, JsonPrimitive(sequence), 1, sequence, change)) {
+                    storage.await()
+                    delivered += it.sequence
+                }
+            }
+
+        for (sequence in 1L..40L) submit(sequence)
+        submit(41, "second")
+        submit(42, "second", change = false)
+        submit(43, "second")
+        val back = launch(start = CoroutineStart.UNDISPATCHED) { queue.back { delivered += 44L } }
+        storage.complete(Unit)
+        back.join()
+        assertEquals(listOf(1L, 40L, 41L, 42L, 43L, 44L), delivered)
+    }
+
     private fun frame(value: Float, maximum: Float, steps: Int, finish: String = "finish") =
         validatePluginUiTree(buildJsonObject {
             put("type", "VerticalSlider")

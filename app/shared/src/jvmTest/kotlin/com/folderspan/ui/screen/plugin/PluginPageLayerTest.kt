@@ -38,7 +38,7 @@ class PluginPageLayerTest {
             "AlertDialog" ->
                 """{"type":"AlertDialog","props":{"onDismissRequest":"dismiss"},"slots":{"text":$body,"confirmButton":$confirm}}"""
             "BasicAlertDialog" ->
-                """{"type":"BasicAlertDialog","props":{"onDismissRequest":"dismiss"},"slots":{"content":$body}}"""
+                """{"type":"BasicAlertDialog","props":{"onDismissRequest":"dismiss"},"slots":{"content":{"type":"Text","text":"浮层内容","modifier":[{"op":"fillMaxWidth","fraction":1}]}}}"""
             "DatePickerDialog" ->
                 """{"type":"DatePickerDialog","props":{"onDismissRequest":"dismiss"},"slots":{"content":$body,"confirmButton":$confirm}}"""
             "TimePickerDialog" ->
@@ -140,7 +140,13 @@ class PluginPageLayerTest {
                         "$type must not create a separate window",
                     )
                     val page = onNodeWithTag("page").getUnclippedBoundsInRoot()
-                    val bounds = onNodeWithText("浮层内容").getBoundsInRoot()
+                    val content = onNodeWithText("浮层内容")
+                    if (type == "BasicAlertDialog") {
+                        val field = content.getUnclippedBoundsInRoot()
+                        assertEquals(page.left + 16.dp, field.left)
+                        assertEquals(page.right - 16.dp, field.right)
+                    }
+                    val bounds = content.getBoundsInRoot()
                     assertTrue(
                         bounds.left >= page.left &&
                             bounds.top >= page.top &&

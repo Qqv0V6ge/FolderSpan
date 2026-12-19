@@ -159,6 +159,7 @@ internal data class PluginNodeEvent(
     val value: JsonElement,
     val generation: Long,
     val sequence: Long,
+    val isSliderChange: Boolean,
 )
 
 internal class PluginInputState(initial: String) {
@@ -278,6 +279,7 @@ internal class PluginRenderContext(
                 value,
                 generation,
                 ++viewState.sequence,
+                property == "onValueChange" && node.type in setOf("Slider", "RangeSlider", "VerticalSlider"),
             )
         viewState.inputs[node.text("key")]?.editedAt = event.sequence
         currentOnEvent.value(event)
