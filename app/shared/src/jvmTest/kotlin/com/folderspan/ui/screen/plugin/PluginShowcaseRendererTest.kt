@@ -10,11 +10,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.unit.dp
+import com.folderspan.localization.ResolvedAppLanguage
 import com.folderspan.plugin.*
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.*
 
@@ -55,6 +57,7 @@ class PluginShowcaseRendererTest {
             runtime = PluginRuntimeManager(
                 repository, scope, { _, _, _ -> JsonNull }, {},
                 engineFactory = { ShowcaseTestEngine(createPluginEngine()) },
+                language = MutableStateFlow(ResolvedAppLanguage.SimplifiedChinese),
             )
             val packPath = Path.of(System.getProperty("folderspan.showcasePlugin"))
             val bytes = Files.readAllBytes(packPath)
@@ -351,32 +354,33 @@ class PluginShowcaseRendererTest {
                     click(family)
                     waitUntil(timeoutMillis = 8000) { current?.navigation?.pageId == "material3" }
                     waitForIdle()
+                    fun galleryList() = requireNotNull(current).slots.getValue("content")
+                    val list = galleryList()
+                    assertEquals("LazyColumn", list.type)
+                    val itemCount = list.properties["itemCount"]?.jsonPrimitive?.int
+                    val displayed = mutableSetOf<String>()
+                    for (index in 0 until (itemCount ?: list.children.size)) {
+                        onAllNodes(hasScrollToIndexAction()).get(0).performScrollToIndex(index)
+                        waitForIdle()
+                        if (itemCount != null) waitUntil(timeoutMillis = 8000) {
+                            val window = galleryList()
+                            val first = window.properties.getValue("firstItemIndex").jsonPrimitive.int
+                            index - first in window.children.indices
+                        }
+                        val window = nodes(requireNotNull(current))
+                        assertTrue(window.size <= 2000)
+                        window.mapNotNullTo(displayed) { it.properties["text"]?.jsonPrimitive?.content }
+                        assertTrue(window.none { node -> node.type == "TextButton" &&
+                            entries.any { entry -> slotText(node, "content") == entry.key }
+                        }, "Variants must be visible without selector buttons")
+                    }
                     for (entry in entries) {
                         println("MATERIAL3_VARIANT $width $family/${entry.key}")
-                        waitForIdle()
-                        assertTrue(
-                            nodes(requireNotNull(current)).any {
-                                it.properties["text"] == JsonPrimitive(entry.key)
-                            },
-                            entry.key,
-                        )
+                        assertTrue(entry.key in displayed, entry.key)
                         assertTrue(
                             runtime.diagnostics.value[id].orEmpty().isEmpty(),
                             "$family/${entry.key}: ${runtime.diagnostics.value[id]}",
                         )
-                        assertTrue(
-                            nodes(requireNotNull(current)).none {
-                                it.type == "TextButton" && slotText(it, "content") == entry.key
-                            },
-                            "Variants must be visible without selector buttons",
-                        )
-                        assertTrue(nodes(requireNotNull(current)).size <= 2000)
-                    }
-                    val list = requireNotNull(current).slots.getValue("content")
-                    assertEquals("LazyColumn", list.type)
-                    for (index in list.children.indices) {
-                        onAllNodes(hasScrollToIndexAction()).get(0).performScrollToIndex(index)
-                        waitForIdle()
                     }
                     if (family == "Search") {
                         onAllNodesWithText("展开").onLast().assertIsDisplayed().performClick()

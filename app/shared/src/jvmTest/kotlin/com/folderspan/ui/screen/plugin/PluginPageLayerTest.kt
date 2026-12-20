@@ -267,6 +267,7 @@ class PluginPageLayerTest {
                     }
                 }
             }
+            onNodeWithText("一").assertIsDisplayed()
             onNodeWithText("更多").performClick()
             val lastItem =
                 onNode(
@@ -277,9 +278,10 @@ class PluginPageLayerTest {
                 )
             lastItem.assertIsDisplayed()
             assertEquals(1, onAllNodes(isRoot()).fetchSemanticsNodes().size)
+            onNodeWithText("一").assertDoesNotExist()
             assertEquals(
                 1,
-                onAllNodesWithText("一").fetchSemanticsNodes().size,
+                onAllNodesWithText("一", useUnmergedTree = true).fetchSemanticsNodes().size,
                 "The visible first button must not be repeated in the menu",
             )
             val page = onNodeWithTag("page").getUnclippedBoundsInRoot()
@@ -352,6 +354,43 @@ class PluginPageLayerTest {
     }
 
     @Test
+    fun nonModalLayerLeavesPageActionsAccessible() = runDesktopComposeUiTest {
+        val host = PluginOverlayHost()
+        setContent {
+            Box {
+                PluginPageLayers(host) {
+                    Text("页面")
+                    PluginPageLayer(host, modal = false) { Text("提示") }
+                }
+            }
+        }
+        onNodeWithText("提示").assertIsDisplayed()
+        onNodeWithText("页面").assertIsDisplayed()
+    }
+
+    @Test
+    fun pickerHidesPageActionsFromAccessibilityUntilDismissed() = runDesktopComposeUiTest {
+        val page = text("页面上的小时")
+        fun tree(children: String) = validatePluginUiTree(
+            flat(Json.parseToJsonElement("""{"type":"Column","children":[$children]}""")),
+            emptySet(),
+        )
+        val closed = tree(page)
+        val opened = tree("$page,${descriptor("TimePickerDialog")}")
+        var current by mutableStateOf(closed)
+        setContent { MaterialTheme { PluginUiRenderer(current, emptyMap(), { current = closed }) } }
+        onNodeWithText("页面上的小时").assertIsDisplayed()
+        runOnIdle { current = opened }
+        onNodeWithText("浮层内容").assertIsDisplayed()
+        onNodeWithText("页面上的小时").assertDoesNotExist()
+        onNodeWithText("确定").performClick()
+        onNodeWithText("页面上的小时").assertIsDisplayed()
+        runOnIdle { current = tree("$page,${descriptor("DatePickerDialog")}") }
+        onNodeWithText("浮层内容").performKeyInput { pressKey(Key.Back) }
+        onNodeWithText("页面上的小时").assertIsDisplayed()
+    }
+
+    @Test
     fun closingALowerModalBeforeTheTopStillRestoresPageFocus() = runDesktopComposeUiTest {
         val host = PluginOverlayHost()
         var lower by mutableStateOf(false)
@@ -368,6 +407,8 @@ class PluginPageLayerTest {
         runOnIdle { lower = true }; waitForIdle()
         onNodeWithTag("lower").performSemanticsAction(SemanticsActions.RequestFocus)
         runOnIdle { upper = true }; waitForIdle()
+        onNodeWithTag("lower").assertDoesNotExist()
+        onNodeWithTag("upper").assertIsDisplayed()
         runOnIdle { upper = false }; waitForIdle()
         onNodeWithTag("lower").assertIsFocused()
         runOnIdle { upper = true }; waitForIdle()

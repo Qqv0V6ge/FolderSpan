@@ -11,6 +11,7 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import com.folderspan.shouldRefreshFileScreenOnResume
 import com.folderspan.shouldShowStandaloneOnboarding
 import com.folderspan.shouldShowWelcomeAgreement
+import com.folderspan.test.PlatformUiTest
 import com.folderspan.test.createInMemorySettings
 import com.folderspan.ui.navigation.AppRoute
 import com.folderspan.ui.navigation.AppRoutePayloadStore
@@ -37,7 +38,7 @@ private object TestPayloadScreen : AppScreenRoute {
 }
 
 @OptIn(ExperimentalTestApi::class)
-class HomeNavigatorTest {
+class HomeNavigatorTest : PlatformUiTest() {
     @Test
     fun homeNavigatorInitialScreenIsAlwaysHome() {
         SettingsUtils.init(createInMemorySettings())

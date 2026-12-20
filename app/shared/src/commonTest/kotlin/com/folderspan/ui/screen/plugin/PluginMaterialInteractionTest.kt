@@ -9,11 +9,12 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.folderspan.plugin.validatePluginUiTree
+import com.folderspan.test.PlatformUiTest
 import kotlin.test.*
 import kotlinx.serialization.json.*
 
 @OptIn(ExperimentalTestApi::class)
-class PluginMaterialInteractionTest {
+class PluginMaterialInteractionTest : PlatformUiTest() {
     @Test
     fun everyTabRowAndTabVariantKeepsNativeSelectionAndDisabledBehavior() =
         runMaterialCases(

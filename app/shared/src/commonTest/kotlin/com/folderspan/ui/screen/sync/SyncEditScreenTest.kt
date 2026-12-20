@@ -1,5 +1,6 @@
 package com.folderspan.ui.screen.sync
 
+import com.folderspan.test.PlatformUiTest
 import strings.AppStrings
 
 import androidx.compose.foundation.layout.fillMaxSize
@@ -35,7 +36,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
-class SyncEditScreenTest {
+class SyncEditScreenTest : PlatformUiTest() {
     @Test fun scheduleInputRejectsInvalidTimeAndEmptyWeekdaysWithoutDiscardingHiddenDrafts() {
         assertEquals(0, parseSyncScheduleTime("00:00"))
         assertEquals(1439, parseSyncScheduleTime("23:59"))

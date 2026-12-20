@@ -134,11 +134,11 @@ class FileDragPreviewTest : ChineseLocalizationTest() {
         onNodeWithTag("source").performMouseInput {
             moveTo(center)
             press()
-            moveTo(center + Offset(40f, 0f))
+            moveTo(center + Offset(width * 0.2f, 0f))
         }
         onNodeWithText(dragged.name).assertIsDisplayed()
         onNodeWithText(AppStrings.ui_arg0_items.format(arg0 = "2")).assertIsDisplayed()
-        onNodeWithTag("source").performMouseInput { moveTo(center + Offset(180f, 0f)) }
+        onNodeWithTag("source").performMouseInput { moveTo(center + Offset(width * 0.9f, 0f)) }
         onNodeWithText(dragged.name).assertIsDisplayed()
         onNodeWithTag("source").performMouseInput { release() }
         onNodeWithText(dragged.name).assertDoesNotExist()
@@ -166,7 +166,7 @@ class FileDragPreviewTest : ChineseLocalizationTest() {
         onNodeWithTag("source").performTouchInput {
             down(center)
             advanceEventTime(700L)
-            moveBy(Offset(60f, 30f))
+            moveBy(Offset(width * 0.2f, height * 0.1f))
         }
         onNodeWithText(file.name).assertIsDisplayed()
         val previewBounds = onNodeWithText(file.name).fetchSemanticsNode().boundsInRoot

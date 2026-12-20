@@ -79,6 +79,7 @@ private suspend fun loadAppRuntimeDependencies(koin: Koin): AppRuntimeDependenci
 
 @Composable
 fun FolderSpanAppTheme(
+    recreateOnLanguageChange: Boolean = true,
     content: @Composable () -> Unit
 ) {
     val mainState = koinInject<MainState>()
@@ -139,7 +140,7 @@ fun FolderSpanAppTheme(
         mainState.setCurrentColorSchemes(ColorSchemes(lightColorScheme, darkColorScheme))
     }
 
-    key(resolvedAppLanguage) {
+    key(if (recreateOnLanguageChange) resolvedAppLanguage else null) {
         FolderSpanTheme(
             darkTheme = resolvedDarkTheme,
             dynamicColor = allowDynamicColor,

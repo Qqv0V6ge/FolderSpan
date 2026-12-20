@@ -555,14 +555,16 @@ internal fun PluginMaterialInputs(
                     tonalElevation = 6.dp,
                 ) {
                     Column(
-                        Modifier.horizontalScroll(rememberScrollState())
-                            .verticalScroll(rememberScrollState())
+                        Modifier.verticalScroll(rememberScrollState())
                             .sizeIn(minWidth = 280.dp, maxWidth = 560.dp, maxHeight = 560.dp)
                             .padding(24.dp),
                         verticalArrangement = Arrangement.spacedBy(24.dp),
                     ) {
                         context.slot(node, "title")
-                        context.slot(node, "content")
+                        // Only the clock can overflow. Keep the action row within the page width.
+                        Box(Modifier.align(Alignment.CenterHorizontally).horizontalScroll(rememberScrollState())) {
+                            context.slot(node, "content")
+                        }
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),

@@ -6,6 +6,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
+import com.folderspan.test.PlatformUiTest
 import com.folderspan.ui.components.model.StringMapUiState
 import com.folderspan.extensions.timestampToYMDHM
 import com.folderspan.ui.state.main.SyncEndpointType
@@ -20,7 +21,7 @@ import kotlin.test.assertEquals
 import strings.AppStrings
 
 @OptIn(ExperimentalTestApi::class)
-class SyncTaskPresentationTest {
+class SyncTaskPresentationTest : PlatformUiTest() {
     @Test fun weeklyTaskShowsTimeDaysNextRunAndScheduleToggle() = runComposeUiTest {
         val scheduled = task.copy(scheduleType = SyncScheduleType.Weekly, scheduleTimeMinutes = 225,
             scheduleWeekdays = 1 or 8, nextRunAt = 1_793_708_100_000)

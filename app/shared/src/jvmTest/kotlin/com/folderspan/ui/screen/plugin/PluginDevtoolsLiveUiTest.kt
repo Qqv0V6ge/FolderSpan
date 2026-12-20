@@ -60,13 +60,10 @@ class PluginDevtoolsLiveUiTest {
                     store, files, scope, { true }, language = devtoolsLanguage,
                 )
                 val id = "org.folderspan.devtools-live"
-                var development by mutableStateOf<PluginUiNode?>(null)
-                var formal by mutableStateOf<PluginUiNode?>(null)
                 var devtoolsDark by mutableStateOf(false)
                 var formalRuntime: PluginRuntimeManager? = null
                 var formalHost: PluginHostApi? = null
                 val processes = mutableListOf<Process>()
-                val collectors = mutableListOf<Job>()
                 var log = root.resolve("service.log")
                 var pairing: String? = null
                 var browserUrl: String? = null
@@ -101,12 +98,6 @@ class PluginDevtoolsLiveUiTest {
                 fun mark(name: String) { Files.writeString(root.resolve(name), "ready\n") }
                 fun click(tag: String, text: String) {
                     onNode(hasText(text) and hasAnyAncestor(hasTestTag(tag))).performClick()
-                }
-                fun awaitText(tag: String, text: String) {
-                    waitUntil(timeoutMillis = 15_000) {
-                        (if (tag == "development") development else formal)?.nodes()?.any { it.properties["text"] == JsonPrimitive(text) } == true
-                    }
-                    onNode(hasText(text) and hasAnyAncestor(hasTestTag(tag))).assertIsDisplayed()
                 }
                 fun event(event: PluginNodeEvent) = buildJsonObject {
                     put("type", "uiEvent"); put("pageId", "main"); put("handlerId", event.handlerId)
@@ -152,21 +143,29 @@ class PluginDevtoolsLiveUiTest {
                         host.call(id, "storage.set", buildJsonObject { put("key", "settings"); putJsonObject("value") { put("owner", "formal"); put("count", 99) } })
                         runtime.send(id, buildJsonObject { put("type", "pageOpen"); put("pageId", "main") })
                     }
-                    collectors += scope.launch { environment.runtime.trees.collect { development = it[id]?.get("main") } }
-                    collectors += scope.launch { runtime.trees.collect { formal = it[id]?.get("main") } }
+                    fun developmentTree() = environment.runtime.trees.value[id]?.get("main")
+                    fun awaitText(tag: String, text: String) {
+                        val match = hasText(text) and hasAnyAncestor(hasTestTag(tag))
+                        waitUntil(timeoutMillis = 15_000) {
+                            val tree = if (tag == "development") developmentTree() else runtime.trees.value[id]?.get("main")
+                            tree?.nodes()?.any { it.properties["text"] == JsonPrimitive(text) } == true &&
+                                onAllNodes(match).fetchSemanticsNodes().isNotEmpty()
+                        }
+                        onNode(match).assertIsDisplayed()
+                    }
                     setContent {
                         MaterialTheme(colorScheme = if (devtoolsDark) darkColorScheme(primary = Color(0xff8bceff)) else lightColorScheme(primary = Color(0xff245f99))) {
                             val theme = pluginDevtoolsTheme(MaterialTheme.colorScheme, devtoolsDark)
                             SideEffect { manager.updateDevtoolsTheme(theme) }
                             Row(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                                 Box(Modifier.weight(1f).fillMaxHeight().testTag("development")) {
-                                    development?.let { tree -> PluginUiRenderer(tree, emptyMap(), { action ->
+                                    environment.runtime.trees.collectAsState().value[id]?.get("main")?.let { tree -> PluginUiRenderer(tree, emptyMap(), { action ->
                                         scope.launch { environment.sendUserEvent(id, event(action)) }
                                     }, highlight = environment.developmentHighlight.collectAsState().value,
                                         inspection = PluginPageInspection(environment, id, "main")) }
                                 }
                                 Box(Modifier.weight(1f).fillMaxHeight().testTag("formal")) {
-                                    formal?.let { tree -> PluginUiRenderer(tree, emptyMap(), { action ->
+                                    runtime.trees.collectAsState().value[id]?.get("main")?.let { tree -> PluginUiRenderer(tree, emptyMap(), { action ->
                                         scope.launch { runtime.sendUserEvent(id, event(action)) }
                                     }) }
                                 }
@@ -183,7 +182,7 @@ class PluginDevtoolsLiveUiTest {
                     awaitMarker("highlight-ready", browser)
                     val highlight = assertNotNull(environment.developmentHighlight.value)
                     assertEquals(JsonPrimitive("main"), highlight["pageId"])
-                    assertEquals(JsonPrimitive(development!!.generation), highlight["generation"])
+                    assertEquals(JsonPrimitive(assertNotNull(developmentTree()).generation), highlight["generation"])
                     mark("highlight-checked")
                     awaitMarker("breakpoint-ready", browser)
                     click("development", "Add one")
@@ -265,7 +264,7 @@ class PluginDevtoolsLiveUiTest {
                     Files.writeString(output.resolve("runtime-rollback.json"), buildJsonObject {
                         put("status", Json.encodeToJsonElement(environment.status.value))
                         put("workingRevision", workingRevision); put("originalFailure", assertNotNull(originalFailure))
-                        put("retainedTreeGeneration", assertNotNull(development).generation)
+                        put("retainedTreeGeneration", assertNotNull(developmentTree()).generation)
                         put("retainedWidgetCount", 4)
                     }.toString())
                     mark("runtime-failure-checked"); awaitMarker("runtime-target-checked", browser)
@@ -309,7 +308,6 @@ class PluginDevtoolsLiveUiTest {
                     assertEquals(JsonPrimitive(true), verification["realQuickjsBackend"])
                 } finally {
                     val owners = Thread.getAllStackTraces().keys.filter { it.name == "folderspan-plugin-development" && it !in existingOwners }
-                    collectors.forEach(Job::cancel)
                     try {
                         runBlocking {
                             try { formalRuntime?.close() }

@@ -42,7 +42,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.dialog
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.*
@@ -53,13 +55,15 @@ import kotlinx.coroutines.launch
 
 /** Layers share the plugin's owner, constraints and clipping, including nested modal content. */
 internal class PluginPageLayer {
+    var modal by mutableStateOf(true)
     var content by mutableStateOf<@Composable () -> Unit>({}, neverEqualPolicy())
 }
 
 @Composable
-internal fun PluginPageLayer(host: PluginOverlayHost, content: @Composable () -> Unit) {
+internal fun PluginPageLayer(host: PluginOverlayHost, modal: Boolean = true, content: @Composable () -> Unit) {
     val locals = currentCompositionLocalContext
     val layer = remember(host) { PluginPageLayer() }
+    layer.modal = modal
     layer.content = { CompositionLocalProvider(locals, content = content) }
     DisposableEffect(host, layer) {
         host.layers.add(layer)
@@ -68,7 +72,7 @@ internal fun PluginPageLayer(host: PluginOverlayHost, content: @Composable () ->
 }
 
 @Composable
-internal fun PluginPageLayers(host: PluginOverlayHost) {
+internal fun PluginPageLayers(host: PluginOverlayHost, page: (@Composable () -> Unit)? = null) {
     val restoreTarget = host.focusRestoreTarget
     LaunchedEffect(host, restoreTarget) {
         if (restoreTarget != null) {
@@ -83,7 +87,14 @@ internal fun PluginPageLayers(host: PluginOverlayHost) {
             host.focusRestoreTarget = null
         }
     }
-    host.layers.toList().forEach { layer -> key(layer) { layer.content() } }
+    // Keep covered content mounted for focus restoration, but expose only reachable actions.
+    val layers = host.layers.toList()
+    val topModal = layers.indexOfLast { it.modal }
+    val covered = Modifier.clearAndSetSemantics { hideFromAccessibility() }
+    if (page != null) Box(if (topModal >= 0) covered else Modifier) { page() }
+    layers.forEachIndexed { index, layer ->
+        key(layer) { Box(if (index < topModal) covered else Modifier) { layer.content() } }
+    }
 }
 
 @Composable
@@ -238,7 +249,7 @@ internal fun PluginPageAnchoredLayer(
     scrim: Color = Color.Transparent,
     content: @Composable () -> Unit,
 ) {
-    PluginPageLayer(host) {
+    PluginPageLayer(host, modal = modal) {
         val direction = LocalLayoutDirection.current
         val focus = if (modal) pluginLayerFocus(host) else null
         Box(Modifier.fillMaxSize().clipToBounds()) {

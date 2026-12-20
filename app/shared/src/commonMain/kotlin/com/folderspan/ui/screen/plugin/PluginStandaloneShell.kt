@@ -68,7 +68,8 @@ internal fun PluginStandaloneShell(
     LaunchedEffect(koin) { ensurePluginProcessRuntimeStarted(koin) }
     PluginProcessWindowEffect()
 
-    FolderSpanAppTheme {
+    // The plugin receives localeChanged. Disposing this composition would send pageClose.
+    FolderSpanAppTheme(recreateOnLanguageChange = false) {
         CrashBoundary {
             ImagePreviewHost {
                 if (accepted && runtimeState == PluginProcessRuntimeState.Ready) {
@@ -443,8 +444,11 @@ internal fun PluginPageContent(
     onAuthorizationRecovery: ((PluginAuthorizationRecovery) -> Unit)? = null,
     pluginName: String = title,
     inspection: PluginPageInspection? = null,
+    contentWindowInsets: WindowInsets = WindowInsets.safeDrawing,
 ) {
-    BoxWithConstraints(modifier.fillMaxSize().onPreviewKeyEvent { event ->
+    // Scaffold handles its own insets. Bare widgets must stay clear of the system bars.
+    val viewport = if (tree == null || tree.type == "Scaffold") modifier else modifier.windowInsetsPadding(contentWindowInsets)
+    BoxWithConstraints(viewport.fillMaxSize().onPreviewKeyEvent { event ->
         if (event.key == Key.Escape && event.type == KeyEventType.KeyUp) { onBack(); true } else false
     }) {
         val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f

@@ -176,7 +176,7 @@ class PluginLiveDevelopmentUiTest {
             start()
             stop()
             val showcase = script.parent.parent.parent.resolve("examples/sdk-showcase")
-            for (directory in listOf("src", "assets")) {
+            for (directory in listOf("src", "assets", "i18n")) {
                 Files.walk(project.resolve(directory)).use { paths -> paths.sorted(Comparator.reverseOrder()).forEach(Files::deleteIfExists) }
                 Files.walk(showcase.resolve(directory)).use { paths -> paths.forEach { path ->
                     val target = project.resolve(directory).resolve(showcase.resolve(directory).relativize(path))
@@ -191,7 +191,7 @@ class PluginLiveDevelopmentUiTest {
             link = start()
             onNodeWithText(AppStrings.plugin_dev_pair).performClick()
             waitUntil(timeoutMillis = 15_000) { current?.navigation?.pageId == "main" && !management }
-            onNodeWithText("图标图库").assertIsDisplayed()
+            onNodeWithText("Icon Gallery").assertIsDisplayed()
             screenshot("development-showcase")
             runOnIdle { management = true }
             onNodeWithText(AppStrings.plugin_dev_revoke).performClick()
@@ -212,7 +212,7 @@ class PluginLiveDevelopmentUiTest {
             collect(runtime)
             runOnIdle { management = false }
             waitUntil(timeoutMillis = 15_000) { current?.navigation?.pageId == "main" }
-            onNodeWithText("图标图库").performClick()
+            onNodeWithText("Icon Gallery").performClick()
             waitUntil(timeoutMillis = 15_000) { current?.navigation?.pageId == "icon-gallery" }
             val icons = current!!.nodes().single { it.type == "LazyVerticalGrid" }.properties.getValue("iconNames").jsonArray
             val iconIndex = icons.indexOf(JsonPrimitive("account_circle"))

@@ -17,12 +17,13 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.folderspan.plugin.validatePluginUiTree
+import com.folderspan.test.PlatformUiTest
 import kotlin.test.*
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.serialization.json.*
 
 @OptIn(ExperimentalTestApi::class)
-class PluginMaterialParityTest {
+class PluginMaterialParityTest : PlatformUiTest() {
     @Test
     fun buttonsChipsFieldsAndSelectionControlsMatchNativePixelsAndBounds() =
         runComposeUiTest(testTimeout = 5.minutes) {

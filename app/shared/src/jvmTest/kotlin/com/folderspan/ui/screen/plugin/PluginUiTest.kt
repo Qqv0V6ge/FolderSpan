@@ -2,6 +2,7 @@ package com.folderspan.ui.screen.plugin
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -357,6 +358,32 @@ class PluginUiTest {
         runOnIdle { current = tree(3, true) }
         onNodeWithText("Row 0").assertIsDisplayed()
         runOnIdle { assertEquals(0, view.lists.getValue("list").firstVisibleItemIndex) }
+    }
+
+    @Test
+    fun standaloneWidgetUsesSafeViewportAndScaffoldKeepsItsOwnInsets() = runDesktopComposeUiTest(width = 360, height = 640) {
+        val text = buildJsonObject { put("type", "Text"); put("text", "Sample") }
+        var tree by mutableStateOf(validatePluginUiTree(text, emptySet()))
+        var context: JsonObject? = null
+        setContent {
+            MaterialTheme {
+                PluginPageContent(
+                    "Plugin", PageViewState.Content, tree, emptyMap(), remember { SnackbarHostState() }, {}, {}, {},
+                    contentWindowInsets = WindowInsets(top = 48.dp, bottom = 24.dp),
+                    onContext = { context = it },
+                )
+            }
+        }
+        onNodeWithText("Sample").assertTopPositionInRootIsEqualTo(48.dp)
+        runOnIdle {
+            assertEquals(568f, context?.get("height")?.jsonPrimitive?.float)
+            tree = validatePluginUiTree(buildJsonObject {
+                put("type", "Scaffold")
+                putJsonObject("slots") { put("content", text) }
+            }, emptySet())
+        }
+        onNodeWithText("Sample").assertIsDisplayed()
+        runOnIdle { assertEquals(640f, context?.get("height")?.jsonPrimitive?.float) }
     }
 
     @Test

@@ -44,6 +44,13 @@ private fun JsonObject.number(key: String, fallback: Float) = this[key]?.jsonPri
 private fun downloadState(status: String, received: Long = 0, total: Long? = null, error: JsonObject? = null) =
     buildJsonObject { put("status", status); put("receivedBytes", received); put("totalBytes", total); put("error", error ?: JsonNull) }
 
+internal fun pluginBufferedPositionMs(position: Long, ahead: Long, duration: Long?): Long {
+    // A looping player can buffer past the end of the current iteration.
+    val end = duration ?: Long.MAX_VALUE
+    val current = position.coerceIn(0L, end)
+    return current + ahead.coerceIn(0L, end - current)
+}
+
 /** One mounted node owns the decoder, its authorized readers and every pending download. */
 internal class InlinePlayback(private val source: JsonObject, initial: JsonObject, val video: Boolean) : AutoCloseable {
     val ready = CompletableDeferred<Unit>()
@@ -137,7 +144,7 @@ internal class InlinePlayback(private val source: JsonObject, initial: JsonObjec
         return buildJsonObject {
             put("status", when { problem != null -> "error"; isPlaying -> "playing"; else -> status })
             put("positionMs", positionMs); put("durationMs", durationMs)
-            put("bufferedMs", p?.takeIf { it.hasMedia }?.let { it.positionMs + it.stats.bufferedAheadMs })
+            put("bufferedMs", p?.takeIf { it.hasMedia }?.let { pluginBufferedPositionMs(it.positionMs, it.stats.bufferedAheadMs, durationMs) })
             put("buffering", p?.isLoading == true); put("volume", volume); put("muted", muted)
             put("rate", rate); put("loop", loop); put("gainDb", gain); put("equalizer", bands)
             put("expanded", expanded); put("subtitleId", subtitleId)
@@ -152,8 +159,9 @@ internal class InlinePlayback(private val source: JsonObject, initial: JsonObjec
 
     suspend fun command(method: String, args: JsonElement, origin: PluginVideoPreviewOrigin?, scope: CoroutineScope,
         tracks: JsonArray): JsonElement = lock.withLock {
+        if (closed) throw mediaError(error?.string("code") ?: "cancelled")
         try {
-            val bound = session ?: throw mediaError(if (closed) "cancelled" else "unsupported")
+            val bound = session ?: throw mediaError("unsupported")
             bound.checkLive()
             val params = args as? JsonObject ?: JsonObject(emptyMap())
             when (method) {

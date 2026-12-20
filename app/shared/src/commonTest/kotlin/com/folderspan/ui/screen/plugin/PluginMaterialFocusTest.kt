@@ -16,12 +16,13 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.folderspan.plugin.validatePluginUiTree
+import com.folderspan.test.PlatformUiTest
 import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
 
 @OptIn(ExperimentalTestApi::class)
-class PluginMaterialFocusTest {
+class PluginMaterialFocusTest : PlatformUiTest() {
     @Test
     fun nestedDialogsTrapTabFocusAndRestoreEachPreviousInput() = runComposeUiTest {
         val level = mutableStateOf(0)
@@ -60,8 +61,10 @@ class PluginMaterialFocusTest {
         runOnIdle { level.value = 2 }
         onNodeWithTag("inner").performTextInput("inner")
         onNodeWithTag("inner").assertIsFocused().performKeyInput { pressKey(Key.Tab) }
-        onNodeWithTag("page").assertIsNotFocused()
-        onNodeWithTag("outer").assertIsNotFocused()
+        for (covered in listOf("page", "outer")) {
+            onNodeWithTag(covered).assertDoesNotExist()
+            onNodeWithTag(covered, useUnmergedTree = true).assertIsNotFocused()
+        }
         runOnIdle { assertTrue(overlays.dismissTop()) }
         onNodeWithTag("outer").assertIsFocused()
         runOnIdle { assertTrue(overlays.dismissTop()) }

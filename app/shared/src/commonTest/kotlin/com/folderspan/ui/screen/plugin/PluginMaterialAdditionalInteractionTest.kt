@@ -17,6 +17,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.folderspan.plugin.validatePluginUiTree
+import com.folderspan.test.PlatformUiTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlinx.serialization.json.Json
@@ -24,7 +25,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 
 @OptIn(ExperimentalTestApi::class)
-class PluginMaterialAdditionalInteractionTest {
+class PluginMaterialAdditionalInteractionTest : PlatformUiTest() {
     @Test
     fun bothSegmentedRowsKeepSelectionAndDisabledEventsIndependent() =
         runMaterialCases(listOf(false, true)) { multiple ->

@@ -50,8 +50,10 @@ internal fun PluginMaterialActions(
         if (adaptivePadding) Box(Modifier.layout { measurable, constraints ->
             // Measure content before padding so a fixed height cannot reduce the label to zero.
             val child = measurable.measure(constraints.copy(minHeight = 0))
-            val padding = defaultPadding.calculateTopPadding() + defaultPadding.calculateBottomPadding()
-            val height = constraints.constrainHeight(child.height + padding.roundToPx())
+            // Native PaddingValues rounds each edge separately on fractional densities.
+            val top = defaultPadding.calculateTopPadding().roundToPx()
+            val bottom = defaultPadding.calculateBottomPadding().roundToPx()
+            val height = constraints.constrainHeight(child.height + top + bottom)
             layout(child.width, height) { child.placeRelative(0, (height - child.height) / 2) }
         }) { context.slot(node, "content") }
         else context.slot(node, "content")

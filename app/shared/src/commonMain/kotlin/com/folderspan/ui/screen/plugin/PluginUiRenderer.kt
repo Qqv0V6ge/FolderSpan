@@ -351,14 +351,13 @@ internal fun PluginUiRenderer(
                     .focusGroup()
                     .onGloballyPositioned { overlays.coordinates = it }
                     .onPreviewKeyEvent { event ->
-                        if (event.key == Key.Escape && overlays.entries.isNotEmpty()) {
+                        if ((event.key == Key.Escape || event.key == Key.Back) && overlays.entries.isNotEmpty()) {
                             if (event.type == KeyEventType.KeyUp) overlays.dismissTop()
                             true
                         } else false
                     }
             ) {
-                key(stateEpoch) { context.render(tree) }
-                PluginPageLayers(overlays)
+                PluginPageLayers(overlays) { key(stateEpoch) { context.render(tree) } }
             }
         }
     }

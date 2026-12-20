@@ -16,13 +16,14 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.folderspan.plugin.PLUGIN_UI_MAX_NODES
 import com.folderspan.plugin.validatePluginUiTree
+import com.folderspan.test.PlatformUiTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.serialization.json.*
 
 @OptIn(ExperimentalTestApi::class)
-class PluginLazyListTest {
+class PluginLazyListTest : PlatformUiTest() {
     @Test
     fun visibleItemsTakePriorityOverWindowOverscan() {
         assertEquals(0 to 336, pluginLazyWindowRange(5000, 0, 319))
@@ -87,7 +88,12 @@ class PluginLazyListTest {
                 val visible = if (grid) view.grids.getValue("dense").layoutInfo.visibleItemsInfo.map { it.index }
                     else view.lists.getValue("dense").layoutInfo.visibleItemsInfo.map { it.index }
                 val start = current.value.integer("firstItemIndex")
-                assertEquals(if (grid) 320 else 640, visible.size)
+                // Compose rounds each cell to physical pixels before filling the viewport.
+                val expected = with(density) {
+                    val cell = extent.dp.roundToPx()
+                    (640.dp.roundToPx() + cell - 1) / cell * if (grid) 8 else 1
+                }
+                assertEquals(expected, visible.size)
                 assertTrue(visible.all { it in start until start + current.value.children.size })
                 assertEquals(1, requests.size)
                 println("UI_TEST_ASSERTIONS:dense:grid=$grid:horizontal=$horizontal:visible=${visible.size}:loaded=${current.value.children.size}:requests=${requests.size}")

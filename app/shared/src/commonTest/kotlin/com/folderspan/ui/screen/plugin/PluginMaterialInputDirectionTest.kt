@@ -7,6 +7,7 @@ package com.folderspan.ui.screen.plugin
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Slider
@@ -18,22 +19,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
-import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.folderspan.plugin.validatePluginUiTree
+import com.folderspan.test.PlatformUiTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -44,7 +47,7 @@ import kotlinx.serialization.json.float
 import kotlinx.serialization.json.jsonPrimitive
 
 @OptIn(ExperimentalTestApi::class)
-class PluginMaterialInputDirectionTest {
+class PluginMaterialInputDirectionTest : PlatformUiTest() {
     @Test
     fun sliderKeyboardAndAccessibilityValuesMatchNativeInBothLayoutDirections() =
         runMaterialCases(listOf("Slider", "RangeSlider", "VerticalSlider")) { component ->
@@ -68,8 +71,8 @@ class PluginMaterialInputDirectionTest {
                             .copy(generation = 1)
                     setContent {
                         CompositionLocalProvider(LocalLayoutDirection provides direction) {
-                            MaterialTheme {
-                                Box(Modifier.size(400.dp, 400.dp)) {
+                            MaterialExpressiveTheme {
+                                Box(Modifier.size(400.dp).testTag("slider-area")) {
                                     if (plugin.value)
                                         PluginUiRenderer(
                                             tree,
@@ -120,34 +123,42 @@ class PluginMaterialInputDirectionTest {
                     }
                     val progress =
                         SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)
-                    fun edit() {
+                    fun edit(events: List<Float>) {
                         val control = onAllNodes(progress)[0]
                         control.performSemanticsAction(SemanticsActions.SetProgress) {
                             assertTrue(it(0.5f))
                         }
                         control.performSemanticsAction(SemanticsActions.RequestFocus) { it() }
                         control.assertIsFocused().performKeyInput { pressKey(Key.DirectionRight) }
-                        control.performTouchInput {
-                            if (component == "VerticalSlider") {
-                                swipe(
-                                    Offset(center.x, height * 0.8f),
-                                    Offset(center.x, height * 0.2f),
-                                )
-                            } else {
-                                swipe(
-                                    Offset(width * 0.2f, center.y),
-                                    Offset(width * 0.8f, center.y),
-                                )
+                        waitForIdle()
+                        val beforeDrag = events.size
+                        // RangeSlider 的进度语义只覆盖滑块。沿整条轨道拖到各个刻度并等待状态回写。
+                        val area = onNodeWithTag("slider-area")
+                        val thumb = control.fetchSemanticsNode().boundsInRoot.center -
+                            area.fetchSemanticsNode().boundsInRoot.topLeft
+                        listOf(0.1f, 0.25f, 0.5f, 0.75f).forEachIndexed { index, fraction ->
+                            area.performTouchInput {
+                                val point = if (component == "VerticalSlider") {
+                                    Offset(thumb.x, height * (1f - fraction))
+                                } else {
+                                    val x = if (direction == LayoutDirection.Rtl) 1f - fraction else fraction
+                                    Offset(width * x, thumb.y)
+                                }
+                                if (index == 0) down(point) else moveTo(point)
                             }
+                            waitForIdle()
                         }
+                        area.performTouchInput { up() }
+                        waitForIdle()
+                        assertTrue(events.size > beforeDrag, "$component/$direction drag")
                     }
-                    edit()
+                    edit(values)
                     runOnIdle { plugin.value = false }
-                    edit()
+                    edit(nativeValues)
                     assertEquals(
                         nativeValues,
                         values,
-                        "$component/$direction keyboard and SetProgress",
+                        "$component/$direction keyboard, SetProgress and drag",
                     )
                 }
             }

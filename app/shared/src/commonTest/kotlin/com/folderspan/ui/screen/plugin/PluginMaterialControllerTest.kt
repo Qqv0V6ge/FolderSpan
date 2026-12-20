@@ -2,6 +2,7 @@ package com.folderspan.ui.screen.plugin
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -9,11 +10,12 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.folderspan.plugin.validatePluginUiTree
+import com.folderspan.test.PlatformUiTest
 import kotlin.test.*
 import kotlinx.serialization.json.*
 
 @OptIn(ExperimentalTestApi::class)
-class PluginMaterialControllerTest {
+class PluginMaterialControllerTest : PlatformUiTest() {
     @Test
     fun snackbarReturnsNativeActionResultAndDoesNotReplayCommandsOnRerender() = runComposeUiTest {
         val source =
@@ -121,7 +123,10 @@ class PluginMaterialControllerTest {
                 val events = mutableListOf<PluginNodeEvent>()
                 setContent {
                     MaterialTheme {
-                        PluginUiRenderer(current, emptyMap(), events::add, overlays = overlays)
+                        PluginUiRenderer(
+                            current, emptyMap(), events::add,
+                            modifier = Modifier.width(360.dp), overlays = overlays,
+                        )
                     }
                 }
                 onNodeWithText("Dialog body").assertIsDisplayed()
@@ -134,8 +139,8 @@ class PluginMaterialControllerTest {
                     assertTrue(overlays.dismissTop())
                     assertEquals("dismiss", events.single().handlerId)
                 }
-                onNodeWithText("Confirm").performClick()
-                runOnIdle { assertEquals("confirm", events.last().handlerId) }
+                onNodeWithText("Confirm").assertIsDisplayed().performClick()
+                runOnIdle { assertEquals(listOf("dismiss", "confirm"), events.map { it.handlerId }, component) }
             }
         }
 
@@ -160,6 +165,7 @@ class PluginMaterialControllerTest {
         }
         onNodeWithText("Tooltip body").assertIsDisplayed()
         runOnIdle { current = tree(true) }
+        waitForIdle()
         waitUntil(timeoutMillis = 3000) {
             events.any { it.value.jsonObject["commandId"] == JsonPrimitive(2) } &&
                 events.any {
@@ -248,6 +254,7 @@ class PluginMaterialControllerTest {
             component,
         )
         runOnIdle { current = tree(2, "hide") }
+        waitForIdle()
         waitUntil(timeoutMillis = 5000) {
             events.any { it.value.jsonObject["commandId"] == JsonPrimitive(2) }
         }

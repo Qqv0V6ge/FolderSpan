@@ -58,7 +58,7 @@ class FileDragDropTest : ChineseLocalizationTest() {
         onNodeWithTag("source").performTouchInput {
             down(center)
             advanceEventTime(700L)
-            moveBy(Offset(60f, 0f))
+            moveBy(Offset(width * 0.3f, 0f))
         }
         runOnIdle {
             assertEquals(2, FileDropSessionRegistry.session.value?.files?.size)
@@ -112,7 +112,7 @@ class FileDragDropTest : ChineseLocalizationTest() {
         onNodeWithTag("source").performMouseInput {
             moveTo(center)
             press()
-            moveTo(center + Offset(60f, 0f))
+            moveTo(center + Offset(width * 0.3f, 0f))
         }
         runOnIdle { assertEquals(1, FileDropSessionRegistry.session.value?.files?.size) }
         onNodeWithTag("source").performMouseInput { release() }
@@ -154,7 +154,7 @@ class FileDragDropTest : ChineseLocalizationTest() {
         }
         onNodeWithTag("source").performTouchInput {
             down(center)
-            moveBy(Offset(0f, 60f))
+            moveBy(Offset(0f, height * 0.3f))
             up()
         }
         runOnIdle { assertNull(FileDropSessionRegistry.session.value) }
@@ -196,7 +196,7 @@ class FileDragDropTest : ChineseLocalizationTest() {
             press()
         }
         runOnIdle { selected.clear() }
-        onNodeWithTag("source").performMouseInput { moveTo(center + Offset(160f, 0f)) }
+        onNodeWithTag("source").performMouseInput { moveTo(center + Offset(width * 0.8f, 0f)) }
         waitForIdle()
         onNodeWithTag("source").performMouseInput { release() }
         runOnIdle {
