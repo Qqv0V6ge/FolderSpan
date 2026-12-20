@@ -4,6 +4,8 @@ import com.folderspan.service.http.server.linkshare.LinkShareHttpHeader
 import com.folderspan.service.http.server.linkshare.LinkShareHttpRequest
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponse
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponseBody
+import com.folderspan.ui.state.main.TEXT_SHARE_OFFER
+import com.folderspan.ui.state.main.TEXT_SHARE_READ
 
 internal const val DEVICE_SHARE_APPROVAL_MAX_REQUEST_BODY_BYTES = 64L * 1024L
 private const val DEVICE_SHARE_HEARTBEAT_PATH = "/api/share/heartbeat"
@@ -11,7 +13,9 @@ private const val DEVICE_SHARE_HEARTBEAT_PATH = "/api/share/heartbeat"
 internal suspend fun RawHttpApiDispatcher.dispatchDeviceShareApproval(
     request: LinkShareHttpRequest,
 ): LinkShareHttpResponse {
-    if (request.path != DEVICE_SHARE_HEARTBEAT_PATH) {
+    if (request.path != DEVICE_SHARE_HEARTBEAT_PATH &&
+        !(request.scheme == "https" && (request.path == TEXT_SHARE_OFFER || request.path == TEXT_SHARE_READ))
+    ) {
         return LinkShareHttpResponse.bytes(statusCode = 404)
     }
     val rawResponse = dispatch(
@@ -24,6 +28,7 @@ internal suspend fun RawHttpApiDispatcher.dispatchDeviceShareApproval(
             headers = request.headers.mapValues { (_, values) -> values.firstOrNull().orEmpty() },
             body = request.readApprovalBody(),
             remoteHost = request.remoteHost,
+            isTlsApproval = request.scheme == "https",
         )
     )
     val responseBody = when (val body = rawResponse.body) {

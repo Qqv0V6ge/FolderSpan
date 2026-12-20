@@ -1,5 +1,8 @@
 package com.folderspan.clipboard
 
+import platform.Foundation.NSNotificationCenter
+import platform.Foundation.NSOperationQueue
+import platform.UIKit.UIPasteboardChangedNotification
 import platform.Foundation.NSURL
 import platform.UIKit.UIPasteboard
 
@@ -49,4 +52,15 @@ actual suspend fun readClipboardContent(): ClipboardContent? {
 
     if (texts.isEmpty() && filePaths.isEmpty()) return null
     return ClipboardContent(texts = texts, filePaths = filePaths)
+}
+
+internal actual fun observePasteAvailability(onChanged: (Boolean) -> Unit): () -> Unit {
+    val pasteboard = UIPasteboard.generalPasteboard
+    fun update() = onChanged(pasteboard.hasStrings || pasteboard.hasImages || pasteboard.hasURLs)
+    val center = NSNotificationCenter.defaultCenter
+    val observer = center.addObserverForName(UIPasteboardChangedNotification, pasteboard, NSOperationQueue.mainQueue) {
+        update()
+    }
+    update()
+    return { center.removeObserver(observer) }
 }

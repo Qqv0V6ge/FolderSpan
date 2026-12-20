@@ -22,7 +22,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.folderspan.ProContentProviders
 import com.folderspan.ui.components.drawer.AppDrawerContainer
+import com.folderspan.ui.components.drawer.ClipboardOpenDialogs
+import com.folderspan.ui.components.drawer.ClipboardTextEntryMode
 import com.folderspan.ui.components.drawer.ClipboardUrlDownloadDialogHost
+import com.folderspan.ui.components.drawer.rememberClipboardOpenState
+import com.folderspan.ui.screen.device.ExternalTransferText
+import com.folderspan.ui.screen.device.IncomingTextShareDialog
 import com.folderspan.ui.components.file.FileDragPreview
 import com.folderspan.ui.components.file.FileSelectorDependencies
 import com.folderspan.ui.components.file.LocalFileSelectorDependencies
@@ -39,6 +44,7 @@ import com.folderspan.ui.components.dialog.FileWarningOperationDialog
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import strings.AppStrings
 import com.folderspan.utils.WindowSizeClass
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -54,6 +60,9 @@ fun MainScreen(
     val fileDragSession by FileDropSessionRegistry.session.collectAsState()
     val dropConflictVisible by fileState.dropOperationState.isWarningOperationDialog.collectAsState()
     val dropSnackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val downloadCoordinator = koinInject<ClipboardUrlDownloadCoordinator>()
+    val clipboardOpenState = rememberClipboardOpenState(fileState, koinInject(), downloadCoordinator, koinInject())
     val dragEntryWidth = with(LocalDensity.current) { 32.dp.toPx() }
     val dragNearDrawer = fileDragSession?.let { it.horizontal <= dragEntryWidth } == true
     LaunchedEffect(dragNearDrawer) {
@@ -176,7 +185,7 @@ fun MainScreen(
                         drawerState = compactDrawerState,
                         gesturesEnabled = fileDragSession == null,
                         drawerContent = {
-                            AppDrawerContainer()
+                            AppDrawerContainer(clipboardOpenState)
                         },
                     ) {
                         homeNavigatorContent()
@@ -188,7 +197,7 @@ fun MainScreen(
                             enter = expandHorizontally() + fadeIn(),
                             exit = shrinkHorizontally() + fadeOut(),
                         ) {
-                            AppDrawerContainer()
+                            AppDrawerContainer(clipboardOpenState)
                         }
                         homeNavigatorContent()
                     }
@@ -196,7 +205,17 @@ fun MainScreen(
                 SnackbarHost(dropSnackbarHostState, Modifier.align(Alignment.BottomCenter))
                 FileDragPreview(fileDragSession)
             }
-            val downloadCoordinator = koinInject<ClipboardUrlDownloadCoordinator>()
+            ClipboardOpenDialogs(clipboardOpenState)
+            IncomingTextShareDialog()
+            ExternalTransferText(
+                onOpen = {
+                    mainState.collapseDrawerAfterNavigation()
+                    mainState.navigator?.popToRoot()
+                    clipboardOpenState.dispatchContent(it, ClipboardTextEntryMode.Open)
+                },
+                onDownload = { mainState.openUrlDownloadDraft(it) },
+                onSent = { scope.launch { dropSnackbarHostState.showSnackbar(AppStrings.device_message_delivered) } },
+            )
             val downloadState by downloadCoordinator.state.collectAsState()
             ClipboardUrlDownloadDialogHost(downloadState, downloadCoordinator)
         }

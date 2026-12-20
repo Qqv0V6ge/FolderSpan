@@ -51,12 +51,13 @@ fun FilterSheetFrame(
     resetButtonModifier: Modifier = Modifier,
     applyButtonModifier: Modifier = Modifier,
     footerSlot: (@Composable ColumnScope.() -> Unit)? = null,
+    pinActions: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
+            .then(if (pinActions) Modifier else Modifier.verticalScroll(rememberScrollState()))
             .padding(horizontal = 24.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -97,7 +98,15 @@ fun FilterSheetFrame(
             )
         }
 
-        content()
+        if (pinActions) {
+            Column(
+                modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                content = content,
+            )
+        } else {
+            content()
+        }
 
         Row(
             modifier = Modifier.fillMaxWidth(),

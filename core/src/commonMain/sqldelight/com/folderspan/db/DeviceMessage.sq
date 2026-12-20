@@ -31,6 +31,85 @@ CREATE TABLE DeviceConversation (
 CREATE INDEX DeviceConversation_recent_idx
 ON DeviceConversation(lastMessageAtMillis DESC, peerDeviceId);
 
+CREATE TABLE DeviceConversationAttachment (
+    localId INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    peerDeviceId TEXT NOT NULL,
+    direction TEXT NOT NULL CHECK (direction IN ('Incoming', 'Outgoing')),
+    batchId TEXT NOT NULL,
+    itemId TEXT NOT NULL,
+    name TEXT NOT NULL,
+    size INTEGER NOT NULL CHECK (size >= 0),
+    status TEXT NOT NULL,
+    localPath TEXT,
+    modifiedAtMillis INTEGER,
+    sha256 TEXT,
+    taskKey INTEGER,
+    bytesTransferred INTEGER NOT NULL CHECK (bytesTransferred BETWEEN 0 AND size),
+    eventSequence INTEGER NOT NULL CHECK (eventSequence >= 0),
+    sentAtMillis INTEGER NOT NULL,
+    isRead INTEGER AS Boolean NOT NULL,
+    UNIQUE (peerDeviceId, direction, batchId, itemId)
+);
+
+CREATE INDEX DeviceConversationAttachment_peer_page_idx
+ON DeviceConversationAttachment(peerDeviceId, sentAtMillis DESC, localId ASC);
+
+-- 附件使用负游标，旧消息的本地编号与翻页顺序保持不变。
+CREATE VIEW DeviceTimeline AS
+SELECT localId, peerDeviceId, sentAtMillis, body FROM DeviceMessage
+UNION ALL
+SELECT -localId AS localId, peerDeviceId, sentAtMillis, name AS body
+FROM DeviceConversationAttachment;
+
+insertAttachment:
+INSERT OR IGNORE INTO DeviceConversationAttachment (
+    peerDeviceId, direction, batchId, itemId, name, size, status, localPath, modifiedAtMillis,
+    sha256, taskKey, bytesTransferred, eventSequence, sentAtMillis, isRead
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+selectAttachment:
+SELECT * FROM DeviceConversationAttachment
+WHERE peerDeviceId = ? AND direction = ? AND batchId = ? AND itemId = ?;
+
+updateAttachment:
+UPDATE DeviceConversationAttachment
+SET status = :status, localPath = :localPath, modifiedAtMillis = :modifiedAtMillis,
+    sha256 = :sha256, taskKey = :taskKey, bytesTransferred = :bytesTransferred,
+    eventSequence = :eventSequence
+WHERE peerDeviceId = :peerDeviceId AND direction = :direction AND batchId = :batchId AND itemId = :itemId
+  AND name = :name AND size = :size AND eventSequence < :eventSequence
+  AND status NOT IN ('Saved', 'Rejected', 'Cancelled', 'Failed');
+
+recoverAttachments:
+UPDATE DeviceConversationAttachment
+SET status = 'Unconfirmed'
+WHERE status = 'Saving' OR (direction = 'Outgoing' AND status = 'Waiting');
+
+selectPendingAttachments:
+SELECT * FROM DeviceConversationAttachment
+WHERE peerDeviceId = ? AND direction = 'Outgoing'
+  AND status IN ('Waiting', 'Saving', 'Paused', 'Viewed', 'Unconfirmed')
+ORDER BY localId DESC LIMIT ? OFFSET ?;
+
+selectMessagesByIds:
+SELECT * FROM DeviceMessage WHERE localId IN ?;
+
+selectAttachmentsByIds:
+SELECT * FROM DeviceConversationAttachment WHERE localId IN ?;
+
+countNewer:
+SELECT COUNT(*) FROM DeviceTimeline
+WHERE peerDeviceId = :peerDeviceId
+  AND (sentAtMillis > :sentAtMillis OR (sentAtMillis = :sentAtMillis AND localId > :localId));
+
+markAttachmentsRead:
+UPDATE DeviceConversationAttachment
+SET isRead = 1
+WHERE peerDeviceId = ? AND direction = 'Incoming' AND isRead = 0;
+
+deleteAttachments:
+DELETE FROM DeviceConversationAttachment WHERE peerDeviceId = ?;
+
 insertOutgoing:
 INSERT OR IGNORE INTO DeviceMessage (
     messageId,
@@ -72,23 +151,59 @@ FROM DeviceMessage
 WHERE localId = ?;
 
 selectPage:
-SELECT *
-FROM DeviceMessage
-WHERE peerDeviceId = ?
+SELECT localId FROM DeviceTimeline
+WHERE peerDeviceId = :peerDeviceId AND (:search = '' OR instr(lower(body), lower(:search)) > 0)
 ORDER BY sentAtMillis DESC, localId DESC
-LIMIT ? OFFSET ?;
+LIMIT :pageSize OFFSET :pageOffset;
+
+selectConversationMatches:
+SELECT peerDeviceId, COUNT(*) AS matches FROM DeviceTimeline
+WHERE instr(lower(body), lower(:search)) > 0
+GROUP BY peerDeviceId;
+
+-- Keep the timeline's signed IDs so a filtered result can locate its original page.
+selectFilteredPage:
+SELECT localId FROM (
+    SELECT localId, sentAtMillis, body, direction, status, '' AS batchKey FROM DeviceMessage
+    WHERE peerDeviceId = :peerDeviceId
+    UNION ALL
+    SELECT -localId AS localId, sentAtMillis, name AS body, direction, status, direction || ':' || batchId AS batchKey
+    FROM DeviceConversationAttachment
+    WHERE peerDeviceId = :peerDeviceId
+) AS history
+WHERE (:search = '' OR instr(lower(body), lower(:search)) > 0)
+  AND (:direction = '' OR direction = :direction)
+  AND sentAtMillis >= :sinceMillis
+  AND sentAtMillis <= :throughMillis
+  AND (:kind = 'All' OR :kind = CASE
+    WHEN localId < 0 THEN CASE
+      WHEN lower(substr(body, -4)) IN ('.jpg', '.png', '.gif', '.bmp', '.svg', '.tif')
+        OR lower(substr(body, -5)) IN ('.jpeg', '.webp', '.heic', '.avif', '.tiff') THEN 'Image'
+      ELSE 'File' END
+    WHEN instr(lower(body), 'https://') > 0 OR instr(lower(body), 'http://') > 0 THEN 'Link'
+    ELSE 'Text' END)
+  AND (:state = 'All' OR :state = CASE
+    WHEN status IN ('Waiting', 'Viewed', 'Saving', 'Paused') AND batchKey NOT IN :activeBatches THEN 'Failed'
+    WHEN status IN ('Waiting', 'Viewed') THEN 'Waiting'
+    WHEN status IN ('Sending', 'Saving', 'Paused') THEN 'Active'
+    WHEN status IN ('Received', 'Delivered', 'Saved') THEN 'Complete'
+    WHEN status IN ('Failed', 'Unconfirmed') THEN 'Failed'
+    WHEN status IN ('Rejected', 'Cancelled') THEN 'Cancelled' END)
+ORDER BY CASE WHEN :oldestFirst = 1 THEN sentAtMillis END ASC,
+         CASE WHEN :oldestFirst = 1 THEN localId END ASC,
+         sentAtMillis DESC, localId DESC
+LIMIT :pageSize OFFSET :pageOffset;
 
 selectPageBefore:
-SELECT *
-FROM DeviceMessage
-WHERE peerDeviceId = ?
-  AND (sentAtMillis < ? OR (sentAtMillis = ? AND localId < ?))
+SELECT localId FROM DeviceTimeline
+WHERE peerDeviceId = :peerDeviceId
+  AND (sentAtMillis < :sentAtMillis OR (sentAtMillis = :sentAtMillis AND localId < :localId))
 ORDER BY sentAtMillis DESC, localId DESC
-LIMIT ?;
+LIMIT :pageSize;
 
 countByPeer:
 SELECT COUNT(*)
-FROM DeviceMessage
+FROM DeviceTimeline
 WHERE peerDeviceId = ?;
 
 updateOutgoingStatus:

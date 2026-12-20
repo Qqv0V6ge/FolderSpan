@@ -4,6 +4,7 @@ import strings.AppStrings
 
 import androidx.compose.ui.unit.dp
 import com.folderspan.test.ChineseLocalizationTest
+import io.github.skeptick.libres.LibresSettings
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -70,6 +71,27 @@ class WelcomeAgreementScreenTest : ChineseLocalizationTest() {
         assertTrue(AppStrings.agreement_user_remote_services.contains("仅在包含插件运行环境的版本中"))
         assertTrue(AppStrings.agreement_privacy_third_parties.contains("在被授予的范围内"))
         assertFalse(combinedText.contains("proMain"))
+    }
+
+    @Test
+    fun bothLanguagesExplainAttachmentHistoryAndForwarding() {
+        for (language in listOf("en", "zhHans")) {
+            LibresSettings.languageCode = language
+            val privacy = welcomeAgreementDocument(WelcomeAgreementDocumentType.PrivacyPolicy)
+            val messages = AppStrings.agreement_privacy_devices
+            assertTrue(messages in privacy.paragraphs)
+            if (language == "zhHans") {
+                assertTrue(messages.contains("附件名称和大小"))
+                assertTrue(messages.contains("发送给新指定的设备"))
+                assertTrue(messages.contains("已保存的文件、独立任务和对端副本仍会保留"))
+                assertTrue(AppStrings.agreement_privacy_clipboard_and_imports.contains("在你确认后发送给指定设备"))
+            } else {
+                assertTrue(messages.contains("attachment names and sizes"))
+                assertTrue(messages.contains("the new device you choose"))
+                assertTrue(messages.contains("Saved files, separate tasks and copies on the other device remain"))
+                assertTrue(AppStrings.agreement_privacy_clipboard_and_imports.contains("after your confirmation"))
+            }
+        }
     }
 
     @Test

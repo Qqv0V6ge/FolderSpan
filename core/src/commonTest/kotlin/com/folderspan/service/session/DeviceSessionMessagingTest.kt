@@ -935,12 +935,12 @@ private suspend fun createTestSessionMessageSide(
     )
 }
 
-private enum class TestDeviceSessionCarrier {
+internal enum class TestDeviceSessionCarrier {
     ContinuousByteStream,
     WebRtcDataChannel,
 }
 
-private class DeviceSessionPeerTestPair(
+internal class DeviceSessionPeerTestPair(
     private val carrier: TestDeviceSessionCarrier = TestDeviceSessionCarrier.ContinuousByteStream,
 ) {
     private val plan = DeviceSessionWindowPlan(

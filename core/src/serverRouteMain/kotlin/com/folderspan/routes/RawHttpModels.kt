@@ -11,6 +11,7 @@ data class RawHttpRequest(
     val body: ByteArray = byteArrayOf(),
     val bodyReader: RawHttpRequestBodyReader? = null,
     val remoteHost: String? = null,
+    val isTlsApproval: Boolean = false,
 ) {
     fun header(name: String): String? = headers[name.lowercase()]
 

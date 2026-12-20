@@ -13,6 +13,7 @@ import com.folderspan.ui.navigation.AppRoute
 import com.folderspan.ui.navigation.AppRoutePayloadStore
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.MutableAppNavigator
+import com.folderspan.ui.screen.device.DeviceMessagesScreen
 import com.folderspan.ui.screen.file.filter.FileFilterScreen
 import com.folderspan.ui.screen.file.share.FileShareManageScreen
 import com.folderspan.utils.SettingsUtils
@@ -33,6 +34,10 @@ class ToolboxScreenTest {
             }
         }
 
+        onNodeWithText(AppStrings.transfer_assistant).assertIsDisplayed().performClick()
+        val assistant = assertIs<AppRoute.Payload>(navigator.currentRoute)
+        assertIs<DeviceMessagesScreen>(AppRoutePayloadStore.resolve(assistant))
+        navigator.pop()
         onNodeWithText(AppStrings.ui_device_management).assertIsDisplayed()
         onNodeWithText(AppStrings.ui_cross_network_management).assertDoesNotExist()
         onNodeWithText(AppStrings.ui_filter_type).performScrollTo().performClick()

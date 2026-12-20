@@ -77,8 +77,12 @@ async function execute(data) {
       if (/^\s*(INSERT|REPLACE)\b/i.test(data.sql)) {
         lastInsertRowId = db.exec("SELECT last_insert_rowid()")[0].values[0][0];
       }
+      // WebWorkerDriver reads the affected row count from the first cell, before export resets it.
+      const result = results[0] ?? (/^\s*(INSERT|REPLACE|UPDATE|DELETE)\b/i.test(data.sql)
+        ? { values: [[db.getRowsModified()]] }
+        : { values: [] });
       if (!inTransaction && !/^\s*(select\b|pragma\s+user_version\s*$)/i.test(data.sql)) await saveDatabase();
-      return results[0] ?? { values: [] };
+      return result;
     case "begin_transaction":
       results = db.exec("BEGIN TRANSACTION;");
       inTransaction = true;

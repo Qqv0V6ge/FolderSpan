@@ -42,6 +42,27 @@ class DeviceMessageTransferCoordinatorTest {
     }
 
     @Test
+    fun forwardingOriginalTextCreatesAnIndependentMessageForTheSelectedPeer() = runTest {
+        val fixture = createLoopbackFixture(chunkBytes = 12)
+        val source = fixture.senderStore.persistIncoming(
+            "original-peer",
+            prepareDeviceMessage("  first\nhttps://example.test/a?b=c  ", "original-message-01", NOW),
+            NOW,
+            isRead = false,
+        ).message
+
+        val forwarded = fixture.service.send(ENDPOINT, source.body).getOrThrow()
+        val received = fixture.receiverStore.page(PEER, 10).single()
+
+        assertTrue(source.messageId != forwarded.messageId)
+        assertEquals(forwarded.messageId, received.messageId)
+        assertEquals(source.body, received.body)
+        assertEquals(PEER, forwarded.peerDeviceId)
+        assertEquals(source, fixture.senderStore.page("original-peer", 10).single())
+        assertEquals(0L, fixture.receiverStore.count("original-peer"))
+    }
+
+    @Test
     fun offlineSendCreatesNoOutgoingRecord() = runTest {
         val store = FakeDeviceMessageStore()
         val service = DeviceMessageService(store, DeviceMessageLiveEndpointRegistry()) { NOW }

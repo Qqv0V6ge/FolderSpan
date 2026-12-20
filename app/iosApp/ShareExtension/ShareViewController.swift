@@ -360,20 +360,29 @@ private enum ShareAttachmentLoader {
             return
         }
 
+        // A generic UIImage provider can return an archived UIKit object instead of an image file.
+        if typeIdentifier == UTType.image.identifier {
+            provider.loadItem(forTypeIdentifier: typeIdentifier, options: nil) { object, _ in
+                let image = (object as? UIImage) ?? (object as? Data).flatMap { UIImage(data: $0) }
+                let name = (provider.suggestedName as NSString?)?.deletingPathExtension
+                completion(writer.write(data: image?.pngData(), suggestedName: name, type: UTType.png.identifier))
+            }
+            return
+        }
         provider.loadInPlaceFileRepresentation(forTypeIdentifier: typeIdentifier) { url, _, _ in
-            if let url, writer.copyItem(from: url, suggestedName: provider.suggestedName) {
+            if let url, writer.copyItem(from: url, suggestedName: provider.suggestedName, type: typeIdentifier) {
                 completion(true)
                 return
             }
 
             provider.loadFileRepresentation(forTypeIdentifier: typeIdentifier) { url, _ in
-                if let url, writer.copyItem(from: url, suggestedName: provider.suggestedName) {
+                if let url, writer.copyItem(from: url, suggestedName: provider.suggestedName, type: typeIdentifier) {
                     completion(true)
                     return
                 }
 
                 provider.loadDataRepresentation(forTypeIdentifier: typeIdentifier) { data, _ in
-                    completion(writer.write(data: data, suggestedName: provider.suggestedName))
+                    completion(writer.write(data: data, suggestedName: provider.suggestedName, type: typeIdentifier))
                 }
             }
         }
@@ -415,10 +424,10 @@ private final class SharedImportBatchWriter {
         }
     }
 
-    func copyItem(from sourceURL: URL, suggestedName: String?) -> Bool {
+    func copyItem(from sourceURL: URL, suggestedName: String?, type: String) -> Bool {
         let destinationURL = reserveDestination(
             sourceName: sourceURL.lastPathComponent,
-            suggestedName: suggestedName
+            suggestedName: suggestedName, type: type
         )
         let accessed = sourceURL.startAccessingSecurityScopedResource()
         defer {
@@ -436,9 +445,9 @@ private final class SharedImportBatchWriter {
         }
     }
 
-    func write(data: Data?, suggestedName: String?) -> Bool {
+    func write(data: Data?, suggestedName: String?, type: String) -> Bool {
         guard let data else { return false }
-        let destinationURL = reserveDestination(sourceName: nil, suggestedName: suggestedName)
+        let destinationURL = reserveDestination(sourceName: nil, suggestedName: suggestedName, type: type)
         do {
             try data.write(to: destinationURL, options: .atomic)
             return true
@@ -475,11 +484,11 @@ private final class SharedImportBatchWriter {
         try? fileManager.removeItem(at: stagingURL)
     }
 
-    private func reserveDestination(sourceName: String?, suggestedName: String?) -> URL {
+    private func reserveDestination(sourceName: String?, suggestedName: String?, type: String) -> URL {
         lock.lock()
         defer { lock.unlock() }
 
-        let requestedName = sanitize(sourceName) ?? sanitize(suggestedName) ?? "shared-file"
+        let requestedName = SharedAttachmentName.resolve(source: sourceName, suggested: suggestedName, typeIdentifier: type)
         let requestedURL = URL(fileURLWithPath: requestedName)
         let baseName = requestedURL.deletingPathExtension().lastPathComponent
         let pathExtension = requestedURL.pathExtension
@@ -495,13 +504,5 @@ private final class SharedImportBatchWriter {
 
         reservedNames.insert(candidate)
         return stagingURL.appendingPathComponent(candidate)
-    }
-
-    private func sanitize(_ name: String?) -> String? {
-        let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        guard !trimmed.isEmpty else { return nil }
-        let invalid = CharacterSet.controlCharacters.union(CharacterSet(charactersIn: "/:"))
-        let cleaned = trimmed.unicodeScalars.map { invalid.contains($0) ? "-" : String($0) }.joined()
-        return cleaned.isEmpty ? nil : cleaned
     }
 }

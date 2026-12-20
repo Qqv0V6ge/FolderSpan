@@ -41,6 +41,7 @@ import com.seiko.imageloader.rememberImagePainter
 fun FileShareSelectFilesDialog(
     openPath: String,
     initialSelectionUiState: FileSelectionUiState = FileSelectionUiState(),
+    title: String = AppStrings.ui_choose_share_files,
     onDismiss: () -> Unit,
     onConfirm: (FileSelectionUiState) -> Unit
 ) {
@@ -58,7 +59,7 @@ fun FileShareSelectFilesDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = AppStrings.ui_choose_share_files,
+                text = title,
                 style = MaterialTheme.typography.headlineSmall,
             )
         },

@@ -28,7 +28,6 @@ import com.folderspan.root.RootManager
 import com.folderspan.service.BackgroundService
 import com.folderspan.share.ShareIntentHandler
 import com.folderspan.shizuku.ShizukuManager
-import com.folderspan.ui.navigation.AppRoute
 import com.folderspan.ui.screen.file.share.FileShareScreen
 import com.folderspan.ui.state.file.FileShareState
 import com.folderspan.ui.state.file.FileState
@@ -244,8 +243,6 @@ class MainActivity : ComponentActivity() {
             shareIntentHandler.prepare(intent)
             if (shareIntentHandler.opensFileShareScreen(intent)) {
                 mainState.requestOpenScreen(FileShareScreen)
-            } else {
-                mainState.requestOpenScreen(AppRoute.Home)
             }
         }
     }

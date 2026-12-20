@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Devices
+import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Language
@@ -43,6 +44,7 @@ import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.currentOrThrow
+import com.folderspan.ui.screen.device.DeviceMessagesScreen
 import com.folderspan.ui.screen.device.DeviceScreen
 import com.folderspan.ui.screen.file.filter.FileFilterScreen
 import com.folderspan.ui.screen.file.share.FileShareManageScreen
@@ -57,6 +59,12 @@ internal class ToolboxScreen : AppScreenRoute {
     override fun Content() {
         val navigator = LocalAppNavigator.currentOrThrow
         val tools = listOf(
+            ToolboxEntry(
+                id = "transfer-assistant",
+                title = AppStrings.transfer_assistant,
+                icon = Icons.Default.Forum,
+                onClick = { navigator.push(DeviceMessagesScreen()) },
+            ),
             ToolboxEntry(
                 id = "devices",
                 title = AppStrings.ui_device_management,

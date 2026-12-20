@@ -56,6 +56,7 @@ import com.folderspan.ui.components.grid.GridListFabPadding
 import com.folderspan.ui.components.model.FileSelectionUiState
 import com.folderspan.ui.components.model.StringListUiState
 import com.folderspan.ui.components.scaffold.AppScaffold
+import com.folderspan.ui.screen.device.TransferTextDialog
 import com.folderspan.ui.screen.device.hasAllVisibleDevicesSelected
 import com.folderspan.ui.screen.device.retainVisibleDeviceSelection
 import com.folderspan.ui.screen.device.toggleAllVisibleDeviceIds
@@ -357,6 +358,17 @@ object FileShareScreen : AppScreenRoute {
             }
         }
 
+        var showTextEditor by remember { mutableStateOf(false) }
+        if (showTextEditor) {
+            TransferTextDialog(
+                onDismiss = { showTextEditor = false },
+                onSent = {
+                    showTextEditor = false
+                    scope.launch { snackbarHostState.showLatestSnackbar(AppStrings.device_message_delivered) }
+                },
+            )
+        }
+
         AppScaffold(
             topBar = {
                 TopAppBar(
@@ -387,6 +399,9 @@ object FileShareScreen : AppScreenRoute {
                         }
                     },
                     actions = {
+                        TextButton(onClick = { showTextEditor = true }) {
+                            Text(AppStrings.transfer_text_send)
+                        }
                         BadgedBox({
                             if (showBottomSheet) return@BadgedBox
                             Badge { Text("${if (files.size > 100) "99+" else files.size}") }

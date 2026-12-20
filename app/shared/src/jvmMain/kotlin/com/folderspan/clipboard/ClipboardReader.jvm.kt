@@ -1,5 +1,6 @@
 package com.folderspan.clipboard
 
+import java.awt.datatransfer.FlavorListener
 import java.awt.Toolkit
 import java.awt.datatransfer.DataFlavor
 import java.io.File
@@ -35,4 +36,19 @@ actual suspend fun readClipboardContent(): ClipboardContent? {
 
     if (texts.isEmpty() && filePaths.isEmpty()) return null
     return ClipboardContent(texts = texts, filePaths = filePaths)
+}
+
+internal actual fun observePasteAvailability(onChanged: (Boolean) -> Unit): () -> Unit {
+    val clipboard = runCatching { Toolkit.getDefaultToolkit().systemClipboard }.getOrNull() ?: return {}
+    fun update() {
+        onChanged(runCatching {
+            clipboard.availableDataFlavors.any {
+                it == DataFlavor.stringFlavor || it == DataFlavor.imageFlavor || it == DataFlavor.javaFileListFlavor
+            }
+        }.getOrDefault(false))
+    }
+    val listener = FlavorListener { update() }
+    clipboard.addFlavorListener(listener)
+    update()
+    return { clipboard.removeFlavorListener(listener) }
 }

@@ -226,7 +226,7 @@ private fun AppDrawerConnectedNetworkItem(
         },
         onClick = { uiState.onConnectedEntryClick(entry) },
         modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
-            .fileDropTarget(FileDropEndpoint(FileDropTargetKind.Network, network.protocolId), excludeActions = true)
+            .fileDropTarget(FileDropEndpoint(FileDropTargetKind.Network, network.protocolId), excludedEnd = 48.dp)
     )
 }
 

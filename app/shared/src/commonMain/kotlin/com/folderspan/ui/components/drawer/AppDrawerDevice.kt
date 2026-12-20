@@ -2,17 +2,17 @@ package com.folderspan.ui.components.drawer
 
 import strings.AppStrings
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.main.DiskBase
@@ -23,6 +23,8 @@ import com.folderspan.service.data.ConnectType.*
 import com.folderspan.service.data.DeviceDiscoveryStatus
 import com.folderspan.service.data.DeviceTransportType
 import com.folderspan.service.data.SocketDevice
+import com.folderspan.ui.screen.device.DeviceMessageScreen
+import com.folderspan.ui.screen.device.DeviceMessagesScreen
 import com.folderspan.ui.screen.device.DeviceScreen
 import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.file.FileDropEndpoint
@@ -83,6 +85,8 @@ internal data class AppDrawerDeviceUiState(
     val onCancelConnection: (SocketDevice) -> Unit,
     val onDismissNewDeviceDialog: () -> Unit,
     val onConnectNewDevice: (SocketDevice, Boolean) -> Unit,
+    val onOpenMessages: () -> Unit = {},
+    val onOpenConversation: (DeviceMessageScreen) -> Unit = {},
 )
 
 @Composable
@@ -120,6 +124,8 @@ internal fun rememberAppDrawerDeviceUiState(): AppDrawerDeviceUiState {
         pendingSocketDevice = pendingSocketDevice,
         onAddDevice = { deviceState.updateDeviceAdd(true) },
         onManageDevices = { mainState.pushScreen(DeviceScreen()) },
+        onOpenMessages = { mainState.pushScreen(DeviceMessagesScreen()) },
+        onOpenConversation = mainState::pushScreen,
         onToggleExpanded = { drawerState.updateExpandDevice(!isExpandDevice) },
         onDeviceClick = { device ->
             when (device.connectType) {
@@ -182,52 +188,43 @@ internal fun LazyListScope.appDrawerDevice(uiState: AppDrawerDeviceUiState, onHo
         contentType = "drawer_group_header",
     ) {
         AppDrawerHeader(
-            title = AppStrings.ui_device_arg0.format(arg0 = (uiState.socketDeviceCount).toString()),
+            title = AppStrings.ui_device_arg0.format(arg0 = uiState.socketDeviceCount.toString()),
             actions = { AppDrawerDeviceActions(uiState) },
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 12.dp)
+            modifier = Modifier.padding(start = 16.dp, end = 12.dp, top = 16.dp, bottom = 8.dp)
                 .expandOnFileDragHover(!uiState.isExpanded, onHoverExpand),
         )
     }
 
-    if (uiState.isExpanded && uiState.httpDevices.isNotEmpty()) {
-        item(
-            key = "drawer_device_http_label",
-            contentType = "drawer_device_section_label",
-        ) {
-            DeviceTransportSectionLabel(AppStrings.ui_lan_devices)
-        }
-        items(
-            items = uiState.httpDevices,
-            key = { device -> "drawer_device_http_${device.id}" },
-            contentType = { "drawer_device_row" },
-        ) { device ->
-            DeviceDrawerStateListItem(
-                device = device,
-                selected = isSelectedDevice(uiState.currentDesk, device),
-                onClick = { uiState.onDeviceClick(device) },
-                onCancelConnectionClick = { uiState.onCancelConnection(device) },
-            )
-        }
-    }
-
-    if (uiState.isExpanded && uiState.webRtcDevices.isNotEmpty()) {
-        item(
-            key = "drawer_device_webrtc_label",
-            contentType = "drawer_device_section_label",
-        ) {
-            DeviceTransportSectionLabel(AppStrings.webrtc_label)
-        }
-        items(
-            items = uiState.webRtcDevices,
-            key = { device -> "drawer_device_webrtc_${device.id}" },
-            contentType = { "drawer_device_row" },
-        ) { device ->
-            DeviceDrawerStateListItem(
-                device = device,
-                selected = isSelectedDevice(uiState.currentDesk, device),
-                onClick = { uiState.onDeviceClick(device) },
-                onCancelConnectionClick = { uiState.onCancelConnection(device) },
-            )
+    if (uiState.isExpanded) {
+        val showTransport = uiState.httpDevices.isNotEmpty() && uiState.webRtcDevices.isNotEmpty()
+        for (devices in listOf(uiState.httpDevices, uiState.webRtcDevices)) {
+            if (devices.isEmpty()) continue
+            val transport = devices.first().transportType
+            if (showTransport) {
+                item(key = "drawer_device_label_$transport", contentType = "drawer_device_section_label") {
+                    DeviceTransportSectionLabel(
+                        if (transport == DeviceTransportType.Session) AppStrings.ui_lan_devices else AppStrings.webrtc_label
+                    )
+                }
+            }
+            items(
+                items = devices,
+                key = { "drawer_device_${transport}_${it.id}" },
+                contentType = { "drawer_device_row" },
+            ) { device ->
+                DeviceDrawerListItem(
+                    device = device,
+                    selected = isSelectedDevice(uiState.currentDesk, device),
+                    onClick = { uiState.onDeviceClick(device) },
+                    onOpenConversation = { uiState.onOpenConversation(DeviceMessageScreen(device.id, device.name)) },
+                    onCancelConnectionClick = { uiState.onCancelConnection(device) },
+                    modifier = Modifier.fileDropTarget(
+                        FileDropEndpoint(FileDropTargetKind.Device, device.id),
+                        // Keep drops off both buttons and the drawer item's outer and inner end padding.
+                        excludedEnd = if (device.connectType == Connect) 12.dp + 24.dp + 48.dp * 2 else 48.dp,
+                    ),
+                )
+            }
         }
     }
 
@@ -242,25 +239,23 @@ internal fun LazyListScope.appDrawerDevice(uiState: AppDrawerDeviceUiState, onHo
 @Composable
 private fun AppDrawerDeviceActions(uiState: AppDrawerDeviceUiState) {
     Row {
-        Icon(
-            Icons.Default.Add,
-            null,
-            Modifier.clip(RoundedCornerShape(25.dp)).clickable(onClick = uiState.onAddDevice)
-        )
-        Spacer(Modifier.width(8.dp))
-        Icon(
-            Icons.Default.Settings,
-            null,
-            Modifier.clip(RoundedCornerShape(25.dp))
-                .clickable(onClick = uiState.onManageDevices)
-        )
-        Spacer(Modifier.width(8.dp))
-        Icon(
-            if (uiState.isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-            null,
-            Modifier.clip(RoundedCornerShape(25.dp))
-                .clickable(onClick = uiState.onToggleExpanded)
-        )
+        IconButton(modifier = Modifier.size(32.dp), onClick = uiState.onAddDevice) {
+            Icon(Icons.Default.Add, AppStrings.ui_add_device)
+        }
+        IconButton(modifier = Modifier.size(32.dp), onClick = uiState.onManageDevices) {
+            Icon(Icons.Default.Settings, AppStrings.ui_device_management)
+        }
+        IconButton(modifier = Modifier.size(32.dp), onClick = uiState.onOpenMessages) {
+            Icon(Icons.Default.Forum, AppStrings.transfer_assistant)
+        }
+        IconButton(modifier = Modifier.size(32.dp), onClick = uiState.onToggleExpanded) {
+            val title = AppStrings.notification_category_device
+            Icon(
+                if (uiState.isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                if (uiState.isExpanded) AppStrings.download_manager_collapse_group.format(arg0 = title)
+                else AppStrings.download_manager_expand_group.format(arg0 = title),
+            )
+        }
     }
 }
 
@@ -294,6 +289,7 @@ internal fun DeviceDrawerListItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onCancelConnectionClick: () -> Unit = {},
+    onOpenConversation: (() -> Unit)? = null,
 ) {
     NavigationDrawerItem(
         icon = {
@@ -312,14 +308,16 @@ internal fun DeviceDrawerListItem(
                 return@NavigationDrawerItem
             }
             when (device.connectType) {
-                Connect -> Icon(
-                    Icons.Default.Close,
-                    AppStrings.ui_cancel_connection,
-                    Modifier
-                        .clip(RoundedCornerShape(25.dp))
-                        .clickable { onCancelConnectionClick() }
-                )
-
+                Connect -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (onOpenConversation != null) {
+                        IconButton(onClick = onOpenConversation) {
+                            Icon(Icons.AutoMirrored.Filled.Send, AppStrings.device_messages)
+                        }
+                    }
+                    IconButton(onClick = onCancelConnectionClick) {
+                        Icon(Icons.Default.Close, AppStrings.ui_cancel_connection)
+                    }
+                }
                 Fail -> Badge { Text(AppStrings.ui_connection_failed) }
                 UnConnect -> Badge {
                     Text(if (device.discoveryStatus == DeviceDiscoveryStatus.Trusted) {
@@ -334,27 +332,11 @@ internal fun DeviceDrawerListItem(
                 Rejected -> Badge { Text(AppStrings.ui_connection_refused) }
             }
         },
-        label = { Text(device.name) },
+        label = { Text(device.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         selected = selected,
         colors = fileDropNavigationColors(FileDropEndpoint(FileDropTargetKind.Device, device.id)),
         onClick = onClick,
         modifier = modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
-    )
-}
-
-@Composable
-private fun DeviceDrawerStateListItem(
-    device: SocketDevice,
-    selected: Boolean,
-    onClick: () -> Unit,
-    onCancelConnectionClick: () -> Unit,
-) {
-    DeviceDrawerListItem(
-        device = device,
-        selected = selected,
-        onClick = onClick,
-        onCancelConnectionClick = onCancelConnectionClick,
-        modifier = Modifier.fileDropTarget(FileDropEndpoint(FileDropTargetKind.Device, device.id), excludeActions = true),
     )
 }
 

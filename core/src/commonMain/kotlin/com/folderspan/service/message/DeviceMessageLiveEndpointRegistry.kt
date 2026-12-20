@@ -1,5 +1,7 @@
 package com.folderspan.service.message
 
+import com.folderspan.service.session.DeviceAttachmentEvents
+import com.folderspan.service.session.DeviceAttachmentSession
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -12,6 +14,19 @@ class DeviceMessageLiveEndpointRegistry {
     private val mutableLiveEndpoints = MutableStateFlow<Set<DeviceMessageEndpointIdentity>>(emptySet())
 
     val liveEndpoints: StateFlow<Set<DeviceMessageEndpointIdentity>> = mutableLiveEndpoints.asStateFlow()
+
+    internal var attachmentEvents: DeviceAttachmentEvents? = null
+    private val mutableAttachmentSessions = MutableStateFlow<Map<DeviceMessageEndpointIdentity, DeviceAttachmentSession>>(emptyMap())
+    internal val attachmentSessions = mutableAttachmentSessions.asStateFlow()
+
+    internal fun attachmentSession(identity: DeviceMessageEndpointIdentity) = attachmentSessions.value[identity]
+
+    internal suspend fun enableAttachments(identity: DeviceMessageEndpointIdentity, session: DeviceAttachmentSession) {
+        withLiveEndpoint(identity) {
+            check(attachmentEvents != null)
+            mutableAttachmentSessions.value += identity to session
+        }
+    }
 
     suspend fun register(endpoint: DeviceMessageLiveEndpoint) {
         require(endpoint.identity.peerDeviceId.isNotBlank()) { "Peer device ID must not be blank" }
@@ -59,6 +74,11 @@ class DeviceMessageLiveEndpointRegistry {
     }
 
     private fun publishState() {
+        val stale = attachmentSessions.value.filterKeys { it !in endpoints }
+        if (stale.isNotEmpty()) {
+            mutableAttachmentSessions.value -= stale.keys
+            stale.values.forEach { it.streams.close() }
+        }
         mutableLiveEndpoints.value = endpoints.keys.toSet()
     }
 }

@@ -11,16 +11,34 @@ import com.folderspan.service.data.SocketDevice
 import com.folderspan.service.http.client.httpsPortOrFallback
 import com.folderspan.service.http.server.getLocalIpv4Set
 import com.folderspan.ui.state.file.FileShareStatus
+import com.folderspan.ui.state.main.TEXT_SHARE_OFFER
+import com.folderspan.ui.state.main.TEXT_SHARE_READ
+import com.folderspan.ui.state.main.TextShareOffer
 import com.folderspan.utils.SettingsUtils
 import com.folderspan.utils.executeAsOneOrNullAwait
 import strings.AppStrings
 import kotlin.time.Clock
 
 /**
- * 设备分享的 HTTP 接口只负责请求审批轮询；文件访问统一由只读 Session 承载。
+ * 文本分享仅使用 TLS 审批端口。文件访问仍由只读 Session 承载。
  */
 internal suspend fun RawHttpApiDispatcher.handleShare(request: RawHttpRequest): RawHttpResponse {
     requireProtobuf(request)?.let { return it }
+    if (request.isTlsApproval) {
+        when (request.path) {
+            TEXT_SHARE_OFFER -> {
+                val receipt = deviceState.textShares.receive(request.decodeProtobuf<TextShareOffer>(), request.remoteHost) {
+                    settings.getBoolean(SettingsUtils.KEY_EASY_FILE_SHARE_ALLOW_DEVICE_SHARE, true)
+                } ?: return RawHttpResponse.bytes(403)
+                return protobuf(receipt)
+            }
+            TEXT_SHARE_READ -> {
+                val text = deviceState.textShares.take(request.decodeProtobuf<TextShareOffer>())
+                    ?: return RawHttpResponse.bytes(404)
+                return protobuf(text)
+            }
+        }
+    }
     return when (request.path) {
         "/api/share/heartbeat" -> handleShareHeartbeat(request)
         else -> protobufFailure(404, EmptyDataException())

@@ -56,7 +56,7 @@ object ClipboardTextPasteBus {
     }
 }
 
-/** 将外部拖入或分享的文本交给“从剪贴板打开”，保留接收时的内容。 */
+/** 保留外部拖入或分享的原文，等用户选择发送、下载或打开后再处理。 */
 object ClipboardTextOpenBus {
     private val channel = Channel<ClipboardContent>(capacity = 8)
     val events = channel.receiveAsFlow()

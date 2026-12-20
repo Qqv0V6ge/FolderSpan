@@ -43,3 +43,12 @@ actual suspend fun readClipboardContent(): ClipboardContent? {
     if (texts.isEmpty() && filePaths.isEmpty()) return null
     return ClipboardContent(texts = texts, filePaths = filePaths)
 }
+
+internal actual fun observePasteAvailability(onChanged: (Boolean) -> Unit): () -> Unit {
+    val clipboard = androidContext().getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return {}
+    fun update() = onChanged(clipboard.hasPrimaryClip())
+    val listener = ClipboardManager.OnPrimaryClipChangedListener { update() }
+    clipboard.addPrimaryClipChangedListener(listener)
+    update()
+    return { clipboard.removePrimaryClipChangedListener(listener) }
+}

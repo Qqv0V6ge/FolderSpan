@@ -1,5 +1,6 @@
 package com.folderspan.ui.state.main
 
+import com.folderspan.data.main.device.DeviceConnectType
 import com.folderspan.service.http.NetworkInterfaceInfo
 import com.folderspan.service.data.DeviceTransportType
 import com.folderspan.service.data.SocketDevice
@@ -23,6 +24,10 @@ internal fun localNetworkSignature(interfaces: List<NetworkInterfaceInfo>): Set<
 
 internal fun sessionPresenceProbeTargets(devices: List<SocketDevice>): List<SocketDevice> =
     devices.filter { device -> device.transportType == DeviceTransportType.Session }
+
+// An inbound device can be waiting for approval without exposing a listener for our probes.
+internal fun SocketDevice.canExpireFromDiscovery(request: DeviceConnectType?): Boolean =
+    transportType == DeviceTransportType.Session && sessionClient == null && request != DeviceConnectType.WAITING
 
 internal fun findStaleRemoteDeviceConnectionIds(
     connections: Map<String, Long>,

@@ -29,6 +29,28 @@ internal fun FileThumbnail(
     modifier: Modifier = Modifier,
     fallback: @Composable () -> Unit,
 ) {
+    val image = rememberFileThumbnail(file, loader, enabled, targetSize)
+    if (image == null) {
+        fallback()
+    } else {
+        Image(
+            bitmap = image,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = modifier
+                .fillMaxSize()
+                .clip(CircleShape),
+        )
+    }
+}
+
+@Composable
+internal fun rememberFileThumbnail(
+    file: FileSimpleInfo,
+    loader: FileThumbnailLoader?,
+    enabled: Boolean,
+    targetSize: Dp,
+): ImageBitmap? {
     val targetSizePx = with(LocalDensity.current) { targetSize.roundToPx() }
     val key = remember(
         file.protocol,
@@ -46,18 +68,5 @@ internal fun FileThumbnail(
     LaunchedEffect(loader, key, shouldLoad) {
         bitmap = if (shouldLoad) loader.load(file, targetSizePx) else null
     }
-
-    val image = bitmap
-    if (image == null) {
-        fallback()
-    } else {
-        Image(
-            bitmap = image,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = modifier
-                .fillMaxSize()
-                .clip(CircleShape),
-        )
-    }
+    return bitmap
 }
