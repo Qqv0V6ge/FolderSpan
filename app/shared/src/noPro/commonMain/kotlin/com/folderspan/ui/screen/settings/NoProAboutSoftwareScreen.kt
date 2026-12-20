@@ -1,14 +1,7 @@
 package com.folderspan.ui.screen.settings
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -17,23 +10,22 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
+import com.folderspan.ui.components.agreement.AgreementDocumentDialog
+import com.folderspan.ui.screen.onboarding.WelcomeAgreementDocumentType
+import com.folderspan.ui.screen.onboarding.welcomeAgreementDocument
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.folderspan.openUrl
-import com.folderspan.ui.components.agreement.AgreementDocumentDialog
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.currentOrThrow
-import com.folderspan.ui.screen.onboarding.WelcomeAgreementDocumentType
-import com.folderspan.ui.screen.onboarding.welcomeAgreementDocument
 import com.folderspan.ui.state.settings.SettingsState
 import com.folderspan.utils.currentAppVersion
 import org.koin.compose.koinInject
@@ -74,29 +66,11 @@ internal fun LocalAboutSoftwareContent(
     modifier: Modifier = Modifier,
 ) {
     var selectedDocumentType by remember { mutableStateOf<WelcomeAgreementDocumentType?>(null) }
-    BoxWithConstraints(modifier = modifier) {
-        Column(
-            modifier = Modifier.align(Alignment.TopCenter)
-                .widthIn(max = AboutSoftwareContentMaxWidth).fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(
-                    start = aboutSoftwareHorizontalPadding(maxWidth),
-                    end = aboutSoftwareHorizontalPadding(maxWidth),
-                    bottom = aboutSoftwareVerticalPadding(maxHeight),
-                ),
-            verticalArrangement = Arrangement.spacedBy(AboutSoftwareSpacingMd),
-        ) {
-            AboutSoftwareIdentitySection(version, Modifier.fillMaxWidth())
-            Column(Modifier.fillMaxWidth()) {
-                AboutSoftwareLinks(
-                    onOpenLink = { openUrl(it) },
-                    autoCaptureLogs = autoCaptureLogs,
-                    onAutoCaptureLogsChange = onAutoCaptureLogsChange,
-                    onOpenDocument = { selectedDocumentType = it },
-                )
-            }
-        }
-    }
+    AboutSoftwareSections(
+        version, { openUrl(it) }, autoCaptureLogs, onAutoCaptureLogsChange,
+        onOpenDocument = { selectedDocumentType = it },
+        modifier = modifier,
+    )
     selectedDocumentType?.let { type ->
         val document = welcomeAgreementDocument(type)
         AgreementDocumentDialog(document.title, document.paragraphs, onDismiss = { selectedDocumentType = null })

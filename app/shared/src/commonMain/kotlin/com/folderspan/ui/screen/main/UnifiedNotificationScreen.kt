@@ -10,14 +10,13 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -45,14 +44,14 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MaterialTheme.typography
-import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -63,7 +62,6 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -77,6 +75,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -94,15 +93,15 @@ import com.folderspan.notification.DeviceConnectActionResult
 import com.folderspan.notification.DeviceShareRequestAction
 import com.folderspan.notification.RequestNotificationFactory
 import com.folderspan.notification.RequestNotificationKind
-import com.folderspan.notification.SyncNotificationActionRow
-import com.folderspan.notification.syncNotificationTarget
-import com.folderspan.notification.screen
 import com.folderspan.notification.StartupPermissionReminderCoordinator
+import com.folderspan.notification.SyncNotificationActionRow
+import com.folderspan.notification.accountNotificationListPreview
 import com.folderspan.notification.handleDeviceConnectRequest
 import com.folderspan.notification.handleDeviceShareRequest
-import com.folderspan.notification.accountNotificationListPreview
 import com.folderspan.notification.isAccountNotificationActionAvailable
 import com.folderspan.notification.performAccountNotificationAction
+import com.folderspan.notification.screen
+import com.folderspan.notification.syncNotificationTarget
 import com.folderspan.pro.core.datastore.SessionManager
 import com.folderspan.pro.di.AnnouncementRuntime
 import com.folderspan.pro.di.UserNotificationRuntime
@@ -116,11 +115,12 @@ import com.folderspan.pro.domain.model.UserNotificationSnapshot
 import com.folderspan.pro.domain.model.UserNotificationStatus
 import com.folderspan.pro.domain.model.isRead
 import com.folderspan.service.data.SocketDevice
-import com.folderspan.ui.components.showLatestSnackbar
 import com.folderspan.ui.components.combinedClickableWithContextClick
 import com.folderspan.ui.components.dialog.DeviceRoleSelectionDialog
 import com.folderspan.ui.components.dialog.DeviceShareSavePathDialog
 import com.folderspan.ui.components.error.ErrorConnection
+import com.folderspan.ui.components.layout.ListDetailPanes
+import com.folderspan.ui.components.layout.groupedListItemShape
 import com.folderspan.ui.components.model.buildDeviceRoleOptionsUiState
 import com.folderspan.ui.components.notification.NotificationMarkdownContent
 import com.folderspan.ui.components.pagestate.LoadMoreOnNearEnd
@@ -132,8 +132,9 @@ import com.folderspan.ui.components.pagestate.PageStateLayout
 import com.folderspan.ui.components.pagestate.PageViewState
 import com.folderspan.ui.components.pagestate.pageAppendFooter
 import com.folderspan.ui.components.pagestate.resolvePageViewState
-import com.folderspan.ui.navigation.AppScreenRoute
+import com.folderspan.ui.components.showLatestSnackbar
 import com.folderspan.ui.navigation.AppNavigator
+import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.currentOrThrow
 import com.folderspan.ui.navigation.pushSafe
@@ -146,10 +147,10 @@ import com.folderspan.ui.state.main.DeviceState
 import com.folderspan.ui.state.main.MainState
 import com.folderspan.ui.state.main.Notification
 import com.folderspan.ui.state.main.NotificationState
+import kotlin.time.Clock
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import strings.AppStrings
-import kotlin.time.Clock
 
 internal enum class NotificationReadFilter { All, Unread, Read }
 
@@ -189,7 +190,6 @@ internal fun selectedNotificationTabIndex(
 
 private val NotificationSplitPaneMinWidth = 840.dp
 private val NotificationListPaneMinWidth = 360.dp
-private val NotificationListPaneMaxWidth = 440.dp
 
 internal fun shouldUseNotificationSplitPane(availableWidth: Dp): Boolean =
     availableWidth >= NotificationSplitPaneMinWidth
@@ -721,7 +721,9 @@ class NotificationScreen internal constructor(
                     accountNotificationsVisible = accountNotificationsVisible,
                     announcementState = announcementState,
                     announcementNotificationsVisible = announcementNotificationsVisible,
-                    mainState = mainState,
+                    onOpenSync = { notification ->
+                        syncNotificationTarget(notification.metadata)?.let { mainState.requestOpenScreen(it.screen()) }
+                    },
                     onSplitPaneChanged = {
                         splitPaneActive = it
                         notificationLayoutResolved = true
@@ -829,13 +831,16 @@ internal fun TimelineNotification.isSelectable(): Boolean = when (this) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun NotificationTabs(
+internal fun NotificationTabs(
     selected: NotificationTab,
     visibleTabs: List<NotificationTab>,
     onChange: (NotificationTab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    PrimaryTabRow(
+    PrimaryScrollableTabRow(
+        edgePadding = 16.dp,
+        divider = {},
+        indicator = {},
         selectedTabIndex = visibleTabs.indexOf(selected).coerceAtLeast(0),
         modifier = modifier.fillMaxWidth(),
         containerColor = Color.Transparent,
@@ -844,7 +849,12 @@ private fun NotificationTabs(
             Tab(
                 selected = selected == tab,
                 onClick = { onChange(tab) },
-                text = { Text(tab.label()) },
+                modifier = Modifier.clip(CircleShape).background(
+                    if (selected == tab) MaterialTheme.colorScheme.primary else Color.Transparent,
+                ),
+                selectedContentColor = MaterialTheme.colorScheme.onPrimary,
+                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = { Text(tab.label(), fontWeight = if (selected == tab) FontWeight.SemiBold else null) },
             )
         }
     }
@@ -888,7 +898,6 @@ private fun NotificationStatusFilters(
                 onReadChange,
             )
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 
@@ -907,7 +916,7 @@ private fun ReadChip(
 }
 
 @Composable
-private fun NotificationWorkspace(
+internal fun NotificationWorkspace(
     items: List<TimelineNotification>,
     selectedKeys: Set<UnifiedNotificationKey>,
     selectionMode: Boolean,
@@ -916,7 +925,7 @@ private fun NotificationWorkspace(
     accountNotificationsVisible: Boolean,
     announcementState: AnnouncementSnapshot,
     announcementNotificationsVisible: Boolean,
-    mainState: MainState,
+    onOpenSync: (Notification) -> Unit,
     onSplitPaneChanged: (Boolean) -> Unit,
     onClick: (TimelineNotification, Boolean) -> Unit,
     onLongClick: (TimelineNotification) -> Unit,
@@ -925,6 +934,7 @@ private fun NotificationWorkspace(
     onLoadMore: () -> Unit,
     onRefresh: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    separatingPaneGap: Dp = 0.dp,
 ) {
     val loadUi = notificationPageLoadUi(
         accountVisible = accountNotificationsVisible,
@@ -934,60 +944,40 @@ private fun NotificationWorkspace(
         visibleItemCount = items.size,
     )
     BoxWithConstraints(modifier) {
-        val showDetailPane = shouldUseNotificationSplitPane(maxWidth)
+        val showDetailPane = shouldUseNotificationSplitPane(maxWidth - separatingPaneGap)
         LaunchedEffect(showDetailPane) { onSplitPaneChanged(showDetailPane) }
-        if (showDetailPane) {
-            val listPaneWidth = (maxWidth * 0.4f).coerceIn(
-                NotificationListPaneMinWidth,
-                NotificationListPaneMaxWidth,
-            )
-            Row(modifier = Modifier.fillMaxSize()) {
-                Box(
-                    modifier = Modifier
-                        .width(listPaneWidth)
-                        .fillMaxHeight(),
-                ) {
-                    NotificationTimeline(
-                        items = items,
-                        selectedKeys = selectedKeys,
-                        selectionMode = selectionMode,
-                        selectedDetailKey = detailItem?.key,
-                        loadUi = loadUi,
-                        onClick = { onClick(it, true) },
-                        onLongClick = onLongClick,
-                        onRequestAction = onRequestAction,
-                        onAccountAction = onAccountAction,
-                        onLoadMore = onLoadMore,
-                        onRefresh = onRefresh,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(0.dp),
-                    )
-                }
-                VerticalDivider(Modifier.fillMaxHeight(), color = MaterialTheme.colorScheme.outlineVariant)
+        ListDetailPanes(
+            split = showDetailPane && items.isNotEmpty(),
+            availableWidth = maxWidth,
+            minimumListWidth = NotificationListPaneMinWidth,
+            separatingPaneGap = separatingPaneGap,
+            list = { pane ->
+                NotificationTimeline(
+                    items = items,
+                    selectedKeys = selectedKeys,
+                    selectionMode = selectionMode,
+                    selectedDetailKey = if (showDetailPane) detailItem?.key else null,
+                    loadUi = loadUi,
+                    onClick = { onClick(it, showDetailPane) },
+                    onLongClick = onLongClick,
+                    onRequestAction = onRequestAction,
+                    onAccountAction = onAccountAction,
+                    onLoadMore = onLoadMore,
+                    onRefresh = onRefresh,
+                    modifier = pane,
+                    contentPadding = PaddingValues(bottom = 16.dp),
+                )
+            },
+            detail = { pane ->
                 NotificationDetailPane(
                     item = detailItem,
-                    mainState = mainState,
+                    onOpenSync = onOpenSync,
+                    onAccountAction = onAccountAction,
                     onRequestAction = onRequestAction,
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                    modifier = pane,
                 )
-            }
-        } else {
-            NotificationTimeline(
-                items = items,
-                selectedKeys = selectedKeys,
-                selectionMode = selectionMode,
-                selectedDetailKey = null,
-                loadUi = loadUi,
-                onClick = { onClick(it, false) },
-                onLongClick = onLongClick,
-                onRequestAction = onRequestAction,
-                onAccountAction = onAccountAction,
-                onLoadMore = onLoadMore,
-                onRefresh = onRefresh,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 16.dp),
-            )
-        }
+            },
+        )
     }
 }
 
@@ -1033,19 +1023,20 @@ private fun NotificationTimeline(
             modifier = Modifier.fillMaxSize(),
             contentPadding = contentPadding,
         ) {
-            items(
+            itemsIndexed(
                 items = items,
-                key = { it.key.toString() },
-                contentType = {
-                    when (it) {
+                key = { _, item -> item.key.toString() },
+                contentType = { _, item ->
+                    when (item) {
                         is TimelineNotification.Account -> "account"
                         is TimelineNotification.Announcement -> "announcement"
                         is TimelineNotification.Local -> "local"
                     }
                 },
-            ) { item ->
+            ) { index, item ->
                 TimelineNotificationRow(
                     item = item,
+                    shape = groupedListItemShape(index, items.size),
                     selected = item.key in selectedKeys,
                     detailSelected = item.key == selectedDetailKey,
                     selectionMode = selectionMode,
@@ -1066,6 +1057,7 @@ private fun NotificationTimeline(
 
 @Composable
 private fun TimelineNotificationRow(
+    shape: Shape,
     item: TimelineNotification,
     selected: Boolean,
     detailSelected: Boolean,
@@ -1092,7 +1084,7 @@ private fun TimelineNotificationRow(
     val previewBody = remember(item.body, usesMarkdownPreview) {
         if (usesMarkdownPreview) accountNotificationListPreview(item.body) else item.body
     }
-    Column(modifier.fillMaxWidth()) {
+    Column(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1101,7 +1093,8 @@ private fun TimelineNotificationRow(
                     role = Role.Button
                 }
                 .combinedClickableWithContextClick(onClick = onClick, onLongClick = onLongClick),
-            color = colors.container,
+            shape = shape,
+            color = if (selected || detailSelected) colors.container else MaterialTheme.colorScheme.surfaceContainerLowest,
             contentColor = colors.content,
         ) {
             Column(
@@ -1120,23 +1113,32 @@ private fun TimelineNotificationRow(
                             ),
                         )
                     } else {
-                        NotificationSourceIcon(
-                            item = item,
-                            size = 40.dp,
-                            tint = colors.accent.takeIf { selected || detailSelected },
-                        )
+                        Box(Modifier.size(40.dp)) {
+                            NotificationSourceIcon(
+                                item = item,
+                                size = 40.dp,
+                                tint = colors.accent.takeIf { selected || detailSelected },
+                            )
+                            if (!item.isRead) {
+                                Box(Modifier.align(Alignment.TopEnd).size(9.dp).clip(CircleShape).background(colors.accent))
+                            }
+                        }
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (!item.isRead) {
-                                Box(Modifier.size(8.dp).clip(CircleShape).background(colors.accent))
-                            }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 item.title,
                                 modifier = Modifier.weight(1f),
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = if (item.isRead) FontWeight.Medium else FontWeight.SemiBold,
+                                fontWeight = if (selected || detailSelected || !item.isRead) FontWeight.SemiBold else FontWeight.Medium,
                                 maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                item.timestamp.timestampToAdaptiveDateTime(),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.supportingContent,
+                                maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
@@ -1145,13 +1147,6 @@ private fun TimelineNotificationRow(
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.supportingContent,
                             maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            item.timestamp.timestampToAdaptiveDateTime(),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.supportingContent,
-                            maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
@@ -1177,7 +1172,6 @@ private fun TimelineNotificationRow(
                 }
             }
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 
@@ -1233,7 +1227,11 @@ private fun NotificationSourceIcon(
     tint: Color? = null,
 ) {
     val palette = notificationIconPalette(item)
-    Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
+    Box(
+        modifier = modifier.size(size).clip(CircleShape)
+            .background((tint ?: palette.contentColor).copy(alpha = 0.12f)),
+        contentAlignment = Alignment.Center,
+    ) {
         Icon(
             palette.icon,
             contentDescription = null,
@@ -1282,7 +1280,8 @@ internal fun announcementNotificationPalette(): NotificationIconPalette = Notifi
 @Composable
 private fun NotificationDetailPane(
     item: TimelineNotification?,
-    mainState: MainState,
+    onOpenSync: (Notification) -> Unit,
+    onAccountAction: (NotificationAction) -> Unit,
     modifier: Modifier = Modifier,
     onRequestAction: ((RequestNotificationInfo, RequestAction) -> Unit)? = null,
 ) {
@@ -1338,12 +1337,12 @@ private fun NotificationDetailPane(
                 } else if (catalogActions.isNotEmpty()) {
                     AccountNotificationActionRow(
                         actions = catalogActions,
-                        onAction = { action -> performAccountNotificationAction(mainState, action) },
+                        onAction = onAccountAction,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 24.dp),
                     )
                 } else if (local != null) {
                     SyncNotificationActionRow(local.metadata, onOpen = {
-                        syncNotificationTarget(local.metadata)?.let { mainState.requestOpenScreen(it.screen()) }
+                        onOpenSync(local)
                     }, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 24.dp))
                     AppUpdateActionRow(
                         metadata = local.metadata,
@@ -1361,7 +1360,7 @@ private fun NotificationDetailPane(
             } else {
                 NotificationMarkdownContent(
                     content = item.body,
-                    onAction = { action -> performAccountNotificationAction(mainState, action) },
+                    onAction = onAccountAction,
                     modifier = Modifier.fillMaxWidth(),
                     style = MaterialTheme.typography.bodyLarge,
                 )

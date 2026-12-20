@@ -6,6 +6,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.folderspan.data.file.FileProtocol
+import com.folderspan.data.main.DiskMenuPermission
 import com.folderspan.notification.RequestNotificationFactory
 import com.folderspan.service.data.ConnectType
 import com.folderspan.test.ChineseLocalizationTest
@@ -90,18 +91,18 @@ class OnboardingPagesTest : ChineseLocalizationTest() {
     }
 
     @Test
-    fun contentLayoutUsesRowWhenWidthExceedsHeight() {
+    fun contentLayoutUsesRowAtExpandedWidth() {
         assertEquals(
             OnboardingContentLayout.Row,
-            resolveOnboardingContentLayout(width = 900.dp, height = 600.dp)
+            resolveOnboardingContentLayout(width = 840.dp, height = 1080.dp)
         )
     }
 
     @Test
-    fun contentLayoutUsesColumnWhenHeightExceedsWidth() {
+    fun shortWindowKeepsOneColumnBelowExpandedWidth() {
         assertEquals(
             OnboardingContentLayout.Column,
-            resolveOnboardingContentLayout(width = 600.dp, height = 900.dp)
+            resolveOnboardingContentLayout(width = 839.dp, height = 360.dp)
         )
     }
 
@@ -119,7 +120,6 @@ class OnboardingPagesTest : ChineseLocalizationTest() {
         assertEquals(true, shouldAnimateOnboardingTargetPreviewContent())
         assertEquals(180, onboardingTargetPreviewEnterAnimationMillis())
         assertEquals(120, onboardingTargetPreviewExitAnimationMillis())
-        assertEquals(false, shouldShowOnboardingTargetPreviewCardBackground())
         assertEquals(false, shouldShowOnboardingTargetPreviewTitle())
         assertEquals(false, shouldShowOnboardingTargetPreviewStepInfo())
     }
@@ -198,8 +198,6 @@ class OnboardingPagesTest : ChineseLocalizationTest() {
     @Test
     fun linkSharePreviewUsesCardWithoutLinkDeviceList() {
         assertEquals(true, shouldShowLinkSharePreviewCard(selectedStepIndex = 2))
-        assertEquals(true, shouldUseRealLinkShareCardWidget())
-        assertEquals(false, shouldUseExtractedLinkShareCardContent())
         assertEquals(true, shouldShowLinkSharePreviewCardFileItem(selectedStepIndex = 0))
         assertEquals(false, shouldShowLinkSharePreviewCardFileItem(selectedStepIndex = 1))
         assertEquals(true, shouldShowLinkSharePreviewInlineFileMenu(selectedStepIndex = 1))
@@ -214,7 +212,6 @@ class OnboardingPagesTest : ChineseLocalizationTest() {
         assertEquals(true, linkSharePreviewFileItemMenuPermission().share)
         assertEquals(false, linkSharePreviewFileItemMenuPermission().info)
         assertEquals("report.pdf", linkSharePreviewCardFileItem().name)
-        assertEquals(true, linkSharePreviewCardServerRunningOverride())
         assertEquals(false, shouldShowLinkSharePreviewStatusTabs())
         assertEquals(false, shouldUseRealLinkShareDeviceWidget())
         assertEquals(false, shouldUseRealShareToDeviceListWidget())
@@ -292,14 +289,15 @@ class OnboardingPagesTest : ChineseLocalizationTest() {
     fun deviceSharePreviewFourthStepShowsReceiverBanner() {
         val selectedStepIndex = 3
         val notification = RequestNotificationFactory.buildDeviceShareNotification(
-            deviceId = deviceSharePreviewSocketDevice().id,
-            deviceName = deviceSharePreviewSocketDevice().name
+            deviceId = "laptop",
+            deviceName = "ThinkPad"
         ).notification
 
         assertEquals(false, shouldShowDeviceShareToDeviceListItem(selectedStepIndex))
         assertEquals(true, shouldShowDeviceShareReceiverBanner(selectedStepIndex))
         assertEquals(notification.title, deviceShareReceiverBannerTitle())
         assertEquals(notification.message, deviceShareReceiverBannerMessage())
+        assertEquals(false, deviceShareReceiverBannerMessage().contains(deviceSharePreviewSocketDevice().name))
         assertEquals(AppStrings.ui_agree, deviceShareReceiverBannerActionLabel())
         assertEquals(AppStrings.ui_reject, deviceShareReceiverBannerDismissLabel())
     }
@@ -358,7 +356,6 @@ class OnboardingPagesTest : ChineseLocalizationTest() {
         assertEquals(false, shouldShowRemoteFilesPreviewLocalFolder(selectedStepIndex = 2))
         assertEquals(false, shouldShowRemoteFilesPreviewHomePasteBar(selectedStepIndex = 2))
         assertEquals(false, shouldShowRemoteFilesPreviewTransferProgress(selectedStepIndex = 2))
-        assertEquals(false, shouldShowRemoteFilesPreviewCopyMenuFolderCard())
 
         assertEquals(false, shouldShowRemoteFilesPreviewDeviceSelector(selectedStepIndex = 3))
         assertEquals(false, shouldShowRemoteFilesPreviewRemoteFolder(selectedStepIndex = 3))
@@ -374,6 +371,7 @@ class OnboardingPagesTest : ChineseLocalizationTest() {
     fun remoteFilesPreviewUsesRealFileAndHomeWidgets() {
         assertEquals("Camera", remoteFilesPreviewRemoteFolder().name)
         assertEquals("/DCIM/Camera", remoteFilesPreviewRemoteFolder().path)
+        assertEquals(-1L, remoteFilesPreviewRemoteFolder().createdDate)
         assertEquals(true, remoteFilesPreviewRemoteFolder().isDirectory)
         assertEquals(FileProtocol.Device, remoteFilesPreviewRemoteFolder().protocol)
         assertEquals("Pixel 8", remoteFilesPreviewSocketDevice().name)
@@ -389,32 +387,23 @@ class OnboardingPagesTest : ChineseLocalizationTest() {
         assertEquals(true, shouldShowRemoteFilesPreviewRemoteFolderMenuButton(selectedStepIndex = 1))
         assertEquals(true, shouldUseRealRemoteFilesPreviewFileCard())
         assertEquals(true, shouldUseRealRemoteFilesPreviewFileCardMenu())
-        assertEquals(false, shouldUseRemoteFilesPreviewCopyOnlyMenu())
-        assertEquals(false, shouldShowRemoteFilesPreviewCopyMenuFolderCard())
-        assertEquals(false, remoteFilesPreviewDeviceMenuPermission().paste)
-        assertEquals(true, remoteFilesPreviewDeviceMenuPermission().copy)
-        assertEquals(true, remoteFilesPreviewDeviceMenuPermission().move)
-        assertEquals(true, remoteFilesPreviewDeviceMenuPermission().delete)
-        assertEquals(true, remoteFilesPreviewDeviceMenuPermission().rename)
-        assertEquals(true, remoteFilesPreviewDeviceMenuPermission().setting)
-        assertEquals(true, remoteFilesPreviewDeviceMenuPermission().favorite)
-        assertEquals(true, remoteFilesPreviewDeviceMenuPermission().share)
-        assertEquals(true, remoteFilesPreviewDeviceMenuPermission().info)
+        assertEquals(DiskMenuPermission(copy = true), remoteFilesPreviewDeviceMenuPermission())
         assertEquals(true, shouldUseActualRemoteFilesPreviewHomeBottomBar())
         assertEquals(false, shouldUseRealRemoteFilesPreviewHomeBottomBarContent())
         assertEquals(true, shouldSeedRemoteFilesPreviewHomeBottomBarState())
         assertEquals(listOf(remoteFilesPreviewRemoteFolder()), remoteFilesPreviewHomeBottomBarPreviewState().selectedFiles)
         assertEquals(true, remoteFilesPreviewHomeBottomBarPreviewState().isPasteCopyFile)
         assertEquals(true, remoteFilesPreviewHomeBottomBarPreviewState().canPasteIntoCurrent)
-        assertEquals(true, remoteFilesPreviewHomeBottomBarPreviewState().hasMenuPermission)
-        assertEquals(true, remoteFilesPreviewHomeBottomBarPreviewState().canCreateInCurrentDesk)
+        assertEquals(false, remoteFilesPreviewHomeBottomBarPreviewState().hasMenuPermission)
+        assertEquals(false, remoteFilesPreviewHomeBottomBarPreviewState().canCreateInCurrentDesk)
         assertEquals(false, shouldUseRealRemoteFilesPreviewPathSwitch())
-        assertEquals(true, shouldUseRemoteFilesPreviewInlineFileMenuItems())
         assertEquals(false, shouldUseRemoteFilesPreviewBlockingPopupMenu())
     }
 
     @Test
     fun cloudDrivePreviewUsesNetworkSelectorThenRemoteFilesFlow() {
+        val folder = remoteFilesPreviewRemoteFolder(FileProtocol.Network)
+        assertEquals(FileProtocol.Network, remoteFilesPreviewHomeBottomBarPreviewState(folder).selectedFiles.single().protocol)
         assertEquals(true, shouldShowCloudDrivePreviewNetworkSelector(selectedStepIndex = 0))
         assertEquals(false, shouldShowCloudDrivePreviewRemoteFolder(selectedStepIndex = 0))
         assertEquals(false, shouldShowCloudDrivePreviewCopyMenu(selectedStepIndex = 0))

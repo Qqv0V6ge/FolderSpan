@@ -1,6 +1,24 @@
 package com.folderspan.ui.screen.main
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
+import com.folderspan.pro.domain.model.AnnouncementSnapshot
+import com.folderspan.pro.domain.model.UserNotificationSnapshot
+import com.folderspan.test.createInMemorySettings
+import com.folderspan.ui.theme.FolderSpanTheme
+import com.folderspan.utils.SettingsUtils
+import strings.AppStrings
 import com.folderspan.notification.RequestNotificationFactory
 import com.folderspan.pro.domain.model.AccountNotification
 import com.folderspan.pro.domain.model.Announcement
@@ -20,6 +38,37 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class NotificationScreenNavigationTest {
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun resizingKeepsNotificationPositionAndUsesTheNewClickBehavior() = runComposeUiTest {
+        val width = mutableStateOf(390.dp)
+        val notices = List(40) { index ->
+            TimelineNotification.Local(Notification(id = index.toLong(), title = "Notice $index", message = "Body"))
+        }
+        var splitClick = false
+        setContent {
+            FolderSpanTheme(darkTheme = false, dynamicColor = false) {
+                Column(Modifier.requiredWidth(width.value)) {
+                    NotificationTabs(NotificationTab.Local, visibleNotificationTabs(true), {})
+                    NotificationWorkspace(
+                        items = notices, selectedKeys = emptySet(), selectionMode = false, detailItem = null,
+                        accountState = UserNotificationSnapshot(), accountNotificationsVisible = false,
+                        announcementState = AnnouncementSnapshot(), announcementNotificationsVisible = false,
+                        onOpenSync = {}, onSplitPaneChanged = {}, onClick = { _, split -> splitClick = split },
+                        onLongClick = {}, onRequestAction = { _, _ -> }, onAccountAction = {},
+                        onLoadMore = {}, onRefresh = null,
+                    )
+                }
+            }
+        }
+        onNodeWithText(AppStrings.ui_notification_tab_local).assertIsSelected()
+        onNode(hasScrollToIndexAction()).performScrollToIndex(24)
+        onNodeWithText("Notice 24").assertIsDisplayed()
+        runOnIdle { width.value = 960.dp }
+        onNodeWithText("Notice 24").assertIsDisplayed().performClick()
+        runOnIdle { assertTrue(splitClick) }
+    }
+
     @Test
     fun notificationTabsKeepLocalAccountAndAnnouncementSourcesSeparate() {
         assertTrue(NotificationTab.Local.showsLocalNotifications())
@@ -154,7 +203,7 @@ class NotificationScreenNavigationTest {
     }
 
     @Test
-    fun openAccountNotificationDetailPushesMatchingPayloadScreen() {
+    fun openAccountNotificationDetailPushesMatchingPayloadScreen() = withOnlineFeatures {
         val notification = sampleAccountNotification()
         val navigator = MutableAppNavigator(AppRoute.Home)
 
@@ -170,7 +219,7 @@ class NotificationScreenNavigationTest {
     }
 
     @Test
-    fun accountDetailBackRestoresAccountTab() {
+    fun accountDetailBackRestoresAccountTab() = withOnlineFeatures {
         val notificationScreen = NotificationScreen()
         notificationScreen.readFilter = NotificationReadFilter.Unread
         val navigator = MutableAppNavigator(AppRoute.Home)
@@ -190,7 +239,7 @@ class NotificationScreenNavigationTest {
     }
 
     @Test
-    fun accountDetailOpenedDirectlyReturnsToAccountTab() {
+    fun accountDetailOpenedDirectlyReturnsToAccountTab() = withOnlineFeatures {
         val navigator = MutableAppNavigator(AppRoute.Home)
         navigator.pushSafe(NotificationDetailScreen(accountNotification = sampleAccountNotification()))
 
@@ -238,7 +287,7 @@ class NotificationScreenNavigationTest {
     }
 
     @Test
-    fun openErrorLogNotificationFromTimelineStartsFeedbackWithPendingPayload() {
+    fun openErrorLogNotificationFromTimelineStartsFeedbackWithPendingPayload() = withOnlineFeatures {
         val notification = RequestNotificationFactory.buildErrorLogNotification(
             summary = "Captured failure",
         ).notification
@@ -273,7 +322,7 @@ class NotificationScreenNavigationTest {
     }
 
     @Test
-    fun openAnnouncementDetailPushesMatchingPayloadScreen() {
+    fun openAnnouncementDetailPushesMatchingPayloadScreen() = withOnlineFeatures {
         val announcement = sampleAnnouncement()
         val navigator = MutableAppNavigator(AppRoute.Home)
 
@@ -289,7 +338,7 @@ class NotificationScreenNavigationTest {
     }
 
     @Test
-    fun announcementDetailBackRestoresAnnouncementTab() {
+    fun announcementDetailBackRestoresAnnouncementTab() = withOnlineFeatures {
         val notificationScreen = NotificationScreen()
         notificationScreen.readFilter = NotificationReadFilter.Unread
         val navigator = MutableAppNavigator(AppRoute.Home)
@@ -306,6 +355,28 @@ class NotificationScreenNavigationTest {
         val route = assertIs<AppRoute.Payload>(navigator.currentRoute)
         assertEquals(notificationScreen, AppRoutePayloadStore.resolve(route))
         navigator.popToRoot()
+    }
+
+    @Test
+    fun restrictedAccountNotificationStaysOnCurrentRoute() {
+        SettingsUtils.init(createInMemorySettings())
+        val navigator = MutableAppNavigator(AppRoute.Home)
+        try {
+            openAccountNotificationDetail(navigator, sampleAccountNotification())
+            assertEquals(AppRoute.Home, navigator.currentRoute)
+            assertTrue(SettingsUtils.softwareConsentRequested.value)
+        } finally {
+            SettingsUtils.dismissSoftwareConsentRequest()
+        }
+    }
+
+    private fun withOnlineFeatures(block: () -> Unit) {
+        SettingsUtils.init(createInMemorySettings(SettingsUtils.KEY_WELCOME_AGREEMENT_ACCEPTED to true))
+        try {
+            block()
+        } finally {
+            SettingsUtils.setWelcomeAgreementAccepted(false)
+        }
     }
 
     private fun sampleAccountNotification() = AccountNotification(

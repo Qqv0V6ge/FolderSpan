@@ -73,7 +73,7 @@ class WelcomeAgreementScreenTest : ChineseLocalizationTest() {
     }
 
     @Test
-    fun welcomeAgreementLayoutUsesRowOnlyForWideScreensAndLimitsWidth() {
+    fun welcomeAgreementUsesAvailableWidthEvenInShortAndTallWindows() {
         assertEquals(
             WelcomeAgreementContentLayout.Row,
             resolveWelcomeAgreementContentLayout(width = 1080.dp, height = 720.dp)
@@ -82,8 +82,8 @@ class WelcomeAgreementScreenTest : ChineseLocalizationTest() {
             WelcomeAgreementContentLayout.Column,
             resolveWelcomeAgreementContentLayout(width = 720.dp, height = 1080.dp)
         )
-        assertEquals(1120.dp, welcomeAgreementContentMaxWidth(WelcomeAgreementContentLayout.Row))
-        assertEquals(720.dp, welcomeAgreementContentMaxWidth(WelcomeAgreementContentLayout.Column))
+        assertEquals(WelcomeAgreementContentLayout.Column, resolveWelcomeAgreementContentLayout(839.dp, 360.dp))
+        assertEquals(WelcomeAgreementContentLayout.Row, resolveWelcomeAgreementContentLayout(840.dp, 1080.dp))
         assertEquals(
             WelcomeAgreementContentPlacement.Center,
             welcomeAgreementContentPlacement(WelcomeAgreementContentLayout.Row)
@@ -95,8 +95,7 @@ class WelcomeAgreementScreenTest : ChineseLocalizationTest() {
     }
 
     @Test
-    fun welcomeAgreementContentAlwaysAllowsScrollAndRequiresConsentBeforeContinuing() {
-        assertTrue(shouldScrollWelcomeAgreementContent())
+    fun welcomeAgreementRequiresConsentBeforeContinuing() {
         assertFalse(canContinueWelcomeAgreement(agreementAccepted = false))
         assertTrue(canContinueWelcomeAgreement(agreementAccepted = true))
     }

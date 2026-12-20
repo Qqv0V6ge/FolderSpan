@@ -345,7 +345,7 @@
     <string name="ui_stop_statistics">Stop statistics</string>
     <string name="ui_browse_like_app_store">Browse like an app store</string>
     <string name="ui_browse_premium_plugins_like_app_store">Browse premium plugins like an app store</string>
-    <string name="ui_operate_remote_like_local">Operate remote like local</string>
+    <string name="ui_operate_remote_like_local">Copy to this device</string>
     <string name="ui_allow">Allow</string>
     <string name="ui_allow_0">Allow(0)</string>
     <string name="ui_allow_upload">Allow upload</string>
@@ -401,7 +401,7 @@
     <string name="ui_share_details">Share details</string>
     <string name="ui_share_page">Share page</string>
     <string name="ui_analyze_progress">Analyze progress</string>
-    <string name="ui_switch_local_click_paste">Switch to local and click "Paste"</string>
+    <string name="ui_switch_local_click_paste">Open the destination on this device and tap “Paste”.</string>
     <string name="ui_creating">Creating...</string>
     <string name="ui_creation_failed">Creation failed</string>
     <string name="ui_creation_time">Creation time</string>
@@ -496,7 +496,7 @@
     <string name="ui_great_helper_teams_automate_tasks">A great helper for teams to automate tasks</string>
     <string name="ui_fixed">Fixed</string>
     <string name="ui_pictures">Pictures</string>
-    <string name="ui_select_device_same_network_send_file">Select a device on the same network to send the file.</string>
+    <string name="ui_select_device_same_network_send_file">Send a file to another device on your network. The transfer starts when the recipient accepts.</string>
     <string name="ui_use_system_color_picker_generate_color_schemes_supported_platforms">Use system color picker to generate color schemes on supported platforms</string>
     <string name="ui_search_replace_files">Search and replace in files</string>
     <string name="ui_domain_workgroup_optional">Domain/Workgroup (optional)</string>
@@ -550,7 +550,7 @@
     <string name="ui_key_algorithm_cannot_empty">Key algorithm cannot be empty</string>
     <string name="ui_key_algorithm_modifications_require_restarting_application_take_effect">Key algorithm modifications require restarting the application to take effect.</string>
     <string name="ui_key_length_must_least_8_bits">Key length must be at least 8 bits</string>
-    <string name="ui_other_party_agrees_device_sharing_request">The other party agrees to the device sharing request</string>
+    <string name="ui_other_party_agrees_device_sharing_request">Tap “Agree” on the receiving device.</string>
     <string name="ui_other_party_did_not_receive">The other party did not receive</string>
     <string name="ui_test_targets_derived_device_remote_source_path_local_target">The test targets derived by device and remote source path in the local target directory will be deleted and cannot be recovered after deletion.</string>
     <string name="ui_local_directory_traversed_copy_task_created_each_selected_device">The local directory is traversed and a copy task is created for each selected device and each expanded entry.</string>
@@ -755,7 +755,7 @@
     <string name="ui_automatically_start_when_opening_page">Automatically start when opening the page</string>
     <string name="ui_executing">Executing</string>
     <string name="ui_scanning_device">Scanning device</string>
-    <string name="ui_scan_qr_code_copy_access_link_open_sharing_page">Scan the QR code or copy the access link to open the sharing page in the browser of other devices</string>
+    <string name="ui_scan_qr_code_copy_access_link_open_sharing_page">Try “Copy” here. When you share a file, others can also scan its QR code.</string>
     <string name="ui_modify_sharing_authorization_batches">Modify sharing authorization in batches</string>
     <string name="ui_batch_modification_accessed">Batch modification is accessed</string>
     <string name="ui_modify_access_other_devices_batches">Modify access to other devices in batches</string>
@@ -778,7 +778,7 @@
     <string name="ui_reject_0">Reject(0)</string>
     <string name="ui_connection_refused">Connection refused</string>
     <string name="ui_drag_sort">Drag to sort</string>
-    <string name="ui_mount_network_location">Mount network location</string>
+    <string name="ui_mount_network_location">Copy from cloud storage</string>
     <string name="ui_filter_purpose_compare_ratings_downloads_then_decide_whether_install">Filter by purpose, compare ratings and downloads, and then decide whether to install.</string>
     <string name="ui_change_new_login_password">Change a new login password.</string>
     <string name="ui_newline_character">Newline character</string>
@@ -909,8 +909,8 @@
     <string name="ui_show_sync_page_sidebar">Show sync page in sidebar</string>
     <string name="ui_show_web_pages_sidebar">Show web pages in sidebar</string>
     <string name="ui_show_device_page_sidebar">Show LAN devices in the sidebar</string>
-    <string name="ui_display_complete_device_menu_click_copy">Display the complete Device Menu and click "Copy"</string>
-    <string name="ui_display_full_network_menu_click_copy">Display the full network menu and click "Copy"</string>
+    <string name="ui_display_complete_device_menu_click_copy">Choose “Copy” to keep the original on the other device.</string>
+    <string name="ui_display_full_network_menu_click_copy">Choose “Copy” to keep the original in cloud storage.</string>
     <string name="ui_show_password">Show password</string>
     <string name="ui_show_line_number">Show line number</string>
     <string name="ui_show_hidden_files">Show hidden files</string>
@@ -1066,7 +1066,7 @@
     <string name="ui_add">Add</string>
     <string name="ui_add_header">Add Header</string>
     <string name="ui_add_third_party_network_disks_server_locations_such_webdav">Add third-party network disks or server locations such as WebDAV, S3, SMB, etc., and operate in a unified file list.</string>
-    <string name="ui_add_webdav_s3_smb_other_network_locations_put_third">Add WebDAV, S3, SMB and other network locations, and put third-party network disks and server directories into the unified file list.</string>
+    <string name="ui_add_webdav_s3_smb_other_network_locations_put_third">Add a WebDAV, S3 or SMB location to browse it alongside your local files.</string>
     <string name="ui_add_network_location">Add network location</string>
     <string name="ui_add_device">Add device</string>
     <string name="ui_clean_enable">Clean and enable</string>
@@ -1085,7 +1085,7 @@
     <string name="ui_lake_blue">Lake blue</string>
     <string name="ui_source_file_has_changed">The source file has changed</string>
     <string name="ui_click_share_enter_sharing_page">Click "Share" to enter the sharing page</string>
-    <string name="ui_click_share_enter_quick_sharing_settings">Click "Share" to enter the quick sharing settings</string>
+    <string name="ui_click_share_enter_quick_sharing_settings">Choose “Share” to see the link.</string>
     <string name="ui_click_permissions_below_select">Click on the permissions below to select</string>
     <string name="ui_click_device_send">Click on device to send</string>
     <string name="ui_popular_recommendations">Popular recommendations</string>
@@ -1137,7 +1137,7 @@
     <string name="ui_you_sure_you_want_clear_all_history">Are you sure you want to clear all history?</string>
     <string name="ui_confirm_removal">Confirm removal</string>
     <string name="ui_confirm_remove_device">Confirm to remove device?</string>
-    <string name="ui_confirm_that_menu_button_appears_right_file_you_want">Confirm that the menu button appears to the right of the file you want to share</string>
+    <string name="ui_confirm_that_menu_button_appears_right_file_you_want">Open the menu beside the file.</string>
     <string name="ui_you_sure_you_want_delete_selected_files_folders">Are you sure you want to delete the selected files or folders?</string>
     <string name="ui_confirm_exit">Confirm to exit</string>
     <string name="ui_confirm_log_out">Confirm to log out?</string>
@@ -1164,7 +1164,7 @@
     <string name="ui_port_number_range_1024_65535">Port number range: 1024-65535</string>
     <string name="ui_port_has_been_updated_service_currently_running_do_you">The port has been updated and the service is currently running. Do you want to restart the service now?</string>
     <string name="ui_port_has_been_updated_do_you_want_close_application">The port has been updated. Do you want to close the application now?</string>
-    <string name="ui_third_party_network_disk">Third-party network disk</string>
+    <string name="ui_third_party_network_disk">Cloud storage</string>
     <string name="ui_wait">Wait</string>
     <string name="ui_wait_1">Wait(1)</string>
     <string name="ui_waiting">Waiting</string>
@@ -1320,7 +1320,7 @@
     <string name="ui_adjust">Adjust</string>
     <string name="ui_information_has_been_updated">Information has been updated.</string>
     <string name="ui_trend_growth">Trend growth</string>
-    <string name="ui_manipulate_files_across_devices">Manipulate files across devices</string>
+    <string name="ui_manipulate_files_across_devices">Files on other devices</string>
     <string name="ui_path">Path</string>
     <string name="ui_path_notes">Path or notes</string>
     <string name="ui_jump">Jump</string>
@@ -1423,7 +1423,7 @@
     <string name="ui_connect_network_devices">Connect network devices</string>
     <string name="ui_connection_refused_please_reconnect">Connection refused, please reconnect.</string>
     <string name="ui_connect_devices">Connect devices</string>
-    <string name="ui_after_connecting_device_browse_remote_directory_directly_copy_move">After connecting to the device, browse the remote directory, directly copy, move, open or delete files, and maintain the same file experience across devices.</string>
+    <string name="ui_after_connecting_device_browse_remote_directory_directly_copy_move">Browse files on a connected device. Try copying a folder to this device.</string>
     <string name="ui_append_file">Append file</string>
     <string name="ui_exit">Exit</string>
     <string name="ui_you_need_log_again_after_logging_out">You need to log in again after logging out.</string>
@@ -1437,8 +1437,8 @@
     <string name="ui_select_bookmark">Select bookmark</string>
     <string name="ui_select_task">Select task</string>
     <string name="ui_choose_share_files">Choose to share files</string>
-    <string name="ui_select_device_same_network_send_files">Select a device on the same network to send files</string>
-    <string name="ui_select_connected_device_enter_remote_file">Select the connected device to enter the remote file</string>
+    <string name="ui_select_device_same_network_send_files">Choose a receiving device on the same network.</string>
+    <string name="ui_select_connected_device_enter_remote_file">Open a connected device to browse its files.</string>
     <string name="ui_select_room">Select room</string>
     <string name="ui_select_receiving_directory">Select receiving directory</string>
     <string name="ui_select_favorites">Select favorites</string>
@@ -1449,9 +1449,9 @@
     <string name="ui_select_source_path">Select source path</string>
     <string name="ui_select_directory">Select directory</string>
     <string name="ui_select_target_path">Select target path</string>
-    <string name="ui_select_network_location_enter_network_disk_file">Select the network location to enter the network disk file</string>
+    <string name="ui_select_network_location_enter_network_disk_file">Open a saved location to browse its files.</string>
     <string name="ui_select_network_device">Select network device</string>
-    <string name="ui_select_folder_copy">Select the folder to copy</string>
+    <string name="ui_select_folder_copy">Open the menu beside the folder.</string>
     <string name="ui_select_directory_open">Select the directory to open</string>
     <string name="ui_select_role">Select role</string>
     <string name="ui_select_device_send">Select device to send</string>
@@ -4657,4 +4657,9 @@
     <string name="ui_web_ui_login_protocol_mismatch">The Web UI and runtime use incompatible versions. Update them together.</string>
     <string name="ui_web_ui_login_incomplete_response">The runtime returned incomplete sign-in information. Check that it is up to date.</string>
     <string name="ui_web_ui_login_connection_failed">Could not open the management connection. Try signing in again.</string>
+    <string name="onboarding_folder_pasted">Pasted locally</string>
+    <string name="onboarding_link_copied">Link copied (demo)</string>
+    <string name="onboarding_replay">Try again</string>
+    <string name="onboarding_share_accepted">Request accepted</string>
+    <string name="onboarding_share_declined">Request declined</string>
 </resources>

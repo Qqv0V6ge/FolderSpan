@@ -345,7 +345,7 @@
     <string name="ui_stop_statistics">停止统计</string>
     <string name="ui_browse_like_app_store">像应用商店一样浏览</string>
     <string name="ui_browse_premium_plugins_like_app_store">像应用商店一样浏览优质插件</string>
-    <string name="ui_operate_remote_like_local">像本地一样操作远端</string>
+    <string name="ui_operate_remote_like_local">复制到本地</string>
     <string name="ui_allow">允许</string>
     <string name="ui_allow_0">允许(0)</string>
     <string name="ui_allow_upload">允许上传</string>
@@ -401,7 +401,7 @@
     <string name="ui_share_details">分享详情</string>
     <string name="ui_share_page">分享页面</string>
     <string name="ui_analyze_progress">分析进度</string>
-    <string name="ui_switch_local_click_paste">切换到本地并点击“粘贴”</string>
+    <string name="ui_switch_local_click_paste">打开本地目标目录，点击“粘贴”</string>
     <string name="ui_creating">创建中...</string>
     <string name="ui_creation_failed">创建失败</string>
     <string name="ui_creation_time">创建时间</string>
@@ -496,7 +496,7 @@
     <string name="ui_great_helper_teams_automate_tasks">团队自动处理任务的好帮手</string>
     <string name="ui_fixed">固定</string>
     <string name="ui_pictures">图片</string>
-    <string name="ui_select_device_same_network_send_file">在同一网络中选择一个设备发送文件。</string>
+    <string name="ui_select_device_same_network_send_file">把文件发给同一网络中的设备，接收方确认后开始传输。</string>
     <string name="ui_use_system_color_picker_generate_color_schemes_supported_platforms">在支持的平台上使用系统取色生成配色方案</string>
     <string name="ui_search_replace_files">在文件中搜索和替换</string>
     <string name="ui_domain_workgroup_optional">域/工作组(可选)</string>
@@ -550,7 +550,7 @@
     <string name="ui_key_algorithm_cannot_empty">密钥算法不能为空</string>
     <string name="ui_key_algorithm_modifications_require_restarting_application_take_effect">密钥算法修改需要重启应用才能生效</string>
     <string name="ui_key_length_must_least_8_bits">密钥长度至少8位</string>
-    <string name="ui_other_party_agrees_device_sharing_request">对方同意设备分享请求</string>
+    <string name="ui_other_party_agrees_device_sharing_request">在接收设备上点击“同意”</string>
     <string name="ui_other_party_did_not_receive">对方未接收</string>
     <string name="ui_test_targets_derived_device_remote_source_path_local_target">将删除本地目标目录下按设备和远端源路径推导出的测试目标，删除后不可恢复。</string>
     <string name="ui_local_directory_traversed_copy_task_created_each_selected_device">将遍历本地目录，并为每个选中设备和每个展开后的条目创建复制任务。</string>
@@ -755,7 +755,7 @@
     <string name="ui_automatically_start_when_opening_page">打开页面自动启动</string>
     <string name="ui_executing">执行中</string>
     <string name="ui_scanning_device">扫描设备</string>
-    <string name="ui_scan_qr_code_copy_access_link_open_sharing_page">扫码或复制访问链接，在其他设备浏览器中打开分享页面</string>
+    <string name="ui_scan_qr_code_copy_access_link_open_sharing_page">试试“复制”。实际分享时，对方也可扫码打开。</string>
     <string name="ui_modify_sharing_authorization_batches">批量修改分享授权</string>
     <string name="ui_batch_modification_accessed">批量修改被访问</string>
     <string name="ui_modify_access_other_devices_batches">批量修改访问其他设备</string>
@@ -778,7 +778,7 @@
     <string name="ui_reject_0">拒绝(0)</string>
     <string name="ui_connection_refused">拒绝连接</string>
     <string name="ui_drag_sort">拖动排序</string>
-    <string name="ui_mount_network_location">挂载网络位置</string>
+    <string name="ui_mount_network_location">从网盘复制</string>
     <string name="ui_filter_purpose_compare_ratings_downloads_then_decide_whether_install">按用途筛选、对比评分与下载量，再决定是否安装。</string>
     <string name="ui_change_new_login_password">换一个新的登录密码。</string>
     <string name="ui_newline_character">换行符</string>
@@ -909,8 +909,8 @@
     <string name="ui_show_sync_page_sidebar">显示侧边栏中的同步页面</string>
     <string name="ui_show_web_pages_sidebar">显示侧边栏中的网络页面</string>
     <string name="ui_show_device_page_sidebar">显示侧边栏中的局域网设备</string>
-    <string name="ui_display_complete_device_menu_click_copy">显示完整 Device Menu，并点击“复制”</string>
-    <string name="ui_display_full_network_menu_click_copy">显示完整网络菜单，并点击“复制”</string>
+    <string name="ui_display_complete_device_menu_click_copy">点击“复制”，保留远端的原文件夹</string>
+    <string name="ui_display_full_network_menu_click_copy">点击“复制”，保留网盘中的原文件夹</string>
     <string name="ui_show_password">显示密码</string>
     <string name="ui_show_line_number">显示行号</string>
     <string name="ui_show_hidden_files">显示隐藏文件</string>
@@ -1066,7 +1066,7 @@
     <string name="ui_add">添加</string>
     <string name="ui_add_header">添加 Header</string>
     <string name="ui_add_third_party_network_disks_server_locations_such_webdav">添加 WebDAV、S3、SMB 等第三方网盘或服务器位置，在统一文件列表中操作。</string>
-    <string name="ui_add_webdav_s3_smb_other_network_locations_put_third">添加 WebDAV、S3、SMB 等网络位置，把第三方网盘和服务器目录放进统一文件列表。</string>
+    <string name="ui_add_webdav_s3_smb_other_network_locations_put_third">添加 WebDAV、S3 或 SMB 网络位置后，可以像浏览本地文件一样打开网盘。</string>
     <string name="ui_add_network_location">添加网络位置</string>
     <string name="ui_add_device">添加设备</string>
     <string name="ui_clean_enable">清理并启用</string>
@@ -1085,7 +1085,7 @@
     <string name="ui_lake_blue">湖蓝</string>
     <string name="ui_source_file_has_changed">源文件已经变化</string>
     <string name="ui_click_share_enter_sharing_page">点击“分享”，进入分享页面</string>
-    <string name="ui_click_share_enter_quick_sharing_settings">点击“分享”，进入快捷分享设置</string>
+    <string name="ui_click_share_enter_quick_sharing_settings">点击“分享”查看链接</string>
     <string name="ui_click_permissions_below_select">点击下方权限进行选择</string>
     <string name="ui_click_device_send">点击设备即发送</string>
     <string name="ui_popular_recommendations">热门推荐</string>
@@ -1137,7 +1137,7 @@
     <string name="ui_you_sure_you_want_clear_all_history">确认清空所有历史记录吗？</string>
     <string name="ui_confirm_removal">确认移除</string>
     <string name="ui_confirm_remove_device">确认移除设备？</string>
-    <string name="ui_confirm_that_menu_button_appears_right_file_you_want">确认要分享的文件右侧显示菜单按钮</string>
+    <string name="ui_confirm_that_menu_button_appears_right_file_you_want">点击文件右侧的更多按钮</string>
     <string name="ui_you_sure_you_want_delete_selected_files_folders">确认要删除选择文件或文件夹吗？</string>
     <string name="ui_confirm_exit">确认退出</string>
     <string name="ui_confirm_log_out">确认退出登录？</string>
@@ -1423,7 +1423,7 @@
     <string name="ui_connect_network_devices">连接网络设备</string>
     <string name="ui_connection_refused_please_reconnect">连接被拒绝，请重新连接。</string>
     <string name="ui_connect_devices">连接设备</string>
-    <string name="ui_after_connecting_device_browse_remote_directory_directly_copy_move">连接设备后浏览远端目录，直接复制、移动、打开或删除文件，跨设备操作保持同一套文件体验。</string>
+    <string name="ui_after_connecting_device_browse_remote_directory_directly_copy_move">连接另一台设备后，可以直接浏览它的文件。试着把一个文件夹复制到本机。</string>
     <string name="ui_append_file">追加文件</string>
     <string name="ui_exit">退出</string>
     <string name="ui_you_need_log_again_after_logging_out">退出后需要重新登录。</string>
@@ -1437,8 +1437,8 @@
     <string name="ui_select_bookmark">选择书签</string>
     <string name="ui_select_task">选择任务</string>
     <string name="ui_choose_share_files">选择分享文件</string>
-    <string name="ui_select_device_same_network_send_files">选择同一网络中的设备发送文件</string>
-    <string name="ui_select_connected_device_enter_remote_file">选择已连接设备进入远端文件</string>
+    <string name="ui_select_device_same_network_send_files">点击同一网络中的接收设备</string>
+    <string name="ui_select_connected_device_enter_remote_file">点击已连接的设备，浏览它的文件</string>
     <string name="ui_select_room">选择房间</string>
     <string name="ui_select_receiving_directory">选择接收目录</string>
     <string name="ui_select_favorites">选择收藏</string>
@@ -1449,9 +1449,9 @@
     <string name="ui_select_source_path">选择来源路径</string>
     <string name="ui_select_directory">选择目录</string>
     <string name="ui_select_target_path">选择目标路径</string>
-    <string name="ui_select_network_location_enter_network_disk_file">选择网络位置进入网盘文件</string>
+    <string name="ui_select_network_location_enter_network_disk_file">点击已添加的网盘，浏览文件</string>
     <string name="ui_select_network_device">选择网络设备</string>
-    <string name="ui_select_folder_copy">选择要复制的文件夹</string>
+    <string name="ui_select_folder_copy">点击文件夹右侧的更多按钮</string>
     <string name="ui_select_directory_open">选择要打开的目录</string>
     <string name="ui_select_role">选择角色</string>
     <string name="ui_select_device_send">选择设备发送</string>
@@ -4657,4 +4657,9 @@
     <string name="ui_web_ui_login_protocol_mismatch">协议不兼容，请配套更新 Web 和 Runtime。</string>
     <string name="ui_web_ui_login_incomplete_response">Runtime 未提供完整的登录信息，请检查是否使用最新版本。</string>
     <string name="ui_web_ui_login_connection_failed">无法建立管理连接，请重新登录。</string>
+    <string name="onboarding_folder_pasted">已粘贴到本地</string>
+    <string name="onboarding_link_copied">链接已复制（演示）</string>
+    <string name="onboarding_replay">再试一次</string>
+    <string name="onboarding_share_accepted">已同意接收</string>
+    <string name="onboarding_share_declined">已拒绝接收</string>
 </resources>

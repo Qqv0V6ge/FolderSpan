@@ -293,6 +293,8 @@ internal fun DeviceDrawerListItem(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    labelContent: @Composable () -> Unit = { Text(device.name) },
+    badgeContent: (@Composable () -> Unit)? = null,
     onCancelConnectionClick: () -> Unit = {},
 ) {
     NavigationDrawerItem(
@@ -305,6 +307,10 @@ internal fun DeviceDrawerListItem(
             device.type.DeviceIcon()
         },
         badge = {
+            if (badgeContent != null) {
+                badgeContent()
+                return@NavigationDrawerItem
+            }
             if (device.discoveryStatus == DeviceDiscoveryStatus.Unverified) {
                 Badge(containerColor = MaterialTheme.colorScheme.tertiaryContainer) {
                     Text(AppStrings.ui_device_identity_unverified)
@@ -334,7 +340,7 @@ internal fun DeviceDrawerListItem(
                 Rejected -> Badge { Text(AppStrings.ui_connection_refused) }
             }
         },
-        label = { Text(device.name) },
+        label = labelContent,
         selected = selected,
         colors = fileDropNavigationColors(FileDropEndpoint(FileDropTargetKind.Device, device.id)),
         onClick = onClick,

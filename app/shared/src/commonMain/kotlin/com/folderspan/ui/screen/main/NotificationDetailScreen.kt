@@ -1,11 +1,7 @@
 package com.folderspan.ui.screen.main
 
-import strings.AppStrings
-
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -21,17 +17,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.folderspan.data.main.device.DeviceConnectType
 import com.folderspan.db.FolderSpanDatabase
 import com.folderspan.extensions.timestampToSyncDate
 import com.folderspan.notification.*
 import com.folderspan.service.data.SocketDevice
-import com.folderspan.ui.components.showLatestSnackbar
 import com.folderspan.ui.components.dialog.DeviceRoleSelectionDialog
 import com.folderspan.ui.components.dialog.DeviceShareSavePathDialog
 import com.folderspan.ui.components.model.buildDeviceRoleOptionsUiState
+import com.folderspan.ui.components.showLatestSnackbar
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.currentOrThrow
 import com.folderspan.ui.navigation.pushSafe
@@ -45,9 +42,10 @@ import com.folderspan.ui.state.main.NotificationState
 import com.folderspan.ui.state.main.NotificationType
 import com.folderspan.utils.PathUtils
 import com.folderspan.utils.executeAsOneOrNullAwait
+import kotlin.time.Clock
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
-import kotlin.time.Clock
+import strings.AppStrings
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -364,66 +362,33 @@ internal fun NotificationDetailLayout(
                 .weight(1f)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(24.dp),
+                .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 Surface(
-                    modifier = Modifier.size(72.dp),
-                    shape = CircleShape,
-                    color = iconColor.copy(alpha = 0.15f),
+                    shape = MaterialTheme.shapes.large,
+                    color = iconColor.copy(alpha = 0.12f),
                 ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.fillMaxSize(),
-                    ) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = null,
-                            tint = iconColor,
-                            modifier = Modifier.size(40.dp),
-                        )
-                    }
+                    Icon(icon, null, Modifier.padding(14.dp).size(24.dp), tint = iconColor)
                 }
-
-                Column {
-                    if (category.isNotEmpty()) {
-                        Text(
-                            text = category,
-                            style = typography.labelLarge,
-                            color = colorScheme.primary,
-                        )
-                    }
-                    Text(
-                        text = timestampText,
-                        style = typography.bodyMedium,
-                        color = colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            Text(
-                text = title,
-                style = typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-            )
-
-            Surface(
-                color = colorScheme.surfaceContainerHighest,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                SelectionContainer {
-                    Box(Modifier.padding(16.dp)) {
-                        message()
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(title, Modifier.semantics { heading() }, style = typography.headlineSmall)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (category.isNotBlank()) {
+                            Text(category, style = typography.labelLarge, color = colorScheme.primary)
+                        }
+                        Text(timestampText, style = typography.bodyMedium, color = colorScheme.onSurfaceVariant)
                     }
                 }
             }
+            HorizontalDivider(color = colorScheme.outlineVariant)
+            SelectionContainer { Box(Modifier.fillMaxWidth()) { message() } }
         }
-
         footer?.invoke()
     }
 }

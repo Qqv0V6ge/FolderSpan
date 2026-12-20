@@ -1,90 +1,80 @@
 package com.folderspan.ui.screen.onboarding
 
-import strings.AppStrings
-
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.main.DiskMenuPermission
-import com.folderspan.service.http.server.HttpShareFileServer
+import com.folderspan.extensions.formatFileSize
 import com.folderspan.ui.components.drawer.AppDrawerHeader
-import com.folderspan.ui.components.file.FileCard
 import com.folderspan.ui.components.file.FileMenu
 import com.folderspan.ui.components.file.FileMenuItems
-import com.folderspan.ui.components.fileshare.FileShareLinkCardContainer
 import com.folderspan.ui.screen.file.share.LinkShareDeviceStatusListItem
 import com.folderspan.ui.state.file.FileShareLikeCategory.WAITING
-import com.folderspan.ui.state.file.FileShareState
-import org.koin.compose.koinInject
 import kotlin.time.Clock
+import strings.AppStrings
+
+@Composable
+internal fun ShareExampleFile(
+    onShare: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val file = remember { linkSharePreviewCardFileItem() }
+    var expanded by remember { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    ListItem(
+        modifier = modifier,
+        colors = ListItemDefaults.colors(containerColor = colors.surfaceContainerLowest),
+        leadingContent = {
+            Icon(Icons.Outlined.PictureAsPdf, null, Modifier.size(32.dp), tint = colors.primary)
+        },
+        headlineContent = {
+            Text(file.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        },
+        supportingContent = { Text(file.size.formatFileSize()) },
+        trailingContent = {
+            Box(Modifier.background(colors.secondaryContainer, CircleShape)) {
+                FileMenu(
+                    permission = linkSharePreviewFileItemMenuPermission(),
+                    expanded = expanded,
+                    onExpandedChange = { expanded = it },
+                    onShare = onShare,
+                )
+            }
+        },
+    )
+}
 
 @Composable
 internal fun LinkSharePageWidgetPreview(
     selectedStepIndex: Int,
+    onStepSelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val fileShareState = koinInject<FileShareState>()
-    val httpShareFileServer = remember(fileShareState) {
-        fileShareState.httpServer
-    }
-    var fileItemMenuExpanded by remember(selectedStepIndex) {
-        mutableStateOf(shouldExpandLinkSharePreviewFileItemMenu(selectedStepIndex))
-    }
-    val previewFile = remember { linkSharePreviewCardFileItem() }
-
+    val onShare = { onStepSelected(2) }
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         if (shouldShowLinkSharePreviewCardFileItem(selectedStepIndex)) {
-            FileCard(
-                file = previewFile,
-                isSelected = shouldSelectLinkSharePreviewFileItem(selectedStepIndex),
-                isSelectionMode = false,
-                modifier = Modifier.fillMaxWidth(),
-                onToggleSelect = {},
-                onClick = {},
-                trailingContent = {
-                    if (shouldUseLinkSharePreviewFileItemMenu() &&
-                        shouldShowLinkSharePreviewFileItemMenuButton(selectedStepIndex)
-                    ) {
-                        FileMenu(
-                            permission = linkSharePreviewFileItemMenuPermission(),
-                            expanded = fileItemMenuExpanded,
-                            onExpandedChange = { requestedExpanded ->
-                                fileItemMenuExpanded = resolveLinkSharePreviewFileItemMenuExpanded(
-                                    requestedExpanded = requestedExpanded
-                                )
-                            },
-                            onShare = {},
-                            onInfo = {}
-                        )
-                    }
-                }
-            )
+            ShareExampleFile(onShare, Modifier.fillMaxWidth())
         }
         if (shouldShowLinkSharePreviewInlineFileMenu(selectedStepIndex)) {
-            LinkSharePreviewInlineFileMenu()
+            LinkSharePreviewInlineFileMenu(onShare)
         }
         if (shouldShowLinkSharePreviewCard(selectedStepIndex)) {
-            FileShareLinkCardContainer(
-                fileShareState = fileShareState,
-                httpShareFileServer = httpShareFileServer,
-                ipAddresses = listOf("192.168.1.100"),
-                onClickOpenQRCode = {},
-                runtimeSideEffectsEnabled = false,
-                serverControlsEnabled = false,
-                serverRunningOverride = linkSharePreviewCardServerRunningOverride()
-            )
+            ShareLinkExample(onReplay = { onStepSelected(0) })
         }
         if (shouldShowLinkSharePreviewStatusTabs()) {
             LinkShareStatusTabs(modifier = Modifier.fillMaxWidth())
@@ -96,20 +86,49 @@ internal fun LinkSharePageWidgetPreview(
 }
 
 @Composable
-internal fun LinkSharePreviewInlineFileMenu(modifier: Modifier = Modifier) {
-    Surface(
-        modifier = modifier.widthIn(min = 176.dp, max = 240.dp),
-        shape = RoundedCornerShape(6.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        tonalElevation = 3.dp,
-        shadowElevation = 3.dp
+private fun ShareLinkExample(onReplay: () -> Unit) {
+    var copied by remember { mutableStateOf(false) }
+    val fileName = linkSharePreviewCardFileItem().name
+    if (copied) {
+        PreviewResult(title = AppStrings.onboarding_link_copied, detail = fileName, onReplay = onReplay)
+        return
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Column {
-            FileMenuItems(
-                permission = linkSharePreviewFileItemMenuPermission(),
-                onShare = {}
-            )
+        Icon(Icons.Default.QrCode2, null, Modifier.size(80.dp), tint = MaterialTheme.colorScheme.primary)
+        FlowRow(
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Column(Modifier.align(Alignment.CenterVertically).padding(end = 8.dp)) {
+                Text(fileName + " · " + AppStrings.ui_example, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "http://fs.example:1204/",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            FilledTonalButton(onClick = { copied = true }, modifier = Modifier.align(Alignment.CenterVertically)) {
+                Icon(Icons.Outlined.ContentCopy, null, Modifier.size(ButtonDefaults.IconSize))
+                Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                Text(AppStrings.ui_copy)
+            }
         }
+    }
+}
+
+@Composable
+internal fun LinkSharePreviewInlineFileMenu(onShare: () -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        FileMenuItems(
+            permission = linkSharePreviewFileItemMenuPermission(),
+            onShare = onShare,
+        )
     }
 }
 
@@ -155,10 +174,6 @@ internal fun shouldShowLinkSharePreviewCard(
         nodeIndex = 2,
         selectedStepIndex = selectedStepIndex
     )
-
-internal fun shouldUseRealLinkShareCardWidget(): Boolean = true
-
-internal fun shouldUseExtractedLinkShareCardContent(): Boolean = false
 
 internal fun shouldShowLinkSharePreviewCardFileItem(
     selectedStepIndex: Int = initialOnboardingStepIndex(),
@@ -217,8 +232,6 @@ internal fun linkSharePreviewCardFileItem(
         createdDate = timestamp,
         updatedDate = timestamp,
     )
-
-internal fun linkSharePreviewCardServerRunningOverride(): Boolean = true
 
 internal fun shouldUseRealLinkShareDeviceWidget(): Boolean = false
 

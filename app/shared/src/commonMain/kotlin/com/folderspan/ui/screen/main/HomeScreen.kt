@@ -303,6 +303,9 @@ object HomeScreen : AppScreenRoute {
     internal fun HomeBottomBarContainer(
         snackbarHostState: SnackbarHostState,
         previewState: HomeBottomBarPreviewState? = null,
+        previewSelection: (@Composable RowScope.() -> Unit)? = null,
+        onPreviewPaste: () -> Unit = {},
+        onPreviewCancel: () -> Unit = {},
     ) {
         if (previewState != null) {
             HomeBottomBarContent(
@@ -315,8 +318,9 @@ object HomeScreen : AppScreenRoute {
                 canCreateInCurrentDesk = previewState.canCreateInCurrentDesk,
                 onToggleSelectAll = {},
                 onSelectedFilesClick = {},
-                onPasteClick = {},
-                onCancelClick = {},
+                selectionContent = previewSelection,
+                onPasteClick = onPreviewPaste,
+                onCancelClick = onPreviewCancel,
                 onCreateClick = {},
                 menuContent = {
                     FileMenu(
@@ -742,12 +746,17 @@ internal fun HomeBottomBarContent(
     onCancelClick: () -> Unit,
     onCreateClick: () -> Unit,
     modifier: Modifier = Modifier,
+    selectionContent: (@Composable RowScope.() -> Unit)? = null,
     menuContent: @Composable () -> Unit,
 ) {
     BottomAppBar(
         modifier = modifier,
+        containerColor = if (selectionContent == null) BottomAppBarDefaults.containerColor
+            else MaterialTheme.colorScheme.surfaceContainerLowest,
         actions = {
-            Row(
+            if (selectionContent != null) {
+                selectionContent()
+            } else Row(
                 modifier = Modifier.padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -787,6 +796,8 @@ internal fun HomeBottomBarContent(
             if ((isPasteCopyFile || isPasteMoveFile) && canPasteIntoCurrent) {
                 IconButton(
                     onClick = onPasteClick,
+                    colors = if (selectionContent == null) IconButtonDefaults.iconButtonColors()
+                        else IconButtonDefaults.filledTonalIconButtonColors(),
                     shapes = IconButtonDefaults.shapes(),
                 ) {
                     Icon(Icons.Filled.ContentPaste, AppStrings.ui_paste)
@@ -800,7 +811,7 @@ internal fun HomeBottomBarContent(
                 Icon(Icons.Filled.Close, AppStrings.ui_cancel)
             }
 
-            Spacer(Modifier.weight(1f))
+            if (selectionContent == null) Spacer(Modifier.weight(1f))
 
             if (hasMenuPermission) {
                 menuContent()

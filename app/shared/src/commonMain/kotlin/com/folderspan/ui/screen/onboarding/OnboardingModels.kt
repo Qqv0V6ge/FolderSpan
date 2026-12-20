@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.onboarding
 
+import com.folderspan.utils.WindowSizeClass
+import com.folderspan.utils.calculateWindowSizeClass
 import strings.AppStrings
 
 import androidx.compose.material.icons.Icons
@@ -45,7 +47,7 @@ enum class OnboardingContentLayout {
 }
 
 fun resolveOnboardingContentLayout(width: Dp, height: Dp): OnboardingContentLayout =
-    if (width > height) {
+    if (calculateWindowSizeClass(width, height) >= WindowSizeClass.Expanded) {
         OnboardingContentLayout.Row
     } else {
         OnboardingContentLayout.Column
@@ -61,7 +63,7 @@ fun OnboardingPage.targetScreen(): AppScreenRoute =
 
 fun OnboardingPage.previewScreen(): AppScreenRoute = targetScreen()
 
-val onboardingPages = listOf(
+val onboardingPages get() = listOf(
     OnboardingPage(
         key = "link-share",
         widgetType = OnboardingWidgetType.LinkShare,

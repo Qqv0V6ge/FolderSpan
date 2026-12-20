@@ -7,21 +7,21 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.outlined.NewReleases
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -31,9 +31,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -44,12 +44,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -60,6 +63,8 @@ import com.folderspan.pro.domain.model.AppUpdate
 import com.folderspan.pro.domain.model.AppUpdateHistorySnapshot
 import com.folderspan.ui.components.error.ErrorConnection
 import com.folderspan.ui.components.error.ErrorEmptyData
+import com.folderspan.ui.components.layout.ListDetailPanes
+import com.folderspan.ui.components.layout.groupedListItemShape
 import com.folderspan.ui.components.pagestate.LoadMoreOnNearEnd
 import com.folderspan.ui.components.pagestate.PageAppendState
 import com.folderspan.ui.components.pagestate.PageErrorState
@@ -83,7 +88,6 @@ private val HistorySpacingMd = 16.dp
 private val HistorySpacingLg = 24.dp
 private val HistoryTouchTarget = 48.dp
 private val HistoryListPaneMinWidth = 280.dp
-private val HistoryListPaneMaxWidth = 420.dp
 
 internal fun shouldUseAppUpdateHistorySplitPane(maxWidth: Dp): Boolean = maxWidth >= 600.dp
 
@@ -135,7 +139,7 @@ class AppUpdateHistoryScreen : AppScreenRoute {
                     title = { Text(AppStrings.settings_about_software_history) },
                     navigationIcon = {
                         IconButton({ navigator.pop() }) {
-                            Icon(Icons.AutoMirrored.Default.ArrowBack, contentDescription = null)
+                            Icon(Icons.AutoMirrored.Default.ArrowBack, contentDescription = AppStrings.ui_return)
                         }
                     },
                 )
@@ -169,50 +173,36 @@ internal fun AppUpdateHistoryContent(
     onOpenLink: (String) -> Unit,
     onDismissDetail: () -> Unit,
     modifier: Modifier = Modifier,
+    separatingPaneGap: Dp = 0.dp,
 ) {
     BoxWithConstraints(modifier = modifier.testTag("about-software-history-screen")) {
-        val splitPane = shouldUseAppUpdateHistorySplitPane(maxWidth)
+        val splitPane = snapshot.items.isNotEmpty() && shouldUseAppUpdateHistorySplitPane(maxWidth - separatingPaneGap)
         val notesMaxHeight = if (maxHeight < 480.dp) 160.dp else 320.dp
-        if (splitPane) {
-            val listPaneWidth = (maxWidth * 0.4f).coerceIn(
-                HistoryListPaneMinWidth,
-                HistoryListPaneMaxWidth,
-            )
-            Row(modifier = Modifier.fillMaxSize()) {
+        val update = snapshot.items.firstOrNull {
+            selected != null && it.id == selected.id && it.version == selected.version &&
+                it.publishedAtEpochMillis == selected.publishedAtEpochMillis
+        }
+        ListDetailPanes(
+            split = splitPane,
+            availableWidth = maxWidth,
+            minimumListWidth = HistoryListPaneMinWidth,
+            separatingPaneGap = separatingPaneGap,
+            list = { pane ->
                 AppUpdateHistoryListPane(
                     snapshot = snapshot,
                     currentVersion = currentVersion,
-                    selected = selected,
+                    selected = update,
                     onSelect = onSelect,
                     onRetry = onRetry,
                     onLoadMore = onLoadMore,
-                    modifier = Modifier
-                        .width(listPaneWidth)
-                        .fillMaxHeight(),
+                    modifier = pane,
                 )
-                VerticalDivider(
-                    modifier = Modifier.fillMaxHeight(),
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                )
-                AppUpdateHistoryDetailPane(
-                    update = selected,
-                    onOpenLink = onOpenLink,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight(),
-                )
-            }
-        } else {
-            AppUpdateHistoryListPane(
-                snapshot = snapshot,
-                currentVersion = currentVersion,
-                selected = selected,
-                onSelect = onSelect,
-                onRetry = onRetry,
-                onLoadMore = onLoadMore,
-                modifier = Modifier.fillMaxSize(),
-            )
-            val update = selected
+            },
+            detail = { pane ->
+                AppUpdateHistoryDetailPane(update, onOpenLink, pane)
+            },
+        )
+        if (!splitPane) {
             if (update != null) {
                 AboutSoftwareUpdateDialog(
                     update = update,
@@ -284,22 +274,23 @@ private fun AppUpdateHistoryListPane(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("about-software-history-list"),
-            contentPadding = PaddingValues(bottom = HistorySpacingMd),
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = HistorySpacingMd),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            items(
+            itemsIndexed(
                 items = snapshot.items,
-                key = { item -> "${item.id}-${item.version}-${item.publishedAtEpochMillis}" },
-            ) { update ->
+                key = { _, item -> "${item.id}-${item.version}-${item.publishedAtEpochMillis}" },
+            ) { index, update ->
                 val isSelected = selected?.id == update.id &&
                     selected.version == update.version &&
                     selected.publishedAtEpochMillis == update.publishedAtEpochMillis
                 AppUpdateHistoryRow(
+                    shape = groupedListItemShape(index, snapshot.items.size),
                     update = update,
                     currentVersion = currentVersion,
                     selected = isSelected,
                     onClick = { onSelect(update) },
                 )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
             pageAppendFooter(
                 state = appendState,
@@ -311,6 +302,7 @@ private fun AppUpdateHistoryListPane(
 
 @Composable
 private fun AppUpdateHistoryRow(
+    shape: Shape,
     update: AppUpdate,
     currentVersion: String,
     selected: Boolean,
@@ -318,7 +310,13 @@ private fun AppUpdateHistoryRow(
 ) {
     val headline = update.version.ifBlank { update.title }
     ListItem(
-        headlineContent = { Text(headline) },
+        headlineContent = {
+            Text(
+                headline,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = if (selected) FontWeight.SemiBold else null,
+            )
+        },
         supportingContent = {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 if (update.title.isNotBlank() && update.title != headline) {
@@ -329,7 +327,11 @@ private fun AppUpdateHistoryRow(
                     )
                 }
                 if (update.publishedAtEpochMillis > 0L) {
-                    Text(update.publishedAtEpochMillis.timestampToYMDHM())
+                    Text(
+                        update.publishedAtEpochMillis.timestampToYMDHM(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 if (update.version.isNotBlank() && update.version == currentVersion) {
                     Text(
@@ -346,11 +348,12 @@ private fun AppUpdateHistoryRow(
             containerColor = if (selected) {
                 MaterialTheme.colorScheme.secondaryContainer
             } else {
-                MaterialTheme.colorScheme.surface
+                MaterialTheme.colorScheme.surfaceContainerLowest
             },
         ),
         modifier = Modifier
             .fillMaxWidth()
+            .clip(shape)
             .heightIn(min = HistoryTouchTarget)
             .clickable(onClick = onClick)
             .testTag("about-software-history-item-${update.id}")
@@ -396,25 +399,47 @@ private fun AppUpdateHistoryDetailPane(
             ),
         verticalArrangement = Arrangement.spacedBy(HistorySpacingMd),
     ) {
-        Text(
-            text = update.version.ifBlank { update.title },
-            style = MaterialTheme.typography.titleLarge,
-            modifier = Modifier.semantics { heading() },
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Surface(
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.secondaryContainer,
+            ) {
+                Icon(Icons.Outlined.NewReleases, null, Modifier.padding(14.dp).size(24.dp))
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    update.version.ifBlank { update.title },
+                    style = MaterialTheme.typography.headlineSmall,
+                    modifier = Modifier.semantics { heading() },
+                )
+                if (update.publishedAtEpochMillis > 0L) {
+                    Text(
+                        update.publishedAtEpochMillis.timestampToYMDHM(),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         AboutSoftwareUpdateNotes(
             update = update,
             notes = notes,
+            header = update.version.ifBlank { update.title },
             modifier = Modifier.fillMaxWidth(),
         )
         if (openLink != null) {
             Button(
                 onClick = { onOpenLink(openLink) },
                 modifier = Modifier
-                    .fillMaxWidth()
                     .heightIn(min = HistoryTouchTarget)
                     .testTag("about-software-history-open-link"),
             ) {
                 Text(AppStrings.settings_about_software_open_link)
+                Icon(Icons.AutoMirrored.Filled.OpenInNew, null, Modifier.padding(start = 8.dp).size(18.dp))
             }
         }
     }
