@@ -30,6 +30,11 @@ jobs:
           # FOLDERSPAN_MACOS_TEST_ARCH=arm64 to use Apple Silicon without changing packaging.
           - os: ${{ vars.FOLDERSPAN_MACOS_TEST_ARCH == 'arm64' && 'macos-15' || 'macos-15-intel' }}
             label: macos
+        include:
+          - edition: no-pro
+            platform:
+              os: ubuntu-24.04
+              label: linux
     env:
       ORG_GRADLE_PROJECT_includeProMain: ${{ matrix.edition == 'pro' }}
       FOLDERSPAN_PLUGIN_PLATFORM_PUBLIC_KEYS: ${{ vars.FOLDERSPAN_PLUGIN_PLATFORM_PUBLIC_KEYS || '{}' }}
@@ -79,6 +84,10 @@ jobs:
       - name: Check packaging workflow contracts
         if: runner.os == 'Linux'
         run: python3 -m unittest discover -s scripts/tests -p 'test_*workflows.py'
+
+      - name: Test Web packaging with and without plugin resources
+        if: runner.os == 'Linux' && matrix.edition == 'no-pro'
+        run: node --test app/webApp/test-support/*.test.cjs
 
       - name: Check Flatpak launcher isolation
         if: runner.os == 'Linux'

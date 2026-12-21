@@ -20,6 +20,22 @@ def components(value):
 
 
 class InstallVersionWorkflowsTest(unittest.TestCase):
+    def test_public_preview_upgrades_the_existing_private_preview(self):
+        preview = versions.derive_versions("2.0.0", 171, "preview")
+        release = versions.derive_versions("2.0.0", 171, "release")
+        self.assertGreater(int(preview["android_version_code"]), 33557514)
+        self.assertEqual(int(release["android_version_code"]), int(preview["android_version_code"]) + 1)
+        self.assertGreater(int(versions.derive_versions("2.0.1", 172, "preview")["android_version_code"]),
+                           int(release["android_version_code"]))
+        self.assertEqual(preview["windows_package_version"], "2.0.342")
+
+    def test_only_android_2_0_uses_the_offset_and_never_wraps(self):
+        self.assertEqual(versions.derive_versions("1.1.2", 90, "release")["android_version_code"], "16842933")
+        last = int(versions.derive_versions("2.0.0", 32767 - 1374, "release")["android_version_code"])
+        self.assertLess(last, int(versions.derive_versions("2.1.0", 1, "preview")["android_version_code"]))
+        with self.assertRaises(ValueError):
+            versions.derive_versions("2.0.0", 32768 - 1374, "preview")
+
     def test_release_upgrades_the_same_preview_revision_on_every_platform(self):
         preview = versions.derive_versions("1.1.2", 89, "preview")
         release = versions.derive_versions("1.1.2", 89, "release")

@@ -24,7 +24,12 @@ def derive_versions(version, revision, channel):
         raise ValueError("Source revision must be 1..32767; never wrap an install version.")
     stage = int(channel == "release")
     build = revision * 2 + stage
-    android = (major * 256 + minor) * 65_536 + build
+    # Align the two 2.0 Android histories at the last paired commits
+    # (public a3c077b, private 61c98b14a). Other platforms keep their own numbering.
+    android_revision = revision + (1544 - 170 if (major, minor) == (2, 0) else 0)
+    if android_revision > 32_767:
+        raise ValueError("Android revision exceeds the 16-bit build field.")
+    android = (major * 256 + minor) * 65_536 + android_revision * 2 + stage
     if android > 2_100_000_000:
         raise ValueError("Android versionCode exceeds 2100000000.")
 

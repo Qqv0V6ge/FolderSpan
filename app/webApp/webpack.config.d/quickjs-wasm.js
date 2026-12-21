@@ -3,4 +3,6 @@ config.module.rules.push({
     type: "asset/resource"
 });
 
-require("../../../../plugin/webpack-worker-resources.cjs")(config);
+if (require('node:fs').existsSync(require('node:path').join(__dirname, 'kotlin', 'folderspan-plugin-engine.worker.mjs'))) {
+    require("../../../../plugin/webpack-worker-resources.cjs")(config);
+}
