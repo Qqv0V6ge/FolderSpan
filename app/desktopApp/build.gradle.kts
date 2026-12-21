@@ -98,6 +98,8 @@ abstract class PrepareMacStoreNatives : DefaultTask() {
     abstract val compatibilityClasses: DirectoryProperty
     @get:Input
     abstract val architecture: Property<String>
+    @get:Input
+    abstract val includeWebRtc: Property<Boolean>
     @get:OutputDirectory
     abstract val resourceDirectory: DirectoryProperty
     @get:OutputDirectory
@@ -108,8 +110,9 @@ abstract class PrepareMacStoreNatives : DefaultTask() {
     @TaskAction
     fun prepare() {
         val arch = architecture.get()
+        val extraArgs = if (includeWebRtc.get()) emptyList() else listOf("--without-webrtc")
         execOperations.exec {
-            commandLine(listOf("python3", script.get().asFile.absolutePath,
+            commandLine(listOf("python3", script.get().asFile.absolutePath) + extraArgs + listOf(
                 resourceDirectory.get().dir("macos-$arch/native").asFile.absolutePath,
                 if (arch == "arm64") "arm64" else "x86_64", folderAccessSource.get().asFile.absolutePath,
                 compatibilityClasses.get().asFile.absolutePath, patchedRuntimeDirectory.get().asFile.absolutePath) +
@@ -216,6 +219,7 @@ val prepareMacAppStoreNativeLibraries = tasks.register<PrepareMacStoreNatives>("
     folderAccessSource.set(macFolderAccessSource)
     compatibilityClasses.set(compileMacAppStoreLoaders.flatMap { it.destinationDirectory })
     architecture.set(macNativeArch)
+    includeWebRtc.set(rootProject.findProject(":proMain") != null)
     resourceDirectory.set(macAppStoreResources)
     patchedRuntimeDirectory.set(macAppStoreRuntime)
 }

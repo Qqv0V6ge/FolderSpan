@@ -12,11 +12,16 @@ from zipfile import ZipFile
 
 
 def main():
-    output = Path(sys.argv[1])
-    architecture = sys.argv[2]
-    folder_access_source = Path(sys.argv[3])
-    compatibility_classes = Path(sys.argv[4])
-    patched_runtime = Path(sys.argv[5])
+    args = sys.argv[1:]
+    require_webrtc = True
+    if args and args[0] == "--without-webrtc":
+        require_webrtc = False
+        args = args[1:]
+    output = Path(args[0])
+    architecture = args[1]
+    folder_access_source = Path(args[2])
+    compatibility_classes = Path(args[3])
+    patched_runtime = Path(args[4])
     patched_runtime.mkdir(parents=True, exist_ok=True)
     replacements = {
         "webrtc-java-0.20.0.jar": ("7c2b8349fd1a628b7ced59106ab4dd3314dd0a0e0944ea0e740f84ac9c4ff349",
@@ -24,15 +29,18 @@ def main():
         "zstd-kmp-jvm-0.4.0.jar": ("70c169b6fb10c4106cfbdb0ce117838fc4bf29974316860a66185a1392056821",
             "com/squareup/zstd/Zstd__JvmZstdKt.class"),
     }
+    expected_replacements = set(replacements) if require_webrtc else {"zstd-kmp-jvm-0.4.0.jar"}
     patched = {}
     output.mkdir(parents=True, exist_ok=True)
     copied = {}
     with tempfile.TemporaryDirectory(prefix="folderspan-mac-native-") as temp:
-        for archive in sorted(map(Path, sys.argv[6:])):
+        for archive in sorted(map(Path, args[5:])):
             if archive.suffix != ".jar":
                 continue
             with ZipFile(archive) as jar:
                 if archive.name in replacements:
+                    if archive.name not in expected_replacements:
+                        raise RuntimeError("普通版不应包含 WebRTC JVM 依赖：" + archive.name)
                     expected, class_name = replacements[archive.name]
                     if hashlib.sha256(archive.read_bytes()).hexdigest() != expected:
                         raise RuntimeError("本机库加载器的依赖哈希已变更，需要重新验证：" + archive.name)
@@ -80,8 +88,9 @@ def main():
         raise RuntimeError("缺少当前架构的 JNA 本机库")
     if "libsqlitejdbc.dylib" not in copied:
         raise RuntimeError("缺少当前架构的 SQLite 本机库")
-    if set(patched) != set(replacements):
-        raise RuntimeError("缺少已验证的 WebRTC 或 Zstandard JVM 依赖")
+    if set(patched) != expected_replacements:
+        missing = ", ".join(sorted(expected_replacements - set(patched)))
+        raise RuntimeError("缺少已验证的 Mac App Store JVM 本机加载器依赖：" + missing)
     for old in patched_runtime.glob("*.jar"):
         if old.name not in patched:
             old.unlink()
