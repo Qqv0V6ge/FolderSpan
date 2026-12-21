@@ -1,14 +1,24 @@
 package com.folderspan.ui.screen.plugin
 
 import android.app.Activity
+import android.view.SurfaceView
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.findViewTreeLifecycleOwner
 import com.folderspan.plugin.AndroidPluginVideoPreview
+import dev.nucleusframework.mediaplayer.InternalMediaPlayerApi
+import dev.nucleusframework.mediaplayer.VideoPlayerState
+import dev.nucleusframework.mediaplayer.android.AndroidVideoOutput
 import dev.nucleusframework.mediaplayer.util.allowMediaPlayerLogging
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -17,8 +27,25 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 
+@OptIn(InternalMediaPlayerApi::class)
 @Composable
-internal actual fun pluginVideoPreviewMedia(audioOnly: Boolean): PluginVideoPreviewMedia? {
+internal actual fun MarketplacePromoVideoSurface(player: VideoPlayerState, modifier: Modifier) {
+    // Nucleus 3.0.4 waits for hasMedia before attaching its view. Switching surfaces then can leave Android 15 black.
+    val context = LocalContext.current
+    val surface = remember(context) { SurfaceView(context) }
+    val nativePlayer = (player.playback.videoOutput as? AndroidVideoOutput)?.player
+    DisposableEffect(nativePlayer, surface) {
+        nativePlayer?.setVideoSurfaceView(surface)
+        onDispose { nativePlayer?.clearVideoSurfaceView(surface) }
+    }
+    Box(modifier, contentAlignment = Alignment.Center) {
+        val ratio = player.aspectRatio.takeIf { it.isFinite() && it > 0f } ?: (16f / 9f)
+        AndroidView(factory = { surface }, modifier = Modifier.aspectRatio(ratio))
+    }
+}
+
+@Composable
+internal actual fun pluginVideoPreviewMedia(audioOnly: Boolean, requireLocalFiles: Boolean): PluginVideoPreviewMedia? {
     val context = LocalContext.current.applicationContext
     val windowOwner = LocalView.current.rootView.findViewTreeLifecycleOwner()
     return remember(context, windowOwner) {

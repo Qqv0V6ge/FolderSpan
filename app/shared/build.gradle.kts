@@ -326,3 +326,4 @@ compose.resources {
 }
 
 apply(from = rootProject.file("gradle/ios-native-linking.gradle.kts"))
+if (includePlugin && System.getProperty("os.name").startsWith("Mac")) apply(from = rootProject.file("proMain/host/ios/ios-media.gradle.kts"))

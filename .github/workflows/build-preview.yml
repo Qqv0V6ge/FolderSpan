@@ -6,7 +6,7 @@ on:
       version:
         description: "目标版本（MAJOR.MINOR.PATCH，留空沿用最新发布版本）"
         required: false
-        default: ""
+        default: "2.0.0"
         type: string
       build_android:
         description: "打包 Android"

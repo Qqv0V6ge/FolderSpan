@@ -26,6 +26,7 @@ import com.folderspan.pro.core.network.proOfficialStorageProtocols
 import com.folderspan.pro.di.*
 import com.folderspan.pro.domain.model.AccountNotificationPayloadKeys
 import com.folderspan.pro.domain.model.AppUpdateChannel
+import com.folderspan.ui.screen.plugin.MarketplacePromoVideoDialog
 import com.folderspan.pro.presentation.navigation.ProRoutes
 import com.folderspan.pro.presentation.navigation.ProPendingLoginRoute
 import com.folderspan.pro.presentation.navigation.ProAccountManagementRoute
@@ -87,7 +88,9 @@ internal fun pluginCurrentUser(session: AuthSession?): PluginCurrentUser? {
     return PluginCurrentUser(uuid, name, avatar)
 }
 
-internal fun proMarketplaceScreen(): AppScreenRoute? = ProRoutes.marketplaceScreen()
+internal fun proMarketplaceScreen(): AppScreenRoute? = ProRoutes.marketplaceScreen { video, onClose ->
+    MarketplacePromoVideoDialog(video, onClose)
+}
 internal fun proPluginSignInScreen(): AppScreenRoute? = ProRoutes.userProfileScreen()
 internal fun proPluginOrdersScreen(): AppScreenRoute? = ProRoutes.screen(ProPendingLoginRoute(ProAccountManagementRoute(AccountManagementSection.Orders)))
 internal fun proHasAccessToken(): Boolean = SessionManager.currentToken()?.isNotBlank() == true

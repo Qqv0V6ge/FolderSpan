@@ -43,7 +43,10 @@ internal fun interface PluginVideoPreviewMedia {
 }
 
 @Composable
-internal expect fun pluginVideoPreviewMedia(audioOnly: Boolean = false): PluginVideoPreviewMedia?
+internal expect fun pluginVideoPreviewMedia(
+    audioOnly: Boolean = false,
+    requireLocalFiles: Boolean = true,
+): PluginVideoPreviewMedia?
 
 @Composable
 internal fun PluginVideoPreviewPresenter(controller: PluginFilePickerController, hostId: String) {

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,6 +26,7 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -45,6 +47,87 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class PluginVideoPreviewPanelTest {
+    @Test
+    fun desktopDockKeepsPlayCenteredAndTransportReachable() {
+        for ((width, height) in listOf(360 to 640, 640 to 300, 960 to 600, 1920 to 600)) {
+            runDesktopComposeUiTest(width = width, height = height) {
+                val player = PreviewTestPlayer(initialPositionSeconds = 75)
+                val fullscreen: () -> (() -> Unit) = { {} }
+                setContent {
+                    CompositionLocalProvider(LocalVideoFullscreen provides fullscreen) {
+                        PreviewPanel(player, false)
+                    }
+                }
+                val dock = onNodeWithTag("video-controls").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+                val play = onNodeWithTag("video-play-toggle").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+                assertEquals(dock.center.x, play.center.x, absoluteTolerance = 1f)
+                assertTrue(dock.width <= 820f && dock.bottom <= height)
+                val mute = onNodeWithContentDescription("Mute").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+                val expand = onNodeWithContentDescription("Fullscreen").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+                val speed = onNodeWithContentDescription("Playback speed").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+                assertTrue(mute.right <= play.left && play.right <= speed.left && speed.right <= expand.left)
+                onNodeWithContentDescription("Playback position").assertIsDisplayed()
+                onNodeWithTag(PANEL_TAG).saveScreenshot("desktop-dock-$width")
+                onNodeWithTag("video-play-toggle").performClick()
+                runOnIdle { assertTrue(player.isPlaying) }
+            }
+        }
+    }
+
+    @Test
+    fun fullscreenUsesHostAndRestoresOnExitOrDisposal() = runDesktopComposeUiTest(width = 960, height = 632) {
+        var expanded by mutableStateOf(false)
+        var mounted by mutableStateOf(true)
+        val player = PreviewTestPlayer()
+        var entries = 0
+        var restores = 0
+        val fullscreen: () -> (() -> Unit) = {
+            entries++
+            val restore: () -> Unit = { restores++ }
+            restore
+        }
+        setContent {
+            CompositionLocalProvider(LocalVideoFullscreen provides fullscreen) {
+                if (mounted) PreviewPanel(player, false, expanded = expanded, onToggleExpanded = { expanded = !expanded })
+            }
+        }
+        mainClock.autoAdvance = false
+        onNodeWithContentDescription("Fullscreen").performClick()
+        mainClock.advanceTimeBy(350)
+        val frame = onNodeWithTag(FRAME_TAG).fetchSemanticsNode().boundsInRoot
+        assertEquals(960f, frame.width)
+        assertEquals(632f, frame.height)
+        onNodeWithContentDescription("Exit fullscreen").performSemanticsAction(SemanticsActions.RequestFocus) { assertTrue(it()) }
+        onNodeWithContentDescription("Exit fullscreen").performKeyInput { pressKey(Key.Spacebar) }
+        mainClock.advanceTimeBy(100)
+        runOnIdle {
+            assertTrue(player.isPlaying)
+            assertTrue(expanded)
+        }
+        waitUntil(timeoutMillis = 6000) {
+            mainClock.advanceTimeBy(100)
+            onAllNodesWithContentDescription("Exit fullscreen").fetchSemanticsNodes().isEmpty()
+        }
+        mainClock.advanceTimeBy(500)
+        onNodeWithContentDescription("Exit fullscreen").assertDoesNotExist()
+        runOnIdle { player.pause() }
+        mainClock.advanceTimeBy(350)
+        onNodeWithContentDescription("Exit fullscreen").performClick()
+        mainClock.advanceTimeBy(350)
+        runOnIdle {
+            assertEquals(1, entries)
+            assertEquals(1, restores)
+            expanded = true
+        }
+        mainClock.advanceTimeBy(100)
+        runOnIdle { mounted = false }
+        mainClock.advanceTimeBy(100)
+        runOnIdle {
+            assertEquals(2, entries)
+            assertEquals(2, restores)
+        }
+    }
+
     @Test
     fun playbackAndVolumeThumbsShareTheirTrackCenterline() = runDesktopComposeUiTest(width = 960, height = 632) {
         val player = PreviewTestPlayer(initialPositionSeconds = 90).apply { volume = .5f }

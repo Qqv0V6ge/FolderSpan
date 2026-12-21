@@ -1,9 +1,12 @@
 package com.folderspan.ui.screen.plugin
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import com.folderspan.plugin.PendingPluginFilePicker
 import com.folderspan.plugin.PluginFilePickerController
 import com.folderspan.plugin.PluginVideoPreviewRequest
+import dev.nucleusframework.mediaplayer.VideoPlayerState
+import dev.nucleusframework.mediaplayer.VideoPlayerSurface
 import java.util.logging.Level
 import java.util.logging.Logger
 
@@ -26,7 +29,12 @@ fun configureDesktopPluginVideoPreview(unavailableReason: String?) {
 }
 
 @Composable
-internal actual fun pluginVideoPreviewMedia(audioOnly: Boolean): PluginVideoPreviewMedia? = desktopPreviewMedia
+internal actual fun MarketplacePromoVideoSurface(player: VideoPlayerState, modifier: Modifier) {
+    VideoPlayerSurface(player, modifier)
+}
+
+@Composable
+internal actual fun pluginVideoPreviewMedia(audioOnly: Boolean, requireLocalFiles: Boolean): PluginVideoPreviewMedia? = desktopPreviewMedia
 
 @Composable
 internal actual fun PluginBrowserVideoPickerButton(controller: PluginFilePickerController, request: PendingPluginFilePicker) = Unit

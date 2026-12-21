@@ -61,3 +61,16 @@ runs:
         path: plugin
         token: ${{ inputs.plugin-token }}
         persist-credentials: false
+
+    - name: Verify checked out module revisions
+      shell: bash
+      run: |
+        for entry in proMain plugin; do
+          expected=$(git rev-parse "HEAD:$entry")
+          actual=$(git -C "$entry" rev-parse HEAD)
+          if [[ "$actual" != "$expected" ]]; then
+            echo "::error::$entry checkout does not match the client commit."
+            exit 1
+          fi
+          echo "$entry=$actual"
+        done

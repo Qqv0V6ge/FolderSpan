@@ -74,12 +74,12 @@ import androidx.compose.ui.unit.dp
 import dev.nucleusframework.mediaplayer.VideoPlayerState
 import strings.AppStrings
 
-internal val PreviewShell = Color(0xFFEDF3F8)
-internal val PreviewInk = Color(0xFF173049)
-private val PreviewMuted = Color(0xFF52677C)
+internal val PreviewShell @Composable get() = MaterialTheme.colorScheme.surfaceContainer
+internal val PreviewInk @Composable get() = MaterialTheme.colorScheme.onSurface
+private val PreviewMuted @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
 private val PreviewMatte = Color(0xFF24384D)
-private val PreviewAccent = Color(0xFF075C86)
-private val PreviewError = Color(0xFF9A3540)
+private val PreviewAccent @Composable get() = MaterialTheme.colorScheme.primary
+private val PreviewError @Composable get() = MaterialTheme.colorScheme.error
 private val PreviewSpeeds = listOf(.5f, .75f, 1f, 1.25f, 1.5f, 2f)
 
 @Composable
@@ -92,9 +92,16 @@ internal fun PluginVideoPreviewPanel(
     onClose: () -> Unit,
     onToggleExpanded: () -> Unit,
     modifier: Modifier = Modifier,
+    showTitle: Boolean = true,
     video: @Composable () -> Unit,
 ) {
     val title = if (chinese) "视频预览" else "Video preview"
+    val fullscreen = LocalVideoFullscreen.current
+    if (fullscreen != null && !failed) {
+        DesktopVideoPlayer(player, fileName.ifBlank { title }.takeIf { showTitle }, chinese, expanded, onClose,
+            onToggleExpanded, fullscreen, modifier, video)
+        return
+    }
     val compactFailure = failed && !expanded
     val size = when {
         expanded -> Modifier.fillMaxWidth().fillMaxHeight()
@@ -308,7 +315,7 @@ internal fun PluginMediaControls(
                         onClick = toggle,
                         enabled = canControl,
                         colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = PreviewAccent, contentColor = Color.White,
+                            containerColor = PreviewAccent, contentColor = MaterialTheme.colorScheme.onPrimary,
                         ),
                     ) {
                         if (playing) Icon(Icons.Default.Pause, if (chinese) "暂停" else "Pause")
@@ -375,13 +382,14 @@ private fun PreviewVolumeSlider(
 }
 
 @Composable
-private fun PreviewSpeedControl(currentSpeed: Float, change: (Float) -> Unit, enabled: Boolean, chinese: Boolean) {
+internal fun PreviewSpeedControl(currentSpeed: Float, change: (Float) -> Unit, enabled: Boolean, chinese: Boolean, onMenu: (Boolean) -> Unit = {}) {
     var showSpeeds by remember { mutableStateOf(false) }
     val label = previewSpeedLabel(currentSpeed)
     Box {
         TextButton(
-            onClick = { showSpeeds = true },
-            modifier = Modifier.semantics {
+            onClick = { showSpeeds = true; onMenu(true) },
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp),
+            modifier = Modifier.size(48.dp).semantics {
                 contentDescription = if (chinese) "播放倍速" else "Playback speed"
                 stateDescription = label
             },
@@ -389,7 +397,7 @@ private fun PreviewSpeedControl(currentSpeed: Float, change: (Float) -> Unit, en
         ) {
             Text(label, color = if (enabled) PreviewAccent else PreviewMuted)
         }
-        DropdownMenu(showSpeeds, { showSpeeds = false }, containerColor = PreviewShell) {
+        DropdownMenu(showSpeeds, { showSpeeds = false; onMenu(false) }, containerColor = PreviewShell) {
             PreviewSpeeds.forEach { speed ->
                 val current = currentSpeed == speed
                 DropdownMenuItem(
@@ -397,7 +405,7 @@ private fun PreviewSpeedControl(currentSpeed: Float, change: (Float) -> Unit, en
                         Text(previewSpeedLabel(speed), color = if (current) PreviewAccent else PreviewInk,
                             fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal)
                     },
-                    onClick = { change(speed); showSpeeds = false },
+                    onClick = { change(speed); showSpeeds = false; onMenu(false) },
                     modifier = Modifier.semantics { selected = current },
                 )
             }
@@ -405,11 +413,11 @@ private fun PreviewSpeedControl(currentSpeed: Float, change: (Float) -> Unit, en
     }
 }
 
-private fun VideoPlayerState.togglePreviewPlayback() {
+internal fun VideoPlayerState.togglePreviewPlayback() {
     if (isPlaying) pause() else play()
 }
 
-private fun VideoPlayerState.seekPreviewBy(seconds: Int): Boolean {
+internal fun VideoPlayerState.seekPreviewBy(seconds: Int): Boolean {
     if (!duration.isFinite() || duration <= 0 || userDragging) return false
     seekTo((sliderPos + (seconds / duration * 1000).toFloat()).coerceIn(0f, 1000f))
     return true
@@ -417,7 +425,7 @@ private fun VideoPlayerState.seekPreviewBy(seconds: Int): Boolean {
 
 private fun previewSpeedLabel(speed: Float) = speed.toString().removeSuffix(".0") + "×"
 
-private fun previewTime(seconds: Double): String {
+internal fun previewTime(seconds: Double): String {
     val time = seconds.toLong()
     val minutes = (time / 60 % 60).toString().padStart(2, '0')
     val remainder = (time % 60).toString().padStart(2, '0')

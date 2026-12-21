@@ -20,6 +20,7 @@ import com.folderspan.clipboard.DesktopClipboardKeys
 import com.folderspan.clipboard.LocalDesktopClipboardKeys
 import com.folderspan.ui.effects.LocalDesktopWindowForeground
 import com.folderspan.ui.screen.plugin.configureDesktopPluginVideoPreview
+import com.folderspan.ui.screen.plugin.LocalVideoFullscreen
 import com.folderspan.ui.state.file.FileDropSessionRegistry
 import dev.nucleusframework.application.Window
 import dev.nucleusframework.application.nucleusApplication
@@ -113,7 +114,16 @@ internal fun DesktopHostWindow(
                 }
             }
             val minimized by nucleusWindow.minimizedFlow.collectAsState()
+            val enterFullscreen: () -> (() -> Unit) = remember(state) {
+                {
+                    val previous = state.placement
+                    state.requestPlacement(WindowPlacement.Fullscreen)
+                    val restore: () -> Unit = { state.requestPlacement(previous) }
+                    restore
+                }
+            }
             CompositionLocalProvider(
+                LocalVideoFullscreen provides enterFullscreen,
                 LocalDesktopWindowForeground provides (visible && !minimized),
                 LocalDesktopClipboardKeys provides clipboardKeys,
             ) {
