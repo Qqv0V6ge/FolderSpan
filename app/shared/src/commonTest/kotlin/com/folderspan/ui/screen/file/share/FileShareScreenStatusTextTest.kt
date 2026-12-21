@@ -12,6 +12,18 @@ import kotlin.test.assertTrue
 
 class FileShareScreenStatusTextTest : ChineseLocalizationTest() {
     @Test
+    fun connectedDeviceShowsConnectedBadgeBeforeSharing() {
+        assertEquals(
+            "已连接",
+            shareToDeviceListItemStatusLabel(
+                sendStatus = null,
+                sendMessage = null,
+                connectType = ConnectType.Connect,
+            )
+        )
+    }
+
+    @Test
     fun unansweredShareUsesNeutralCopyInsteadOfFailure() {
         assertEquals(
             AppStrings.ui_wait_other_party_receive,

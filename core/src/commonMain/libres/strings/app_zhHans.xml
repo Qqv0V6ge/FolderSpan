@@ -719,7 +719,6 @@
     <string name="ui_already_set">已设置</string>
     <string name="ui_connected">已连接</string>
     <string name="ui_passed_inspection">已通过检查</string>
-    <string name="ui_linked">已链接</string>
     <string name="ui_help_you_keep_data_different_places_synchronized_reduce_trouble">帮你把不同地方的数据保持同步，减少来回核对的麻烦。</string>
     <string name="ui_form_automatically_checks_content_retains_draft_which_suitable_collaborative">帮表单自动检查内容，并保留草稿，适合多人协作填写。</string>
     <string name="ui_application">应用</string>
