@@ -1351,7 +1351,7 @@ internal fun shareToDeviceListItemCanCancel(sendStatus: FileShareStatus?): Boole
 
 internal fun shareToDeviceListItemConnectTypeLabel(connectType: ConnectType): String =
     when (connectType) {
-        Connect -> AppStrings.ui_linked
+        Connect -> AppStrings.ui_connected
         Fail -> AppStrings.ui_connection_failed
         UnConnect -> AppStrings.ui_not_connected
         Loading -> AppStrings.ui_connecting

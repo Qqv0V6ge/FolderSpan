@@ -682,7 +682,6 @@
     <string name="ui_already_set">Already set</string>
     <string name="ui_connected">Connected</string>
     <string name="ui_passed_inspection">Passed inspection</string>
-    <string name="ui_linked">Linked</string>
     <string name="ui_help_you_keep_data_different_places_synchronized_reduce_trouble">Help you keep data in different places synchronized and reduce the trouble of back-and-forth checking.</string>
     <string name="ui_form_automatically_checks_content_retains_draft_which_suitable_collaborative">The form automatically checks the content and retains the draft, which is suitable for collaborative filling by multiple people.</string>
     <string name="ui_application">Application</string>
