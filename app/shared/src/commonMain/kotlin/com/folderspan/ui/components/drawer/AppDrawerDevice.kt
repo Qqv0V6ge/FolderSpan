@@ -87,10 +87,11 @@ internal data class AppDrawerDeviceUiState(
     val onConnectNewDevice: (SocketDevice, Boolean) -> Unit,
     val onOpenMessages: () -> Unit = {},
     val onOpenConversation: (DeviceMessageScreen) -> Unit = {},
+    val onQuickSend: (SocketDevice) -> Unit = {},
 )
 
 @Composable
-internal fun rememberAppDrawerDeviceUiState(): AppDrawerDeviceUiState {
+internal fun rememberAppDrawerDeviceUiState(onQuickSend: (SocketDevice) -> Unit): AppDrawerDeviceUiState {
     val mainState = koinInject<MainState>()
     val fileState = koinInject<FileState>()
     val currentDesk by fileState.deskType.collectAsState()
@@ -126,6 +127,7 @@ internal fun rememberAppDrawerDeviceUiState(): AppDrawerDeviceUiState {
         onManageDevices = { mainState.pushScreen(DeviceScreen()) },
         onOpenMessages = { mainState.pushScreen(DeviceMessagesScreen()) },
         onOpenConversation = mainState::pushScreen,
+        onQuickSend = onQuickSend,
         onToggleExpanded = { drawerState.updateExpandDevice(!isExpandDevice) },
         onDeviceClick = { device ->
             when (device.connectType) {
@@ -216,12 +218,18 @@ internal fun LazyListScope.appDrawerDevice(uiState: AppDrawerDeviceUiState, onHo
                     device = device,
                     selected = isSelectedDevice(uiState.currentDesk, device),
                     onClick = { uiState.onDeviceClick(device) },
-                    onOpenConversation = { uiState.onOpenConversation(DeviceMessageScreen(device.id, device.name)) },
+                    onSend = {
+                        if (device.connectType == Connect) {
+                            uiState.onOpenConversation(DeviceMessageScreen(device.id, device.name))
+                        } else {
+                            uiState.onQuickSend(device)
+                        }
+                    },
                     onCancelConnectionClick = { uiState.onCancelConnection(device) },
                     modifier = Modifier.fileDropTarget(
                         FileDropEndpoint(FileDropTargetKind.Device, device.id),
                         // Keep drops off both buttons and the drawer item's outer and inner end padding.
-                        excludedEnd = if (device.connectType == Connect) 12.dp + 24.dp + 48.dp * 2 else 48.dp,
+                        excludedEnd = if (device.connectType == Connect) 12.dp + 24.dp + 48.dp * 2 else 84.dp,
                     ),
                 )
             }
@@ -289,7 +297,7 @@ internal fun DeviceDrawerListItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onCancelConnectionClick: () -> Unit = {},
-    onOpenConversation: (() -> Unit)? = null,
+    onSend: (() -> Unit)? = null,
 ) {
     NavigationDrawerItem(
         icon = {
@@ -301,38 +309,44 @@ internal fun DeviceDrawerListItem(
             device.type.DeviceIcon()
         },
         badge = {
-            if (device.discoveryStatus == DeviceDiscoveryStatus.Unverified) {
-                Badge(containerColor = MaterialTheme.colorScheme.tertiaryContainer) {
-                    Text(AppStrings.ui_device_identity_unverified)
-                }
-                return@NavigationDrawerItem
-            }
-            when (device.connectType) {
-                Connect -> Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (onOpenConversation != null) {
-                        IconButton(onClick = onOpenConversation) {
-                            Icon(Icons.AutoMirrored.Filled.Send, AppStrings.device_messages)
-                        }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (onSend != null) {
+                    IconButton(onClick = onSend) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.Send,
+                            if (device.connectType == Connect) AppStrings.device_messages else AppStrings.transfer_send_content,
+                        )
                     }
+                }
+                if (device.connectType == Connect) {
                     IconButton(onClick = onCancelConnectionClick) {
                         Icon(Icons.Default.Close, AppStrings.ui_cancel_connection)
                     }
                 }
-                Fail -> Badge { Text(AppStrings.ui_connection_failed) }
-                UnConnect -> Badge {
-                    Text(if (device.discoveryStatus == DeviceDiscoveryStatus.Trusted) {
-                        AppStrings.ui_device_identity_trusted
-                    } else AppStrings.ui_not_connected)
-                }
-                Loading -> Badge(
-                    containerColor = MaterialTheme.colorScheme.tertiary
-                ) { Text(AppStrings.ui_connecting) }
-
-                New -> Badge { Text(AppStrings.ui_new_not_connected) }
-                Rejected -> Badge { Text(AppStrings.ui_connection_refused) }
             }
         },
-        label = { Text(device.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        label = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(device.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                when {
+                    device.discoveryStatus == DeviceDiscoveryStatus.Unverified ->
+                        Badge(containerColor = MaterialTheme.colorScheme.tertiaryContainer) {
+                            Text(AppStrings.ui_device_identity_unverified)
+                        }
+                    device.connectType == UnConnect -> Badge {
+                        Text(if (device.discoveryStatus == DeviceDiscoveryStatus.Trusted) {
+                            AppStrings.ui_device_identity_trusted
+                        } else AppStrings.ui_not_connected)
+                    }
+                    device.connectType == New -> Badge { Text(AppStrings.ui_new_not_connected) }
+                    device.connectType == Fail -> Badge { Text(AppStrings.ui_connection_failed) }
+                    device.connectType == Rejected -> Badge { Text(AppStrings.ui_connection_refused) }
+                    device.connectType == Loading -> Badge(containerColor = MaterialTheme.colorScheme.tertiary) {
+                        Text(AppStrings.ui_connecting)
+                    }
+                }
+            }
+        },
         selected = selected,
         colors = fileDropNavigationColors(FileDropEndpoint(FileDropTargetKind.Device, device.id)),
         onClick = onClick,

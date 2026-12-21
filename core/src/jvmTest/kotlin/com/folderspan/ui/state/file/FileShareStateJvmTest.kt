@@ -186,6 +186,23 @@ class FileShareStateJvmTest {
     }
 
     @Test
+    fun privateSelectionKeepsPastedResourcesUntilTheLastDeviceStopsSharing() {
+        val state = FileShareState()
+        val lease = ExternalFileResourceLease(newExternalFileLeaseId())
+        var released = 0
+        assertTrue(ExternalFileResourceLeaseRegistry.register(lease) { released++ })
+        for (id in listOf("a", "b")) state.setDeviceShareFiles(id, false, listOf(file()), setOf(lease.id))
+        ExternalFileResourceLeaseRegistry.releaseProducer(lease.id)
+        state.syncShareToDeviceFiles(emptyList())
+        assertEquals(listOf(file()), state.shareToDevices.getValue("a").second)
+        state.clearShareToDevice("a")
+        assertEquals(0, released)
+        state.setDeviceShareFiles("b", false, emptyList())
+        state.clearShareToDevice("b")
+        assertEquals(1, released)
+    }
+
+    @Test
     fun clearingShareToDeviceRemovesFilesStatusAndMessage() {
         val state = FileShareState()
         state.shareToDevices["device-a"] = true to listOf(file())

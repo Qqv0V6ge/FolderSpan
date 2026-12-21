@@ -3,33 +3,18 @@ package com.folderspan.ui.screen.file.share
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.assertIsOff
-import androidx.compose.ui.test.assertIsOn
-import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.hasScrollToIndexAction
-import androidx.compose.ui.test.isRoot
-import androidx.compose.ui.test.onLast
-import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.performScrollToIndex
-import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.*
+import com.folderspan.ui.screen.device.DeviceSendEditor
+import com.folderspan.ui.theme.FolderSpanTheme
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import com.folderspan.data.main.device.DeviceType
+import com.folderspan.service.data.ConnectType
 import com.folderspan.service.data.SocketDevice
 import com.folderspan.test.ChineseLocalizationTest
 import com.folderspan.ui.state.file.FileShareStatus
@@ -43,41 +28,36 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalTestApi::class)
 class DeviceShareSelectionTest : ChineseLocalizationTest() {
     @Test
-    fun rowExposesCheckboxStateAndSupportsPointerAndKeyboardToggle() = runComposeUiTest {
-        var selected by mutableStateOf(false)
+    fun disconnectedDeviceShowsBadgeBelowNameAndKeepsQuickSend() = runComposeUiTest {
+        val peer = device().copy(connectType = ConnectType.UnConnect)
         setContent {
             MaterialTheme {
-                ShareToDeviceListItem(
-                    device = device(), sendStatus = null, sendMessage = null, onCancel = {},
-                    onClick = { selected = !selected }, modifier = Modifier.testTag("device"),
-                    selectionMode = true, selected = selected,
-                )
+                ShareToDeviceListItem(peer, sendStatus = null, sendMessage = null, onCancel = {}, onClick = {})
             }
         }
-        onNodeWithTag("device").assertIsOff().performClick().assertIsOn()
-        onNodeWithTag("device").performKeyInput { pressKey(Key.Enter) }
-        onNodeWithTag("device").assertIsOff()
+        val badge = onNodeWithText(AppStrings.ui_not_connected, useUnmergedTree = true)
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val name = onNodeWithText(peer.name, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertTrue(name.bottom <= badge.top && badge.left in name.left..name.right)
+        onNodeWithContentDescription(AppStrings.transfer_send_content).assertIsDisplayed()
     }
 
     @Test
-    fun busyRowCannotBeSelectedButCanStillCancelItsOwnShare() = runComposeUiTest {
-        var selected = false
-        var cancelled = false
+    fun deviceRowSeparatesQuickSendFromFileSharingAndCancel() = runComposeUiTest {
+        val actions = mutableListOf<String>()
         setContent {
             MaterialTheme {
                 ShareToDeviceListItem(
                     device = device(), sendStatus = FileShareStatus.WAITING, sendMessage = null,
-                    onCancel = { cancelled = true }, onClick = { selected = true },
-                    modifier = Modifier.testTag("busy-device"), selectionMode = true, selectionEnabled = false,
+                    onCancel = { actions.add("cancel") }, onClick = { actions.add("row") },
+                    onCompose = { actions.add("compose") }, modifier = Modifier.testTag("device"),
                 )
             }
         }
-        onNodeWithTag("busy-device").assertIsNotEnabled().performClick()
+        onNodeWithContentDescription(AppStrings.transfer_send_content).performClick()
         onNodeWithContentDescription(AppStrings.ui_cancel).performClick()
-        runOnIdle {
-            assertEquals(false, selected)
-            assertTrue(cancelled)
-        }
+        onNodeWithTag("device").requestFocus().performKeyInput { pressKey(Key.Enter) }
+        runOnIdle { assertEquals(listOf("compose", "cancel", "row"), actions) }
     }
 
     @Test
@@ -90,33 +70,32 @@ class DeviceShareSelectionTest : ChineseLocalizationTest() {
             Size(360f, 800f), Size(720f, 900f), Size(1024f, 768f),
             Size(1366f, 900f), Size(1600f, 900f), Size(640f, 300f),
         )) runSkikoComposeUiTest(size = size) {
-            var selectedIds by mutableStateOf<Set<String>>(emptySet())
-            var sent = false
+            val sent = mutableListOf<String>()
             var exited = false
             setContent {
-                MaterialTheme {
+                FolderSpanTheme(darkTheme = true, dynamicColor = false) {
                     Surface(Modifier.fillMaxSize()) {
-                        DeviceShareSelectionSheet(
-                            devices = devices, sendStatuses = emptyMap(), sendMessages = emptyMap(),
-                            selectedDeviceIds = selectedIds, canSend = selectedIds.isNotEmpty(),
-                            onToggleDevice = { id ->
-                                selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
-                            },
-                            onToggleAll = {
-                                selectedIds = if (selectedIds.size == devices.size) emptySet() else devices.map { it.id }.toSet()
-                            },
-                            onCancelShare = {}, onDismiss = { exited = true }, onSend = { sent = true },
-                        )
+                        DeviceSendEditor(
+                            initialText = "FolderSpan", title = AppStrings.transfer_send_content,
+                            connected = devices.take(2).map { it.id }.toSet(),
+                            nearby = devices.drop(2).map { it.id }.toSet(),
+                            names = devices.associate { it.id to it.name }, types = devices.associate { it.id to it.type },
+                            onDismiss = { exited = true }, onSent = {},
+                        ) { id, _ -> sent += id }
                     }
                 }
             }
-            onNodeWithText(AppStrings.ui_select_device_send).assertIsDisplayed()
+            onNodeWithText(AppStrings.transfer_send_content).assertIsDisplayed()
             onNodeWithText(AppStrings.ui_send).assertIsNotEnabled()
-            onNodeWithText(devices.first().name).performClick()
-            runOnIdle { assertEquals(setOf(devices.first().id), selectedIds) }
+            val list = onAllNodes(hasScrollToIndexAction()).onLast()
+            list.performScrollToNode(hasText(devices.first().name))
+            onNodeWithText(devices.first().name).performClick().assertIsOn()
+            onNodeWithText(devices.first().name).requestFocus().performKeyInput { pressKey(Key.Enter) }
+            onNodeWithText(devices.first().name).assertIsOff()
+            list.performScrollToNode(hasText(AppStrings.ui_select_all))
             onNodeWithText(AppStrings.ui_select_all).performClick()
             onNodeWithText(AppStrings.ui_deselect_all).assertIsDisplayed()
-            onNode(hasScrollToIndexAction()).performScrollToIndex(devices.lastIndex)
+            list.performScrollToNode(hasText(devices.last().name))
             onNodeWithText(devices.last().name).assertIsDisplayed()
             val send = onNodeWithText(AppStrings.ui_send).assertIsDisplayed()
             val bounds = send.fetchSemanticsNode().boundsInRoot
@@ -130,7 +109,7 @@ class DeviceShareSelectionTest : ChineseLocalizationTest() {
             send.performClick()
             onNodeWithContentDescription(AppStrings.ui_exit_device_selection).performClick()
             runOnIdle {
-                assertTrue(sent)
+                assertEquals(devices.map { it.id }.toSet(), sent.toSet())
                 assertTrue(exited)
             }
         }

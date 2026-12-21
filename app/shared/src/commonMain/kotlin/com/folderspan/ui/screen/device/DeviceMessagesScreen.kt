@@ -570,13 +570,13 @@ data class DeviceMessageScreen(
         }
 
         forwarding?.let { body ->
-            TransferTextDialog(
+            DeviceSendSheet(
                 initialText = body,
                 title = AppStrings.transfer_text_forward,
                 onDismiss = { forwarding = null },
-                onSent = {
+                onSent = { message ->
                     forwarding = null
-                    scope.launch { snackbarHostState.showLatestSnackbar(AppStrings.device_message_delivered) }
+                    scope.launch { snackbarHostState.showLatestSnackbar(message) }
                 },
             )
         }

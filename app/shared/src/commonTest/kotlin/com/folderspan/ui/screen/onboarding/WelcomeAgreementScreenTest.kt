@@ -81,11 +81,17 @@ class WelcomeAgreementScreenTest : ChineseLocalizationTest() {
             val messages = AppStrings.agreement_privacy_devices
             assertTrue(messages in privacy.paragraphs)
             if (language == "zhHans") {
+                assertTrue(messages.contains("应用内通知和系统通知可以显示预览"))
+                assertTrue(messages.contains("选择“复制”或“查看”即同意接收"))
+                assertTrue(messages.contains("文字与文件共用该设备的接收分享设置"))
                 assertTrue(messages.contains("附件名称和大小"))
                 assertTrue(messages.contains("发送给新指定的设备"))
                 assertTrue(messages.contains("已保存的文件、独立任务和对端副本仍会保留"))
                 assertTrue(AppStrings.agreement_privacy_clipboard_and_imports.contains("在你确认后发送给指定设备"))
             } else {
+                assertTrue(messages.contains("In-app and system notifications can display the preview"))
+                assertTrue(messages.contains("Choosing Copy or View accepts it and saves it to local message history"))
+                assertTrue(messages.contains("Text and file shares use the same receiving preferences"))
                 assertTrue(messages.contains("attachment names and sizes"))
                 assertTrue(messages.contains("the new device you choose"))
                 assertTrue(messages.contains("Saved files, separate tasks and copies on the other device remain"))

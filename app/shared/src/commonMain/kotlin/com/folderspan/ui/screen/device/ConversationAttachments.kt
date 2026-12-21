@@ -356,7 +356,7 @@ internal fun ForwardAttachmentDialog(
                 }
                 items(available.distinctBy { it.peerDeviceId }, key = { it.peerDeviceId }) { candidate ->
                     val id = candidate.peerDeviceId
-                    TransferRecipient(id, names[id], target == id, enabled = !sending) { target = id }
+                    TransferRecipient(names[id], target == id, enabled = !sending) { target = id }
                 }
             }
         },

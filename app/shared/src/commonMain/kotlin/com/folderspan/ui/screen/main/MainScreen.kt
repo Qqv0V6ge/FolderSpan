@@ -26,14 +26,24 @@ import com.folderspan.ui.components.drawer.ClipboardOpenDialogs
 import com.folderspan.ui.components.drawer.ClipboardTextEntryMode
 import com.folderspan.ui.components.drawer.ClipboardUrlDownloadDialogHost
 import com.folderspan.ui.components.drawer.rememberClipboardOpenState
+import com.folderspan.service.data.SocketDevice
+import com.folderspan.ui.screen.device.DeviceSendSheet
 import com.folderspan.ui.screen.device.ExternalTransferText
-import com.folderspan.ui.screen.device.IncomingTextShareDialog
 import com.folderspan.ui.components.file.FileDragPreview
 import com.folderspan.ui.components.file.FileSelectorDependencies
 import com.folderspan.ui.components.file.LocalFileSelectorDependencies
 import com.folderspan.ui.components.scaffold.AppScaffoldBannerUiState
 import com.folderspan.ui.components.scaffold.LocalAppScaffoldBannerUiState
+import com.folderspan.ui.state.main.DeviceState
+import com.folderspan.ui.state.main.TextShareAction
+import com.folderspan.ui.state.main.TextShareCompletion
 import com.folderspan.ui.state.main.MainState
+import com.folderspan.clipboard.writeClipboardText
+import com.folderspan.ui.navigation.AppRoute
+import com.folderspan.ui.navigation.AppRoutePayloadStore
+import com.folderspan.ui.notification.textShareRequestId
+import com.folderspan.ui.screen.device.DeviceMessageScreen
+import kotlinx.coroutines.CancellationException
 import com.folderspan.ui.state.main.NotificationState
 import com.folderspan.ui.state.file.ClipboardUrlDownloadCoordinator
 import com.folderspan.ui.state.file.FileBookmarkState
@@ -59,6 +69,7 @@ fun MainScreen(
     val fileState = koinInject<FileState>()
     val fileDragSession by FileDropSessionRegistry.session.collectAsState()
     val dropConflictVisible by fileState.dropOperationState.isWarningOperationDialog.collectAsState()
+    var quickTarget by remember { mutableStateOf<SocketDevice?>(null) }
     val dropSnackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val downloadCoordinator = koinInject<ClipboardUrlDownloadCoordinator>()
@@ -80,6 +91,13 @@ fun MainScreen(
         onDispose {
             FileDropSessionRegistry.end()
             fileState.dropCopyCoordinator.dispose()
+        }
+    }
+    val textShares = koinInject<DeviceState>().textShares
+    LaunchedEffect(textShares) {
+        textShares.completions.collect { result ->
+            val feedback = finishTextShare(result, mainState)
+            if (feedback != null) scope.launch { dropSnackbarHostState.showSnackbar(feedback) }
         }
     }
     val notificationState = koinInject<NotificationState>()
@@ -106,7 +124,12 @@ fun MainScreen(
     val scaffoldBannerUiState = AppScaffoldBannerUiState(
         notification = latestUnread,
         onOpen = { notification ->
-            mainState.requestOpenScreen(NotificationDetailScreen(notification))
+            val requestId = notification.textShareRequestId
+            if (requestId == null) {
+                mainState.requestOpenScreen(NotificationDetailScreen(notification))
+            } else {
+                textShares.incoming.value.firstOrNull { it.requestId == requestId }?.respond(TextShareAction.View)
+            }
         },
         onDismiss = { notification -> notificationState.ignoreBanner(notification.id) },
     )
@@ -185,7 +208,7 @@ fun MainScreen(
                         drawerState = compactDrawerState,
                         gesturesEnabled = fileDragSession == null,
                         drawerContent = {
-                            AppDrawerContainer(clipboardOpenState)
+                            AppDrawerContainer(clipboardOpenState) { quickTarget = it }
                         },
                     ) {
                         homeNavigatorContent()
@@ -197,7 +220,7 @@ fun MainScreen(
                             enter = expandHorizontally() + fadeIn(),
                             exit = shrinkHorizontally() + fadeOut(),
                         ) {
-                            AppDrawerContainer(clipboardOpenState)
+                            AppDrawerContainer(clipboardOpenState) { quickTarget = it }
                         }
                         homeNavigatorContent()
                     }
@@ -206,7 +229,16 @@ fun MainScreen(
                 FileDragPreview(fileDragSession)
             }
             ClipboardOpenDialogs(clipboardOpenState)
-            IncomingTextShareDialog()
+            quickTarget?.let { target ->
+                DeviceSendSheet(
+                    target = target,
+                    onDismiss = { quickTarget = null },
+                    onSent = { message ->
+                        quickTarget = null
+                        scope.launch { dropSnackbarHostState.showSnackbar(message) }
+                    },
+                )
+            }
             ExternalTransferText(
                 onOpen = {
                     mainState.collapseDrawerAfterNavigation()
@@ -214,7 +246,7 @@ fun MainScreen(
                     clipboardOpenState.dispatchContent(it, ClipboardTextEntryMode.Open)
                 },
                 onDownload = { mainState.openUrlDownloadDraft(it) },
-                onSent = { scope.launch { dropSnackbarHostState.showSnackbar(AppStrings.device_message_delivered) } },
+                onSent = { message -> scope.launch { dropSnackbarHostState.showSnackbar(message) } },
             )
             val downloadState by downloadCoordinator.state.collectAsState()
             ClipboardUrlDownloadDialogHost(downloadState, downloadCoordinator)
@@ -239,3 +271,29 @@ fun MainScreen(
 
 internal fun shouldUseModalNavigationDrawer(screenWidth: Dp, drawerWidth: Dp): Boolean =
     screenWidth < drawerWidth * 2f
+
+internal suspend fun finishTextShare(
+    result: TextShareCompletion,
+    mainState: MainState,
+    copyText: suspend (String) -> Boolean = ::writeClipboardText,
+): String? {
+    val current = (mainState.currentRoute as? AppRoute.Payload)?.let(AppRoutePayloadStore::resolve)
+    if (current is NotificationDetailScreen && current.notification?.textShareRequestId == result.requestId) {
+        mainState.navigator?.pop()
+    }
+    when (result.action) {
+        TextShareAction.Copy -> {
+            val copied = try {
+                result.textToCopy?.let { copyText(it) } == true
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                false
+            }
+            return if (copied) AppStrings.ui_copied else AppStrings.transfer_text_copy_failed
+        }
+        TextShareAction.View -> mainState.requestOpenScreen(DeviceMessageScreen(result.deviceId, result.deviceName))
+        else -> Unit
+    }
+    return null
+}

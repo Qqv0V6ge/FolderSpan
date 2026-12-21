@@ -23,7 +23,7 @@ import strings.AppStrings
 internal fun ExternalTransferText(
     onOpen: (ClipboardContent) -> Unit,
     onDownload: (String) -> Unit,
-    onSent: () -> Unit,
+    onSent: (String) -> Unit,
 ) {
     var pending by remember { mutableStateOf<ClipboardContent?>(null) }
     var editing by remember { mutableStateOf(false) }
@@ -37,10 +37,10 @@ internal fun ExternalTransferText(
     val content = pending ?: return
     val text = content.texts.single()
     if (editing) {
-        TransferTextDialog(
+        DeviceSendSheet(
             initialText = text,
             onDismiss = { pending = null; editing = false },
-            onSent = { pending = null; editing = false; onSent() },
+            onSent = { pending = null; editing = false; onSent(it) },
         )
     } else {
         ExternalTextChoiceDialog(

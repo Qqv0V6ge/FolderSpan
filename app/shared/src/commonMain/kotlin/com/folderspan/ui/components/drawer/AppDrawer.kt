@@ -58,6 +58,7 @@ import com.folderspan.ui.screen.main.notificationBellUnreadCount
 import com.folderspan.ui.screen.settings.SettingsScreen
 import com.folderspan.ui.screen.task.TaskListScreen
 import com.folderspan.ui.screen.task.TaskResultScreen
+import com.folderspan.service.data.SocketDevice
 import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.file.FileOperationState
 import com.folderspan.ui.state.main.*
@@ -73,7 +74,7 @@ import com.folderspan.ui.state.main.DrawerState as MainDrawerState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun AppDrawerContainer(clipboardOpenState: ClipboardOpenState) {
+internal fun AppDrawerContainer(clipboardOpenState: ClipboardOpenState, onQuickSend: (SocketDevice) -> Unit) {
     val fileDragSession by FileDropSessionRegistry.session.collectAsState()
     val drawerListState = rememberLazyListState()
     var dragExpandDevice by remember { mutableStateOf(false) }
@@ -100,7 +101,7 @@ internal fun AppDrawerContainer(clipboardOpenState: ClipboardOpenState) {
     val accountHeader = if (softwareConsent) rememberProAccountHeader() else AppDrawerAccountHeader(title = AppStrings.app_name)
     val showSignInPrompt = rememberAppDrawerSignInPrompt(enabled = PRO_AVAILABLE && !isProAuthenticated())
     val bookmarkUiState = rememberAppDrawerBookmarkUiState()
-    val deviceUiState = if (softwareConsent && isShowDevice) rememberAppDrawerDeviceUiState() else null
+    val deviceUiState = if (softwareConsent && isShowDevice) rememberAppDrawerDeviceUiState(onQuickSend) else null
     val shareUiState = rememberAppDrawerShareUiState()
     val fileShareUiState = if (softwareConsent) rememberAppDrawerFileShareUiState() else null
     val networkUiState = if (softwareConsent && isShowNetwork) rememberAppDrawerNetworkUiState() else null

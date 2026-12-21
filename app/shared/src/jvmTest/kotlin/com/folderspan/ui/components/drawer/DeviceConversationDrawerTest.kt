@@ -54,6 +54,7 @@ class DeviceConversationDrawerTest {
                 onDeviceClick = { actions.add("files-" + it.id) },
                 onCancelConnection = { actions.add("disconnect-" + it.id) },
                 onOpenMessages = { actions.add("assistant") },
+                onQuickSend = { actions.add("send-" + it.id) },
                 onOpenConversation = { actions.add("chat-" + it.peerDeviceId + "-" + it.deviceName) },
                 onDismissNewDeviceDialog = {},
                 onConnectNewDevice = { _, _ -> },
@@ -97,12 +98,22 @@ class DeviceConversationDrawerTest {
             state.value = state.value.copy(httpDevices = listOf(peer.copy(connectType = ConnectType.New)))
         }
         onNodeWithText(AppStrings.ui_new_not_connected).assertIsDisplayed()
+        onNodeWithContentDescription(AppStrings.transfer_send_content).assertIsDisplayed().performClick()
+        assertEquals("send-peer", actions.last())
+        onNodeWithContentDescription(AppStrings.ui_cancel_connection).assertDoesNotExist()
         onNodeWithContentDescription(AppStrings.device_messages).assertDoesNotExist()
         runOnIdle {
             val offline = peer.copy(connectType = ConnectType.UnConnect, transportType = DeviceTransportType.WebRtc)
             state.value = state.value.copy(httpDevices = emptyList(), webRtcDevices = listOf(offline))
         }
-        onNodeWithText(AppStrings.ui_not_connected).assertIsDisplayed()
+        val badge = onNodeWithText(AppStrings.ui_not_connected, useUnmergedTree = true)
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val name = onNodeWithText("Laptop", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val quickSend = onNodeWithContentDescription(AppStrings.transfer_send_content)
+        assertTrue(name.bottom <= badge.top && badge.left in name.left..name.right)
+        assertTrue(badge.right <= quickSend.fetchSemanticsNode().boundsInRoot.left)
+        quickSend.requestFocus().performKeyInput { pressKey(androidx.compose.ui.input.key.Key.Enter) }
+        assertEquals(2, actions.count { it == "send-peer" })
         onNodeWithContentDescription(AppStrings.device_messages).assertDoesNotExist()
         onNodeWithText(AppStrings.ui_device_arg0.format(arg0 = "1")).assertIsDisplayed()
         runOnIdle { state.value = state.value.copy(isExpanded = false) }

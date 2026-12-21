@@ -193,7 +193,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
     private val shareHistoryStore by inject<ShareHistoryStore>()
     private val deviceCertificateState by inject<DeviceCertificateState>()
     private val fileShareState by inject<FileShareState>()
-    private val notificationState by inject<NotificationState>()
+    internal val notificationState by inject<NotificationState>()
     private val taskState by inject<TaskState>()
     private val mainState by inject<MainState>()
     private val accountDeviceTrustRegistry by inject<AccountDeviceTrustRegistry>()
@@ -2709,7 +2709,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
                 localizedMessage = message,
                 type = if (success) NotificationType.Success else NotificationType.Error,
                 localizedCategory = LocalizedMessage(LocalizedMessageKeys.CATEGORY_SHARE),
-                config = NotificationFactoryConfig(sendSystemNotification = false),
+                config = NotificationFactoryConfig(showInBanner = true, sendSystemNotification = false),
             ),
         )
     }

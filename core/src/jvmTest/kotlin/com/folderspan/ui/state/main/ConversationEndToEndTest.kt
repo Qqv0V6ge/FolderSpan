@@ -9,6 +9,9 @@ import com.folderspan.data.file.TempShareHistoryStore
 import com.folderspan.data.main.device.DeviceConnectType
 import com.folderspan.data.main.device.DeviceType
 import com.folderspan.getSocketDevice
+import com.folderspan.notification.RequestNotificationFactory
+import com.folderspan.notification.NotificationActionKeys
+import com.folderspan.notification.notificationActionsFor
 import com.folderspan.routes.RawHttpApiDispatcher
 import com.folderspan.routes.dispatchDeviceShareApproval
 import com.folderspan.service.bookmark.ScopedBookmarkRepository
@@ -26,6 +29,7 @@ import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.ProtoBufCodec
 import com.folderspan.utils.SettingsUtils
+import com.folderspan.utils.executeAsOneOrNullAwait
 import com.russhwolf.settings.MapSettings
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
@@ -39,7 +43,15 @@ import kotlin.test.*
 
 class ConversationEndToEndTest {
     @Test
-    fun oneTimeTextRequiresApprovalAndNeverCreatesADeviceOrFileSession() = runBlocking {
+    fun notificationPreviewIsSingleLineAndDoesNotSplitEmoji() {
+        assertEquals("One two", textSharePreview("  One\r\n two  "))
+        val prefix = "a".repeat(79)
+        assertEquals(prefix + "…", textSharePreview(prefix + "🙂"))
+        assertEquals("a".repeat(80), textSharePreview("a".repeat(80)))
+    }
+
+    @Test
+    fun textNotificationPreviewsBeforeReviewAndOnlyAcceptancePersistsTheText() = runBlocking {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
         val database = createMcpHttpTestDatabase(driver)
         val settings = MapSettings()
@@ -50,6 +62,7 @@ class ConversationEndToEndTest {
             modules(module {
                 single<SqlDriver> { driver }
                 single { database }
+                single { NotificationState() }
                 single { DeviceState() }
             })
         }
@@ -87,22 +100,111 @@ class ConversationEndToEndTest {
             assertNull(devices.textShares.receive(offer, host) { false })
             assertNull(devices.textShares.receive(offer.copy(recipientId = "other"), host) { true })
             assertNull(devices.textShares.receive(offer, "192.0.2.5") { true })
-            assertTrue(devices.textShares.pending.value.isEmpty())
-            for (accept in listOf(false, true)) {
+            assertTrue(devices.textShares.incoming.value.isEmpty())
+            var allowed = true
+            val blocked = async { devices.textShares.receive(offer, host) { allowed } }
+            val waitingForApproval = withTimeout(10_000) { devices.textShares.incoming.first { it.isNotEmpty() }.single() }
+            allowed = false
+            waitingForApproval.open()
+            assertNull(blocked.await())
+            assertTrue(devices.textShares.incoming.value.isEmpty())
+            assertTrue(devices.notificationState.notifications.isEmpty())
+
+            for ((attempt, accept) in listOf(false, true).withIndex()) {
                 val sent = async { runCatching { sender.send(peer, body) } }
-                val request = withTimeout(10_000) { devices.textShares.pending.first { it.isNotEmpty() }.single() }
-                assertEquals(0, reads)
+                val request = withTimeout(10_000) { devices.textShares.incoming.first { it.isNotEmpty() }.single() }
+                val notice = withTimeout(10_000) {
+                    while (devices.notificationState.findByRequestId(request.requestId) == null) delay(10)
+                    assertNotNull(devices.notificationState.findByRequestId(request.requestId))
+                }
+                assertTrue(notice.shouldShowInBell() && notice.shouldShowInBanner())
+                assertTrue(notice.displayOptions.sendSystemNotification)
+                assertEquals(RequestNotificationFactory.KIND_TEXT_SHARE, notice.metadata[RequestNotificationFactory.META_NOTIFICATION_KIND])
+                assertEquals(
+                    listOf(NotificationActionKeys.ACTION_COPY, NotificationActionKeys.ACTION_VIEW, NotificationActionKeys.ACTION_REJECT),
+                    notificationActionsFor(notice.metadata).map { it.id },
+                )
+                assertTrue(notice.displayMessage().contains("Laptop"))
+                assertTrue(notice.displayMessage().endsWith(textSharePreview(body)))
+                assertTrue(textSharePreview(body).endsWith("…") && textSharePreview(body).length <= 81)
+                assertTrue(notice.metadata.values.none { it.contains("原文") })
+                assertEquals(attempt, reads)
+                assertNull(request.body.value)
+                assertFalse(sent.isCompleted)
+                request.open()
+                request.open()
+                withTimeout(10_000) { request.status.first { it == TextShareStatus.Ready } }
+                assertEquals(body, request.body.value)
+                assertEquals(attempt + 1, reads)
                 assertTrue(devices.loadDeviceMessagePage("sender").isEmpty())
-                request.respond(accept)
+                val action = if (accept) TextShareAction.Copy else TextShareAction.Reject
+                request.respond(action)
+                request.respond(TextShareAction.View)
                 val result = sent.await()
-                if (accept) result.getOrThrow() else assertTrue(result.isFailure)
-                assertTrue(devices.textShares.pending.value.isEmpty())
+                val completed = withTimeout(10_000) { devices.textShares.completions.first() }
+                assertEquals(action, completed.action)
+                assertEquals(request.requestId, completed.requestId)
+                assertEquals(if (accept) body else null, completed.textToCopy)
+                assertTrue(devices.notificationState.notifications.isEmpty())
+                assertNull(devices.notificationState.findByRequestId(request.requestId))
+                assertNull(request.body.value)
+                assertTrue(devices.textShares.incoming.value.isEmpty())
+                if (accept) {
+                    result.getOrThrow()
+                    assertEquals(TextShareStatus.Received, request.status.value)
+                } else {
+                    assertTrue(result.isFailure)
+                    assertEquals(TextShareStatus.Rejected, request.status.value)
+                    assertEquals(DeviceMessageStatus.Failed, devices.loadDeviceMessagePage(peer.id).first().status)
+                    assertTrue(devices.loadDeviceMessagePage("sender").isEmpty())
+                }
             }
-            assertEquals(1, reads)
+            assertEquals(2, reads)
             assertEquals(body, devices.loadDeviceMessagePage("sender").single().body)
             assertEquals(DeviceMessageStatus.Delivered, devices.loadDeviceMessagePage(peer.id).first().status)
             assertTrue(devices.deviceMessageLiveEndpoints.value.isEmpty())
             assertTrue(devices.shares.isEmpty() && devices.allowDeviceShareConnection.isEmpty())
+
+            val rules = database.deviceReceiveShareQueries
+            assertEquals(DeviceConnectType.WAITING, rules.selectById("sender").executeAsOneOrNullAwait()?.connectionType)
+            rules.updateConnectionTypeAndPathById(DeviceConnectType.WAITING, "/files", "sender")
+            val viewed = async { sender.send(peer, "open directly") }
+            val preview = withTimeout(10_000) { devices.textShares.incoming.first { it.isNotEmpty() }.single() }
+            preview.respond(TextShareAction.View)
+            val open = withTimeout(10_000) { devices.textShares.completions.first() }
+            assertEquals(TextShareAction.View, open.action)
+            assertEquals("sender", open.deviceId)
+            assertNull(open.textToCopy)
+            assertEquals("open directly", devices.loadDeviceMessagePage("sender").first().body)
+            assertTrue(devices.notificationState.notifications.isEmpty())
+            viewed.await()
+            val direct = async { sender.send(peer, "quick") }
+            val quick = withTimeout(10_000) { devices.textShares.incoming.first { it.isNotEmpty() }.single() }
+            quick.respond(TextShareAction.AutoSave)
+            direct.await()
+            assertEquals(4, reads)
+            assertEquals(DeviceConnectType.AUTO_CONNECT, rules.selectById("sender").executeAsOneOrNullAwait()?.connectionType)
+            assertEquals("/files", rules.selectById("sender").executeAsOneOrNullAwait()?.path)
+            withTimeout(10_000) { sender.send(peer, "automatic") }
+            assertEquals(5, reads)
+            assertEquals("automatic", devices.loadDeviceMessagePage("sender").first().body)
+            assertTrue(devices.textShares.incoming.value.isEmpty())
+            rules.updateConnectionTypeAndPathById(DeviceConnectType.WAITING, "/files", "sender")
+            val declined = async { runCatching { sender.send(peer, "declined") } }
+            val pending = withTimeout(10_000) { devices.textShares.incoming.first { it.isNotEmpty() }.single() }
+            pending.respond(TextShareAction.AlwaysReject)
+            assertTrue(declined.await().isFailure)
+            assertEquals(TextShareStatus.Rejected, pending.status.value)
+            val refused = assertNotNull(rules.selectById("sender").executeAsOneOrNullAwait())
+            assertEquals(DeviceConnectType.PERMANENTLY_BANNED, refused.connectionType)
+            assertEquals("/files", refused.path)
+            assertTrue(withTimeout(10_000) { runCatching { sender.send(peer, "blocked") } }.isFailure)
+            assertEquals(5, reads)
+            assertEquals(4, devices.loadDeviceMessagePage("sender").size)
+            rules.updateConnectionTypeAndPathById(DeviceConnectType.AUTO_CONNECT, "/files", "sender")
+            withTimeout(10_000) { sender.send(peer, "enabled in file settings") }
+            assertEquals("enabled in file settings", devices.loadDeviceMessagePage("sender").first().body)
+            assertEquals(6, reads)
         } finally {
             server.stop()
             devices.stop()

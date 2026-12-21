@@ -165,7 +165,7 @@ private suspend fun resolveShareSavePath(
     return cachedPath.ifBlank { PathUtils.getHomePath() }
 }
 
-private suspend fun upsertDeviceReceiveShare(
+internal suspend fun upsertDeviceReceiveShare(
     database: FolderSpanDatabase,
     deviceId: String,
     connectionType: DeviceConnectType,

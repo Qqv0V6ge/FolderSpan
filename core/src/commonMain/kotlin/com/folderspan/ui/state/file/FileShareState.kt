@@ -546,6 +546,23 @@ class FileShareState : KoinComponent {
     // 已授权通过设备访问文件的设备
     // Map<设备id, Pair<是否允许访问隐藏文件, 分享文件列表>>
     val shareToDevices = sharedSnapshotState { mutableStateMapOf<String, Pair<Boolean, List<FileSimpleInfo>>>() }
+    // A device-only selection must not be replaced by later edits to the public share list.
+    private val independentShares = mutableMapOf<String, Set<String>>()
+
+    fun setDeviceShareFiles(
+        deviceId: String,
+        allowHidden: Boolean,
+        selected: List<FileSimpleInfo>,
+        temporaryResources: Set<String>? = null,
+    ) {
+        val previous = independentShares[deviceId].orEmpty()
+        val next = temporaryResources.orEmpty()
+        (next - previous).forEach { ExternalFileResourceLeaseRegistry.retainReference(it) }
+        if (temporaryResources == null) independentShares.remove(deviceId)
+        else independentShares[deviceId] = next.toSet()
+        shareToDevices[deviceId] = allowHidden to selected.toList()
+        (previous - next).forEach(ExternalFileResourceLeaseRegistry::releaseReference)
+    }
 
     fun syncAuthorizedLinkShareFiles(files: List<FileSimpleInfo>) {
         val filteredFiles = filterShareableFiles(files)
@@ -566,6 +583,7 @@ class FileShareState : KoinComponent {
     fun syncShareToDeviceFiles(files: List<FileSimpleInfo>) {
         val fileSnapshot = files.toList()
         shareToDevices.entries.toList().forEach { (deviceId, access) ->
+            if (deviceId in independentShares) return@forEach
             shareToDevices[deviceId] = access.copy(second = fileSnapshot)
         }
     }
@@ -573,6 +591,7 @@ class FileShareState : KoinComponent {
     fun clearShareToDevice(deviceId: String) {
         sendFileMessage.remove(deviceId)
         shareToDevices.remove(deviceId)
+        independentShares.remove(deviceId)?.forEach(ExternalFileResourceLeaseRegistry::releaseReference)
         sendFile.remove(deviceId)
     }
 

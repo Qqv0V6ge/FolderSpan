@@ -143,7 +143,17 @@ internal fun errorLogNotificationActions(platformType: DeviceType): List<Notific
     )
 }
 
+private fun shareNotificationActions(text: Boolean = false) = listOf(
+    if (text) NotificationAction(NotificationActionKeys.ACTION_COPY, AppStrings.ui_copy)
+    else NotificationAction(NotificationActionKeys.ACTION_SAVE, AppStrings.android_action_save),
+    NotificationAction(NotificationActionKeys.ACTION_VIEW, AppStrings.android_action_view),
+    NotificationAction(NotificationActionKeys.ACTION_REJECT, AppStrings.android_action_reject),
+)
+
 internal fun notificationActionsFor(payloadData: NotificationPayload): List<NotificationAction> {
+    if (payloadData[RequestNotificationFactory.META_NOTIFICATION_KIND] == RequestNotificationFactory.KIND_TEXT_SHARE) {
+        return shareNotificationActions(text = true)
+    }
     if (payloadData[RequestNotificationFactory.META_NOTIFICATION_KIND] == SYNC_RUN_NOTIFICATION_KIND) {
         val target = syncNotificationTarget(payloadData) ?: return emptyList()
         return listOf(NotificationAction(if (target.opensPreview) NotificationActionKeys.ACTION_VIEW else NotificationActionKeys.ACTION_OPEN,
@@ -174,11 +184,7 @@ internal fun notificationActionsFor(payloadData: NotificationPayload): List<Noti
         ?.let { value -> runCatching { RequestNotificationKind.valueOf(value) }.getOrNull() }
         ?: return emptyList()
     return if (kind == RequestNotificationKind.DeviceShare) {
-        listOf(
-            NotificationAction(NotificationActionKeys.ACTION_SAVE, AppStrings.android_action_save),
-            NotificationAction(NotificationActionKeys.ACTION_VIEW, AppStrings.android_action_view),
-            NotificationAction(NotificationActionKeys.ACTION_REJECT, AppStrings.android_action_reject),
-        )
+        shareNotificationActions()
     } else {
         listOf(
             NotificationAction(NotificationActionKeys.ACTION_APPROVE, AppStrings.android_action_approve),
