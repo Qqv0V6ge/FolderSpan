@@ -940,9 +940,17 @@ class SyncStateExecutionJvmTest {
     }
 
     @Test fun cancellationFlushes600VerifiedPathsIncludingTheFinalShortBatch(): Unit = runBlocking {
+        verifyCancellationFlush(fileBacked = false)
+    }
+
+    @Test fun parallelSyncAndRecentWritesShareFileDatabaseWithoutLockErrors(): Unit = runBlocking {
+        verifyCancellationFlush(fileBacked = true)
+    }
+
+    private suspend fun verifyCancellationFlush(fileBacked: Boolean) {
         var writes = 0
         var cancel: () -> Unit = {}
-        fixture(onBaselineWrite = { if (++writes == 550) cancel() }) { sync, source, target, _ ->
+        fixture(fileBacked = fileBacked, onBaselineWrite = { if (++writes == 550) cancel() }) { sync, source, target, _ ->
             repeat(600) { Files.writeString(source.resolve("$it.txt"), "file $it") }
             val task = sync.createOrUpdateTask(save(sync, source, target).copy(mode = SyncMode.Mirror)).getOrThrow()
             val store = sync.localStore!!
@@ -2105,11 +2113,14 @@ class SyncStateExecutionJvmTest {
 
     private suspend fun fixture(onBaselineWrite: (() -> Unit)? = null, onRecoveryWrite: (() -> Unit)? = null,
         platform: MutableStateFlow<SyncPlatformConditions>? = null,
+        fileBacked: Boolean = false,
         block: suspend (SyncState, Path, Path, Store) -> Unit) {
         val root = Files.createTempDirectory("sync-execution")
         val source = Files.createDirectory(root.resolve("source"))
         val target = Files.createDirectory(root.resolve("target"))
-        val rawDriver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        val rawDriver = JdbcSqliteDriver(
+            if (fileBacked) "jdbc:sqlite:${root.resolve("sync.db").toAbsolutePath()}" else JdbcSqliteDriver.IN_MEMORY
+        )
         val driver = object : SqlDriver by rawDriver {
             override fun execute(identifier: Int?, sql: String, parameters: Int, binders: (SqlPreparedStatement.() -> Unit)?): QueryResult<Long> {
                 return rawDriver.execute(identifier, sql, parameters, binders).also {
