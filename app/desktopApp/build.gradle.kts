@@ -542,6 +542,14 @@ fun registerTarGzTask(
     }
 }
 
+// Compose's Deb and Rpm tasks consume the same app directory that AppImage produces.
+tasks.configureEach {
+    when (name) {
+        "packageDeb", "packageRpm" -> dependsOn("packageAppImage")
+        "packageReleaseDeb", "packageReleaseRpm" -> dependsOn("packageReleaseAppImage")
+    }
+}
+
 registerTarGzTask("packageTarGz", "packageAppImage", "main")
 registerTarGzTask("packageReleaseTarGz", "packageReleaseAppImage", "main-release")
 
