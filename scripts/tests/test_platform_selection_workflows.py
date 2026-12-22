@@ -118,7 +118,7 @@ class PlatformSelectionWorkflowsTest(unittest.TestCase):
             result = subprocess.run(
                 ["bash", "-e", "-o", "pipefail", "-c", script], cwd=root,
                 env=dict(os.environ, BUILD_IOS="false", ORG_GRADLE_PROJECT_releaseVersion="1.1.2",
-                         GITHUB_REPOSITORY="test/FolderSpan", GITHUB_SHA="a" * 40), capture_output=True, text=True,
+                         GITHUB_REPOSITORY="test/FolderSpan", RELEASE_SHA="a" * 40), capture_output=True, text=True,
             )
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertEqual((root / "release-assets/android-pro-FolderSpan.apk").read_bytes(), b"signed-apk")

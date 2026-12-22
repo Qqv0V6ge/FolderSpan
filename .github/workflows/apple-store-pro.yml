@@ -3,6 +3,9 @@ name: Upload Pro Apple builds
 on:
   workflow_call:
     inputs:
+      source_sha:
+        type: string
+        required: false
       edition:
         type: string
         default: pro
@@ -119,6 +122,7 @@ jobs:
           echo "ORG_GRADLE_PROJECT_releaseVersion=$gradle_version" >> "$GITHUB_ENV"
       - uses: actions/checkout@v6
         with:
+          ref: ${{ inputs.source_sha || github.sha }}
           persist-credentials: false
       - name: Check out pinned Pro and plugin sources
         if: ${{ (inputs.edition || 'pro') == 'pro' }}

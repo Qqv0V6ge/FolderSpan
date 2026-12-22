@@ -22,7 +22,7 @@ WORKFLOWS = ROOT / ".github" / "workflows"
 def step_script(workflow, name):
     step = workflow.split(f"      - name: {name}\n", 1)[1].split("\n      - name:", 1)[0]
     body = step.split("        run: |\n", 1)[1]
-    return textwrap.dedent(re.match(r"(?: {10}[^\n]*\n|\n)+", body).group())
+    return textwrap.dedent(re.match(r"(?: {10}[^\n]*(?:\n|$)|\n)+", body).group())
 
 
 class ReleaseWorkflowsTest(unittest.TestCase):
@@ -176,6 +176,14 @@ class ReleaseWorkflowsTest(unittest.TestCase):
             git("-c", "user.name=Test", "-c", "user.email=test@example.test",
                 "tag", "-a", "v1.2.4", "-m", "Annotated release")
             git("remote", "add", "origin", str(root))
+            for name, ok in (("v1.2.3", True), ("v2.0.0", False)):
+                with self.subTest(trigger=name):
+                    result = subprocess.run(
+                        ["bash", "-eo", "pipefail", "-c", script], cwd=root, capture_output=True,
+                        env=dict(os.environ, RELEASE_TAG="v1.2.3", RELEASE_SHA=current_sha,
+                                 REBUILD="false", GITHUB_REF_TYPE="tag", GITHUB_REF_NAME=name),
+                    )
+                    self.assertEqual(result.returncode == 0, ok, result.stdout)
             for tag, sha, should_succeed in (
                 ("v1.2.5", current_sha, True),
                 ("v1.2.3", current_sha, True),
@@ -187,13 +195,44 @@ class ReleaseWorkflowsTest(unittest.TestCase):
                     result = subprocess.run(
                         ["bash", "-e", "-o", "pipefail", "-c", script], cwd=root,
                         capture_output=True, text=True,
-                        env=dict(os.environ, RELEASE_TAG=tag, GITHUB_SHA=sha),
+                        env=dict(os.environ, RELEASE_TAG=tag, RELEASE_SHA=sha, REBUILD="false",
+                                 GITHUB_REF_TYPE="branch", GITHUB_REF_NAME="master"),
                     )
                     self.assertEqual(result.returncode == 0, should_succeed, result.stderr + result.stdout)
                     if not should_succeed:
                         self.assertIn(tag, result.stdout)
                         self.assertIn(current_sha, result.stdout)
                         self.assertIn(sha, result.stdout)
+
+    def test_existing_tag_rebuild_uses_the_tag_commit_instead_of_the_dispatch_commit(self):
+        workflow = (WORKFLOWS / "build-release.yml").read_text()
+        script = step_script(workflow, "Resolve immutable release source")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            def git(*args):
+                return subprocess.check_output(["git", *args], cwd=root, text=True).strip()
+
+            git("init", "--quiet")
+            for title in ("source", "workflow"):
+                git("-c", "user.name=Test", "-c", "user.email=test@example.test",
+                    "commit", "--quiet", "--allow-empty", "-m", title)
+            original = git("rev-parse", "HEAD^")
+            git("tag", "v2.0.0", original)
+            for version, branch, ok in (("2.0.1", "master", False), ("2.0.0", "other", False),
+                                        ("2.0.0", "master", True)):
+                with self.subTest(version=version, branch=branch):
+                    out = root / "output"
+                    result = subprocess.run(
+                        ["bash", "-eo", "pipefail", "-c", script], cwd=root, capture_output=True,
+                        env=dict(os.environ, REBUILD="true", VERSION=version, DEFAULT_BRANCH="master",
+                                 GITHUB_REF="refs/heads/" + branch, GITHUB_OUTPUT=str(out)),
+                    )
+                    self.assertEqual(result.returncode == 0, ok, result.stderr)
+            self.assertEqual(out.read_text().strip(), "sha=" + original)
+            self.assertEqual(git("rev-parse", "HEAD"), original)
+        self.assertEqual(workflow.count("ref: ${{ needs.prepare.outputs.source_sha }}"), 4)
+        self.assertEqual(workflow.count("source_sha: ${{ needs.prepare.outputs.source_sha }}"), 2)
+        self.assertNotIn("$GITHUB_SHA", workflow)
 
     def test_application_rebuild_retargets_only_an_untagged_draft(self):
         workflow = (WORKFLOWS / "build-release.yml").read_text()
@@ -217,7 +256,7 @@ gh() {
                 result = subprocess.run(
                     ["bash", "-e", "-o", "pipefail", "-c", stub + script], cwd=root,
                     capture_output=True, text=True,
-                    env=dict(os.environ, RELEASE_TAG="v1.2.3", GITHUB_SHA="new-commit", IS_DRAFT=is_draft,
+                    env=dict(os.environ, RELEASE_TAG="v1.2.3", RELEASE_SHA="new-commit", IS_DRAFT=is_draft,
                              EXISTING_TAG=tag_exists, GH_CALL_LOG=str(calls),
                              GITHUB_STEP_SUMMARY=str(root / "summary")),
                 )
@@ -277,7 +316,7 @@ gh() {
                 result = subprocess.run(
                     ["bash", "-e", "-o", "pipefail", "-c", script], cwd=root, capture_output=True, text=True,
                     env=dict(os.environ, BUILD_IOS="true", ORG_GRADLE_PROJECT_releaseVersion="1.1.2",
-                             GITHUB_REPOSITORY="test/FolderSpan", GITHUB_SHA="a" * 40),
+                             GITHUB_REPOSITORY="test/FolderSpan", RELEASE_SHA="a" * 40),
                 )
                 self.assertEqual(result.returncode == 0, (pro, ordinary) == (1, 1), result.stdout + result.stderr)
                 if (pro, ordinary) == (1, 1):

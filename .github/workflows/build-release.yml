@@ -61,6 +61,10 @@ on:
         required: true
         default: ""
         type: string
+      rebuild_tag:
+        description: "使用所填版本的已有标签源码重建（仅默认分支，保留原标签）"
+        type: boolean
+        default: false
       create_draft:
         description: "所选平台全部构建通过后创建草稿 Release"
         required: true
@@ -84,6 +88,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
+      source_sha: ${{ steps.source.outputs.sha }}
       apple_no_pro_build_number: ${{ steps.version.outputs.apple_no_pro_build_number }}
       apple_build_number: ${{ steps.version.outputs.apple_build_number }}
       windows_package_version: ${{ steps.version.outputs.windows_package_version }}
@@ -97,6 +102,22 @@ jobs:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
+      - name: Resolve immutable release source
+        id: source
+        shell: bash
+        env:
+          REBUILD: ${{ inputs.rebuild_tag }}
+          VERSION: ${{ inputs.version }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          if [[ "$REBUILD" == true ]]; then
+            [[ "$GITHUB_REF" == "refs/heads/$DEFAULT_BRANCH" ]] || exit 1
+            [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+            source_sha=$(git rev-parse --verify "refs/tags/v$VERSION^{commit}")
+            git merge-base --is-ancestor "$source_sha" HEAD
+            git checkout --detach "$source_sha"
+          fi
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - name: Resolve install versions
         id: version
         env:
@@ -113,6 +134,8 @@ jobs:
         shell: bash
         env:
           RELEASE_TAG: ${{ steps.version.outputs.tag }}
+          RELEASE_SHA: ${{ steps.source.outputs.sha }}
+          REBUILD: ${{ inputs.rebuild_tag }}
         run: |
           if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "$RELEASE_TAG" ]]; then
             echo "::error::Triggered tag $GITHUB_REF_NAME must match build tag $RELEASE_TAG."
@@ -122,12 +145,12 @@ jobs:
           tag_commit=$(git ls-remote origin "$tag_ref" "$tag_ref^{}" |
             awk -v ref="$tag_ref" '$2 == ref { direct = $1 } $2 == ref "^{}" { peeled = $1 }
               END { print (peeled != "" ? peeled : direct) }')
-          if [[ "$GITHUB_REF_TYPE" == tag && -z "$tag_commit" ]]; then
+          if [[ ( "$GITHUB_REF_TYPE" == tag || "$REBUILD" == true ) && -z "$tag_commit" ]]; then
             echo "::error::Release tag $RELEASE_TAG is missing from origin."
             exit 1
           fi
-          if [[ -n "$tag_commit" && "$tag_commit" != "$GITHUB_SHA" ]]; then
-            echo "::error::Release tag $RELEASE_TAG points to $tag_commit. This run builds $GITHUB_SHA. Choose a new release version."
+          if [[ -n "$tag_commit" && "$tag_commit" != "$RELEASE_SHA" ]]; then
+            echo "::error::Release tag $RELEASE_TAG points to $tag_commit. This run builds $RELEASE_SHA. Choose a new release version."
             exit 1
           fi
 
@@ -147,7 +170,7 @@ jobs:
                 {"os": "windows-2025", "label": "windows-x64", "tasks": ":app:desktopApp:packageReleaseDistributionForCurrentOS", "paths": "app/desktopApp/build/compose/binaries/main-release/msi/*.msi\napp/desktopApp/build/compose/binaries/main-release/exe/*.exe\n"},
                 {"os": "windows-11-arm", "label": "windows-arm64", "java_distribution": "microsoft", "tasks": ":app:desktopApp:createReleaseDistributable", "paths": "app/desktopApp/build/compose/binaries/main-release/zip/*.zip"},
                 {"os": "macos-15-intel", "label": "macos-x64", "paths": "app/desktopApp/build/compose/binaries/main-release/dmg/*.dmg\napp/desktopApp/build/compose/binaries/main-release/pkg/*.pkg\n"},
-                {"os": "macos-15", "label": "macos-arm64", "paths": "app/desktopApp/build/compose/binaries/main-release/dmg/*.dmg\napp/desktopApp/build/compose/binaries/main-release/pkg/*.pkg\n"}
+                {"os": "macos-26", "label": "macos-arm64", "paths": "app/desktopApp/build/compose/binaries/main-release/dmg/*.dmg\napp/desktopApp/build/compose/binaries/main-release/pkg/*.pkg\n"}
               ]
             }
         run: python3 scripts/ci/select-build-targets.py >> "$GITHUB_OUTPUT"
@@ -155,6 +178,8 @@ jobs:
   quality:
     needs: prepare
     uses: ./.github/workflows/shared-quality.yml
+    with:
+      source_sha: ${{ needs.prepare.outputs.source_sha }}
     secrets:
       PROMAIN_REPOSITORY_TOKEN: ${{ secrets.PROMAIN_REPOSITORY_TOKEN }}
       PLUGIN_REPOSITORY_TOKEN: ${{ secrets.PLUGIN_REPOSITORY_TOKEN }}
@@ -178,6 +203,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v6
         with:
+          ref: ${{ needs.prepare.outputs.source_sha }}
           persist-credentials: false
       - name: Check out pinned Pro and plugin sources
         if: ${{ matrix.edition == 'pro' }}
@@ -270,6 +296,7 @@ jobs:
         edition: [pro, no-pro]
     uses: ./.github/workflows/apple-store-pro.yml
     with:
+      source_sha: ${{ needs.prepare.outputs.source_sha }}
       edition: ${{ matrix.edition }}
       version: ${{ needs.prepare.outputs.version }}
       build_number: ${{ matrix.edition == 'pro' && needs.prepare.outputs.apple_build_number || needs.prepare.outputs.apple_no_pro_build_number }}
@@ -304,6 +331,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v6
         with:
+          ref: ${{ needs.prepare.outputs.source_sha }}
           persist-credentials: false
       - name: Check out pinned Pro and plugin sources
         if: ${{ matrix.edition == 'pro' }}
@@ -364,6 +392,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v6
         with:
+          ref: ${{ needs.prepare.outputs.source_sha }}
           persist-credentials: false
       - name: Check out pinned Pro and plugin sources
         if: ${{ matrix.edition == 'pro' }}
@@ -654,21 +683,27 @@ jobs:
       ORG_GRADLE_PROJECT_releaseVersion: ${{ needs.prepare.outputs.version }}
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
+      REBUILD: ${{ inputs.rebuild_tag }}
       RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+      RELEASE_SHA: ${{ needs.prepare.outputs.source_sha }}
     steps:
       - name: Check out release commit and tags
         uses: actions/checkout@v6
         with:
+          ref: ${{ needs.prepare.outputs.source_sha }}
           fetch-depth: 0
 
       - name: Verify existing tag targets this build
         shell: bash
         run: |
           if tag_commit=$(git rev-parse --verify "refs/tags/$RELEASE_TAG^{commit}" 2>/dev/null); then
-            if [[ "$tag_commit" != "$GITHUB_SHA" ]]; then
+            if [[ "$tag_commit" != "$RELEASE_SHA" ]]; then
               echo "::error::Existing release tag points to another commit. Choose a new version."
               exit 1
             fi
+          elif [[ "$REBUILD" == true ]]; then
+            echo "::error::The tag selected for this rebuild no longer exists."
+            exit 1
           fi
 
       - name: Download release artifacts
@@ -690,7 +725,7 @@ jobs:
         run: |
           mkdir -p artifacts/release-channel-recipes
           python3 scripts/ci/prepare-release-channel-recipes.py recipes \
-            "$RELEASE_VERSION" "$GITHUB_SHA" "$ORG_GRADLE_PROJECT_androidVersionCode" \
+            "$RELEASE_VERSION" "$RELEASE_SHA" "$ORG_GRADLE_PROJECT_androidVersionCode" \
             artifacts artifacts/release-channel-recipes
 
       - name: Prepare release assets and checksums
@@ -736,7 +771,7 @@ jobs:
             exit 1
           fi
 
-          python3 scripts/ci/release-lock.py write "$ORG_GRADLE_PROJECT_releaseVersion" "$GITHUB_REPOSITORY" "$GITHUB_SHA" release-assets
+          python3 scripts/ci/release-lock.py write "$ORG_GRADLE_PROJECT_releaseVersion" "$GITHUB_REPOSITORY" "$RELEASE_SHA" release-assets
           cd release-assets
           sha256sum ./* > SHA256SUMS.txt
 
@@ -752,12 +787,12 @@ jobs:
             gh release upload "$RELEASE_TAG" release-assets/* --clobber
             # An unpublished draft can be rebuilt from a newer commit before its tag exists.
             if ! git rev-parse --verify "refs/tags/$RELEASE_TAG^{commit}" >/dev/null 2>&1 &&
-              [[ "$target_commit" != "$GITHUB_SHA" ]]; then
-              gh release edit "$RELEASE_TAG" --target "$GITHUB_SHA"
+              [[ "$target_commit" != "$RELEASE_SHA" ]]; then
+              gh release edit "$RELEASE_TAG" --target "$RELEASE_SHA"
             fi
           else
             gh release create "$RELEASE_TAG" release-assets/* \
-              --draft --target "$GITHUB_SHA" \
+              --draft --target "$RELEASE_SHA" \
               --title "FolderSpan ${RELEASE_TAG#v}" \
               --generate-notes
           fi
