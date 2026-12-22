@@ -2,13 +2,13 @@
   <a href="readme.md">简体中文</a> · <strong>English</strong>
 </p>
 
-[![Watch the 60-second FolderSpan demo in English. Copy a phone album to a laptop and a NAS in one task.](docs/readme/folderspan-en.png)](docs/readme/folderspan-en.mp4?raw=true)
+[![Watch the 60-second FolderSpan demo in English. Copy a phone album to a laptop and a NAS in one task.](docs/readme/folderspan-en.png)](#video-demo)
 
 <p align="center">
   <strong><a href="https://github.com/Qqv0V6ge/FolderSpan/releases/latest">Download</a></strong> ·
   <a href="https://folderspan.com/en/docs/client/next/intro/">Guide</a> ·
   <a href="#build-from-source">Build</a> ·
-  <a href="docs/readme/folderspan-en.mp4">Video</a>
+  <a href="#video-demo">Video</a>
 </p>
 
 **[FolderSpan](https://folderspan.com/en/)** is an open-source, cross-platform file manager. Browse local folders, connected devices and network storage from one sidebar. **You can manage local files without signing in.**
@@ -38,6 +38,12 @@ Join the same local network, select the photos or folder and start [link sharing
 </table>
 
 </details>
+
+## Video demo
+
+https://github.com/user-attachments/assets/fface1cc-4ca3-4c3f-be53-0b2a2c5322b1
+
+[Download the English video (MP4 · 1080p · 60 seconds)](https://raw.githubusercontent.com/Qqv0V6ge/FolderSpan/master/docs/readme/folderspan-en.mp4)
 
 ## Everyday tasks
 

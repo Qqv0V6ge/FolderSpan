@@ -2,13 +2,13 @@
   <strong>简体中文</strong> · <a name="english" href="readme.en.md">English</a>
 </p>
 
-[![FolderSpan 中文演示，点击观看手机相册如何同时复制到电脑和 NAS（60 秒）](docs/readme/folderspan-zh.png)](docs/readme/folderspan-zh.mp4?raw=true)
+[![FolderSpan 中文演示，点击观看手机相册如何同时复制到电脑和 NAS（60 秒）](docs/readme/folderspan-zh.png)](#演示视频)
 
 <p align="center">
   <strong><a href="https://github.com/Qqv0V6ge/FolderSpan/releases/latest">下载</a></strong> ·
   <a href="https://folderspan.com/docs/client/next/intro/">指南</a> ·
   <a href="#源码运行">源码运行</a> ·
-  <a href="docs/readme/folderspan-zh.mp4">演示视频</a>
+  <a href="#演示视频">演示视频</a>
 </p>
 
 **[FolderSpan](https://folderspan.com/)** 是一款开源的跨平台文件管理器。通过同一个侧边栏，你可以浏览本机文件夹、已连接的设备和网络存储。**整理本机文件无需登录。**
@@ -38,6 +38,12 @@
 </table>
 
 </details>
+
+## 演示视频
+
+https://github.com/user-attachments/assets/b928d770-9594-477d-ba34-1150790992f1
+
+[下载中文原片（MP4 · 1080p · 60 秒）](https://raw.githubusercontent.com/Qqv0V6ge/FolderSpan/master/docs/readme/folderspan-zh.mp4)
 
 ## 日常文件管理
 
