@@ -217,8 +217,8 @@
 - openspec/changes/archive/2026-10-05-reuse-device-session-over-webrtc / 实现任务及全平台验证收尾状态：openspec/changes/archive/2026-10-05-reuse-device-session-over-webrtc/tasks.md
 - openspec/specs/lan-device-beacon / 局域网签名广播、未验证设备展示、手动证书指纹信任确认与连接限制规范：openspec/specs/lan-device-beacon/spec.md
 - openspec/specs/manage-file-operation-tasks / 文件操作任务恢复、失败项重试、共享自适应调速与多端控制，含运行时文件操作、取消与删除、成果保护、清理失败及拖拽任务交接：openspec/specs/manage-file-operation-tasks/spec.md
-- openspec/specs/mcp-automation-tools / MCP 自动化工具的权限和任务归属、书签、收藏、最近记录、网络与跨数据源操作、同步模式、待处理状态与运行检查、终态清理及同 ID 重试：openspec/specs/mcp-automation-tools/spec.md
-- openspec/specs/mcp-http-server / MCP Streamable HTTP 传输、会话、Bearer Token 权限、TLS、Host/Origin 校验与限流规范：openspec/specs/mcp-http-server/spec.md
+- openspec/specs/mcp-automation-tools / MCP 自动化工具的权限和任务归属、书签、收藏、最近记录、网络与跨数据源操作、同步模式、待处理状态与运行检查、终态清理及同 ID 重试；设备、网络、分享、文件任务与同步工具：openspec/specs/mcp-automation-tools/spec.md
+- openspec/specs/mcp-http-server / MCP Streamable HTTP 传输、会话、Bearer Token 权限、TLS、Host/Origin 校验与限流规范；认证范围、监听地址与各平台生命周期：openspec/specs/mcp-http-server/spec.md
 - openspec/specs/plugin-directory-access / 四类来源精确身份、通配目录、用户修改、动态用途、多窗口独立容器弹窗归属与逐次执行边界规范：openspec/specs/plugin-directory-access/spec.md
 - openspec/specs/plugin-endpoint-sdk / Endpoint 来源专用对象、本地/设备标准目录和书签、当前授权及引用衔接规范：openspec/specs/plugin-endpoint-sdk/spec.md
 - openspec/specs/device-session-over-webrtc / WebRTC 作为统一 Device Session 载体的建连、有序可靠通道、背压、审批绑定与跨平台行为规范：openspec/specs/device-session-over-webrtc/spec.md
@@ -500,3 +500,22 @@
 - 内嵌媒体实现和验证任务：openspec/changes/archive/2026-12-09-add-plugin-media-widgets/tasks.md
 - 迁移前内嵌媒体签名样例和平台实测回执，以及 SDK Showcase 的媒体夹具路径和摘要核对说明：openspec/changes/archive/2026-12-09-add-plugin-media-widgets/acceptance.md
 - openspec/specs/plugin-media-widgets / 内嵌音视频 Widget、受控读取与离线副本、同一接口跨端验收主规范：openspec/specs/plugin-media-widgets/spec.md
+
+- openspec/specs/mcp-application-management / 设置、服务、账号及维护控制主规范：openspec/specs/mcp-application-management/spec.md
+- openspec/specs/mcp-delegated-access / 按令牌、设备、目录和动作委托及撤权主规范：openspec/specs/mcp-delegated-access/spec.md
+- openspec/specs/mcp-download-control / 下载队列、断点恢复与交付核实主规范：openspec/specs/mcp-download-control/spec.md
+- openspec/specs/mcp-file-access / 受限文件搜索、批量操作和归档主规范：openspec/specs/mcp-file-access/spec.md
+- openspec/specs/mcp-operation-requests / 请求去重、审批接续、操作状态和审计主规范：openspec/specs/mcp-operation-requests/spec.md
+- openspec/specs/mcp-plugin-control / 插件管理、权限同意和受限后台动作主规范：openspec/specs/mcp-plugin-control/spec.md
+- openspec/changes/archive/2026-12-23-expand-mcp-full-application-control / MCP 后台控制与按资源预授权提案：openspec/changes/archive/2026-12-23-expand-mcp-full-application-control/proposal.md
+- openspec/changes/archive/2026-12-23-expand-mcp-full-application-control / MCP 身份传递、预授权、异步确认、任务恢复与迁移设计：openspec/changes/archive/2026-12-23-expand-mcp-full-application-control/design.md
+- openspec/changes/archive/2026-12-23-expand-mcp-full-application-control / MCP 分模块接入及跨平台验证任务：openspec/changes/archive/2026-12-23-expand-mcp-full-application-control/tasks.md
+- openspec/changes/archive/2026-12-23-expand-mcp-full-application-control / MCP 实测范围、复现命令、测试结果和验证边界：openspec/changes/archive/2026-12-23-expand-mcp-full-application-control/verification.md
+- openspec/changes/archive/2026-12-23-expand-mcp-full-application-control/specs/mcp-delegated-access / 按令牌、设备、目录和动作委托及撤权：openspec/changes/archive/2026-12-23-expand-mcp-full-application-control/specs/mcp-delegated-access/spec.md
+- openspec/changes/archive/2026-12-23-expand-mcp-full-application-control/specs/mcp-operation-requests / 请求去重、审批接续、操作状态和审计：openspec/changes/archive/2026-12-23-expand-mcp-full-application-control/specs/mcp-operation-requests/spec.md
+- openspec/changes/archive/2026-12-23-expand-mcp-full-application-control/specs/mcp-download-control / 下载队列、断点恢复与交付核实：openspec/changes/archive/2026-12-23-expand-mcp-full-application-control/specs/mcp-download-control/spec.md
+- openspec/changes/archive/2026-12-23-expand-mcp-full-application-control/specs/mcp-plugin-control / 插件管理、权限同意和受限后台动作：openspec/changes/archive/2026-12-23-expand-mcp-full-application-control/specs/mcp-plugin-control/spec.md
+- openspec/changes/archive/2026-12-23-expand-mcp-full-application-control/specs/mcp-application-management / 设置、服务、账号及维护控制：openspec/changes/archive/2026-12-23-expand-mcp-full-application-control/specs/mcp-application-management/spec.md
+- openspec/changes/archive/2026-12-23-expand-mcp-full-application-control/specs/mcp-http-server / 认证范围、监听地址与各平台生命周期：openspec/changes/archive/2026-12-23-expand-mcp-full-application-control/specs/mcp-http-server/spec.md
+- openspec/changes/archive/2026-12-23-expand-mcp-full-application-control/specs/mcp-automation-tools / 设备、网络、分享、文件任务与同步工具：openspec/changes/archive/2026-12-23-expand-mcp-full-application-control/specs/mcp-automation-tools/spec.md
+- openspec/changes/archive/2026-12-23-expand-mcp-full-application-control/specs/mcp-file-access / 受限文件搜索、批量操作和归档：openspec/changes/archive/2026-12-23-expand-mcp-full-application-control/specs/mcp-file-access/spec.md
