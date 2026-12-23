@@ -277,6 +277,16 @@ gh() {
         self.assertTrue(any(fnmatch.fnmatchcase("v1.2.3", pattern) for pattern in patterns))
         self.assertFalse(any(fnmatch.fnmatchcase("headless-v1.2.3", pattern) for pattern in patterns))
 
+    def test_ios_hold_only_affects_selected_tag_and_keeps_manual_build(self):
+        ios = (WORKFLOWS / "build-release.yml").read_text().split("\n  ios:\n", 1)[1].split("    needs:", 1)[0]
+        self.assertIn("github.event_name == 'workflow_dispatch' && inputs.build_ios", ios)
+        self.assertIn("github.event_name != 'workflow_dispatch' && github.ref_name != vars.DEFER_IOS_TAG", ios)
+
+    def test_headless_apple_silicon_cross_build_checks_output_architecture(self):
+        workflow = (WORKFLOWS / "package-native-headless.yml").read_text()
+        self.assertIn('"os":"macos-15-intel","label":"macos-arm64","target":"aarch64-apple-darwin"', workflow)
+        self.assertIn('lipo "target/$RUST_TARGET/release/folderspan-headless" -verify_arch arm64', workflow)
+
     def test_application_ios_workflows_reuse_signing_and_route_ipa(self):
         preview = (WORKFLOWS / "build-preview.yml").read_text()
         release = (WORKFLOWS / "build-release.yml").read_text()

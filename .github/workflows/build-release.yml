@@ -170,7 +170,7 @@ jobs:
                 {"os": "windows-2025", "label": "windows-x64", "tasks": ":app:desktopApp:packageReleaseDistributionForCurrentOS", "paths": "app/desktopApp/build/compose/binaries/main-release/msi/*.msi\napp/desktopApp/build/compose/binaries/main-release/exe/*.exe\n"},
                 {"os": "windows-11-arm", "label": "windows-arm64", "java_distribution": "microsoft", "tasks": ":app:desktopApp:createReleaseDistributable", "paths": "app/desktopApp/build/compose/binaries/main-release/zip/*.zip"},
                 {"os": "macos-15-intel", "label": "macos-x64", "paths": "app/desktopApp/build/compose/binaries/main-release/dmg/*.dmg\napp/desktopApp/build/compose/binaries/main-release/pkg/*.pkg\n"},
-                {"os": "macos-26", "label": "macos-arm64", "paths": "app/desktopApp/build/compose/binaries/main-release/dmg/*.dmg\napp/desktopApp/build/compose/binaries/main-release/pkg/*.pkg\n"}
+                {"os": "macos-15", "label": "macos-arm64", "paths": "app/desktopApp/build/compose/binaries/main-release/dmg/*.dmg\napp/desktopApp/build/compose/binaries/main-release/pkg/*.pkg\n"}
               ]
             }
         run: python3 scripts/ci/select-build-targets.py >> "$GITHUB_OUTPUT"
@@ -288,7 +288,10 @@ jobs:
           fi
 
   ios:
-    if: (github.event_name != 'workflow_dispatch' || inputs.build_ios)
+    # A tag-specific hold leaves the signed iOS build available via manual dispatch.
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.build_ios) ||
+      (github.event_name != 'workflow_dispatch' && github.ref_name != vars.DEFER_IOS_TAG)
     needs: [prepare, quality]
     strategy:
       fail-fast: false

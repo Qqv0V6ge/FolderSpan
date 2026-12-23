@@ -32,7 +32,7 @@ tasks.matching { it.name.startsWith("cinteropLibsmb2Ios") }.configureEach {
 
 val appReleaseVersion = providers.gradleProperty("releaseVersion")
     .map { item -> item.removePrefix("v") }
-    .orElse("2.0.0")
+    .orElse("2.0.1")
 val debugGatewayBaseUrl = "https://api.folderspan.com"
 val releaseGatewayBaseUrl = "https://api.folderspan.com"
 val debugHttpProxyUrl = ""

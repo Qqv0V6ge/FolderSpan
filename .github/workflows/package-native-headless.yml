@@ -110,7 +110,7 @@ jobs:
               {"os":"windows-2025","label":"windows-x64","target":"x86_64-pc-windows-msvc"},
               {"os":"windows-11-arm","label":"windows-arm64","target":"aarch64-pc-windows-msvc"},
               {"os":"macos-15-intel","label":"macos-x64","target":"x86_64-apple-darwin"},
-              {"os":"macos-15","label":"macos-arm64","target":"aarch64-apple-darwin"}
+              {"os":"macos-15-intel","label":"macos-arm64","target":"aarch64-apple-darwin"}
             ]}
         run: python3 scripts/ci/select-build-targets.py >> "$GITHUB_OUTPUT"
 
@@ -202,9 +202,13 @@ jobs:
           RELEASE_PACKAGE: ${{ inputs.release_package }}
           RUSTFLAGS: ${{ runner.os == 'Windows' && '-C target-feature=+crt-static' || '' }}
         run: |
+          if [[ "$RUST_TARGET" == aarch64-apple-darwin ]]; then export MACOSX_DEPLOYMENT_TARGET=11.0; fi
           rustup toolchain install "$HEADLESS_RUST" --profile minimal --target "$RUST_TARGET"
           rustup default "$HEADLESS_RUST"
           cargo build --release --locked --target "$RUST_TARGET"
+          if [[ "$RUST_TARGET" == aarch64-apple-darwin ]]; then
+            lipo "target/$RUST_TARGET/release/folderspan-headless" -verify_arch arm64
+          fi
           python tools/collect_licenses.py --target "$RUST_TARGET"
           stage="$RUNNER_TEMP/headless-web"
           python tools/web_artifact.py --verify "$stage/web-ui" --lock "$stage/upstream.lock.json" \

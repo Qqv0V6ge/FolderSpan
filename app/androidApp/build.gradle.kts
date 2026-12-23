@@ -43,7 +43,7 @@ val releaseKeyAlias = releaseSigningValue("keyAlias", "ANDROID_KEY_ALIAS")
 val releaseKeyPassword = releaseSigningValue("keyPassword", "ANDROID_KEY_PASSWORD")
 val releaseVersion = providers.gradleProperty("releaseVersion")
     .map { item -> item.removePrefix("v") }
-    .orElse("2.0.0")
+    .orElse("2.0.1")
     .get()
 val androidVersionCode = providers.gradleProperty("androidVersionCode")
     .map { item -> item.toInt() }
