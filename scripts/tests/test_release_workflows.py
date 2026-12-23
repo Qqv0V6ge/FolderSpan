@@ -312,6 +312,13 @@ gh() {
         group = release.split("\nconcurrency:\n", 1)[1].split("\n", 1)[0]
         self.assertIn("inputs.rebuild_tag && inputs.build_ios && !inputs.create_draft && github.sha || github.ref", group)
 
+    def test_ios_pro_builds_quickjs_with_python_tar_filters_before_xcode(self):
+        workflow = (WORKFLOWS / "apple-store-pro.yml").read_text()
+        setup = workflow.split("      - name: Archive and export signed iOS IPA", 1)[0]
+        python = setup.split("      - uses: actions/setup-python@v6", 1)[1]
+        self.assertIn("python-version: '3.12'", python)
+        self.assertIn(":plugin:quickjs-patched:buildOwnedQuickJsIosArm64", python)
+
     def test_application_ios_workflows_reuse_signing_and_route_ipa(self):
         preview = (WORKFLOWS / "build-preview.yml").read_text()
         release = (WORKFLOWS / "build-release.yml").read_text()

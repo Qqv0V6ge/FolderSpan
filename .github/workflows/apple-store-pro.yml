@@ -183,9 +183,15 @@ jobs:
         with:
           path: build/ios-native-xcframeworks
           key: ${{ steps.native-cache.outputs.cache-primary-key }}
+      - uses: actions/setup-python@v6
+        if: matrix.platform == 'ios' && env.APPLE_EDITION == 'pro'
+        with:
+          python-version: '3.12'
       - name: Prepare Kotlin/Native compiler for iOS Pro
         if: matrix.platform == 'ios' && env.APPLE_EDITION == 'pro'
         id: kotlin-native
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
         shell: bash
         run: |
           download=(./gradlew --no-daemon --no-configuration-cache --max-workers=2
@@ -199,10 +205,11 @@ jobs:
           echo "konanc=$graphics_konanc" >> "$GITHUB_OUTPUT"
           "${download[@]}"
           test -x "$(cat app/shared/build/konan.txt)/bin/konanc"
-          # Resolve the seven locked compiler JARs before the iOS compiler plugin reads the Gradle cache.
+          # Resolve the compiler JARs before the plugin reads them. Xcode's Python lacks QuickJS tar filters.
           ./gradlew --no-daemon --no-configuration-cache --max-workers=2 \
             :plugin:graphics:prepareGraphicsNestedArrayCarriers \
-            :plugin:graphics:buildGraphicsWebInterfaceDefaultSuperCarrier
+            :plugin:graphics:buildGraphicsWebInterfaceDefaultSuperCarrier \
+            :plugin:quickjs-patched:buildOwnedQuickJsIosArm64
       - name: Archive and export signed iOS IPA
         if: matrix.platform == 'ios'
         env:
