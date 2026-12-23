@@ -1,6 +1,8 @@
 """Resolve install versions from source history, independently of workflow counters."""
 
+import json
 import os
+from pathlib import Path
 import re
 import subprocess
 import sys
@@ -55,10 +57,15 @@ def git(*arguments):
 def main():
     if git("rev-parse", "--is-shallow-repository") != "false":
         raise ValueError("Install versions need full Git history; use checkout fetch-depth: 0.")
+    # An abandoned candidate can remain tagged. Never ignore a replacement with the same name.
+    excluded = Path("packaging/unpublished-tags.json")
+    unpublished = json.loads(excluded.read_text(encoding="utf-8")) if excluded.is_file() else {}
     versions = []
     for tag in git("tag", "--list", "v*").splitlines():
         value = tag.removeprefix("v")
         if re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", value):
+            if tag in unpublished and git("rev-parse", "refs/tags/" + tag) == unpublished[tag]:
+                continue
             versions.append(semantic_version(value))
     baseline = max(versions, default=(1, 0, 0))
     requested = os.environ.get("BUILD_VERSION", "").strip().removeprefix("v")

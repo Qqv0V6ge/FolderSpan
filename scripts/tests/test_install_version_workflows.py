@@ -122,6 +122,16 @@ class InstallVersionWorkflowsTest(unittest.TestCase):
             commit()
             newer_preview = outputs(resolve("preview", 1))
             self.assertGreater(int(newer_preview["android_version_code"]), int(release["android_version_code"]))
+            subprocess.run(["git", "tag", "v2.0.1"], cwd=root, check=True)
+            self.assertNotEqual(resolve("release", 1, "2.0.0").returncode, 0)
+            excluded = root / "packaging" / "unpublished-tags.json"
+            excluded.parent.mkdir()
+            oid = subprocess.check_output(["git", "rev-parse", "refs/tags/v2.0.1"], cwd=root, text=True).strip()
+            excluded.write_text('{"v2.0.1": "' + oid + '"}')
+            self.assertEqual(outputs(resolve("release", 1, "2.0.0"))["version"], "2.0.0")
+            self.assertEqual(outputs(resolve("preview", 1, version=""))["version"], "1.1.1")
+            excluded.write_text('{"v2.0.1": "' + "0" * 40 + '"}')
+            self.assertNotEqual(resolve("release", 1, "2.0.0").returncode, 0)
             shallow = root / "shallow"
             subprocess.run(["git", "clone", "--quiet", "--depth", "1", root.as_uri(), str(shallow)], check=True)
             result = resolve("preview", 40, cwd=shallow)
