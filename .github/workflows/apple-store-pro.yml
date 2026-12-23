@@ -199,6 +199,10 @@ jobs:
           echo "konanc=$graphics_konanc" >> "$GITHUB_OUTPUT"
           "${download[@]}"
           test -x "$(cat app/shared/build/konan.txt)/bin/konanc"
+          # Resolve the seven locked compiler JARs before the iOS compiler plugin reads the Gradle cache.
+          ./gradlew --no-daemon --no-configuration-cache --max-workers=2 \
+            :plugin:graphics:prepareGraphicsNestedArrayCarriers \
+            :plugin:graphics:buildGraphicsWebInterfaceDefaultSuperCarrier
       - name: Archive and export signed iOS IPA
         if: matrix.platform == 'ios'
         env:

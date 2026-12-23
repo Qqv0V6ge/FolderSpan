@@ -298,12 +298,19 @@ gh() {
         self.assertLess(script.index("-Pkotlin.native.version="), script.index("graphics_konanc="))
         self.assertLess(script.index("graphics_konanc="), script.rindex('"${download[@]}"'))
         self.assertIn('test -x "$(cat app/shared/build/konan.txt)/bin/konanc"', script)
+        self.assertLess(script.index(":plugin:graphics:prepareGraphicsNestedArrayCarriers"),
+                        script.index(":plugin:graphics:buildGraphicsWebInterfaceDefaultSuperCarrier"))
         self.assertNotIn("GITHUB_ENV", script)
         self.assertIn('if [[ "$APPLE_EDITION" == pro ]]', archive)
         self.assertIn("-Dorg.gradle.configuration-cache=false", archive)
         self.assertIn("-Dorg.gradle.project.folderspan.graphics.ios.konanc=$GRAPHICS_KONANC", archive)
         self.assertIn('GRADLE_OPTS="$GRADLE_OPTS" archive', archive)
         self.assertNotIn("includeProMain=false", archive)
+
+    def test_ios_tag_rebuilds_can_finish_across_workflow_fixes(self):
+        release = (WORKFLOWS / "build-release.yml").read_text()
+        group = release.split("\nconcurrency:\n", 1)[1].split("\n", 1)[0]
+        self.assertIn("inputs.rebuild_tag && inputs.build_ios && !inputs.create_draft && github.sha || github.ref", group)
 
     def test_application_ios_workflows_reuse_signing_and_route_ipa(self):
         preview = (WORKFLOWS / "build-preview.yml").read_text()

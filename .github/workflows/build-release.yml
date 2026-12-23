@@ -75,7 +75,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: build-release-${{ github.workflow }}-${{ github.ref }}
+  group: build-release-${{ github.workflow }}-${{ inputs.rebuild_tag && inputs.build_ios && !inputs.create_draft && github.sha || github.ref }}
   cancel-in-progress: ${{ github.ref_type != 'tag' }}
 
 env:
