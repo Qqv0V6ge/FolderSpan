@@ -83,7 +83,7 @@ jobs:
     name: ${{ matrix.platform == 'ios' && 'iOS' || 'macOS' }} App Store (${{ inputs.edition == 'no-pro' && 'no-pro' || 'Pro' }})
     # The iOS Kotlin/Native release linker needs more heap than the 7 GB arm64 runner can spare.
     runs-on: ${{ matrix.platform == 'ios' && 'macos-26-intel' || 'macos-26' }}
-    timeout-minutes: 120
+    timeout-minutes: ${{ matrix.platform == 'ios' && inputs.edition != 'no-pro' && 180 || 120 }}
     concurrency:
       group: apple-store-${{ inputs.edition || 'pro' }}-${{ inputs.version }}-${{ inputs.build_number }}-${{ matrix.platform }}
       cancel-in-progress: false
@@ -183,6 +183,14 @@ jobs:
         with:
           path: build/ios-native-xcframeworks
           key: ${{ steps.native-cache.outputs.cache-primary-key }}
+      - name: Prepare Kotlin/Native compiler for iOS Pro
+        if: matrix.platform == 'ios' && env.APPLE_EDITION == 'pro'
+        shell: bash
+        run: |
+          # The Pro media plugin reads konan.txt during configuration, before Gradle can run the download task.
+          ./gradlew --no-daemon --no-configuration-cache --max-workers=2 \
+            -PincludeProMain=false :app:shared:downloadKotlinNativeDistribution
+          test -x "$(cat app/shared/build/konan.txt)/bin/konanc"
       - name: Archive and export signed iOS IPA
         if: matrix.platform == 'ios'
         env:

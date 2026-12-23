@@ -287,6 +287,17 @@ gh() {
         self.assertIn('"os":"macos-15-intel","label":"macos-arm64","target":"aarch64-apple-darwin"', workflow)
         self.assertIn('lipo "target/$RUST_TARGET/release/folderspan-headless" -verify_arch arm64', workflow)
 
+    def test_ios_pro_prepares_kotlin_native_before_archive(self):
+        workflow = (WORKFLOWS / "apple-store-pro.yml").read_text()
+        setup, archive = workflow.split("      - name: Archive and export signed iOS IPA", 1)
+        step = "Prepare Kotlin/Native compiler for iOS Pro"
+        self.assertIn(f"- name: {step}\n        if: matrix.platform == 'ios' && env.APPLE_EDITION == 'pro'", setup)
+        script = step_script(setup, step)
+        self.assertIn("-PincludeProMain=false :app:shared:downloadKotlinNativeDistribution", script)
+        self.assertIn('test -x "$(cat app/shared/build/konan.txt)/bin/konanc"', script)
+        self.assertNotIn("GITHUB_ENV", script)
+        self.assertNotIn("includeProMain=false", archive)
+
     def test_application_ios_workflows_reuse_signing_and_route_ipa(self):
         preview = (WORKFLOWS / "build-preview.yml").read_text()
         release = (WORKFLOWS / "build-release.yml").read_text()
