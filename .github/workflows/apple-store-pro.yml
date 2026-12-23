@@ -185,27 +185,41 @@ jobs:
           key: ${{ steps.native-cache.outputs.cache-primary-key }}
       - name: Prepare Kotlin/Native compiler for iOS Pro
         if: matrix.platform == 'ios' && env.APPLE_EDITION == 'pro'
+        id: kotlin-native
         shell: bash
         run: |
-          # The Pro media plugin reads konan.txt during configuration, before Gradle can run the download task.
-          ./gradlew --no-daemon --no-configuration-cache --max-workers=2 \
-            -PincludeProMain=false :app:shared:downloadKotlinNativeDistribution
+          download=(./gradlew --no-daemon --no-configuration-cache --max-workers=2
+            -PincludeProMain=false :app:shared:downloadKotlinNativeDistribution)
+          # Graphics pins its own compiler. Leave konan.txt pointing to the app compiler for the media plugin.
+          version=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["compilerVersion"])' \
+            < plugin/graphics/worker-test/ios-owner-runtime-113.lock.json)
+          "${download[@]}" -Pkotlin.native.version="$version"
+          graphics_konanc="$(cat app/shared/build/konan.txt)/bin/konanc"
+          test -x "$graphics_konanc"
+          echo "konanc=$graphics_konanc" >> "$GITHUB_OUTPUT"
+          "${download[@]}"
           test -x "$(cat app/shared/build/konan.txt)/bin/konanc"
       - name: Archive and export signed iOS IPA
         if: matrix.platform == 'ios'
         env:
           IOS_NATIVE_XCFRAMEWORKS_ROOT: ${{ github.workspace }}/build/ios-native-xcframeworks
           GRADLE_OPTS: -Dorg.gradle.jvmargs=-Xmx8g -Dorg.gradle.workers.max=2
+          GRAPHICS_KONANC: ${{ steps.kotlin-native.outputs.konanc }}
         shell: bash
         run: |
           bash scripts/verify-ios-native-libs.sh "$IOS_NATIVE_XCFRAMEWORKS_ROOT"
+          if [[ "$APPLE_EDITION" == pro ]]; then
+            # The media task cannot be serialized and graphics KLIBs only exist at execution time.
+            test -x "$GRAPHICS_KONANC"
+            GRADLE_OPTS+=" -Dorg.gradle.configuration-cache=false -Dorg.gradle.project.folderspan.graphics.ios.konanc=$GRAPHICS_KONANC"
+          fi
           xcodebuild -workspace app/iosApp/iosApp.xcworkspace -scheme iosApp \
             -configuration Release -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/FolderSpan.xcarchive" \
             -xcconfig "$APPLE_SIGNING_DIR/ios-signing.xcconfig" \
             IOS_NATIVE_XCFRAMEWORKS_ROOT="$IOS_NATIVE_XCFRAMEWORKS_ROOT" \
             TEAM_ID= MARKETING_VERSION="$APPLE_VERSION" CURRENT_PROJECT_VERSION="$APPLE_BUILD_NUMBER" \
-            OTHER_CODE_SIGN_FLAGS="--keychain $APPLE_KEYCHAIN" archive
+            OTHER_CODE_SIGN_FLAGS="--keychain $APPLE_KEYCHAIN" GRADLE_OPTS="$GRADLE_OPTS" archive
           xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/FolderSpan.xcarchive" \
             -exportOptionsPlist "$APPLE_SIGNING_DIR/ExportOptions.plist" \
             -exportPath "$RUNNER_TEMP/app-store"

@@ -294,8 +294,15 @@ gh() {
         self.assertIn(f"- name: {step}\n        if: matrix.platform == 'ios' && env.APPLE_EDITION == 'pro'", setup)
         script = step_script(setup, step)
         self.assertIn("-PincludeProMain=false :app:shared:downloadKotlinNativeDistribution", script)
+        self.assertIn("ios-owner-runtime-113.lock.json", script)
+        self.assertLess(script.index("-Pkotlin.native.version="), script.index("graphics_konanc="))
+        self.assertLess(script.index("graphics_konanc="), script.rindex('"${download[@]}"'))
         self.assertIn('test -x "$(cat app/shared/build/konan.txt)/bin/konanc"', script)
         self.assertNotIn("GITHUB_ENV", script)
+        self.assertIn('if [[ "$APPLE_EDITION" == pro ]]', archive)
+        self.assertIn("-Dorg.gradle.configuration-cache=false", archive)
+        self.assertIn("-Dorg.gradle.project.folderspan.graphics.ios.konanc=$GRAPHICS_KONANC", archive)
+        self.assertIn('GRADLE_OPTS="$GRADLE_OPTS" archive', archive)
         self.assertNotIn("includeProMain=false", archive)
 
     def test_application_ios_workflows_reuse_signing_and_route_ipa(self):
