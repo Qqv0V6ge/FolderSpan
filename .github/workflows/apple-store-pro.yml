@@ -192,6 +192,7 @@ jobs:
         id: kotlin-native
         env:
           PYTHONDONTWRITEBYTECODE: '1'
+          IOS_NATIVE_XCFRAMEWORKS_ROOT: ${{ github.workspace }}/build/ios-native-xcframeworks
         shell: bash
         run: |
           download=(./gradlew --no-daemon --no-configuration-cache --max-workers=2

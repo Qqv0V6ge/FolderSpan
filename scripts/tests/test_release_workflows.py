@@ -317,6 +317,7 @@ gh() {
         setup = workflow.split("      - name: Archive and export signed iOS IPA", 1)[0]
         python = setup.split("      - uses: actions/setup-python@v6", 1)[1]
         self.assertIn("python-version: '3.12'", python)
+        self.assertIn("IOS_NATIVE_XCFRAMEWORKS_ROOT: ${{ github.workspace }}/build/ios-native-xcframeworks", setup)
         self.assertIn(":plugin:quickjs-patched:buildOwnedQuickJsIosArm64", python)
 
     def test_application_ios_workflows_reuse_signing_and_route_ipa(self):
