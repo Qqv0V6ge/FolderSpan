@@ -6,7 +6,6 @@ import com.folderspan.ui.state.main.LocalTaskArtifacts
 import com.folderspan.ui.state.main.TaskUploadSourceIdentity
 import kotlinx.coroutines.currentCoroutineContext
 import java.nio.channels.FileChannel
-import java.nio.file.LinkOption
 import java.nio.file.Paths
 
 internal suspend fun openLocalSourceNoFollow(path: String): FileChannel {
@@ -40,7 +39,8 @@ private suspend fun openLocalNoFollow(
         else -> NoFollowFileChannels.openWriteTruncate(path, create = true)
     }
     try {
-        val realPath = Paths.get(path).toRealPath(LinkOption.NOFOLLOW_LINKS).toString()
+        // The channel already rejects final symlinks. Resolve parents without statting /Users in the macOS sandbox.
+        val realPath = Paths.get(path).toRealPath().toString()
         validate(realPath)
         if (writing && stage != null) channel.truncate(0)
         return channel

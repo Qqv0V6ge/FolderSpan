@@ -415,7 +415,7 @@ compose.desktop {
                 appResourcesRootDir.set(prepareMacAppStoreNativeLibraries.flatMap { it.resourceDirectory })
                 outputBaseDir.set(layout.buildDirectory.dir("compose/appstore"))
             }
-            modules("java.sql", "java.net.http")
+            modules("java.sql", "java.net.http", "java.security.jgss", "java.management", "java.rmi")
             // Nucleus references its Java HTTP proxy on all desktop backends.
             if (desktopPluginsEnabled) modules("jdk.unsupported", "jdk.httpserver")
 

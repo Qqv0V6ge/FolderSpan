@@ -26,6 +26,7 @@ import com.folderspan.service.network.storageContentContains
 import com.folderspan.service.network.storageContentIdentityError
 import com.folderspan.service.network.storageContentAncestor
 import com.folderspan.service.network.uploadManagedStorageContent
+import com.folderspan.service.network.downloadStorageFile
 import com.folderspan.service.network.downloadVerifiedStorageChunks
 import com.folderspan.service.network.finishStorageContentStageWrite
 import com.folderspan.service.network.StorageAdvancedCapabilities
@@ -1370,11 +1371,23 @@ open class Network(
         publicStoragePathError(file.storagePath)?.let { return Result.failure(it) }
         var stage: String? = null
         return try {
-            val resolved = StorageContentPlatform.resolveDownload(connectionConfig(), file).getOrThrow()
-            if (resolved == null && storageContentContains(connectionConfig(), file.storagePath))
-                throw com.folderspan.service.network.StorageEntryNotFoundException()
-            val frozen = resolved?.file ?: file
+            val config = connectionConfig()
+            val managed = storageContentContains(config, file.storagePath)
             val legacy = extras.contentEncryption == null && contentTransformAvailable()
+            if ((managed || legacy) && taskKey != 0L && taskState.isTrackedArtifactPath(taskKey, localPath)) {
+                // Verify privately first. Atomic publication over the task's .part would replace its file identity.
+                return downloadStorageFile(localPath, onProgress) { consume ->
+                    downloadVerifiedStorageChunks(client, config, taskKey, file,
+                        ensureRunning = {
+                            if (!taskState.awaitIfPaused(taskKey) || taskState.isTaskCancelled(taskKey)) {
+                                throw CancellationException(AppStrings.message_task_cancelled)
+                            }
+                        }, onChunk = consume)
+                }
+            }
+            val resolved = StorageContentPlatform.resolveDownload(config, file).getOrThrow()
+            if (resolved == null && managed) throw com.folderspan.service.network.StorageEntryNotFoundException()
+            val frozen = resolved?.file ?: file
             if (resolved == null && !legacy) {
                 if (file.size == 0L && file.storageReference == null) return FileUtils.createFile(FileAccessPermission.Allowed, localPath)
                 return client.download(file.storagePath, localPath, file.size, onProgress)

@@ -431,7 +431,9 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
                         if (item.isDirectory) {
                             fileState.updatePath(item)
                         } else {
-                            homeState.openFile(item)
+                            homeState.openFile(item) { error ->
+                                snackbarHostState.showLatestSnackbar(error.message ?: AppStrings.ui_source_endpoint_unavailable)
+                            }
                         }
                     }
                 }

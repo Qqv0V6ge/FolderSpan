@@ -2,6 +2,13 @@ package com.folderspan.ui.state.main
 
 import com.folderspan.data.StatusEnum
 import com.folderspan.data.file.FileProtocol
+import com.folderspan.data.file.FileSimpleInfo
+import com.folderspan.data.main.network.CloudDriveExtras
+import com.folderspan.data.main.network.Network
+import com.folderspan.data.main.network.NetworkDriveExtras
+import com.folderspan.service.network.StoragePath
+import com.folderspan.service.network.StorageProvider
+import com.folderspan.service.network.UnsupportedNetworkClient
 import com.folderspan.service.mcp.automation.McpAutomationException
 import com.folderspan.service.mcp.automation.McpTaskFacade
 import kotlinx.coroutines.CancellationException
@@ -54,6 +61,30 @@ class TaskCleanupTest {
         assertFalse(Files.exists(Path.of(artifact.endpoint.path)))
         assertEquals("original", Files.readString(original))
         assertNull(store.load(task.key))
+    }
+
+    @Test fun verifiedDownloadPreservesTheOwnedPartialFile() = fixture { root, state, _, task ->
+        val network = object : Network("fixture", "/", "FTP", "fixture.invalid", "", "",
+            extras = NetworkDriveExtras(cloud = CloudDriveExtras(connectionId = "download-fixture"))) {
+            override val taskState = state
+            override val client = object : StorageProvider by UnsupportedNetworkClient("fixture") {
+                override suspend fun download(remotePath: StoragePath, localPath: String, size: Long,
+                    onProgress: (Long, Long) -> Unit): Result<Boolean> {
+                    Files.writeString(Path.of(localPath), "content")
+                    return Result.success(true)
+                }
+            }
+        }
+        val source = FileSimpleInfo.nullFileSimpleInfo().copy(name = "file.txt", path = "/file.txt",
+            size = 7, isDirectory = false, protocol = FileProtocol.Network, protocolId = network.protocolId)
+        val destination = root.resolve("file.txt")
+        val active = task.copy(status = StatusEnum.LOADING)
+        state.addOrUpdate(active)
+        assertTrue(network.contentTransformAvailable())
+        state.withTaskArtifact(active, "verified", TaskRuntimeEndpointRef(path = destination.toString())) { path ->
+            network.copyTo(active, source, source.copy(path = path, protocol = FileProtocol.Local, protocolId = ""))
+        }.getOrThrow()
+        assertEquals("content", Files.readString(destination))
     }
 
     @Test fun completeAndZeroByteFilesAreRetained() = fixture { root, state, _, task ->

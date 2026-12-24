@@ -2,6 +2,8 @@ package com.folderspan.ui.state.main
 
 import com.folderspan.ui.state.sharedSnapshotState
 import strings.AppStrings
+import com.folderspan.PlatformType
+import com.folderspan.data.main.device.DeviceType
 
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
@@ -241,7 +243,9 @@ class NetworkState(private val database: FolderSpanDatabase) {
     private suspend fun insertNetwork(network: Network): Long {
         return try {
             withContext(Dispatchers.Default) {
-                database.networkDriveQueries.insert(
+                DatabaseReady.await()
+                val queries = database.networkDriveQueries
+                fun insert() = queries.insert(
                     name = network.name,
                     protocol = network.protocol,
                     host = network.host,
@@ -250,8 +254,15 @@ class NetworkState(private val database: FolderSpanDatabase) {
                     pathSeparator = network.pathSeparator,
                     pinned = if (network.pinned) 1L else 0L,
                     extras = encodeExtras(network)
-                ).awaitDatabaseReady()
-                database.networkDriveQueries.lastInsertRowId().executeAsOneAwait()
+                )
+                // The web worker owns one async connection. Native drivers need a transaction to pin the connection.
+                if (PlatformType == DeviceType.JS) {
+                    insert().await()
+                    queries.lastInsertRowId().executeAsOneAwait()
+                } else queries.transactionWithResult {
+                    insert().value
+                    queries.lastInsertRowId().executeAsOne().also { check(it > 0) }
+                }
             }
         } catch (e: Exception) {
             LogKit.w(AppStrings.ui_failed_save_network_disk_arg0.format(arg0 = (e.message).toString()))

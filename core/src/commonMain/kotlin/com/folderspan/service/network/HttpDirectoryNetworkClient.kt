@@ -116,7 +116,7 @@ internal suspend fun downloadStorageFile(
     read: suspend (suspend (ByteArray, Long) -> Result<Unit>) -> Result<Boolean>,
 ): Result<Boolean> {
     var offset = 0L
-    return read { bytes, total ->
+    val result = read { bytes, total ->
         storageResult {
             val length = if (total >= 0) total else offset + bytes.size
             check(FileUtils.writeBytes(FileAccessPermission.Allowed, localPath, length, bytes, offset).getOrThrow()) {
@@ -126,6 +126,10 @@ internal suspend fun downloadStorageFile(
             onProgress(offset, if (total >= 0) total else offset)
         }
     }
+    if (result.getOrDefault(false) && offset == 0L) {
+        return FileUtils.writeBytes(FileAccessPermission.Allowed, localPath, 0L, byteArrayOf(), 0L)
+    }
+    return result
 }
 
 internal class HttpDirectoryNetworkClient(

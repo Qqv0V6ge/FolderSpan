@@ -5,6 +5,7 @@ import com.folderspan.data.main.network.NetworkDriveExtras
 import com.folderspan.data.main.network.NetworkProtocol
 import com.folderspan.data.main.network.S3DriveExtras
 import com.folderspan.exception.NetworkUnsupportedException
+import com.folderspan.ui.state.main.LocalTaskArtifacts
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -496,6 +497,25 @@ class KtorS3NetworkClientTest {
             assertEquals(expectedPath, putRequest.url.encodedPath)
         } finally {
             localFile.delete()
+        }
+    }
+
+    @Test
+    fun fullResponseReusesTheOwnedPartialFileWhenTheServerIgnoresRange(): Unit = runBlocking {
+        val part = createTempFile(suffix = ".part").toFile()
+        part.writeText("old")
+        val identity = assertNotNull(LocalTaskArtifacts.inspect(part.canonicalPath)).identity
+        val payload = "complete".encodeToByteArray()
+        val client = KtorS3NetworkClient(buildNetwork().connectionConfig(), HttpClient(MockEngine {
+            respond(ByteReadChannel(payload), headers = headersOf(HttpHeaders.ContentLength, payload.size.toString()))
+        }))
+        try {
+            assertTrue(client.download("/source", part.canonicalPath, payload.size.toLong()) { _, _ -> }.getOrThrow())
+            assertEquals(identity, LocalTaskArtifacts.inspect(part.canonicalPath)?.identity)
+            assertContentEquals(payload, part.readBytes())
+        } finally {
+            client.close()
+            part.delete()
         }
     }
 

@@ -884,6 +884,19 @@ class CopyDestinationMixedJvmTest {
                     assertEquals("shared content", Files.readString(directory.resolve("from-share.txt")))
                 }
                 result.accepted.flatMap { it.taskKeys }.forEach { key -> tasks.getTask(key)?.let { assertEquals(StatusEnum.SUCCESS, it.status, it.result.toString()); assertEquals(0, it.failureCount()) } }
+
+                val remoteFile = endpoint.getList("/backup").getOrThrow().single { it.name == "input.txt" }
+                val download = state.createCopyDestinationRequest(listOf(remoteFile))
+                try {
+                    val local = download.discovery.loads.value.single { it.endpoint.endpoint.protocol == FileProtocol.Local }.endpoint
+                    val target = Files.createDirectory(root.resolve("round-trip"))
+                    val folder = FileSimpleInfo.pathFileSimpleInfo(target.toString())
+                    assertEquals(CopyDestinationSelectionResult.Added, download.state.select(download.resolveDirectory(local, folder)))
+                    val copied = download.submit()
+                    assertTrue(copied.fullyAccepted, copied.error)
+                    await(copied)
+                    assertEquals("local content", Files.readString(target.resolve("input.txt")))
+                } finally { download.close() }
             } finally { network?.close(); server.stop(true) }
         }
     }

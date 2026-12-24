@@ -23,6 +23,26 @@ import kotlin.test.assertFailsWith
 
 class NetworkStateTest {
     @Test
+    fun savedEntriesUseTheIdsFromTheFileDatabaseBeforeReload(): Unit = runBlocking {
+        val file = java.nio.file.Files.createTempFile("network-ids-", ".db")
+        val driver = JdbcSqliteDriver("jdbc:sqlite:$file")
+        try {
+            val database = createInMemoryDatabase(driver)
+            val state = NetworkState(database)
+            for (name in listOf("first", "second")) {
+                state.addNetwork(Network(name = name, pathSeparator = "/", protocol = "FTP",
+                    host = "127.0.0.1", username = "", password = ""), persist = true)
+            }
+            val persisted = database.networkDriveQueries.selectAll().executeAsListAwait()
+            assertEquals(2, persisted.size)
+            assertEquals(persisted.associate { it.name to it.id }, state.entries.associate { it.network.name to it.id })
+        } finally {
+            driver.close()
+            java.nio.file.Files.deleteIfExists(file)
+        }
+    }
+
+    @Test
     fun persistenceFailureDoesNotChangeInMemoryEntries(): Unit = runBlocking {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
         try {

@@ -13,7 +13,7 @@ import com.folderspan.ui.state.main.TaskState
 import com.folderspan.ui.state.main.TaskType
 import com.folderspan.ui.state.main.resolveTaskFailureMessage
 import com.folderspan.utils.FileAccessPermission
-import com.folderspan.utils.FileUtils
+import com.folderspan.utils.openLocalFileSafely
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.PathUtils
 
@@ -122,7 +122,9 @@ internal class FileStateTaskSubmissionCoordinator(
                     val hasFailedEntries = taskState.hasFailedRetryEntries(task)
                     finishSuccessfulTask(task)
                     if (!hasFailedEntries) {
-                        FileUtils.openFile(FileAccessPermission.Allowed, targetPath)
+                        openLocalFileSafely(targetPath).onFailure { error ->
+                            taskState.putResult(task, targetPath, error.message ?: AppStrings.ui_source_endpoint_unavailable)
+                        }
                     }
                 } else {
                     val message = taskState.resolveTaskFailureMessage(
