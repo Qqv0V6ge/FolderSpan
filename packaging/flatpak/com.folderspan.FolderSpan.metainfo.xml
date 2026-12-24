@@ -13,10 +13,17 @@
       FolderSpan manages local and remote files and supports sharing files
       between desktop, mobile, and web devices.
     </p>
+    <p>
+      Browse local folders, connect to FTP, SFTP, SMB, WebDAV, and S3 storage,
+      share files over your local network via browser link or QR code, download
+      files from URLs with resumable transfers, and manage folder sync tasks.
+    </p>
   </description>
   <launchable type="desktop-id">com.folderspan.FolderSpan.desktop</launchable>
-  <url type="homepage">https://github.com/Qqv0V6ge/FileManager</url>
-  <url type="bugtracker">https://github.com/Qqv0V6ge/FileManager/issues</url>
+  <url type="homepage">https://folderspan.com</url>
+  <url type="bugtracker">https://github.com/Qqv0V6ge/FolderSpan/issues</url>
+  <url type="vcs-browser">https://github.com/Qqv0V6ge/FolderSpan</url>
+  <url type="help">https://folderspan.com/docs/client/next/intro/</url>
   <provides>
     <binary>folderspan</binary>
   </provides>
@@ -27,6 +34,11 @@
   </categories>
   <content_rating type="oars-1.1" />
   <releases>
-    <release version="1.0.0" date="2026-08-02" />
+    <release version="2.0.0" date="2026-12-23">
+      <url type="details">https://github.com/Qqv0V6ge/FolderSpan/releases/tag/v2.0.0</url>
+      <description>
+        <p>Added cross-platform URL download manager with resumable transfers, improved file picker memory, link sharing reconnection, and batch sync stability.</p>
+      </description>
+    </release>
   </releases>
 </component>

@@ -1,0 +1,24 @@
+{
+  "platform": "Amazon Appstore",
+  "edition": "pro",
+  "locale": "en-US",
+  "applicationId": "com.folderspan",
+  "versionName": "2.0.0",
+  "versionCode": 33557541,
+  "minSdk": 26,
+  "targetSdk": 37,
+  "artifact": {
+    "format": "apk",
+    "filename": "android-pro-androidApp-universal-release.apk",
+    "url": "https://github.com/Qqv0V6ge/FolderSpan/releases/download/v2.0.0/android-pro-androidApp-universal-release.apk",
+    "sha256": "2564ac5d6aa468162922e02cc8d039839d04360e56b4e7960a6d61e92a2a8c07"
+  },
+  "title": "FolderSpan File Manager",
+  "shortDescription": "Cross-platform file manager, remote storage client, LAN sharing, URL downloads, and folder sync (Pro).",
+  "longDescription": "FolderSpan Pro brings local folders, authorized devices, network storage, URL downloads, folder sync, and plugins into one Android workspace.\n\n- Browse, search, filter, and organize local files with bookmarks, favorites, and recent history.\n- Connect to FTP, SFTP, SMB, WebDAV, S3, and official cloud storage integrations.\n- Share files and folders over your local network via browser link or QR code, or transfer between authorized FolderSpan devices.\n- Download files from HTTP/HTTPS links with resumable transfers and multi-target delivery.\n- Create and track folder sync tasks and extend workflows with Pro plugins.\n\nLocal file management works without signing in.",
+  "category": "Utilities",
+  "websiteUrl": "https://folderspan.com",
+  "supportEmail": "572169725@qq.com",
+  "privacyPolicyUrl": "https://folderspan.com/en/legal/software-privacy-policy",
+  "releaseNotes": "FolderSpan 2.0.0 adds the URL download manager with resumable transfers, Pro plugins and marketplace support, and improves cross-network rooms, file picker memory, link sharing reconnection, and batch sync stability."
+}

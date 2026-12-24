@@ -1,0 +1,25 @@
+{
+  "platform": "Google Play",
+  "edition": "pro",
+  "locale": "en-US",
+  "applicationId": "com.folderspan",
+  "versionName": "2.0.0",
+  "versionCode": 33557541,
+  "minSdk": 26,
+  "targetSdk": 37,
+  "artifact": {
+    "format": "aab",
+    "filename": "android-pro-androidApp-release.aab",
+    "url": "https://github.com/Qqv0V6ge/FolderSpan/releases/download/v2.0.0/android-pro-androidApp-release.aab",
+    "sha256": "62418482931c7481454406d81021044ec62e0ae0a2c59a3678a2dc064bf4a77c"
+  },
+  "title": "FolderSpan File Manager",
+  "shortDescription": "Local & remote files, LAN sharing, URL downloads, sync & plugins (Pro).",
+  "fullDescription": "Manage local folders, connected devices, network storage, URL downloads, and plugins in one Android workspace.\n\nBROWSE AND ORGANIZE\nSearch, sort, and filter files by type. Switch between list and grid views, use bookmarks, favorites, and recent history, and manage everyday files cleanly.\n\nCONNECT NETWORK STORAGE\nConnect to FTP, SFTP, SMB, WebDAV, S3, and official cloud storage integrations (Google Drive and Dropbox in Pro).\n\nSHARE OVER LOCAL NETWORK & CROSS-NETWORK ROOMS\nShare files and folders via browser link or QR code on your LAN, transfer directly between authorized FolderSpan devices, or manage cross-network WebRTC rooms with a Pro account.\n\nURL DOWNLOAD MANAGER\nShare HTTP/HTTPS file links from your browser directly into FolderSpan, download with resumable transfers, and save straight to local storage, authorized devices, WebDAV, or Dropbox.\n\nFOLDER SYNC & PLUGINS\nCreate folder sync tasks across storage locations and extend the toolbox and file actions through the Pro plugin marketplace.\n\nNotes:\n- Local file management works without signing in.\n- All-files access permission (MANAGE_EXTERNAL_STORAGE) is requested only to let you browse, manage, synchronize, and share user-selected directories across shared device storage.\n- Available capabilities depend on platform permissions and connected storage services.",
+  "category": "Tools",
+  "websiteUrl": "https://folderspan.com",
+  "supportEmail": "572169725@qq.com",
+  "privacyPolicyUrl": "https://folderspan.com/en/legal/software-privacy-policy",
+  "accountPrivacyPolicyUrl": "https://folderspan.com/en/legal/privacy-policy",
+  "releaseNotes": "FolderSpan 2.0.0:\n- Added URL download manager with resumable transfers and share-menu import.\n- Added Pro plugins and plugin marketplace support.\n- Improved cross-network rooms, file picker directory memory, link sharing reconnection, and batch sync stability."
+}

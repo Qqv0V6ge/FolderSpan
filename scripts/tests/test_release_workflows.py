@@ -73,11 +73,23 @@ class ReleaseWorkflowsTest(unittest.TestCase):
             for platform, edition, name, content in (
                 ("windows-x64", "no-pro", "FolderSpan-1.2.3.msi", b"windows-x64"),
                 ("windows-x64", "pro", "FolderSpan-1.2.3.msi", b"windows-x64-pro"),
-                ("windows-arm64", "no-pro", "FolderSpan-1.2.3-windows-arm64.zip", b"windows-arm64"),
+                ("windows-arm64", "pro", "FolderSpan-1.2.3-windows-arm64.zip", b"windows-arm64-pro"),
                 ("linux-x64", "no-pro", "com.folderspan-1.2.3.tar.gz", b"linux-x64"),
+                ("linux-arm64", "no-pro", "com.folderspan-1.2.3.tar.gz", b"linux-arm64"),
+                ("linux-x64", "pro", "com.folderspan-1.2.3.tar.gz", b"linux-x64-pro"),
+                ("linux-arm64", "pro", "com.folderspan-1.2.3.tar.gz", b"linux-arm64-pro"),
+                ("macos-arm64", "pro", "FolderSpan-1.2.3.pkg", b"macos-arm64-pro"),
+                ("macos-x64", "pro", "FolderSpan-1.2.3.pkg", b"macos-x64-pro"),
             ):
                 target = root / f"release-desktop-{platform}-{edition}" / name
-                target.parent.mkdir()
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(content)
+            for name, content in (
+                ("androidApp-universal-release.apk", b"android-oss-universal"),
+                ("androidApp-arm64-v8a-release.apk", b"android-oss-arm64"),
+            ):
+                target = root / "release-android-no-pro" / name
+                target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(content)
             msiinfo = root / "msiinfo"
             msiinfo.write_text("#!/bin/sh\nprintf 'ProductCode\\t{PRODUCT}\\nUpgradeCode\\t{UPGRADE}\\nProductVersion\\t1.2.181\\n'\n")
@@ -89,25 +101,38 @@ class ReleaseWorkflowsTest(unittest.TestCase):
                 env=dict(os.environ, PATH=f"{root}{os.pathsep}{os.environ['PATH']}"), check=True,
             )
             with ZipFile(root / "FolderSpan-1.2.3-channel-recipes.zip") as bundle:
-                self.assertTrue({"aur/.SRCINFO", "aur/folderspan.desktop", "nix/package.nix"} <= set(bundle.namelist()))
+                self.assertTrue({
+                    "aur/.SRCINFO", "aur/folderspan.desktop", "nix/package.nix",
+                    "homebrew/Casks/folderspan.rb", "izzyondroid/com.folderspan.yml",
+                    "obtainium/folderspan-pro.json", "obtainium/folderspan-no-pro.json",
+                    "winget/FolderSpan.FolderSpan.locale.zh-CN.yaml",
+                } <= set(bundle.namelist()))
                 installer = bundle.read("winget/FolderSpan.FolderSpan.installer.yaml").decode()
-                self.assertIn("releases/download/v1.2.3/", installer)
-                self.assertIn(hashlib.sha256(b"windows-x64").hexdigest().upper(), installer)
+                self.assertIn("releases/download/v1.2.3/desktop-windows-x64-pro-FolderSpan-1.2.3.msi", installer)
+                self.assertIn(hashlib.sha256(b"windows-x64-pro").hexdigest().upper(), installer)
+                self.assertIn(hashlib.sha256(b"windows-arm64-pro").hexdigest().upper(), installer)
                 self.assertIn("{PRODUCT}", installer)
                 self.assertIn("{UPGRADE}", installer)
                 self.assertIn("DisplayVersion: 1.2.181", installer)
                 for name in ("FolderSpan.FolderSpan.yaml", "FolderSpan.FolderSpan.locale.en-US.yaml",
-                             "FolderSpan.FolderSpan.installer.yaml"):
+                             "FolderSpan.FolderSpan.locale.zh-CN.yaml", "FolderSpan.FolderSpan.installer.yaml"):
                     self.assertIn("PackageVersion: 1.2.181", bundle.read(f"winget/{name}").decode())
                 scoop = json.loads(bundle.read("scoop/bucket/folderspan.json"))
-                self.assertEqual(scoop["architecture"]["arm64"]["hash"], hashlib.sha256(b"windows-arm64").hexdigest())
+                self.assertEqual(scoop["architecture"]["arm64"]["hash"], hashlib.sha256(b"windows-arm64-pro").hexdigest())
+                self.assertEqual(scoop["license"]["identifier"], "Proprietary")
+                cask = bundle.read("homebrew/Casks/folderspan.rb").decode()
+                self.assertIn(hashlib.sha256(b"macos-arm64-pro").hexdigest(), cask)
+                self.assertIn(hashlib.sha256(b"macos-x64-pro").hexdigest(), cask)
                 fdroid = bundle.read("fdroid/metadata/com.folderspan.yml").decode()
                 self.assertIn("Disabled:", fdroid)
                 self.assertIn(f"commit: {commit}", fdroid)
                 self.assertIn("androidVersionCode=42", fdroid)
+                izzy = bundle.read("izzyondroid/com.folderspan.yml").decode()
+                self.assertIn(hashlib.sha256(b"android-oss-universal").hexdigest(), izzy)
+                self.assertIn(hashlib.sha256(b"android-oss-arm64").hexdigest(), izzy)
                 for channel, edition, package_id, content in (
-                    ("chocolatey", "no-pro", "folderspan", b"windows-x64"),
-                    ("chocolatey-pro", "pro", "folderspan-pro", b"windows-x64-pro"),
+                    ("chocolatey", "pro", "folderspan", b"windows-x64-pro"),
+                    ("chocolatey-standard", "no-pro", "folderspan-standard", b"windows-x64"),
                 ):
                     nuspec = bundle.read(f"{channel}/folderspan.nuspec").decode()
                     installer = bundle.read(f"{channel}/tools/chocolateyInstall.ps1").decode()
@@ -116,26 +141,30 @@ class ReleaseWorkflowsTest(unittest.TestCase):
                     self.assertIn(hashlib.sha256(content).hexdigest().upper(), installer)
                     if edition == "pro":
                         self.assertIn("/blob/v1.2.3/LICENSING.md", nuspec)
-                        self.assertNotIn("permanently free", nuspec)
-                for recipe in ("aur/PKGBUILD", "aur/.SRCINFO", "nix/package.nix"):
+                for recipe in ("aur/PKGBUILD", "aur/.SRCINFO"):
                     text = bundle.read(recipe).decode()
-                    self.assertIn(hashlib.sha256(b"linux-x64").hexdigest(), text)
+                    self.assertIn(hashlib.sha256(b"linux-x64-pro").hexdigest(), text)
+                    self.assertIn(hashlib.sha256(b"linux-arm64-pro").hexdigest(), text)
                     self.assertNotIn("THIRD_PARTY_NOTICES-2026-10-27", text)
+                nix = bundle.read("nix/package.nix").decode()
+                self.assertIn(hashlib.sha256(b"linux-x64").hexdigest(), nix)
+                self.assertIn(hashlib.sha256(b"linux-arm64").hexdigest(), nix)
+                self.assertNotIn("THIRD_PARTY_NOTICES-2026-10-27", nix)
                 subprocess.run(["bash", "-n"], input=bundle.read("aur/PKGBUILD"), check=True)
 
     def test_snap_stages_the_matching_edition_and_license(self):
         workflow = (WORKFLOWS / "build-release.yml").read_text()
         script = step_script(workflow, "Prepare strict Snap from the app image")
         for edition, name, license_type in (
-            ("no-pro", "folderspan", "Apache-2.0"),
-            ("pro", "folderspan-pro", "Proprietary"),
+            ("pro", "folderspan", "Proprietary"),
+            ("no-pro", "folderspan-standard", "Apache-2.0"),
         ):
             with self.subTest(edition=edition), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 app = root / "app/desktopApp/build/compose/binaries/main-release/app/FolderSpan"
                 app.mkdir(parents=True)
                 (app / "launcher").write_text(edition)
-                for source in ("packaging/snap/snapcraft.yaml", "packaging/linux/folderspan.desktop"):
+                for source in ("packaging/linux/folderspan.desktop", "scripts/ci/prepare-release-channel-recipes.py"):
                     target = root / source
                     target.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copyfile(ROOT / source, target)

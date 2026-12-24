@@ -70,5 +70,149 @@
       "grade": "devel",
       "store_status": "not submitted"
     }
+  },
+  "2.0.0": {
+    "tag": "v2.0.0",
+    "commit": "b4aef9757ace3a90024c83dc85c44679f073d956",
+    "published_date": "2026-12-23",
+    "android_version_code": 33557541,
+    "windows_install_version": "2.0.361",
+    "windows_msi_product_code": "{F8214E0B-7D28-3E0A-BE9C-63149580E128}",
+    "windows_msi_upgrade_code": "{ADD48935-D0F8-3AAE-8594-602D7756ADCC}",
+    "macos_pkg_identifier": "com.folderspan",
+    "licensing_md_sha256": "a8231997b5f16a34e5468b54bbd6a605be0b62845a63faabfe8c75b69aed9b6a",
+    "android-no-pro-aab": {
+      "name": "android-no-pro-androidApp-release.aab",
+      "url": "https://github.com/Qqv0V6ge/FolderSpan/releases/download/v2.0.0/android-no-pro-androidApp-release.aab",
+      "sha256": "20b29b0336ebe5e62cbd094b27aae70e7726ed28c08f39a3b669cee69013d468"
+    },
+    "android-no-pro-arm64-apk": {
+      "name": "android-no-pro-androidApp-arm64-v8a-release.apk",
+      "url": "https://github.com/Qqv0V6ge/FolderSpan/releases/download/v2.0.0/android-no-pro-androidApp-arm64-v8a-release.apk",
+      "sha256": "a33dd80c41ae94baaa87ce7220742f1829b0e2b887b7a969ff2c787c1ad7048a"
+    },
+    "android-no-pro-universal-apk": {
+      "name": "android-no-pro-androidApp-universal-release.apk",
+      "url": "https://github.com/Qqv0V6ge/FolderSpan/releases/download/v2.0.0/android-no-pro-androidApp-universal-release.apk",
+      "sha256": "6c749709c9bc73061b242848e35e356bf794fdb966606adf339b7d83381b020f"
+    },
+    "android-pro-aab": {
+      "name": "android-pro-androidApp-release.aab",
+      "url": "https://github.com/Qqv0V6ge/FolderSpan/releases/download/v2.0.0/android-pro-androidApp-release.aab",
+      "sha256": "62418482931c7481454406d81021044ec62e0ae0a2c59a3678a2dc064bf4a77c"
+    },
+    "android-pro-arm64-apk": {
+      "name": "android-pro-androidApp-arm64-v8a-release.apk",
+      "url": "https://github.com/Qqv0V6ge/FolderSpan/releases/download/v2.0.0/android-pro-androidApp-arm64-v8a-release.apk",
+      "sha256": "0d6f703eccf15d67a150d8fe4c2688234ab1868e5dbc944e7908b7b1c2873c8e"
+    },
+    "android-pro-universal-apk": {
+      "name": "android-pro-androidApp-universal-release.apk",
+      "url": "https://github.com/Qqv0V6ge/FolderSpan/releases/download/v2.0.0/android-pro-androidApp-universal-release.apk",
+      "sha256": "2564ac5d6aa468162922e02cc8d039839d04360e56b4e7960a6d61e92a2a8c07"
+    },
+    "windows-x64": {
+      "name": "desktop-windows-x64-no-pro-FolderSpan-2.0.361.msi",
+      "url": "https://github.com/Qqv0V6ge/FolderSpan/releases/download/v2.0.0/desktop-windows-x64-no-pro-FolderSpan-2.0.361.msi",
+      "sha256": "8565d3cd29bf4793fd9f02a3f6631271c7da230b7a205ea76e041b7169235b97"
+    },
+    "windows-x64-pro-msi": {
+      "name": "desktop-windows-x64-pro-FolderSpan-2.0.361.msi",
+      "url": "https://github.com/Qqv0V6ge/FolderSpan/releases/download/v2.0.0/desktop-windows-x64-pro-FolderSpan-2.0.361.msi",
+      "sha256": "d7c6ea6fb65eabd3277cd66fc8aa02b35f682568dd6a7fee27e109d687f991c0"
+    },
+    "windows-x64-pro-exe": {
+      "name": "desktop-windows-x64-pro-FolderSpan-2.0.361.exe",
+      "url": "https://github.com/Qqv0V6ge/FolderSpan/releases/download/v2.0.0/desktop-windows-x64-pro-FolderSpan-2.0.361.exe",
+      "sha256": "048fd9b4c1029ef2f36c8a9aca8deefbee962b3d73309359ce3cdd03e5829a24"
+    },
+    "windows-arm64": {
+      "name": "desktop-windows-arm64-no-pro-FolderSpan-2.0.0-windows-arm64.zip",
+      "url": "https://github.com/Qqv0V6ge/FolderSpan/releases/download/v2.0.0/desktop-windows-arm64-no-pro-FolderSpan-2.0.0-windows-arm64.zip",
+      "sha256": "d68325033311252f5407c278d285c7b5111f8430dae626c05e17f054978ac0a9"
+    },
+    "windows-arm64-pro": {
+      "name": "desktop-windows-arm64-pro-FolderSpan-2.0.0-windows-arm64.zip",
+      "url": "https://github.com/Qqv0V6ge/FolderSpan/releases/download/v2.0.0/desktop-windows-arm64-pro-FolderSpan-2.0.0-windows-arm64.zip",
+      "sha256": "af444f0f5ad626596730702653c01558c6b5d2fdfeeb3db29b037537fc6e9340"
+    },
+    "macos-arm64-pro-pkg": {
+      "name": "desktop-macos-arm64-pro-FolderSpan-2.0.0.pkg",
+      "url": "https://github.com/Qqv0V6ge/FolderSpan/releases/download/v2.0.0/desktop-macos-arm64-pro-FolderSpan-2.0.0.pkg",
+      "sha256": "7e2a5fd6541dac5b40ec8f791f1be72c5333c0873f2d70394de72df1c629477c"
+    },
+    "macos-x64-pro-pkg": {
+      "name": "desktop-macos-x64-pro-FolderSpan-2.0.0.pkg",
+      "url": "https://github.com/Qqv0V6ge/FolderSpan/releases/download/v2.0.0/desktop-macos-x64-pro-FolderSpan-2.0.0.pkg",
+      "sha256": "a9a3b7f0a95152e9ef178e3e54ec4550464fb9d1a902d396f30c139751a8df7f"
+    },
+    "macos-arm64-pro-dmg": {
+      "name": "desktop-macos-arm64-pro-FolderSpan-2.0.0.dmg",
+      "url": "https://github.com/Qqv0V6ge/FolderSpan/releases/download/v2.0.0/desktop-macos-arm64-pro-FolderSpan-2.0.0.dmg",
+      "sha256": "b27168d33916d3556a98a410c1f2dc7f0f3b5e31681d23c795de2215460c7a2e"
+    },
+    "macos-x64-pro-dmg": {
+      "name": "desktop-macos-x64-pro-FolderSpan-2.0.0.dmg",
+      "url": "https://github.com/Qqv0V6ge/FolderSpan/releases/download/v2.0.0/desktop-macos-x64-pro-FolderSpan-2.0.0.dmg",
+      "sha256": "fdf4cf7a2be3a6ef2a893c34580e35f6d767bea1fc2cd63c13d9015f1c0b4f0a"
+    },
+    "linux-x64": {
+      "name": "desktop-linux-x64-no-pro-com.folderspan-2.0.0.tar.gz",
+      "url": "https://github.com/Qqv0V6ge/FolderSpan/releases/download/v2.0.0/desktop-linux-x64-no-pro-com.folderspan-2.0.0.tar.gz",
+      "sha256": "06f66c8e56386cd6f5cc3604b62230afb4fa2e6b0acd8eac8371714a0b43f185"
+    },
+    "linux-arm64": {
+      "name": "desktop-linux-arm64-no-pro-com.folderspan-2.0.0.tar.gz",
+      "url": "https://github.com/Qqv0V6ge/FolderSpan/releases/download/v2.0.0/desktop-linux-arm64-no-pro-com.folderspan-2.0.0.tar.gz",
+      "sha256": "36e7d05f30aef5d85772df5367f9ccadfb679cfbc8aecb911e87677949e9e48c"
+    },
+    "linux-x64-pro": {
+      "name": "desktop-linux-x64-pro-com.folderspan-2.0.0.tar.gz",
+      "url": "https://github.com/Qqv0V6ge/FolderSpan/releases/download/v2.0.0/desktop-linux-x64-pro-com.folderspan-2.0.0.tar.gz",
+      "sha256": "a6413dabcd2d7c2321789792a6ac7862c92904fe53c973757dd442ae148ae8dd"
+    },
+    "linux-arm64-pro": {
+      "name": "desktop-linux-arm64-pro-com.folderspan-2.0.0.tar.gz",
+      "url": "https://github.com/Qqv0V6ge/FolderSpan/releases/download/v2.0.0/desktop-linux-arm64-pro-com.folderspan-2.0.0.tar.gz",
+      "sha256": "860e67d86c4e2ebe831a4a53de83771ef59504f04f2e8e0194a487b40e4522ae"
+    },
+    "linux-x64-pro-deb": {
+      "name": "desktop-linux-x64-pro-com.folderspan_2.0.0_amd64.deb",
+      "url": "https://github.com/Qqv0V6ge/FolderSpan/releases/download/v2.0.0/desktop-linux-x64-pro-com.folderspan_2.0.0_amd64.deb",
+      "sha256": "f1b8690ffcca70122fb8287aea190f81daeb63f04d29156f586e4e81d2c1cb78"
+    },
+    "linux-arm64-pro-deb": {
+      "name": "desktop-linux-arm64-pro-com.folderspan_2.0.0_arm64.deb",
+      "url": "https://github.com/Qqv0V6ge/FolderSpan/releases/download/v2.0.0/desktop-linux-arm64-pro-com.folderspan_2.0.0_arm64.deb",
+      "sha256": "68cb71404bf28abd6995cd277093a8ba289faaee96955f6076949544d9074c13"
+    },
+    "linux-x64-pro-rpm": {
+      "name": "desktop-linux-x64-pro-com.folderspan-2.0.0-1.x86_64.rpm",
+      "url": "https://github.com/Qqv0V6ge/FolderSpan/releases/download/v2.0.0/desktop-linux-x64-pro-com.folderspan-2.0.0-1.x86_64.rpm",
+      "sha256": "48d1120cb064a6fb4e52a1f862c5e5ea15286a11f5a86cc27b643f483f7880ce"
+    },
+    "linux-arm64-pro-rpm": {
+      "name": "desktop-linux-arm64-pro-com.folderspan-2.0.0-1.aarch64.rpm",
+      "url": "https://github.com/Qqv0V6ge/FolderSpan/releases/download/v2.0.0/desktop-linux-arm64-pro-com.folderspan-2.0.0-1.aarch64.rpm",
+      "sha256": "8ec3d701ec689d6cb59908ab7b0c16ee06b91a615d8920c20894b9262b29c6aa"
+    },
+    "linux-x64-appimage": {
+      "name": "FolderSpan-2.0.0-x86_64.AppImage",
+      "url": "https://github.com/Qqv0V6ge/FolderSpan/releases/download/v2.0.0/FolderSpan-2.0.0-x86_64.AppImage",
+      "sha256": "111b44b1230516f267c910b6b5259e7951fbafd86a3b7df315beabdb0f56ef32"
+    },
+    "linux-x64-pro-appimage": {
+      "name": "FolderSpan-Pro-2.0.0-x86_64.AppImage",
+      "url": "https://github.com/Qqv0V6ge/FolderSpan/releases/download/v2.0.0/FolderSpan-Pro-2.0.0-x86_64.AppImage",
+      "sha256": "ad3451b8aeb6d48c7d1890a11f74d66b76bb5069885d29276f18992f5c302faf"
+    },
+    "linux-amd64-pro-snap-candidate": {
+      "name": "folderspan-pro-2.0.0-amd64-candidate.snap",
+      "url": "https://github.com/Qqv0V6ge/FolderSpan/releases/download/v2.0.0/folderspan-pro-2.0.0-amd64-candidate.snap",
+      "sha256": "09ec47d533942e1d551d4389cdb09c8920fa1ec1324bc6cf9ed4672e566a841a",
+      "confinement": "strict",
+      "grade": "devel",
+      "store_status": "not submitted"
+    }
   }
 }

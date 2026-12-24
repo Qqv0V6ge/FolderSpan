@@ -1,0 +1,15 @@
+FolderSpan standard edition is an open-source, cross-platform file manager and file sharing tool. Browse local storage, connect remote servers, share files on your local network, download files from URLs, and manage folder sync tasks in one unified workflow.
+
+Key features:
+- Local file management: browse, search, sort, and filter files; switch between list and grid views; create, copy, move, rename, or delete files and folders.
+- Bookmarks, favorites, and recent history for quick navigation.
+- Remote storage protocols: connect to FTP, SFTP, SMB, WebDAV, and S3 servers.
+- Local network sharing: share files or folders through a browser address or QR code, and transfer files directly between authorized FolderSpan devices on the same LAN.
+- URL download manager: download files from HTTP/HTTPS links with resumable transfers and delivery to local, device, or WebDAV folders.
+- Folder sync tasks: synchronize directories across local folders, connected devices, and remote storage with progress tracking.
+
+Privacy and openness:
+- Own source code of the standard edition is licensed under Apache-2.0.
+- Works offline for local file management without requiring an account.
+- No ads, no trackers, and no in-app purchases in the standard edition.
+- Network operations exchange only the data required by the devices or storage servers you configure.

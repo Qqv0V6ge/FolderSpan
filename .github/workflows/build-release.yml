@@ -522,7 +522,7 @@ jobs:
               "$metainfo"
           fi
           sed -i -E \
-            's#<release version="[^"]+" date="[^"]+" */>#<release version="'"$version"'" date="'"$release_date"'" />#' \
+            's#<release version="[^"]+" date="[^"]+"#<release version="'"$version"'" date="'"$release_date"'"#' \
             "$metainfo"
 
           desktop-file-validate \
@@ -590,28 +590,11 @@ jobs:
         if: matrix.platform.label == 'linux-x64'
         shell: bash
         run: |
-          project=build/release-snap
-          mkdir -p "$project/local/application"
-          cp -a app/desktopApp/build/compose/binaries/main-release/app/FolderSpan/. "$project/local/application/"
-          cp packaging/linux/folderspan.desktop "$project/local/"
           version="${ORG_GRADLE_PROJECT_releaseVersion#v}"
-          sed -E \
-            -e "s/^version:.*/version: '$version'/" \
-            -e 's#^    source:.*#    source: local/application#' \
-            -e '/^    source-checksum:/d' \
-            -e '/^    build-packages:/,/^    stage-packages:/{ /^    stage-packages:/!d; }' \
-            packaging/snap/snapcraft.yaml > "$project/snapcraft.yaml"
-          if [[ "$PACKAGE_EDITION" == pro ]]; then
-            sed -E \
-              -e 's/^name: folderspan$/name: folderspan-pro/' \
-              -e 's/^  folderspan:$/  folderspan-pro:/' \
-              -e 's/^license:.*/license: Proprietary/' \
-              -e 's/^  FolderSpan standard edition.*/  FolderSpan Pro adds account sync and official online services./' \
-              -e '/^  Its own source code is Apache-2.0/,/^  respective licenses/d' \
-              "$project/snapcraft.yaml" > "$project/snapcraft.yaml.pro"
-            mv "$project/snapcraft.yaml.pro" "$project/snapcraft.yaml"
-            sed 's/^Name=FolderSpan$/Name=FolderSpan Pro/' packaging/linux/folderspan.desktop > "$project/local/folderspan.desktop"
-          fi
+          python3 scripts/ci/prepare-release-channel-recipes.py snap \
+            "$version" "$PACKAGE_EDITION" \
+            app/desktopApp/build/compose/binaries/main-release/app/FolderSpan \
+            build/release-snap
 
       - name: Build strict Snap
         if: matrix.platform.label == 'linux-x64'
@@ -628,8 +611,8 @@ jobs:
         run: |
           version="${ORG_GRADLE_PROJECT_releaseVersion#v}"
           name=folderspan
-          if [[ "$PACKAGE_EDITION" == pro ]]; then
-            name=folderspan-pro
+          if [[ "$PACKAGE_EDITION" == no-pro ]]; then
+            name=folderspan-standard
           fi
           cp "$SNAP_PACKAGE" "release-artifacts/linux-channel/$name-$version-amd64-candidate.snap"
 

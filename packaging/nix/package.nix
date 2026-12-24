@@ -21,6 +21,17 @@
   zlib,
 }:
 let
+  version = "2.0.0";
+  sources = {
+    x86_64-linux = fetchurl {
+      url = "https://github.com/Qqv0V6ge/FolderSpan/releases/download/v${version}/desktop-linux-x64-no-pro-com.folderspan-${version}.tar.gz";
+      sha256 = "06f66c8e56386cd6f5cc3604b62230afb4fa2e6b0acd8eac8371714a0b43f185";
+    };
+    aarch64-linux = fetchurl {
+      url = "https://github.com/Qqv0V6ge/FolderSpan/releases/download/v${version}/desktop-linux-arm64-no-pro-com.folderspan-${version}.tar.gz";
+      sha256 = "36e7d05f30aef5d85772df5367f9ccadfb679cfbc8aecb911e87677949e9e48c";
+    };
+  };
   desktopItem = makeDesktopItem {
     name = "folderspan";
     desktopName = "FolderSpan";
@@ -29,10 +40,6 @@ let
     icon = "folderspan";
     terminal = false;
     categories = [ "Utility" "FileManager" "FileTransfer" ];
-  };
-  supplementalNotices = fetchurl {
-    url = "https://github.com/Qqv0V6ge/FolderSpan/releases/download/v1.0.1/THIRD_PARTY_NOTICES-2026-10-27.txt";
-    sha256 = "d81da23f22a5bd68b4c9ef773f5a018c404a9d5f9a52ec79e01f526343ad8e86";
   };
   runtimeLibraries = [
     stdenv.cc.cc.lib alsa-lib fontconfig freetype libGL
@@ -43,11 +50,9 @@ let
 in
 stdenv.mkDerivation {
   pname = "folderspan-bin";
-  version = "1.0.1";
-  src = fetchurl {
-    url = "https://github.com/Qqv0V6ge/FolderSpan/releases/download/v1.0.1/desktop-linux-x64-no-pro-com.folderspan-1.0.1.tar.gz";
-    sha256 = "58d8958d1777eee2590b28b83c12bb92e2e21ca5d4f12a794c109b04660b53c8";
-  };
+  inherit version;
+  src = sources.${stdenv.hostPlatform.system}
+    or (throw "Unsupported system: ${stdenv.hostPlatform.system}");
   sourceRoot = ".";
   nativeBuildInputs = [ autoPatchelfHook makeWrapper ];
   buildInputs = runtimeLibraries;
@@ -63,7 +68,6 @@ stdenv.mkDerivation {
     test -x bin/FolderSpan
     mkdir -p "$out/opt/folderspan" "$out/bin" "$out/share/applications" "$out/share/pixmaps"
     cp -a bin lib "$out/opt/folderspan/"
-    cp ${supplementalNotices} "$out/opt/folderspan/lib/app/resources/licenses/THIRD_PARTY_NOTICES-2026-10-27.txt"
     cp ${desktopItem}/share/applications/folderspan.desktop "$out/share/applications/folderspan.desktop"
     cp lib/FolderSpan.png "$out/share/pixmaps/folderspan.png"
     makeWrapper "$out/opt/folderspan/bin/FolderSpan" "$out/bin/folderspan" \
@@ -72,9 +76,10 @@ stdenv.mkDerivation {
     runHook postInstall
   '';
   meta = {
-    description = "Manage local and remote files and share across devices";
+    description = "Manage local and remote files and share across devices (standard open-source edition)";
     homepage = "https://folderspan.com/";
-    # Application and bundled JRE; each library's terms remain in the payload.
+    # Standard-edition own code (Apache-2.0) and bundled JRE (GPL-2.0 with Classpath exception);
+    # each library's original notice remains under lib/app/resources/licenses and lib/runtime/legal.
     license = [ lib.licenses.asl20 {
       fullName = "GNU GPL version 2 with Classpath exception";
       spdxId = "GPL-2.0-only WITH Classpath-exception-2.0";
@@ -84,6 +89,6 @@ stdenv.mkDerivation {
     } ];
     sourceProvenance = with lib.sourceTypes; [ binaryNativeCode binaryBytecode ];
     mainProgram = "folderspan";
-    platforms = [ "x86_64-linux" ];
+    platforms = [ "x86_64-linux" "aarch64-linux" ];
   };
 }

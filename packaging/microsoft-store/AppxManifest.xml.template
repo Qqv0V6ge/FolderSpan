@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  MSIX packaging manifest template for Microsoft Store (Pro edition).
+  Replace PARTNER_CENTER_IDENTITY_NAME and PARTNER_CENTER_PUBLISHER with the exact
+  values reserved in Microsoft Partner Center before running makeappx.exe.
+  MSIX Version uses 4 segments (MAJOR.MINOR.BUILD.0), aligned with windowsPackageVersion (2.0.361.0).
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap rescap">
+
+  <Identity
+    Name="PARTNER_CENTER_IDENTITY_NAME"
+    Publisher="CN=PARTNER_CENTER_PUBLISHER"
+    Version="2.0.361.0"
+    ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>FolderSpan</DisplayName>
+    <PublisherDisplayName>FolderSpan</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-us" />
+    <Resource Language="zh-cn" />
+  </Resources>
+
+  <Applications>
+    <Application
+      Id="FolderSpan"
+      Executable="FolderSpan\FolderSpan.exe"
+      EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="FolderSpan"
+        Description="Cross-platform file manager, remote storage client, download manager, and plugin workspace"
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png">
+        <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" />
+      </uap:VisualElements>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <Capability Name="internetClient" />
+    <Capability Name="internetClientServer" />
+    <Capability Name="privateNetworkClientServer" />
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

@@ -1,0 +1,25 @@
+{
+  "platform": "Google Play",
+  "edition": "pro",
+  "locale": "zh-CN",
+  "applicationId": "com.folderspan",
+  "versionName": "2.0.0",
+  "versionCode": 33557541,
+  "minSdk": 26,
+  "targetSdk": 37,
+  "artifact": {
+    "format": "aab",
+    "filename": "android-pro-androidApp-release.aab",
+    "url": "https://github.com/Qqv0V6ge/FolderSpan/releases/download/v2.0.0/android-pro-androidApp-release.aab",
+    "sha256": "62418482931c7481454406d81021044ec62e0ae0a2c59a3678a2dc064bf4a77c"
+  },
+  "title": "FolderSpan 文件管理",
+  "shortDescription": "本地与远程文件管理、局域网互传、链接下载、目录同步与插件（Pro）",
+  "fullDescription": "把本地、设备与网络里的文件，放进同一套移动工作流。\n\nFolderSpan Pro 将本机目录、已授权设备、网络存储、链接下载与插件工具整合在统一的浏览与管理界面中。\n\n【浏览与整理】\n搜索、排序与按类型筛选文件，在列表与网格视图之间切换；配合书签、收藏与最近访问，快速整理本机目录。\n\n【连接网络存储】\n支持 FTP、SFTP、SMB、WebDAV、S3，以及 Pro 版 Google Drive 与 Dropbox 官方授权。\n\n【局域网分享与跨网房间】\n通过局域网地址或二维码向浏览器分享文件与文件夹，与局域网已授权设备互传，或登录 Pro 账号管理官方跨网房间。\n\n【链接下载管理】\n在系统分享菜单中选择「使用 FolderSpan 下载」，支持 HTTP/HTTPS 直链分段续传，并直接保存到本机、设备、WebDAV 或 Dropbox 目录。\n\n【文件夹同步与插件扩展】\n支持跨存储同步任务，并可通过 Pro 插件市场为工具箱与文件菜单添加扩展能力。\n\n说明：\n• 仅整理本机文件时无需登录账号。\n• 所有文件访问权限仅用于浏览、整理、同步与分享您选择的设备存储目录。",
+  "category": "工具",
+  "websiteUrl": "https://folderspan.com",
+  "supportEmail": "572169725@qq.com",
+  "privacyPolicyUrl": "https://folderspan.com/legal/software-privacy-policy",
+  "accountPrivacyPolicyUrl": "https://folderspan.com/legal/privacy-policy",
+  "releaseNotes": "FolderSpan 2.0.0：\n- 新增链接下载管理，支持系统分享导入直链、断点续传与多目标保存。\n- 新增 Pro 插件系统与插件市场。\n- 优化跨网房间管理、文件选择器目录记忆、链接分享断线续传与批量同步稳定性。"
+}
