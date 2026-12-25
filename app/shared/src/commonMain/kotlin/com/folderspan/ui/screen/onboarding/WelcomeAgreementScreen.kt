@@ -23,6 +23,11 @@ import androidx.compose.ui.unit.dp
 import com.folderspan.PlatformType
 import com.folderspan.data.main.device.DeviceType
 import com.folderspan.openUrl
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.utils.SettingsUtils
@@ -33,6 +38,10 @@ import strings.AppStrings
 internal fun softwareDocumentOpener(
     open: (String) -> Unit = { openUrl(it) },
 ): (WelcomeAgreementDocumentType) -> Unit {
+    val scope = rememberCoroutineScope()
+    val browserDispatcher = remember {
+        if (PlatformType == DeviceType.JVM) Dispatchers.Default.limitedParallelism(1) else null
+    }
     var failedUrl by remember { mutableStateOf<String?>(null) }
     failedUrl?.let { url ->
         AlertDialog(
@@ -46,10 +55,16 @@ internal fun softwareDocumentOpener(
     }
     return { document ->
         val url = document.url(LibresSettings.languageCode)
-        try {
-            open(url)
-        } catch (_: Exception) {
-            failedUrl = url
+        // Keep Web clicks synchronous. Desktop browser calls can block the UI thread.
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                if (browserDispatcher == null) open(url)
+                else withContext(browserDispatcher) { open(url) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                failedUrl = url
+            }
         }
     }
 }

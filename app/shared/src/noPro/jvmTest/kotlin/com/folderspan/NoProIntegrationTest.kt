@@ -1,5 +1,6 @@
 package com.folderspan
 
+import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
@@ -9,6 +10,7 @@ import com.folderspan.ui.components.drawer.MoreOptionsDropdown
 import com.folderspan.ui.navigation.AppRoute
 import com.folderspan.ui.navigation.AppRoutePayloadStore
 import com.folderspan.ui.navigation.MutableAppNavigator
+import com.folderspan.ui.screen.main.additionalDeviceTool
 import com.folderspan.ui.screen.main.NotificationDetailScreen
 import com.folderspan.ui.screen.main.openLocalNotification
 import com.folderspan.ui.screen.network.form.addedStorageProtocols
@@ -40,6 +42,7 @@ class NoProIntegrationTest : ChineseLocalizationTest() {
             assertEquals(notification, screen.notification)
             assertNull(proFeedbackScreen())
             assertNull(proManualDataSyncScreen())
+            assertNull(additionalDeviceTool(navigator))
             assertNull(appDrawerAccountHeaderClickRoute())
         } finally {
             navigator.popToRoot()
@@ -59,18 +62,19 @@ class NoProIntegrationTest : ChineseLocalizationTest() {
 
     @Test
     fun aboutKeepsVersionAndAgreementsWithoutOnlineUpdates() = runComposeUiTest {
-        val urls = mutableListOf<String>()
+        val urls = MutableStateFlow(emptyList<String>())
         setContent {
-            MaterialTheme { LocalAboutSoftwareContent("1.2.3", false, {}, onOpenLink = { urls += it }) }
+            MaterialTheme { LocalAboutSoftwareContent("1.2.3", false, {}, onOpenLink = { urls.value += it }) }
         }
         onNodeWithText("1.2.3").assertIsDisplayed()
         onNodeWithTag("about-software-check").assertDoesNotExist()
         onNodeWithTag("about-software-history").assertDoesNotExist()
         onNodeWithTag("about-software-user-agreement").performScrollTo().performClick()
         onNodeWithTag("about-software-privacy-policy").performScrollTo().performClick()
+        waitUntil { urls.value.size == 2 }
         assertEquals(listOf(
             "https://folderspan.com/legal/software-user-agreement/",
             "https://folderspan.com/legal/software-privacy-policy/",
-        ), urls)
+        ), urls.value)
     }
 }

@@ -37,8 +37,7 @@ import com.folderspan.ui.state.file.FileFavoriteState
 import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.main.DeviceState
 import com.folderspan.ui.state.main.NetworkState
-import com.folderspan.utils.FileAccessPermission
-import com.folderspan.utils.FileUtils
+import com.folderspan.utils.openLocalFileSafely
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.currentOrThrow
@@ -190,7 +189,10 @@ class FavoriteScreen : AppScreenRoute {
 
                 if (!isDirectory) {
                     withContext(Dispatchers.Default) {
-                        FileUtils.openFile(FileAccessPermission.Allowed, path)
+                        openLocalFileSafely(path)
+                    }.onFailure { error ->
+                        snackbarHostState.showLatestSnackbar(error.message ?: AppStrings.ui_source_endpoint_unavailable)
+                        return
                     }
                 }
                 navigator.pop()

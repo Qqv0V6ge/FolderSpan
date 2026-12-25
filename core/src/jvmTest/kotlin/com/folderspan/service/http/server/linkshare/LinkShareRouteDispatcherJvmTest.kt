@@ -583,6 +583,12 @@ class LinkShareRouteDispatcherJvmTest : ChineseLocalizationTest() {
                 val subsequentResponse = dispatcher.dispatch(authorizedRequest("/", sessionToken))
                 assertEquals(302, subsequentResponse.statusCode, subsequentResponse.bodyText())
                 assertTrue(state.pendingLinkShareDevices.isEmpty())
+
+                val otherClient = "secondclient0000"
+                val other = dispatcher.dispatch(rootRequest(clientId = otherClient, api = true))
+                assertEquals(401, other.statusCode, other.bodyText())
+                assertTrue(state.pendingLinkShareDevices.any { it.id == otherClient })
+                assertEquals(302, dispatcher.dispatch(authorizedRequest("/", sessionToken)).statusCode)
             }
         }
     }

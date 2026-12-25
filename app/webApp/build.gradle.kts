@@ -1,11 +1,16 @@
 import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 import org.jetbrains.kotlin.gradle.targets.js.webpack.KotlinWebpack
+import org.jetbrains.kotlin.gradle.targets.js.ir.KotlinJsIrTarget
+import org.jetbrains.kotlin.gradle.targets.js.ir.KotlinJsIrLink
 
 plugins {
     alias(libs.plugins.kotlinMultiplatform)
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeCompiler)
 }
+
+val includePlugin = findProject(":plugin") != null
+if (includePlugin) apply(from = rootProject.file("plugin/graphics/worker-test/runtime-compat.gradle.kts"))
 
 kotlin {
     js {
@@ -24,9 +29,34 @@ kotlin {
 
     applyDefaultHierarchyTemplate()
 
+    targets.withType<KotlinJsIrTarget>().all {
+        val targetName = name
+        compilations.all { binaries.all {
+            val mode = when {
+                linkSyncTask.name.contains("DevelopmentExecutable") -> "Development"
+                linkSyncTask.name.contains("ProductionExecutable") -> "Production"
+                else -> null
+            }
+            if (includePlugin && mode != null) linkSyncTask.configure {
+                val skikoRuntime = tasks.named<Sync>("preparePluginSkikoRuntime${targetName.replaceFirstChar(Char::uppercaseChar)}")
+                dependsOn(skikoRuntime)
+                from.from(skikoRuntime.map { it.destinationDir })
+                dependsOn(":plugin:packagePluginGraphicsWorker${targetName.replaceFirstChar(Char::uppercaseChar)}$mode")
+                from.from(project(":plugin").layout.buildDirectory.dir("generated/worker-graphics/$targetName/${mode.lowercase()}"))
+                from.from(rootProject.file("plugin/graphics/src/webMain/resources"))
+            }
+        } }
+    }
+
     sourceSets {
         val commonMain = getByName("commonMain")
         val webMain = getByName("webMain")
+
+        if (includePlugin) {
+            getByName("jsMain").dependencies {
+                implementation(devNpm("esbuild", "0.25.12"))
+            }
+        }
 
         webMain.resources.srcDir(rootProject.file("core/src/commonMain/composeResources/files/share-file"))
         if (rootProject.findProject(":proMain") == null) {
@@ -46,6 +76,35 @@ kotlin {
 
 tasks.withType<KotlinWebpack>().matching { it.name.endsWith("ProductionWebpack") }.configureEach {
     sourceMaps = false
+}
+if (includePlugin) {
+    tasks.withType<KotlinWebpack>().configureEach {
+        inputs.file(rootProject.file("plugin/webpack-worker-resources.cjs"))
+    }
+    // Webpack carries the Worker sidecars as assets and ProcessResources carries their originals.
+    val quickJsFiles = setOf("quickjs-custom/LICENSE", "quickjs-custom/emscripten-module.mjs", "quickjs-custom/emscripten-module.wasm")
+    val workerSource = rootProject.layout.projectDirectory.dir("plugin/src/webMain/resources")
+    val webDistributions = setOf(
+        "jsBrowserDistribution", "wasmJsBrowserDistribution",
+        "jsBrowserDevelopmentExecutableDistribution", "wasmJsBrowserDevelopmentExecutableDistribution",
+    )
+    tasks.withType<AbstractCopyTask>().matching { it.name in webDistributions }.configureEach {
+        inputs.files(quickJsFiles.map { workerSource.file(it) })
+        eachFile {
+            val resource = relativePath.pathString
+            if (resource in quickJsFiles) {
+                check(file.readBytes().contentEquals(workerSource.file(resource).asFile.readBytes())) {
+                    "The Web distribution QuickJS resource differs from its production input: $resource"
+                }
+                duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+            }
+        }
+    }
+    // Rebuilt graphics KLIBs need whole linking to retain scalar companions and unique vTables.
+    tasks.withType<KotlinJsIrLink>().configureEach {
+        incrementalJsIr = false
+        if (name.endsWith("KotlinJs")) compilerOptions.freeCompilerArgs.add("-Xir-per-module=false")
+    }
 }
 
 // Inline source maps make the Pro JS bundle expensive to parse before the login screen can render.
@@ -115,4 +174,31 @@ tasks.matching { it.name == "wasmJsProcessResources" }.configureEach {
     dependsOn("copyLinkShareStaticToWasmJsResources")
     dependsOn("copySqlJsWorkerToWasmJsResources")
     dependsOn("copySqlJsRuntimeToWasmJsResources")
+}
+
+listOf("js", "wasmJs").forEach { target ->
+    val targetName = target.replaceFirstChar(Char::uppercaseChar)
+    val pluginResources = rootProject.file("plugin/src/webMain/resources")
+    val webResources = layout.buildDirectory.dir("processedResources/$target/main")
+    val prepareQuickJsResources = if (findProject(":plugin") != null) {
+        tasks.register<Copy>("copyQuickJsResourcesTo$targetName") {
+            description = "Copies the plugin worker, bridge and QuickJS wasm into web resources."
+            dependsOn(if (target == "js") ":kotlinNpmInstall" else ":kotlinWasmNpmInstall")
+            from(pluginResources)
+            into(webResources)
+        }
+    } else {
+        tasks.register<Delete>("removeQuickJsResourcesFrom$targetName") {
+            description = "Removes plugin resources left by builds with plugins enabled."
+            // 子模块缺失时仍须清理之前启用插件的构建产物。
+            delete(listOf(
+                "folderspan-plugin-engine.worker.mjs",
+                "folderspan-plugin-web.mjs",
+                "quickjs-custom",
+            ).map { webResources.get().file(it) })
+        }
+    }
+    tasks.matching { it.name == "${target}ProcessResources" }.configureEach {
+        dependsOn(prepareQuickJsResources)
+    }
 }

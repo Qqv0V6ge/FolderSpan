@@ -381,7 +381,7 @@ class NetworkEditScreen(
                     title = { Text(AppStrings.ui_edit_network) },
                     navigationIcon = {
                         IconButton(onClick = navigator::pop) {
-                            Icon(Icons.AutoMirrored.Default.ArrowBack, null)
+                            Icon(Icons.AutoMirrored.Default.ArrowBack, AppStrings.ui_return)
                         }
                     }
                 )

@@ -19,21 +19,15 @@ data class WelcomeAgreementFeature(
     val requiresSoftwareConsent: Boolean,
 )
 
-enum class WelcomeAgreementDocumentType {
-    UserAgreement,
-    PrivacyPolicy;
+enum class WelcomeAgreementDocumentType(private val slug: String) {
+    UserAgreement("software-user-agreement"),
+    PrivacyPolicy("software-privacy-policy");
 
     fun url(language: String?): String {
         val prefix = if (language?.substringBefore('-')?.substringBefore('_') == "en") "en/" else ""
-        val slug = if (this == UserAgreement) "software-user-agreement" else "software-privacy-policy"
         return "https://folderspan.com/${prefix}legal/$slug/"
     }
 }
-
-data class WelcomeAgreementDocument(
-    val title: String,
-    val paragraphs: List<String>,
-)
 
 enum class WelcomeAgreementContentLayout {
     Row,
@@ -76,58 +70,6 @@ val welcomeAgreementFeatures: List<WelcomeAgreementFeature> get() = listOf(
         requiresSoftwareConsent = true,
     ),
 )
-
-fun welcomeAgreementDocument(type: WelcomeAgreementDocumentType): WelcomeAgreementDocument =
-    when (type) {
-        WelcomeAgreementDocumentType.UserAgreement -> WelcomeAgreementDocument(
-            title = AppStrings.ui_user_agreement,
-            paragraphs = listOf(
-                AppStrings.agreement_user_scope,
-                AppStrings.ui_you_can_use_folderspan_manage_local_files_connect_devices,
-                AppStrings.agreement_user_permissions,
-                AppStrings.agreement_user_instructions_and_automation,
-                AppStrings.agreement_user_remote_services,
-                AppStrings.ui_you_should_ensure_that_you_have_rights_access_share,
-                AppStrings.agreement_user_acceptable_use,
-                AppStrings.agreement_user_sharing_security,
-                AppStrings.agreement_user_data_protection,
-                AppStrings.agreement_user_service_changes,
-                AppStrings.agreement_user_intellectual_property,
-                AppStrings.agreement_user_disclaimer,
-                AppStrings.agreement_user_termination,
-                AppStrings.agreement_user_minors,
-                AppStrings.agreement_user_law_and_contact,
-            )
-        )
-
-        WelcomeAgreementDocumentType.PrivacyPolicy -> WelcomeAgreementDocument(
-            title = AppStrings.ui_privacy_policy,
-            paragraphs = listOf(
-                AppStrings.agreement_privacy_scope,
-                AppStrings.agreement_privacy_principles,
-                AppStrings.agreement_privacy_local_files,
-                AppStrings.ui_folderspan_saves_necessary_data_such_device_name_connection_configuration,
-                AppStrings.agreement_privacy_devices,
-                AppStrings.agreement_privacy_link_sharing,
-                AppStrings.agreement_privacy_network_drives,
-                AppStrings.agreement_privacy_sync_and_backup,
-                AppStrings.agreement_privacy_content_encryption,
-                AppStrings.agreement_privacy_cross_network,
-                AppStrings.agreement_privacy_clipboard_and_imports,
-                AppStrings.agreement_privacy_mcp,
-                AppStrings.agreement_privacy_logs,
-                AppStrings.agreement_privacy_permissions,
-                AppStrings.ui_app_will_not_actively_upload_your_local_files_only,
-                AppStrings.ui_network_capabilities_used_lan_device_discovery_file_sharing_links,
-                AppStrings.agreement_privacy_third_parties,
-                AppStrings.agreement_privacy_cross_border,
-                AppStrings.agreement_privacy_retention_and_security,
-                AppStrings.agreement_privacy_rights,
-                AppStrings.agreement_privacy_minors,
-                AppStrings.agreement_privacy_changes_and_contact,
-            )
-        )
-    }
 
 fun resolveWelcomeAgreementContentLayout(width: Dp, height: Dp): WelcomeAgreementContentLayout =
     if (calculateWindowSizeClass(width, height) >= WindowSizeClass.Expanded) {

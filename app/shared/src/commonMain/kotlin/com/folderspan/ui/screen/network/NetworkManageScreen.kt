@@ -203,7 +203,7 @@ class NetworkManageScreen : AppScreenRoute {
                         }) {
                             Icon(
                                 if (selectionMode) Icons.Default.Close else Icons.AutoMirrored.Default.ArrowBack,
-                                contentDescription = null
+                                contentDescription = if (selectionMode) AppStrings.ui_cancel else AppStrings.ui_return
                             )
                         }
                     },
@@ -793,7 +793,7 @@ private fun BatchActionsFab(
 private fun AddEntryFab(onClick: () -> Unit) {
     ExtendedFloatingActionButton(
         onClick = onClick,
-        icon = { Icon(Icons.Default.Add, contentDescription = null) },
+        icon = { Icon(Icons.Default.Add, contentDescription = AppStrings.ui_add_network) },
         text = { Text(AppStrings.ui_create_new_action) }
     )
 }

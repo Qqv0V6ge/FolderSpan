@@ -1,0 +1,360 @@
+name: Validate distribution channels
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Validate all channels or rerun one independent check
+        type: choice
+        default: all
+        options: [all, fdroid, dependency-inventory, linux, windows, nix]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: distribution-validation-${{ github.ref }}-${{ inputs.channel || 'all' }}
+  cancel-in-progress: true
+
+env:
+  RELEASE_VERSION: '2.0.0'
+  ANDROID_VERSION_CODE: '33557541'
+  # Pinned to match gradle/wrapper/gradle-wrapper.properties for v2.0.0.
+  GRADLE_VERSION: '9.6.1'
+  GRADLE_SHA256: '9c0f7faeeb306cb14e4279a3e084ca6b596894089a0638e68a07c945a32c9e14'
+
+jobs:
+  fdroid:
+    if: github.event_name != 'workflow_dispatch' || inputs.channel == 'all' || inputs.channel == 'fdroid'
+    name: F-Droid scanner and unsigned source-build candidate (v2.0.0 no-pro)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install official F-Droid tooling
+        id: tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libmagic1 swig libssl-dev
+          python3 -m venv "$RUNNER_TEMP/fdroid-tools"
+          "$RUNNER_TEMP/fdroid-tools/bin/pip" install fdroidserver==2.4.5
+          echo "$RUNNER_TEMP/fdroid-tools/bin" >> "$GITHUB_PATH"
+          mkdir -p "$RUNNER_TEMP/fdroiddata/metadata" distribution-results
+          cp packaging/fdroid/metadata/com.folderspan.yml "$RUNNER_TEMP/fdroiddata/metadata/"
+          "$RUNNER_TEMP/fdroid-tools/bin/python" - <<'PY'
+          import os, pathlib
+          path = pathlib.Path(os.environ['RUNNER_TEMP']) / 'fdroiddata/metadata/com.folderspan.yml'
+          # Only the temporary test copy; retain the upstream YAML formatting.
+          path.write_text('\n'.join(line for line in path.read_text().splitlines() if not line.startswith('Disabled:')) + '\n')
+          PY
+          mkdir -p "$RUNNER_TEMP/fdroiddata/config"
+          curl --fail --location --retry 3 'https://gitlab.com/fdroid/fdroiddata/-/raw/087664f1acb77a87de15e1156ea3a30217bb9a3d/config/categories.yml' -o "$RUNNER_TEMP/fdroiddata/config/categories.yml"
+          echo "edf68d8d70073fe52a52c6a33f490399ce9dc884acff3a761a3a1e34acf9d541  $RUNNER_TEMP/fdroiddata/config/categories.yml" | sha256sum --check
+          "$RUNNER_TEMP/fdroid-tools/bin/python" - <<'PY'
+          import os, pathlib, urllib.request, yaml
+          config = pathlib.Path(os.environ['RUNNER_TEMP']) / 'fdroiddata/config'
+          categories = yaml.safe_load((config / 'categories.yml').read_text())
+          for category in categories.values():
+              icon = category.get('icon')
+              if icon:
+                  assert pathlib.Path(icon).name == icon
+                  url = 'https://gitlab.com/fdroid/fdroiddata/-/raw/087664f1acb77a87de15e1156ea3a30217bb9a3d/config/' + icon
+                  (config / icon).write_bytes(urllib.request.urlopen(url, timeout=30).read())
+          PY
+          curl --fail --location --retry 3 "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip" -o "$RUNNER_TEMP/fdroid-gradle.zip"
+          echo "${GRADLE_SHA256}  $RUNNER_TEMP/fdroid-gradle.zip" | sha256sum --check
+          unzip -q "$RUNNER_TEMP/fdroid-gradle.zip" -d "$RUNNER_TEMP/fdroid-gradle"
+          printf 'sdk_path: %s\ngradle: %s\nscan_binary: true\n' "$ANDROID_HOME" "$RUNNER_TEMP/fdroid-gradle/gradle-${GRADLE_VERSION}/bin/gradle" > "$RUNNER_TEMP/fdroiddata/config.yml"
+      - name: Read and lint candidate metadata
+        run: |
+          cd "$RUNNER_TEMP/fdroiddata"
+          fdroid readmeta
+          fdroid lint com.folderspan 2>&1 | tee "$GITHUB_WORKSPACE/distribution-results/fdroid-lint.log"
+      - name: Scan published source without exemptions
+        if: always() && steps.tools.outcome == 'success'
+        run: |
+          cd "$RUNNER_TEMP/fdroiddata"
+          fdroid scanner --json com.folderspan > "$GITHUB_WORKSPACE/distribution-results/fdroid-scanner.json"
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          version_code = os.environ['ANDROID_VERSION_CODE']
+          data = json.loads((Path(os.environ['GITHUB_WORKSPACE']) / 'distribution-results/fdroid-scanner.json').read_text())
+          result = data['com.folderspan'][version_code]
+          assert not result.get('errors'), json.dumps(result['errors'], indent=2)
+          print(f'Official F-Droid scanner: no fatal findings for com.folderspan versionCode {version_code}')
+          PY
+      - name: Build only if official lint and scanner pass
+        run: |
+          cd "$RUNNER_TEMP/fdroiddata"
+          fdroid build --verbose "com.folderspan:${ANDROID_VERSION_CODE}" 2>&1 | tee "$GITHUB_WORKSPACE/distribution-results/fdroid-build.log"
+          # fdroid build can report failures while returning exit status zero.
+          apk="unsigned/com.folderspan_${ANDROID_VERSION_CODE}.apk"
+          test -s "$apk"
+          aapt_bin=$(find "$ANDROID_HOME/build-tools" -maxdepth 2 -type f \( -name aapt2 -o -name aapt \) | sort -V | tail -n 1)
+          test -n "$aapt_bin"
+          "$aapt_bin" dump badging "$apk" | tee "$GITHUB_WORKSPACE/distribution-results/fdroid-apk-badging.txt"
+          sha256sum "$apk" > "$GITHUB_WORKSPACE/distribution-results/fdroid-apk-sha256.txt"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: distribution-fdroid-candidate
+          path: |
+            distribution-results/
+            ${{ runner.temp }}/fdroiddata/unsigned/
+          if-no-files-found: error
+          retention-days: 14
+
+  dependency-inventory:
+    if: github.event_name != 'workflow_dispatch' || inputs.channel == 'all' || inputs.channel == 'dependency-inventory'
+    name: Resolve current ordinary-edition dependency metadata
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Resolve artifacts and original POM files without compiling the app
+        env:
+          DISTRIBUTION_RESULTS: ${{ github.workspace }}/distribution-results
+        run: >-
+          ./gradlew --no-daemon --no-configuration-cache
+          -I scripts/collect_distribution_dependencies.init.gradle distributionDependencyInventory
+          -PincludeProMain=false
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: distribution-current-dependencies
+          path: distribution-results/
+          if-no-files-found: error
+          retention-days: 14
+
+  appimage:
+    if: github.event_name != 'workflow_dispatch' || inputs.channel == 'all' || inputs.channel == 'linux'
+    name: Linux open-source TAR and AppImage (v2.0.0 no-pro)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Install desktop smoke-test dependencies
+        run: >-
+          sudo apt-get update && sudo apt-get install -y
+          xvfb xauth xdotool imagemagick desktop-file-utils libasound2t64
+          libgl1 libx11-6 libxext6 libxi6 libxrender1 libxtst6 libxcomposite1
+          libxdamage1 libxfixes3 libxrandr2 libfontconfig1 libfreetype6
+          libgbm1 libdrm2 libgtk-3-0t64
+      - name: Build and verify standard-edition AppImage from the published TAR
+        run: bash scripts/package_distribution_linux.sh
+      - name: Verify actual Gradle TAR task preserves executable modes
+        run: |
+          app=app/desktopApp/build/compose/binaries/main-release/app/FolderSpan
+          mkdir -p "$app"
+          cp -a "$RUNNER_TEMP/folderspan-linux/FolderSpan.AppDir/bin" "$RUNNER_TEMP/folderspan-linux/FolderSpan.AppDir/lib" "$app/"
+          ./gradlew --no-daemon :app:desktopApp:packageReleaseTarGz \
+            -x :app:desktopApp:packageReleaseAppImage -PincludeProMain=false -PreleaseVersion="${RELEASE_VERSION}"
+          python3 - <<'PY'
+          import json, tarfile
+          from pathlib import Path
+          archive = next(Path('app/desktopApp/build/compose/binaries/main-release/targz').glob('*.tar.gz'))
+          with tarfile.open(archive) as tar:
+              modes = {name: tar.getmember(name).mode for name in
+                       ('bin/FolderSpan', 'lib/runtime/lib/jspawnhelper', 'lib/runtime/lib/jexec')}
+          assert all(mode & 0o111 for mode in modes.values()), modes
+          Path('distribution-results/gradle-tar-permissions.json').write_text(json.dumps(modes, indent=2))
+          PY
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: distribution-appimage-x64
+          path: distribution-results/
+          if-no-files-found: error
+          retention-days: 14
+
+  appimage-compat:
+    name: Ubuntu 22.04 AppImage offline smoke check (v2.0.0 no-pro)
+    needs: appimage
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        with:
+          name: distribution-appimage-x64
+          path: distribution-results
+      - name: Install test tools
+        run: sudo apt-get update && sudo apt-get install -y xvfb xauth xdotool imagemagick
+      - name: Launch as ordinary user without external network
+        run: |
+          appimage="$PWD/distribution-results/FolderSpan-${RELEASE_VERSION}-x86_64.AppImage"
+          chmod 755 "$appimage"
+          sudo unshare --net bash -euc '
+            ip link set lo up
+            exec runuser -u "$1" -- xvfb-run -a python3 scripts/verify_distribution_linux.py \
+              appimage-ubuntu22-offline "$2" --appimage-extract-and-run
+          ' -- "$(id -un)" "$appimage"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: distribution-appimage-ubuntu22-offline
+          path: |
+            distribution-results/appimage-ubuntu22-offline*
+          if-no-files-found: error
+          retention-days: 14
+
+  snap:
+    if: github.event_name != 'workflow_dispatch' || inputs.channel == 'all' || inputs.channel == 'linux'
+    name: Build strict Snap Pro candidate (v2.0.0 pro)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+      - name: Stage shared desktop metadata for packaging/snap/snapcraft.yaml
+        run: |
+          sudo apt-get update && sudo apt-get install -y desktop-file-utils
+          mkdir -p packaging/snap/local
+          cp packaging/linux/folderspan.desktop packaging/snap/local/
+          desktop-file-validate packaging/snap/local/folderspan.desktop
+      - uses: snapcore/action-build@v1
+        id: build
+        with:
+          path: packaging/snap
+      - name: Install, launch and remove strict Snap
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth xdotool imagemagick
+          mkdir -p distribution-results
+          sudo snap install --dangerous '${{ steps.build.outputs.snap }}'
+          trap 'sudo snap remove folderspan' EXIT
+          snap connections folderspan > distribution-results/snap-connections.txt
+          xvfb-run -a -f "$HOME/.Xauthority" python3 scripts/verify_distribution_linux.py snap snap run folderspan
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: distribution-snap-validation
+          path: distribution-results/
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@v7
+        with:
+          name: distribution-snap-amd64
+          path: ${{ steps.build.outputs.snap }}
+          if-no-files-found: error
+          retention-days: 14
+
+  aur:
+    if: github.event_name != 'workflow_dispatch' || inputs.channel == 'all' || inputs.channel == 'linux'
+    name: Arch AUR Pro package and desktop smoke check (v2.0.0 pro)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build and verify AUR Pro candidate in Arch Linux
+        run: |
+          mkdir -p distribution-results
+          docker run --rm -v "$PWD:/work" archlinux:base-devel bash -euc '
+            pacman -Syu --noconfirm python imagemagick xdotool xorg-server-xvfb xorg-xauth \
+              alsa-lib fontconfig freetype2 ttf-dejavu libglvnd libx11 libxext libxi libxrender libxtst \
+              libxcomposite libxdamage libxfixes libxrandr glib2 dbus systemd-libs libdrm mesa gtk3
+            useradd -m builder
+            mkdir -p /build /results
+            cp /work/packaging/aur/PKGBUILD /work/packaging/linux/folderspan.desktop /build/
+            chown -R builder:builder /build /results
+            trap "cp -a /results/. /work/distribution-results/" EXIT
+            cd /build
+            su builder -c "cd /build && makepkg --noconfirm && makepkg --printsrcinfo > .SRCINFO"
+            cp PKGBUILD folderspan.desktop .SRCINFO /results/
+            pacman -U --noconfirm ./*.pkg.tar.zst
+            test -s /usr/share/licenses/folderspan-bin/LICENSING.md
+            test -L /usr/share/licenses/folderspan-bin/runtime-legal
+            su builder -c "DISTRIBUTION_RESULTS=/results xvfb-run -a python /work/scripts/verify_distribution_linux.py aur /usr/bin/folderspan"
+            pacman -R --noconfirm folderspan-bin
+            test ! -e /usr/bin/folderspan
+            test ! -e /opt/folderspan/bin/FolderSpan
+          '
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: distribution-aur-x64
+          path: distribution-results/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
+
+  nix:
+    if: github.event_name != 'workflow_dispatch' || inputs.channel == 'all' || inputs.channel == 'linux' || inputs.channel == 'nix'
+    name: Nix open-source derivation and desktop smoke check (v2.0.0 no-pro)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+      - uses: cachix/install-nix-action@v31
+        with:
+          nix_path: nixpkgs=channel:nixos-26.05
+      - name: Install desktop test tools
+        run: sudo apt-get update && sudo apt-get install -y xvfb xauth xdotool imagemagick
+      - name: Build and verify dual-arch Nix candidate
+        run: |
+          mkdir -p distribution-results
+          nix-instantiate --parse packaging/nix/package.nix > distribution-results/nix-expression.txt
+          nix-instantiate --eval --strict --json --expr \
+            'let pkgs = import <nixpkgs> {}; pkg = pkgs.callPackage ./packaging/nix/package.nix {}; in { version = pkg.version; platforms = pkg.meta.platforms; }' \
+            > distribution-results/nix-meta.json
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          meta = json.loads(Path('distribution-results/nix-meta.json').read_text())
+          assert meta['version'] == os.environ['RELEASE_VERSION'], meta
+          assert set(meta['platforms']) == {'x86_64-linux', 'aarch64-linux'}, meta
+          PY
+          result=$(nix-build --no-out-link --expr 'let pkgs = import <nixpkgs> {}; in pkgs.callPackage ./packaging/nix/package.nix {}')
+          printf '%s\n' "$result" > distribution-results/nix-store-path.txt
+          xvfb-run -a python3 scripts/verify_distribution_linux.py nix "$result/bin/folderspan"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: distribution-nix-x64
+          path: distribution-results/
+          if-no-files-found: error
+          retention-days: 14
+
+  windows:
+    if: github.event_name != 'workflow_dispatch' || inputs.channel == 'all' || inputs.channel == 'windows'
+    name: Windows ${{ matrix.arch }} Pro installation lifecycle (v2.0.0 pro)
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            os: windows-2025
+          - arch: arm64
+            os: windows-11-arm
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+      - name: Verify published Pro packages without rebuilding the app
+        shell: pwsh
+        run: ./scripts/verify_distribution_windows.ps1 -Architecture '${{ matrix.arch }}' -TargetVersion '${{ env.RELEASE_VERSION }}'
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: distribution-windows-${{ matrix.arch }}
+          path: distribution-results/
+          if-no-files-found: error
+          retention-days: 14

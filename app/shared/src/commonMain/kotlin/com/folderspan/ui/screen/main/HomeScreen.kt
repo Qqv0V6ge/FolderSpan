@@ -1,6 +1,7 @@
 package com.folderspan.ui.screen.main
 
 import strings.AppStrings
+import com.folderspan.pluginFileMenuActionsProvider
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -404,7 +405,9 @@ object HomeScreen : AppScreenRoute {
             share = basePermission.share,
             info = basePermission.info,
         )
-        val hasMenuPermission = menuPermission.hasAnyPermission()
+        val pluginFileActions = pluginFileMenuActionsProvider(scope) { snackbarHostState.showSnackbar(it) }
+        val pluginActions = pluginFileActions(selectedFiles, deskType, path)
+        val hasMenuPermission = menuPermission.hasAnyPermission() || pluginActions.isNotEmpty()
         val isAllFavorite = selectedFiles.isNotEmpty() &&
             selectedFiles.all { item -> currentFavorites.contains(item.path) }
         if (showSelectedFilesSheet) {
@@ -526,6 +529,7 @@ object HomeScreen : AppScreenRoute {
             menuContent = {
                 FileMenu(
                     permission = menuPermission,
+                    pluginActions = pluginActions,
                     isFavorite = isAllFavorite,
                     onCopy = { homeState.copyFile() },
                     onStorageCopy = {

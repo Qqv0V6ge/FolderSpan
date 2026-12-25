@@ -56,13 +56,9 @@ class LinkShareRequestBodyLimitsTest {
     }
 
     @Test
-    fun missingClientCookieReusesStableIdForSameSource() {
-        val first = deriveStableLinkShareClientId("192.168.1.20", "FolderSpan Test")
-        val second = deriveStableLinkShareClientId("192.168.1.20", "FolderSpan Test")
-        val other = deriveStableLinkShareClientId("192.168.1.21", "FolderSpan Test")
-        assertEquals(first, second)
+    fun missingClientCookieCreatesIndependentIds() {
+        val first = newLinkShareClientId()
         assertTrue(first.isSafeLinkShareToken())
-        assertEquals(LINK_SHARE_DERIVED_CLIENT_ID_LENGTH, first.length)
-        assertTrue(first != other)
+        assertTrue(first != newLinkShareClientId())
     }
 }

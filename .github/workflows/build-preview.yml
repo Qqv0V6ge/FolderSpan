@@ -6,7 +6,7 @@ on:
       version:
         description: "目标版本（MAJOR.MINOR.PATCH，留空沿用最新发布版本）"
         required: false
-        default: ""
+        default: "2.0.0"
         type: string
       build_android:
         description: "打包 Android"
@@ -119,6 +119,7 @@ jobs:
     uses: ./.github/workflows/shared-quality.yml
     secrets:
       PROMAIN_REPOSITORY_TOKEN: ${{ secrets.PROMAIN_REPOSITORY_TOKEN }}
+      PLUGIN_REPOSITORY_TOKEN: ${{ secrets.PLUGIN_REPOSITORY_TOKEN }}
 
   android:
     name: Package Android preview (${{ matrix.edition }})
@@ -134,12 +135,18 @@ jobs:
       ORG_GRADLE_PROJECT_androidVersionCode: ${{ needs.targets.outputs.android_version_code }}
       ORG_GRADLE_PROJECT_releaseVersion: ${{ needs.targets.outputs.version }}
       ORG_GRADLE_PROJECT_includeProMain: ${{ matrix.edition == 'pro' }}
+      FOLDERSPAN_PLUGIN_PLATFORM_PUBLIC_KEYS: ${{ vars.FOLDERSPAN_PLUGIN_PLATFORM_PUBLIC_KEYS || '{}' }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
         with:
-          token: ${{ matrix.edition == 'pro' && secrets.PROMAIN_REPOSITORY_TOKEN || github.token }}
-          submodules: ${{ matrix.edition == 'pro' }}
+          persist-credentials: false
+      - name: Check out pinned Pro and plugin sources
+        if: ${{ matrix.edition == 'pro' }}
+        uses: ./.github/actions/checkout-private-sources
+        with:
+          pro-token: ${{ secrets.PROMAIN_REPOSITORY_TOKEN }}
+          plugin-token: ${{ secrets.PLUGIN_REPOSITORY_TOKEN }}
 
       - name: Set up Java
         uses: actions/setup-java@v5
@@ -212,6 +219,7 @@ jobs:
       ipa_retention_days: 14
     secrets:
       PROMAIN_REPOSITORY_TOKEN: ${{ secrets.PROMAIN_REPOSITORY_TOKEN }}
+      PLUGIN_REPOSITORY_TOKEN: ${{ secrets.PLUGIN_REPOSITORY_TOKEN }}
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
       IOS_CERTIFICATE_P12_BASE64: ${{ secrets.IOS_CERTIFICATE_P12_BASE64 }}
       IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
@@ -233,12 +241,18 @@ jobs:
       ORG_GRADLE_PROJECT_releaseVersion: ${{ needs.targets.outputs.version }}
       NODE_OPTIONS: --max-old-space-size=8192
       ORG_GRADLE_PROJECT_includeProMain: ${{ matrix.edition == 'pro' }}
+      FOLDERSPAN_PLUGIN_PLATFORM_PUBLIC_KEYS: ${{ vars.FOLDERSPAN_PLUGIN_PLATFORM_PUBLIC_KEYS || '{}' }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
         with:
-          token: ${{ matrix.edition == 'pro' && secrets.PROMAIN_REPOSITORY_TOKEN || github.token }}
-          submodules: ${{ matrix.edition == 'pro' }}
+          persist-credentials: false
+      - name: Check out pinned Pro and plugin sources
+        if: ${{ matrix.edition == 'pro' }}
+        uses: ./.github/actions/checkout-private-sources
+        with:
+          pro-token: ${{ secrets.PROMAIN_REPOSITORY_TOKEN }}
+          plugin-token: ${{ secrets.PLUGIN_REPOSITORY_TOKEN }}
 
       - name: Set up Java
         uses: actions/setup-java@v5
@@ -285,18 +299,29 @@ jobs:
       ORG_GRADLE_PROJECT_windowsPackageVersion: ${{ needs.targets.outputs.windows_package_version }}
       ORG_GRADLE_PROJECT_releaseVersion: ${{ needs.targets.outputs.version }}
       ORG_GRADLE_PROJECT_includeProMain: ${{ matrix.edition == 'pro' }}
+      FOLDERSPAN_PLUGIN_PLATFORM_PUBLIC_KEYS: ${{ vars.FOLDERSPAN_PLUGIN_PLATFORM_PUBLIC_KEYS || '{}' }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
         with:
-          token: ${{ matrix.edition == 'pro' && secrets.PROMAIN_REPOSITORY_TOKEN || github.token }}
-          submodules: ${{ matrix.edition == 'pro' }}
+          persist-credentials: false
+      - name: Check out pinned Pro and plugin sources
+        if: ${{ matrix.edition == 'pro' }}
+        uses: ./.github/actions/checkout-private-sources
+        with:
+          pro-token: ${{ secrets.PROMAIN_REPOSITORY_TOKEN }}
+          plugin-token: ${{ secrets.PLUGIN_REPOSITORY_TOKEN }}
+
+      - name: Install Zig for Windows QuickJS
+        if: runner.os == 'Windows' && matrix.edition == 'pro'
+        shell: pwsh
+        run: ./scripts/ci/setup-quickjs-zig.ps1
 
       - name: Set up Java
         uses: actions/setup-java@v5
         with:
           distribution: ${{ matrix.platform.java_distribution || 'temurin' }}
-          java-version: ${{ env.JAVA_VERSION }}
+          java-version: "21"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
@@ -306,7 +331,7 @@ jobs:
         run: >-
           ./gradlew --no-daemon ${{ matrix.platform.tasks }}
           "-Dorg.gradle.jvmargs=-Xmx3g"
-          "-Pkotlin.daemon.jvmargs=-Xmx2g"
+          "-Pkotlin.daemon.jvmargs=-Xmx6g"
           --stacktrace
 
       - name: Package Windows ARM64 preview archive

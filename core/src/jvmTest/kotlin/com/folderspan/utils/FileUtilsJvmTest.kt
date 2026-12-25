@@ -15,6 +15,15 @@ import kotlin.test.assertTrue
 import strings.AppStrings
 
 class FileUtilsJvmTest {
+    @Test fun openingASymbolicLinkReturnsAUserVisibleError(): Unit = runBlocking {
+        withTempDir("fileutils-open-") { root ->
+            val link = Files.createSymbolicLink(File(root, "Pictures").toPath(), root.toPath())
+            val failure = openLocalFileSafely(link.toString()).exceptionOrNull()
+            assertTrue(failure is AuthorityException)
+            assertTrue(!failure.message.isNullOrBlank())
+        }
+    }
+
     @Test fun emptyDirectoryDeletionPreservesNewChildrenFilesAndLinks(): Unit = runBlocking {
         withTempDir("fileutils-empty-") { root ->
             val directory = File(root, "directory").apply { mkdir() }

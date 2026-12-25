@@ -15,21 +15,23 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.folderspan.pro.domain.model.AnnouncementSnapshot
 import com.folderspan.pro.domain.model.UserNotificationSnapshot
-import com.folderspan.test.createInMemorySettings
 import com.folderspan.ui.theme.FolderSpanTheme
-import com.folderspan.utils.SettingsUtils
 import strings.AppStrings
 import com.folderspan.notification.RequestNotificationFactory
 import com.folderspan.pro.domain.model.AccountNotification
 import com.folderspan.pro.domain.model.Announcement
 import com.folderspan.pro.domain.model.UserNotificationStatus
 import com.folderspan.pro.presentation.screen.feedback.ErrorLogFeedbackLaunch
+import com.folderspan.test.createInMemorySettings
 import com.folderspan.ui.navigation.AppRoute
 import com.folderspan.ui.navigation.AppRoutePayloadStore
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.MutableAppNavigator
 import com.folderspan.ui.navigation.pushSafe
 import com.folderspan.ui.state.main.Notification
+import com.folderspan.utils.SettingsUtils
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -38,6 +40,18 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class NotificationScreenNavigationTest {
+    private val previousConsent = SettingsUtils.welcomeAgreementAccepted.value
+
+    @BeforeTest
+    fun setUpNavigation() {
+        SettingsUtils.init(createInMemorySettings(SettingsUtils.KEY_WELCOME_AGREEMENT_ACCEPTED to true))
+    }
+
+    @AfterTest
+    fun restoreConsent() {
+        SettingsUtils.setWelcomeAgreementAccepted(previousConsent)
+    }
+
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun resizingKeepsNotificationPositionAndUsesTheNewClickBehavior() = runComposeUiTest {

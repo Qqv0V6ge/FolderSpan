@@ -1,159 +1,139 @@
 <p align="center">
-  <img src="docs/readme/logo.png" alt="FolderSpan 图标" width="96">
+  <strong>简体中文</strong> · <a name="english" href="readme.en.md">English</a>
 </p>
 
-<h1 align="center">FolderSpan</h1>
-
-<p align="center">让文件管理保持简洁有序</p>
+[![FolderSpan 中文演示，点击观看手机相册如何同时复制到电脑和 NAS（60 秒）](docs/readme/folderspan-zh.png)](#演示视频)
 
 <p align="center">
-  <a href="https://github.com/Qqv0V6ge/FolderSpan/releases/latest">下载 Pro</a> ·
-  <a href="#界面截图">界面截图</a> ·
+  <strong><a href="https://github.com/Qqv0V6ge/FolderSpan/releases/latest">下载</a></strong> ·
+  <a href="https://folderspan.com/docs/client/next/intro/">指南</a> ·
   <a href="#源码运行">源码运行</a> ·
-  <a href="https://github.com/Qqv0V6ge/FolderSpan/issues">问题反馈</a> ·
-  <a href="https://afdian.com/a/folderspan">在爱发电支持 FolderSpan</a>
+  <a href="#演示视频">演示视频</a>
 </p>
 
-FolderSpan 是基于 Kotlin Multiplatform 与 Compose Multiplatform 的跨平台文件管理与分享工具。你可以在一个界面中浏览本机文件、访问已连接设备和网络存储，也可以通过链接分享文件，或创建文件同步任务。
+**[FolderSpan](https://folderspan.com/)** 是一款开源的跨平台文件管理器。通过同一个侧边栏，你可以浏览本机文件夹、已连接的设备和网络存储。**整理本机文件无需登录。**
 
-本文介绍公开源码对应的普通版（`no-pro`）功能。
+## 一次复制，笔记本和 NAS 各存一份
 
-## 功能亮点
+1. [连接手机和电脑](https://folderspan.com/docs/client/next/tutorial-extras/device/device_manage/)，再[添加 NAS 共享目录](https://folderspan.com/docs/client/next/tutorial-extras/network/)。确认两个目标目录都允许写入。
+2. 打开手机相册，选中照片，点击[复制到](https://folderspan.com/docs/client/next/tutorial-basics/copy-to/)。把笔记本上的文件夹和 NAS 目录一起选为目标。
+3. 在任务列表里查看各个目标的进度。NAS 中途断线时，等连接恢复后**只重试 NAS**，笔记本上已完成的副本会保留。
 
-| 功能 | 可以做什么 |
-| --- | --- |
-| 文件管理 | 浏览、搜索和筛选文件，切换列表与网格视图，复制、移动、重命名和删除文件。 |
-| 书签与收藏 | 为常用路径添加书签，收藏文件，并通过最近访问记录快速返回。 |
-| 网络存储 | 连接 FTP、SFTP、SMB、WebDAV 和 S3 存储，统一浏览与管理远程文件。 |
-| 局域网设备 | 发现并连接局域网中的设备，访问共享文件并在设备间传输。 |
-| 链接分享 | 将文件或文件夹通过访问地址、二维码分享给同一局域网中的接收方，使用浏览器查看共享内容。 |
-| 文件同步 | 创建和管理文件同步任务，查看任务进度与执行状态。 |
+## 让朋友扫码取走原图
 
-可用的协议、文件访问权限和原生连接能力随平台而异；Web 端访问宿主文件和网络存储需要连接 Headless Runtime。
+连上同一个局域网，选中要分享的照片或文件夹，启动[链接方式分享](https://folderspan.com/docs/client/next/tutorial-extras/share/http/)。朋友扫码或打开链接，获得授权后就能在浏览器里下载，无需安装应用。传输完成前，请保持发送设备在线和分享服务运行。
 
-## 界面截图
-
-截图来自文档仓库的示例页面，实际布局和可用入口以对应平台及普通版为准。
-
-### 文件管理首页
-
-侧边栏集中展示书签、设备、网络和任务入口，右侧区域用于浏览文件。
-
-<p align="center">
-  <img src="docs/readme/home.png" alt="FolderSpan 首页：左侧功能导航与右侧文件网格" width="960">
-</p>
-
-### 局域网链接分享
-
-选择文件或文件夹后创建分享，将访问地址或二维码发送给接收方。访问期间，双方需要处于同一局域网，发送方需保持分享服务运行。
+<details>
+<summary>查看发送方和接收方的界面</summary>
 
 <table>
   <tr>
-    <th width="50%">分享地址与二维码</th>
-    <th width="50%">浏览器中的共享内容</th>
+    <th width="50%">发送方开启分享</th>
+    <th width="50%">接收方在浏览器里选取文件</th>
   </tr>
   <tr>
-    <td><img src="docs/readme/http_share.png" alt="FolderSpan 链接分享页面：服务状态、访问地址和二维码" width="480"></td>
-    <td><img src="docs/readme/http_share_open_url.png" alt="接收方在浏览器中查看共享文件和文件夹" width="480"></td>
+    <td><img src="docs/readme/http_share.png" width="100%" alt="分享页显示二维码、局域网地址与服务状态"></td>
+    <td><img src="docs/readme/http_share_open_url.png" width="100%" alt="浏览器中列出可访问的共享目录和文件"></td>
   </tr>
 </table>
 
-## 下载与平台支持
+</details>
 
-常规发布提供 **Pro** 和普通版（`no-pro`）的 Android、桌面、Web 和 iOS 包。前往 [GitHub Releases](https://github.com/Qqv0V6ge/FolderSpan/releases/latest)，按设备和用途选择下载。
+## 演示视频
 
-| 平台 / 使用方式 | 状态与选择建议 |
+https://github.com/user-attachments/assets/b928d770-9594-477d-ba34-1150790992f1
+
+[下载中文原片（MP4 · 1080p · 60 秒）](https://raw.githubusercontent.com/Qqv0V6ge/FolderSpan/master/docs/readme/folderspan-zh.mp4)
+
+## 日常文件管理
+
+| 想做的事 | 操作 |
 | --- | --- |
-| Android | 提供 APK 和应用商店用的签名 AAB，要求 Android 8.0（API 26）或更高版本。不确定架构时选择 `universal` APK。 |
-| Windows | x64 提供 MSI、EXE 与 Chocolatey 包，ARM64 提供解压即用的 ZIP。 |
-| macOS | Apple Silicon 和 Intel 均提供 DMG 与 PKG。 |
-| Linux | x64 和 ARM64 均提供 DEB、RPM、TAR.GZ 和 Flatpak。两版 x64 另提供 AppImage 和 strict Snap 候选包。 |
-| FolderSpanHeadless | 独立 Rust 无界面宿主，适合通过浏览器管理 Windows、macOS 和 Linux 上的宿主文件。 |
-| Web | 已提供 JS 和 Wasm 前端包。独立部署后需要连接 Headless Runtime，管理该 Runtime 所在机器的文件。 |
-| iOS | 正式发布提供两版面向 App Store Connect 的签名 IPA，常规预览提供 Pro 签名 IPA。设备上的测试安装通过 TestFlight。 |
+| 整理文件 | 在列表和网格之间切换，搜索、筛选或重命名文件。把常用目录加入书签，或从最近访问记录返回。 |
+| 浏览远程目录 | 在[网络管理](https://folderspan.com/docs/client/next/tutorial-extras/network/)里添加 SMB、SFTP、FTP、WebDAV 或 S3 连接，之后从侧边栏打开。 |
+| 定期备份相册 | 在「工具箱」中打开[同步管理](https://folderspan.com/docs/client/next/tutorial-extras/sync/)，选择两个目录，先预览并手动运行一次，确认同步方向后再设置定时任务。 |
+| 把下载保存到指定目录 | 复制文件直链，选择「从链接下载」，指定保存位置。在[下载管理](https://folderspan.com/docs/client/next/tutorial-basics/download-manager/)里查看进度。能否续传取决于源站支持和源文件是否变化。 |
 
-常规发布还包含当期 WinGet、Scoop、Chocolatey、AUR、Nix 与 F-Droid 配方压缩包。F-Droid 配方处于待审状态，各渠道配方可供独立验证。
+可用协议和目录访问范围取决于平台、设备授权和服务端权限。
 
-FolderSpanHeadless 提供普通版 Rust 宿主源码。在本仓库 Actions 的 **Package FolderSpanHeadless** 中可选择普通版、Pro 或同时构建。普通版便携包内置配套的 JS 或 Wasm 界面。Pro 的宿主和配套外置 Web 由私有工作流构建，产物和日志保存在该私有运行中。本仓库的 `headless-v*` 标签保留旧 JVM 宿主的发布记录。
+## 下载与安装
 
-Desktop 安装包自带 Java Runtime，FolderSpanHeadless 作为原生二进制运行。局域网设备连接使用 TLS。Pro 版通过官方房间建立原生 P2P 跨网连接，使用 ICE 选择直连或 TURN 中继路径，通过 QUIC 加密传输。加入房间后仍需目标设备授权。持有房间码的人可以读取其中配置的 TURN 凭据，请只分享给可信接收者。
+打开 [GitHub Releases](https://github.com/Qqv0V6ge/FolderSpan/releases/latest) 的 **Assets**，普通版请选择文件名含 `no-pro` 的安装包。桌面安装包自带 Java 运行环境。演示展示当前开发版本，具体功能和可用安装包以发行说明为准。
 
-Headless 启动后，按控制台提示打开页面并输入访问密钥。独立部署 Web 前端时，应选择宿主锁定的配套 JS 或 Wasm 制品。官方房间需要 Pro 宿主与配套的 Pro Web，页面与宿主共用一个设备身份和房间席位。前端与 Runtime 不同源时，需要在 Runtime 的 `FOLDERSPAN_WEB_UI_ALLOWED_ORIGINS` 中配置前端的完整来源。
+| 平台 | 如何选择 |
+| --- | --- |
+| Android | Android 8.0 及以上安装 APK。不确定架构时选 `universal`。 |
+| Windows | Intel 和 AMD 电脑通常选 x64，ARM 设备选 ARM64。 |
+| macOS | 在「关于本机」查看芯片。Apple 芯片选 ARM64，Intel 处理器选 x64。 |
+| Linux | 按发行版选择 DEB、RPM，或下载与处理器架构匹配的 TAR.GZ。 |
+| iOS | 测试版通过 TestFlight 安装，入口见发行说明。 |
 
-解压便携包后运行 `folderspan-headless`，Windows 使用 `folderspan-headless.exe`。可用 `--web-root` 指定外置网页资源。从旧 JVM 宿主切换前先停止旧进程并备份原数据。Rust 宿主使用独立的访问密钥、TLS 证书和状态目录。
+### 在浏览器里管理一台主机
 
-使用 Web 时，请只登录可信宿主，远程管理使用 HTTPS。宿主与设备之间复制文件时，浏览器负责审批、任务控制和进度显示，文件正文不经过浏览器。导入或导出浏览器本机文件时，文件分块经过宿主，宿主可读取内容并可能需要临时空间。速度受两段网络带宽限制。取消会清理相关临时文件，已写入的文件不会自动撤回。关闭页面、断开会话或切换宿主可能中断传输。
+在服务器或常开电脑上运行独立的 Rust 宿主 [FolderSpanHeadless](https://github.com/Qqv0V6ge/FolderSpanHeadless)。解压便携包后启动 `./folderspan-headless`（Windows 使用 `folderspan-headless.exe`），按终端提示创建访问密钥，再用浏览器打开提示的地址并登录。运行任务时，请保持宿主、页面和会话连接可用。
+
+普通版便携包已包含 Web 界面。单独部署时请使用与宿主匹配的 JS 或 Wasm 制品。从旧版 JVM 宿主迁移前，先停止旧进程并备份数据。Rust 宿主使用独立的状态目录、访问密钥和 TLS 证书。
+
+## 公开源码包含什么
+
+普通版包含本地文件管理、设备连接、网络存储、传输、分享与目录同步。**构建普通版无需私有子模块。**
+
+视频中标有 Pro 的 Google Drive、Dropbox 官方授权，以及插件运行、[插件市场](https://plugin.folderspan.com/market)和会员服务由 Pro 客户端提供。开发插件可使用 [FolderSpan Studio](https://plugin.folderspan.com/studio)。
 
 ## 源码运行
 
-### 环境准备
+项目使用 Kotlin Multiplatform 和 Compose Multiplatform。请安装完整的 **JDK 17** 和 **Android SDK Platform 37.1**，设置 `JAVA_HOME` 和 `ANDROID_HOME`。也可以在项目根目录的 `local.properties` 中用 `sdk.dir` 指定 SDK。桌面和 Web 构建在配置阶段同样需要 Android SDK。
 
-- 安装 **JDK 17**，将 `JAVA_HOME` 指向完整 JDK。
-- 使用仓库自带的 **Gradle Wrapper**，无需单独安装 Gradle。
-- 安装 Android SDK Platform **37**，通过 `ANDROID_HOME` 或根目录 `local.properties` 中的 `sdk.dir` 配置 SDK 路径。工程配置包含 Android 模块，桌面与 Web 的 Gradle 配置也会涉及 Android SDK。
-- iOS 开发需要 macOS、Xcode 和原生网络依赖；下方命令用于桌面、Android 与 Web。
-
-克隆公开主仓库：
+用仓库自带的 Gradle Wrapper 启动桌面普通版。
 
 ```bash
 git clone https://github.com/Qqv0V6ge/FolderSpan.git
 cd FolderSpan
+./gradlew --no-daemon -PincludeProMain=false -PfolderspanBuildType=release :app:desktopApp:run
 ```
 
-下方命令均使用 `-PincludeProMain=false` 构建普通版，无需获取私有 `proMain` 子模块。`-PfolderspanBuildType=release` 使用发布环境配置，避免依赖开发者本地服务地址。
+Windows 下将 `./gradlew` 换成 `.\gradlew.bat`。`folderspanBuildType=release` 选择正式服务环境，Android 的调试或发布包由构建任务决定。
 
-### 桌面端
+<details>
+<summary>构建 Android 调试包</summary>
 
 ```bash
-./gradlew -PincludeProMain=false -PfolderspanBuildType=release :app:desktopApp:run
+./gradlew --no-daemon -PincludeProMain=false -PfolderspanBuildType=release :app:androidApp:assembleDebug
 ```
 
-### Android Debug APK
+APK 位于 `app/androidApp/build/outputs/apk/debug/`。
+
+</details>
+
+<details>
+<summary>启动 Web 开发服务</summary>
+
+按浏览器支持情况选择其中一个目标，打开 Gradle 输出的本地地址。
 
 ```bash
-./gradlew -PincludeProMain=false -PfolderspanBuildType=release :app:androidApp:assembleDebug
+# JavaScript
+./gradlew --no-daemon -PincludeProMain=false -PfolderspanBuildType=release :app:webApp:jsBrowserDevelopmentRun
+
+# WebAssembly
+./gradlew --no-daemon -PincludeProMain=false -PfolderspanBuildType=release :app:webApp:wasmJsBrowserDevelopmentRun
 ```
 
-APK 输出目录为 `app/androidApp/build/outputs/apk/debug/`。其中 `assembleDebug` 控制 Android 的调试构建，`folderspanBuildType` 控制应用服务环境配置。
+</details>
 
-### Web 开发服务
+<details>
+<summary>代码目录、GitHub Actions 与 Pro 构建</summary>
 
-JavaScript：
+- [core](core/) 包含文件操作、设备连接、网络协议和数据存储逻辑。[app/shared](app/shared/) 包含共享界面与交互。
+- 平台入口包括 [Android](app/androidApp/)、[桌面](app/desktopApp/)、[Web](app/webApp/) 和 [iOS](app/iosApp/)。构建 iOS 还需要 macOS、Xcode 和 CocoaPods。
+- [Build Preview](https://github.com/Qqv0V6ge/FolderSpan/actions/workflows/build-preview.yml) 可手动选择平台与架构，制品在 **Artifacts** 中保留 14 天。[Build and Release](https://github.com/Qqv0V6ge/FolderSpan/actions/workflows/build-release.yml) 支持手动运行和版本标签触发。仅验证构建时，选择分支并关闭 `create_draft`。
+- 有权访问两个私有仓库的开发者可运行 `git submodule update --init proMain plugin`，并改用 `-PincludeProMain=true`。CI 分别使用 `PROMAIN_REPOSITORY_TOKEN` 和 `PLUGIN_REPOSITORY_TOKEN`，插件验签公钥通过 `FOLDERSPAN_PLUGIN_PLATFORM_PUBLIC_KEYS` 配置。
 
-```bash
-./gradlew -PincludeProMain=false -PfolderspanBuildType=release :app:webApp:jsBrowserDevelopmentRun
-```
+</details>
 
-WebAssembly：
+## 反馈与支持
 
-```bash
-./gradlew -PincludeProMain=false -PfolderspanBuildType=release :app:webApp:wasmJsBrowserDevelopmentRun
-```
-
-按 Gradle 输出的地址访问页面。Wasm 版本需要浏览器支持 Kotlin/Wasm 所需特性；不确定兼容性时优先使用 JS 版本。管理宿主文件时，需要配套运行 Headless Runtime。
-
-Windows 上将上述 `./gradlew` 替换为 `.\gradlew.bat`。
-
-### CI 构建与发布
-
-- 预览包仅通过 GitHub Actions 手动构建。打开 `Build Preview`，点击 `Run workflow`，选择 `all`、平台（如 `linux`，构建两种架构）或具体架构（如 `linux-arm64`）。常规应用还可单选 Android、iOS、Web JS 或 Web Wasm，`all` 包含这些目标。构建产物可在运行详情的 `Artifacts` 下载，保留 14 天。
-- 正式发布使用 `Build and Release`，可手动运行，也可由 `vMAJOR.MINOR.PATCH` 标签触发。草稿附件包含所选平台的产物。
-
-## 工程结构
-
-| 目录 | 职责 |
-| --- | --- |
-| `core/` | 核心文件逻辑、设备连接、网络协议、数据存储与平台适配。 |
-| `app/shared/` | 各平台共享的 Compose 界面、页面与交互组件。 |
-| `app/desktopApp/` | Windows、macOS、Linux 桌面入口与打包配置。 |
-| `app/androidApp/` | Android 应用入口与构建配置。 |
-| `app/iosApp/` | iOS 应用入口、Xcode 工程与工作区。 |
-| `app/webApp/` | JavaScript 与 WebAssembly 浏览器入口。 |
+[提交问题](https://github.com/Qqv0V6ge/FolderSpan/issues)时，请附上版本、系统、复现步骤、预期与实际结果。请先遮盖截图和日志里的私人路径、访问密钥和账号信息。也欢迎[在爱发电支持项目](https://afdian.com/a/folderspan)。
 
 ## 开源许可
 
-普通版（`no-pro`）的自有代码采用 [Apache-2.0](LICENSE)。第三方组件保留各自许可，详见 [许可范围](LICENSING.md) 和 [第三方声明](THIRD_PARTY_NOTICES.txt)。独立的 `proMain` 子模块不在普通版授权范围内。
-
-## 问题反馈
-
-遇到问题或有改进建议，请提交 [GitHub Issue](https://github.com/Qqv0V6ge/FolderSpan/issues)。建议提供应用版本、操作系统、使用的平台或安装包类型、复现步骤，以及必要的截图或日志。
+普通版自有代码采用 [Apache License 2.0](LICENSE)。私有子模块 `proMain` 和 `plugin` 不在授权范围内。详见[许可范围](LICENSING.md)和[第三方声明](THIRD_PARTY_NOTICES.txt)。

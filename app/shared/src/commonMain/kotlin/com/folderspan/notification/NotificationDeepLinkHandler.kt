@@ -1,5 +1,6 @@
 package com.folderspan.notification
 
+import com.folderspan.handlePluginNotificationClick
 import com.folderspan.data.main.device.DeviceConnectType
 import com.folderspan.db.FolderSpanDatabase
 import com.folderspan.handleProNotificationClick
@@ -37,6 +38,7 @@ object NotificationDeepLinkHandler : KoinComponent {
         if (registered) return
         registered = true
         LocalNotifier.addClickListener { data: NotificationPayload ->
+            if (handlePluginNotificationClick(data, handlerScope) { getKoin() }) return@addClickListener
             if (handleProNotificationClick(data, mainState)) return@addClickListener
             val actionId = data[NotificationActionKeys.ACTION_ID]?.trim()
                 ?: NotificationActionKeys.ACTION_DEFAULT

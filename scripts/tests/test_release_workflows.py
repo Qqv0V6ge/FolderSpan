@@ -22,7 +22,7 @@ WORKFLOWS = ROOT / ".github" / "workflows"
 def step_script(workflow, name):
     step = workflow.split(f"      - name: {name}\n", 1)[1].split("\n      - name:", 1)[0]
     body = step.split("        run: |\n", 1)[1]
-    return textwrap.dedent(re.match(r"(?: {10}[^\n]*\n|\n)+", body).group())
+    return textwrap.dedent(re.match(r"(?: {10}[^\n]*(?:\n|$)|\n)+", body).group())
 
 
 class ReleaseWorkflowsTest(unittest.TestCase):
@@ -73,11 +73,23 @@ class ReleaseWorkflowsTest(unittest.TestCase):
             for platform, edition, name, content in (
                 ("windows-x64", "no-pro", "FolderSpan-1.2.3.msi", b"windows-x64"),
                 ("windows-x64", "pro", "FolderSpan-1.2.3.msi", b"windows-x64-pro"),
-                ("windows-arm64", "no-pro", "FolderSpan-1.2.3-windows-arm64.zip", b"windows-arm64"),
+                ("windows-arm64", "pro", "FolderSpan-1.2.3-windows-arm64.zip", b"windows-arm64-pro"),
                 ("linux-x64", "no-pro", "com.folderspan-1.2.3.tar.gz", b"linux-x64"),
+                ("linux-arm64", "no-pro", "com.folderspan-1.2.3.tar.gz", b"linux-arm64"),
+                ("linux-x64", "pro", "com.folderspan-1.2.3.tar.gz", b"linux-x64-pro"),
+                ("linux-arm64", "pro", "com.folderspan-1.2.3.tar.gz", b"linux-arm64-pro"),
+                ("macos-arm64", "pro", "FolderSpan-1.2.3.pkg", b"macos-arm64-pro"),
+                ("macos-x64", "pro", "FolderSpan-1.2.3.pkg", b"macos-x64-pro"),
             ):
                 target = root / f"release-desktop-{platform}-{edition}" / name
-                target.parent.mkdir()
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(content)
+            for name, content in (
+                ("androidApp-universal-release.apk", b"android-oss-universal"),
+                ("androidApp-arm64-v8a-release.apk", b"android-oss-arm64"),
+            ):
+                target = root / "release-android-no-pro" / name
+                target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(content)
             msiinfo = root / "msiinfo"
             msiinfo.write_text("#!/bin/sh\nprintf 'ProductCode\\t{PRODUCT}\\nUpgradeCode\\t{UPGRADE}\\nProductVersion\\t1.2.181\\n'\n")
@@ -89,25 +101,38 @@ class ReleaseWorkflowsTest(unittest.TestCase):
                 env=dict(os.environ, PATH=f"{root}{os.pathsep}{os.environ['PATH']}"), check=True,
             )
             with ZipFile(root / "FolderSpan-1.2.3-channel-recipes.zip") as bundle:
-                self.assertTrue({"aur/.SRCINFO", "aur/folderspan.desktop", "nix/package.nix"} <= set(bundle.namelist()))
+                self.assertTrue({
+                    "aur/.SRCINFO", "aur/folderspan.desktop", "nix/package.nix",
+                    "homebrew/Casks/folderspan.rb", "izzyondroid/com.folderspan.yml",
+                    "obtainium/folderspan-pro.json", "obtainium/folderspan-no-pro.json",
+                    "winget/FolderSpan.FolderSpan.locale.zh-CN.yaml",
+                } <= set(bundle.namelist()))
                 installer = bundle.read("winget/FolderSpan.FolderSpan.installer.yaml").decode()
-                self.assertIn("releases/download/v1.2.3/", installer)
-                self.assertIn(hashlib.sha256(b"windows-x64").hexdigest().upper(), installer)
+                self.assertIn("releases/download/v1.2.3/desktop-windows-x64-pro-FolderSpan-1.2.3.msi", installer)
+                self.assertIn(hashlib.sha256(b"windows-x64-pro").hexdigest().upper(), installer)
+                self.assertIn(hashlib.sha256(b"windows-arm64-pro").hexdigest().upper(), installer)
                 self.assertIn("{PRODUCT}", installer)
                 self.assertIn("{UPGRADE}", installer)
                 self.assertIn("DisplayVersion: 1.2.181", installer)
                 for name in ("FolderSpan.FolderSpan.yaml", "FolderSpan.FolderSpan.locale.en-US.yaml",
-                             "FolderSpan.FolderSpan.installer.yaml"):
+                             "FolderSpan.FolderSpan.locale.zh-CN.yaml", "FolderSpan.FolderSpan.installer.yaml"):
                     self.assertIn("PackageVersion: 1.2.181", bundle.read(f"winget/{name}").decode())
                 scoop = json.loads(bundle.read("scoop/bucket/folderspan.json"))
-                self.assertEqual(scoop["architecture"]["arm64"]["hash"], hashlib.sha256(b"windows-arm64").hexdigest())
+                self.assertEqual(scoop["architecture"]["arm64"]["hash"], hashlib.sha256(b"windows-arm64-pro").hexdigest())
+                self.assertEqual(scoop["license"]["identifier"], "Proprietary")
+                cask = bundle.read("homebrew/Casks/folderspan.rb").decode()
+                self.assertIn(hashlib.sha256(b"macos-arm64-pro").hexdigest(), cask)
+                self.assertIn(hashlib.sha256(b"macos-x64-pro").hexdigest(), cask)
                 fdroid = bundle.read("fdroid/metadata/com.folderspan.yml").decode()
                 self.assertIn("Disabled:", fdroid)
                 self.assertIn(f"commit: {commit}", fdroid)
                 self.assertIn("androidVersionCode=42", fdroid)
+                izzy = bundle.read("izzyondroid/com.folderspan.yml").decode()
+                self.assertIn(hashlib.sha256(b"android-oss-universal").hexdigest(), izzy)
+                self.assertIn(hashlib.sha256(b"android-oss-arm64").hexdigest(), izzy)
                 for channel, edition, package_id, content in (
-                    ("chocolatey", "no-pro", "folderspan", b"windows-x64"),
-                    ("chocolatey-pro", "pro", "folderspan-pro", b"windows-x64-pro"),
+                    ("chocolatey", "pro", "folderspan", b"windows-x64-pro"),
+                    ("chocolatey-standard", "no-pro", "folderspan-standard", b"windows-x64"),
                 ):
                     nuspec = bundle.read(f"{channel}/folderspan.nuspec").decode()
                     installer = bundle.read(f"{channel}/tools/chocolateyInstall.ps1").decode()
@@ -116,26 +141,30 @@ class ReleaseWorkflowsTest(unittest.TestCase):
                     self.assertIn(hashlib.sha256(content).hexdigest().upper(), installer)
                     if edition == "pro":
                         self.assertIn("/blob/v1.2.3/LICENSING.md", nuspec)
-                        self.assertNotIn("permanently free", nuspec)
-                for recipe in ("aur/PKGBUILD", "aur/.SRCINFO", "nix/package.nix"):
+                for recipe in ("aur/PKGBUILD", "aur/.SRCINFO"):
                     text = bundle.read(recipe).decode()
-                    self.assertIn(hashlib.sha256(b"linux-x64").hexdigest(), text)
+                    self.assertIn(hashlib.sha256(b"linux-x64-pro").hexdigest(), text)
+                    self.assertIn(hashlib.sha256(b"linux-arm64-pro").hexdigest(), text)
                     self.assertNotIn("THIRD_PARTY_NOTICES-2026-10-27", text)
+                nix = bundle.read("nix/package.nix").decode()
+                self.assertIn(hashlib.sha256(b"linux-x64").hexdigest(), nix)
+                self.assertIn(hashlib.sha256(b"linux-arm64").hexdigest(), nix)
+                self.assertNotIn("THIRD_PARTY_NOTICES-2026-10-27", nix)
                 subprocess.run(["bash", "-n"], input=bundle.read("aur/PKGBUILD"), check=True)
 
     def test_snap_stages_the_matching_edition_and_license(self):
         workflow = (WORKFLOWS / "build-release.yml").read_text()
         script = step_script(workflow, "Prepare strict Snap from the app image")
         for edition, name, license_type in (
-            ("no-pro", "folderspan", "Apache-2.0"),
-            ("pro", "folderspan-pro", "Proprietary"),
+            ("pro", "folderspan", "Proprietary"),
+            ("no-pro", "folderspan-standard", "Apache-2.0"),
         ):
             with self.subTest(edition=edition), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 app = root / "app/desktopApp/build/compose/binaries/main-release/app/FolderSpan"
                 app.mkdir(parents=True)
                 (app / "launcher").write_text(edition)
-                for source in ("packaging/snap/snapcraft.yaml", "packaging/linux/folderspan.desktop"):
+                for source in ("packaging/linux/folderspan.desktop", "scripts/ci/prepare-release-channel-recipes.py"):
                     target = root / source
                     target.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copyfile(ROOT / source, target)
@@ -176,6 +205,14 @@ class ReleaseWorkflowsTest(unittest.TestCase):
             git("-c", "user.name=Test", "-c", "user.email=test@example.test",
                 "tag", "-a", "v1.2.4", "-m", "Annotated release")
             git("remote", "add", "origin", str(root))
+            for name, ok in (("v1.2.3", True), ("v2.0.0", False)):
+                with self.subTest(trigger=name):
+                    result = subprocess.run(
+                        ["bash", "-eo", "pipefail", "-c", script], cwd=root, capture_output=True,
+                        env=dict(os.environ, RELEASE_TAG="v1.2.3", RELEASE_SHA=current_sha,
+                                 REBUILD="false", GITHUB_REF_TYPE="tag", GITHUB_REF_NAME=name),
+                    )
+                    self.assertEqual(result.returncode == 0, ok, result.stdout)
             for tag, sha, should_succeed in (
                 ("v1.2.5", current_sha, True),
                 ("v1.2.3", current_sha, True),
@@ -187,13 +224,44 @@ class ReleaseWorkflowsTest(unittest.TestCase):
                     result = subprocess.run(
                         ["bash", "-e", "-o", "pipefail", "-c", script], cwd=root,
                         capture_output=True, text=True,
-                        env=dict(os.environ, RELEASE_TAG=tag, GITHUB_SHA=sha),
+                        env=dict(os.environ, RELEASE_TAG=tag, RELEASE_SHA=sha, REBUILD="false",
+                                 GITHUB_REF_TYPE="branch", GITHUB_REF_NAME="master"),
                     )
                     self.assertEqual(result.returncode == 0, should_succeed, result.stderr + result.stdout)
                     if not should_succeed:
                         self.assertIn(tag, result.stdout)
                         self.assertIn(current_sha, result.stdout)
                         self.assertIn(sha, result.stdout)
+
+    def test_existing_tag_rebuild_uses_the_tag_commit_instead_of_the_dispatch_commit(self):
+        workflow = (WORKFLOWS / "build-release.yml").read_text()
+        script = step_script(workflow, "Resolve immutable release source")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            def git(*args):
+                return subprocess.check_output(["git", *args], cwd=root, text=True).strip()
+
+            git("init", "--quiet")
+            for title in ("source", "workflow"):
+                git("-c", "user.name=Test", "-c", "user.email=test@example.test",
+                    "commit", "--quiet", "--allow-empty", "-m", title)
+            original = git("rev-parse", "HEAD^")
+            git("tag", "v2.0.0", original)
+            for version, branch, ok in (("2.0.1", "master", False), ("2.0.0", "other", False),
+                                        ("2.0.0", "master", True)):
+                with self.subTest(version=version, branch=branch):
+                    out = root / "output"
+                    result = subprocess.run(
+                        ["bash", "-eo", "pipefail", "-c", script], cwd=root, capture_output=True,
+                        env=dict(os.environ, REBUILD="true", VERSION=version, DEFAULT_BRANCH="master",
+                                 GITHUB_REF="refs/heads/" + branch, GITHUB_OUTPUT=str(out)),
+                    )
+                    self.assertEqual(result.returncode == 0, ok, result.stderr)
+            self.assertEqual(out.read_text().strip(), "sha=" + original)
+            self.assertEqual(git("rev-parse", "HEAD"), original)
+        self.assertEqual(workflow.count("ref: ${{ needs.prepare.outputs.source_sha }}"), 4)
+        self.assertEqual(workflow.count("source_sha: ${{ needs.prepare.outputs.source_sha }}"), 2)
+        self.assertNotIn("$GITHUB_SHA", workflow)
 
     def test_application_rebuild_retargets_only_an_untagged_draft(self):
         workflow = (WORKFLOWS / "build-release.yml").read_text()
@@ -217,7 +285,7 @@ gh() {
                 result = subprocess.run(
                     ["bash", "-e", "-o", "pipefail", "-c", stub + script], cwd=root,
                     capture_output=True, text=True,
-                    env=dict(os.environ, RELEASE_TAG="v1.2.3", GITHUB_SHA="new-commit", IS_DRAFT=is_draft,
+                    env=dict(os.environ, RELEASE_TAG="v1.2.3", RELEASE_SHA="new-commit", IS_DRAFT=is_draft,
                              EXISTING_TAG=tag_exists, GH_CALL_LOG=str(calls),
                              GITHUB_STEP_SUMMARY=str(root / "summary")),
                 )
@@ -237,6 +305,49 @@ gh() {
         patterns = re.findall(r'^      - "([^"]+)"$', triggers, re.M)
         self.assertTrue(any(fnmatch.fnmatchcase("v1.2.3", pattern) for pattern in patterns))
         self.assertFalse(any(fnmatch.fnmatchcase("headless-v1.2.3", pattern) for pattern in patterns))
+
+    def test_ios_hold_only_affects_selected_tag_and_keeps_manual_build(self):
+        ios = (WORKFLOWS / "build-release.yml").read_text().split("\n  ios:\n", 1)[1].split("    needs:", 1)[0]
+        self.assertIn("github.event_name == 'workflow_dispatch' && inputs.build_ios", ios)
+        self.assertIn("github.event_name != 'workflow_dispatch' && github.ref_name != vars.DEFER_IOS_TAG", ios)
+
+    def test_headless_apple_silicon_cross_build_checks_output_architecture(self):
+        workflow = (WORKFLOWS / "package-native-headless.yml").read_text()
+        self.assertIn('"os":"macos-15-intel","label":"macos-arm64","target":"aarch64-apple-darwin"', workflow)
+        self.assertIn('lipo "target/$RUST_TARGET/release/folderspan-headless" -verify_arch arm64', workflow)
+
+    def test_ios_pro_prepares_kotlin_native_before_archive(self):
+        workflow = (WORKFLOWS / "apple-store-pro.yml").read_text()
+        setup, archive = workflow.split("      - name: Archive and export signed iOS IPA", 1)
+        step = "Prepare Kotlin/Native compiler for iOS Pro"
+        self.assertIn(f"- name: {step}\n        if: matrix.platform == 'ios' && env.APPLE_EDITION == 'pro'", setup)
+        script = step_script(setup, step)
+        self.assertIn("-PincludeProMain=false :app:shared:downloadKotlinNativeDistribution", script)
+        self.assertIn("ios-owner-runtime-113.lock.json", script)
+        self.assertLess(script.index("-Pkotlin.native.version="), script.index("graphics_konanc="))
+        self.assertLess(script.index("graphics_konanc="), script.rindex('"${download[@]}"'))
+        self.assertIn('test -x "$(cat app/shared/build/konan.txt)/bin/konanc"', script)
+        self.assertLess(script.index(":plugin:graphics:prepareGraphicsNestedArrayCarriers"),
+                        script.index(":plugin:graphics:buildGraphicsWebInterfaceDefaultSuperCarrier"))
+        self.assertNotIn("GITHUB_ENV", script)
+        self.assertIn('if [[ "$APPLE_EDITION" == pro ]]', archive)
+        self.assertIn("-Dorg.gradle.configuration-cache=false", archive)
+        self.assertIn("-Dorg.gradle.project.folderspan.graphics.ios.konanc=$GRAPHICS_KONANC", archive)
+        self.assertIn('GRADLE_OPTS="$GRADLE_OPTS" archive', archive)
+        self.assertNotIn("includeProMain=false", archive)
+
+    def test_ios_tag_rebuilds_can_finish_across_workflow_fixes(self):
+        release = (WORKFLOWS / "build-release.yml").read_text()
+        group = release.split("\nconcurrency:\n", 1)[1].split("\n", 1)[0]
+        self.assertIn("inputs.rebuild_tag && inputs.build_ios && !inputs.create_draft && github.sha || github.ref", group)
+
+    def test_ios_pro_builds_quickjs_with_python_tar_filters_before_xcode(self):
+        workflow = (WORKFLOWS / "apple-store-pro.yml").read_text()
+        setup = workflow.split("      - name: Archive and export signed iOS IPA", 1)[0]
+        python = setup.split("      - uses: actions/setup-python@v6", 1)[1]
+        self.assertIn("python-version: '3.12'", python)
+        self.assertIn("IOS_NATIVE_XCFRAMEWORKS_ROOT: ${{ github.workspace }}/build/ios-native-xcframeworks", setup)
+        self.assertIn(":plugin:quickjs-patched:buildOwnedQuickJsIosArm64", python)
 
     def test_application_ios_workflows_reuse_signing_and_route_ipa(self):
         preview = (WORKFLOWS / "build-preview.yml").read_text()
@@ -277,7 +388,7 @@ gh() {
                 result = subprocess.run(
                     ["bash", "-e", "-o", "pipefail", "-c", script], cwd=root, capture_output=True, text=True,
                     env=dict(os.environ, BUILD_IOS="true", ORG_GRADLE_PROJECT_releaseVersion="1.1.2",
-                             GITHUB_REPOSITORY="test/FolderSpan", GITHUB_SHA="a" * 40),
+                             GITHUB_REPOSITORY="test/FolderSpan", RELEASE_SHA="a" * 40),
                 )
                 self.assertEqual(result.returncode == 0, (pro, ordinary) == (1, 1), result.stdout + result.stderr)
                 if (pro, ordinary) == (1, 1):

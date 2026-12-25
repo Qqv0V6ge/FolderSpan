@@ -83,6 +83,7 @@ class FileSelectorPathMemoryTest : ChineseLocalizationTest() {
                     }
                 }
 
+                // 1. 进入 plugins-dir 子目录并点击确认，保存 test_feature_a 路径
                 val folderAEntry = hasTestTag("file-selector-entry:$featureADir")
                 waitUntilAtLeastOneExists(folderAEntry, timeoutMillis = 10_000)
                 onNodeWithTag("file-selector-entry:$featureADir").performClick()
@@ -101,10 +102,12 @@ class FileSelectorPathMemoryTest : ChineseLocalizationTest() {
                     assertNull(SettingsUtils.getFileSelectorLastPath("test_feature_b", "local"))
                 }
 
+                // 2. 再次打开同一功能 test_feature_a，自动进入上次确认时的目录 featureADir
                 runOnIdle { dialogMode = "featureA-reopen" }
                 waitUntilAtLeastOneExists(nestedEntry, timeoutMillis = 10_000)
                 onNodeWithTag("file-selector-entry:$featureASub").assertIsDisplayed()
 
+                // 3. 在弹窗内切换到 picked-pack 但点击取消，不覆盖已记忆路径
                 onNodeWithTag("file-selector-entry:$featureASub").performClick()
                 onNodeWithText(AppStrings.ui_cancel).performClick()
                 runOnIdle {
@@ -114,12 +117,14 @@ class FileSelectorPathMemoryTest : ChineseLocalizationTest() {
                     )
                 }
 
+                // 4. 打开另一功能 test_feature_b，仍打开其自身的默认目录 root，不串用 test_feature_a 的目录
                 runOnIdle { dialogMode = "featureB-open" }
                 val folderBEntry = hasTestTag("file-selector-entry:$featureBDir")
                 waitUntilAtLeastOneExists(folderBEntry, timeoutMillis = 10_000)
                 onNodeWithTag("file-selector-entry:$featureBDir").assertIsDisplayed()
                 onNodeWithText(AppStrings.ui_cancel).performClick()
 
+                // 5. 若已记忆目录已被删除，重新打开自动安全回退到默认目录 root
                 runOnIdle {
                     featureADir.toFile().deleteRecursively()
                     dialogMode = "featureA-cancel"

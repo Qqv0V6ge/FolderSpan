@@ -1,44 +1,37 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Candidate for automated installation validation; not yet submitted to Chocolatey. -->
+<!-- FolderSpan Pro Windows x64 MSI wrapper for Chocolatey (non-open-source platform -> Pro edition). -->
 <!-- Format baseline: Chocolatey CLI 2.7.4 official NuspecTemplate.cs. -->
-<!-- https://raw.githubusercontent.com/chocolatey/choco/2.7.4/src/chocolatey/infrastructure.app/templates/NuspecTemplate.cs -->
 <package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
   <metadata>
     <id>folderspan</id>
-    <version>1.0.1</version>
-    <title>FolderSpan</title>
+    <version>2.0.0</version>
+    <title>FolderSpan (Pro)</title>
     <authors>FolderSpan</authors>
     <owners>FolderSpan</owners>
     <projectUrl>https://folderspan.com</projectUrl>
-    <!-- Standard-edition own code: Apache-2.0 publicly verified at tag v1.0.1; third-party terms apply separately. -->
-    <licenseUrl>https://github.com/Qqv0V6ge/FolderSpan/blob/v1.0.1/LICENSE</licenseUrl>
-    <!-- Decide requireLicenseAcceptance from the actual approved application terms; do not infer it from price. -->
+    <licenseUrl>https://github.com/Qqv0V6ge/FolderSpan/blob/v2.0.0/LICENSING.md</licenseUrl>
     <projectSourceUrl>https://github.com/Qqv0V6ge/FolderSpan</projectSourceUrl>
-    <packageSourceUrl>https://github.com/Qqv0V6ge/FolderSpan/tree/codex/channel-validation/packaging/chocolatey</packageSourceUrl>
+    <packageSourceUrl>https://github.com/Qqv0V6ge/FolderSpan/tree/v2.0.0/packaging/chocolatey</packageSourceUrl>
+    <docsUrl>https://folderspan.com/docs/client/next/intro/</docsUrl>
     <bugTrackerUrl>https://github.com/Qqv0V6ge/FolderSpan/issues</bugTrackerUrl>
-    <summary>Manage files, connect remote storage, and share across devices.</summary>
-    <description><![CDATA[FolderSpan is a cross-platform file manager and sharing tool. Browse local files, access connected devices and remote storage, share files through links, and create file sync tasks.
+    <summary>Cross-platform file manager, remote storage client, download manager, and plugin workspace (Pro edition).</summary>
+    <description><![CDATA[FolderSpan Pro is a cross-platform file manager and file sharing tool. Browse local files, access connected devices and remote storage, download files from URLs, create folder sync tasks, and extend workflows with plugins.
 
 Features
-- Manage files: browse, search, filter, switch between list and grid views, and copy, move, rename or delete files and folders.
-- Return to frequently used locations with bookmarks, favorites and recent history.
-- Connect to FTP, SFTP, SMB, WebDAV and S3 storage.
-- Discover devices on your local network, browse shared files and transfer files between devices.
-- Share files or folders through a local address or QR code so recipients can browse them in a web browser.
-- Create and manage file sync tasks and view their progress.
+- Manage local files: browse, search, filter, switch between list and grid views, and organize with bookmarks, favorites, and recent history.
+- Connect to FTP, SFTP, SMB, WebDAV, S3, and official cloud storage integrations.
+- Discover devices on your local network, transfer files between authorized devices, or share files and folders through a local browser link or QR code.
+- Download files from HTTP/HTTPS links with resumable transfers and delivery to local, device, or remote storage targets.
+- Create and monitor folder sync tasks across storage locations.
+- Access Pro capabilities including the plugin marketplace, account settings sync, and cross-network WebRTC rooms.
 
-The standard edition is permanently free, contains no ads or in-app purchases, and does not require a FolderSpan account. FolderSpan does not proactively send usage statistics or crash logs to the developer. Connections and transfers you initiate still exchange the data needed by the receiving device or remote storage service.
+Local file management works without signing in. Pro modules and third-party components retain their own license terms as documented in LICENSING.md.
 
-Available protocols, file access and native capabilities vary by platform. Local link sharing requires the devices to be on the same local network and the sender to keep the sharing service running. The web frontend requires Headless Runtime. Headless tasks are managed through the browser; continued execution is not guaranteed after closing the page or disconnecting the session.
-
-Current standard-edition releases support Android, Windows, macOS and Linux. See the download page for package choices and known limitations.
-
-This Chocolatey package targets the standard-edition Windows x64 MSI. Other platforms and package formats are not installed by this package.]]></description>
-    <releaseNotes>https://github.com/Qqv0V6ge/FolderSpan/releases/tag/v1.0.1</releaseNotes>
-    <tags>folderspan file-manager file-transfer lan remote-storage sync ftp sftp smb webdav s3</tags>
+This Chocolatey package installs the Windows x64 Pro MSI (product version 2.0.361 for FolderSpan 2.0.0).]]></description>
+    <releaseNotes>https://github.com/Qqv0V6ge/FolderSpan/releases/tag/v2.0.0</releaseNotes>
+    <tags>folderspan file-manager file-transfer lan remote-storage sync download-manager ftp sftp smb webdav s3</tags>
   </metadata>
   <files>
-    <!-- Exact staged filenames are intentional: the .in drafts are not packaged automatically. -->
     <file src="tools\chocolateyInstall.ps1" target="tools" />
     <file src="tools\VERIFICATION.txt" target="tools" />
   </files>

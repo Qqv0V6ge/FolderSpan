@@ -3,6 +3,9 @@ name: Upload Pro Apple builds
 on:
   workflow_call:
     inputs:
+      source_sha:
+        type: string
+        required: false
       edition:
         type: string
         default: pro
@@ -19,6 +22,8 @@ on:
         required: true
         type: number
     secrets:
+      PLUGIN_REPOSITORY_TOKEN:
+        required: false
       PROMAIN_REPOSITORY_TOKEN:
         required: true
       APPLE_TEAM_ID:
@@ -78,7 +83,7 @@ jobs:
     name: ${{ matrix.platform == 'ios' && 'iOS' || 'macOS' }} App Store (${{ inputs.edition == 'no-pro' && 'no-pro' || 'Pro' }})
     # The iOS Kotlin/Native release linker needs more heap than the 7 GB arm64 runner can spare.
     runs-on: ${{ matrix.platform == 'ios' && 'macos-26-intel' || 'macos-26' }}
-    timeout-minutes: 120
+    timeout-minutes: ${{ matrix.platform == 'ios' && inputs.edition != 'no-pro' && 180 || 120 }}
     concurrency:
       group: apple-store-${{ inputs.edition || 'pro' }}-${{ inputs.version }}-${{ inputs.build_number }}-${{ matrix.platform }}
       cancel-in-progress: false
@@ -92,6 +97,7 @@ jobs:
       APPLE_VERSION: ${{ inputs.version }}
       APPLE_BUILD_NUMBER: ${{ inputs.build_number }}
       ORG_GRADLE_PROJECT_includeProMain: ${{ (inputs.edition || 'pro') == 'pro' }}
+      FOLDERSPAN_PLUGIN_PLATFORM_PUBLIC_KEYS: ${{ vars.FOLDERSPAN_PLUGIN_PLATFORM_PUBLIC_KEYS || '{}' }}
       ORG_GRADLE_PROJECT_folderspanBuildType: release
     steps:
       - name: Validate Apple version and build number
@@ -116,9 +122,14 @@ jobs:
           echo "ORG_GRADLE_PROJECT_releaseVersion=$gradle_version" >> "$GITHUB_ENV"
       - uses: actions/checkout@v6
         with:
-          token: ${{ (inputs.edition || 'pro') == 'pro' && secrets.PROMAIN_REPOSITORY_TOKEN || github.token }}
+          ref: ${{ inputs.source_sha || github.sha }}
           persist-credentials: false
-          submodules: ${{ (inputs.edition || 'pro') == 'pro' }}
+      - name: Check out pinned Pro and plugin sources
+        if: ${{ (inputs.edition || 'pro') == 'pro' }}
+        uses: ./.github/actions/checkout-private-sources
+        with:
+          pro-token: ${{ secrets.PROMAIN_REPOSITORY_TOKEN }}
+          plugin-token: ${{ secrets.PLUGIN_REPOSITORY_TOKEN }}
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -171,21 +182,55 @@ jobs:
         with:
           path: build/ios-native-xcframeworks
           key: ${{ steps.native-cache.outputs.cache-primary-key }}
+      - uses: actions/setup-python@v6
+        if: matrix.platform == 'ios' && env.APPLE_EDITION == 'pro'
+        with:
+          python-version: '3.12'
+      - name: Prepare Kotlin/Native compiler for iOS Pro
+        if: matrix.platform == 'ios' && env.APPLE_EDITION == 'pro'
+        id: kotlin-native
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+          IOS_NATIVE_XCFRAMEWORKS_ROOT: ${{ github.workspace }}/build/ios-native-xcframeworks
+        shell: bash
+        run: |
+          download=(./gradlew --no-daemon --no-configuration-cache --max-workers=2
+            -PincludeProMain=false :app:shared:downloadKotlinNativeDistribution)
+          # Graphics pins its own compiler. Leave konan.txt pointing to the app compiler for the media plugin.
+          version=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["compilerVersion"])' \
+            < plugin/graphics/worker-test/ios-owner-runtime-113.lock.json)
+          "${download[@]}" -Pkotlin.native.version="$version"
+          graphics_konanc="$(cat app/shared/build/konan.txt)/bin/konanc"
+          test -x "$graphics_konanc"
+          echo "konanc=$graphics_konanc" >> "$GITHUB_OUTPUT"
+          "${download[@]}"
+          test -x "$(cat app/shared/build/konan.txt)/bin/konanc"
+          # Resolve the compiler JARs before the plugin reads them. Xcode's Python lacks QuickJS tar filters.
+          ./gradlew --no-daemon --no-configuration-cache --max-workers=2 \
+            :plugin:graphics:prepareGraphicsNestedArrayCarriers \
+            :plugin:graphics:buildGraphicsWebInterfaceDefaultSuperCarrier \
+            :plugin:quickjs-patched:buildOwnedQuickJsIosArm64
       - name: Archive and export signed iOS IPA
         if: matrix.platform == 'ios'
         env:
           IOS_NATIVE_XCFRAMEWORKS_ROOT: ${{ github.workspace }}/build/ios-native-xcframeworks
           GRADLE_OPTS: -Dorg.gradle.jvmargs=-Xmx8g -Dorg.gradle.workers.max=2
+          GRAPHICS_KONANC: ${{ steps.kotlin-native.outputs.konanc }}
         shell: bash
         run: |
           bash scripts/verify-ios-native-libs.sh "$IOS_NATIVE_XCFRAMEWORKS_ROOT"
+          if [[ "$APPLE_EDITION" == pro ]]; then
+            # The media task cannot be serialized and graphics KLIBs only exist at execution time.
+            test -x "$GRAPHICS_KONANC"
+            GRADLE_OPTS+=" -Dorg.gradle.configuration-cache=false -Dorg.gradle.project.folderspan.graphics.ios.konanc=$GRAPHICS_KONANC"
+          fi
           xcodebuild -workspace app/iosApp/iosApp.xcworkspace -scheme iosApp \
             -configuration Release -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/FolderSpan.xcarchive" \
             -xcconfig "$APPLE_SIGNING_DIR/ios-signing.xcconfig" \
             IOS_NATIVE_XCFRAMEWORKS_ROOT="$IOS_NATIVE_XCFRAMEWORKS_ROOT" \
             TEAM_ID= MARKETING_VERSION="$APPLE_VERSION" CURRENT_PROJECT_VERSION="$APPLE_BUILD_NUMBER" \
-            OTHER_CODE_SIGN_FLAGS="--keychain $APPLE_KEYCHAIN" archive
+            OTHER_CODE_SIGN_FLAGS="--keychain $APPLE_KEYCHAIN" GRADLE_OPTS="$GRADLE_OPTS" archive
           xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/FolderSpan.xcarchive" \
             -exportOptionsPlist "$APPLE_SIGNING_DIR/ExportOptions.plist" \
             -exportPath "$RUNNER_TEMP/app-store"

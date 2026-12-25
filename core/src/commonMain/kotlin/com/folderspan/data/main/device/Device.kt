@@ -186,6 +186,8 @@ data class Device(
                 .getOrDefault(HttpTransferStatus.default())
         }
 
+        suspend fun getDirectories() = getPathClient().getDirectories()
+
         suspend fun getRootPaths(): Result<List<PathInfo>> {
             return try {
                 getPathClient().getRootPaths()

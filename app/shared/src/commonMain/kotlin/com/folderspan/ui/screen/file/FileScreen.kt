@@ -1,6 +1,8 @@
 package com.folderspan.ui.screen.file
 
 import strings.AppStrings
+import com.folderspan.PluginFileFeedbackEffect
+import com.folderspan.pluginFileMenuActionsProvider
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Box
@@ -105,6 +107,7 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
     DisposableEffect(thumbnailLoader) {
         onDispose(thumbnailLoader::close)
     }
+    PluginFileFeedbackEffect(snackbarHostState)
     val homeState = koinInject<HomeState>()
 
     val taskState = koinInject<TaskState>()
@@ -187,6 +190,7 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
     }
 
     val scope = rememberCoroutineScope()
+    val pluginFileActions = pluginFileMenuActionsProvider(scope) { snackbarHostState.showSnackbar(it) }
     val initialScrollPosition = remember(scrollLocation) {
         fileState.getScrollPosition(scrollLocation)
     }
@@ -390,7 +394,8 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
                 isSelected && isPasteMoveFile -> FileItemOperationStatus.Move
                 else -> null
             }
-            val hasMenuPermission = hasAnyFileCardMenuPermission(
+            val pluginActions = pluginFileActions(listOf(item), deskType, path)
+            val hasMenuPermission = pluginActions.isNotEmpty() || hasAnyFileCardMenuPermission(
                 basePermission = baseMenuPermission,
                 file = item,
                 isFileChecked = isSelected,
@@ -426,7 +431,9 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
                         if (item.isDirectory) {
                             fileState.updatePath(item)
                         } else {
-                            homeState.openFile(item)
+                            homeState.openFile(item) { error ->
+                                snackbarHostState.showLatestSnackbar(error.message ?: AppStrings.ui_source_endpoint_unavailable)
+                            }
                         }
                     }
                 }
@@ -472,6 +479,7 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
                     )
                     FileMenu(
                         permission = menuPermission,
+                        pluginActions = pluginActions,
                         isFavorite = currentFavorites.contains(item.path),
                         showTrigger = false,
                         expanded = true,

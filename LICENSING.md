@@ -2,7 +2,7 @@
 
 普通版（`no-pro`）的 FolderSpan 自有代码采用 [Apache License 2.0](LICENSE)。发布者于 2026-10-21 确认采用；各源文件已有的第三方版权与许可声明继续有效。
 
-`proMain/` 是独立子模块，不属于本次普通版 Apache-2.0 授权范围。普通版构建使用 `-PincludeProMain=false`。第三方库、复制代码、数据和图形资源按其各自的原许可证使用；根 LICENSE 不为它们重新授权。Apache-2.0 第 6 条也不授予 FolderSpan 名称或标志的商标权。
+`proMain/` 和 `plugin/` 是独立私有子模块，不属于本次普通版 Apache-2.0 授权范围。普通版构建使用 `-PincludeProMain=false`。第三方库、复制代码、数据和图形资源按其各自的原许可证使用；根 LICENSE 不为它们重新授权。Apache-2.0 第 6 条也不授予 FolderSpan 名称或标志的商标权。
 
 [NOTICE](NOTICE) 说明产品范围；[THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt) 汇集组件和上游原文；[third-party](third-party/README.md) 保留声明生成需要的组件索引、来源、适用平台和原文摘要。审计过程资料与发布代码分开保存。JNA 采用其 Apache-2.0 许可选项，Zstandard 采用 BSD 选项；这些选择不会更改相应上游的双许可文本。
 

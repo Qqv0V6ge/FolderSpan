@@ -4,7 +4,7 @@ import io.github.skeptick.libres.LibresSettings
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 
-abstract class ChineseLocalizationTest {
+abstract class ChineseLocalizationTest : PlatformUiTest() {
     @BeforeTest
     fun useSimplifiedChineseResources() {
         LibresSettings.languageCode = "zhHans"

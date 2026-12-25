@@ -12,6 +12,7 @@ import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.main.DiskBase
 import com.folderspan.data.main.Local
 import com.folderspan.data.main.device.Device
+import com.folderspan.data.main.network.ChunkReadableNetworkAccess
 import com.folderspan.data.main.network.Network
 import com.folderspan.data.main.network.NetworkAccess
 import com.folderspan.data.main.share.Share
@@ -21,6 +22,8 @@ import com.folderspan.extensions.fileOperationKey
 import com.folderspan.service.webui.WebUiAttachment
 import com.folderspan.service.mcp.file.FileEndpointRef
 import com.folderspan.service.mcp.file.validateEndpointLeafName
+import com.folderspan.ui.state.main.SyncEndpointType
+import com.folderspan.ui.state.main.readSyncEndpointSha256
 import com.folderspan.ui.state.main.Task
 import com.folderspan.ui.state.main.TaskType
 import com.folderspan.ui.state.main.parentPathOf
@@ -255,6 +258,14 @@ internal class FileCopyDestinationController(private val fileState: FileState) {
     private suspend fun digest(context: Context, file: FileSimpleInfo): String? {
         if (file.isDirectory) return null
         validateBindings(context)
+        if (file.protocol == FileProtocol.Network) {
+            val network = desk(context, file)
+            if (network is ChunkReadableNetworkAccess) {
+                val task = Task(TaskType.Copy, status = StatusEnum.LOADING, protocol = file.protocol, protocolId = file.protocolId)
+                return readSyncEndpointSha256(SyncEndpointType.Network, network, file, task,
+                    ensureRunning = { validateBindings(context) }).getOrThrow()
+            }
+        }
         val source = fileState.openEditorContent(file, canWrite = false).getOrThrow()
         return try {
             storageUploadSourceDigest(source.size, { validateBindings(context) }, source::readRange)

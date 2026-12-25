@@ -22,6 +22,7 @@ internal const val DEVICE_SESSION_RPC_IDENTIFY = "Identify"
 internal const val DEVICE_SESSION_RPC_THEME = "Theme"
 internal const val DEVICE_SESSION_RPC_LIST_PATH = "ListPath"
 internal const val DEVICE_SESSION_RPC_ROOT_PATHS = "RootPaths"
+internal const val DEVICE_SESSION_RPC_DIRECTORIES = "Directories"
 internal const val DEVICE_SESSION_RPC_PATH_EXISTS = "PathExists"
 internal const val DEVICE_SESSION_RPC_CREATE_DIRECTORY = "CreateDirectory"
 internal const val DEVICE_SESSION_RPC_DELETE_DIRECTORY = "DeleteDirectory"
@@ -152,6 +153,7 @@ internal data class DeviceSessionConnectResponse(
     @ProtoNumber(3) val recommendedChunkBytes: Int,
     @ProtoNumber(4) val archiveCapabilities: FolderSpanArchiveStreamCapabilities,
     @ProtoNumber(5) val supportsTransferFeedback: Boolean = false,
+    @ProtoNumber(6) val supportsWebRtcShare: Boolean = false,
 ) {
     init {
         require(maxFileStreams > 0) { "maxFileStreams must be positive" }

@@ -285,3 +285,5 @@ internal actual object NativePathUtils {
         return value?.longLongValue ?: 0L
     }
 }
+
+actual val defaultRemoteOpenDirectory: String get() = PathUtils.getCachePath()

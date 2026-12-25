@@ -26,7 +26,7 @@ tasks.matching { it.name.startsWith("cinteropLibsmb2Ios") }.configureEach {
 
 val appReleaseVersion = providers.gradleProperty("releaseVersion")
     .map { item -> item.removePrefix("v") }
-    .orElse("1.0.0")
+    .orElse("2.0.0")
 val debugGatewayBaseUrl = "https://api.folderspan.com"
 val releaseGatewayBaseUrl = "https://api.folderspan.com"
 val debugHttpProxyUrl = ""
@@ -67,6 +67,10 @@ buildConfig {
     buildConfigField("GATEWAY_BASE_URL", gatewayBaseUrl)
     buildConfigField("HTTP_PROXY_URL", httpProxyUrl)
     buildConfigField("API_HOST_HEADER", apiHostHeader)
+    buildConfigField("PLUGIN_DEVELOPMENT_ORIGIN", providers.gradleProperty("pluginDevelopmentOrigin").orElse("https://folderspan.com"))
+    buildConfigField("PAYMENT_CHECKOUT_ORIGIN", "https://pay.folderspan.com")
+    buildConfigField("PLUGIN_PLATFORM_PUBLIC_KEYS",
+        providers.environmentVariable("FOLDERSPAN_PLUGIN_PLATFORM_PUBLIC_KEYS").filter { it.isNotBlank() }.orElse("{}"))
 }
 
 val kotlinVersion = libs.versions.kotlin.get()
@@ -330,7 +334,9 @@ kotlin {
     android {
         namespace = "com.folderspan.core"
         testNamespace = providers.gradleProperty("deviceTestApplicationId").orNull
-        compileSdk = libs.versions.android.compileSdk.get().toInt()
+        compileSdk {
+            version = release(libs.versions.android.compileSdk.get().toInt()) { minorApiLevel = 1 }
+        }
         minSdk = libs.versions.android.minSdk.get().toInt()
 
         compilerOptions {
@@ -342,7 +348,9 @@ kotlin {
         withHostTest {
             isIncludeAndroidResources = true
         }
-        withDeviceTest {
+        withDeviceTestBuilder {
+            sourceSetTreeName = "test"
+        }.configure {
             applicationId = providers.gradleProperty("deviceTestApplicationId").orNull
             instrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
             execution = "HOST"
@@ -641,7 +649,6 @@ kotlin {
             implementation(libs.multiplatform.settings.test)
         }
         getByName("androidDeviceTest").apply {
-            dependsOn(getByName("commonTest"))
             dependencies {
                 implementation(libs.androidx.test.ext.junit)
                 implementation(libs.androidx.test.runner)
@@ -665,6 +672,7 @@ kotlin {
             implementation(libs.androidx.material3)
             implementation(libs.androidx.activity.compose)
             implementation(libs.tink.android)
+            implementation(libs.ktor.client.okhttp)
             implementation(libs.androidx.datastore.preferences)
             implementation(libs.sqldelight.driver.android)
             implementation(libs.shizuku.api)

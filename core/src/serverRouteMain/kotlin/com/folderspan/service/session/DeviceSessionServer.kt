@@ -313,6 +313,7 @@ internal class DeviceSessionServer(
             DEVICE_SESSION_RPC_THEME -> ok(request, ProtoBufCodec.encode(handleTheme(request.payload)))
             DEVICE_SESSION_RPC_LIST_PATH -> result(request, dispatcher.pathService.list(requireToken(), ProtoBufCodec.decode(request.payload)))
             DEVICE_SESSION_RPC_ROOT_PATHS -> result(request, dispatcher.pathService.rootPaths(requireToken()))
+            DEVICE_SESSION_RPC_DIRECTORIES -> result(request, dispatcher.pathService.directories(requireToken()))
             DEVICE_SESSION_RPC_PATH_EXISTS -> result(request, dispatcher.pathService.exists(requireToken(), ProtoBufCodec.decode(request.payload)))
             DEVICE_SESSION_RPC_CREATE_DIRECTORY -> result(request, dispatcher.pathService.createDirectory(requireToken(), ProtoBufCodec.decode(request.payload)))
             DEVICE_SESSION_RPC_DELETE_DIRECTORY -> result(request, dispatcher.pathService.deleteDirectory(requireToken(), ProtoBufCodec.decode(request.payload)))
@@ -437,6 +438,7 @@ internal class DeviceSessionServer(
             recommendedChunkBytes = sessionPlan.recommendedChunkBytes(),
             archiveCapabilities = FolderSpanArchiveStreamCapabilities.local(),
             supportsTransferFeedback = !downloadDeliveryOnly,
+            supportsWebRtcShare = approvalContext is DeviceSessionServerApprovalContext.Preapproved && !downloadDeliveryOnly,
         )
         return DeviceSessionControlResponse(
             requestId = request.requestId,

@@ -7,13 +7,14 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.v2.runComposeUiTest
+import com.folderspan.test.PlatformUiTest
 import com.folderspan.ui.state.main.CrashActionAvailability
 import com.folderspan.ui.state.main.CrashInfo
 import com.folderspan.ui.state.main.toScreenState
 import kotlin.test.Test
 
 @OptIn(ExperimentalTestApi::class)
-class CrashScreenFeedbackTest {
+class CrashScreenFeedbackTest : PlatformUiTest() {
     @Test
     fun feedbackButtonVisibleOnlyWhenCaptureIsOn() = runComposeUiTest {
         val state = CrashInfo("Boom", "failed", "stack").toScreenState(

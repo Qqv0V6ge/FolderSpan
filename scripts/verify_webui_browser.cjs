@@ -29,7 +29,7 @@ async function main() {
             const prefix = `runtime:${runtime.url.length}:${runtime.url}:`;
             const defaults = {
                 'settings.app.onboarding.completed': 'true',
-                'settings.app.welcomeAgreement.accepted': 'true',
+                'settings.app.welcomeAgreement.accepted.2.0': 'true',
                 'settings.appearance.language': 'en',
                 'settings.fileShare.port': String(runtime.devicePort),
                 'settings.easyFileShare.port': String(runtime.sharePort),

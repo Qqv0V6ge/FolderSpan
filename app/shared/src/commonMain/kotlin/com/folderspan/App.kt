@@ -76,6 +76,7 @@ private suspend fun loadAppRuntimeDependencies(koin: Koin): AppRuntimeDependenci
 
 @Composable
 fun FolderSpanAppTheme(
+    recreateOnLanguageChange: Boolean = true,
     content: @Composable () -> Unit
 ) {
     val mainState = koinInject<MainState>()
@@ -136,7 +137,7 @@ fun FolderSpanAppTheme(
         mainState.setCurrentColorSchemes(ColorSchemes(lightColorScheme, darkColorScheme))
     }
 
-    key(resolvedAppLanguage) {
+    key(if (recreateOnLanguageChange) resolvedAppLanguage else null) {
         FolderSpanTheme(
             darkTheme = resolvedDarkTheme,
             dynamicColor = allowDynamicColor,
@@ -183,6 +184,8 @@ fun App(
     val runtimeReady = rememberAppRuntimeReady(onFirstFrameRendered)
     val koin = getKoin()
     var runtimeDependencies by remember(koin) { mutableStateOf<AppRuntimeDependencies?>(null) }
+
+    if (runtimeReady) PluginRuntimeEffect()
 
     val currentOnSoftwareConsentGranted by rememberUpdatedState(onSoftwareConsentGranted)
     LaunchedEffect(runtimeReady, softwareConsent) {
@@ -257,6 +260,7 @@ fun App(
                                     MainScreen(windowSizeClass, homeNavigatorContent)
                                     LocalFileRuntimeEffects()
                                     SftpHostKeyDialogHost()
+                                    PluginContentHosts()
                                     DeviceIdentityTrustDialogHost()
                                     TaskCleanupFailureDialogContainer()
                                 }

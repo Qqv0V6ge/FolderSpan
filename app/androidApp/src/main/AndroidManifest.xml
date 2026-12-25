@@ -78,6 +78,13 @@
 				<data android:mimeType="text/plain"/>
 			</intent-filter>
 
+			<intent-filter>
+				<action android:name="android.intent.action.VIEW"/>
+				<category android:name="android.intent.category.DEFAULT"/>
+				<category android:name="android.intent.category.BROWSABLE"/>
+				<data android:scheme="folderspan" android:host="plugin-development"/>
+			</intent-filter>
+
 			<!-- 接收由调用方显式授予读取权限的任意类型 content URI -->
 			<intent-filter>
 				<action android:name="android.intent.action.VIEW"/>
@@ -86,6 +93,13 @@
 				<data android:mimeType="*/*"/>
 			</intent-filter>
 		</activity>
+
+        <activity
+            android:name=".PluginHostActivity"
+            android:exported="false"
+            android:resizeableActivity="true"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|locale|layoutDirection"
+            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".UrlDownloadShareActivity"
@@ -136,7 +150,7 @@
 
 		<provider
 				android:name="androidx.core.content.FileProvider"
-				android:authorities="com.folderspan.provider"
+				android:authorities="${applicationId}.provider"
 				android:exported="false"
 				android:grantUriPermissions="true">
 			<meta-data

@@ -1,12 +1,14 @@
 package com.folderspan
 
+import com.folderspan.crash.awaitDesktopExit
 import com.folderspan.crash.exitApp
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import java.awt.EventQueue
 import java.io.File
 import java.net.URLClassLoader
 import java.nio.file.Files
 import java.nio.file.Path
-import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -38,6 +40,7 @@ class DesktopExitJvmTest {
             try {
                 assertTrue(process.waitFor(10, TimeUnit.SECONDS), "Desktop exit timed out:\n${Files.readString(log)}")
                 assertEquals(0, process.exitValue(), Files.readString(log))
+                assertContains(Files.readString(log), "Desktop exit signal received")
                 assertContains(Files.readString(log), "UI cleanup completed")
             } finally {
                 if (process.isAlive) {
@@ -58,6 +61,8 @@ object DesktopExitProbe {
             EventQueue.invokeAndWait { println("UI cleanup completed") }
         }, "desktop-exit-test-cleanup"))
         EventQueue.invokeAndWait { exitApp() }
-        CountDownLatch(1).await()
+        // The desktop window normally receives this signal outside the event callback.
+        runBlocking { withTimeout(5_000) { awaitDesktopExit() } }
+        println("Desktop exit signal received")
     }
 }

@@ -17,8 +17,10 @@ import com.folderspan.ui.state.settings.SettingsState
 import com.folderspan.utils.ensureFileSoftwareConsent
 import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
+import com.folderspan.utils.openLocalFileSafely
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.PathUtils
+import com.folderspan.utils.defaultRemoteOpenDirectory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -151,14 +153,17 @@ class HomeState : KoinComponent {
         fileState.updatePath(parentPath.ifBlank { info.path })
     }
 
-    fun openFile(file: FileSimpleInfo) {
+    fun openFile(
+        file: FileSimpleInfo,
+        onFailure: suspend (Throwable) -> Unit = { LogKit.w(it.message.orEmpty(), it) },
+    ) {
         if (!ensureFileSoftwareConsent(file.protocol, file.protocolId)) return
         if (file.isDirectory) return
         if (
             fileState.deskType.value is Local ||
             (fileState.deskType.value is Share && (fileState.deskType.value as Share).protocol == ShareProtocol.System)
         ) {
-            fileState.mainScope.launch { FileUtils.openFile(FileAccessPermission.Allowed, file.path) }
+            fileState.mainScope.launch { openLocalFileSafely(file.path).onFailure { onFailure(it) } }
             return
         }
         _remoteOpenFile.value = file
@@ -216,7 +221,7 @@ class HomeState : KoinComponent {
     private fun startRemoteOpenDownload(file: FileSimpleInfo) {
         val configuredDirectory = settingsState.remoteOpenDownloadDirectory.value.trim()
         val targetDirectory = configuredDirectory.ifBlank {
-            PathUtils.getCachePath()
+            defaultRemoteOpenDirectory
         }
         clearRemoteOpenRequest()
         fileState.downloadRemoteFile(file, targetDirectory)

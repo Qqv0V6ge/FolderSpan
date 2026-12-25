@@ -2,7 +2,17 @@ package com.folderspan.utils
 
 import com.folderspan.data.file.FileInfo
 import com.folderspan.data.file.FileSimpleInfo
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+
+suspend fun openLocalFileSafely(path: String): Result<Unit> = try {
+    FileUtils.openFile(FileAccessPermission.Allowed, path)
+    Result.success(Unit)
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (error: Exception) {
+    Result.failure(error)
+}
 
 /**
  * 文件工具类，用于处理文件操作的多平台实现。

@@ -1,6 +1,8 @@
 """Resolve install versions from source history, independently of workflow counters."""
 
+import json
 import os
+from pathlib import Path
 import re
 import subprocess
 import sys
@@ -24,7 +26,12 @@ def derive_versions(version, revision, channel):
         raise ValueError("Source revision must be 1..32767; never wrap an install version.")
     stage = int(channel == "release")
     build = revision * 2 + stage
-    android = (major * 256 + minor) * 65_536 + build
+    # Align the two 2.0 Android histories at the last paired commits
+    # (public a3c077b, private 61c98b14a). Other platforms keep their own numbering.
+    android_revision = revision + (1544 - 170 if (major, minor) == (2, 0) else 0)
+    if android_revision > 32_767:
+        raise ValueError("Android revision exceeds the 16-bit build field.")
+    android = (major * 256 + minor) * 65_536 + android_revision * 2 + stage
     if android > 2_100_000_000:
         raise ValueError("Android versionCode exceeds 2100000000.")
 
@@ -50,10 +57,15 @@ def git(*arguments):
 def main():
     if git("rev-parse", "--is-shallow-repository") != "false":
         raise ValueError("Install versions need full Git history; use checkout fetch-depth: 0.")
+    # An abandoned candidate can remain tagged. Never ignore a replacement with the same name.
+    excluded = Path("packaging/unpublished-tags.json")
+    unpublished = json.loads(excluded.read_text(encoding="utf-8")) if excluded.is_file() else {}
     versions = []
     for tag in git("tag", "--list", "v*").splitlines():
         value = tag.removeprefix("v")
         if re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", value):
+            if tag in unpublished and git("rev-parse", "refs/tags/" + tag) == unpublished[tag]:
+                continue
             versions.append(semantic_version(value))
     baseline = max(versions, default=(1, 0, 0))
     requested = os.environ.get("BUILD_VERSION", "").strip().removeprefix("v")

@@ -1,0 +1,27 @@
+--- a/media-engine/src/main/native/linux/video_output.c
++++ b/media-engine/src/main/native/linux/video_output.c
+@@ -210,7 +210,8 @@
+         return NULL;
+     }
+     eglBindAPI(EGL_OPENGL_API);
+-    const EGLint configAttrs[] = {EGL_SURFACE_TYPE, EGL_PBUFFER_BIT, EGL_RENDERABLE_TYPE, EGL_OPENGL_BIT,
++    // The context is surfaceless. GBM can expose no configs with pbuffer support.
++    const EGLint configAttrs[] = {EGL_SURFACE_TYPE, EGL_DONT_CARE, EGL_RENDERABLE_TYPE, EGL_OPENGL_BIT,
+                                   EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_NONE};
+     EGLint count = 0;
+     if (!eglChooseConfig(g_display, configAttrs, &g_config, 1, &count) || count < 1) {
+--- a/media-engine/src/main/native/linux/nucleus_mediaplayer_linux.c
++++ b/media-engine/src/main/native/linux/nucleus_mediaplayer_linux.c
+@@ -1749,6 +1749,12 @@
+     if (!s->audioOnly) {
+         flags |= PLAY_VIDEO | PLAY_TEXT | PLAY_NATIVE_VIDEO;
+         s->vo = vo_create();
++        if (!s->vo) {
++            const char *reason = vo_unavailable_reason();
++            cb_error(s, KIND_UNKNOWN, reason ? reason : "cannot create EGL video output");
++            session_unref(s);
++            return JNI_FALSE;
++        }
+         GstElement *video = video_bin(s);
+         if (video) g_object_set(s->pipeline, "video-sink", video, NULL);
+         GstElement *text = text_sink(s);

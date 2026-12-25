@@ -1,0 +1,5 @@
+FolderSpan 2.0.0 (standard edition):
+- Added URL download manager with resumable HTTP/HTTPS transfers and share-menu import.
+- Improved file picker directory memory and copy destination filtering.
+- Improved link sharing reconnection and batch sync task stability.
+- Added local-only startup mode on the welcome screen without unlocking network features.

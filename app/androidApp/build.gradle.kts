@@ -44,7 +44,7 @@ val releaseKeyAlias = releaseSigningValue("keyAlias", "ANDROID_KEY_ALIAS")
 val releaseKeyPassword = releaseSigningValue("keyPassword", "ANDROID_KEY_PASSWORD")
 val releaseVersion = providers.gradleProperty("releaseVersion")
     .map { item -> item.removePrefix("v") }
-    .orElse("1.0.0")
+    .orElse("2.0.0")
     .get()
 val androidVersionCode = providers.gradleProperty("androidVersionCode")
     .map { item -> item.toInt() }
@@ -106,7 +106,9 @@ android {
         sourceSets.getByName("androidTest").java.directories.add(rootProject.file("proMain/host/androidInstrumentedTest/java").path)
     }
     namespace = "com.folderspan"
-    compileSdk = libs.versions.android.compileSdk.get().toInt()
+    compileSdk {
+        version = release(libs.versions.android.compileSdk.get().toInt()) { minorApiLevel = 1 }
+    }
 
     signingConfigs {
         if (hasDebugSigning) {

@@ -6,6 +6,7 @@ import com.folderspan.notification.ErrorLogReporter
 import com.folderspan.utils.LogCapture
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.SettingsUtils
+import com.folderspan.utils.currentAppVersion
 import com.russhwolf.settings.Settings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,6 +18,7 @@ data class CrashInfo(
     val name: String,
     val message: String? = null,
     val stackTrace: String? = null,
+    val appVersion: String? = null,
 ) {
     companion object {
         fun fromThrowable(throwable: Throwable): CrashInfo {
@@ -102,7 +104,7 @@ class CrashState(private val settings: Settings) {
 
     fun recordCrash(info: CrashInfo) {
         _crashInfo.value = info
-        settings.putString(SettingsUtils.KEY_LAST_CRASH, json.encodeToString(info))
+        settings.putString(SettingsUtils.KEY_LAST_CRASH, json.encodeToString(info.copy(appVersion = currentAppVersion())))
         if (LogCapture.isEnabled()) {
             val summary = info.toReportText()
             LogKit.e(summary)
@@ -124,6 +126,15 @@ class CrashState(private val settings: Settings) {
     private fun loadPersistedCrash(): CrashInfo? {
         val raw = settings.getStringOrNull(SettingsUtils.KEY_LAST_CRASH) ?: return null
         if (raw.isBlank()) return null
-        return runCatching { json.decodeFromString<CrashInfo>(raw) }.getOrNull()
+        val saved = runCatching { json.decodeFromString<CrashInfo>(raw) }.getOrNull() ?: return null
+        // 旧桌面窗口销毁后的鼠标事件可能保存在 1.x 的设置中。保留诊断记录，
+        // 但不要让旧进程的异常替代新版本的首页。本次运行的异常仍由 recordCrash 展示。
+        if (PlatformType == DeviceType.JVM &&
+            saved.appVersion != currentAppVersion() &&
+            saved.message == "RootNodeOwner is already disposed" &&
+            saved.stackTrace.orEmpty().contains("RootNodeOwner.measureAndLayout") &&
+            saved.stackTrace.orEmpty().contains("ComposeSceneMediator.onMouseEvent")
+        ) return null
+        return saved
     }
 }

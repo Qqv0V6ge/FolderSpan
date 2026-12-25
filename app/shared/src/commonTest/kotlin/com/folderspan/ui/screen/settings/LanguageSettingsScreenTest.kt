@@ -11,11 +11,12 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
 import com.folderspan.localization.AppLanguageMode
+import com.folderspan.test.PlatformUiTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 @OptIn(ExperimentalTestApi::class)
-class LanguageSettingsScreenTest {
+class LanguageSettingsScreenTest : PlatformUiTest() {
     @Test
     fun languageOptionsReflectSelectionAndInvokePersistenceCallback() = runComposeUiTest {
         var selectedMode by mutableStateOf(AppLanguageMode.System)

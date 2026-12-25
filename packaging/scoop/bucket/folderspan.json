@@ -1,12 +1,19 @@
 {
-  "version": "1.0.1",
-  "description": "Cross-platform file manager and file sharing tool",
-  "homepage": "https://github.com/Qqv0V6ge/FolderSpan",
-  "license": "Apache-2.0",
+  "version": "2.0.0",
+  "description": "Cross-platform file manager, remote storage client, and file sharing tool (Pro edition)",
+  "homepage": "https://folderspan.com",
+  "license": {
+    "identifier": "Proprietary",
+    "url": "https://github.com/Qqv0V6ge/FolderSpan/blob/v2.0.0/LICENSING.md"
+  },
+  "notes": [
+    "Installs FolderSpan Pro (Windows ARM64 portable ZIP). Native WebRTC is currently unavailable on Windows ARM64.",
+    "Windows x64 currently publishes MSI/EXE installers via GitHub Releases, WinGet, and Chocolatey; x64 Scoop support will be added once a portable Windows x64 ZIP is published."
+  ],
   "architecture": {
     "arm64": {
-      "url": "https://github.com/Qqv0V6ge/FolderSpan/releases/download/v1.0.1/desktop-windows-arm64-no-pro-FolderSpan-1.0.1-windows-arm64.zip",
-      "hash": "942ef0e0fa04fb2ae40746c10d023e83973e171eba6c4330aec7d8e3c05f0862"
+      "url": "https://github.com/Qqv0V6ge/FolderSpan/releases/download/v2.0.0/desktop-windows-arm64-pro-FolderSpan-2.0.0-windows-arm64.zip",
+      "hash": "af444f0f5ad626596730702653c01558c6b5d2fdfeeb3db29b037537fc6e9340"
     }
   },
   "extract_dir": "FolderSpan",
@@ -22,7 +29,7 @@
   "autoupdate": {
     "architecture": {
       "arm64": {
-        "url": "https://github.com/Qqv0V6ge/FolderSpan/releases/download/v$version/desktop-windows-arm64-no-pro-FolderSpan-$version-windows-arm64.zip"
+        "url": "https://github.com/Qqv0V6ge/FolderSpan/releases/download/v$version/desktop-windows-arm64-pro-FolderSpan-$version-windows-arm64.zip"
       }
     }
   }

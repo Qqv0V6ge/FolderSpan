@@ -40,7 +40,11 @@ include(":app:desktopApp")
 include(":app:shared")
 include(":app:webApp")
 include(":core")
-// 本地存在 Pro 模块时默认启用；传入 -PincludeProMain=false 可构建普通版。
-if (file("proMain/build.gradle.kts").isFile && providers.gradleProperty("includeProMain").orNull != "false") {
-    include(":proMain")
+val hasProMain = file("proMain/build.gradle.kts").isFile
+val includePro = providers.gradleProperty("includeProMain").orNull?.toBooleanStrict() ?: hasProMain
+if (includePro) {
+    check(hasProMain && file("plugin/build.gradle.kts").isFile) {
+        "Pro requires both private modules. Run git submodule update --init proMain plugin or use -PincludeProMain=false."
+    }
+    include(":proMain", ":plugin", ":plugin:quickjs-patched", ":plugin:graphics", ":plugin:worker-graphics")
 }

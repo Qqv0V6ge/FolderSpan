@@ -52,6 +52,8 @@ import com.folderspan.ui.state.file.DrawerBookmark
 import com.folderspan.utils.PathUtils
 import com.folderspan.utils.scrollToItemAfterFrame
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Immutable
 data class FileSelectorDependencies(
@@ -66,8 +68,11 @@ internal class FileSelectorDataSource(
     val pathSeparator: String,
     val loadRootPaths: suspend () -> Result<List<PathInfo>>,
     val loadFiles: suspend (String) -> Result<List<FileSimpleInfo>>,
+    val allowsPath: (String) -> Boolean = { true },
     val loadDirectory: (suspend (FileSimpleInfo) -> Result<List<FileSimpleInfo>>)? = null,
 )
+
+internal val LocalFileSelectorDataSource = staticCompositionLocalOf<FileSelectorDataSource?> { null }
 
 internal fun createFileSelectorDataSource(deskType: DiskBase): FileSelectorDataSource {
     val pathSeparator = deskType.pathSeparator.ifBlank { PathUtils.getPathSeparator() }
@@ -75,8 +80,8 @@ internal fun createFileSelectorDataSource(deskType: DiskBase): FileSelectorDataS
         is Local -> FileSelectorDataSource(
             sessionKey = "local:${deskType.name}:$pathSeparator",
             pathSeparator = pathSeparator,
-            loadRootPaths = { PathUtils.getRootPaths(FileAccessPermission.Allowed) },
-            loadFiles = { path -> path.getFileAndFolder(FileAccessPermission.Allowed) },
+            loadRootPaths = { withContext(Dispatchers.Default) { PathUtils.getRootPaths(FileAccessPermission.Allowed) } },
+            loadFiles = { path -> withContext(Dispatchers.Default) { path.getFileAndFolder(FileAccessPermission.Allowed) } },
         )
         is Device -> FileSelectorDataSource(
             sessionKey = "device:${deskType.id}:$pathSeparator",
@@ -253,7 +258,8 @@ fun FileSelectorEntryRegion(
     val currentOnPathChanged by rememberUpdatedState(onPathChanged)
     val currentOnFilesSelected by rememberUpdatedState(onFilesSelected)
 
-    val dataSource = remember(deskType) { createFileSelectorDataSource(deskType) }
+    val injectedDataSource = LocalFileSelectorDataSource.current
+    val dataSource = injectedDataSource ?: remember(deskType) { createFileSelectorDataSource(deskType) }
     val pathSeparator = dataSource.pathSeparator
     val selectorSessionKey = dataSource.sessionKey
 
@@ -262,7 +268,15 @@ fun FileSelectorEntryRegion(
     } }
     val rootFileInfos = remember { mutableStateListOf<PathInfo>() }
     val effectiveOpenPath = pathMemory?.initialOpenPath ?: openPath
-    var rootPath by remember { mutableStateOf("") }
+    var rootPath by remember(selectorSessionKey) {
+        mutableStateOf(
+            if (injectedDataSource == null) {
+                ""
+            } else {
+                (pathMemory?.fallbackOpenPath ?: effectiveOpenPath)
+            },
+        )
+    }
     // 当前路径
     var path by remember(selectorSessionKey) {
         mutableStateOf(effectiveOpenPath.ifBlank { pathSeparator })
@@ -296,7 +310,7 @@ fun FileSelectorEntryRegion(
         }
     }
 
-    LaunchedEffect(deskType, pathSeparator) {
+    LaunchedEffect(dataSource, pathSeparator) {
         rootFileInfos.clear()
         rootFileInfos.addAll(dataSource.loadRootPaths().getOrDefault(emptyList()))
 
@@ -349,15 +363,28 @@ fun FileSelectorEntryRegion(
         refreshErrorMessage = null
         isLoading = true
 
-        val directory = directoryReferences[path] ?: (deskType as? NetworkAccess)?.getFile(path)?.getOrNull()
-        val result = if (directory != null && dataSource.loadDirectory != null) dataSource.loadDirectory.invoke(directory) else dataSource.loadFiles(path)
-        result.onSuccess { fileList ->
+        val result = if (dataSource.allowsPath(path)) {
+            val directory = directoryReferences[path] ?: (deskType as? NetworkAccess)?.getFile(path)?.getOrNull()
+            if (directory != null && dataSource.loadDirectory != null) {
+                dataSource.loadDirectory.invoke(directory)
+            } else {
+                dataSource.loadFiles(path)
+            }
+        } else {
+            Result.failure(IllegalArgumentException(AppStrings.ui_no_permission_to_access_directory))
+        }
+        result
+            .onSuccess { fileList ->
                 files = fileList
                 isLoading = false
             }
             .onFailure { error ->
                 val fallback = pathMemory?.fallbackOpenPath
-                    ?.takeIf { candidate -> candidate.isNotBlank() && candidate != path }
+                    ?.takeIf { candidate ->
+                        candidate.isNotBlank() &&
+                            candidate != path &&
+                            dataSource.allowsPath(candidate)
+                    }
                 if (!keepContentOnFailure && !hasTriedFallbackPath && fallback != null) {
                     hasTriedFallbackPath = true
                     updateRootPathFromPath(fallback, fallbackToFirst = true)
@@ -424,7 +451,7 @@ fun FileSelectorEntryRegion(
                         } else {
                             null
                         },
-                        onClick = { path = displayRootPath }
+                        onClick = { if (dataSource.allowsPath(displayRootPath)) path = displayRootPath }
                     )
 
                     DropdownMenu(
@@ -435,7 +462,7 @@ fun FileSelectorEntryRegion(
                             DropdownMenuItem(
                                 text = { Text(rootFileInfoPath) },
                                 onClick = {
-                                    path = rootFileInfoPath
+                                    if (dataSource.allowsPath(rootFileInfoPath)) path = rootFileInfoPath
                                     rootPath = rootFileInfoPath
                                     expanded = false
                                 })
@@ -461,7 +488,7 @@ fun FileSelectorEntryRegion(
                         shape = RoundedCornerShape(25.dp),
                         onClick = {
                             val newPath = buildSelectorPath(basePath, paths.subList(0, index + 1), pathSeparator)
-                            path = newPath
+                            if (dataSource.allowsPath(newPath)) path = newPath
                             updateRootPathFromPath(newPath)
                         }
                     )
@@ -474,11 +501,11 @@ fun FileSelectorEntryRegion(
                         loadFileAndFolder = dataSource.loadFiles,
                         onClick = {
                             val newPath = buildSelectorPath(basePath, paths.subList(0, index + 1), pathSeparator)
-                            path = newPath
+                            if (dataSource.allowsPath(newPath)) path = newPath
                             updateRootPathFromPath(newPath)
                         },
                         onSelected = { item ->
-                            path = item
+                            if (dataSource.allowsPath(item)) path = item
                             updateRootPathFromPath(item)
                         }
                     )
@@ -637,6 +664,7 @@ fun FileSelectorEntryRegion(
                 return
             }
             if (entry.file.isDirectory) {
+                if (!dataSource.allowsPath(entry.file.path)) return
                 directoryReferences.keys.filter { it == entry.file.path || it.startsWith(entry.file.path.trimEnd('/') + "/") }.forEach(directoryReferences::remove)
                 directoryReferences[entry.file.path] = entry.file
                 path = entry.file.path

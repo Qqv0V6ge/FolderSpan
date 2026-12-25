@@ -18,6 +18,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
 import com.folderspan.pro.domain.model.AppUpdate
 import com.folderspan.pro.domain.model.AppUpdateHistorySnapshot
+import com.folderspan.test.PlatformUiTest
 import com.folderspan.ui.components.pagestate.PageErrorType
 import com.folderspan.ui.components.pagestate.PageRefreshState
 import com.folderspan.ui.components.pagestate.PageViewState
@@ -26,7 +27,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 
 @OptIn(ExperimentalTestApi::class)
-class AppUpdateHistoryScreenTest {
+class AppUpdateHistoryScreenTest : PlatformUiTest() {
     @Test
     fun resizingKeepsHistoryPositionAndExpandsTheListPastTheOldLimit() = runComposeUiTest {
         val width = mutableStateOf(390.dp)

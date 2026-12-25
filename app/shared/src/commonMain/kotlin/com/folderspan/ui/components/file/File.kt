@@ -5,7 +5,9 @@ import strings.AppStrings
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.filled.*
@@ -17,13 +19,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.PopupProperties
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.file.GetFileFilterType
@@ -609,6 +622,16 @@ internal fun resolveFileCardMenuPermission(
     )
 }
 
+data class FileMenuAction(
+    val id: String,
+    val pluginId: String,
+    val pluginName: String,
+    val title: String,
+    val pluginIcon: @Composable () -> Unit,
+    val icon: @Composable () -> Unit,
+    val onClick: (popupFocused: Boolean) -> Unit,
+)
+
 @Composable
 fun FileMenu(
     permission: DiskMenuPermission? = null,
@@ -625,6 +648,7 @@ fun FileMenu(
     onFavorite: () -> Unit = {},
     onShare: () -> Unit = {},
     onInfo: () -> Unit = {},
+    pluginActions: List<FileMenuAction> = emptyList(),
     onStorageCopy: (() -> Unit)? = null,
     onStorageVersions: (() -> Unit)? = null,
     onStorageSharing: (() -> Unit)? = null,
@@ -649,6 +673,7 @@ fun FileMenu(
             expanded = menuExpanded,
             onDismissRequest = { updateExpanded(false) }
         ) {
+            val popupWindowInfo = LocalWindowInfo.current
             FileMenuItems(
                 permission = resolvedPermission,
                 isFavorite = isFavorite,
@@ -661,10 +686,12 @@ fun FileMenu(
                 onRename = onRename,
                 onFavorite = onFavorite,
                 onShare = onShare,
+                pluginActions = pluginActions,
                 onInfo = onInfo,
                 onStorageCopy = onStorageCopy,
                 onStorageVersions = onStorageVersions,
                 onStorageSharing = onStorageSharing,
+                popupHasFocus = { popupWindowInfo.isWindowFocused },
             )
         }
     }
@@ -700,9 +727,11 @@ internal fun FileMenuItems(
     onFavorite: () -> Unit = {},
     onShare: () -> Unit = {},
     onInfo: () -> Unit = {},
+    pluginActions: List<FileMenuAction> = emptyList(),
     onStorageCopy: (() -> Unit)? = null,
     onStorageVersions: (() -> Unit)? = null,
     onStorageSharing: (() -> Unit)? = null,
+    popupHasFocus: () -> Boolean = { false },
 ) {
     val hasFileOperations = permission.copy || permission.move || permission.delete
     val hasConfigOperations = permission.read || permission.rename
@@ -873,6 +902,101 @@ internal fun FileMenuItems(
                 Icon(Icons.Outlined.Info, null)
             })
     }
+    if (pluginActions.isNotEmpty()) {
+        if (hasItemsBeforeInfo || permission.info) HorizontalDivider()
+        pluginActions.take(20).groupBy { it.pluginId }.forEach { (pluginId, actions) ->
+            key(pluginId) {
+                val first = actions.first()
+                if (actions.size == 1) {
+                    PluginFileMenuItem(first, "${first.title} · ${first.pluginName}", onMenuDismiss, popupHasFocus)
+                } else {
+                    PluginFileSubmenu(actions, onMenuDismiss)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PluginFileSubmenu(actions: List<FileMenuAction>, onMenuDismiss: () -> Unit) {
+    val first = actions.first()
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        DropdownMenuItem(
+            text = { Text(first.pluginName) },
+            onClick = { expanded = true },
+            leadingIcon = first.pluginIcon,
+            trailingIcon = { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null) },
+        )
+        DropdownMenuPopup(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            popupPositionProvider = MenuDefaults.rememberDropdownMenuPopupPositionProvider(MenuAnchorPosition.End),
+            properties = PopupProperties(focusable = true),
+        ) {
+            val popupWindowInfo = LocalWindowInfo.current
+            val focusManager = LocalFocusManager.current
+            val firstActionFocus = remember { FocusRequester() }
+            LaunchedEffect(expanded) {
+                if (expanded) firstActionFocus.requestFocus()
+            }
+            Surface(
+                shape = MenuDefaults.shape,
+                color = MenuDefaults.containerColor,
+                tonalElevation = MenuDefaults.TonalElevation,
+                shadowElevation = MenuDefaults.ShadowElevation,
+            ) {
+                Column(
+                    Modifier.onPreviewKeyEvent { event ->
+                        if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                        when (event.key) {
+                            Key.Escape -> { expanded = false; true }
+                            Key.DirectionDown -> focusManager.moveFocus(FocusDirection.Down)
+                            Key.DirectionUp -> focusManager.moveFocus(FocusDirection.Up)
+                            else -> false
+                        }
+                    }.width(IntrinsicSize.Max)
+                        .verticalScroll(rememberScrollState())
+                        .padding(vertical = 8.dp),
+                ) {
+                    actions.forEach { action ->
+                        key(action.id) {
+                            PluginFileMenuItem(
+                                action = action,
+                                title = action.title,
+                                modifier = if (action.id == first.id) Modifier.focusRequester(firstActionFocus) else Modifier,
+                                onMenuDismiss = {
+                                    expanded = false
+                                    onMenuDismiss()
+                                },
+                                popupHasFocus = { popupWindowInfo.isWindowFocused },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PluginFileMenuItem(
+    action: FileMenuAction,
+    title: String,
+    onMenuDismiss: () -> Unit,
+    popupHasFocus: () -> Boolean,
+    modifier: Modifier = Modifier,
+) {
+    DropdownMenuItem(
+        text = { Text(title) },
+        modifier = modifier,
+        leadingIcon = action.icon,
+        onClick = {
+            val popupFocused = popupHasFocus()
+            onMenuDismiss()
+            action.onClick(popupFocused)
+        },
+    )
 }
 
 @Composable

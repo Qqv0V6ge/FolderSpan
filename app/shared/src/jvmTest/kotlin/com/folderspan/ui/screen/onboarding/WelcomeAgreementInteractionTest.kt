@@ -10,6 +10,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
 import strings.AppStrings
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.test.*
 
 @OptIn(ExperimentalTestApi::class)
@@ -18,14 +22,22 @@ class WelcomeAgreementInteractionTest : ChineseLocalizationTest() {
     fun localActionWorksWithoutConsentAndDocumentsDoNotCheckTheBox() = runComposeUiTest {
         var localStarts = 0
         var unlocks = 0
-        val requests = mutableListOf<String>()
+        val requests = CopyOnWriteArrayList<String>()
+        val releaseBrowser = CountDownLatch(1)
+        val returned = AtomicBoolean()
         setContent {
             var accepted by remember { mutableStateOf(false) }
             MaterialTheme {
                 WelcomeAgreementBottomBar(
                     agreementAccepted = accepted,
                     onAgreementAcceptedChange = { accepted = it },
-                    onDocumentRequested = softwareDocumentOpener { requests += it },
+                    onDocumentRequested = softwareDocumentOpener {
+                        requests += it
+                        if (requests.size == 2) {
+                            releaseBrowser.await(5, TimeUnit.SECONDS)
+                            returned.set(true)
+                        }
+                    },
                     onContinue = { unlocks++ },
                     onLocalContinue = { localStarts++ },
                 )
@@ -34,13 +46,19 @@ class WelcomeAgreementInteractionTest : ChineseLocalizationTest() {
         onNodeWithText(AppStrings.welcome_agree_unlock).assertIsNotEnabled()
         onNodeWithText(AppStrings.ui_privacy_policy).performClick()
         onNodeWithText(AppStrings.ui_user_agreement).performClick()
+        waitUntil { requests.size == 2 }
+        try {
+            onNodeWithText(AppStrings.welcome_local_continue).performClick()
+            assertEquals(1, localStarts)
+            assertFalse(returned.get())
+        } finally {
+            releaseBrowser.countDown()
+        }
         assertEquals(listOf(
             "https://folderspan.com/legal/software-privacy-policy/",
             "https://folderspan.com/legal/software-user-agreement/",
         ), requests)
         onNodeWithText(AppStrings.welcome_agree_unlock).assertIsNotEnabled()
-        onNodeWithText(AppStrings.welcome_local_continue).performClick()
-        assertEquals(1, localStarts)
         assertEquals(0, unlocks)
         onNode(isToggleable()).performClick()
         onNodeWithText(AppStrings.welcome_agree_unlock).assertIsEnabled().performClick()

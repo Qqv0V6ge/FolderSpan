@@ -2,6 +2,7 @@ package com.folderspan.ui.components
 
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
@@ -21,7 +22,8 @@ fun Modifier.combinedClickableWithContextClick(
         Modifier.pointerInput(onLongClick) {
             awaitPointerEventScope {
                 while (true) {
-                    val event = awaitPointerEvent()
+                    // Android 的 combinedClickable 在 Main 阶段也会接收鼠标右键。
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
                     val isSecondaryMousePress =
                         event.type == PointerEventType.Press &&
                                 event.buttons.isSecondaryPressed &&

@@ -1,0 +1,35 @@
+# IzzyOnDroid submission metadata (open-source Android store -> standard no-pro edition)
+# Submit via https://gitlab.com/IzzyOnDroid/repo/-/issues (New App request)
+Categories:
+  - File Manager
+  - Connectivity
+License: Apache-2.0
+AuthorName: FolderSpan
+AuthorEmail: 572169725@qq.com
+WebSite: https://folderspan.com
+SourceCode: https://github.com/Qqv0V6ge/FolderSpan
+IssueTracker: https://github.com/Qqv0V6ge/FolderSpan/issues
+Changelog: https://github.com/Qqv0V6ge/FolderSpan/releases
+Donate: ""
+Name: FolderSpan
+Summary: Manage local and remote files and share across devices
+RepoType: git
+Repo: https://github.com/Qqv0V6ge/FolderSpan.git
+
+# IzzyOnDroid fetches signed standard-edition APKs directly from GitHub Releases.
+# Filter rule excludes Pro builds so only open-source no-pro APKs are indexed.
+# Fastlane metadata source (copy or mirror packaging/fastlane/metadata/android to repo root fastlane/metadata/android before submission).
+# Recommended GitHub Release asset pattern: android-no-pro-androidApp-universal-release.apk
+# Verified v2.0.0 asset:
+#   versionName: 2.0.0
+#   versionCode: 33557541
+#   asset: android-no-pro-androidApp-universal-release.apk
+#   sha256: 6c749709c9bc73061b242848e35e356bf794fdb966606adf339b7d83381b020f
+# Optional ABI split asset (arm64-v8a):
+#   asset: android-no-pro-androidApp-arm64-v8a-release.apk
+#   sha256: a33dd80c41ae94baaa87ce7220742f1829b0e2b887b7a969ff2c787c1ad7048a
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+$
+CurrentVersion: 2.0.0
+CurrentVersionCode: 33557541

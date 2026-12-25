@@ -8,6 +8,7 @@ import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.editor.FileEditorContentSource
 import com.folderspan.editor.FileEditorSourceCapabilities
 import com.folderspan.editor.FileEditorSourceSnapshot
+import com.folderspan.test.PlatformUiTest
 import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
 import kotlinx.coroutines.CompletableDeferred
@@ -27,7 +28,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
-class FileThumbnailLoaderTest {
+class FileThumbnailLoaderTest : PlatformUiTest() {
     @Test
     fun sharesOneDecodeAcrossConcurrentSubscribers() = runTest {
         var decodeCount = 0

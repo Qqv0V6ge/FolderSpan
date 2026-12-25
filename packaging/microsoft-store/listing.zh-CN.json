@@ -1,0 +1,34 @@
+{
+  "platform": "Microsoft Store",
+  "edition": "pro",
+  "locale": "zh-CN",
+  "publicVersion": "2.0.0",
+  "windowsInstallVersion": "2.0.361",
+  "productName": "FolderSpan 文件管理",
+  "shortDescription": "跨平台文件管理、网络存储、局域网互传、链接下载与插件工作区（Pro 版）。",
+  "description": "把本地、设备与网络里的文件，放进同一套桌面工作流。\n\nFolderSpan Pro 将本机目录、已授权设备、网络存储、链接下载与插件工具整合在统一的浏览与管理界面中。\n\n【浏览与整理】\n搜索、排序与按类型筛选文件，在列表与网格视图之间切换，配合书签、收藏与最近访问快速定位常用目录。\n\n【连接网络存储】\n支持 FTP、SFTP、SMB、WebDAV、S3 以及官方授权云盘，集中管理 NAS 与远程服务器目录。\n\n【局域网分享与设备互传】\n通过访问地址或二维码向浏览器分享文件与文件夹，也可在局域网已授权设备之间直接浏览与传输。\n\n【链接下载与文件夹同步】\n支持 HTTP/HTTPS 直链下载与断点续传，可将文件直接保存到本机、设备或网络存储；支持跨存储创建同步任务。\n\n【Pro 扩展能力】\n提供插件市场、账号配置同步与官方跨网房间。仅整理本机文件时无需登录账号。",
+  "features": [
+    "本地文件浏览、搜索、筛选、书签、收藏与最近访问",
+    "连接 FTP、SFTP、SMB、WebDAV、S3 与官方授权云盘",
+    "局域网设备互传与浏览器链接/二维码分享",
+    "支持断点续传和多目标保存的 URL 下载管理",
+    "本机、设备与网络存储之间的文件夹同步任务",
+    "Pro 插件市场、账号数据同步与跨网房间"
+  ],
+  "searchTerms": [
+    "文件管理",
+    "局域网传输",
+    "远程存储",
+    "WebDAV",
+    "SMB",
+    "文件夹同步",
+    "下载管理"
+  ],
+  "category": "实用工具",
+  "websiteUrl": "https://folderspan.com",
+  "supportUrl": "https://folderspan.com/docs/client/next/intro/",
+  "privacyPolicyUrl": "https://folderspan.com/legal/software-privacy-policy",
+  "accountPrivacyPolicyUrl": "https://folderspan.com/legal/privacy-policy",
+  "licenseUrl": "https://github.com/Qqv0V6ge/FolderSpan/blob/v2.0.0/LICENSING.md",
+  "releaseNotes": "FolderSpan 2.0.0 新增跨平台链接下载管理（支持断点续传与多目标保存）及 Pro 插件市场，优化跨网房间批量审批、文件选择器目录记忆、链接分享断线续传与批量同步稳定性。"
+}

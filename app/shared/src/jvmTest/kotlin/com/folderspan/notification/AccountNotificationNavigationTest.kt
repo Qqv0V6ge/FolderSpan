@@ -17,6 +17,16 @@ class AccountNotificationNavigationTest {
     private val registry = NotificationRouteRegistry(TestScreenFactory())
 
     @Test
+    fun roomRequestNotificationOpensCrossNetworkRooms() {
+        val applicationRoutes = NotificationRouteRegistry(AppNotificationRouteScreenFactory { true })
+        val route = applicationRoutes.resolve("webrtc_rooms", emptyMap())
+
+        assertEquals(true, route?.requiresAuth)
+        assertEquals("WebRtcRoomManageScreen", route?.screen?.routeKey)
+        assertNull(applicationRoutes.resolve("webrtc_rooms", mapOf("roomId" to "untrusted")))
+    }
+
+    @Test
     fun dispatchesHttpUrlAndRejectsOtherSchemes() {
         var openedUrl: String? = null
         val httpsDispatched = dispatchAccountNotificationAction(
@@ -35,6 +45,23 @@ class AccountNotificationNavigationTest {
         assertTrue(httpsDispatched)
         assertEquals("https://example.test/help", openedUrl)
         assertFalse(customSchemeDispatched)
+    }
+
+    @Test
+    fun notificationsCannotOpenCheckoutOrSubmitPayment() {
+        val targets = listOf(
+            "https://pay.example.test/api/v1/payments/checkout/fixture",
+            "https://pay.example.test/api/v1/payments/%63heckout/fixture",
+            "https://zpayz.cn/submit.php",
+            "https://%7Apayz.cn/submit.php",
+            "https:////zpayz.cn/submit.php",
+        )
+        for (url in targets) {
+            val action = urlAction(url)
+            assertFalse(isAccountNotificationActionAvailable(action, registry))
+            assertFalse(dispatchAccountNotificationAction(action, registry, { error("Unexpected browser handoff") }, {}))
+            assertNull(notificationLinkAction("Payment", url))
+        }
     }
 
     @Test

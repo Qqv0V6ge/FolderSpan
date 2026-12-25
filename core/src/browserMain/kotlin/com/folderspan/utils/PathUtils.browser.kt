@@ -99,3 +99,5 @@ internal fun directoryBatches(path: String, includeDirectoryEntryCount: Boolean 
         if (!finished) withContext(NonCancellable) { runCatching { WebUiPlatformClient.release(handle) } }
     }
 }
+
+actual val defaultRemoteOpenDirectory: String get() = PathUtils.getCachePath()

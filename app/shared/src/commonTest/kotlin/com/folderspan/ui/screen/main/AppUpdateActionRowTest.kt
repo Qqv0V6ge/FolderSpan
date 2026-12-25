@@ -9,11 +9,12 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
 import com.folderspan.notification.RequestNotificationFactory
+import com.folderspan.test.PlatformUiTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 @OptIn(ExperimentalTestApi::class)
-class AppUpdateActionRowTest {
+class AppUpdateActionRowTest : PlatformUiTest() {
     @Test
     fun openDownloadButtonOpensHttpsLink() = runComposeUiTest {
         val opened = mutableListOf<String>()

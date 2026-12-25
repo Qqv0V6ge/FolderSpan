@@ -113,6 +113,20 @@ class DevicePathService internal constructor(
         )
     }
 
+    suspend fun directories(authToken: String): Result<DeviceDirectories> = runCatching {
+        ensureAuthorized(authToken).getOrThrow()
+        if (deviceCertificateState.getDeviceSharePathScope(authToken) != null) {
+            throw AuthorityException(AppStrings.error_path_access_denied)
+        }
+        withContext(Dispatchers.Default) {
+            suspend fun visible(path: String): String? {
+                if (path.isBlank()) return null
+                return if (deviceCertificateState.checkPermission(FileAccessPermission.Allowed, authToken, path, "read")) null else path
+            }
+            DeviceDirectories(visible(PathUtils.getHomePath()), visible(PathUtils.getCachePath()), visible(PathUtils.getAppPath()))
+        }
+    }
+
     suspend fun rootPaths(authToken: String): Result<List<PathInfo>> {
         val authResult = ensureAuthorized(authToken)
         if (authResult.isFailure) {

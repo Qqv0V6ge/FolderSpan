@@ -17,6 +17,9 @@ import com.folderspan.utils.SettingsUtils
  * 全应用文件选择器功能标识常量，确保不同功能入口各自独立记忆上次确认的目录路径。
  */
 object FileSelectorFeatureKeys {
+    const val PLUGIN_INSTALL_PACKAGE = "plugin_install_package"
+    const val PLUGIN_INSTALL_KEY = "plugin_install_key"
+    const val PLUGIN_RUNTIME_PICKER_PREFIX = "plugin_runtime_picker:"
     const val PROFILE_AVATAR = "profile_avatar"
     const val BOOKMARK_EDITOR = "bookmark_editor"
     const val PATH_SELECTOR_DEFAULT = "path_selector"

@@ -285,3 +285,10 @@ internal actual object NativePathUtils {
         })
     }
 }
+
+// Remote previews go through the public file APIs, which must reject the private app cache.
+actual val defaultRemoteOpenDirectory: String by lazy {
+    val directory = Files.createTempDirectory("FolderSpan-")
+    restrictOwnerOnlyPath(directory, directory = true)
+    directory.toString()
+}

@@ -68,6 +68,14 @@ tasks.register<Sync>("prepareDesktopLicenseResources") {
 // Concurrent Test tasks run in separate JVMs; their in-memory staging locks are not shared.
 subprojects {
     tasks.withType<Test>().configureEach {
+        // Runtime transforms read generated JARs even when core tests run before plugin compilation.
+        if (rootProject.findProject(":plugin:graphics") != null && name in setOf("jvmTest", "test")) {
+            dependsOn(
+                ":plugin:graphics:prepareGraphicsAnimationVectorOwnerRuntime",
+                ":plugin:graphics:prepareGraphicsPathIteratorLifetime",
+                ":plugin:graphics:prepareGraphicsSkikoOwnerLifetime",
+            )
+        }
         val stateRoot = layout.buildDirectory.dir("test-user-data/$name").get().asFile
         val home = stateRoot.resolve("home")
         val dataHome = home.resolve(".local/share")

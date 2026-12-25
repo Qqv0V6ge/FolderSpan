@@ -14,6 +14,7 @@ import com.folderspan.data.main.device.DeviceCategory
 import com.folderspan.data.main.device.DeviceConnectType
 import com.folderspan.data.main.device.DeviceType
 import com.folderspan.db.*
+import com.folderspan.exception.AuthenticationException
 import com.folderspan.exception.AuthorityException
 import com.folderspan.extensions.getFileAndFolder
 import com.folderspan.service.data.CreateDirectoryRequest
@@ -26,6 +27,7 @@ import com.folderspan.ui.state.file.DrawerBookmarkType
 import com.folderspan.utils.DatabaseReady
 import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileSensitivity
+import com.folderspan.utils.PathUtils
 import com.folderspan.utils.SettingsUtils
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -43,6 +45,32 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
 class DevicePathServiceTest {
+    @Test
+    fun directoryLocationsRespectRolesAndShareScopeWithoutOpeningProtectedContents(): Unit = runBlocking {
+        val database = createInMemoryDatabase()
+        val certificates = DeviceCertificateState(database)
+        val service = DevicePathService(certificates) { "local-device" }
+        val admin = "directory-admin"
+        certificates.setTokenPermission(admin, 1L)
+        val directories = service.directories(admin).getOrThrow()
+        assertEquals(PathUtils.getHomePath(), directories.home)
+        assertEquals(PathUtils.getCachePath(), directories.cache)
+        assertEquals(PathUtils.getAppPath(), directories.app)
+        assertIs<AuthorityException>(service.list(admin, ListRequest(directories.cache!!)).exceptionOrNull())
+        assertIs<AuthenticationException>(service.directories("invalid-token").exceptionOrNull())
+
+        database.deviceRoleQueries.insertWithId(501L, "目录限定角色", "目录限定", 0L)
+        grantPathPermission(database, roleId = 501L, permissionId = 501L, path = PathUtils.getCachePath())
+        certificates.setTokenPermission("directory-restricted", 501L)
+        val restricted = service.directories("directory-restricted").getOrThrow()
+        assertEquals(null, restricted.home)
+        assertEquals(PathUtils.getCachePath(), restricted.cache)
+        assertEquals(null, restricted.app)
+
+        certificates.setDeviceSharePathScope(admin, DeviceSharePathScope(listOf(DeviceSharePathGrant(PathUtils.getHomePath(), true))))
+        assertIs<AuthorityException>(service.directories(admin).exceptionOrNull())
+    }
+
     @Test
     fun cancellingSharePreservesOrdinaryDeviceSessions() {
         val certificates = DeviceCertificateState(createInMemoryDatabase())

@@ -1,4 +1,4 @@
-Disabled: Candidate pending dependency/source inclusion review and development-history qualification
+Disabled: Candidate pending v2.0.0 fdroid scanner/build re-verification, dependency inclusion review, and development-history qualification
 Categories:
   - File Manager
   - File Transfer
@@ -11,9 +11,11 @@ IssueTracker: https://github.com/Qqv0V6ge/FolderSpan/issues
 Name: FolderSpan
 Summary: Manage local and remote files and share across devices
 Description: |-
-  FolderSpan standard edition is a free file manager and sharing tool.
-  Browse local files, connect remote storage and share files between devices.
-  Network connections and transfers exchange the data needed by the services
+  FolderSpan standard edition is a free open-source file manager and sharing tool.
+  Browse local files, connect to FTP/SFTP/SMB/WebDAV/S3 storage, share files over
+  your local network via browser link or QR code, download files from URLs with
+  resumable transfers, and run folder sync tasks.
+  Network connections and transfers exchange only the data needed by the services
   selected by the user. Available capabilities depend on platform permissions.
   No FolderSpan account is required. The standard edition has no ads or in-app
   purchases. Third-party components retain their own license terms.
@@ -21,9 +23,9 @@ RepoType: git
 Repo: https://github.com/Qqv0V6ge/FolderSpan.git
 
 Builds:
-  - versionName: 1.0.1
-    versionCode: 5
-    commit: 3b2627a46c6fb70d97746bd390df3bccc4675cd0
+  - versionName: 2.0.0
+    versionCode: 33557541
+    commit: b4aef9757ace3a90024c83dc85c44679f073d956
     subdir: app/androidApp
     rm:
       - app/shared/src/jsMain/resources/sql-wasm.wasm
@@ -53,17 +55,15 @@ Builds:
       - includeProMain=false
       - folderspanBuildType=release
       - androidEnableAbiSplits=false
-      - releaseVersion=1.0.1
-      - androidVersionCode=5
+      - releaseVersion=2.0.0
+      - androidVersionCode=33557541
 
 MaintainerNotes: |-
-  This is a disabled candidate, not a claim of F-Droid eligibility.
-  Published v1.0.1 verifies the package ID, version and ordinary-edition license.
-  The pinned follow-up commit refreshes Android/Linux third-party notice metadata
-  and distribution tooling without changing Android application features.
-  The original release commit passed official lint, source and APK scanning and
-  an unsigned build in upstream Actions run 40428761641; the refreshed candidate
-  is independently checked. This is not a signature-reproducibility claim.
+  This is a disabled candidate targeting the open-source standard edition (no-pro)
+  at tag v2.0.0, not a claim of F-Droid main-repository eligibility.
+  Earlier v1.0.1 passed official fdroid lint, source scanner, unsigned build, and
+  APK scanner checks (Actions runs 40428761641 and 40430519982); v2.0.0 still
+  needs a fresh fdroidserver lint/scanner/build run before submission.
   Historical code, artwork and documentation include generative-AI output.
   Public FolderSpan Git history begins on 2026-10-12; no development-history
   exception has been obtained. Inspect all native dependencies and source assets.

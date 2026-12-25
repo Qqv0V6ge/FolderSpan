@@ -70,7 +70,7 @@ fun FileShareLinkCardContainer(
         }
     }
 
-    var autoApprove by remember { mutableStateOf(false) }
+    val autoApprove by fileShareState.autoApprove.collectAsState()
     val password by fileShareState.connectPassword.collectAsState()
     val passwordAccessEnabled = password.isNotEmpty()
     val allowUpload by fileShareState.allowUpload.collectAsState()
@@ -103,9 +103,9 @@ fun FileShareLinkCardContainer(
     LaunchedEffect(runtimeSideEffectsEnabled, serverRunningOverride) {
         if (!runtimeSideEffectsEnabled || serverRunningOverride != null) return@LaunchedEffect
 
-        // 应用保存的设置
-        autoApprove = SettingsUtils.easyFileShare.getAutoApprove()
-        fileShareState.updateAutoApprove(autoApprove)
+        // 返回分享页时保留当前服务的审批和密码策略。
+        if (httpShareFileServer.isRunning()) return@LaunchedEffect
+        fileShareState.updateAutoApprove(SettingsUtils.easyFileShare.getAutoApprove())
 
         if (password.isEmpty()) {
             if (SettingsUtils.easyFileShare.getPasswordAccess()) {
@@ -146,7 +146,6 @@ fun FileShareLinkCardContainer(
 
     fun enablePasswordAccess(clearRuntimeAuthorizations: Boolean) {
         if (autoApprove) {
-            autoApprove = false
             fileShareState.updateAutoApprove(false)
         }
         fileShareState.updateConnectPassword(
@@ -245,7 +244,6 @@ fun FileShareLinkCardContainer(
         },
         onAutoApproveChange = { enabled ->
             if (enabled && passwordAccessEnabled) fileShareState.updateConnectPassword("")
-            autoApprove = enabled
             fileShareState.updateAutoApprove(enabled)
         },
         onDisablePasswordAccess = { fileShareState.updateConnectPassword("") },

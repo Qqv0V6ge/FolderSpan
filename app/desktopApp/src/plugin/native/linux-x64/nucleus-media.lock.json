@@ -1,0 +1,22 @@
+{
+  "version": "3.0.4",
+  "platform": "linux-x64",
+  "source": {
+    "commit": "fe93d4304710c17ee3b53f2ac76db338842dc586",
+    "url": "https://codeload.github.com/NucleusFramework/Nucleus/tar.gz/fe93d4304710c17ee3b53f2ac76db338842dc586",
+    "sha256": "e631048af83d4082e9fc13c2ebf49c3194f433ac26cd9928c2c49eab610c9d0d"
+  },
+  "maven": {
+    "coordinate": "dev.nucleusframework:nucleus.media-engine-jvm:3.0.4",
+    "jarSha256": "8a01a9c251fdb5681e18de6321299ee7c2129a09401541efd8ae114f1a441b91",
+    "linuxX64Entry": "nucleus/native/linux-x64/libnucleus_mediaplayer.so",
+    "originalNativeSha256": "e1bb1f8faad40f80cb2f0626622b1a8e0535722c93ac9252c99e25c2257c256f"
+  },
+  "build": {
+    "image": "docker.io/library/ubuntu@sha256:b682e31336cc8e0a73ed91ab32b7a95e32591c5ff09994490a20accf9b3600f9",
+    "ubuntuSnapshot": "20261207T000000Z",
+    "patchSha256": "366345d30ace0dc467cfcdb7ed62316c4eb2a35ce6c4f0d5a2f20e9f4c22d5e5",
+    "recipeSha256": "61ccdb0caf6b4a0daf3159fd18e467ca0423494b8930ee8e83842fd8d09e977c",
+    "nativeSha256": "10b5a0b6da51b994b03b044c2f8a827257c69acab2fc37a3c40d2d684e413d74"
+  }
+}

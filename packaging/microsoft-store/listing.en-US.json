@@ -1,0 +1,45 @@
+{
+  "platform": "Microsoft Store",
+  "edition": "pro",
+  "locale": "en-US",
+  "publicVersion": "2.0.0",
+  "windowsInstallVersion": "2.0.361",
+  "productName": "FolderSpan",
+  "shortDescription": "Cross-platform file manager, remote storage client, download manager, and plugin workspace.",
+  "description": "FolderSpan Pro brings local folders, authorized devices, network storage, URL downloads, and plugins into one Windows workspace.\n\nKey features:\n- Browse, search, filter, and organize local files with bookmarks, favorites, and recent history.\n- Connect to FTP, SFTP, SMB, WebDAV, S3, and official cloud storage integrations.\n- Share files and folders over your local network via browser link or QR code, and transfer files across connected devices.\n- Download files from HTTP/HTTPS links with resumable transfers and deliver to local, device, or remote storage folders.\n- Create and monitor folder sync tasks across storage locations.\n- Extend the toolbox and file menus with plugins, cross-network WebRTC rooms, and account settings sync.\n\nLocal file management works without signing in. Pro modules and third-party components retain their own license terms.",
+  "features": [
+    "Local file management with search, filter, bookmarks, favorites, and recent history",
+    "Connect to FTP, SFTP, SMB, WebDAV, S3, and official cloud storage",
+    "LAN device transfer and browser link or QR code sharing",
+    "Resumable URL download manager with multi-target delivery",
+    "Folder sync tasks across local, device, and remote storage",
+    "Pro plugin marketplace, account sync, and cross-network WebRTC rooms"
+  ],
+  "searchTerms": [
+    "file manager",
+    "file transfer",
+    "LAN share",
+    "FTP SFTP SMB",
+    "WebDAV S3",
+    "folder sync",
+    "download manager"
+  ],
+  "category": "Utilities & tools",
+  "websiteUrl": "https://folderspan.com",
+  "supportUrl": "https://folderspan.com/docs/client/next/intro/",
+  "privacyPolicyUrl": "https://folderspan.com/en/legal/software-privacy-policy",
+  "accountPrivacyPolicyUrl": "https://folderspan.com/en/legal/privacy-policy",
+  "licenseUrl": "https://github.com/Qqv0V6ge/FolderSpan/blob/v2.0.0/LICENSING.md",
+  "win32HostedInstaller": {
+    "x64": {
+      "type": "msi",
+      "url": "https://github.com/Qqv0V6ge/FolderSpan/releases/download/v2.0.0/desktop-windows-x64-pro-FolderSpan-2.0.361.msi",
+      "sha256": "D7C6EA6FB65EABD3277CD66FC8AA02B35F682568DD6A7FEE27E109D687F991C0",
+      "silentSwitch": "/qn /norestart",
+      "productCode": "{F8214E0B-7D28-3E0A-BE9C-63149580E128}",
+      "upgradeCode": "{ADD48935-D0F8-3AAE-8594-602D7756ADCC}",
+      "authenticodeSigned": false
+    }
+  },
+  "releaseNotes": "FolderSpan 2.0.0 introduces the cross-platform URL download manager with resumable transfers, Pro plugins and marketplace support, improved cross-network rooms, file picker directory memory, link sharing reconnection, and batch sync stability fixes."
+}

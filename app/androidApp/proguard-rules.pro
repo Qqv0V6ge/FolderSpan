@@ -32,3 +32,6 @@
 -dontwarn org.ietf.jgss.GSSManager
 -dontwarn org.ietf.jgss.GSSName
 -dontwarn org.ietf.jgss.Oid
+
+# QuickJS JNI entry points and callback models.
+-keep class com.dokar.quickjs.** { *; }

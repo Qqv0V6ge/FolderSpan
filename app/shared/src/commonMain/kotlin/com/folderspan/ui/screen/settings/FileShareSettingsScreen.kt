@@ -33,7 +33,7 @@ import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.currentOrThrow
 import com.folderspan.ui.state.device.DeviceRoleState
 import com.folderspan.ui.state.settings.SettingsState
-import com.folderspan.utils.PathUtils
+import com.folderspan.utils.defaultRemoteOpenDirectory
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import strings.AppStrings
@@ -65,7 +65,7 @@ class FileShareSettingsScreen : AppScreenRoute {
             settingsState.fileShareAccountDeviceAutoConnectEnabled.collectAsState()
         val remoteOpenConfirmEnabled by settingsState.remoteOpenConfirmEnabled.collectAsState()
         val remoteOpenDownloadDirectory by settingsState.remoteOpenDownloadDirectory.collectAsState()
-        val displayDownloadDirectory = remoteOpenDownloadDirectory.ifBlank { PathUtils.getCachePath() }
+        val displayDownloadDirectory = remoteOpenDownloadDirectory.ifBlank { defaultRemoteOpenDirectory }
         val autoAuthorizeRoleName = roleState.roles
             .firstOrNull { item -> item.id == fileShareAutoAuthorizeRoleId }
             ?.localizedName

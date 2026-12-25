@@ -18,11 +18,12 @@ class SyncLocalStore(
     driver: SqlDriver,
     private val awaitReady: suspend () -> Unit = DatabaseReady::await,
 ) {
-    private val mutex = Mutex()
+    // 最近文件和同步恢复记录写入同一数据库，不能在读写事务中途交叉写入。
+    internal val databaseMutex = Mutex()
     private val transactions = object : SuspendingTransacterImpl(driver) {}
     private val json = Json { encodeDefaults = true; ignoreUnknownKeys = true }
 
-    private suspend fun <T> locked(block: suspend () -> T): T = mutex.withLock {
+    private suspend fun <T> locked(block: suspend () -> T): T = databaseMutex.withLock {
         awaitReady()
         block()
     }

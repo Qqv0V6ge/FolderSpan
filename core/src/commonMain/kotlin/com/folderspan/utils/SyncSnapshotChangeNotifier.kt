@@ -1,6 +1,9 @@
 package com.folderspan.utils
 
 object SyncSnapshotChangeNotifier {
+    private var pluginHandler: (() -> Unit)? = null
+    fun setPluginHandler(handler: (() -> Unit)?) { pluginHandler = handler }
+    fun onPluginsChanged() { pluginHandler?.invoke() }
     private var bookmarkHandler: (() -> Unit)? = null
     private var favoriteHandler: (() -> Unit)? = null
     private var editorSearchHistoryHandler: (() -> Unit)? = null

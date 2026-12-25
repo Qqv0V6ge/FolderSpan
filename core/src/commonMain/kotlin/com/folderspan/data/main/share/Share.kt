@@ -128,7 +128,7 @@ data class Share(
         }
     }
 
-    internal suspend fun getRootList(): Result<List<FileSimpleInfo>> {
+    suspend fun getRootList(): Result<List<FileSimpleInfo>> {
         val shareSession = checkNotNull(session) { AppStrings.message_task_share_session_expired }
         return try {
             val result = shareSession.listRoots().map { entries ->

@@ -1,10 +1,31 @@
-param([Parameter(Mandatory)][ValidateSet('x64', 'arm64')][string]$Architecture)
+param(
+    [Parameter(Mandatory)][ValidateSet('x64', 'arm64')][string]$Architecture,
+    [string]$TargetVersion = '2.0.0',
+    [string]$PreviousVersion = '1.0.1'
+)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $root = Split-Path $PSScriptRoot -Parent
 $results = New-Item -ItemType Directory -Force "$root/distribution-results"
-$work = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/folderspan-distribution"
-$report = [ordered]@{ architecture = $Architecture; checks = @(); scope = 'Installation, upgrade, launch-window and uninstall smoke checks; not full feature certification' }
+$tempBase = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { [System.IO.Path]::GetTempPath() }
+$work = New-Item -ItemType Directory -Force (Join-Path $tempBase 'folderspan-distribution')
+$releases = Get-Content "$root/packaging/releases.json" -Raw | ConvertFrom-Json
+$targetRelease = $releases.$TargetVersion
+$previousRelease = $releases.$PreviousVersion
+if (!$targetRelease) { throw "Target version $TargetVersion not found in packaging/releases.json" }
+if (!$previousRelease) { throw "Previous version $PreviousVersion not found in packaging/releases.json" }
+$targetInstallVersion = if ($targetRelease.windows_install_version) { [string]$targetRelease.windows_install_version } else { $TargetVersion }
+$previousInstallVersion = if ($previousRelease.windows_install_version) { [string]$previousRelease.windows_install_version } else { $PreviousVersion }
+
+$report = [ordered]@{
+    architecture = $Architecture
+    target_version = $TargetVersion
+    target_install_version = $targetInstallVersion
+    previous_version = $PreviousVersion
+    edition = 'pro'
+    checks = @()
+    scope = 'Installation, cross-version upgrade (1.0.1 standard -> 2.0.0 Pro), launch-window and uninstall smoke checks; not full feature certification'
+}
 
 function Assert-NativeExit([string]$Step) {
     if ($LASTEXITCODE -ne 0) { throw "$Step failed: exit $LASTEXITCODE" }
@@ -12,7 +33,8 @@ function Assert-NativeExit([string]$Step) {
 }
 
 function Download-Package([string]$Version, [string]$Kind) {
-    $entry = (Get-Content "$root/packaging/releases.json" -Raw | ConvertFrom-Json).$Version.$Kind
+    $entry = $releases.$Version.$Kind
+    if (!$entry) { throw "Release asset $Version.$Kind not found in packaging/releases.json" }
     $path = Join-Path $work $entry.name
     Invoke-WebRequest $entry.url -OutFile $path
     if ((Get-FileHash $path -Algorithm SHA256).Hash -ne $entry.sha256) { throw "Checksum mismatch: $($entry.name)" }
@@ -74,8 +96,40 @@ function Get-InstalledApp {
         Where-Object { $_.DisplayName -eq 'FolderSpan' })
 }
 
+function Assert-WinGetManifests {
+    $wingetDir = "$root/packaging/winget"
+    foreach ($file in @(
+        'FolderSpan.FolderSpan.yaml',
+        'FolderSpan.FolderSpan.installer.yaml',
+        'FolderSpan.FolderSpan.locale.en-US.yaml',
+        'FolderSpan.FolderSpan.locale.zh-CN.yaml'
+    )) {
+        if (!(Test-Path (Join-Path $wingetDir $file))) {
+            throw "Missing WinGet manifest file: $file"
+        }
+    }
+    $installerYaml = Get-Content (Join-Path $wingetDir 'FolderSpan.FolderSpan.installer.yaml') -Raw
+    $x64Pro = $targetRelease.'windows-x64-pro-msi'
+    $arm64Pro = $targetRelease.'windows-arm64-pro'
+    foreach ($expected in @(
+        "PackageVersion: $targetInstallVersion",
+        $x64Pro.url,
+        $x64Pro.sha256.ToUpperInvariant(),
+        $arm64Pro.url,
+        $arm64Pro.sha256.ToUpperInvariant(),
+        $targetRelease.windows_msi_product_code,
+        $targetRelease.windows_msi_upgrade_code
+    )) {
+        if (!$installerYaml.Contains($expected)) {
+            throw "WinGet installer manifest missing expected value: $expected"
+        }
+    }
+    $report.checks += "WinGet manifests aligned with v$TargetVersion Pro (x64 MSI + arm64 ZIP + en-US/zh-CN)"
+}
+
 try {
     if ($Architecture -eq 'x64') {
+        Assert-WinGetManifests
         if (!(Get-Command winget -ErrorAction SilentlyContinue)) {
             Install-Module Microsoft.WinGet.Client -Repository PSGallery -Force -Scope CurrentUser
             Repair-WinGetPackageManager -AllUsers
@@ -83,51 +137,84 @@ try {
         winget --version
         winget validate --manifest "$root/packaging/winget" --disable-interactivity
         Assert-NativeExit 'winget validate'
-        $old = Download-Package '1.0.0' 'windows-x64'
-        $current = Download-Package '1.0.1' 'windows-x64'
-        $exe = "$env:ProgramFiles/FolderSpan/FolderSpan.exe"
-        Invoke-Msi '/i' $old 'install-1.0.0'
-        if ((Get-InstalledApp).DisplayVersion -ne '1.0.0') { throw 'Old MSI registry version missing' }
-        Test-Launch $exe 'msi-1.0.0'
-        Invoke-Msi '/i' $current 'upgrade-1.0.1'
-        $installed = @(Get-InstalledApp)
-        if ($installed.Count -ne 1 -or $installed[0].DisplayVersion -ne '1.0.1') { throw 'Upgrade left an old or duplicate MSI registration' }
-        Test-Launch $exe 'msi-1.0.1'
-        Invoke-Msi '/x' $current 'uninstall-1.0.1'
-        if ((Get-InstalledApp).Count -ne 0 -or (Test-Path $exe)) { throw 'MSI uninstall left application or registration behind' }
 
+        # Cross-version and edition transition smoke check:
+        # 1.0.1 (standard MSI, DisplayVersion 1.0.1) -> 2.0.0 (Pro MSI, DisplayVersion 2.0.361).
+        # Both MSIs share UpgradeCode {ADD48935-D0F8-3AAE-8594-602D7756ADCC} so Windows Installer
+        # performs a single in-place major upgrade without leaving duplicate registrations.
+        $old = Download-Package $PreviousVersion 'windows-x64'
+        $current = Download-Package $TargetVersion 'windows-x64-pro-msi'
+        $exe = "$env:ProgramFiles/FolderSpan/FolderSpan.exe"
+        Invoke-Msi '/i' $old "install-$PreviousVersion"
+        if ((Get-InstalledApp).DisplayVersion -ne $previousInstallVersion) {
+            throw "Old MSI registry version mismatch (expected $previousInstallVersion)"
+        }
+        Test-Launch $exe "msi-$PreviousVersion"
+        Invoke-Msi '/i' $current "upgrade-$TargetVersion-pro"
+        $installed = @(Get-InstalledApp)
+        if ($installed.Count -ne 1 -or $installed[0].DisplayVersion -ne $targetInstallVersion) {
+            throw "Upgrade to $TargetVersion Pro ($targetInstallVersion) left an old or duplicate MSI registration"
+        }
+        Test-Launch $exe "msi-$TargetVersion-pro"
+        Invoke-Msi '/x' $current "uninstall-$TargetVersion-pro"
+        if ((Get-InstalledApp).Count -ne 0 -or (Test-Path $exe)) {
+            throw 'MSI uninstall left application or registration behind'
+        }
+
+        # Chocolatey `folderspan` targets the v2.0.0 Pro x64 MSI (package version 2.0.0, MSI DisplayVersion 2.0.361).
         choco pack "$root/packaging/chocolatey/folderspan.nuspec" --output-directory "$work"
         Assert-NativeExit 'choco pack'
-        Copy-Item "$work/folderspan.1.0.1.nupkg" $results
-        # Build an unpublished old-version fixture from the same package wrapper.
-        # This tests Chocolatey's upgrade orchestration as well as MSI continuity.
+        Copy-Item "$work/folderspan.$TargetVersion.nupkg" $results
+        # Build an unpublished old-version fixture (1.0.1) from the same wrapper to verify
+        # Chocolatey upgrade orchestration across the 1.0.1 -> 2.0.0 Pro MSI transition.
         $oldFixture = "$work/chocolatey-old-fixture"
+        if (Test-Path $oldFixture) { Remove-Item $oldFixture -Recurse -Force }
         Copy-Item "$root/packaging/chocolatey" $oldFixture -Recurse
         [xml]$oldSpec = Get-Content "$oldFixture/folderspan.nuspec" -Raw
-        $oldSpec.package.metadata.version = '1.0.0'
+        $oldSpec.package.metadata.version = $PreviousVersion
         $oldSpec.Save("$oldFixture/folderspan.nuspec")
-        $entries = Get-Content "$root/packaging/releases.json" -Raw | ConvertFrom-Json
-        $newEntry = $entries.'1.0.1'.'windows-x64'
-        $oldEntry = $entries.'1.0.0'.'windows-x64'
+        $newEntry = $targetRelease.'windows-x64-pro-msi'
+        $oldEntry = $previousRelease.'windows-x64'
         $installScript = Get-Content "$oldFixture/tools/chocolateyInstall.ps1" -Raw
-        $installScript.Replace($newEntry.url, $oldEntry.url).Replace($newEntry.sha256.ToUpperInvariant(), $oldEntry.sha256.ToUpperInvariant()) |
-            Set-Content "$oldFixture/tools/chocolateyInstall.ps1"
+        $updatedScript = $installScript.Replace($newEntry.url, $oldEntry.url).Replace(
+            $newEntry.sha256.ToUpperInvariant(),
+            $oldEntry.sha256.ToUpperInvariant()
+        )
+        if ($updatedScript -eq $installScript) {
+            throw "Chocolatey old-version fixture failed to rewrite installer URL/checksum from $TargetVersion Pro to $PreviousVersion"
+        }
+        $updatedScript | Set-Content "$oldFixture/tools/chocolateyInstall.ps1"
         choco pack "$oldFixture/folderspan.nuspec" --output-directory "$work"
-        Assert-NativeExit 'choco pack unpublished old-version fixture'
-        choco install folderspan --version 1.0.0 --source "$work" --yes --no-progress --limit-output
-        Assert-NativeExit 'choco install 1.0.0'
-        if ((Get-InstalledApp).DisplayVersion -ne '1.0.0') { throw 'Chocolatey old-version fixture did not install the old MSI' }
-        Test-Launch $exe 'chocolatey-1.0.0'
-        choco upgrade folderspan --version 1.0.1 --source "$work" --yes --no-progress --limit-output
-        Assert-NativeExit 'choco upgrade 1.0.1'
+        Assert-NativeExit "choco pack unpublished $PreviousVersion fixture"
+        choco install folderspan --version $PreviousVersion --source "$work" --yes --no-progress --limit-output
+        Assert-NativeExit "choco install $PreviousVersion"
+        if ((Get-InstalledApp).DisplayVersion -ne $previousInstallVersion) {
+            throw "Chocolatey old-version fixture did not install MSI version $previousInstallVersion"
+        }
+        Test-Launch $exe "chocolatey-$PreviousVersion"
+        choco upgrade folderspan --version $TargetVersion --source "$work" --yes --no-progress --limit-output
+        Assert-NativeExit "choco upgrade $TargetVersion"
         $installed = @(Get-InstalledApp)
-        if ($installed.Count -ne 1 -or $installed[0].DisplayVersion -ne '1.0.1') { throw 'Chocolatey upgrade left an old or duplicate MSI registration' }
-        Test-Launch $exe 'chocolatey-1.0.1'
+        if ($installed.Count -ne 1 -or $installed[0].DisplayVersion -ne $targetInstallVersion) {
+            throw "Chocolatey upgrade to $TargetVersion Pro ($targetInstallVersion) left an old or duplicate MSI registration"
+        }
+        Test-Launch $exe "chocolatey-$TargetVersion-pro"
         choco uninstall folderspan --yes --no-progress --limit-output
         Assert-NativeExit 'choco uninstall'
-        if ((Get-InstalledApp).Count -ne 0 -or (Test-Path $exe)) { throw 'Chocolatey uninstall left application behind' }
+        if ((Get-InstalledApp).Count -ne 0 -or (Test-Path $exe)) {
+            throw 'Chocolatey uninstall left application behind'
+        }
     } else {
-        # A real ARM64 runner verifies the ARM64 ZIP; do not test it under x64 emulation.
+        # A real ARM64 runner verifies the Windows ARM64 Pro portable ZIP via Scoop; do not test under x64 emulation.
+        $targetArm64 = $targetRelease.'windows-arm64-pro'
+        $manifest = Get-Content "$root/packaging/scoop/bucket/folderspan.json" -Raw | ConvertFrom-Json
+        if ($manifest.version -ne $TargetVersion -or
+            $manifest.architecture.arm64.url -ne $targetArm64.url -or
+            $manifest.architecture.arm64.hash -ne $targetArm64.sha256) {
+            throw "Scoop manifest does not match releases.json $TargetVersion windows-arm64-pro"
+        }
+        $report.checks += "Scoop manifest aligned with v$TargetVersion Pro ARM64 ZIP"
+
         $env:SCOOP = "$work/scoop"
         git clone --depth 1 https://github.com/ScoopInstaller/Scoop.git "$env:SCOOP/apps/scoop/current"
         Assert-NativeExit 'clone official Scoop'
@@ -139,37 +226,44 @@ try {
         Assert-NativeExit 'scoop main bucket'
         $bucket = New-Item -ItemType Directory -Force "$work/bucket-source/bucket"
         $repo = Split-Path $bucket -Parent
-        $manifest = Get-Content "$root/packaging/scoop/bucket/folderspan.json" -Raw | ConvertFrom-Json
-        $oldEntry = (Get-Content "$root/packaging/releases.json" -Raw | ConvertFrom-Json).'1.0.0'.'windows-arm64'
+
+        # Cross-version and edition transition smoke check:
+        # 1.0.1 (standard ARM64 ZIP) -> 2.0.0 (Pro ARM64 ZIP).
+        $oldEntry = $previousRelease.'windows-arm64'
         $oldManifest = Get-Content "$root/packaging/scoop/bucket/folderspan.json" -Raw | ConvertFrom-Json
-        $oldManifest.version = '1.0.0'
+        $oldManifest.version = $PreviousVersion
         $oldManifest.architecture.arm64.url = $oldEntry.url
         $oldManifest.architecture.arm64.hash = $oldEntry.sha256
         $oldManifest | ConvertTo-Json -Depth 8 | Set-Content "$bucket/folderspan.json"
         git -C $repo init
         git -C $repo add bucket
-        git -C $repo -c user.name=FolderSpan -c user.email=572169725@qq.com commit -m 'Test fixture 1.0.0'
+        git -C $repo -c user.name=FolderSpan -c user.email=572169725@qq.com commit -m "Test fixture $PreviousVersion"
         Assert-NativeExit 'create local Scoop test bucket'
         $bucketUri = ([System.Uri]::new($repo + '/')).AbsoluteUri.TrimEnd('/')
         & $scoop bucket add folderspan-validation $bucketUri
         Assert-NativeExit 'scoop bucket add'
         & $scoop install folderspan-validation/folderspan
-        Assert-NativeExit 'scoop install 1.0.0'
+        Assert-NativeExit "scoop install $PreviousVersion"
         $exe = "$env:SCOOP/apps/folderspan/current/FolderSpan.exe"
-        Test-Launch $exe 'scoop-1.0.0'
+        Test-Launch $exe "scoop-$PreviousVersion"
+
         $manifest | ConvertTo-Json -Depth 8 | Set-Content "$bucket/folderspan.json"
         git -C $repo add bucket
-        git -C $repo -c user.name=FolderSpan -c user.email=572169725@qq.com commit -m 'Test fixture 1.0.1'
+        git -C $repo -c user.name=FolderSpan -c user.email=572169725@qq.com commit -m "Test fixture $TargetVersion Pro"
         Assert-NativeExit 'update local Scoop test bucket'
         & $scoop update
         Assert-NativeExit 'scoop update buckets'
         & $scoop update folderspan
-        Assert-NativeExit 'scoop upgrade 1.0.1'
-        if (!(Test-Path "$env:SCOOP/apps/folderspan/1.0.1/FolderSpan.exe")) { throw 'Scoop did not install version 1.0.1' }
-        Test-Launch $exe 'scoop-1.0.1'
+        Assert-NativeExit "scoop upgrade $TargetVersion"
+        if (!(Test-Path "$env:SCOOP/apps/folderspan/$TargetVersion/FolderSpan.exe")) {
+            throw "Scoop did not install version $TargetVersion"
+        }
+        Test-Launch $exe "scoop-$TargetVersion-pro"
         & $scoop uninstall folderspan
         Assert-NativeExit 'scoop uninstall'
-        if (Test-Path "$env:SCOOP/apps/folderspan") { throw 'Scoop uninstall left application behind' }
+        if (Test-Path "$env:SCOOP/apps/folderspan") {
+            throw 'Scoop uninstall left application behind'
+        }
     }
     $report.passed = $true
 } catch {

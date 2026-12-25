@@ -46,7 +46,9 @@ class AndroidViewIntentSecurityTest : ChineseLocalizationTest() {
         val viewFilter = Regex("""<intent-filter>[\s\S]*?</intent-filter>""")
             .findAll(manifest)
             .map { match -> match.value }
-            .firstOrNull { filter -> "android.intent.action.VIEW" in filter }
+            .firstOrNull { filter ->
+                "android.intent.action.VIEW" in filter && "android:scheme=\"content\"" in filter
+            }
             .orEmpty()
 
         assertTrue(viewFilter.isNotEmpty(), "ACTION_VIEW intent filter must remain explicit")

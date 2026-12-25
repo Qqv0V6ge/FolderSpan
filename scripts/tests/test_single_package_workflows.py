@@ -14,6 +14,100 @@ WORKFLOWS = ROOT / ".github" / "workflows"
 
 
 class SinglePackageWorkflowsTest(unittest.TestCase):
+    def test_pro_desktop_toolchain(self):
+        for name in ("shared-quality", "build-preview", "build-release"):
+            workflow = (WORKFLOWS / f"{name}.yml").read_text()
+            desktop = workflow if name == "shared-quality" else workflow.split("\n  desktop:", 1)[1]
+            self.assertIn('java-version: "21"', desktop)
+            self.assertIn("if: runner.os == 'Windows' && matrix.edition == 'pro'", desktop)
+            self.assertIn("run: ./scripts/ci/setup-quickjs-zig.ps1", desktop)
+        self.assertTrue((WORKFLOWS.parents[1] / "scripts/ci/setup-quickjs-zig.ps1").is_file())
+
+    def test_macos_quality_runner_is_independent_of_packaging(self):
+        workflow = (WORKFLOWS / "shared-quality.yml").read_text()
+        self.assertIn("runs-on: ${{ matrix.platform.os }}", workflow)
+        self.assertIn(
+            "- os: ${{ vars.FOLDERSPAN_MACOS_TEST_ARCH == 'arm64' && 'macos-15' || 'macos-15-intel' }}\n"
+            "            label: macos",
+            workflow,
+        )
+        self.assertIn("swift test --package-path app/desktopApp/installer", workflow)
+        for name in ("build-preview", "build-release"):
+            self.assertNotIn("FOLDERSPAN_MACOS_TEST_ARCH", (WORKFLOWS / f"{name}.yml").read_text())
+
+    def test_mac_keychain_restored_when_jvm_tests_fail(self):
+        workflow = (WORKFLOWS / "shared-quality.yml").read_text()
+        section = workflow.split("      - name: Run JVM tests on Linux and macOS", 1)[1]
+        script = textwrap.dedent(section.split("        run: |", 1)[1].split("\n      - name:", 1)[0])
+        with tempfile.TemporaryDirectory() as tmp:
+            mock = """security() {
+                if [[ "$*" == "default-keychain -d user" ]]; then
+                    echo '    "/tmp/previous keychain"'
+                else
+                    echo "$1 ${!#}" >> calls
+                fi
+            }
+            """
+            gradle = Path(tmp) / "gradlew"
+            gradle.write_text("#!/bin/bash\necho test >> calls\nexit 7\n")
+            gradle.chmod(0o755)
+            result = subprocess.run(["bash", "-e", "-c", mock + script], cwd=tmp,
+                                    env=dict(os.environ, RUNNER_OS="macOS", RUNNER_TEMP=tmp,
+                                             ORG_GRADLE_PROJECT_includeProMain="true"))
+            self.assertEqual(result.returncode, 7)
+            keychain = f"{tmp}/folderspan-test.keychain-db"
+            self.assertEqual((Path(tmp) / "calls").read_text().splitlines()[-5:], [
+                f"unlock-keychain {keychain}", f"default-keychain {keychain}", "test",
+                "default-keychain /tmp/previous keychain", f"delete-keychain {keychain}",
+            ])
+
+    def test_graphics_inputs_are_checked_before_jvm_tests(self):
+        quality = (WORKFLOWS / "shared-quality.yml").read_text()
+        before_jvm = quality.split("      - name: Run JVM tests on Linux and macOS", 1)[0]
+        check = before_jvm.split("      - name: Check plugin graphics inputs and configuration cache", 1)[1]
+        self.assertIn("runner.os == 'Linux' && matrix.edition == 'pro'", check)
+        self.assertIn("--configuration-cache --configuration-cache-problems=fail", check)
+        for task in ("prepareGraphicsNestedArrayCarriers", "prepareGraphicsAndroidPathIteratorLifetime",
+                     "prepareGraphicsAndroidNestedArrayModule", "preparePluginSkikoRuntimeJs",
+                     "preparePluginSkikoRuntimeWasmJs"):
+            self.assertIn(task, check)
+
+    def test_pro_compilation_limits(self):
+        quality = (WORKFLOWS / "shared-quality.yml").read_text()
+        self.assertEqual(quality.count("--max-workers=1"), 3)
+        self.assertEqual(quality.count("-Pkotlin.daemon.jvmargs=-Xmx6g"), 2)
+        for name in ("build-preview.yml", "build-release.yml"):
+            self.assertNotIn("-Pkotlin.daemon.jvmargs=-Xmx2g", (WORKFLOWS / name).read_text())
+
+    def test_private_checkouts_preserve_contract_bytes_on_windows(self):
+        action = (WORKFLOWS.parent / "actions/checkout-private-sources/action.yml").read_text()
+        cases = (
+            ("Check out Pro sources", "plugin_docs_markdown_contract.json", b'{\n  "pages": []\n}\n'),
+            ("Check out pinned plugin sources", "types.ts", b"type Blend =\n  | 'src'\n  | 'dst'\n"),
+        )
+        for step_name, filename, original in cases:
+            with self.subTest(step=step_name), tempfile.TemporaryDirectory() as tmp:
+                step = action.split(f"name: {step_name}", 1)[1].split("uses:", 1)[0]
+                config = dict(re.findall(r' (GIT_CONFIG_\w+): "?([^"\s]+)', step))
+
+                def git(*args, **env):
+                    return subprocess.check_output(["git", *args], cwd=tmp, env={**os.environ, **env})
+
+                git("init", "-q")
+                git("config", "core.autocrlf", "true")
+                source = Path(tmp) / filename
+                source.write_bytes(original)
+                git("-c", "core.autocrlf=false", "add", filename)
+                source.unlink()
+                git("checkout-index", filename, **config)
+                self.assertEqual(source.read_bytes(), original)
+
+    def test_jvm_workflows_collect_independent_failures(self):
+        workflow = (WORKFLOWS / "shared-quality.yml").read_text()
+        for launcher in ("./gradlew ", ".\\gradlew.bat "):
+            command = next(line for line in workflow.splitlines() if launcher in line)
+            self.assertIn("--continue", command)
+
     def test_build_and_quality_matrices_only_include_pro(self):
         paths = [
             path for path in WORKFLOWS.glob("build-*.yml") if path.name != "build-release.yml"
@@ -105,7 +199,8 @@ class SinglePackageWorkflowsTest(unittest.TestCase):
             edition_check = "${{ (inputs.edition || 'pro') == 'pro' }}"
             self.assertIn("default: pro", text)
             self.assertIn(f"ORG_GRADLE_PROJECT_includeProMain: {edition_check}", text)
-            self.assertIn(f"submodules: {edition_check}", text)
+            self.assertIn(f"if: {edition_check}\n        uses: ./.github/actions/checkout-private-sources", text)
+            self.assertIn("secrets.PLUGIN_REPOSITORY_TOKEN", text)
             self.assertIn("secrets.PROMAIN_REPOSITORY_TOKEN", text)
 
 

@@ -3,11 +3,14 @@ package com.folderspan.ui.state.file
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.db.FolderSpanDatabase
 import com.folderspan.db.FileRecent
+import com.folderspan.ui.state.main.SyncLocalStore
 import com.folderspan.utils.awaitDatabaseReady
 import com.folderspan.utils.executeAsListAwait
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -24,36 +27,37 @@ internal fun supportsRecentTracking(file: FileSimpleInfo): Boolean {
 
 class FileRecentState : KoinComponent {
     private val database by inject<FolderSpanDatabase>()
+    private val databaseMutex by lazy { getKoin().getOrNull<SyncLocalStore>()?.databaseMutex ?: Mutex() }
+
+    private suspend fun update(block: suspend () -> Unit) = withContext(Dispatchers.Default) {
+        databaseMutex.withLock { block() }
+    }
 
     private val _recents = MutableStateFlow<List<FileRecent>>(emptyList())
     val recents: StateFlow<List<FileRecent>> = _recents
 
-    suspend fun loadAll() {
-        _recents.value = withContext(Dispatchers.Default) {
-            database.fileRecentQueries.selectAll().executeAsListAwait()
-        }
+    suspend fun loadAll() = update {
+        _recents.value = database.fileRecentQueries.selectAll().executeAsListAwait()
     }
 
-    suspend fun clear() {
-        withContext(Dispatchers.Default) {
-            database.fileRecentQueries.deleteAll().awaitDatabaseReady()
-        }
+    suspend fun clear() = update {
+        database.fileRecentQueries.deleteAll().awaitDatabaseReady()
         _recents.value = emptyList()
     }
 
     suspend fun deleteByIds(ids: List<Long>) {
         if (ids.isEmpty()) return
-        withContext(Dispatchers.Default) {
+        update {
             database.fileRecentQueries.deleteByIds(ids).awaitDatabaseReady()
+            _recents.value = database.fileRecentQueries.selectAll().executeAsListAwait()
         }
-        loadAll()
     }
 
     suspend fun record(file: FileSimpleInfo) {
         if (!supportsRecentTracking(file)) {
             return
         }
-        val recents = withContext(Dispatchers.Default) {
+        update {
             val now = Clock.System.now().toEpochMilliseconds()
             database.fileRecentQueries.upsert(
                 name = file.name,
@@ -68,8 +72,7 @@ class FileRecentState : KoinComponent {
                 lastAccessed = now,
             ).awaitDatabaseReady()
             database.fileRecentQueries.deleteExtras().awaitDatabaseReady()
-            database.fileRecentQueries.selectAll().executeAsListAwait()
+            _recents.value = database.fileRecentQueries.selectAll().executeAsListAwait()
         }
-        _recents.value = recents
     }
 }

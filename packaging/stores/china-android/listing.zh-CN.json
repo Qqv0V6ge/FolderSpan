@@ -1,0 +1,73 @@
+{
+  "platform": "China Android App Stores",
+  "targets": [
+    "Huawei AppGallery (Overseas & Mainland China)",
+    "Xiaomi GetApps",
+    "OPPO Software Store",
+    "vivo App Store",
+    "Honor App Market",
+    "Tencent MyApp (应用宝)",
+    "CoolApk (酷安)"
+  ],
+  "edition": "pro",
+  "locale": "zh-CN",
+  "applicationId": "com.folderspan",
+  "versionName": "2.0.0",
+  "versionCode": 33557541,
+  "minSdk": 26,
+  "targetSdk": 37,
+  "artifacts": {
+    "arm64Apk": {
+      "filename": "android-pro-androidApp-arm64-v8a-release.apk",
+      "url": "https://github.com/Qqv0V6ge/FolderSpan/releases/download/v2.0.0/android-pro-androidApp-arm64-v8a-release.apk",
+      "sha256": "0d6f703eccf15d67a150d8fe4c2688234ab1868e5dbc944e7908b7b1c2873c8e"
+    },
+    "universalApk": {
+      "filename": "android-pro-androidApp-universal-release.apk",
+      "url": "https://github.com/Qqv0V6ge/FolderSpan/releases/download/v2.0.0/android-pro-androidApp-universal-release.apk",
+      "sha256": "2564ac5d6aa468162922e02cc8d039839d04360e56b4e7960a6d61e92a2a8c07"
+    },
+    "aab": {
+      "filename": "android-pro-androidApp-release.aab",
+      "url": "https://github.com/Qqv0V6ge/FolderSpan/releases/download/v2.0.0/android-pro-androidApp-release.aab",
+      "sha256": "62418482931c7481454406d81021044ec62e0ae0a2c59a3678a2dc064bf4a77c"
+    }
+  },
+  "appName": "FolderSpan 文件管理",
+  "subtitle": "本地与网络文件管理、局域网互传、链接下载与目录同步",
+  "shortDescription": "跨平台文件管理、NAS/远程存储访问、局域网分享、链接下载与文件夹同步工具（Pro 版）。",
+  "fullDescription": "把本地、设备与网络里的文件，放进同一套工作流。\n\nFolderSpan Pro 是一款跨平台文件管理与传输工具，帮助你在一个应用内整理本机文件、访问 NAS 与远程存储、在局域网内高速分享、通过链接下载文件并管理文件夹同步任务。\n\n【主要功能】\n1. 本地文件管理：支持搜索、排序、类型筛选、列表/网格切换、书签、收藏与最近访问。\n2. 远程存储连接：支持 FTP、SFTP、SMB、WebDAV、S3 及官方授权云盘，统一管理多台服务器与网盘文件。\n3. 局域网分享与设备互传：通过局域网访问地址或二维码分享给浏览器查看下载，也可在已授权设备间直接传输。\n4. 链接下载管理：支持从系统分享菜单导入 HTTP/HTTPS 文件直链，断点续传并保存到本机、设备或网络存储目录。\n5. 文件夹同步任务：支持本机、设备与网络存储间的同步与进度跟踪。\n6. Pro 扩展能力：支持插件市场、账号配置同步与官方跨网房间；仅整理本机文件时无需登录账号。",
+  "keywords": "文件管理,局域网传输,NAS,SMB,WebDAV,SFTP,FTP,文件同步,下载管理,跨平台",
+  "category": "实用工具 / 系统工具",
+  "websiteUrl": "https://folderspan.com",
+  "supportEmail": "572169725@qq.com",
+  "privacyPolicyUrl": "https://folderspan.com/legal/software-privacy-policy",
+  "accountPrivacyPolicyUrl": "https://folderspan.com/legal/privacy-policy",
+  "userAgreementUrl": "https://folderspan.com/legal/software-user-agreement",
+  "accountUserAgreementUrl": "https://folderspan.com/legal/user-agreement",
+  "declaredPermissions": [
+    "android.permission.INTERNET",
+    "android.permission.ACCESS_NETWORK_STATE",
+    "android.permission.ACCESS_WIFI_STATE",
+    "android.permission.ACCESS_LOCAL_NETWORK",
+    "android.permission.READ_EXTERNAL_STORAGE (maxSdkVersion=32)",
+    "android.permission.WRITE_EXTERNAL_STORAGE (maxSdkVersion=29)",
+    "android.permission.READ_MEDIA_IMAGES",
+    "android.permission.READ_MEDIA_VIDEO",
+    "android.permission.READ_MEDIA_AUDIO",
+    "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
+    "android.permission.MANAGE_EXTERNAL_STORAGE",
+    "android.permission.FOREGROUND_SERVICE",
+    "android.permission.FOREGROUND_SERVICE_DATA_SYNC",
+    "android.permission.POST_NOTIFICATIONS",
+    "android.permission.SCHEDULE_EXACT_ALARM",
+    "android.permission.WAKE_LOCK",
+    "android.permission.RECEIVE_BOOT_COMPLETED"
+  ],
+  "compliancePlaceholders": {
+    "icpAppFilingNumber": "TBD_VERIFY_BEFORE_SUBMISSION",
+    "softwareCopyrightCertificate": "TBD_VERIFY_BEFORE_SUBMISSION",
+    "developerEntityType": "TBD_VERIFY_BEFORE_SUBMISSION"
+  },
+  "releaseNotes": "FolderSpan 2.0.0：新增链接下载管理（支持断点续传与系统分享导入）、Pro 插件系统与插件市场，优化跨网房间管理、文件选择器目录记忆、链接分享断线续传与批量同步稳定性。"
+}

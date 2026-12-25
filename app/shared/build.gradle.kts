@@ -1,7 +1,8 @@
 import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
-import java.io.File
+import org.jetbrains.kotlin.gradle.targets.js.ir.KotlinJsIrTarget
+import org.jetbrains.kotlin.gradle.targets.js.ir.KotlinJsIrLink
 
 plugins {
     alias(libs.plugins.kotlinMultiplatform)
@@ -14,11 +15,46 @@ plugins {
 val kotlinVersion = libs.versions.kotlin.get()
 val sqlDelightVersion = libs.versions.sqldelight.get()
 val includeProMain = findProject(":proMain") != null
+val includePlugin = findProject(":plugin") != null
+val androidMaterialAcceptance = providers.gradleProperty("androidMaterialAcceptance").orNull == "true"
+if (includePlugin) {
+    val showcase = project(":plugin").layout.buildDirectory.file("widget-fixtures/sdk-showcase.fsplugin")
+    tasks.withType<Test>().configureEach {
+        dependsOn(":plugin:generateWidgetFixtures")
+        inputs.file(showcase)
+        systemProperty("folderspan.showcasePlugin", showcase.get().asFile.absolutePath)
+        systemProperty("folderspan.showcaseReports", layout.buildDirectory.dir("reports/plugin-graphics-showcase").get().asFile.absolutePath)
+        systemProperty("folderspan.liveProjectScript", rootProject.layout.projectDirectory.file("plugin/tooling/test/live-project.mjs").asFile.absolutePath)
+        systemProperty("folderspan.devtoolsBrowserAcceptance", providers.gradleProperty("pluginDevtoolsBrowserAcceptance").orNull == "true")
+        inputs.files(rootProject.file("plugin/tooling/test/devtools-live-project.mjs"), rootProject.file("plugin/tooling/test/devtools-live-browser.mjs"))
+    }
+    // Rebuilt graphics KLIBs require whole linking to retain scalar companions.
+    tasks.withType<KotlinJsIrLink>().configureEach {
+        incrementalJsIr = false
+        if (name.endsWith("KotlinJs")) compilerOptions.freeCompilerArgs.add("-Xir-per-module=false")
+        // The untrimmed localization vtable exceeds the browser's Wasm struct field limit.
+        if (name == "compileTestDevelopmentExecutableKotlinWasmJs") {
+            incrementalWasm = false
+            compilerOptions.freeCompilerArgs.add("-Xir-dce")
+        }
+    }
+}
+val pluginSourceExcludes = listOf(
+    "**/PluginStorage*.kt",
+    "**/PluginIntegration.kt",
+    "**/PluginDesktopIntegration.kt",
+    "**/PluginIosIntegration.kt",
+    "**/PluginModule.kt",
+    "**/PluginEndpointSources.kt",
+    "**/ui/screen/plugin/**",
+    "**/ui/components/file/PluginFilePickerUiTest.kt",
+    "**/ui/screen/main/ToolboxScreenTest.kt",
+)
 val proSourceExcludes = listOf(
     "**/RuleAccountPro.kt",
+    "**/PluginStorage*.kt",
     "**/ui/components/avatar/**",
     "**/notification/AccountNotification*.kt",
-    "**/notification/AppNotificationRouteRegistry.kt",
     "**/ui/components/dialog/FeedbackAttachmentPicker*.kt",
     "**/ui/components/filter/FeedbackTicketFilterSheetProvider*.kt",
     "**/ui/components/notification/NotificationMarkdownContent*.kt",
@@ -26,6 +62,7 @@ val proSourceExcludes = listOf(
     "**/ui/screen/settings/AboutSoftwareScreen*.kt",
     "**/ui/screen/settings/AppUpdateHistoryScreen*.kt",
     "**/AppProAuthSessionInitializationTest.kt",
+    "**/PluginCurrentUserTest.kt",
     "**/ui/components/drawer/AppDrawerAccountHeaderTest.kt",
     "**/ui/components/drawer/AppDrawerMenuTest.kt",
     "**/ui/components/drawer/AppDrawerSignInPromptTest.kt",
@@ -42,80 +79,27 @@ if (!includeProMain) {
     }
 }
 
-fun iosNativeTargetSuffix(targetName: String): String =
-    targetName.replaceFirstChar { it.uppercase() }
-
-fun iosNativeEnvName(prefix: String, targetName: String): String? = when (targetName) {
-    "iosArm64" -> "${prefix}_IOS_ARM64"
-    "iosSimulatorArm64" -> "${prefix}_IOS_SIMULATOR_ARM64"
-    else -> null
+if (!includePlugin) {
+    tasks.withType<KotlinJvmCompile>().configureEach {
+        exclude(pluginSourceExcludes)
+    }
 }
 
-fun composeIosNativeRoots(targetName: String): List<File> {
-    val suffix = iosNativeTargetSuffix(targetName)
-    val candidates = listOfNotNull(
-        providers.gradleProperty("iosNativeLibsRoot$suffix").orNull,
-        iosNativeEnvName("IOS_NATIVE_LIBS_ROOT", targetName)?.let { providers.environmentVariable(it).orNull },
-        providers.gradleProperty("iosNativeLibsRoot").orNull,
-        providers.environmentVariable("IOS_NATIVE_LIBS_ROOT").orNull,
-        providers.gradleProperty("iosNativeXcframeworksRoot$suffix").orNull,
-        iosNativeEnvName("IOS_NATIVE_XCFRAMEWORKS_ROOT", targetName)?.let { providers.environmentVariable(it).orNull },
-        providers.gradleProperty("iosNativeXcframeworksRoot").orNull,
-        providers.environmentVariable("IOS_NATIVE_XCFRAMEWORKS_ROOT").orNull,
-        file("${System.getProperty("user.home")}/ios-native-xcframeworks")
-            .takeIf { it.exists() }
-            ?.absolutePath
+// Native Compose acceptance needs an Android Activity and instrumentation, not a host JVM.
+tasks.withType<KotlinJvmCompile>().matching { it.name == "compileAndroidHostTest" }.configureEach {
+    exclude(
+        "**/PluginMaterialAdditionalInteractionTest.kt",
+        "**/PluginMaterialControllerTest.kt",
+        "**/PluginMaterialExpressiveParityTest.kt",
+        "**/PluginMaterialFocusTest.kt",
+        "**/PluginMaterialInputDirectionTest.kt",
+        "**/PluginMaterialInputTest.kt",
+        "**/PluginMaterialInteractionTest.kt",
+        "**/PluginMaterialMenuListTest.kt",
+        "**/PluginMaterialParityTest.kt",
+        "**/PluginMaterialStateTest.kt",
     )
-    return candidates
-        .map { file(it) }
-        .filter { it.exists() }
-        .distinctBy { it.absolutePath }
 }
-
-fun composeIosXcframeworks(root: File): List<File> {
-    val frameworks = if (root.name.endsWith(".xcframework")) {
-        listOf(root)
-    } else {
-        root.listFiles()
-            ?.filter { it.isDirectory && it.name.endsWith(".xcframework") }
-            ?: emptyList()
-    }
-    return frameworks.filterNot { it.name == "WebRTC.xcframework" }
-}
-
-fun composeIosXcframeworkSlice(xcframework: File, targetName: String): File? {
-    val slices = xcframework.listFiles()?.filter { it.isDirectory } ?: return null
-    val iosSlices = slices.filter { it.name.startsWith("ios-") }
-    val targetSlices = if (targetName == "iosSimulatorArm64") {
-        iosSlices.filter { it.name.contains("simulator") }
-    } else {
-        iosSlices.filterNot { it.name.contains("simulator") }
-    }
-    return targetSlices.firstOrNull { it.name.contains("arm64") } ?: targetSlices.firstOrNull()
-}
-
-fun composeIosNativeLinkerOpts(targetName: String): List<String> {
-    val linkerOpts = mutableListOf<String>()
-    composeIosNativeRoots(targetName).forEach { root ->
-        root.resolve("lib")
-            .takeIf { it.exists() }
-            ?.let { linkerOpts.add("-L${it.absolutePath}") }
-
-        composeIosXcframeworks(root)
-            .mapNotNull { composeIosXcframeworkSlice(it, targetName) }
-            .forEach { slice ->
-                val files = slice.listFiles().orEmpty()
-                if (files.any { it.isFile && (it.extension == "a" || it.extension == "dylib") }) {
-                    linkerOpts.add("-L${slice.absolutePath}")
-                }
-                if (files.any { it.isDirectory && it.name.endsWith(".framework") }) {
-                    linkerOpts.add("-F${slice.absolutePath}")
-                }
-            }
-    }
-    return linkerOpts.distinct()
-}
-
 configurations.all {
     resolutionStrategy {
         force(
@@ -134,7 +118,9 @@ kotlin {
 
     android {
         namespace = "com.folderspan.shared"
-        compileSdk = libs.versions.android.compileSdk.get().toInt()
+        compileSdk {
+            version = release(libs.versions.android.compileSdk.get().toInt()) { minorApiLevel = 1 }
+        }
         minSdk = libs.versions.android.minSdk.get().toInt()
 
         compilerOptions {
@@ -146,21 +132,25 @@ kotlin {
         withHostTest {
             isIncludeAndroidResources = true
         }
+        if (androidMaterialAcceptance) {
+            withDeviceTestBuilder {
+                sourceSetTreeName = "test"
+            }.configure {
+                instrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+                execution = "HOST"
+            }
+            packaging.resources {
+                excludes += "/META-INF/{AL2.0,LGPL2.1,DEPENDENCIES}"
+                excludes += "/META-INF/INDEX.LIST"
+                pickFirsts += "/META-INF/LICENSE.md"
+            }
+        }
     }
 
     listOf(
         iosArm64(),
         iosSimulatorArm64()
     ).forEach { iosTarget ->
-        val nativeLinkerOpts = composeIosNativeLinkerOpts(iosTarget.name)
-        iosTarget.binaries.all {
-            linkerOpts(
-                *(
-                    listOf("-lsqlite3", "-lcurl", "-lssh2", "-lsmb2", "-lssl", "-lcrypto", "-lz") +
-                        nativeLinkerOpts
-                    ).toTypedArray()
-            )
-        }
         iosTarget.binaries.framework {
             baseName = "ComposeApp"
             isStatic = true
@@ -198,17 +188,38 @@ kotlin {
         }
     }
 
+    if (includePlugin) {
+        // Kotlin JS imports are relative to the linked entrypoint, including browser tests.
+        targets.withType<KotlinJsIrTarget>().configureEach {
+            compilations.configureEach {
+                binaries.configureEach {
+                    linkSyncTask.configure {
+                        from.from(rootProject.layout.projectDirectory.dir("plugin/src/webMain/resources"))
+                        from.from(rootProject.layout.projectDirectory.dir("plugin/graphics/src/webMain/resources"))
+                    }
+                }
+            }
+        }
+    }
+
     applyDefaultHierarchyTemplate()
 
     if (includeProMain) {
-        sourceSets.configureEach {
-            kotlin.srcDir(rootProject.file("proMain/host/publicApp/$name/kotlin"))
-        }
+        // Pro room screens reuse the app's navigation, scaffolds and device components.
+        sourceSets.getByName("commonMain").kotlin.srcDir(rootProject.file("proMain/host/commonMain/kotlin"))
+        sourceSets.getByName("commonTest").kotlin.srcDir(rootProject.file("proMain/host/commonTest/kotlin"))
     } else {
         sourceSets.configureEach {
             // Pro 文件留在原目录；关闭模块时排除接入代码，并使用本地功能入口。
             kotlin.exclude(proSourceExcludes)
             kotlin.srcDir("src/noPro/$name/kotlin")
+        }
+    }
+
+    if (!includePlugin) {
+        sourceSets.configureEach {
+            kotlin.exclude(pluginSourceExcludes)
+            kotlin.srcDir("src/noPlugin/$name/kotlin")
         }
     }
 
@@ -226,6 +237,10 @@ kotlin {
 
         commonMain.dependencies {
             api(projects.core)
+            if (includePlugin) {
+                implementation(project(":plugin"))
+                implementation(libs.nucleus.media.player)
+            }
             if (includeProMain) {
                 api(project(":proMain"))
             }
@@ -259,6 +274,29 @@ kotlin {
             implementation(libs.kotlin.test)
             implementation(libs.compose.ui.test)
         }
+        listOf("jvmTest", "iosTest", "jsTest", "wasmJsTest").forEach {
+            getByName(it).kotlin.srcDir("src/nonAndroidTest/kotlin")
+        }
+        getByName("androidHostTest").apply {
+            kotlin.srcDir("src/androidUiTest/kotlin")
+            dependencies {
+                implementation(libs.androidx.test.ext.junit)
+                implementation("androidx.compose.ui:ui-test-manifest:${libs.versions.composeMultiplatform.get()}")
+                implementation("org.robolectric:robolectric:4.16")
+            }
+        }
+        if (androidMaterialAcceptance) {
+            getByName("androidDeviceTest").apply {
+                kotlin.srcDir("src/androidUiTest/kotlin")
+                dependencies {
+                    implementation(libs.androidx.test.ext.junit)
+                    implementation("androidx.test:runner:1.7.0")
+                    implementation("androidx.test.espresso:espresso-core:3.7.0")
+                    implementation("androidx.compose.ui:ui-test-manifest:${libs.versions.composeMultiplatform.get()}")
+                    implementation(libs.ktor.client.websockets)
+                }
+            }
+        }
         androidMain.dependencies {
             implementation(libs.androidx.core.ktx)
             implementation(libs.kotlinx.coroutines.android)
@@ -269,6 +307,10 @@ kotlin {
         }
         jvmTest.dependencies {
             implementation(compose.desktop.currentOs)
+            if (includePlugin) implementation(libs.kotlinx.coroutines.swing)
+            implementation(libs.ktor.client.mock)
+            implementation(libs.ktor.client.content.negotiation)
+            implementation(libs.ktor.serialization.kotlinx.json)
             implementation(libs.apache.sshd.core)
             implementation(libs.apache.sshd.sftp)
         }
@@ -294,3 +336,5 @@ compose.resources {
     packageOfResClass = "com.folderspan.composeapp.generated.resources"
     publicResClass = true
 }
+apply(from = rootProject.file("gradle/ios-native-linking.gradle.kts"))
+if (includePlugin && System.getProperty("os.name").startsWith("Mac")) apply(from = rootProject.file("proMain/host/ios/ios-media.gradle.kts"))

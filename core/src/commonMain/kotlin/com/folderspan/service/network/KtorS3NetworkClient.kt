@@ -1084,15 +1084,9 @@ internal class KtorS3NetworkClient(
 
     private suspend fun prepareLocalFileForDownload(localPath: String, keepExisting: Boolean): Result<Boolean> =
         withBlockingFileIo {
-            if (!keepExisting) {
-                runCatching { FileUtils.deleteFile(FileAccessPermission.Allowed, localPath) }
-            }
-            val exists = FileUtils.getFile(FileAccessPermission.Allowed, localPath).isSuccess
-            if (exists) {
-                Result.success(true)
-            } else {
-                FileUtils.createFile(FileAccessPermission.Allowed, localPath)
-            }
+            // Truncate in place so the task retains ownership of its partial file.
+            if (keepExisting) Result.success(true)
+            else FileUtils.writeBytes(FileAccessPermission.Allowed, localPath, 0L, byteArrayOf(), 0L)
         }
 
     private fun parseContentRange(value: String?): S3ContentRange? {
