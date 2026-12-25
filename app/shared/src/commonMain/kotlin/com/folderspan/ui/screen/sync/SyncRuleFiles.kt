@@ -97,7 +97,9 @@ internal fun RuleFileDialog(onDismiss: () -> Unit, onFile: (FileSimpleInfo) -> U
     }
 }
 
-internal suspend fun readRuleFile(file: FileSimpleInfo): SyncRule = withContext(Dispatchers.Default) {
+internal suspend fun readRuleFile(file: FileSimpleInfo): SyncRule = SyncRulePackage.decode(readRuleBytes(file))
+
+internal suspend fun readRuleBytes(file: FileSimpleInfo): ByteArray = withContext(Dispatchers.Default) {
     if (file.size > SyncRulePackage.MAX_BYTES) throw SyncRulePackageException(SyncRulePackageError.TooLarge)
     require(ruleFileSelection.evaluate(file) is FileSelectorConstraintResult.Allowed)
     // Do not trust stale selector metadata, or permit growth to turn an accepted prefix into a package.
@@ -110,7 +112,7 @@ internal suspend fun readRuleFile(file: FileSimpleInfo): SyncRule = withContext(
     val data = FileUtils.readFileRange(permission, file.path, 0, file.size).getOrThrow()
     checkSize(data.size.toLong())
     checkSize(FileUtils.getFile(permission, file.path).getOrThrow().size)
-    SyncRulePackage.decode(data)
+    data
 }
 
 @OptIn(ExperimentalUuidApi::class)

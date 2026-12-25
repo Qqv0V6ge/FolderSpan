@@ -67,7 +67,7 @@ interface NotificationRouteScreenFactory {
 
     fun notificationCenter(): AppScreenRoute
 
-    fun webRtcRooms(): AppScreenRoute = notificationCenter()
+    val additionalRoutes: List<NotificationRouteDeclaration> get() = emptyList()
 
     fun userProfile(): AppScreenRoute
 
@@ -117,7 +117,7 @@ data class ResolvedNotificationRoute(
 
 class NotificationRouteRegistry(
     private val screenFactory: NotificationRouteScreenFactory,
-    val declarations: List<NotificationRouteDeclaration> = NotificationRouteCatalog.routes,
+    val declarations: List<NotificationRouteDeclaration> = NotificationRouteCatalog.routes + screenFactory.additionalRoutes,
 ) {
     private val declarationsByKey: Map<String, NotificationRouteDeclaration>
 
@@ -160,14 +160,6 @@ object NotificationRouteCatalog {
     const val VERSION: Int = 1
 
     val routes: List<NotificationRouteDeclaration> = listOf(
-        NotificationRouteDeclaration(
-            routeKey = "webrtc_rooms",
-            displayName = NotificationRouteDisplayName(zhCn = "跨网管理", enUs = "Cross-network rooms"),
-            group = "account",
-            requiresAuth = true,
-            parameters = emptyList(),
-            screenFactory = { factory, _ -> factory.webRtcRooms() },
-        ),
         NotificationRouteDeclaration(
             routeKey = "feedback_tickets",
             displayName = NotificationRouteDisplayName(zhCn = AppStrings.ui_task_details, enUs = "Ticket details"),

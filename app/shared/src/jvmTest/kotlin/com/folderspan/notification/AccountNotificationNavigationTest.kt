@@ -17,16 +17,6 @@ class AccountNotificationNavigationTest {
     private val registry = NotificationRouteRegistry(TestScreenFactory())
 
     @Test
-    fun roomRequestNotificationOpensCrossNetworkRooms() {
-        val applicationRoutes = NotificationRouteRegistry(AppNotificationRouteScreenFactory { true })
-        val route = applicationRoutes.resolve("webrtc_rooms", emptyMap())
-
-        assertEquals(true, route?.requiresAuth)
-        assertEquals("WebRtcRoomManageScreen", route?.screen?.routeKey)
-        assertNull(applicationRoutes.resolve("webrtc_rooms", mapOf("roomId" to "untrusted")))
-    }
-
-    @Test
     fun dispatchesHttpUrlAndRejectsOtherSchemes() {
         var openedUrl: String? = null
         val httpsDispatched = dispatchAccountNotificationAction(

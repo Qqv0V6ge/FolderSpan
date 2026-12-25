@@ -69,6 +69,10 @@ buildConfig {
     buildConfigField("API_HOST_HEADER", apiHostHeader)
     buildConfigField("PLUGIN_DEVELOPMENT_ORIGIN", providers.gradleProperty("pluginDevelopmentOrigin").orElse("https://folderspan.com"))
     buildConfigField("PAYMENT_CHECKOUT_ORIGIN", "https://pay.folderspan.com")
+    buildConfigField("SYNC_RULE_PUBLIC_KEYS",
+        providers.environmentVariable("FOLDERSPAN_SYNC_RULE_PUBLIC_KEYS").filter { it.isNotBlank() }.orElse("{}"))
+    buildConfigField("SYNC_RULE_DOWNLOAD_HOST",
+        providers.environmentVariable("FOLDERSPAN_SYNC_RULE_DOWNLOAD_HOST").filter { it.isNotBlank() }.orElse(""))
     buildConfigField("PLUGIN_PLATFORM_PUBLIC_KEYS",
         providers.environmentVariable("FOLDERSPAN_PLUGIN_PLATFORM_PUBLIC_KEYS").filter { it.isNotBlank() }.orElse("{}"))
 }

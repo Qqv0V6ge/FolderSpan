@@ -24,7 +24,6 @@ import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SettingsEthernet
@@ -70,7 +69,6 @@ import androidx.compose.ui.unit.dp
 import com.folderspan.PRO_AVAILABLE
 import com.folderspan.pluginToolboxEntries
 import com.folderspan.proMarketplaceScreen
-import com.folderspan.proWebRtcRoomManageScreen
 import com.folderspan.ui.components.filter.FilterOptionChip
 import com.folderspan.ui.components.filter.FilterSectionCard
 import com.folderspan.ui.components.filter.FilterSheetFrame
@@ -135,14 +133,7 @@ internal fun ToolboxContent(
             icon = Icons.Default.Devices,
             onClick = { navigator.push(DeviceScreen()) },
         ),
-        proWebRtcRoomManageScreen()?.let { route ->
-            ToolboxEntry(
-                id = "webrtc",
-                title = AppStrings.ui_cross_network_management,
-                icon = Icons.Default.Link,
-                onClick = { navigator.push(route) },
-            )
-        },
+        additionalDeviceTool(navigator),
         ToolboxEntry(
             id = "shares",
             title = AppStrings.ui_share_management,

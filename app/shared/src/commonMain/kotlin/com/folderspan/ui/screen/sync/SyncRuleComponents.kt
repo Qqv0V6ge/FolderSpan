@@ -10,6 +10,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -27,18 +28,33 @@ import strings.AppStrings
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun RuleScreen(title: String, content: @Composable (onExit: () -> Unit) -> Unit) {
+internal fun RuleScreen(
+    title: String,
+    actions: (@Composable RowScope.() -> Unit)? = null,
+    content: @Composable (onExit: () -> Unit) -> Unit,
+) {
     val navigator = LocalAppNavigator.currentOrThrow
     val account by ruleAccount.collectAsState(initial = null)
     val exit: () -> Unit = { navigator.pop() }
     AppScaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(title, Modifier.semantics { heading() }) },
-                navigationIcon = {
-                    IconButton(onClick = exit) { Icon(Icons.AutoMirrored.Filled.ArrowBack, AppStrings.sync_preview_back) }
-                },
-            )
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val separate = actions != null && maxWidth < 520.dp * LocalDensity.current.fontScale
+                Column {
+                    TopAppBar(
+                        title = { Text(title, Modifier.semantics { heading() }) },
+                        actions = { if (!separate) actions?.invoke(this) },
+                        navigationIcon = {
+                            IconButton(onClick = exit) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, AppStrings.sync_preview_back)
+                            }
+                        },
+                    )
+                    if (separate) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), content = actions)
+                    }
+                }
+            }
         },
     ) { padding ->
         key(account) {

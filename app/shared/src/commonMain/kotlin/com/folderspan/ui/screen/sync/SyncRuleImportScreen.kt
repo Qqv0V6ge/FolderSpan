@@ -33,9 +33,15 @@ object SyncRuleImportScreen : AppScreenRoute {
             var reading by remember { mutableStateOf(false) }
             var error by remember { mutableStateOf<String?>(null) }
             var rule by remember { mutableStateOf<SyncRule?>(null) }
+            var reviewed by remember { mutableStateOf(false) }
+            var protectedBytes by remember { mutableStateOf<ByteArray?>(null) }
             PageStateLayout(if (reading) PageViewState.Loading else PageViewState.Content) {
                 val current = rule
-                if (current == null) {
+                val encrypted = protectedBytes
+                val protectedReader = protectedRuleImport
+                if (encrypted != null && protectedReader != null) {
+                    protectedReader(encrypted, exit)
+                } else if (current == null) {
                     Column(
                         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -47,7 +53,7 @@ object SyncRuleImportScreen : AppScreenRoute {
                         Button({ browsing = true }) { Text(AppStrings.sync_rule_ui_select_file) }
                     }
                 } else {
-                    ImportContent(current, exit)
+                    ImportContent(current, exit, reviewed)
                 }
             }
             if (browsing) RuleFileDialog(onDismiss = { browsing = false }) { file ->
@@ -56,7 +62,19 @@ object SyncRuleImportScreen : AppScreenRoute {
                 error = null
                 scope.launch {
                     try {
-                        rule = readRuleFile(file)
+                        val bytes = readRuleBytes(file)
+                        rule = try {
+                            SyncRulePackage.decode(bytes)
+                        } catch (failure: SyncRulePackageException) {
+                            val reader = signedRuleReader
+                            if (failure.error != SyncRulePackageError.Protected || reader == null) throw failure
+                            val header = SyncRulePackage.inspectedEnvelope(bytes).first
+                            if (header["protection"] == kotlinx.serialization.json.JsonPrimitive("encrypted")) {
+                                protectedBytes = bytes
+                                return@launch
+                            }
+                            reader(bytes).also { reviewed = true }
+                        }
                     } catch (e: Exception) {
                         error = e.ruleError()
                     } finally {
@@ -102,7 +120,10 @@ internal fun SyncRule.locationLabel(name: String): String {
 }
 
 @Composable
-private fun ImportContent(rule: SyncRule, exit: () -> Unit) {
+internal fun ImportContent(
+    rule: SyncRule, exit: () -> Unit, reviewed: Boolean = false,
+    verifySource: (suspend () -> ProtectedRuleSource)? = null,
+) {
     val sync = koinInject<SyncState>()
     val devices = koinInject<DeviceState>()
     val networks = koinInject<NetworkState>()
@@ -141,7 +162,7 @@ private fun ImportContent(rule: SyncRule, exit: () -> Unit) {
             try {
                 val receipt = sync.importRule(
                     rule, selected.choices, selected.remembered, enabled, snapshot,
-                    selected.subdirectories, confirmReverse,
+                    selected.subdirectories, confirmReverse, verifySource,
                 ).getOrThrow()
                 if (receipt.mappingsSaved) exit() else mappingWarning = true
             } catch (e: SyncReverseTaskException) {
@@ -165,7 +186,7 @@ private fun ImportContent(rule: SyncRule, exit: () -> Unit) {
 
     RuleImportReview(
         rule = rule,
-        origin = AppStrings.sync_rule_ui_personal,
+        origin = if (reviewed) AppStrings.rule_market_reviewed else AppStrings.sync_rule_ui_personal,
         endpoints = endpoints,
         preview = preview,
         selected = selected,

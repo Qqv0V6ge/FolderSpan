@@ -24,6 +24,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.folderspan.ui.components.layout.groupedListItemShape
 import com.folderspan.ui.components.pagestate.PageStateTestTags
+import com.folderspan.ui.navigation.LocalAppNavigator
 import strings.AppStrings
 
 internal fun splitSyncStart(width: Dp, height: Dp, gap: Dp = 0.dp): Boolean =
@@ -135,8 +136,17 @@ private fun SyncRuleActions(
     modifier: Modifier = Modifier,
     onDismiss: () -> Unit = {},
 ) {
-    val count = 2
+    val navigator = LocalAppNavigator.current
+    val market = ruleMarketRoute
+    val count = if (market != null) 3 else 2
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        if (market != null) {
+            RuleShortcut(0, count, Icons.Default.Storefront, AppStrings.rule_market_browse,
+                AppStrings.rule_market_browse_hint, Modifier.testTag("sync-rule-market")) {
+                onDismiss()
+                navigator?.push(market(false, null))
+            }
+        }
         RuleShortcut(count - 2, count, Icons.Default.FileOpen, AppStrings.sync_start_file,
             AppStrings.sync_start_file_hint, Modifier.testTag("sync-rule-import")) {
             onDismiss()

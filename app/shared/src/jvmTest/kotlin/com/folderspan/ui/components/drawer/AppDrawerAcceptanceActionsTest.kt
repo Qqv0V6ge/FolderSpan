@@ -26,7 +26,7 @@ class AppDrawerAcceptanceActionsTest {
         val folded = AtomicInteger()
         val added = AtomicInteger()
         val bookmarks = AppDrawerBookmarkUiState("/", Local(), true, false, false, emptyList(), {}, {}, {}, {}, { folded.incrementAndGet() })
-        val devices = AppDrawerDeviceUiState(Local(), false, 0, emptyList(), emptyList(), null,
+        val devices = AppDrawerDeviceUiState(Local(), false, 0, emptyMap(), null,
             { added.incrementAndGet() }, {}, {}, {}, {}, {}, { _, _ -> })
         setContent {
             MaterialTheme {

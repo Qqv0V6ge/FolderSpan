@@ -13,6 +13,7 @@ import com.folderspan.sync.rules.*
 import com.folderspan.ui.components.dialog.SyncPathSelectorDialog
 import com.folderspan.ui.components.pagestate.*
 import com.folderspan.ui.navigation.AppScreenRoute
+import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.state.main.SyncState
 import com.folderspan.utils.PathUtils
 import kotlinx.coroutines.launch
@@ -26,6 +27,12 @@ data class SyncRuleExportScreen(val taskId: Long) : AppScreenRoute {
     override fun Content() {
         RuleScreen(AppStrings.sync_rule_ui_export) {
             val sync = koinInject<SyncState>()
+            val protected = sync.getTask(taskId)?.takeIf { sync.isTaskOwnedByCurrentDevice(it) }?.protectedRuleSource
+            val original = protectedRuleExport
+            if (protected != null && original != null) {
+                original(protected)
+                return@RuleScreen
+            }
             var attempt by remember { mutableStateOf(0) }
             var state by remember { mutableStateOf<PageViewState>(PageViewState.Loading) }
             var rule by remember { mutableStateOf<SyncRule?>(null) }
@@ -222,6 +229,14 @@ internal fun RuleAuthor(initial: SyncRule, initialPlatform: String) {
                 enabled = valid,
                 modifier = Modifier.testTag("sync-rule-review"),
             ) { Text(AppStrings.sync_rule_ui_review) }
+            ruleMarketRoute?.let { route ->
+                val navigator = LocalAppNavigator.current
+                OutlinedButton(
+                    onClick = { navigator?.push(route(true, rule)) },
+                    enabled = valid && navigator != null,
+                    modifier = Modifier.testTag("sync-rule-submit"),
+                ) { Text(AppStrings.rule_market_publish) }
+            }
         },
     )
 

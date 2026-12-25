@@ -2,6 +2,7 @@ package com.folderspan.sync.rules
 
 import com.folderspan.createSettings
 import com.folderspan.ui.state.main.SyncState
+import com.folderspan.ui.state.main.ProtectedRuleSource
 import kotlinx.coroutines.flow.first
 
 internal suspend fun ruleMappings(): Map<String, RuleLocation> =
@@ -30,6 +31,7 @@ internal suspend fun SyncState.importRule(
     preview: RuleImportPreview,
     subdirectories: Map<Int, String>,
     confirmReverseTasks: Boolean = false,
+    verifySource: (suspend () -> ProtectedRuleSource)? = null,
 ): Result<RuleImportReceipt> = currentRuleScope().save(
-    this, rule, choices, remember, enabled, preview, confirmReverseTasks, subdirectories,
+    this, rule, choices, remember, enabled, preview, confirmReverseTasks, subdirectories, verifySource,
 )

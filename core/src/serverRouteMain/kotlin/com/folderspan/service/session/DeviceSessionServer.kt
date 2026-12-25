@@ -438,7 +438,6 @@ internal class DeviceSessionServer(
             recommendedChunkBytes = sessionPlan.recommendedChunkBytes(),
             archiveCapabilities = FolderSpanArchiveStreamCapabilities.local(),
             supportsTransferFeedback = !downloadDeliveryOnly,
-            supportsWebRtcShare = approvalContext is DeviceSessionServerApprovalContext.Preapproved && !downloadDeliveryOnly,
         )
         return DeviceSessionControlResponse(
             requestId = request.requestId,

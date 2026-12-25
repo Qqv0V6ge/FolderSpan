@@ -66,11 +66,12 @@ class PluginUiTest {
             var ready by mutableStateOf(false)
             var link by mutableStateOf("")
             var pairedLink: String? = null
+            var reloadedProjectId: String? = null
             val project = PluginDevelopmentProject("paired-project", "http://127.0.0.1:39871")
             setContent { MaterialTheme { Box(Modifier.size(width.dp, height.dp)) {
                 PluginDevelopmentContent(ready, listOf(project), emptyMap(), link, false, remember { SnackbarHostState() },
                     onBack = {}, onLink = { link = it }, onPair = { pairedLink = link },
-                    onOpen = {}, onReload = {}, onRestart = {}, onReset = {}, onRevoke = {})
+                    onOpen = {}, onReload = { reloadedProjectId = it }, onRestart = {}, onReset = {}, onRevoke = {})
             } } }
             onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch)).assertCountEquals(0)
             onNodeWithText(AppStrings.plugin_dev_link).assertIsDisplayed().performTextInput("folderspan://plugin-development?code=example")
@@ -78,10 +79,14 @@ class PluginUiTest {
             runOnIdle { ready = true }
             onNodeWithText(AppStrings.plugin_dev_pair).assertIsEnabled().performClick()
             runOnIdle { assertEquals(link, pairedLink) }
-            val projectHeading = hasText(project.projectId) and
-                SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
-            onNode(hasScrollToIndexAction()).performScrollToNode(projectHeading)
-            onNode(projectHeading).assertIsDisplayed()
+            val inspector = hasTestTag("plugin-dev-inspector-list")
+            val heading = hasText(project.projectId) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
+            onNode(inspector).performScrollToNode(heading)
+            onNode(heading and hasAnyAncestor(inspector)).assertIsDisplayed()
+            val reload = hasText(AppStrings.plugin_reload) and hasClickAction()
+            onNode(inspector).performScrollToNode(reload)
+            onNode(reload and hasAnyAncestor(inspector)).assertIsDisplayed().assertIsEnabled().performClick()
+            runOnIdle { assertEquals(project.projectId, reloadedProjectId) }
         }
     }
 

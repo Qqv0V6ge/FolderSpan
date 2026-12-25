@@ -377,7 +377,7 @@ private fun AppRuntimeEffects(
         }
     }
 
-    // 浏览器恢复时刷新宿主的官方房间设备，原生端持续监听局域网广播。
+    // 浏览器恢复时按需刷新设备，原生端持续监听局域网广播。
     OnAppResumeEffect {
         val isFirstResume = ignoreFirstResume
         if (ignoreFirstResume) {
