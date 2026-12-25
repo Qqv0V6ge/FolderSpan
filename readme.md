@@ -76,13 +76,13 @@ FolderSpan 是基于 Kotlin Multiplatform 与 Compose Multiplatform 的跨平台
 
 FolderSpanHeadless 提供普通版 Rust 宿主源码。在本仓库 Actions 的 **Package FolderSpanHeadless** 中可选择普通版、Pro 或同时构建。普通版便携包内置配套的 JS 或 Wasm 界面。Pro 的宿主和配套外置 Web 由私有工作流构建，产物和日志保存在该私有运行中。本仓库的 `headless-v*` 标签保留旧 JVM 宿主的发布记录。
 
-Desktop 安装包自带 Java Runtime，FolderSpanHeadless 作为原生二进制运行。Windows ARM64 包当前不支持本机原生 WebRTC。
+Desktop 安装包自带 Java Runtime，FolderSpanHeadless 作为原生二进制运行。局域网设备连接使用 TLS。Pro 版通过官方房间建立原生 P2P 跨网连接，使用 ICE 选择直连或 TURN 中继路径，通过 QUIC 加密传输。加入房间后仍需目标设备授权。持有房间码的人可以读取其中配置的 TURN 凭据，请只分享给可信接收者。
 
-Headless 启动后，按控制台提示打开页面并输入访问密钥。独立部署 Web 前端时，应选择宿主锁定的配套 JS 或 Wasm 制品。官方房间需要 Pro 宿主与配套的 Pro Web；前端与 Runtime 不同源时，需要在 Runtime 的 `FOLDERSPAN_WEB_UI_ALLOWED_ORIGINS` 中配置前端的完整来源。
-
-Headless 提供宿主文件与连接能力，任务由浏览器页面管理；关闭页面或会话断开后，不保证任务继续运行。
+Headless 启动后，按控制台提示打开页面并输入访问密钥。独立部署 Web 前端时，应选择宿主锁定的配套 JS 或 Wasm 制品。官方房间需要 Pro 宿主与配套的 Pro Web，页面与宿主共用一个设备身份和房间席位。前端与 Runtime 不同源时，需要在 Runtime 的 `FOLDERSPAN_WEB_UI_ALLOWED_ORIGINS` 中配置前端的完整来源。
 
 解压便携包后运行 `folderspan-headless`，Windows 使用 `folderspan-headless.exe`。可用 `--web-root` 指定外置网页资源。从旧 JVM 宿主切换前先停止旧进程并备份原数据。Rust 宿主使用独立的访问密钥、TLS 证书和状态目录。
+
+使用 Web 时，请只登录可信宿主，远程管理使用 HTTPS。宿主与设备之间复制文件时，浏览器负责审批、任务控制和进度显示，文件正文不经过浏览器。导入或导出浏览器本机文件时，文件分块经过宿主，宿主可读取内容并可能需要临时空间。速度受两段网络带宽限制。取消会清理相关临时文件，已写入的文件不会自动撤回。关闭页面、断开会话或切换宿主可能中断传输。
 
 ## 源码运行
 
@@ -91,7 +91,7 @@ Headless 提供宿主文件与连接能力，任务由浏览器页面管理；�
 - 安装 **JDK 17**，将 `JAVA_HOME` 指向完整 JDK。
 - 使用仓库自带的 **Gradle Wrapper**，无需单独安装 Gradle。
 - 安装 Android SDK Platform **37**，通过 `ANDROID_HOME` 或根目录 `local.properties` 中的 `sdk.dir` 配置 SDK 路径。工程配置包含 Android 模块，桌面与 Web 的 Gradle 配置也会涉及 Android SDK。
-- iOS 开发需要 macOS、Xcode、CocoaPods 和原生依赖；下方命令用于桌面、Android 与 Web。
+- iOS 开发需要 macOS、Xcode 和原生网络依赖；下方命令用于桌面、Android 与 Web。
 
 克隆公开主仓库：
 
@@ -147,7 +147,7 @@ Windows 上将上述 `./gradlew` 替换为 `.\gradlew.bat`。
 | `app/shared/` | 各平台共享的 Compose 界面、页面与交互组件。 |
 | `app/desktopApp/` | Windows、macOS、Linux 桌面入口与打包配置。 |
 | `app/androidApp/` | Android 应用入口与构建配置。 |
-| `app/iosApp/` | iOS 应用入口、Xcode 工程与 CocoaPods 配置。 |
+| `app/iosApp/` | iOS 应用入口、Xcode 工程与工作区。 |
 | `app/webApp/` | JavaScript 与 WebAssembly 浏览器入口。 |
 
 ## 开源许可

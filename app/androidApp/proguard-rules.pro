@@ -5,9 +5,8 @@
 # Bouncy Castle 按类名加载注册类，也会拼接外部类名来注册 RSA、X.509 和 PKCS#12 等实现。
 -keep class org.bouncycastle.jcajce.provider.** { *; }
 
-# JNA dispatches libc socket options through JNI and a reflected interface.
+# JNA resolves native functions and interfaces at runtime.
 -keep class com.sun.jna.** { *; }
--keep interface com.folderspan.service.webrtc.models.SocketOptions { *; }
 # JNA 的 AWT 辅助方法仅用于桌面；Android 不提供、也不调用这些类型。
 # https://github.com/java-native-access/jna/blob/master/www/FrequentlyAskedQuestions.md#jna-on-android
 -dontwarn java.awt.Component

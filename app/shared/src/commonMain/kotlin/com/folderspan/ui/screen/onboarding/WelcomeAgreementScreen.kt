@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -21,12 +22,37 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.folderspan.PlatformType
 import com.folderspan.data.main.device.DeviceType
-import com.folderspan.ui.components.agreement.AgreementDocumentDialog
+import com.folderspan.openUrl
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.utils.SettingsUtils
+import io.github.skeptick.libres.LibresSettings
 import strings.AppStrings
 
+@Composable
+internal fun softwareDocumentOpener(
+    open: (String) -> Unit = { openUrl(it) },
+): (WelcomeAgreementDocumentType) -> Unit {
+    var failedUrl by remember { mutableStateOf<String?>(null) }
+    failedUrl?.let { url ->
+        AlertDialog(
+            onDismissRequest = { failedUrl = null },
+            title = { Text(AppStrings.software_browser_error) },
+            text = { SelectionContainer { Text(url) } },
+            confirmButton = {
+                TextButton(onClick = { failedUrl = null }) { Text(AppStrings.ui_got_it) }
+            },
+        )
+    }
+    return { document ->
+        val url = document.url(LibresSettings.languageCode)
+        try {
+            open(url)
+        } catch (_: Exception) {
+            failedUrl = url
+        }
+    }
+}
 
 class WelcomeAgreementScreen(
     private val onAccepted: () -> Unit,
@@ -35,7 +61,7 @@ class WelcomeAgreementScreen(
     @Composable
     override fun Content() {
         var agreementAccepted by rememberSaveable { mutableStateOf(false) }
-        var selectedDocumentType by remember { mutableStateOf<WelcomeAgreementDocumentType?>(null) }
+        val openDocument = softwareDocumentOpener()
 
         AppScaffold { padding ->
             BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
@@ -47,14 +73,14 @@ class WelcomeAgreementScreen(
                 ) {
                     WelcomeAgreementContent(
                         layout = layout,
-                        onDocumentRequested = { item -> selectedDocumentType = item },
+                        onDocumentRequested = openDocument,
                         modifier = if (short) Modifier.fillMaxWidth() else Modifier.weight(1f),
                         scrollable = !short,
                     )
                     WelcomeAgreementBottomBar(
                         agreementAccepted = agreementAccepted,
                         onAgreementAcceptedChange = { item -> agreementAccepted = item },
-                        onDocumentRequested = { item -> selectedDocumentType = item },
+                        onDocumentRequested = openDocument,
                         onLocalContinue = onLocalContinue,
                         onContinue = {
                             if (canContinueWelcomeAgreement(agreementAccepted)) {
@@ -66,15 +92,6 @@ class WelcomeAgreementScreen(
                     )
                 }
             }
-        }
-
-        selectedDocumentType?.let { type ->
-            val document = welcomeAgreementDocument(type)
-            AgreementDocumentDialog(
-                title = document.title,
-                paragraphs = document.paragraphs,
-                onDismiss = { selectedDocumentType = null }
-            )
         }
     }
 }
@@ -355,6 +372,11 @@ internal fun AgreementConsent(
             onCheckedChange = onAgreementAcceptedChange
         )
         Column {
+            Text(
+                text = AppStrings.software_consent_version.format(arg0 = SettingsUtils.SOFTWARE_AGREEMENT_VERSION),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             Text(
                 text = AppStrings.ui_i_have_read_agree,
                 style = MaterialTheme.typography.bodyMedium,

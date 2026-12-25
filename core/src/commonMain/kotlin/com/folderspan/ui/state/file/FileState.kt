@@ -85,8 +85,8 @@ class FileState : KoinComponent {
     fun createDownloadDestinationDiscovery(): CopyDestinationDiscovery =
         CopyDestinationDiscovery(newExternalFileLeaseId(), mainScope).also { it.observe(deviceState, networkState) }
 
-    private val webRtcBrowserZipDownloader by lazy {
-        FileStateWebRtcBrowserZipDownloader(
+    private val browserZipDownloader by lazy {
+        FileStateBrowserZipDownloader(
             taskState = taskState,
             deviceForProtocolId = { protocolId -> resolveDevice(_deskType.value, protocolId) },
             collectDirectoryEntries = { root, task, onScanProgress ->
@@ -221,7 +221,7 @@ class FileState : KoinComponent {
     internal val pasteTaskExecutor by lazy {
         FilePasteTaskExecutor(
             taskState = taskState,
-            webRtcBrowserZipDownloader = webRtcBrowserZipDownloader,
+            browserZipDownloader = browserZipDownloader,
             pasteOperationPlanner = pasteOperationPlanner,
             getFileAndFolder = { path -> getFileAndFolder(path) },
             getFileAndFolderForDesk = { desk, path -> entryReader.getFileAndFolder(desk, path) },
@@ -252,7 +252,7 @@ class FileState : KoinComponent {
         FileStateTaskSubmissionCoordinator(
             taskState = taskState,
             scope = mainScope,
-            webRtcBrowserZipDownloader = webRtcBrowserZipDownloader,
+            browserZipDownloader = browserZipDownloader,
             executeCopyTask = { task, src, dest -> executeCopyTask(task, src, dest) },
             executeDeleteTask = { task, target -> executeDeleteTask(task, target) },
             finishSuccessfulTask = { task -> finishSuccessfulTask(task) },

@@ -4,12 +4,27 @@ import strings.AppStrings
 
 import androidx.compose.ui.unit.dp
 import com.folderspan.test.ChineseLocalizationTest
+import com.folderspan.ui.screen.webui.applyWebLoginLanguage
+import com.folderspan.utils.SettingsUtils
 import kotlin.test.Test
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class WelcomeAgreementScreenTest : ChineseLocalizationTest() {
+    @Test
+    fun softwareDocumentsUseLocalizedExternalLinks() {
+        for ((type, path) in listOf(
+            WelcomeAgreementDocumentType.UserAgreement to "software-user-agreement",
+            WelcomeAgreementDocumentType.PrivacyPolicy to "software-privacy-policy",
+        )) {
+            assertEquals("https://folderspan.com/legal/$path/", type.url("zhHans"))
+            assertEquals("https://folderspan.com/en/legal/$path/", type.url("en"))
+            assertEquals(type.url("en"), type.url("en-US"))
+        }
+    }
+
     @Test
     fun welcomeAgreementIntroducesFolderSpanCapabilities() {
         assertEquals(AppStrings.ui_welcome_folderspan, welcomeAgreementTitle())
@@ -40,8 +55,6 @@ class WelcomeAgreementScreenTest : ChineseLocalizationTest() {
         assertEquals(22, privacyPolicy.paragraphs.size)
         assertTrue(userAgreement.paragraphs.contains(AppStrings.agreement_user_instructions_and_automation))
         assertTrue(userAgreement.paragraphs.contains(AppStrings.agreement_user_remote_services))
-        assertTrue(AppStrings.agreement_user_scope.contains("版本 1.2"))
-        assertTrue(AppStrings.agreement_privacy_scope.contains("版本 1.2"))
         assertTrue(AppStrings.agreement_privacy_scope.contains("连接原生 Headless"))
         assertTrue(AppStrings.agreement_user_instructions_and_automation.contains("选择远端设备或网盘作为目标不会自动取得写入权限"))
         assertTrue(AppStrings.agreement_privacy_link_sharing.contains("在内存中临时缓存"))
@@ -63,13 +76,57 @@ class WelcomeAgreementScreenTest : ChineseLocalizationTest() {
         assertTrue(combinedText.contains("FTP"))
         assertTrue(AppStrings.agreement_privacy_network_drives.contains("九十天"))
         assertTrue(AppStrings.agreement_user_minors.contains("十八周岁"))
-        assertTrue(combinedText.contains("WebRTC"))
         assertTrue(combinedText.contains("MCP"))
         assertTrue(combinedText.contains(AppStrings.ui_test_welcome_agreement_screen_active))
         assertTrue(combinedText.contains(AppStrings.ui_test_welcome_agreement_screen_do_not_automatically_upload))
         assertTrue(AppStrings.agreement_user_remote_services.contains("仅在包含插件运行环境的版本中"))
         assertTrue(AppStrings.agreement_privacy_third_parties.contains("在被授予的范围内"))
         assertFalse(combinedText.contains("proMain"))
+    }
+
+    @Test
+    fun bothLanguagesExplainPeerAccessAndBrowserFileTransfers() {
+        for (language in listOf("en-US", "zh-CN")) {
+            applyWebLoginLanguage(listOf(language))
+            val user = welcomeAgreementDocument(WelcomeAgreementDocumentType.UserAgreement).paragraphs
+            val privacy = welcomeAgreementDocument(WelcomeAgreementDocumentType.PrivacyPolicy).paragraphs
+            val crossNetwork = AppStrings.agreement_privacy_cross_network
+            val transfers = AppStrings.ui_network_capabilities_used_lan_device_discovery_file_sharing_links
+            assertTrue(AppStrings.agreement_user_sharing_security in user)
+            assertTrue(crossNetwork in privacy)
+            assertTrue(transfers in privacy)
+            for (term in listOf("P2P", "ICE", "QUIC", "STUN", "TURN")) {
+                assertContains(crossNetwork, term)
+            }
+            if (language == "zh-CN") {
+                assertContains(AppStrings.agreement_user_scope, "版本 ${SettingsUtils.SOFTWARE_AGREEMENT_VERSION}")
+                assertContains(AppStrings.agreement_privacy_scope, "版本 ${SettingsUtils.SOFTWARE_AGREEMENT_VERSION}")
+                assertContains(crossNetwork, "对端可能获知")
+                assertContains(transfers, "文件正文不经过浏览器")
+                assertContains(transfers, "宿主可读取文件内容")
+                assertContains(transfers, "临时存储空间")
+                assertContains(AppStrings.ui_web_ui_login_host_notice, "可信的管理宿主")
+                assertContains(AppStrings.agreement_privacy_clipboard_and_imports, "重新连接并取得授权")
+                assertContains(AppStrings.agreement_user_instructions_and_automation, "个人规则未经市场审核")
+                assertContains(AppStrings.agreement_user_instructions_and_automation, "本组的全部目标")
+                assertContains(AppStrings.agreement_privacy_sync_and_backup, "各组的来源与目标位置表达式")
+                assertContains(AppStrings.agreement_privacy_sync_and_backup, "不包含文件内容、绝对路径、连接身份或凭据")
+            } else {
+                assertContains(AppStrings.agreement_user_scope, "version ${SettingsUtils.SOFTWARE_AGREEMENT_VERSION}")
+                assertContains(AppStrings.agreement_privacy_scope, "version ${SettingsUtils.SOFTWARE_AGREEMENT_VERSION}")
+                assertContains(crossNetwork, "peer may learn")
+                assertContains(transfers, "File content bypasses the browser")
+                assertContains(transfers, "can read their contents")
+                assertContains(transfers, "temporary storage")
+                assertContains(AppStrings.ui_web_ui_login_host_notice, "trusted host")
+                assertContains(AppStrings.agreement_privacy_clipboard_and_imports, "reconnect and obtain authorization")
+                assertContains(AppStrings.agreement_user_instructions_and_automation, "Personal rules are unreviewed")
+                assertContains(AppStrings.agreement_user_instructions_and_automation, "every destination in its group")
+                assertContains(AppStrings.agreement_privacy_sync_and_backup, "expressions for each group")
+                assertContains(AppStrings.agreement_privacy_sync_and_backup, "excludes file contents, absolute paths, connection identities and credentials")
+            }
+            assertFalse((user + privacy).any { "WebRTC" in it || "RTCDataChannel" in it })
+        }
     }
 
     @Test

@@ -31,6 +31,8 @@ import com.folderspan.service.session.DeviceSessionHostTransfer
 import com.folderspan.service.session.DeviceSessionHostTransferKind
 import com.folderspan.service.session.DeviceSessionStreamOpen
 import com.folderspan.service.session.HostDeviceFileClient
+import com.folderspan.service.session.relayDeviceFileRange
+import com.folderspan.service.session.requiresHostRelay
 import com.folderspan.ui.state.main.*
 import com.folderspan.utils.ensureFileSoftwareConsent
 import com.folderspan.utils.FileAccessPermission
@@ -61,6 +63,21 @@ internal fun TaskRuntimeQueueEntry.shouldUseTransferRecoveryForCopyQueue(): Bool
     }
     return srcProtocol in recoverableTransferSourceProtocols &&
         destProtocol in recoverableTransferDestinationProtocols
+}
+
+internal fun TaskRuntimeQueueEntry.hostRelayChunkCopy(
+    source: DeviceFileClient?,
+    target: DeviceFileClient?,
+    ensureRunning: suspend () -> Unit,
+    isPaused: suspend () -> Boolean,
+): (suspend (Int, Long, Long) -> Result<Boolean>)? {
+    if (source == null || target == null || !requiresHostRelay(source, target)) return null
+    return { _, start, end ->
+        relayDeviceFileRange(
+            source, target, srcPath, destPath, size, start, end,
+            onProgress = { ensureRunning() }, isPaused = isPaused,
+        )
+    }
 }
 
 internal fun shouldPlanRuntimeCopyArchive(
@@ -2026,8 +2043,15 @@ internal class FileRuntimeTaskExecutor(
             }
         }
 
-        val copyChunkDirectly: (suspend (chunkIndex: Int, startOffset: Long, endOffset: Long) -> Result<Boolean>)? =
-            if (
+        val copyChunkDirectly: (suspend (Int, Long, Long) -> Result<Boolean>)? =
+            entry.hostRelayChunkCopy(
+                sourceClient, targetClient,
+                ensureRunning = { ensureQueuedTaskRunning(task) },
+                isPaused = {
+                    if (taskState.isTaskCancelled(task.key)) throw CancellationException(AppStrings.message_task_cancelled)
+                    taskState.isTaskPaused(task.key)
+                },
+            ) ?: if (
                 entry.srcProtocol in setOf(FileProtocol.Device, FileProtocol.Share) &&
                 entry.destProtocol == FileProtocol.Local &&
                 sourceClient != null
@@ -2137,7 +2161,7 @@ internal class FileRuntimeTaskExecutor(
                             taskState.putResult(
                                 task,
                                 entry.destPath,
-                                buildWebRtcTransferProgressText(
+                                buildTransferProgressText(
                                     transferredBytes = progress.transferredBytes,
                                     totalBytes = entry.size,
                                     chunkSize = chunkSize,

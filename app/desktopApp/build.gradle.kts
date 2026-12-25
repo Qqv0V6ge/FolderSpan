@@ -23,6 +23,37 @@ plugins {
     alias(libs.plugins.composeCompiler)
 }
 
+abstract class PrepareDesktopNativeJars : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val jars: ConfigurableFileCollection
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val script: RegularFileProperty
+    @get:Input
+    abstract val platform: Property<String>
+    @get:Input
+    abstract val architecture: Property<String>
+    @get:OutputDirectory
+    abstract val outputDirectory: DirectoryProperty
+    @get:Inject
+    abstract val execOperations: ExecOperations
+
+    @TaskAction
+    fun prepare() {
+        val output = outputDirectory.get().asFile
+        check(output.deleteRecursively()) { "Cannot clear native JAR staging directory" }
+        val inputs = jars.files.sortedBy { it.name }
+        check(inputs.distinctBy { it.name }.size == inputs.size) { "Conflicting desktop native JAR names" }
+        execOperations.exec {
+            val launcher = if (platform.get() == "windows") "java.exe" else "java"
+            executable = File(System.getProperty("java.home"), "bin/$launcher").absolutePath
+            args(script.get().asFile, platform.get(), architecture.get(), output)
+            args(inputs)
+        }
+    }
+}
+
 abstract class PrepareMacStoreNatives : DefaultTask() {
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
@@ -247,7 +278,7 @@ compose.desktop {
         jvmArgs += desktopNoProxyJvmArgs
         if (macAppStoreEnabled) {
             disableDefaultConfiguration()
-            fromFiles(macStoreClasspath.filter { it.name !in setOf("webrtc-java-0.20.0.jar", "zstd-kmp-jvm-0.4.0.jar") },
+            fromFiles(macStoreClasspath.filter { it.name != "zstd-kmp-jvm-0.4.0.jar" },
                 macAppStoreRuntime.map { it.asFileTree.matching { include("*.jar") } })
             mainJar.set(tasks.named<Jar>("jar").flatMap { it.archiveFile })
             fromFiles(tasks.named<Jar>("jar").flatMap { it.archiveFile })
@@ -268,7 +299,7 @@ compose.desktop {
             val hostFormats = when {
                 hostOs.contains("mac") -> if (macAppStoreEnabled) listOf(TargetFormat.Pkg) else listOf(TargetFormat.Dmg, TargetFormat.Pkg)
                 hostOs.contains("win") -> listOf(TargetFormat.Msi, TargetFormat.Exe)
-                else -> listOf(TargetFormat.AppImage, TargetFormat.Deb, TargetFormat.Rpm)
+                else -> listOf(TargetFormat.Deb, TargetFormat.Rpm)
             }
             targetFormats(*hostFormats.toTypedArray())
             packageVersion = desktopPackageVersion
@@ -354,6 +385,7 @@ compose.desktop {
                 proguard {
                     isEnabled.set(desktopProguardEnabled)
                     configurationFiles.from(project.file("proguard-rules.pro"))
+                    if (!isStandardEdition) configurationFiles.from(rootProject.file("proMain/host/proguard-rules.pro"))
                 }
             }
         }
@@ -375,6 +407,57 @@ if (macAppStoreEnabled) {
             dependsOn(finalizeMacAppStoreImage)
             appImage.set(layout.buildDirectory.dir("compose/appstore/store-ready"))
         }
+    }
+}
+
+// Trim only jpackage inputs, after any media or App Store loader patches.
+// Leave dependency caches, developer runs and the original classpath order intact.
+afterEvaluate {
+    val os = System.getProperty("os.name").lowercase()
+    val platform = when {
+        os.startsWith("windows") -> "windows"
+        os.startsWith("mac") -> "macos"
+        os.startsWith("linux") -> "linux"
+        else -> return@afterEvaluate
+    }
+    val arch = when (System.getProperty("os.arch").lowercase()) {
+        "amd64", "x86_64" -> "x64"
+        "aarch64", "arm64" -> "arm64"
+        else -> return@afterEvaluate
+    }
+    val nativeJars = Regex("""(?:nucleus\..+|media-engine-jvm|ComposeNativeTray-jvm|jna-\d.*|sqlite-jdbc-.+|zstd-kmp-jvm-.+)\.jar""")
+    // Compose 1.13 can run jpackage twice for AppImage, replacing the linked JRE.
+    // Keep the Linux task names while using the same image as the TAR and installers.
+    if (platform == "linux") {
+        for (variant in listOf("", "Release")) {
+            val create = tasks.named("create${variant}Distributable")
+            tasks.register("package${variant}AppImage") {
+                group = "compose desktop"
+                dependsOn(create)
+            }
+            tasks.named("package${variant}DistributionForCurrentOS") { dependsOn(create) }
+        }
+    }
+    // Older Compose versions feed JARs to each installer instead of using an app image.
+    tasks.withType<AbstractJPackageTask>().names.toList().forEach { name ->
+        val image = tasks.named<AbstractJPackageTask>(name).get()
+        if (image.appImage.isPresent) return@forEach
+        val original = objects.fileCollection().from(image.files.from.toList())
+        val output = layout.buildDirectory.dir("generated/desktop-native-jars/${image.name}")
+        val prepare = tasks.register<PrepareDesktopNativeJars>("prepare${image.name.replaceFirstChar { it.uppercaseChar() }}NativeJars") {
+            jars.from(original.filter { it.name.matches(nativeJars) })
+            script.set(layout.projectDirectory.file("scripts/TrimDesktopNatives.java"))
+            this.platform.set(platform)
+            architecture.set(arch)
+            outputDirectory.set(output)
+        }
+        image.dependsOn(prepare)
+        image.files.setFrom(original.elements.map { entries ->
+            entries.map { entry ->
+                val file = entry.asFile
+                if (file.name.matches(nativeJars)) output.get().file(file.name).asFile else file
+            }
+        })
     }
 }
 
@@ -405,8 +488,8 @@ fun registerTarGzTask(
     }
 }
 
-registerTarGzTask("packageTarGz", "packageAppImage", "main")
-registerTarGzTask("packageReleaseTarGz", "packageReleaseAppImage", "main-release")
+registerTarGzTask("packageTarGz", "createDistributable", "main")
+registerTarGzTask("packageReleaseTarGz", "createReleaseDistributable", "main-release")
 
 fun registerGuidedDmgTask(taskName: String, distributableTaskName: String, binaryDirectoryName: String) {
     val installerDirectory = layout.projectDirectory.dir("installer")

@@ -48,6 +48,14 @@ tasks.withType<KotlinWebpack>().matching { it.name.endsWith("ProductionWebpack")
     sourceMaps = false
 }
 
+// Inline source maps make the Pro JS bundle expensive to parse before the login screen can render.
+if (findProject(":proMain") != null) {
+    val debugMaps = providers.gradleProperty("proWebSourceMaps").map { it.toBooleanStrict() }.orElse(false)
+    tasks.withType<KotlinWebpack>().matching { it.name == "jsBrowserDevelopmentWebpack" }.configureEach {
+        sourceMaps = debugMaps.get()
+    }
+}
+
 val linkShareStaticResourcesDir = rootProject.file("core/src/commonMain/composeResources/files/share-file/static")
 val sqlJsRuntimeFiles = listOf("sql-wasm.js", "sql-wasm.wasm")
 

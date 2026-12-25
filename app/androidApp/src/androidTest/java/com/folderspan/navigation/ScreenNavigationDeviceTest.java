@@ -19,7 +19,7 @@ public class ScreenNavigationDeviceTest {
             "settings.FileShareSettingsScreen", "settings.EasyFileShareSettingsScreen", "settings.DirectoriesSettingsScreen",
             "settings.PermissionSettingsScreen", "settings.DeviceInfoScreen", "settings.LaboratorySettingsScreen",
             "settings.AboutSoftwareScreen", "main.ToolboxScreen", "device.DeviceScreen",
-            "webrtc.WebRtcRoomManageScreen", "file.share.FileShareManageScreen", "network.NetworkManageScreen",
+            "file.share.FileShareManageScreen", "network.NetworkManageScreen",
             "sync.SyncManageScreen", "file.filter.FileFilterScreen", "mcp.McpManageScreen"
         };
         Set<String> keys = new HashSet<>();

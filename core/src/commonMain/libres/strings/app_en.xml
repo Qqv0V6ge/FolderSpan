@@ -1,5 +1,162 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="sync_rule_ui_pending">Choose sync locations</string>
+    <string name="sync_rule_ui_no_files">No .fsrule files are visible in this folder</string>
+    <string name="sync_rule_ui_storage_hint">Some rule files may be hidden. Check All files access in system settings.</string>
+    <string name="sync_rule_ui_ready">Locations verified</string>
+    <string name="sync_rule_ui_checking">Checking locations…</string>
+    <string name="sync_rule_ui_unresolved">Check sync locations</string>
+    <string name="sync_rule_ui_additional">Related location</string>
+    <string name="sync_rule_ui_runtime">Run settings</string>
+    <string name="sync_rule_ui_remember_base">Folder to remember</string>
+    <string name="sync_rule_ui_suffix">Subfolder</string>
+    <string name="sync_rule_ui_suffix_hint">Leave the subfolder blank to use the selected location. Edits apply only to this import.</string>
+    <string name="sync_rule_ui_suffix_empty">Leave empty to use the selected folder</string>
+    <string name="sync_rule_ui_suffix_clear">Clear subfolder</string>
+    <string name="sync_rule_ui_suffix_append">Append variable</string>
+    <string name="sync_rule_ui_suffix_reset">Restore original</string>
+    <string name="sync_rule_ui_suffix_invalid">Use a relative path with / between folders. Avoid absolute paths, .. and unknown variables.</string>
+    <string name="sync_rule_ui_path_unavailable">Cannot access this folder. Check the location, subfolder and permissions.</string>
+    <string name="sync_start_hint">Choose the source, destination and how to sync your files.</string>
+    <string name="sync_start_file">Import from file</string>
+    <string name="sync_start_file_hint">Review a .fsrule file before creating a task</string>
+    <string name="sync_start_locations_hint">Manage the folders and connections used by your rules</string>
+    <string name="sync_rule_ui_menu">Sync rules</string>
+    <string name="sync_rule_ui_import">Import rule</string>
+    <string name="sync_rule_ui_variables">Default locations</string>
+    <string name="sync_rule_ui_export">Create and export rule</string>
+    <string name="sync_rule_ui_save_file">Export .fsrule</string>
+    <string name="sync_rule_ui_select_file">Choose a .fsrule file</string>
+    <string name="sync_rule_ui_update">One-way update</string>
+    <string name="sync_rule_ui_file_hint">Choose a rule file to review the source, destinations and sync settings.</string>
+    <string name="sync_rule_ui_personal">Personal rule. The marketplace has not reviewed it. Check all transfer locations and deletion risks.</string>
+    <string name="sync_rule_ui_duplicate">A task with this name exists. Importing creates a separate task and keeps the existing task and its history.</string>
+    <string name="sync_rule_ui_create">Create a new task</string>
+    <string name="sync_rule_ui_creating">This folder will be created on the first run</string>
+    <string name="sync_rule_ui_automatic">Enable the schedule and event triggers</string>
+    <string name="sync_rule_ui_first_run">Review and confirm the preview before the first run.</string>
+    <string name="sync_rule_ui_mirror">Extra files at the target can be deleted.</string>
+    <string name="sync_rule_ui_bidi">Changes and deletions can propagate to every location.</string>
+    <string name="sync_rule_ui_locations">Sync locations</string>
+    <string name="sync_rule_ui_choose">Choose location</string>
+    <string name="sync_rule_ui_location_needed">Choose a location to continue</string>
+    <string name="sync_rule_ui_remember">Remember this location for this purpose</string>
+    <string name="sync_rule_ui_defaults">Saved locations</string>
+    <string name="sync_rule_ui_defaults_hint">Default locations apply to future imports. Changing or clearing them keeps paths in existing tasks unchanged.</string>
+    <string name="sync_rule_ui_system">System folders</string>
+    <string name="sync_rule_ui_unassigned">Not set</string>
+    <string name="sync_rule_ui_change">Change location</string>
+    <string name="sync_rule_ui_clear">Clear default</string>
+    <string name="sync_rule_ui_clear_hint">You may need to choose a location again on your next import.</string>
+    <string name="sync_rule_ui_connect">Connection</string>
+    <string name="sync_rule_ui_directory">Folder</string>
+    <string name="sync_rule_ui_name">Rule name</string>
+    <string name="sync_rule_ui_description">Description</string>
+    <string name="sync_rule_ui_paths">Location expressions</string>
+    <string name="sync_rule_ui_variable">Choose variable</string>
+    <string name="sync_rule_ui_fragment">Append name component</string>
+    <string name="sync_rule_ui_custom">Custom locations</string>
+    <string name="sync_rule_ui_new">Add custom location</string>
+    <string name="sync_rule_ui_key">Variable name (without $)</string>
+    <string name="sync_rule_ui_label">Display name</string>
+    <string name="sync_rule_ui_purpose">Shared purpose</string>
+    <string name="sync_rule_ui_private">This rule only</string>
+    <string name="sync_rule_ui_default">Default location</string>
+    <string name="sync_rule_ui_overrides">System overrides</string>
+    <string name="sync_rule_ui_reset">Leave blank</string>
+    <string name="sync_rule_ui_simulation">Platform preview</string>
+    <string name="sync_rule_ui_simulate_hint">These expressions are simulated. Folders and access are checked on the receiving device during import.</string>
+    <string name="sync_rule_ui_privacy">Before exporting, check names, descriptions, subfolders and filters for personal information.</string>
+    <string name="sync_rule_ui_public">Full exported content</string>
+    <string name="sync_rule_ui_policy">Sync settings and risks</string>
+    <string name="sync_rule_ui_conditions">Schedule and conditions</string>
+    <string name="sync_rule_ui_none">None</string>
+    <string name="sync_rule_ui_missing">This task is unavailable. Return to sync management.</string>
+    <string name="sync_rule_ui_io_error">Cannot access this file or folder. Check access and try again.</string>
+    <string name="sync_rule_ui_large">The rule package exceeds the 1 MiB limit.</string>
+    <string name="sync_rule_ui_invalid">The package is incomplete or uses an unsupported format.</string>
+    <string name="sync_rule_ui_version">Unsupported package version. Check your app version.</string>
+    <string name="sync_rule_ui_integrity">The package failed its integrity check. Get a fresh copy of the original file.</string>
+    <string name="sync_rule_ui_protected">This build cannot verify the marketplace signature or license. Open the package in a supported client.</string>
+    <string name="sync_rule_ui_unsafe">Check variable names, references and paths. Remove absolute paths and private details.</string>
+    <string name="sync_rule_ui_selection">Choose a readable source folder and fixed targets in the task first. Individual file selections cannot be exported.</string>
+    <string name="sync_rule_ui_reference">This storage reference cannot be shared safely. Select the folder or connection again in the task.</string>
+    <string name="sync_rule_ui_check">Check again</string>
+    <string name="sync_rule_ui_saved">Exported to</string>
+    <string name="sync_rule_ui_save_error">Export failed. Check write access and available space.</string>
+    <string name="sync_rule_ui_mapping_warning">Task created. Some locations were not saved. Set them again in Default locations.</string>
+    <string name="sync_groups_add_source">Add source</string>
+    <string name="sync_groups_add_target">Add target</string>
+    <string name="sync_groups_add">Add group</string>
+    <string name="sync_groups_label">Group ${arg0}</string>
+    <string name="sync_groups_total">Groups ${arg0} · Sync paths ${arg1}</string>
+    <string name="sync_groups_hint">Each source syncs to every destination in its group. Groups are independent.</string>
+    <string name="sync_groups_subfolder">Subfolder in each destination</string>
+    <string name="sync_groups_auto">Use source folder name</string>
+    <string name="sync_groups_invalid_folder">Enter a relative folder such as Photos/Trips. Absolute paths and parent folders are not allowed.</string>
+    <string name="sync_groups_incomplete">Choose at least one source and destination per group, up to 64 sync paths in total.</string>
+    <string name="sync_groups_overlap">Output folders overlap. Give sources distinct subfolders or change a destination.</string>
+    <string name="sync_groups_source_conflict">A source is repeated or may be changed by another group. Check the source folders.</string>
+    <string name="sync_groups_preview">Output folders</string>
+    <string name="sync_groups_remove">Remove group</string>
+    <string name="sync_groups_edit">Edit all groups</string>
+    <string name="sync_groups_select">Select linked tasks</string>
+    <string name="sync_groups_save_fewer">Saving removes the tasks and history for removed paths. Synced files are kept. Save changes?</string>
+    <string name="sync_groups_member">Group ${arg0} · Source ${arg1} · Destination ${arg2}</string>
+    <string name="sync_groups_settings">Settings apply to all groups. Run paths separately or select all linked tasks in Sync management.</string>
+    <string name="sync_groups_choose_source">Choose source folder</string>
+    <string name="sync_groups_choose_target">Choose destination folder</string>
+    <string name="sync_groups_remove_source">Remove source</string>
+    <string name="sync_groups_remove_target">Remove destination</string>
+    <string name="sync_groups_display_name">Source folder name</string>
+    <string name="sync_groups_open">Set up multiple folders</string>
+    <string name="sync_groups_simple">Back to single path</string>
+    <string name="sync_groups_default">Uses each source folder name by default</string>
+    <string name="sync_groups_example">For example, Photos/Trips</string>
+    <string name="sync_groups_discard">This discards unsaved group changes and keeps the original source and destination.</string>
+    <string name="sync_rule_ui_network_targets">Choose an existing folder on connected network storage for each backup target.</string>
+    <string name="sync_rule_ui_review">Review export</string>
+    <string name="sync_rule_ui_edit">Continue editing</string>
+    <string name="sync_rule_ui_variables_hint">Start with a location variable. Separate folders with / and keep each name component in its own segment.</string>
+    <string name="sync_rule_ui_offline">Location unavailable. Choose again.</string>
+    <string name="sync_rule_ui_input">Import locations</string>
+    <string name="sync_rule_ui_connection_hint">Choose a connected device or network storage.</string>
+    <string name="sync_rule_ui_home">Home</string>
+    <string name="sync_rule_ui_documents">Documents</string>
+    <string name="sync_rule_ui_downloads">Downloads</string>
+    <string name="sync_rule_ui_photos">Photos</string>
+    <string name="sync_rule_ui_pictures">Pictures</string>
+    <string name="sync_rule_ui_videos">Videos</string>
+    <string name="sync_rule_ui_music">Music</string>
+    <string name="sync_rule_ui_audio">Audio</string>
+    <string name="sync_rule_ui_recordings">Recordings</string>
+    <string name="sync_rule_ui_screenshots">Screenshots</string>
+    <string name="sync_rule_ui_projects">Projects</string>
+    <string name="sync_rule_ui_archives">Archives</string>
+    <string name="sync_rule_ui_shared">Shared folder</string>
+    <string name="sync_rule_ui_temporary">Temporary folder</string>
+    <string name="sync_rule_ui_local">Local storage</string>
+    <string name="sync_rule_ui_external">External storage</string>
+    <string name="sync_rule_ui_remote">Remote device</string>
+    <string name="sync_rule_ui_network">Network storage</string>
+    <string name="sync_rule_ui_cloud">Cloud storage</string>
+    <string name="sync_rule_ui_backup">Backup location</string>
+    <string name="sync_rule_ui_sync">Sync location</string>
+    <string name="sync_rule_ui_workspace">Workspace</string>
+    <string name="sync_rule_ui_receive">Receiving folder</string>
+    <string name="sync_rule_ui_export_location">Export folder</string>
+    <string name="sync_rule_ui_device_name">Device name</string>
+    <string name="sync_rule_ui_device_type">Device type</string>
+    <string name="sync_rule_ui_os">Operating system</string>
+    <string name="sync_rule_ui_os_version">OS version</string>
+    <string name="sync_rule_ui_arch">Architecture</string>
+    <string name="sync_rule_ui_rule_name">Rule name</string>
+    <string name="sync_rule_ui_task_name">Task name</string>
+    <string name="sync_rule_ui_source_name">Source folder name</string>
+    <string name="sync_rule_ui_source_device_name">Source device name</string>
+    <string name="sync_rule_ui_target_device_name">Target device name</string>
+    <string name="software_browser_error">Could not open the browser. Copy this address to view the document.</string>
+    <string name="software_consent_version">Software terms · v${arg0} · Opens in browser</string>
     <string name="app_name">FolderSpan</string>
     <string name="device_role_admin_name">Super administrator</string>
     <string name="device_role_admin_comment">Grants all permissions to the device. Use only for trusted devices.</string>
@@ -51,12 +208,12 @@
     <string name="settings_about_software_privacy_policy_subtitle">Review local data, network transfers, and permissions</string>
     <string name="settings_about_software_auto_capture_logs">Auto capture logs</string>
     <string name="settings_about_software_auto_capture_logs_subtitle">Record app logs on this device. Logs may include file paths and device names. They stay here until you send feedback. Off by default.</string>
-    <string name="agreement_user_scope">Scope and confirmation (version 1.2, updated December 11, 2026): This Agreement is between you and the individual operator of FolderSpan (contact: 572169725@qq.com, referred to as we), for FolderSpan file management, device connections and other software features on Android, iOS, desktop and Web. Local file management and basic settings are available without accepting this Agreement. To enable connected or sharing features such as link sharing, device connections, remote storage, sync and MCP, read and actively accept the software user agreement and privacy policy. Declining or withdrawing consent does not prevent local use. Installing or opening the app, or accepting this Agreement, does not replace system permissions or legally required separate consent. Basic Web file operations still run on the execution device you are signed in to, with file content and instructions sent over the existing connection. When using native Headless, your browser connects to a host you select using an access key issued by that host. The available folders and operations depend on the permissions granted by the host. Accounts, online synchronization, the marketplace and feedback are separately governed by the account and online-service terms and privacy policy shown at login. Declining online-service terms does not prevent use of software features that require no account.</string>
+    <string name="agreement_user_scope">Scope and confirmation (version 2.1, updated December 23, 2026): This Agreement is between you and the individual operator of FolderSpan (contact: 572169725@qq.com, referred to as we), for FolderSpan file management, device connections and other software features on Android, iOS, desktop and Web. Local file management and basic settings are available without accepting this Agreement. To enable connected or sharing features such as link sharing, device connections, remote storage, sync and MCP, read and actively accept the software user agreement and privacy policy. Declining or withdrawing consent does not prevent local use. Installing or opening the app, or accepting this Agreement, does not replace system permissions or legally required separate consent. Basic Web file operations still run on the execution device you are signed in to, with file content and instructions sent over the existing connection. When using native Headless, your browser connects to a host you select using an access key issued by that host. The available folders and operations depend on the permissions granted by the host. Accounts, online synchronization, the marketplace and feedback are separately governed by the account and online-service terms and privacy policy shown at login. Declining online-service terms does not prevent use of software features that require no account.</string>
     <string name="agreement_user_permissions">Permissions and elevated access: To perform actions you choose, FolderSpan may request file or media access, local-network access, notifications, background operation, battery-optimization exemptions, and launch-at-boot or sign-in capabilities. Android all-files access, Root, or Shizuku can greatly expand accessible data and should be enabled only when necessary and understood. You may revoke permissions in system or app settings, but affected features may stop working.</string>
-    <string name="agreement_user_instructions_and_automation">Instructions and automation: Copying, moving, renaming, deleting, editing, uploading, downloading, synchronization, backups, sharing and MCP automation follow your immediate instructions, saved rules or authorized credentials and can change data on this device, trusted devices or remote storage. Before enabling schedules, event triggers, background services, automatic sharing or receiving, or automation, check the source and every destination, filters, conflict and deletion rules, and permissions. Mirroring, two-way synchronization and cleanup can delete files. Stopping a task does not undo completed operations. When using the download manager, check the source, the device performing the download and the destination. Choosing a remote device or cloud drive does not grant write permission. Pausing or cancelling does not undo files already written or retrieve copies a recipient has saved.</string>
+    <string name="agreement_user_instructions_and_automation">Instructions and automation: Copying, moving, renaming, deleting, editing, uploading, downloading, synchronization, backups, sharing and MCP automation follow your immediate instructions, saved rules or authorized credentials and can change data on this device, trusted devices or remote storage. Before enabling schedules, event triggers, background services, automatic sharing or receiving, or automation, check the source and every destination, filters, conflict and deletion rules, and permissions. Mirroring, two-way synchronization and cleanup can delete files. Stopping a task does not undo completed operations. When using the download manager, check the source, the device performing the download and the destination. Choosing a remote device or cloud drive does not grant write permission. Pausing or cancelling does not undo files already written or retrieve copies a recipient has saved. In versions that support sync rules, check the sources, destinations and subfolders in each group, along with filters, conflicts, deletions and triggers before importing. Each source syncs to every destination in its group. Choose locations within the permissions granted by the receiving device or connected host. Importing creates one or more independent tasks. Review and confirm the preview before the first run. Personal rules are unreviewed. Before exporting or forwarding a rule, check your right to share it and review the name, description, relative subfolders and filter text. Where licensed marketplace rules are supported, the license governs subsequent imports. Saved tasks still run with their own settings and permissions.</string>
     <string name="agreement_user_remote_services">Third-party and self-hosted services: Network storage, third-party drive authorization, STUN/TURN services and websites are independently provided under their respective terms, privacy rules and charges. Web operations may also run on a Runtime you connect, which processes necessary contents and credentials. We do not control your configured servers, execution devices, network routes or recipients and cannot guarantee their availability or security. Basic file features do not depend on plugins. Only builds with a plugin runtime let you choose to install or enable plugins. Check the author, purpose, and requested permissions before granting access. Third-party plugins and the services they connect to have their own terms. Disabling a plugin or revoking access cannot retrieve data already sent.</string>
     <string name="agreement_user_acceptable_use">Acceptable use: You must not use FolderSpan to access devices, accounts, directories, or networks without authorization; bypass controls; attack or disrupt systems; distribute malware or unlawful content; infringe privacy, intellectual-property, or other rights; or provide sharing links, MCP Tokens, or connection credentials to unauthorized persons.</string>
-    <string name="agreement_user_sharing_security">Sharing and connection security: Link sharing, browser uploads, device connections, WebRTC, and MCP can make selected content or capabilities reachable by others on a network. Use trusted networks, set passwords and least-privilege scopes where appropriate, verify device names and TLS certificate fingerprints, and promptly disable or rotate exposed links, tickets, and Tokens. A self-signed certificate warning does not establish trust; you decide whether to connect. Share room codes with trusted recipients. Anyone with the code can read its configured TURN credentials. The target device controls whether to accept file connections.</string>
+    <string name="agreement_user_sharing_security">Sharing and connection security: Link sharing, browser uploads, LAN connections, native P2P connections across networks in Pro, and MCP can make selected content or capabilities reachable by others on a network. Use trusted networks, set passwords and least-privilege scopes where appropriate, verify device names and TLS certificate fingerprints, and promptly disable or rotate exposed links, tickets, and Tokens. A self-signed certificate warning does not establish trust; you decide whether to connect. Share room codes with trusted recipients. Anyone with the code can read its configured TURN credentials. Joining a room does not grant file access. The target device decides whether to accept the connection and applies role and folder permissions to reads and writes. In the web app, sign in only to a trusted management host (Runtime). Use HTTPS for remote management.</string>
     <string name="agreement_user_data_protection">Data, backups and content encryption: File operations may be irreversible and affected by disconnections, permission changes, server behavior, disk failures or compatibility. Back up important data before bulk moves, overwrites, deletion, synchronization or write access and verify the result. History, caches, recovery files and task status do not replace a proper backup. Network content encryption is off by default and protects only file contents written through that feature. It does not hide names, paths, sizes or other metadata, or automatically convert existing plaintext files. Disabling it does not decrypt existing ciphertext. Keep the content password and the original location encryption data; losing them may make recovery impossible.</string>
     <string name="agreement_user_service_changes">Service changes: Features differ by platform, operating-system version, and protocol support, and laboratory features may be unstable. We may fix, change, suspend, or discontinue features for security, compatibility, legal, or product reasons and may update this Agreement. Material changes will be communicated through the app, release channels, or official website where appropriate.</string>
     <string name="agreement_user_intellectual_property">Intellectual property: FolderSpan names, interfaces, documentation and software are protected by applicable law. Open-source software and third-party components are governed by their respective licenses, and this Agreement does not restrict rights those licenses grant. Other parts are provided under a limited, nonexclusive, nontransferable license under this Agreement. Review applicable licenses in the app or published repository.</string>
@@ -64,20 +221,20 @@
     <string name="agreement_user_termination">Stopping and cleanup: In Settings → About → Withdraw software consent, you can confirm withdrawal and exit. After reopening, you can use local features directly; connected or sharing features require explicit agreement again. Local files and settings remain. This does not withdraw account service consent, delete your account, or remove independent cloud drive grants. You may stop using the app, disable tasks and network services, and delete connections and records. Clear app data, browser site-data cleanup and uninstalling affect only their respective local scope. They do not delete an online account or automatically remove remote files, synchronized account copies, backups or content already received by others. Handle these separately on the relevant device, service or account.</string>
     <string name="agreement_user_minors">Minors: Users below the legal age of adulthood where they live may use software functions that do not require an account after a guardian has reviewed and accepted these terms. Guardians should help minors avoid exposing files, device addresses, links, credentials or other personal information; a guardian should decide and manage the personal information of children under 14. Account and online services and the intelligent assistant are available only to users who are at least 18 and have reached the legal age of adulthood where they live. Registration through guardian consent is not available.</string>
     <string name="agreement_user_law_and_contact">Law and contact: Mandatory consumer, network-security, data and intellectual-property laws in your location continue to apply. Open-source parts remain subject to their published licenses. First raise disputes with the operator of FolderSpan at 572169725@qq.com or https://folderspan.com. If unresolved, either party may pursue remedies before a competent authority under applicable law.</string>
-    <string name="agreement_privacy_scope">Scope and controller (version 1.2, updated December 11, 2026): This Policy describes processing by FolderSpan software features on this device, execution devices you select and connected services. Local file management and basic settings are available without accepting this Policy. Connected or sharing features require explicit confirmation, and system permissions remain separate. Basic Web file operations use the execution device you are signed in to and the existing connection; they are not offline browser processing. When you connect to native Headless, your browser sends the access key and operation requests to the selected host. The host verifies the key and processes directory information and file contents within the granted permissions. The controller is the individual operator of FolderSpan. Contact: 572169725@qq.com; website: https://folderspan.com. Accounts, online synchronization, the marketplace and online feedback are separately covered by the account and online-service privacy policy shown at login. Accepting this Policy does not authorize enabling those services.</string>
+    <string name="agreement_privacy_scope">Scope and controller (version 2.1, updated December 23, 2026): This Policy describes processing by FolderSpan software features on this device, execution devices you select and connected services. Local file management and basic settings are available without accepting this Policy. Connected or sharing features require explicit confirmation, and system permissions remain separate. Basic Web file operations use the execution device you are signed in to and the existing connection; they are not offline browser processing. When you connect to native Headless, your browser sends the access key and operation requests to the selected host. The host verifies the key and processes directory information and file contents within the granted permissions. The controller is the individual operator of FolderSpan. Contact: 572169725@qq.com; website: https://folderspan.com. Accounts, online synchronization, the marketplace and online feedback are separately covered by the account and online-service privacy policy shown at login. Accepting this Policy does not authorize enabling those services.</string>
     <string name="agreement_privacy_principles">Processing principles: FolderSpan defaults to on-device processing and uses data within the functionally necessary, minimum scope directed by you. Base features can operate without centrally uploading local files to a FolderSpan-operated server. Processing is generally necessary to perform software functions you request, based on your consent, or necessary for security and legal compliance.</string>
     <string name="agreement_privacy_local_files">Local files and content: When you browse, search, preview, analyze, edit, copy, move, rename, delete, share, or transfer files, FolderSpan processes the selected directory and file names, paths, types, sizes, timestamps, permissions, thumbnails, and necessary content. The editor may create local backup or recovery data. This data stays in your device or browser storage by default.</string>
     <string name="agreement_privacy_devices">Device discovery, connections, and messages: LAN scans and device connections process device identifiers, names and types, IP addresses, ports, connection methods, first and latest connection times, role permissions, certificates, and fingerprints. Messages, files, directory information, and transfer status you send go to the selected peer. Message bodies and conversation state may be stored in the local databases of both devices.</string>
     <string name="agreement_privacy_link_sharing">Link sharing and receiving: When you create a sharing link or run a sharing service, your device serves selected files, directories, names, path metadata, access rules, password state, temporary tickets, and transfer status. A recipient with a valid link, ticket, or password can download within the granted scope. If you enable browser uploads or writing, recipients can also submit or change content at authorized locations. When you choose to turn a URL into a share, the sharing device requests content from the source server and passes it to authorized recipients. The device may temporarily cache parts of that content in memory to speed up reads. Closing the share's data source clears that cache but cannot retrieve copies recipients have saved.</string>
     <string name="agreement_privacy_network_drives">Network locations and credentials: FTP, SFTP, SMB, NFS, WebDAV, S3, Google Drive, Dropbox, Nextcloud, Seafile and HTTP/HTTPS connections process required names, protocols, addresses, accounts, passwords, private keys, access or refresh tokens, headers, buckets, regions, root folders or libraries. Official authorization for Google Drive and Dropbox is available in the Pro edition. When you use the operator authorization broker for either service, the operator server stores your third-party account identifier, email, access token, refresh token and granted scopes in encrypted form for 90 days. Only refreshing an access token restarts the 90-day period; ordinary use does not. Removing authorization on the network location editing page deletes local credentials and requests broker revocation and record deletion; if remote revocation fails, contact the operator and revoke access in the third-party account. You can also revoke access in the third-party account application settings, but this does not immediately delete the broker record, which still requires broker revocation or expiry. Broker grants are not linked to a FolderSpan account, so deleting that account does not automatically delete the grant. Required paths, contents and request metadata go to the selected service. A connected Runtime also processes operation data when it executes the request. Locally saved passwords and extended credentials are encrypted and decrypted when used; this does not mean remote services or account synchronization cannot process related configuration.</string>
-    <string name="agreement_privacy_sync_and_backup">Synchronization and backups: File synchronization, automatic backups and copying to multiple destinations read the selected source and all destinations, processing contents, paths, sizes, times, differences, conflicts, deletion candidates, run records and recovery data. Task rules determine transmission to the relevant devices or storage services. Schedules and event triggers may run in the background. Run records, baselines and recovery data are generally stored locally. Deleting a task or clearing local records does not delete existing backups. Signed-in account data synchronization is a separate online service; its handling of selected configuration is described in the account and online-service privacy policy.</string>
+    <string name="agreement_privacy_sync_and_backup">Synchronization and backups: File synchronization, automatic backups and copying to multiple destinations read the sources and destinations selected in each group, processing contents, paths, sizes, times, differences, conflicts, deletion candidates, run records and recovery data. Task rules determine transmission to the relevant devices or storage services. Schedules and event triggers may run in the background. Run records, baselines and recovery data are generally stored locally. Deleting a task or clearing local records does not delete existing backups. Signed-in account data synchronization is a separate online service; its handling of selected configuration is described in the account and online-service privacy policy. When you import a sync rule, the execution device or connected host resolves location expressions and uses authorized folders and connections. A location you choose to remember is saved in the execution environment for future imports. Changing or clearing it leaves saved task paths intact. Personal packages include names, descriptions, source and destination expressions for each group, relative subfolders, filters and other task settings. Extraction excludes file contents, absolute paths, connection identities and credentials. Free-text fields may still contain personal information. Versions with licensing support can verify a saved package and license on a supported device. Public publishing, purchases and online licensing are governed by the account and online-service privacy policy.</string>
     <string name="agreement_privacy_content_encryption">Content encryption: When you enable it for a supported network location, the execution device encrypts contents before writing and verifies and decrypts them when reading. The location stores encryption data needed for recovery; the storage service still sees names, paths, sizes and request metadata. The content password is separate from the connection password. Cross-device recovery requires the original content password and location data. Web uses the connected Runtime capabilities. Existing plaintext files are not automatically converted, and disabling the feature does not decrypt or delete existing ciphertext or location data. Keep recoverable backups.</string>
-    <string name="agreement_privacy_webrtc">WebRTC: WebRTC is available in the Pro edition. It uses rooms and signaling hosted by FolderSpan to coordinate connections across networks. The Account and Online Services Privacy Policy governs room, membership and online data. STUN and TURN services can see connection addresses and ports. When ICE selects a TURN relay, the configured TURN service forwards encrypted file or message data and processes authentication credentials and traffic metadata. The web app connects to the room service through its signed-in Runtime and establishes the WebRTC data channel in the browser.</string>
-    <string name="agreement_privacy_clipboard_and_imports">Clipboard, external open, and imports: FolderSpan reads relevant clipboard text, URLs, file references, or content granted by another app only when you invoke paste, open, or share-import actions, and uses it to preview, copy, or download. When you choose the send command, the desktop browser extension delivers the selected HTTP or HTTPS link and a random identifier used to recognize repeat requests to the FolderSpan app on the same device. When you visit a URL you pasted or entered, the corresponding website or server receives ordinary request information such as the executing device’s IP address and request headers. Any custom headers, token, or cookies you enter for a download are sent only to the original link’s origin. Selecting Test connection sends a check request to that source without creating a download task or saving the response body. When you submit a download from Web, the page sends the selected link and any supplied source credentials to the Runtime you connected to. That Runtime makes the request to the source. For a WebDAV destination, the page also sends connection settings and any required credentials to that Runtime for the current management session. For a Pro cloud destination, the page sends connection settings and the selected folder identifier. The Runtime uses the authorized cloud account to write and stores the upload session needed for recovery in encrypted form on the host. To write to a password-protected folder, the Runtime uses the unlock authorization you grant in that session. For a WebRTC device destination, the browser relays encrypted TLS traffic between the Runtime and the selected device during the active connection. The destination device checks write access through its own authorization. The download manager stores task status, the selected folder, and staging files needed for resuming on the executing device. You can pause, resume, or cancel a download when the action is available for its current status. Android uses system background transfers. The download notification shows the current phase and progress and opens the download manager. On iOS, FolderSpan hands eligible HTTPS file links and range requests to the system background transfer service. Files saved to the local FolderSpan document directory are accessible through the iOS Files app. When protected storage is available, the download link and supplied source credentials are stored per task and cleared after the source file is verified or the task is canceled. The selected device or network destination receives the file and path information needed to write it. Network destinations that support resumable uploads also use a protected upload session stored on the executing device so the upload can continue. When content encryption is enabled, the network storage service receives encrypted file content.</string>
+    <string name="agreement_privacy_cross_network">Connections across networks: Pro uses official FolderSpan rooms and signaling to coordinate native P2P connections. The Account and Online Services Privacy Policy covers room, membership and online status data. The devices exchange candidate IP addresses, ports and temporary certificate information through signaling. ICE selects a direct or relayed path, and QUIC encrypts the traffic. The peer may learn your local or public IP address and port. Configured STUN and TURN services can see connection addresses and ports. A TURN relay processes authentication credentials and traffic metadata and forwards files and messages only in encrypted form. The official signaling service does not carry file or message content. LAN device connections still use TLS.</string>
+    <string name="agreement_privacy_clipboard_and_imports">Clipboard, external open, and imports: FolderSpan reads relevant clipboard text, URLs, file references, or content granted by another app only when you invoke paste, open, or share-import actions, and uses it to preview, copy, or download. When you choose the send command, the desktop browser extension delivers the selected HTTP or HTTPS link and a random identifier used to recognize repeat requests to the FolderSpan app on the same device. When you visit a URL you pasted or entered, the corresponding website or server receives ordinary request information such as the executing device’s IP address and request headers. Any custom headers, token, or cookies you enter for a download are sent only to the original link’s origin. Selecting Test connection sends a check request to that source without creating a download task or saving the response body. When you submit a download from Web, the page sends the selected link and any supplied source credentials to the Runtime you connected to. That Runtime makes the request to the source. For a WebDAV destination, the page also sends connection settings and any required credentials to that Runtime for the current management session. For a Pro cloud destination, the page sends connection settings and the selected folder identifier. The Runtime uses the authorized cloud account to write and stores the upload session needed for recovery in encrypted form on the host. To write to a password-protected folder, the Runtime uses the unlock authorization you grant in that session. When you select a device as the download destination, the Runtime writes over an authorized device connection. The receiving device independently checks write access. If the connection expires, reconnect and obtain authorization before writing can resume. The download manager stores task status, the selected folder, and staging files needed for resuming on the executing device. You can pause, resume, or cancel a download when the action is available for its current status. Android uses system background transfers. The download notification shows the current phase and progress and opens the download manager. On iOS, FolderSpan hands eligible HTTPS file links and range requests to the system background transfer service. Files saved to the local FolderSpan document directory are accessible through the iOS Files app. When protected storage is available, the download link and supplied source credentials are stored per task and cleared after the source file is verified or the task is canceled. The selected device or network destination receives the file and path information needed to write it. Network destinations that support resumable uploads also use a protected upload session stored on the executing device so the upload can continue. When content encryption is enabled, the network storage service receives encrypted file content.</string>
     <string name="agreement_privacy_mcp">MCP automation: The MCP service is off by default. When enabled, access is restricted to this device unless you separately allow LAN access. FolderSpan locally stores ports, switches, authorization names, secret hashes, scopes and usage times. Clients with valid credentials can read or change files, tasks, devices and configuration within their scopes. An AI or automation client you choose may also send tool-returned file contents, paths and results to its model or service provider; check that processing separately. Full secrets appear only on creation or rotation. Revoke or rotate authorization to stop subsequent access.</string>
     <string name="agreement_privacy_logs">Logs and crash information: Automatic log capture is off by default. When enabled, FolderSpan caches up to approximately 2 MiB of runtime logs locally, potentially including times, errors, stack traces, file paths, device names, server addresses, and operation status. Crash summaries may also be retained locally. Base logging does not send this data automatically; it leaves the device only when you explicitly copy, export, or submit it.</string>
     <string name="agreement_privacy_permissions">System permissions: File or media access supports file management; local-network and network-state access supports discovery, connections, sharing, and MCP; notifications support transfer, request, and error alerts; foreground services, wake locks, battery exemptions, alarms, and startup support background tasks you enable; Root or Shizuku supports explicitly selected elevated file access. Your operating system manages these permissions, and you can revoke them.</string>
-    <string name="agreement_privacy_third_parties">Sharing, processors and third parties: Base file features currently contain no advertising or behavioral-analytics SDKs, and we do not sell personal information. Device connections, sharing, drive authorization, remote access, backups, WebRTC relays, Runtime and automation send necessary data to their respective recipients when you use them. Open-source libraries support local features without inherently receiving your data. This does not mean external services or online services process everything locally. Only in builds with a plugin runtime, a plugin may process files, folders, inputs and its own stored data within the permissions you grant. A plugin with network access may send data to services it connects to. Check the recipients, purposes and deletion options disclosed by the plugin. You can change or revoke permissions, disable a plugin or clear its local data. Clearing local data does not delete copies already sent to external services or backed up separately.</string>
+    <string name="agreement_privacy_third_parties">Sharing, processors and third parties: Base file features currently contain no advertising or behavioral-analytics SDKs, and we do not sell personal information. Device connections, sharing, drive authorization, remote access, backups, TURN relays, Runtime and automation send necessary data to their respective recipients when you use them. Open-source libraries support local features without inherently receiving your data. This does not mean external services or online services process everything locally. Only in builds with a plugin runtime, a plugin may process files, folders, inputs and its own stored data within the permissions you grant. A plugin with network access may send data to services it connects to. Check the recipients, purposes and deletion options disclosed by the plugin. You can change or revoke permissions, disable a plugin or clear its local data. Clearing local data does not delete copies already sent to external services or backed up separately.</string>
     <string name="agreement_privacy_cross_border">International transfers: We do not centrally arrange international transfers of files for base features. If you configure a foreign server, object store, signaling/STUN/TURN service, or share with a recipient abroad, related data may travel internationally at your direction. Before doing so, understand the recipient, purpose, data categories, safeguards, and rights process, and ensure the transfer complies with applicable law.</string>
     <string name="agreement_privacy_retention_and_security">Retention and security: Local records generally remain until you delete an item, clear app data or browser site data, or uninstall. Some records such as recents have count limits, while caches and temporary tickets may expire sooner. FolderSpan uses controls including encrypted credentials, Token hashing, TLS, self-signed certificate fingerprints, permission scopes, and access checks, but no device, LAN, or internet transfer can be absolutely secure.</string>
     <string name="agreement_privacy_rights">Choices and rights: You can also withdraw software consent and exit from Settings → About → Withdraw software consent. After reopening, local features remain available; connected or sharing features require explicit agreement again. Manage account consent and deletion with the separate My account → Withdraw online service consent and My account → Delete account items. You can view, correct or delete local devices, messages, network locations, bookmarks, favorites, recents, tasks and sharing settings; disable logs, MCP, sharing and background tasks; revoke system permissions; and remove local data within the selected cleanup scope. Stopping tasks, revoking access, signing out or uninstalling does not automatically delete remote files, backups, accounts or transmitted third-party data. Use the online-service controls or policy for account data and contact recipients about their copies. Send other access, copy, correction, deletion or explanation requests to 572169725@qq.com.</string>
@@ -147,29 +304,15 @@
     <string name="ui_inboxworks_mail">InboxWorks · Mail</string>
     <string name="ui_ops_team_run_reminders">Ops Team · Run Reminders</string>
     <string name="ui_region_cannot_empty">Region cannot be empty</string>
-    <string name="ui_room_id_cannot_empty">Room ID cannot be empty.</string>
-    <string name="ui_room_id_invalid_must_base64url_256_bit_value">Room ID is invalid and must be a base64url 256-bit value.</string>
     <string name="ui_s3_settings">S3 settings</string>
     <string name="ui_sftp_settings">SFTP settings</string>
     <string name="ui_smb_settings">SMB settings</string>
     <string name="ui_secretaccesskey_cannot_empty">SecretAccessKey cannot be empty</string>
     <string name="ui_sessiontoken_optional">SessionToken(optional)</string>
-    <string name="ui_turn_password">TURN password</string>
-    <string name="ui_turn_username">TURN username</string>
     <string name="ui_token_header_name">Token header name</string>
     <string name="ui_token_prefix">Token prefix</string>
-    <string name="ui_webrtc_connection_parameters_not_available">WebRTC connection parameters are not available</string>
-    <string name="ui_websocket_address">WebSocket address</string>
-    <string name="ui_websocket_address_cannot_empty">WebSocket address cannot be empty.</string>
-    <string name="webrtc_test_connection_closed">The WebSocket connection closed. Try again.</string>
-    <string name="webrtc_test_connection_timeout">The WebSocket connection test timed out. Check the address or network.</string>
-    <string name="webrtc_test_address_unresolved">The signaling server address could not be resolved. Check the address.</string>
-    <string name="webrtc_test_connection_failed">Could not connect to the signaling server. Check the address or network.</string>
-    <string name="webrtc_test_tls_failed">The TLS connection failed. Check the server certificate or address.</string>
-    <string name="webrtc_test_failed">The connection test failed. Try again later.</string>
-    <string name="webrtc_directory_stream_not_supported">Directory streaming is not supported</string>
-    <string name="webrtc_target_device_not_connected">The target device is not connected</string>
-    <string name="webrtc_connection_request_rejected">The connection request was rejected</string>
+    <string name="directory_stream_not_supported">Directory streaming is not supported</string>
+    <string name="transfer_target_device_not_connected">The target device is not connected</string>
     <string name="file_symbolic_link_read_not_supported">Reading symbolic links is not supported: ${path}</string>
     <string name="file_symbolic_link_copy_not_supported">Symbolic links cannot currently be copied or archived; this item was skipped.</string>
     <string name="file_write_incomplete">The file write did not complete</string>
@@ -189,8 +332,7 @@
     <string name="message_task_device_disconnected">Device disconnected</string>
     <string name="message_task_source_device_disconnected">The source device disconnected</string>
     <string name="message_task_target_device_disconnected">The target device disconnected</string>
-    <string name="message_task_source_device_webrtc_disabled">The source device has not enabled WebRTC file transfer</string>
-    <string name="webrtc_pro_only">WebRTC file transfer is available in FolderSpan Pro.</string>
+    <string name="message_task_source_device_unavailable">The source device is unavailable</string>
     <string name="message_task_source_share_session_expired">The source sharing session has expired</string>
     <string name="message_task_target_share_session_expired">The target sharing session has expired</string>
     <string name="message_task_source_network_disconnected">The source network disconnected</string>
@@ -220,27 +362,6 @@
     <string name="network_region_label">Region</string>
     <string name="network_force_path_style_label">Force path style</string>
     <string name="network_token_label">Token</string>
-    <string name="webrtc_label">Cross-network devices</string>
-    <string name="ui_cross_network_management">Cross-network management</string>
-    <string name="webrtc_room_id_label">Room ID</string>
-    <string name="webrtc_stun_url_label">STUN URL</string>
-    <string name="webrtc_turn_url_label">TURN URL (separate multiple URLs with semicolons)</string>
-    <string name="webrtc_invalid_ice_url">Invalid ICE URL; check the scheme, host, port and transport</string>
-    <string name="webrtc_ice_failed_without_turn">No usable ICE path; TURN relay is not configured</string>
-    <string name="webrtc_ice_failed_turn_credentials">No usable ICE path; TURN credentials are incomplete</string>
-    <string name="webrtc_ice_failed_check_services">No usable ICE path; check STUN/TURN reachability, credentials and network policy</string>
-    <string name="webrtc_ice_server_unreachable">An ICE service reported unreachable (701); check its address, network access and TLS certificate</string>
-    <string name="webrtc_ice_server_auth_rejected">An ICE service reported an authentication or access rejection</string>
-    <string name="webrtc_ice_recovery_timeout">ICE recovery exceeded 30 seconds; the connection was closed. Reconnect the device</string>
-    <string name="webrtc_ice_candidate_limit_exceeded">Pending remote ICE candidates exceeded the safety limit; the connection was closed</string>
-    <string name="webrtc_waiting_for_peer_approval">Waiting for peer approval</string>
-    <string name="webrtc_ice_negotiating">Negotiating ICE</string>
-    <string name="webrtc_establishing_data_channel">Establishing data channel</string>
-    <string name="webrtc_disconnected">Disconnected</string>
-    <string name="webrtc_not_in_room">Not in a room</string>
-    <string name="webrtc_waiting_to_join_room">Waiting to join the room</string>
-    <string name="webrtc_left_room">Left the room</string>
-    <string name="ui_official">Room</string>
     <string name="ui_web_client">Web client</string>
     <string name="ui_ignore_file">Ignore file</string>
     <string name="ui_known_hosts_optional">known_hosts (optional, advanced)</string>
@@ -325,7 +446,6 @@
     <string name="ui_keep_current_edits">Keep current edits</string>
     <string name="ui_keep_files">Keep files</string>
     <string name="ui_keep_folder">Keep folder</string>
-    <string name="ui_signaling">Signaling:</string>
     <string name="ui_trust_connect">Trust and connect</string>
     <string name="ui_information">Information</string>
     <string name="ui_modify_initialization_vector_size">Modify initialization vector size</string>
@@ -474,15 +594,13 @@
     <string name="ui_synchronize_saved_device_connection_configurations">Synchronize saved device and connection configurations.</string>
     <string name="ui_synchronize_file_collection_list">Synchronize file collection list.</string>
     <string name="ui_synchronize_empty_directories">Synchronize empty directories</string>
-    <string name="ui_synchronization_management">Synchronization management</string>
+    <string name="ui_synchronization_management">Sync tasks</string>
     <string name="ui_synchronize_network_storage_configuration">Synchronize network storage configuration.</string>
     <string name="ui_synchronize_automatic_synchronization_task_configuration">Synchronize automatic synchronization task configuration.</string>
     <string name="ui_synchronize_device_access_roles_permissions">Synchronize device access roles and permissions.</string>
-    <string name="ui_synchronize_room_configurations_remote_connections">Synchronize room configurations for remote connections.</string>
     <string name="ui_transmission_between_devices_same_network">Transmission between devices on the same network</string>
     <string name="ui_name">Name</string>
     <string name="ui_name_cannot_empty">Name cannot be empty</string>
-    <string name="ui_name_cannot_exceed_arg0_characters">Name cannot exceed ${arg0} characters</string>
     <string name="ui_start">Start</string>
     <string name="ui_enable_ftps">Enable FTPS</string>
     <string name="ui_after_enabling_password_you_can_clear_old_authorization_require">After enabling a password, you can clear the old authorization and require the device to re-authenticate; you can also keep the old authorization and authorized devices will continue to be exempt from entering a new password.</string>
@@ -557,8 +675,7 @@
     <string name="ui_device_directory_will_traversed_local_copy_task_will_created">The device directory will be traversed and a local copy task will be created for each selected device and each expanded entry.</string>
     <string name="ui_device_directory_will_traversed_expanded_entries_each_selected_device">The device directory will be traversed and the expanded entries on each selected device will be deleted. Deletion cannot be restored.</string>
     <string name="ui_lan_discovery_device_connection_only_used_when_required_software">LAN discovery and device connection are only used when required for software functionality.</string>
-    <string name="ui_network_capabilities_used_lan_device_discovery_file_sharing_links">Network transfers: LAN discovery, device connections, link sharing, remote files, synchronization and backups, WebRTC, MCP and Runtime use the network as required by actual operations. Scope depends on your instructions, task rules and permissions. Connect only to trusted devices and services and protect sharing links, passwords, private keys, drive authorization and automation credentials.</string>
-    <string name="ui_expand_ice_turn">Expand ICE / TURN</string>
+    <string name="ui_network_capabilities_used_lan_device_discovery_file_sharing_links">Network transfers: LAN discovery, device connections, link sharing, remote files, sync and backup, MCP and Runtime use the network according to your instructions, task rules and permissions. The web app and the management host you sign in to share one device identity and one room slot. When copying files between the host and a peer, the browser handles approvals, task controls, progress and results. File content bypasses the browser. When you import files from the browser’s device to a peer or export them in the other direction, the files pass in chunks through the host, which can read their contents. Both the browser-to-host and host-to-peer connections limit transfer speed. The host may need temporary storage. You can cancel a transfer. The system cleans up temporary files, but files already written remain in place. Closing the page or switching hosts may interrupt transfers. Connect only to trusted devices and services and protect sharing links, passwords, private keys, drive authorizations and automation credentials.</string>
     <string name="ui_expand_directory_candidates">Expand directory candidates</string>
     <string name="ui_properties">Properties</string>
     <string name="ui_toolbox">Toolbox</string>
@@ -674,7 +791,6 @@
     <string name="ui_execution_records_cleared">Execution records cleared</string>
     <string name="ui_recent_searches_cleared">Recent searches cleared</string>
     <string name="ui_used">Used</string>
-    <string name="ui_logged_user">Logged in user</string>
     <string name="ui_signed_device">Signed-in device</string>
     <string name="ui_already_have_account">Already have an account?</string>
     <string name="ui_pinned">Pinned</string>
@@ -684,7 +800,7 @@
     <string name="ui_passed_inspection">Passed inspection</string>
     <string name="ui_help_you_keep_data_different_places_synchronized_reduce_trouble">Help you keep data in different places synchronized and reduce the trouble of back-and-forth checking.</string>
     <string name="ui_form_automatically_checks_content_retains_draft_which_suitable_collaborative">The form automatically checks the content and retains the draft, which is suitable for collaborative filling by multiple people.</string>
-    <string name="ui_application">Application</string>
+    <string name="ui_application">Apply</string>
     <string name="ui_app_will_not_actively_upload_your_local_files_only">Default uploads: Base file features do not automatically upload local files to the FolderSpan operator by default. Transfers, sharing, remote access, synchronization, backups, browser writes, MCP and other automation may transmit files, paths, messages and connection details through selected or authorized channels. When signed in, actively using account synchronization or submitting feedback also sends relevant configuration or attachments to online services.</string>
     <string name="ui_apply_children">Apply to children</string>
     <string name="ui_exception_occurred_application">An exception occurred in the application</string>
@@ -709,7 +825,6 @@
     <string name="ui_current_location">Current location</string>
     <string name="ui_current_match">Current match</string>
     <string name="ui_current_platform_does_not_support_system_sharing">The current platform does not support system sharing</string>
-    <string name="ui_current_room">Current room</string>
     <string name="ui_currently_unable_enter_data_editing_please_reload_first">Currently unable to enter data editing, please reload first.</string>
     <string name="ui_there_currently_no_device_records_display">There are currently no device records to display.</string>
     <string name="ui_there_currently_no_settings_display_please_try_again_later">There are currently no settings to display, please try again later.</string>
@@ -736,10 +851,6 @@
     <string name="ui_i_have_read_agree_following_terms">I have read and agree to the following terms</string>
     <string name="ui_my_network_disk">My network disk</string>
     <string name="ui_my_account">My account</string>
-    <string name="ui_room_information">Room information</string>
-    <string name="ui_room_name">Room name</string>
-    <string name="ui_all_selected_rooms_have_been_unpinned">All selected rooms have been unpinned</string>
-    <string name="ui_all_selected_rooms_have_been_pinned_top">All selected rooms have been pinned to the top</string>
     <string name="ui_selected_items_pinned">Selected items are pinned</string>
     <string name="ui_selected_item_already_your_collection">The selected item is already in your collection</string>
     <string name="ui_manual">Manual</string>
@@ -772,7 +883,6 @@
     <string name="ui_publish_current_file_directory_temporary_access_link_other_party">Publish the current file or directory as a temporary access link, and the other party can download or view it by opening the browser.</string>
     <string name="ui_publish_files_directories_temporary_access_links_other_devices_download">Publish files or directories as temporary access links for other devices to download or view through browsers.</string>
     <string name="ui_organize_repetitive_tasks_into_clear_processes_reuse_commonly_used">Organize repetitive tasks into clear processes and reuse commonly used templates.</string>
-    <string name="ui_folding_ice_turn">FOLDING ICE / TURN</string>
     <string name="ui_reject">Reject</string>
     <string name="ui_reject_0">Reject(0)</string>
     <string name="ui_connection_refused">Connection refused</string>
@@ -800,7 +910,6 @@
     <string name="ui_search">Search</string>
     <string name="ui_search_filter">Search and filter</string>
     <string name="ui_search_filter_synchronization_tasks">Search and filter synchronization tasks</string>
-    <string name="ui_search_filter_rooms">Search and filter rooms</string>
     <string name="ui_search_filter_collections">Search and filter collections</string>
     <string name="ui_search_filter_web">Search and filter the web</string>
     <string name="ui_search_bookmarks">Search bookmarks</string>
@@ -809,7 +918,6 @@
     <string name="ui_search_name_host">Search name or host</string>
     <string name="ui_search_name_path">Search name or path</string>
     <string name="ui_search_replace">Search and replace</string>
-    <string name="ui_search_room_name_websocket_address_room_id_source">Search for room name, WebSocket address, Room ID, or source</string>
     <string name="ui_search_plugin">Search plugin</string>
     <string name="ui_search_files">Search files</string>
     <string name="ui_search_direction">Search direction</string>
@@ -874,9 +982,8 @@
     <string name="ui_new_product_express">New product express</string>
     <string name="ui_create_new_action">New</string>
     <string name="ui_add_bookmark">Add bookmark</string>
-    <string name="ui_add_new_task">Add new task</string>
+    <string name="ui_add_new_task">New task</string>
     <string name="ui_failed_add">Failed to add</string>
-    <string name="ui_add_new_room">Add new room</string>
     <string name="ui_add_extension">Add extension</string>
     <string name="ui_add_new_permissions">Add new permissions</string>
     <string name="ui_new_type">New type</string>
@@ -904,7 +1011,6 @@
     <string name="ui_nickname_optional">Nickname (optional)</string>
     <string name="ui_show_invisible_characters">Show invisible characters</string>
     <string name="ui_display_format">Display and format</string>
-    <string name="ui_show_webrtc_page_sidebar">Show cross-network devices in the sidebar</string>
     <string name="ui_show_sync_page_sidebar">Show sync page in sidebar</string>
     <string name="ui_show_web_pages_sidebar">Show web pages in sidebar</string>
     <string name="ui_show_device_page_sidebar">Show LAN devices in the sidebar</string>
@@ -968,7 +1074,6 @@
     <string name="ui_service_port">Service port</string>
     <string name="ui_not_saved">Not saved</string>
     <string name="ui_upload_not_allowed">Upload not allowed</string>
-    <string name="ui_no_rooms_deleted">No rooms deleted</string>
     <string name="ui_unnamed">Unnamed</string>
     <string name="ui_unnamed_sync">Unnamed sync</string>
     <string name="legacy_profile_device_not_found_marker">Device not found</string>
@@ -998,7 +1103,6 @@
     <string name="ui_source_endpoint_unavailable_path_cannot_selected">Source endpoint unavailable, path cannot be selected</string>
     <string name="ui_source_type">Source type</string>
     <string name="ui_source_path">Source path</string>
-    <string name="webrtc_source_prefix">Source:</string>
     <string name="ui_other_apps">From other apps</string>
     <string name="ui_plugin_author">From the plugin author</string>
     <string name="ui_release_switch_previous_page">Release to switch to the previous page</string>
@@ -1023,6 +1127,11 @@
     <string name="ui_it_helps_you_draft_reply_based_content_email_can">It helps you draft a reply based on the content of the email, and can also adjust the tone and translation content.</string>
     <string name="ui_new_shared_file_detected">New shared file detected.</string>
     <string name="ui_password_link_detected">Password in link detected</string>
+    <string name="onboarding_share_accepted">Request accepted</string>
+    <string name="onboarding_share_declined">Request declined</string>
+    <string name="onboarding_folder_pasted">Pasted locally</string>
+    <string name="onboarding_replay">Try again</string>
+    <string name="onboarding_link_copied">Link copied (demo)</string>
     <string name="ui_welcome_folderspan">Welcome to FolderSpan</string>
     <string name="ui_regular_expression_error">Regular expression error</string>
     <string name="profile_deleting">Deleting...</string>
@@ -1196,7 +1305,6 @@
     <string name="ui_editor_search_history">Editor search history</string>
     <string name="ui_edit_key">Edit key</string>
     <string name="ui_edit_key_algorithm">Edit key algorithm</string>
-    <string name="ui_edit_room">Edit room</string>
     <string name="ui_edit_summary_algorithm">Edit summary algorithm</string>
     <string name="ui_edit_port">Edit port</string>
     <string name="ui_editing_algorithm">Editing algorithm</string>
@@ -1414,14 +1522,11 @@
     <string name="ui_connection_failed_please_check_network_connection_device_status">Connection failed, please check network connection or device status</string>
     <string name="ui_connection_failed_browser_cannot_access_target_service_check_endpoint">Connection failed: The browser cannot access the target service (check endpoint / CORS / HTTPS certificate)</string>
     <string name="ui_connection_successful">Connection successful</string>
-    <string name="ui_connecting_rooms">Connecting rooms</string>
     <string name="ui_lost_connection">Lost connection</string>
     <string name="ui_connect_new_devices">Connect new devices</string>
     <string name="ui_connection_method">Connection method</string>
-    <string name="ui_connection_status">Connection status</string>
     <string name="ui_connect_network_devices">Connect network devices</string>
     <string name="ui_connection_refused_please_reconnect">Connection refused, please reconnect.</string>
-    <string name="ui_connect_devices">Connect devices</string>
     <string name="ui_after_connecting_device_browse_remote_directory_directly_copy_move">Browse files on a connected device. Try copying a folder to this device.</string>
     <string name="ui_append_file">Append file</string>
     <string name="ui_exit">Exit</string>
@@ -1438,7 +1543,6 @@
     <string name="ui_choose_share_files">Choose to share files</string>
     <string name="ui_select_device_same_network_send_files">Choose a receiving device on the same network.</string>
     <string name="ui_select_connected_device_enter_remote_file">Open a connected device to browse its files.</string>
-    <string name="ui_select_room">Select room</string>
     <string name="ui_select_receiving_directory">Select receiving directory</string>
     <string name="ui_select_favorites">Select favorites</string>
     <string name="ui_select_file">Select file</string>
@@ -1466,7 +1570,6 @@
     <string name="ui_email">Email</string>
     <string name="ui_partially_successful">Partially successful</string>
     <string name="ui_configure_sidebar_display_switch">Configure the sidebar display switch</string>
-    <string name="ui_configuration_exception">Configuration exception</string>
     <string name="ui_configure_quick_sharing_service_settings">Configure quick sharing service settings</string>
     <string name="ui_configure_file_sharing_service_settings">Configure file sharing service settings</string>
     <string name="ui_redo">Redo</string>
@@ -1488,7 +1591,6 @@
     <string name="ui_share_link">Share by link</string>
     <string name="ui_link_based_file_sharing_service_still_running_do_you">The link-based file sharing service is still running. Do you want to continue?</string>
     <string name="ui_error">Error</string>
-    <string name="webrtc_error_prefix">Error:</string>
     <string name="ui_interval">Interval</string>
     <string name="ui_interval_minutes">Interval minutes</string>
     <string name="ui_descending_order">Descending order</string>
@@ -1540,7 +1642,6 @@
     <string name="ui_arg0_rating">${arg0} Rating</string>
     <string name="editor_signed_byte_delta_arg0_arg1">${arg0}${arg1} bytes</string>
     <string name="ui_arg0_still_not_authorized">${arg0} is still not authorized</string>
-    <string name="ui_arg0_devices">${arg0} devices</string>
     <string name="ui_arg0_not_available_current_platform_runtime">${arg0} is not available on the current platform or runtime</string>
     <string name="ui_arg0_authorization_denied">${arg0}Authorization denied</string>
     <string name="ui_arg0_items">${arg0} items</string>
@@ -1568,7 +1669,6 @@
     <string name="ui_change_scope_arg0">Change scope (${arg0})</string>
     <string name="ui_request_root_startup_arg0">Request Root at startup: ${arg0}</string>
     <string name="ui_failed_start_simple_sharing_service_arg0">Failed to start simple sharing service: ${arg0}</string>
-    <string name="ui_online_arg0_station">Online ${arg0} station</string>
     <string name="ui_max_devices_arg0">Up to ${arg0} devices</string>
     <string name="ui_basic_statistics_arg0">Basic statistics · ${arg0}</string>
     <string name="ui_failed_arg0">Failed (${arg0})</string>
@@ -1636,7 +1736,6 @@
     <string name="ui_copy_arg0_this_device">Copy "${arg0}" to this device?</string>
     <string name="ui_line_break_arg0_arg1">Line break: ${arg0}${arg1}</string>
     <string name="ui_search_filter_synchronization_tasks_currently_arg0_conditions">Search and filter synchronization tasks, currently ${arg0} conditions</string>
-    <string name="ui_search_filter_rooms_current_arg0_conditions">Search and filter rooms, current ${arg0} conditions</string>
     <string name="ui_search_filter_collections_current_arg0_conditions">Search and filter collections, current ${arg0} conditions</string>
     <string name="ui_search_filter_network_currently_arg0_conditions">Search and filter the network, currently ${arg0} conditions</string>
     <string name="ui_search_filter_current_arg0_conditions">Search and filter, current ${arg0} conditions</string>
@@ -1673,7 +1772,6 @@
     <string name="ui_you_sure_you_want_delete_selected_arg0_devices">Are you sure you want to delete the selected ${arg0} devices?</string>
     <string name="ui_you_sure_you_want_delete_arg0_tasks">Are you sure you want to delete ${arg0} tasks?</string>
     <string name="ui_confirm_deletion_task_arg0">Confirm deletion task: ${arg0}?</string>
-    <string name="ui_you_sure_you_want_delete_selected_arg0_rooms">Are you sure you want to delete the selected ${arg0} rooms?</string>
     <string name="ui_you_sure_you_want_delete_selected_arg0_bookmarks">Are you sure you want to delete the selected ${arg0} bookmarks?</string>
     <string name="ui_page_arg0_arg1">Page ${arg0} / ${arg1}</string>
     <string name="ui_line_arg0">Line ${arg0}</string>
@@ -1858,11 +1956,9 @@
     <string name="transfer_device_directory_walk_failed">${device} failed to traverse directory ${path}: ${detail}</string>
     <string name="transfer_select_connected_device">Select at least one connected device first</string>
     <string name="validation_field_required">${field} is required</string>
-    <string name="dialog_delete_named_item">Delete "${name}"?</string>
     <string name="ui_entries_failed">Entries failed</string>
     <string name="ui_android_devices">Android devices</string>
     <string name="ui_pc_equipment">PC equipment</string>
-    <string name="ui_webrtc_room_connection_parameters_not_available">WebRTC room connection parameters are not available</string>
     <string name="ui_ios_devices">iOS devices</string>
     <string name="ui_upload_progress">Upload progress</string>
     <string name="ui_download_progress">Download progress</string>
@@ -2004,12 +2100,9 @@
     <string name="ui_arg0_arg1_speed_arg2">(${arg0}/${arg1}), speed ${arg2},</string>
     <string name="ui_http_device_heartbeat_failed_disconnected_id_arg0_message_arg1">HTTP device heartbeat failed and disconnected: id=${arg0}, message=${arg1}</string>
     <string name="ui_http_device_connection_failed_id_arg0_host_arg1_arg2">TLS session device connection failed: id=${arg0}, host=${arg1}:${arg2},</string>
-    <string name="ui_webrtc_auto_approval_failed_failed_generate_access_token_device">WebRTC auto-approval failed: Failed to generate access token for device ${arg0}</string>
-    <string name="ui_webrtc_connection_approval_failed_failed_generate_access_token_device">WebRTC connection approval failed: Failed to generate access token for device ${arg0}</string>
     <string name="ui_task_execution_exception_taskkey_arg0">Task execution exception: taskKey=${arg0}</string>
     <string name="ui_transfer_progress_arg0">Transfer progress ${arg0}</string>
     <string name="ui_transfer_progress_arg0_arg1_arg2_speed_arg3_remaining_arg4">Transfer progress ${arg0} (${arg1}/${arg2}), speed ${arg3}, remaining ${arg4}</string>
-    <string name="ui_failed_save_webrtc_room_arg0">Failed to save WebRTC room: ${arg0}</string>
     <string name="ui_failed_save_network_disk_arg0">Failed to save network disk: ${arg0}</string>
     <string name="ui_shared_short_polling_session_canceled_deviceid_arg0">Shared short polling session canceled: deviceId=${arg0}</string>
     <string name="ui_shared_short_polling_session_ended_closed_deviceid_arg0">Shared short polling session ended and closed: deviceId=${arg0}</string>
@@ -2030,7 +2123,6 @@
     <string name="ui_failed_delete_task_failure_item_file_taskkey_arg0_path">Failed to delete task failure item file: taskKey=${arg0}, path=${arg1}</string>
     <string name="ui_delete_source_arg0">Delete source${arg0}</string>
     <string name="ui_failed_delete_network_disk_arg0">Failed to delete network disk: ${arg0}</string>
-    <string name="ui_failed_load_webrtc_room_arg0">Failed to load WebRTC room: ${arg0}</string>
     <string name="ui_failed_load_network_disk_arg0">Failed to load network disk: ${arg0}</string>
     <string name="ui_initiate_shared_short_polling_deviceid_arg0_host_arg1_arg2">Initiate shared short polling: deviceId=${arg0}, host=${arg1}:${arg2}</string>
     <string name="ui_copy_arg0">Copy ${arg0}</string>
@@ -2040,17 +2132,13 @@
     <string name="ui_skipped_arg0">Skipped: ${arg0}</string>
     <string name="ui_start_deleting_files_arg0">Start deleting files: ${arg0}</string>
     <string name="ui_start_copying_files_arg0_arg1">Start copying files: ${arg0} -&gt; ${arg1}</string>
-    <string name="ui_batch_deletion_webrtc_rooms_failed_arg0">Batch deletion of WebRTC rooms failed: ${arg0}</string>
-    <string name="ui_batch_update_webrtc_room_top_status_failed_arg0">Batch update of WebRTC room top status failed: ${arg0}</string>
     <string name="ui_file_drag_drop_device_does_not_exist_arg0">File drag and drop: device does not exist (${arg0})</string>
-    <string name="ui_failed_update_webrtc_room_arg0">Failed to update WebRTC room: ${arg0}</string>
     <string name="ui_failed_update_network_disk_arg0">Failed to update network disk: ${arg0}</string>
     <string name="ui_replacement_arg0_failed_path_arg1">Replacement of ${arg0} failed: path=${arg1}</string>
     <string name="ui_replacement_arg0_failed_path_arg1_taskkey_arg2">Replacement of ${arg0} failed: path=${arg1}, taskKey=${arg2}</string>
     <string name="ui_insufficient_permissions_arg0_please_check_remote_device_authorization_system">Insufficient permissions: ${arg0}. Please check remote device authorization or system file permissions.</string>
     <string name="ui_creating_folder_arg0">Creating folder: ${arg0}</string>
     <string name="ui_creating_empty_file_arg0">Creating empty file: ${arg0}</string>
-    <string name="ui_browser_webrtc_prohibits_sending_device_ping_target_arg0_arg1">Browser WebRTC prohibits sending device Ping: target=${arg0}:${arg1}</string>
     <string name="ui_target_arg0_not_online">Target ${arg0} is not online</string>
     <string name="ui_target_arg0_does_not_exist">Target ${arg0} does not exist</string>
     <string name="ui_target_arg0_not_connected">Target ${arg0} is not connected</string>
@@ -2084,7 +2172,6 @@
     <string name="message_task_remote_resume_waiting">Resumed; waiting to continue copying</string>
     <string name="ui_select_at_least_one_character_group">Select at least one character group.</string>
     <string name="ui_current_login_has_expired_please_log_again">The current login has expired, please log in again.</string>
-    <string name="ui_operation_failed_please_try_again_later">The operation failed, please try again later.</string>
     <string name="ui_no_profile_yet">No profile yet</string>
     <string name="ui_unable_save_settings_this_time_please_try_again_later">Unable to save settings at this time, please try again later.</string>
     <string name="ui_unable_delete_settings_this_time_please_try_again_later">Unable to delete settings at this time, please try again later.</string>
@@ -2095,7 +2182,6 @@
     <string name="ui_unable_read_settings_moment_please_try_again_later">Unable to read settings at the moment, please try again later.</string>
     <string name="ui_uncategorized">Uncategorized</string>
     <string name="ui_unnamed_plugin">Unnamed plugin</string>
-    <string name="ui_unnamed_user">Unnamed user</string>
     <string name="ui_unnamed_setting">Unnamed setting</string>
     <string name="ui_no_account_number_provided">No account number provided</string>
     <string name="ui_no_email_provided">No email provided</string>
@@ -2105,9 +2191,6 @@
     <string name="ui_device_missing_available_sync_target">The device is missing an available sync target.</string>
     <string name="ui_this_setting_does_not_support_synchronization">This setting does not support synchronization.</string>
     <string name="ui_this_setting_has_not_yet_been_written_locally">This setting has not yet been written locally.</string>
-    <string name="ui_please_log_before_continuing">Please log in before continuing.</string>
-    <string name="ui_log_in_before_connecting_official_webrtc_room">Sign in to connect to the room.</string>
-    <string name="ui_device_id_required_for_official_webrtc_room">Could not connect to the room. Device information is incomplete.</string>
     <string name="permission_login_startup_title">Launch at login</string>
     <string name="permission_login_startup_description">Launch FolderSpan automatically after the current user signs in</string>
     <string name="ui_other_party_refused_receive">The other device declined the transfer</string>
@@ -2524,10 +2607,6 @@
     <string name="ui_invalid_discovery_device_id">Invalid discovery device ID</string>
     <string name="ui_sftp_known_hosts_unparseable_connection_rejected">Unable to parse known_hosts; connection rejected</string>
     <string name="ui_sftp_host_key_confirmation_required">Confirm the server fingerprint in the app before connecting, or provide verified known_hosts entries.</string>
-    <string name="ui_webrtc_only_host_can_approve_browser_connection">Only the app host can approve a browser connection</string>
-    <string name="ui_webrtc_configured_file_share_access_key_required">A configured file-share access key is required</string>
-    <string name="ui_webrtc_client_token_header_required">The signaling client token must be sent in a request header</string>
-    <string name="ui_webrtc_client_token_missing">Missing signaling client token</string>
     <string name="ui_tls_identity_file_invalid">The TLS identity file is invalid, corrupted, uses an unsupported version, or failed authentication</string>
     <string name="ui_persisted_tls_identity_parse_failed_reset_rejected">Unable to parse the persisted TLS identity; automatic reset was rejected</string>
     <string name="ui_persisted_tls_identity_invalid">The persisted TLS identity is invalid</string>
@@ -2552,9 +2631,6 @@
     <string name="ui_device_auto_connection_tls_fingerprint_missing_manual_review">The automatically connected device has no TLS fingerprint; switching to manual review</string>
     <string name="ui_device_auto_connection_saved_tls_fingerprint_missing_manual_review">No saved TLS fingerprint exists for the automatically connected device; switching to manual review</string>
     <string name="ui_device_auto_connection_tls_fingerprint_mismatch">The automatically connected device has a mismatched TLS fingerprint; connection rejected</string>
-    <string name="ui_http_webrtc_join_failed">HTTP WebRTC join failed</string>
-    <string name="ui_http_webrtc_send_failed">HTTP WebRTC send failed</string>
-    <string name="ui_http_webrtc_leave_failed">HTTP WebRTC leave failed</string>
     <string name="ui_sftp_server_side_copy_unsupported">The SFTP server does not support the copy-file extension; server-side copying is unavailable</string>
     <string name="ui_sftp_server_rejected_copy_file_extension">The SFTP server rejected the copy-file extension</string>
     <string name="ui_sftp_open_directory_failed">Failed to open the directory</string>
@@ -2594,12 +2670,7 @@
     <string name="ui_tls_identity_temp_file_sync_failed">Failed to synchronize the temporary TLS identity file</string>
     <string name="ui_tls_identity_temp_file_descriptor_close_failed">Failed to close the temporary TLS identity file descriptor</string>
     <string name="ui_tls_identity_temp_file_cleanup_after_write_failure_failed">The TLS identity write failed and the temporary file could not be removed</string>
-    <string name="ui_webrtc_file_operation_failed">File operation failed</string>
-    <string name="ui_browser_webrtc_connection_address_incomplete">The browser WebRTC connection address is incomplete</string>
-    <string name="ui_browser_webrtc_secure_page_requires_http_signaling">The browser WebRTC page must be a secure context and the device signaling address must use HTTP</string>
-    <string name="ui_join_webrtc_room_first">Join a WebRTC room first</string>
-    <string name="ui_device_no_longer_in_current_room">The device is no longer in the current room</string>
-    <string name="ui_cannot_connect_webrtc_device_rejoin_room">Can't connect to this device. Rejoin the room and try again.</string>
+    <string name="ui_device_file_operation_failed">File operation failed</string>
     <string name="ui_share_short_poll_failed">Share short polling failed</string>
     <string name="ui_paste_clipboard_files">Paste files from clipboard</string>
     <string name="ui_clipboard_file_paste_permission_denied">The current location does not allow pasting files</string>
@@ -2691,7 +2762,6 @@
     <string name="device_message_copy">Copy message</string>
     <string name="ui_device_renaming_failed_arg0">Device renaming failed: ${arg0}</string>
     <string name="error_device_file_name_empty">File name cannot be empty</string>
-    <string name="ui_remote_device_id_cannot_be_empty">Remote Device ID cannot be empty</string>
     <string name="ui_remote_sharing_does_not_support_direct_query_of_file_information">Remote sharing does not support direct query of file information.</string>
     <string name="ui_remove_bookmark_error_arg0">Remove bookmark error: ${arg0}</string>
     <string name="ui_remove_client_count_arg0">Remove (Client): count = ${arg0}</string>
@@ -2701,7 +2771,6 @@
     <string name="ui_device_file_range_reading_failed_arg0">Device file range reading failed: ${arg0}</string>
     <string name="ui_missing_metadata_for_archiving_uploads">Missing metadata for archiving uploads</string>
     <string name="ui_access_request_denied">Access request denied.</string>
-    <string name="ui_webrtc_signaling_arg0_payloadlen_arg1">WebRTC signaling: ${arg0} payloadLen=${arg1}</string>
     <string name="ui_read_data_with_length_exceeding_the_request_length">Read data with length exceeding the request length.</string>
     <string name="ui_upload_path_exceeds_shared_directory_or_contains_symbolic_links">Upload path exceeds shared directory or contains symbolic links.</string>
     <string name="ui_get_bookmark_failed_arg0">Get bookmark failed: ${arg0}</string>
@@ -2720,14 +2789,12 @@
     <string name="ui_device_query_failed_arg0">Device query failed: ${arg0}</string>
     <string name="ui_remote_reject_issuing_access_token">Remote reject issuing access token</string>
     <string name="ui_device_session_write_stream_failed_arg0_path_arg1_message_arg2">Stream = ${arg0} path = ${arg1} message = ${arg2}</string>
-    <string name="ui_remote_rejected_connection_request">Remote rejected connection request</string>
     <string name="ui_webdav_creates_a_directory_arg0">WebDav creates a directory: ${arg0}</string>
     <string name="ui_device_session_read_stream_completed_arg0_path_arg1">Stream = ${arg0} path = ${arg1}</string>
     <string name="ui_send_file_stream_control_message_successfully_remote_arg0_transferid_arg1">Send file stream control message successfully: remote=${arg0} transferId=${arg1} type=PayloadComplete</string>
     <string name="ui_download_script">Download script</string>
     <string name="ui_create_a_bookmark_error_arg0">Create a bookmark error: ${arg0}</string>
     <string name="ui_device_session_open_unauthorized_stream_arg0_kind_arg1">Device session: OPEN UNAUTHORIZED: stream = ${arg0} kind = ${arg1}</string>
-    <string name="ui_http_webrtc_signaling_connection_is_canceled_arg0">HTTP WebRTC signaling connection is canceled: ${arg0}</string>
     <string name="ui_cleanup_incomplete_uploads_failed">Clean up failed uploads</string>
     <string name="ui_long_flow_upload_failed_preparing_to_rollback_slices_to_complete_arg0">Long flow upload failed, preparing to rollback slices to complete: ${arg0}</string>
     <string name="ui_backup_read_length_mismatch">Backup read length mismatch</string>
@@ -2784,7 +2851,6 @@
     <string name="ui_no_recoverable_edit_records">No recoverable edit records.</string>
     <string name="ui_shared_root_directory_cannot_be_deleted">Shared root directory cannot be deleted</string>
     <string name="ui_device_retrieves_bookmark_failure_arg0">Device retrieves bookmark failure: ${arg0}</string>
-    <string name="ui_webrtc_signaling_connection_is_canceled_arg0">WebRTC signaling connection is canceled: ${arg0}</string>
     <string name="ui_directory_error">Directory error</string>
     <string name="ui_long_flow_download_segment_stop_arg0">Long flow download segment stop: ${arg0}</string>
     <string name="ui_ftp_list_failed_arg0">FTP list failed: ${arg0}</string>
@@ -2811,7 +2877,6 @@
     <string name="ui_failed_to_retrieve_file_information_by_path_http_arg0_arg1">Failed to retrieve file information by path: HTTP ${arg0} ${arg1}</string>
     <string name="ui_shared_root_directory_cannot_be_renamed">Shared root directory cannot be renamed</string>
     <string name="ui_read_the_target_directory_failed">Read the target directory failed.</string>
-    <string name="ui_the_webrtc_gateway_is_not_initialized">The room service is currently unavailable. Try again shortly.</string>
     <string name="ui_search_range_exceeds_the_file">Search range exceeds the file.</string>
     <string name="ui_the_percentage_must_be_between_0_and_100">The percentage must be between 0 and 100.</string>
     <string name="ui_save_before_verifying_file_version">Save before verifying file version</string>
@@ -2845,7 +2910,6 @@
     <string name="ui_link_share_script_completed">Completed!</string>
     <string name="ui_shared_small_files_archive_files_arg0_remaining_arg1">Shared small files archive: files = ${arg0}, remaining = ${arg1}</string>
     <string name="ui_read_file_range_length_mismatch_expect_arg0_actual_arg1_range_arg2_arg3">Read file range length mismatch: expect = ${arg0}, actual = ${arg1}, range = ${arg2}-${arg3}</string>
-    <string name="ui_webrtc_signaling_connection_ended_arg0">WebRTC signaling connection ended: ${arg0}</string>
     <string name="ui_the_file_is_being_loaded">The file is being loaded.</string>
     <string name="ui_link_sharing_ticket_has_been_exchanged_clientid_arg0">Link sharing ticket has been exchanged: clientId=${arg0}</string>
     <string name="ui_device_session_receives_goaway">Device session receives GOAWAY</string>
@@ -2858,7 +2922,6 @@
     <string name="ui_the_network_storage_connection_has_failed">The network storage connection has failed.</string>
     <string name="ui_device_tls_certificate_fingerprint_does_not_match">Device TLS certificate fingerprint does not match.</string>
     <string name="ui_insert_block_failed_path_arg0_idx_arg1">Insert block failed: path=${arg0}, idx=${arg1}</string>
-    <string name="ui_the_connection_to_the_device_arg0_has_been_disconnected_please_manually">The connection to the device ${arg0} has been disconnected, please manually reconnect.</string>
     <string name="legacy_task_progress_percent_pattern">Progress (%)</string>
     <string name="ui_open_arg0_in_the_browser">Open ${arg0} in the browser</string>
     <string name="ui_file_details">File details</string>
@@ -2904,7 +2967,6 @@
     <string name="ui_shared_read_range_request_exception">Shared read range request exception</string>
     <string name="ui_rename_information_cannot_be_empty">Rename information cannot be empty</string>
     <string name="ui_webdav_upload_failed_http_arg0_arg1">WebDav upload failed: HTTP ${arg0} ${arg1}</string>
-    <string name="ui_target_device_data_channel_not_opened">Target device data channel not opened.</string>
     <string name="ui_allowed_to_upload">Allowed to upload</string>
     <string name="ui_the_current_page_boundary_contains_cross_page_characters_and_direct">The current page boundary contains cross-page characters, and direct modification is not allowed.</string>
     <string name="ui_upload_target_is_not_a_directory">Upload target is not a directory.</string>
@@ -3012,7 +3074,6 @@
     <string name="ui_s3_copy_failed">S3 Copy failed</string>
     <string name="ui_archive_header_ends_before">Archive header ends before</string>
     <string name="ui_timeout_for_file_stream_result">Timeout for file stream result</string>
-    <string name="ui_send_signal_failure_type_arg0_to_arg1_arg2">Send signal failure: type ${arg0} to ${arg1} ${arg2}</string>
     <string name="ui_replace_the_length_mismatch">Replace the length mismatch.</string>
     <string name="ui_ignore_root_directory_arg0">Ignore root directory: ${arg0}</string>
     <string name="ui_device_failed_to_retrieve_file_list_arg0">Device failed to retrieve file list: ${arg0}</string>
@@ -3028,8 +3089,6 @@
     <string name="ui_remote_access_token_not_issued">Remote access token not issued</string>
     <string name="legacy_upload_file_or_folder_request_pattern">^(.+) Request to upload file or folder.</string>
     <string name="ui_directory_created_successfully_path_arg0">Directory created successfully: path=${arg0}</string>
-    <string name="webrtc_signaling_not_connected">WebRTC signaling not connected</string>
-    <string name="ui_room_id_invalid_base64_url_256_bit">Room ID invalid (base64 URL 256-bit)</string>
     <string name="ui_create_a_folder">Create a folder.</string>
     <string name="ui_initialization_of_ftp_client_failed">Initialization of FTP client failed</string>
     <string name="ui_failed_to_delete_from_s3">Failed to delete from S3</string>
@@ -3049,7 +3108,6 @@
     <string name="ui_link_share_list_exception_arg0">Link share list exception: ${arg0}</string>
     <string name="ui_s3_bucket_cannot_be_empty">S3 Bucket cannot be empty.</string>
     <string name="ui_application_notification_is_visible_skip_system_notification_requestid_arg0">Application notification is visible, skip system notification: requestId=${arg0}</string>
-    <string name="ui_webrtc_host_discovery_failed_arg0">WebRTC host discovery failed: ${arg0}</string>
     <string name="ui_ftp_server_does_not_support_server_replication_arg0">FTP server does not support server replication: ${arg0}</string>
     <string name="ui_this_content_requires_a_password_to_access">This content requires a password to access.</string>
     <string name="ui_root_directory_list_count_arg0">Root directory list: count=${arg0}</string>
@@ -3061,7 +3119,6 @@
     <string name="ui_heartbeat_failed_to_connect_multiple_times_within_arg0_seconds_stopping_arg1">Heartbeat failed to connect multiple times within ${arg0} seconds, stopping: ${arg1}</string>
     <string name="ui_enter_the_specific_shared_directory_and_upload">Enter the specific shared directory and upload</string>
     <string name="ui_device_session_transmission_close_role_arg0">Device session transmission close: role=${arg0}</string>
-    <string name="ui_webrtc_signaling_has_been_closed">WebRTC signaling has been closed</string>
     <string name="ui_remove_bookmark_failure_http_arg0_arg1">Remove bookmark failure: HTTP ${arg0} ${arg1}</string>
     <string name="ui_to_switch_to_https">To switch to HTTPS</string>
     <string name="ui_device_session_transmission_stop_role_arg0">Device session transmission stop: role=${arg0}</string>
@@ -3121,7 +3178,6 @@
     <string name="ui_maxpendingeditbytes_must_be_greater_than_0">MaxPendingEditBytes must be greater than 0.</string>
     <string name="ui_flow_reading_exceeds_the_devices_direct_stream_limit_arg0">Flow reading exceeds the device's direct stream limit: ${arg0}</string>
     <string name="ui_path_file_information_retrieval_failed_arg0">Path file information retrieval failed: ${arg0}</string>
-    <string name="webrtc_http_signaling_not_connected">WebRTC signaling not connected</string>
     <string name="ui_webdav_download_successful_arg0">WebDav download successful: ${arg0}</string>
     <string name="ui_access_denied">Access denied.</string>
     <string name="ui_task_path_src_arg0_dest_arg1">Task path: src=${arg0} dest=${arg1}</string>
@@ -3160,7 +3216,6 @@
     <string name="ui_upload_read_length_mismatch_expected_arg0_actual_arg1">Expect=${arg0}, actual=${arg1}</string>
     <string name="ui_unable_to_coordinate_reading_external_files">Unable to coordinate reading external files.</string>
     <string name="ui_reading_metadata_for_shared_history_failed_path_arg0">Reading metadata for shared history failed: path=${arg0}</string>
-    <string name="ui_data_channel_empty_timeout">Data channel empty timeout</string>
     <string name="ui_shared_list_business_failed_path_arg0">Shared list business failed: path=${arg0}</string>
     <string name="legacy_permission_unauthorized_marker">Not authorized</string>
     <string name="ui_no_trustworthy_metadata_for_remote_links_please_upgrade_the_remote_and_retry">Cannot determine whether remote entries are symbolic links. Recursive operation stopped. Check whether the server or protocol provides this metadata.</string>
@@ -3171,7 +3226,6 @@
     <string name="ui_the_request_body_is_too_large">The request body is too large.</string>
     <string name="ui_ios_external_file_reading_failed_type_arg0">iOS external file reading failed: type=${arg0}</string>
     <string name="ui_cancel_request">Cancel request</string>
-    <string name="ui_webrtc_signaling_receiver_loop_exception_arg0">WebRTC signaling receiver loop exception: ${arg0}</string>
     <string name="ui_unable_to_write_to_local_file">Unable to write to local file</string>
     <string name="ui_shared_copy_failed_arg0">Shared copy failed: ${arg0}</string>
     <string name="ui_webdav_stream_download_failed_arg0">WebDav stream download failed: ${arg0}</string>
@@ -3179,7 +3233,6 @@
     <string name="ui_upload_file_size_does_not_match">Upload file size does not match.</string>
     <string name="ui_device_session_receives_rst_stream_arg0">Device session receives RST: stream=${arg0}</string>
     <string name="ui_flow_download_failed">Flow download failed.</string>
-    <string name="ui_device_connection_via_webrtc_id_arg0">Device connection via WebRTC: id=${arg0}</string>
     <string name="ui_the_current_platform_does_not_support_downloading_zip_files_you_can">The current platform does not support downloading ZIP files. You can download them using a script.</string>
     <string name="ui_rename_response_count_arg0">Rename response: count=${arg0}</string>
     <string name="ui_read_path_failed">Read path failed.</string>
@@ -3199,7 +3252,6 @@
     <string name="ui_parse_history_failure_path_arg0">Parse history failure: path=${arg0}</string>
     <string name="error_data_size_declared_block_length_mismatch">Data size and declaration block length do not match.</string>
     <string name="ui_disconnected">Disconnected.</string>
-    <string name="ui_official_webrtc_gateway_address_unavailable">Could not reach the room service. Try again later.</string>
     <string name="ui_read_the_chunk_failed">Read the chunk failed.</string>
     <string name="ui_s3_continuation_failed_the_server_returned_a_range_that_does_not_match_the">S3 Continuation failed: The server returned a range that does not match the local offset.</string>
     <string name="ui_lan_beacon_broadcast_stop">LAN beacon broadcast stop</string>
@@ -3223,7 +3275,6 @@
     <string name="ui_link_download_failed_http_arg0_arg1">Link download failed: HTTP ${arg0} ${arg1}</string>
     <string name="ui_added_file_content_successfully_path_arg0">Added file content successfully: path=${arg0}</string>
     <string name="ui_read_range_length_mismatch">Read range length mismatch.</string>
-    <string name="ui_device_connection_via_browser_webrtc_id_arg0">Device connection via browser WebRTC: id=${arg0}</string>
     <string name="ui_insert_block_failed_http_arg0_arg1">Insert block failed: HTTP ${arg0} ${arg1}</string>
     <string name="ui_unable_to_read_shared_files">Unable to read shared files.</string>
     <string name="ui_webdav_list_start_arg0">WebDav list start: ${arg0}</string>
@@ -3283,7 +3334,6 @@
     <string name="ui_request_exception_for_shared_list">Request exception for shared list</string>
     <string name="ui_work_order_uuid">Work order UUID</string>
     <string name="ui_create_directory_client_path_arg0">Create directory (client): path=${arg0}</string>
-    <string name="ui_webrtc_room_connection_is_closed_please_manually_reconnect">WebRTC room connection is closed, please manually reconnect.</string>
     <string name="ui_create_backup_failed">Create backup failed.</string>
     <string name="ui_download_zip_requires_secure_context_folderspan_uses_the_local_self_signed">Download ZIP requires secure context. FolderSpan uses the local self-signed certificate, and the browser prompts for certificate risk as expected. The local network share does not involve third-party services.</string>
     <string name="ui_append_file_content_error_arg0">Append file content error: ${arg0}</string>
@@ -3295,7 +3345,6 @@
     <string name="ui_unable_to_write_a_complete_backup">Unable to write a complete backup.</string>
     <string name="ui_lan_beacon_stops_listening">LAN beacon stops listening</string>
     <string name="ui_download_file_arg0">Download file: ${arg0}</string>
-    <string name="ui_parameter_connection_incomplete">Parameter connection incomplete</string>
     <string name="ui_remote_rejected_file_reception">Remote rejected file reception</string>
     <string name="ui_device_session_connect_token_missing_device_arg0_type_arg1">Device: ${arg0} type: ${arg1}</string>
     <string name="ui_request_timeout">Request timeout</string>
@@ -3313,11 +3362,9 @@
     <string name="ui_file_editor_session_closed">File editor session closed.</string>
     <string name="ui_backup_space_is_insufficient_requiring_arg0_bytes_available_arg1_bytes">Backup space is insufficient, requiring ${arg0} bytes, available ${arg1} bytes.</string>
     <string name="ui_device_session_read_stream_opened_arg0_path_arg1_start_arg2_end_arg3">Stream = ${arg0} path = ${arg1} start = ${arg2} end = ${arg3}</string>
-    <string name="ui_peerconnection_failed_arg0">PeerConnection failed: ${arg0}</string>
     <string name="ui_current_content_source_does_not_support_arg0">Current content source does not support ${arg0}</string>
     <string name="ui_shared_connection_result_type_arg0_token_length_arg1">Shared connection result: type = ${arg0}, token length = ${arg1}</string>
     <string name="ui_download_task_failed">Download task failed.</string>
-    <string name="ui_webrtc_connection_parameters_are_incomplete">WebRTC connection parameters are incomplete</string>
     <string name="ui_request_to_upload_permissions">Request to upload permissions.</string>
     <string name="legacy_cannot_connect_to_pattern">^ cannot connect to (.) : (.)$</string>
     <string name="ui_s3_creates_a_directory_error">S3 creates a directory error.</string>
@@ -3336,7 +3383,6 @@
     <string name="ui_shared_write_target_parent_path_is_not_a_directory">Shared write target parent path is not a directory</string>
     <string name="ui_target_directory_arg0_target_dir_does_not_exist_creating_automatically">Target directory (${arg0}TARGET_DIR) does not exist, creating automatically...</string>
     <string name="ui_missing_metadata_writing">Missing metadata writing</string>
-    <string name="ui_webrtc_signaling_connection_arg0">WebRTC signaling connection: ${arg0}</string>
     <string name="ui_s3_query_failed">S3 query failed.</string>
     <string name="ui_device_session_server_ends_remote_arg0_device_arg1">Device session server ends: remote = ${arg0} device = ${arg1}</string>
     <string name="ui_unauthorized">Unauthorized</string>
@@ -3429,7 +3475,6 @@
     <string name="ui_backing_off_for_arg0_ms_reason_arg1">Backing off for ${arg0} ms; reason: ${arg1}</string>
     <string name="ui_the_system_does_not_support_accessing_the_specified_path">The system does not support accessing the specified path.</string>
     <string name="ui_failed_to_save_s3_resume_state_arg0">Failed to save S3 resume state: ${arg0}</string>
-    <string name="ui_add_ice_failure_remote_arg0_arg1">Add ICE failure: remote = ${arg0} ${arg1}</string>
     <string name="ui_download_completed_arg0_result_arg1">Download completed: ${arg0} Result: ${arg1}</string>
     <string name="ui_managed_by_browser">Managed by browser</string>
     <string name="ui_shared_target_does_not_support_replacement">Shared target does not support replacement.</string>
@@ -3437,7 +3482,6 @@
     <string name="ui_no_permission_to_update_bookmarks">No permission to update bookmarks</string>
     <string name="ui_the_current_network_endpoint_does_not_support_service_replication">The current network endpoint does not support service replication.</string>
     <string name="error_share_upload_failed">Shared upload failed</string>
-    <string name="ui_http_webrtc_signaling_connection_failed">HTTP WebRTC signaling connection failed.</string>
     <string name="ui_create_file_failure">Create file failure.</string>
     <string name="ui_archive_directory_length_must_be_0">Archive directory length must be 0</string>
     <string name="ui_the_server_does_not_provide_the_total_file_size">The server does not provide the total file size.</string>
@@ -3482,7 +3526,6 @@
     <string name="ui_heartbeat_first_retry_arg0_after_failure_stop_arg1">Heartbeat first retry: ${arg0} after failure, stop: ${arg1}</string>
     <string name="ui_webdav_list_failed_arg0">WebDav list failed: ${arg0}</string>
     <string name="ui_no_reversible_changes">No reversible changes.</string>
-    <string name="webrtc_signaling_error">Call error.</string>
     <string name="ui_request_to_delete_bookmark_id_arg0">Request to delete bookmark: id=${arg0}</string>
     <string name="ui_create_sharing_history_file_failure">Create sharing history file failure.</string>
     <string name="ui_root_service_is_not_ready">Root service is not ready.</string>
@@ -3494,7 +3537,6 @@
     <string name="ui_device_session_client_certificate_fingerprint_mismatch_host_arg0">Device session client certificate fingerprint mismatch: host=${arg0}</string>
     <string name="editor_content_source_validation_failed">Validation failed.</string>
     <string name="ui_long_flow_upload_range_returns_failure_path_arg0_offset_arg1">Long flow upload range returns failure: path = ${arg0}, offset = ${arg1}</string>
-    <string name="ui_http_webrtc_signaling_connection_failed_arg0">HTTP WebRTC signaling connection failed: ${arg0}</string>
     <string name="ui_region_cannot_be_empty">Region cannot be empty</string>
     <string name="ui_webdav_rename_failed_arg0">WebDAV rename failed: ${arg0}</string>
     <string name="ui_request_to_retrieve_the_bookmark">Request to retrieve the bookmark</string>
@@ -3503,7 +3545,6 @@
     <string name="ui_target_device_connection_not_ready">Target device connection not ready.</string>
     <string name="ui_device_session_termination_certificate_fingerprint_does_not_match_id_arg0">Device session termination: certificate fingerprint does not match id=${arg0}</string>
     <string name="ui_invalid_range_for_editing_snapshot">Invalid range for editing snapshot</string>
-    <string name="ui_room_connection_is_closed">Room connection is closed.</string>
     <string name="ui_stay_on_http">Stay on HTTP</string>
     <string name="ui_download_failed_from_s3">Download failed from S3</string>
     <string name="ui_ftp_creates_file_failed_arg0">FTP creates file failed: ${arg0}</string>
@@ -3521,7 +3562,6 @@
     <string name="ui_device_identifies_the_certificate_fingerprint_and_tls_handshake_mismatch">Device identifies the certificate fingerprint and TLS handshake mismatch.</string>
     <string name="ui_refresh_page_to_view_latest_file_action">Refresh the page to view the latest file</string>
     <string name="ui_create_device_session_client_id_arg0">Create device session client: id=${arg0}</string>
-    <string name="ui_parsing_signaling_message_failed_arg0_payloadlen_arg1">Parsing signaling message failed: ${arg0} payloadLen=${arg1}</string>
     <string name="ui_file_too_large_cannot_read_all_at_once_arg0_bytes_please_use_chunked_reading">File too large, cannot read all at once: ${arg0} bytes, please use chunked reading.</string>
     <string name="ui_enable_editing_before_confirming_changes">Enable editing before confirming changes.</string>
     <string name="ui_s3_creates_a_directory_successfully_arg0">S3 creates a directory successfully: ${arg0}</string>
@@ -3603,7 +3643,6 @@
     <string name="ui_link_share_traversal_failed_arg0">Link sharing failed: ${arg0}</string>
     <string name="ui_remote_path_invalid">Remote path invalid.</string>
     <string name="ui_regular_expressions_cannot_exceed_arg0_characters">Regular expressions cannot exceed ${arg0} characters.</string>
-    <string name="ui_webrtc_signaling_arg0">WebRTC signaling: ${arg0}</string>
     <string name="ui_bookmark_operation_failed">Bookmark operation failed</string>
     <string name="ui_replace_range_exceeds_the_limit_for_undo_history_storage_please_reduce_the">Replace range exceeds the limit for undo history storage, please reduce the replacement range.</string>
     <string name="ui_long_range_writing">Long-range writing</string>
@@ -3628,8 +3667,6 @@
     <string name="ui_device_session_file_stream_concurrency_limit_exceeded_arg0_kind_arg1">Stream = ${arg0} kind = ${arg1}</string>
     <string name="ui_split_size_invalid">Split size invalid.</string>
     <string name="ui_gbk_mapping_resource_incomplete">GBK mapping resource incomplete</string>
-    <string name="ui_the_device_is_offline">The device is offline.</string>
-    <string name="ui_unauthorised_webrtc_connection_request">Unauthorised WebRTC connection request</string>
     <string name="ui_the_range_backup_cannot_be_written">The range backup cannot be written.</string>
     <string name="ui_device_query_file_information_failed_arg0">Device query file information failed: ${arg0}</string>
     <string name="ui_device_session_scheduling_starts">Device session scheduling starts.</string>
@@ -3639,7 +3676,6 @@
     <string name="ui_shared_renaming_of_parameters_is_invalid">Shared renaming of parameters is invalid.</string>
     <string name="ui_share_files_only_support_reading">Share files only support reading.</string>
     <string name="ui_shared_file_download_error_task_arg0_dest_arg1_error_arg2">Shared file download error: task = ${arg0}, dest = ${arg1}, error = ${arg2}</string>
-    <string name="ui_http_webrtc_signaling_failed">HTTP WebRTC signaling failed.</string>
     <string name="ui_shared_upload_target_does_not_exist_please_retry_from_the_first_block">Shared upload target does not exist, please retry from the first block.</string>
     <string name="ui_the_file_is_deleted_during_upload">The file is deleted during upload.</string>
     <string name="ui_continue_with_the_enter_key_or_press_any_other_key_to_cancel_the_operation">Continue with the Enter key, or press any other key to cancel the operation...</string>
@@ -3656,7 +3692,6 @@
     <string name="ui_upload_path_invalid">Upload path invalid.</string>
     <string name="ui_cannot_write_to_the_index_cache">Cannot write to the index cache.</string>
     <string name="ui_device_session_rejected_connection_missing_alpn_folderspan_1_remote_arg0">Device session rejected connection: Missing ALPN folderspan/1 remote=${arg0}</string>
-    <string name="ui_webrtc_connection_failed_arg0">WebRTC connection failed: ${arg0}</string>
     <string name="ui_ignore_unauthorized_offer_remote_arg0">Ignore unauthorized offer: remote=${arg0}</string>
     <string name="ui_smb_server_does_not_support_remote_replication_arg0">SMB server does not support remote replication: ${arg0}</string>
     <string name="ui_paths_and_file_names_cannot_be_empty">Paths and file names cannot be empty</string>
@@ -3690,12 +3725,10 @@
     <string name="ui_number_of_entries_exceeds_the_limit">Number of entries exceeds the limit.</string>
     <string name="ui_rename_request_client_count_arg0">Rename request (client): count=${arg0}</string>
     <string name="ui_rename_failed">Rename failed.</string>
-    <string name="ui_webrtc_signaling_receiver_arg0_payloadlen_arg1">WebRTC signaling receiver: ${arg0} payloadLen=${arg1}</string>
     <string name="ui_shared_path_invalid">Shared path invalid.</string>
     <string name="network_s3_multipart_upload_failed">S3 upload failed.</string>
     <string name="ui_no_image_decoding_is_possible">No image decoding is possible.</string>
     <string name="ui_arg0_folders_arg1_files">${arg0} folders · ${arg1} files</string>
-    <string name="ui_webrtc_signaling_is_connected_arg0">WebRTC signaling is connected: ${arg0}</string>
     <string name="ui_batch_small_files_uploaded_with_an_exception_arg0">Batch small files uploaded with an exception: ${arg0}</string>
     <string name="ui_secret_key_cannot_be_empty">Secret key cannot be empty</string>
     <string name="ui_can_the_current_shared_content_be_saved_as_a_zip_file">Can the current shared content be saved as a ZIP file.</string>
@@ -3720,7 +3753,6 @@
     <string name="ui_service_handles_exceptions">Service handles exceptions.</string>
     <string name="ui_clear_folderspan_local_data_failed">Clear FolderSpan local data failed</string>
     <string name="ui_ftp_command_failed_arg0">FTP command failed: ${arg0}</string>
-    <string name="ui_webrtc_server_address_cannot_be_empty">WebRTC server address cannot be empty</string>
     <string name="ui_open_directory_arg0">Open directory: ${arg0}</string>
     <string name="ui_unauthorized_access">Unauthorized access</string>
     <string name="ui_static_resources">Static resources</string>
@@ -3772,7 +3804,6 @@
     <string name="ui_item_count_arg0">${arg0}</string>
     <string name="ui_gbk_mapping_resource_damaged">GBK mapping resource damaged</string>
     <string name="ui_device_internal_copy_client_src_arg0_dest_arg1">Device internal copy (client): src=${arg0}, dest=${arg1}</string>
-    <string name="webrtc_join_room_required">Add room.</string>
     <string name="ui_insert_block_failed">Insert block failed.</string>
     <string name="ui_heartbeat_failed_consecutively_arg0_times_stopping_arg1">Heartbeat failed consecutively ${arg0} times, stopping: ${arg1}</string>
     <string name="ui_error_cannot_parse_path">Error: cannot parse path</string>
@@ -3813,7 +3844,6 @@
     <string name="ui_archive_entry_length_does_not_match">Archive entry length does not match</string>
     <string name="ui_complete_backup_read_length_mismatch">Complete backup read length mismatch</string>
     <string name="ui_write_the_parameter_invalid">Write the parameter invalid.</string>
-    <string name="ui_http_webrtc_signaling_is_connected_arg0_client_arg1_role_arg2">HTTP WebRTC signaling is connected: ${arg0} client=${arg1} role=${arg2}</string>
     <string name="error_web_file_name_empty">File name cannot be empty.</string>
     <string name="ui_creating_file_error_arg0">Creating file error: ${arg0}</string>
     <string name="ui_heartbeat_failed_to_connect_multiple_times_within_arg0_seconds">Heartbeat failed to connect multiple times within ${arg0} seconds.</string>
@@ -3837,10 +3867,8 @@
     <string name="ui_test_feedback_mapper_chinese_category_json">Localized message</string>
     <string name="ui_test_editor_text_codec_multilingual_emoji_sample">Localized message</string>
     <string name="ui_test_task_failure_support_the_file_is_being_packed">The file is being packed.</string>
-    <string name="ui_test_web_rtc_room_state_there_is_a_room">There is a room.</string>
     <string name="ui_test_device_message_chinese_emoji">Hi! 😊</string>
     <string name="ui_test_localized_message_serialization_return_from_the_remote_e_custom">Return from the remote: E_CUSTOM</string>
-    <string name="ui_test_web_rtc_room_manage_screen_confirm_deleting_3_selected_rooms">Confirm deleting 3 selected rooms?</string>
     <string name="ui_test_network_copy_to_batch_upload_failed">Batch upload failed</string>
     <string name="ui_test_network_copy_to_batch_download_failed">Batch download failed</string>
     <string name="ui_test_file_editor_content_source_fixtures_test_injection_range_written_failed">Test injection range written failed</string>
@@ -3851,7 +3879,6 @@
     <string name="ui_test_user_profile_page_device_text_identifier">Identifier</string>
     <string name="ui_test_file_runtime_task_executor_recovery_route_file_deletion_failed">File deletion failed</string>
     <string name="ui_test_user_facing_copy_network_failure_text_should_not_use_english_technical">Network failure text should not use English technical descriptions.</string>
-    <string name="ui_test_web_rtc_room_state_common_room">Common room</string>
     <string name="ui_test_task_failure_support_transmission_progress_50_15_30_speed_1_mb_s">Transmission progress 50% (15/30), speed 1 MB/s, remaining 1 second.</string>
     <string name="ui_test_file_task_directory_queue_executor_should_not_create_in_batches">Should not create in batches</string>
     <string name="ui_test_user_profile_view_model_remove_device_should_not_request_device_list">Should not request device list.</string>
@@ -3863,7 +3890,6 @@
     <string name="ui_test_clipboard_url_download_engine_should_not_retry">Should not retry</string>
     <string name="ui_test_pro_snackbar_confirm_coverage">Confirm coverage?</string>
     <string name="ui_test_permission_reminder_notification_completed_3_synchronized_tasks">Completed 3 synchronized tasks</string>
-    <string name="ui_test_web_rtc_room_state_invalid_room">Invalid room.</string>
     <string name="ui_test_onboarding_pages_cloud">Cloud</string>
     <string name="ui_test_task_runtime_metric_mode_item">Item</string>
     <string name="ui_test_editor_text_codec_gbk_chinese_sample">A Chinese Z</string>
@@ -3888,7 +3914,6 @@
     <string name="ui_test_notification_route_registry_quantity">Quantity</string>
     <string name="ui_test_localized_message_serialization_file_sharing_service_failed_to_start">File sharing service failed to start.</string>
     <string name="ui_test_file_editor_document_insert_interrupt">Insert interrupt</string>
-    <string name="ui_test_web_rtc_room_state_testing_room">Testing room</string>
     <string name="ui_test_welcome_agreement_screen_do_not_automatically_upload">Do not automatically upload</string>
     <string name="ui_test_profile_avatar_control_avatar_address">Avatar address</string>
     <string name="ui_test_device_path_service_restricted_role">Restricted role</string>
@@ -3896,7 +3921,6 @@
     <string name="ui_test_large_file_search_engine_hello">Hello.</string>
     <string name="ui_test_clipboard_snapshot_dispatcher_https_example_com_file_zip">Https://example.com/file.zip</string>
     <string name="ui_test_file_runtime_task_executor_recovery_route_server_replication_failed">Server replication failed</string>
-    <string name="ui_test_web_rtc_room_state_updated_room">Updated room</string>
     <string name="ui_test_link_share_file_presentation_test">Test</string>
     <string name="ui_test_task_progress_support_the_data_to_be_copied_is_being_retrieved_128">The data to be copied is being retrieved: 128 items found.</string>
     <string name="ui_test_device_settings_sync_service_local_download">Local download</string>
@@ -3916,7 +3940,6 @@
     <string name="ui_test_about_software_screen_new_plugin_market">New plugin market.</string>
     <string name="ui_test_device_bookmark_service_first_item">First item</string>
     <string name="ui_test_device_connection_failure_dialog_confirm_this_is_the_same_trustworthy">Confirm this is the same trustworthy device.</string>
-    <string name="ui_test_web_rtc_room_manage_screen_confirm_deleting_office">Confirm deleting &quot;Office&quot;?</string>
     <string name="ui_test_device_session_batch_result_batch_request_failed">Batch request failed</string>
     <string name="ui_test_task_failure_support_no_permissions_no_permissions_please_check_remote">No permissions: No permissions. Please check remote device authorization or system file permissions.</string>
     <string name="ui_test_index_template_aria_label_download_gradle_properties">Aria-label=&quot;Download gradle.properties&quot;</string>
@@ -3947,7 +3970,6 @@
     <string name="ui_test_editor_file_statistics_analyzer_chinese">Chinese</string>
     <string name="ui_test_index_template_download_report_1_pdf">Download=&quot;report 1.pdf&quot;</string>
     <string name="ui_test_file_editor_document_tail">Tail</string>
-    <string name="ui_test_web_rtc_room_state_room_c">Room C</string>
     <string name="ui_test_device_settings_sync_service_remote_directory">Remote directory</string>
     <string name="ui_test_device_message_transfer_coordinator_literal">Literal</string>
     <string name="ui_test_user_facing_copy_unknown_failure_message_should_not_use_english">Unknown failure message should not use English technical descriptions.</string>
@@ -3980,7 +4002,6 @@
     <string name="ui_test_index_template_click_on_the_file_subject_to_download_and_cannot">Click on the file subject to download, and cannot trigger preview.</string>
     <string name="ui_test_clipboard_url_download_dialogs_https_example_test_file_bin">Https://example.test/file.bin</string>
     <string name="ui_test_index_template_the_download_link_must_be_displayed_alongside_the">The download link must be displayed alongside the preview link, and it cannot be nested.</string>
-    <string name="ui_test_web_rtc_room_state_room_a">Room A</string>
     <string name="ui_test_localized_message_serialization_remote_path_does_not_exist">Remote path does not exist.</string>
     <string name="ui_test_share_download_script_resource_rem_parse_json_list_directory">Rem parse JSON list directory</string>
     <string name="ui_test_large_file_search_engine_hi_cd_hi">Hi cd hi</string>
@@ -3996,9 +4017,7 @@
     <string name="ui_test_sync_state_target_device_is_offline">Target device is offline.</string>
     <string name="ui_test_pro_snackbar_saved_successfully_message">Saved successfully</string>
     <string name="ui_test_account_notification_action_row_view">View</string>
-    <string name="ui_test_web_rtc_room_state_http_signaling">HTTP signaling</string>
     <string name="ui_test_task_failure_support_3_seconds">3 seconds</string>
-    <string name="ui_test_web_rtc_room_state_top_room">Top room</string>
     <string name="ui_test_feedback_page_compose_load_the_second_order_detail_after_switching">Load the second order detail after switching selection</string>
     <string name="ui_test_feedback_api_file_upload_response_json">Localized message</string>
     <string name="ui_test_index_template_the_file_body_download_link_must_be_displayed_alongside">The file body download link must be displayed alongside the operation icon, and cannot be nested.</string>
@@ -4016,7 +4035,6 @@
     <string name="ui_test_device_bookmark_service_test_bookmarks">Test bookmarks</string>
     <string name="ui_test_editor_text_codec_folderspan">FolderSpan</string>
     <string name="ui_test_user_profile_view_model_remove_device_should_not_request_materials">Should not request materials.</string>
-    <string name="ui_test_web_rtc_room_state_room_b">Room B</string>
     <string name="ui_test_test_task_runtime_persistence_store_queue_file_damaged_taskkey_arg0">Queue file damaged: taskKey=${arg0}, stage=${arg1}, category=${arg2}, file=${arg3}</string>
     <string name="ui_test_index_template_aria_label_download_report_1_pdf">Aria-label=&quot;Download report 1.pdf&quot;</string>
     <string name="ui_test_device_transport_pipeline_length">Length</string>
@@ -4024,15 +4042,6 @@
     <string name="ui_test_device_settings_sync_service_remote_download">Remote download</string>
     <string name="ui_test_onboarding_pages_entry">Entry</string>
     <string name="ui_test_http_share_file_server_engine_jvm_invalid_http_status_line_arg0">Invalid HTTP status line: ${arg0}</string>
-    <string name="ui_webrtc_phase_signaling">Signaling and approval</string>
-    <string name="ui_webrtc_phase_peer_connection">PeerConnection negotiation</string>
-    <string name="ui_webrtc_phase_data_channel">Establishing Session DataChannel</string>
-    <string name="ui_webrtc_phase_session_authentication">Authenticating Device Session</string>
-    <string name="ui_webrtc_phase_ready">Device Session ready</string>
-    <string name="ui_webrtc_phase_failed">Device Session failed</string>
-    <string name="ui_webrtc_session_protocol_incompatible">The peer uses an incompatible Device Session over WebRTC protocol. Update both devices.</string>
-    <string name="ui_webrtc_session_authentication_timeout">Device Session over WebRTC authentication timed out.</string>
-    <string name="ui_webrtc_session_protocol_error_arg0">Device Session over WebRTC protocol error: ${arg0}</string>
     <string name="ui_sftp_host_key_changed">The SFTP server host key has changed; connection rejected. Verify the change before entering the new key in known_hosts.</string>
     <string name="ui_sftp_host_key_not_trusted">The server host key was not trusted; SFTP connection cancelled.</string>
     <string name="ui_sftp_trust_host_title">Trust this SFTP server?</string>
@@ -4041,15 +4050,16 @@
     <string name="ui_web_ui_listener_failed_arg0">The Web UI listener failed to start: ${arg0}</string>
     <string name="ui_web_ui_setup_secret_arg0">Web UI setup secret (shown once): ${arg0}</string>
     <string name="ui_web_ui_login_title">Sign in to FolderSpan</string>
+    <string name="ui_web_ui_login_host_notice">Sign in only to a trusted host (Runtime). Files you import or export on this browser’s device pass through the host in chunks. The host can read them. Files copied between the host and another device bypass the browser.</string>
     <string name="ui_web_ui_login_secret">Access secret</string>
     <string name="ui_web_ui_login_submit">Sign in</string>
     <string name="ui_web_ui_login_failed">Sign-in failed. Check the secret and try again.</string>
-    <string name="ui_web_ui_login_http_warning">This page is served over plain HTTP. Credentials can be read by anyone on the path. Prefer the printed HTTPS URL on untrusted networks.</string>
+    <string name="ui_web_ui_login_http_warning">This connection uses plain HTTP. Others on the network may read your access key and file contents. Use HTTPS for remote management.</string>
     <string name="ui_web_ui_session_expired">The Web UI session expired or the runtime restarted. Sign in again.</string>
     <string name="ui_web_ui_reconnecting">Reconnecting to the FolderSpan runtime…</string>
     <string name="ui_web_ui_runtime_address">Runtime address</string>
     <string name="ui_web_ui_runtime_reload">Switch target</string>
-    <string name="ui_web_ui_runtime_switch_note">Switching reloads this page and discards unsaved edits. Save anything you need first. Tasks already accepted by the previous runtime will continue.</string>
+    <string name="ui_web_ui_runtime_switch_note">Switching hosts reloads the page, discards unsaved edits and may interrupt file transfers. Save your edits and wait for transfers to finish or cancel them first. Link downloads accepted by the previous host can continue. You may need to reconnect and grant access again to write to a device.</string>
     <string name="ui_web_ui_runtime_reconnecting">Reconnecting; unconfirmed operations will not be retried automatically</string>
     <string name="ui_web_ui_runtime_logout">Sign out of runtime</string>
     <string name="ui_device_identity_unverified">Identity unverified</string>
@@ -4532,31 +4542,6 @@
     <string name="home_unlock_features_title">Unlock more features</string>
     <string name="home_unlock_features_message">Keep using local files, or agree to unlock connected features.</string>
     <string name="home_unlock_features_action">Review and unlock</string>
-    <string name="official_room_import">Import room</string>
-    <string name="official_room_code">Room code</string>
-    <string name="official_room_code_invalid">This room code could not be read. Check that it is complete or ask the room owner to share it again.</string>
-    <string name="official_room_export">Export room</string>
-    <string name="official_room_export_warning">Anyone with this code can read the room’s TURN username and password. Share it only with people you trust.</string>
-    <string name="official_room_members">Requests and members</string>
-    <string name="webrtc_runtime_secure">Use HTTPS or a local loopback address to connect to your Runtime.</string>
-    <string name="official_room_personal">Personal room</string>
-    <string name="official_room_apply">Request to join</string>
-    <string name="official_room_check_status">Check request status</string>
-    <string name="official_room_pending">Awaiting approval</string>
-    <string name="official_room_approved">Approved</string>
-    <string name="official_room_rejected">Request declined</string>
-    <string name="official_room_removed">Membership removed</string>
-    <string name="official_room_leave">Leave membership</string>
-    <string name="official_room_leave_warning">Leaving removes access to this room for every device on your account.</string>
-    <string name="official_room_left">Left room</string>
-    <string name="official_room_unavailable">The room, request, or your access may have changed. Refresh and try again.</string>
-    <string name="official_room_no_members">No requests or members to show.</string>
-    <string name="official_room_approve">Approve</string>
-    <string name="official_room_reject">Decline</string>
-    <string name="official_room_remove">Remove member</string>
-    <string name="official_room_remove_warning">Removing this member revokes room access for every device on their account.</string>
-    <string name="official_room_previous">Previous page</string>
-    <string name="official_room_next">Next page</string>
     <string name="download_manager_title">Download manager</string>
     <string name="download_manager_add">New download</string>
     <string name="download_manager_empty">No downloads yet</string>
@@ -4656,9 +4641,4 @@
     <string name="ui_web_ui_login_protocol_mismatch">The Web UI and runtime use incompatible versions. Update them together.</string>
     <string name="ui_web_ui_login_incomplete_response">The runtime returned incomplete sign-in information. Check that it is up to date.</string>
     <string name="ui_web_ui_login_connection_failed">Could not open the management connection. Try signing in again.</string>
-    <string name="onboarding_folder_pasted">Pasted locally</string>
-    <string name="onboarding_link_copied">Link copied (demo)</string>
-    <string name="onboarding_replay">Try again</string>
-    <string name="onboarding_share_accepted">Request accepted</string>
-    <string name="onboarding_share_declined">Request declined</string>
 </resources>

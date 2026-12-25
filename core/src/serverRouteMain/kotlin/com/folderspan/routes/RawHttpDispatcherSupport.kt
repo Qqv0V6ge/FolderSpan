@@ -20,8 +20,6 @@ import com.folderspan.service.mcp.http.normalizeHostHeader
 import com.folderspan.service.operation.HttpTransferRuntimeTuning
 import com.folderspan.service.operation.HttpTransferStatusHeaders
 import com.folderspan.service.operation.HttpTransferStatusProvider
-import com.folderspan.service.webrtc.signaling.HTTP_WEBRTC_CLIENT_TOKEN_HEADER
-import com.folderspan.service.webrtc.signaling.HTTP_WEBRTC_HOST_SECRET_HEADER
 import com.folderspan.ui.state.device.DeviceTokenFingerprint
 import com.folderspan.ui.state.file.ShareTokenFingerprint
 import com.folderspan.utils.ProtoBufCodec
@@ -197,18 +195,6 @@ internal fun deviceApiCorsHeaders(
     )
 }
 
-internal fun webRtcSignalingHeaders(
-    dispatcher: RawHttpApiDispatcher,
-    request: RawHttpRequest? = null,
-): Map<String, String> {
-    return privateNetworkCorsHeaders(
-        advertisedHosts = dispatcher.advertisedHostProvider.get(),
-        request = request,
-        allowedHeaders = WEBRTC_SIGNALING_CORS_ALLOWED_HEADERS,
-        maxAgeSeconds = "600",
-    )
-}
-
 internal fun RawHttpResponse.withDeviceApiCors(
     dispatcher: RawHttpApiDispatcher,
     request: RawHttpRequest,
@@ -363,18 +349,8 @@ private val DEVICE_API_CORS_ALLOWED_HEADERS = listOf(
     "Authorization",
     "Content-Type",
     FILE_SHARE_ACCESS_KEY_HEADER,
-    HTTP_WEBRTC_CLIENT_TOKEN_HEADER,
-    HTTP_WEBRTC_HOST_SECRET_HEADER,
     DISCOVERY_PING_HEADER,
     WRITE_BYTES_STREAM_REQUEST_HEADER,
-)
-
-private val WEBRTC_SIGNALING_CORS_ALLOWED_HEADERS = listOf(
-    "Accept",
-    "Content-Type",
-    FILE_SHARE_ACCESS_KEY_HEADER,
-    HTTP_WEBRTC_CLIENT_TOKEN_HEADER,
-    HTTP_WEBRTC_HOST_SECRET_HEADER,
 )
 
 private val DEVICE_API_CORS_EXPOSED_HEADERS = listOf(

@@ -1135,7 +1135,7 @@ class CopyDestinationMixedJvmTest {
         }) }
         try {
             val devices = application.koin.get<DeviceState>()
-            devices.socketDevices.add(SocketDevice("device", "Device", "/", type = DeviceType.JVM, connectType = ConnectType.Connect, transportType = DeviceTransportType.WebRtc))
+            devices.socketDevices.add(SocketDevice("device", "Device", "/", type = DeviceType.JVM, connectType = ConnectType.Connect).apply { sessionClient = com.folderspan.service.session.DeviceSessionClientManager() })
             devices.devices.add(Device("device", "Device", "/", mutableMapOf(), DeviceType.JVM, "device-token", pathClient = paths, fileClient = Client(service, "device-token", supportsWriteCheck, dropPublicationAck) {
                 writeAttempts.incrementAndGet()
                 if (revokeBeforeWrite) certificate.setDeviceSharePathScope("device-token", DeviceSharePathScope(listOf(DeviceSharePathGrant(root.toString(), true))))

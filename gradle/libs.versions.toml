@@ -65,9 +65,6 @@ commons-net = "3.13.0"
 sshd = "2.20.1"
 smbj = "0.15.0"
 
-# 实时通信 (WebRTC)
-webrtc-java = "0.20.0"
-webrtc-kmp = "0.125.11"
 jna = "5.19.1"
 
 # 日志
@@ -196,9 +193,6 @@ apache-sshd-core = { module = "org.apache.sshd:sshd-core", version.ref = "sshd" 
 apache-sshd-sftp = { module = "org.apache.sshd:sshd-sftp", version.ref = "sshd" }
 smbj = { module = "com.hierynomus:smbj", version.ref = "smbj" }
 
-# 实时通信 (WebRTC)
-webrtc-java = { module = "dev.onvoid.webrtc:webrtc-java", version.ref = "webrtc-java" }
-webrtc-kmp = { module = "com.shepeliev:webrtc-kmp", version.ref = "webrtc-kmp" }
 jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }
 
 # 日志

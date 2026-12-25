@@ -156,7 +156,7 @@ internal fun totalRelayBlocks(totalBytes: Long, chunkSize: Int = DEVICE_DIRECT_M
     return calculateDeviceTransportChunkCount(totalBytes, chunkSize)
 }
 
-internal fun buildWebRtcTransferProgressText(
+internal fun buildTransferProgressText(
     transferredBytes: Long,
     totalBytes: Long,
     chunkSize: Int = DEVICE_DIRECT_MAX_LENGTH,
@@ -179,7 +179,7 @@ internal fun buildWebRtcTransferProgressText(
         AppStrings.ui_remaining_arg0.format(arg0 = rateSample.etaMs.formatDuration())
 }
 
-internal fun webRtcZipTotalFileBytes(files: Iterable<FileSimpleInfo>): Long {
+internal fun browserZipTotalFileBytes(files: Iterable<FileSimpleInfo>): Long {
     return files
         .filterNot { file -> file.isDirectory }
         .sumOf { file -> file.size.coerceAtLeast(0L) }

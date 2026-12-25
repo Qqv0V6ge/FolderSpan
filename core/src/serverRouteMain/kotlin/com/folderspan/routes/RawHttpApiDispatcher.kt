@@ -18,7 +18,6 @@ import com.folderspan.service.http.readFileShareAccessKeyConfig
 import com.folderspan.service.http.server.AdvertisedHostProvider
 import com.folderspan.service.http.server.DefaultAdvertisedHostProvider
 import com.folderspan.service.path.DevicePathService
-import com.folderspan.service.webrtc.signaling.HttpWebRtcSignalingHub
 import com.folderspan.ui.state.device.DeviceCertificateState
 import com.folderspan.ui.state.file.FileShareState
 import com.folderspan.ui.state.file.FileState
@@ -43,7 +42,6 @@ class RawHttpApiDispatcher(
     internal val fileBookmarkState by inject<com.folderspan.ui.state.file.FileBookmarkState>()
     internal val accountDeviceTrustRegistry by inject<AccountDeviceTrustRegistry>()
     internal val accountDeviceNonceReplayCache by inject<AccountDeviceNonceReplayCache>()
-    internal val rawHttpWebRtcSignalingHub = HttpWebRtcSignalingHub()
 
     internal val fileService by lazy {
         DeviceFileService(

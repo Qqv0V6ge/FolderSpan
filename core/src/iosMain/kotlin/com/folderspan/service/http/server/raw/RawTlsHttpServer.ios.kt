@@ -8,7 +8,6 @@ import com.folderspan.service.http.server.defaultDeviceShareApprovalPort
 import com.folderspan.service.http.tls.DeviceTlsIdentity
 import com.folderspan.service.session.DeviceListenerCallbacks
 import com.folderspan.service.session.createDeviceListenerCallbacks
-import com.folderspan.service.webrtc.closeDownloadRelayDeviceListener
 import com.folderspan.service.session.DeviceSessionByteChannel
 import com.folderspan.service.session.DeviceSessionServerApprovalContext
 import com.folderspan.service.session.DeviceSessionServerRuntimeLauncher
@@ -91,7 +90,7 @@ internal class RawTlsHttpServer(private val callbacks: DeviceListenerCallbacks =
                     LogKit.e(AppStrings.ui_ios_raw_tls_file_sharing_service_accept_exception_arg0.format(arg0 = (error.message).toString()), error)
                 }
             } finally {
-                if (serverFd == fd) closeDownloadRelayDeviceListener(port) { closeServerSocket(fd, context) }
+                if (serverFd == fd) closeServerSocket(fd, context)
             }
         }
     }

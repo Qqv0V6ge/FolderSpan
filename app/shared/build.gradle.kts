@@ -15,7 +15,7 @@ val kotlinVersion = libs.versions.kotlin.get()
 val sqlDelightVersion = libs.versions.sqldelight.get()
 val includeProMain = findProject(":proMain") != null
 val proSourceExcludes = listOf(
-    "**/ProIntegration.kt",
+    "**/RuleAccountPro.kt",
     "**/ui/components/avatar/**",
     "**/notification/AccountNotification*.kt",
     "**/notification/AppNotificationRouteRegistry.kt",
@@ -62,9 +62,6 @@ fun composeIosNativeRoots(targetName: String): List<File> {
         iosNativeEnvName("IOS_NATIVE_XCFRAMEWORKS_ROOT", targetName)?.let { providers.environmentVariable(it).orNull },
         providers.gradleProperty("iosNativeXcframeworksRoot").orNull,
         providers.environmentVariable("IOS_NATIVE_XCFRAMEWORKS_ROOT").orNull,
-        rootProject.file("app/iosApp/Pods/WebRTC-SDK")
-            .takeIf { includeProMain && it.exists() }
-            ?.absolutePath,
         file("${System.getProperty("user.home")}/ios-native-xcframeworks")
             .takeIf { it.exists() }
             ?.absolutePath
@@ -83,7 +80,7 @@ fun composeIosXcframeworks(root: File): List<File> {
             ?.filter { it.isDirectory && it.name.endsWith(".xcframework") }
             ?: emptyList()
     }
-    return if (includeProMain) frameworks else frameworks.filterNot { it.name == "WebRTC.xcframework" }
+    return frameworks.filterNot { it.name == "WebRTC.xcframework" }
 }
 
 fun composeIosXcframeworkSlice(xcframework: File, targetName: String): File? {
@@ -117,18 +114,6 @@ fun composeIosNativeLinkerOpts(targetName: String): List<String> {
             }
     }
     return linkerOpts.distinct()
-}
-
-fun composeIosNativeFrameworks(targetName: String): List<File> {
-    return composeIosNativeRoots(targetName)
-        .flatMap { root -> composeIosXcframeworks(root) }
-        .mapNotNull { xcframework -> composeIosXcframeworkSlice(xcframework, targetName) }
-        .flatMap { slice ->
-            slice.listFiles()
-                ?.filter { it.isDirectory && it.name.endsWith(".framework") }
-                ?: emptyList()
-        }
-        .distinctBy { it.absolutePath }
 }
 
 configurations.all {
@@ -215,7 +200,11 @@ kotlin {
 
     applyDefaultHierarchyTemplate()
 
-    if (!includeProMain) {
+    if (includeProMain) {
+        sourceSets.configureEach {
+            kotlin.srcDir(rootProject.file("proMain/host/publicApp/$name/kotlin"))
+        }
+    } else {
         sourceSets.configureEach {
             // Pro 文件留在原目录；关闭模块时排除接入代码，并使用本地功能入口。
             kotlin.exclude(proSourceExcludes)
@@ -272,7 +261,6 @@ kotlin {
         }
         androidMain.dependencies {
             implementation(libs.androidx.core.ktx)
-            implementation(libs.androidx.lifecycle.runtime.compose)
             implementation(libs.kotlinx.coroutines.android)
             implementation(libs.sqldelight.driver.android)
         }
@@ -284,20 +272,16 @@ kotlin {
             implementation(libs.apache.sshd.core)
             implementation(libs.apache.sshd.sftp)
         }
-        jsMain.dependencies {
-            implementation(libs.sqldelight.driver.js)
-            implementation(npm("@cashapp/sqldelight-sqljs-worker", sqlDelightVersion))
-            implementation(npm("sql.js", "1.8.0"))
-            implementation(npm("crypto-js", "4.2.0"))
+        listOf(jsMain, wasmJsMain).forEach { sourceSet ->
+            sourceSet.dependencies {
+                implementation(libs.sqldelight.driver.js)
+                implementation(npm("@cashapp/sqldelight-sqljs-worker", sqlDelightVersion))
+                implementation(npm("sql.js", "1.8.0"))
+                implementation(npm("crypto-js", "4.2.0"))
+            }
         }
         iosMain.dependencies {
             implementation(libs.sqldelight.driver.native)
-        }
-        wasmJsMain.dependencies {
-            implementation(libs.sqldelight.driver.js)
-            implementation(npm("@cashapp/sqldelight-sqljs-worker", sqlDelightVersion))
-            implementation(npm("sql.js", "1.8.0"))
-            implementation(npm("crypto-js", "4.2.0"))
         }
     }
 }
@@ -309,22 +293,4 @@ dependencies {
 compose.resources {
     packageOfResClass = "com.folderspan.composeapp.generated.resources"
     publicResClass = true
-}
-
-val iosSimulatorWebRtcFramework = composeIosNativeFrameworks("iosSimulatorArm64")
-    .firstOrNull { it.name == "WebRTC.framework" }
-
-val copyIosSimulatorWebRtcFrameworkForTests =
-    tasks.register<Sync>("copyIosSimulatorWebRtcFrameworkForTests") {
-        description = "Copies the WebRTC framework into the iOS simulator test bundle."
-        enabled = iosSimulatorWebRtcFramework != null
-        iosSimulatorWebRtcFramework?.let { framework ->
-            from(framework)
-            into(layout.buildDirectory.dir("bin/iosSimulatorArm64/debugTest/Frameworks/WebRTC.framework"))
-        }
-        dependsOn("linkDebugTestIosSimulatorArm64")
-    }
-
-tasks.matching { it.name == "iosSimulatorArm64Test" }.configureEach {
-    dependsOn(copyIosSimulatorWebRtcFrameworkForTests)
 }

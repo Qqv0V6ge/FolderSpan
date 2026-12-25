@@ -49,6 +49,7 @@ import com.folderspan.composeapp.generated.resources.Res
 import com.folderspan.composeapp.generated.resources.app_icon
 import com.folderspan.ui.components.layout.AdaptiveSections
 import com.folderspan.ui.screen.onboarding.WelcomeAgreementDocumentType
+import com.folderspan.ui.screen.onboarding.softwareDocumentOpener
 import com.folderspan.utils.SettingsUtils
 import org.jetbrains.compose.resources.painterResource
 import strings.AppStrings
@@ -169,7 +170,6 @@ internal fun AboutSoftwareSections(
     onOpenLink: (String) -> Unit,
     autoCaptureLogs: Boolean,
     onAutoCaptureLogsChange: (Boolean) -> Unit,
-    onOpenDocument: (WelcomeAgreementDocumentType) -> Unit,
     modifier: Modifier = Modifier,
     updates: @Composable () -> Unit = {},
 ) {
@@ -212,7 +212,7 @@ internal fun AboutSoftwareSections(
                 }
             },
             second = {
-                AboutSoftwareLinks(onOpenLink, autoCaptureLogs, onAutoCaptureLogsChange, onOpenDocument)
+                AboutSoftwareLinks(onOpenLink, autoCaptureLogs, onAutoCaptureLogsChange)
             },
         )
     }
@@ -267,11 +267,11 @@ internal fun AboutSoftwareLinks(
     onOpenLink: (String) -> Unit,
     autoCaptureLogs: Boolean,
     onAutoCaptureLogsChange: (Boolean) -> Unit,
-    onOpenDocument: (WelcomeAgreementDocumentType) -> Unit,
 ) {
+    val onOpenDocument = softwareDocumentOpener(onOpenLink)
     AboutGroup {
         AboutSoftwareNavigationItem(
-            title = AppStrings.ui_user_agreement,
+            title = "${AppStrings.ui_user_agreement} ${SettingsUtils.SOFTWARE_AGREEMENT_VERSION}",
             supportingText = AppStrings.settings_about_software_user_agreement_subtitle,
             icon = Icons.Outlined.Description,
             testTag = "about-software-user-agreement",
@@ -279,7 +279,7 @@ internal fun AboutSoftwareLinks(
             modifier = Modifier.fillMaxWidth(),
         )
         AboutSoftwareNavigationItem(
-            title = AppStrings.ui_privacy_policy,
+            title = "${AppStrings.ui_privacy_policy} ${SettingsUtils.SOFTWARE_AGREEMENT_VERSION}",
             supportingText = AppStrings.settings_about_software_privacy_policy_subtitle,
             testTag = "about-software-privacy-policy",
             onClick = { onOpenDocument(WelcomeAgreementDocumentType.PrivacyPolicy) },

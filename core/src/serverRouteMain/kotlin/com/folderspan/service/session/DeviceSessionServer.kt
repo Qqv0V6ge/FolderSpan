@@ -5,12 +5,8 @@ import com.folderspan.service.file.DeviceDownloadStageReply
 
 import com.folderspan.exception.AuthorityException
 import com.folderspan.exception.AuthenticationException
-import com.folderspan.extensions.randomString
 import com.folderspan.getSocketDevice
 import com.folderspan.routes.RawHttpApiDispatcher
-import com.folderspan.service.webrtc.models.WebRtcIceSnapshot
-import com.folderspan.service.webrtc.models.WebRtcIceObservationSource
-import com.folderspan.service.webrtc.webRtcDownloadRelayTargetAvailable
 import com.folderspan.routes.evaluateDeviceConnect
 import com.folderspan.service.data.AppendToFileRequest
 import com.folderspan.service.data.CopyPathControlRequest
@@ -66,8 +62,6 @@ import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.PathUtils
 import com.folderspan.utils.ProtoBufCodec
-import com.folderspan.utils.SettingsUtils
-import com.folderspan.utils.executeAsOneOrNullAwait
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -93,8 +87,6 @@ import kotlin.time.Duration
 import kotlin.time.Clock
 import kotlin.time.TimeSource
 import strings.AppStrings
-import com.folderspan.data.main.device.DeviceCategory
-import com.folderspan.routes.resolveAutoAuthorizeRoleId
 
 private val downloadDeliveryRpcs = setOf(
     DEVICE_SESSION_RPC_IDENTIFY,
@@ -112,11 +104,13 @@ private const val DEVICE_SESSION_FILE_READ_BLOCK_BYTES = 256 * 1024
 internal sealed interface DeviceSessionServerApprovalContext {
     data object Standard : DeviceSessionServerApprovalContext
 
-    class Preapproved(
+    class Custom(
         val authorize: suspend (
             request: DeviceConnectRequest,
             fingerprint: DeviceTokenFingerprint,
         ) -> DeviceConnectResponse,
+        val onAuthenticated: suspend (String, DeviceSessionFrameConnection) -> Unit,
+        val handleRpc: (DeviceSessionControlRequest, String?) -> DeviceSessionControlResponse?,
     ) : DeviceSessionServerApprovalContext
 }
 
@@ -127,8 +121,6 @@ internal object DeviceSessionServerRuntimeLauncher {
         remoteHost: String?,
         scope: CoroutineScope,
         approvalContext: DeviceSessionServerApprovalContext,
-        onAuthenticated: suspend (DeviceSessionConnectivityProbe) -> Unit = {},
-        iceSnapshot: () -> WebRtcIceSnapshot? = { null },
     ) {
         DeviceSessionServer(
             dispatcher = dispatcher,
@@ -136,86 +128,9 @@ internal object DeviceSessionServerRuntimeLauncher {
             remoteHost = remoteHost,
             scope = scope,
             approvalContext = approvalContext,
-            onAuthenticated = onAuthenticated,
-            iceSnapshot = iceSnapshot,
         ).run()
     }
 }
-
-internal actual fun createWebRtcDeviceSessionServerLauncher(
-    officialLocalDeviceId: String?,
-): WebRtcDeviceSessionServerLauncher? =
-    WebRtcDeviceSessionServerLauncher { channel, remoteDeviceId, connectionAttemptId, scope, iceSnapshot, onAuthenticated ->
-        val dispatcher = RawHttpApiDispatcher()
-        DeviceSessionServerRuntimeLauncher.run(
-            dispatcher = dispatcher,
-            channel = channel,
-            remoteHost = null,
-            scope = scope,
-            approvalContext = DeviceSessionServerApprovalContext.Preapproved { request, fingerprint ->
-                dispatcher.authorizeWebRtcPreapprovedSession(
-                    request = request,
-                    fingerprint = fingerprint,
-                    expectedRemoteDeviceId = remoteDeviceId,
-                    expectedConnectionAttemptId = connectionAttemptId,
-                    expectedLocalDeviceId = officialLocalDeviceId ?: getSocketDevice().id,
-                )
-            },
-            onAuthenticated = onAuthenticated,
-            iceSnapshot = { iceSnapshot()?.takeIf {
-                it.source == WebRtcIceObservationSource.Local && it.remoteDeviceId == remoteDeviceId && it.connectionAttemptId == connectionAttemptId &&
-                    it.observerDeviceId == (officialLocalDeviceId ?: getSocketDevice().id)
-            } },
-        )
-    }
-
-private suspend fun RawHttpApiDispatcher.authorizeWebRtcPreapprovedSession(
-    request: DeviceConnectRequest,
-    fingerprint: DeviceTokenFingerprint,
-    expectedRemoteDeviceId: String,
-    expectedConnectionAttemptId: String,
-    expectedLocalDeviceId: String,
-): DeviceConnectResponse {
-    val authorization = request.bootstrapAuthorization ?: return rejectedWebRtcSessionConnect()
-    val configuredRoleId = database.deviceConnectQueries
-        .queryByIdAndCategory(request.device.id, DeviceCategory.SERVER)
-        .executeAsOneOrNullAwait()
-        ?.roleId
-        ?.takeIf { roleId -> roleId > 0L }
-    val currentRoleId = configuredRoleId ?: resolveAutoAuthorizeRoleId(
-        SettingsUtils.getLong(SettingsUtils.KEY_FILE_SHARE_AUTO_AUTHORIZE_ROLE_ID, 2L),
-    ) ?: return rejectedWebRtcSessionConnect()
-    val result = deviceState.deviceSessionBootstrapAuthorizationRegistry.consume(
-        authorization = authorization,
-        initiatorDeviceId = request.device.id,
-        targetDeviceId = expectedLocalDeviceId,
-        connectionAttemptId = expectedConnectionAttemptId,
-        currentRoleId = currentRoleId,
-    )
-    val grant = (result as? DeviceSessionBootstrapAuthorizationConsumeResult.Granted)?.grant
-        ?: return rejectedWebRtcSessionConnect()
-    val token = 32.randomString()
-    deviceState.registerRemoteDeviceConnection(
-        deviceId = request.device.id,
-        token = token,
-        roleId = grant.roleId,
-        fingerprint = fingerprint,
-    )
-    grant.sharePathScope?.let { scope ->
-        deviceCertificateState.setDeviceSharePathScope(token, scope)
-    }
-    return DeviceConnectResponse(
-        connectType = DeviceConnectType.APPROVED,
-        token = token,
-        authorizationMode = DeviceConnectAuthorizationMode.STANDARD,
-    )
-}
-
-private fun rejectedWebRtcSessionConnect() = DeviceConnectResponse(
-    connectType = DeviceConnectType.REJECTED,
-    token = "",
-    authorizationMode = DeviceConnectAuthorizationMode.STANDARD,
-)
 
 internal class DeviceSessionServer(
     private val dispatcher: RawHttpApiDispatcher,
@@ -223,8 +138,6 @@ internal class DeviceSessionServer(
     private val remoteHost: String?,
     private val scope: CoroutineScope,
     private val approvalContext: DeviceSessionServerApprovalContext,
-    private val onAuthenticated: suspend (DeviceSessionConnectivityProbe) -> Unit,
-    private val iceSnapshot: () -> WebRtcIceSnapshot? = { null },
 ) {
     private val sessionPlan = DeviceSessionWindowPlan.fromMemory()
     private val writeLocks = HashMap<String, Mutex>()
@@ -398,15 +311,6 @@ internal class DeviceSessionServer(
             DEVICE_SESSION_RPC_IDENTIFY -> ok(request, ProtoBufCodec.encode(getSocketDevice()))
             DEVICE_SESSION_RPC_CONNECT -> handleConnect(request)
             DEVICE_SESSION_RPC_THEME -> ok(request, ProtoBufCodec.encode(handleTheme(request.payload)))
-            DEVICE_SESSION_RPC_WEBRTC_ICE -> {
-                val query = ProtoBufCodec.decode<DeviceSessionIceQuery>(request.payload)
-                val snapshot = iceSnapshot()?.takeIf {
-                    it.remoteDeviceId == boundDeviceId && it.connectionAttemptId == query.connectionAttemptId &&
-                        it.negotiation == query.negotiation
-                }
-                if (snapshot == null) DeviceSessionControlResponse(request.requestId, DEVICE_SESSION_RPC_NOT_FOUND)
-                else ok(request, ProtoBufCodec.encode(snapshot))
-            }
             DEVICE_SESSION_RPC_LIST_PATH -> result(request, dispatcher.pathService.list(requireToken(), ProtoBufCodec.decode(request.payload)))
             DEVICE_SESSION_RPC_ROOT_PATHS -> result(request, dispatcher.pathService.rootPaths(requireToken()))
             DEVICE_SESSION_RPC_PATH_EXISTS -> result(request, dispatcher.pathService.exists(requireToken(), ProtoBufCodec.decode(request.payload)))
@@ -422,13 +326,6 @@ internal class DeviceSessionServer(
             DEVICE_SESSION_RPC_DOWNLOAD_PUBLICATION_SUPPORTED -> {
                 requireToken()
                 result(request, Result.success(dispatcher.fileService.supportsDownloadPublication()))
-            }
-            DEVICE_SESSION_RPC_WEBRTC_DOWNLOAD_RELAY_TARGET -> {
-                if (webRtcDownloadRelayTargetAvailable) {
-                    ok(request, ProtoBufCodec.encode(getSocketDevice()))
-                } else {
-                    DeviceSessionControlResponse(request.requestId, DEVICE_SESSION_RPC_NOT_FOUND)
-                }
             }
             DEVICE_SESSION_RPC_BIND_DOWNLOAD_DIRECTORY -> {
                 val query = ProtoBufCodec.decode<GetFileByPathRequest>(request.payload)
@@ -467,11 +364,16 @@ internal class DeviceSessionServer(
                 status = DEVICE_SESSION_RPC_UNAUTHORIZED,
                 errorMessage = AppStrings.ui_unauthorized,
             )
-            else -> DeviceSessionControlResponse(
-                requestId = request.requestId,
-                status = DEVICE_SESSION_RPC_NOT_FOUND,
-                errorMessage = request.method,
-            )
+            else -> {
+                if (approvalContext is DeviceSessionServerApprovalContext.Custom) {
+                    approvalContext.handleRpc(request, boundDeviceId)?.let { return it }
+                }
+                DeviceSessionControlResponse(
+                    requestId = request.requestId,
+                    status = DEVICE_SESSION_RPC_NOT_FOUND,
+                    errorMessage = request.method,
+                )
+            }
         }
     }
 
@@ -494,7 +396,7 @@ internal class DeviceSessionServer(
                 fingerprint = fingerprint,
                 allowShareSessionAuthorization = true,
             )
-            is DeviceSessionServerApprovalContext.Preapproved -> context.authorize(body, fingerprint)
+            is DeviceSessionServerApprovalContext.Custom -> context.authorize(body, fingerprint)
         }
         val response = if (
             body.shareNonce.isNotBlank() &&
@@ -522,11 +424,8 @@ internal class DeviceSessionServer(
             if (!downloadDeliveryOnly && dispatcher.deviceCertificateState.getDeviceSharePathScope(response.token) == null) {
                 registerMessageEndpoint(body.device.id, response.token)
             }
-            onAuthenticated {
-                val nonce = newDeviceMessageId().encodeToByteArray()
-                dispatcher.deviceCertificateState.isTokenValid(response.token) &&
-                    transport.connection.ping(nonce).contentEquals(nonce) &&
-                    dispatcher.deviceCertificateState.isTokenValid(response.token)
+            if (approvalContext is DeviceSessionServerApprovalContext.Custom) {
+                approvalContext.onAuthenticated(response.token, transport.connection)
             }
             LogKit.i(AppStrings.ui_device_is_bound_to_token_device_arg0_remote_arg1.format(arg0 = (body.device.id), arg1 = (remoteHost).toString()))
         } else {

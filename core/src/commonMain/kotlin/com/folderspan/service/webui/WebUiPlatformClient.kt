@@ -81,6 +81,7 @@ object WebUiPlatformClient {
     suspend fun exchange(method: String, path: String, body: ByteArray? = null, contentType: String? = null): WebUiHttpExchange {
         val target = checkNotNull(WebUiAttachment.target) { "Select a Runtime before using host services" }
         val token = WebUiAttachment.sessionToken
+        val generation = WebUiAttachment.sessionGeneration
         check(token.isNotBlank()) { "Runtime login required" }
         val management = if (isWebUiBodyRoute(method, path)) null
             else checkNotNull(connection) { "Runtime management connection required" }
@@ -88,9 +89,11 @@ object WebUiPlatformClient {
             WEB_UI_SESSION_HEADER to token, WEB_UI_PROTOCOL_HEADER to WEB_UI_PROTOCOL_VERSION.toString(),
         ), body, contentType)
         else management.request(method, path, body, contentType)
-        check(WebUiAttachment.target == target && WebUiAttachment.sessionToken == token &&
+        check(WebUiAttachment.sessionGeneration == generation &&
+            WebUiAttachment.target == target && WebUiAttachment.sessionToken == token &&
             (management == null || connection === management)) { "Runtime session changed" }
         if (result.status == 401) {
+            WebUiAttachment.advanceSessionGeneration()
             WebUiAttachment.hasSession = false
             WebUiAttachment.connected = false
             WebUiAttachment.stale = true

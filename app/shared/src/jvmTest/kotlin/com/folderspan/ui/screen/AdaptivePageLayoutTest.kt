@@ -218,7 +218,7 @@ class AdaptivePageLayoutTest : ChineseLocalizationTest() {
                         when (page.value) {
                             "welcome" -> WelcomeAgreementScreen({}, { localStarts++ }).Content()
                             "guide" -> OnboardingScreen().Content()
-                            else -> AboutSoftwareSections("2.1.0", {}, false, {}, onOpenDocument = {})
+                            else -> AboutSoftwareSections("2.1.0", {}, false, {})
                         }
                     }
                 }

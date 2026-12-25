@@ -10,12 +10,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import com.folderspan.ui.components.agreement.AgreementDocumentDialog
-import com.folderspan.ui.screen.onboarding.WelcomeAgreementDocumentType
-import com.folderspan.ui.screen.onboarding.welcomeAgreementDocument
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -64,17 +58,9 @@ internal fun LocalAboutSoftwareContent(
     autoCaptureLogs: Boolean,
     onAutoCaptureLogsChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenLink: (String) -> Unit = { openUrl(it) },
 ) {
-    var selectedDocumentType by remember { mutableStateOf<WelcomeAgreementDocumentType?>(null) }
-    AboutSoftwareSections(
-        version, { openUrl(it) }, autoCaptureLogs, onAutoCaptureLogsChange,
-        onOpenDocument = { selectedDocumentType = it },
-        modifier = modifier,
-    )
-    selectedDocumentType?.let { type ->
-        val document = welcomeAgreementDocument(type)
-        AgreementDocumentDialog(document.title, document.paragraphs, onDismiss = { selectedDocumentType = null })
-    }
+    AboutSoftwareSections(version, onOpenLink, autoCaptureLogs, onAutoCaptureLogsChange, modifier)
 }
 
 @Preview(name = "Local compact", widthDp = 360, heightDp = 800)

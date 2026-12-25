@@ -46,6 +46,77 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalTestApi::class)
 class SyncSftpAcceptanceTest : ChineseLocalizationTest() {
     @Test
+    fun syncRuleRoutesOpenFromManageAndTaskMenu() {
+        val root = Files.createTempDirectory("sync-rule-menu")
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        FolderSpanDatabase.Schema.create(driver)
+        DatabaseReady.markReady()
+        val database = database(driver)
+        val taskState = TaskState(cleanupStore = TempTaskCleanupStore(root.resolve("cleanup").toString()))
+        val store = TempSyncTaskStore(root.resolve("tasks").toString())
+        val sync = SyncState(store) { SyncDeviceIdentity("local", "This device") }
+        com.folderspan.utils.SettingsUtils.init(com.folderspan.test.createInMemorySettings())
+        com.folderspan.utils.SettingsUtils.setWelcomeAgreementAccepted(true)
+        val source = Files.createDirectory(root.resolve("Photos"))
+        val target = Files.createDirectory(root.resolve("Backups"))
+        val task = store.saveTask(SyncTask(1, "照片备份", enabled = false, sourceType = SyncEndpointType.Local,
+            sourcePath = source.toString(), targetType = SyncEndpointType.Local, targetPath = target.toString(),
+            ownerDeviceId = "local"))
+        sync.tasks.add(task)
+        stopKoin()
+        val koin = startKoin { modules(module {
+            single { database }
+            single { sync }
+            single { taskState }
+            single { NetworkState(database) }
+            single { DeviceState() }
+            single { MainState() }
+            single { FileRecentState() }
+            single { FileState().also { it.mainScope.cancel() } }
+        }) }.koin
+        try {
+            val navigator = BackStackAppNavigator(mutableStateListOf(SyncManageScreen.toAppRoute()))
+            runSkikoComposeUiTest(size = Size(1200f, 900f)) {
+                setContent {
+                    com.folderspan.ui.theme.FolderSpanTheme(darkTheme = false, dynamicColor = false) {
+                        CompositionLocalProvider(LocalAppNavigator provides navigator) {
+                            (navigator.currentRoute as? AppRoute.Payload)?.let(AppRoutePayloadStore::resolve)?.Content()
+                        }
+                    }
+                }
+                fun current() = AppRoutePayloadStore.resolve(navigator.currentRoute as AppRoute.Payload)
+                onNodeWithTag("sync-rules-menu").performClick()
+                onNodeWithTag("sync-rule-variables").performClick()
+                waitForIdle()
+                assertEquals(SyncRuleVariablesScreen, current())
+                onNodeWithText(AppStrings.sync_rule_ui_variables).assertIsDisplayed()
+                runOnIdle { navigator.pop() }
+                onNodeWithContentDescription(AppStrings.ui_more_actions).performClick()
+                onNodeWithTag("sync-rule-export-" + task.id).performClick()
+                waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("sync-rule-name").fetchSemanticsNodes().isNotEmpty() }
+                assertEquals(SyncRuleExportScreen(task.id), current())
+                onNodeWithTag("sync-rule-name").assertIsDisplayed()
+                runOnIdle { navigator.pop() }
+                onNodeWithTag("sync-rules-menu").performClick()
+                onNodeWithTag("sync-rule-import").performClick()
+                waitForIdle()
+                assertEquals(SyncRuleImportScreen, current())
+                assertEquals(listOf(task), store.loadTasks())
+                assertTrue(target.toFile().listFiles().orEmpty().isEmpty())
+            }
+        } finally {
+            runBlocking {
+                sync.stop()
+                taskState.stop()
+                koin.getOrNull<DeviceState>()?.stop()
+            }
+            stopKoin()
+            driver.close()
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
     fun realSftpReverseTasksRepeatWithoutCopiesAndShowActualRunStatistics() {
         val root = Files.createTempDirectory("sync-sftp-acceptance")
         val local = Files.createDirectory(root.resolve("local"))

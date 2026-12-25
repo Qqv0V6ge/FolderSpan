@@ -34,7 +34,6 @@ class ToolboxScreenTest {
         }
 
         onNodeWithText(AppStrings.ui_device_management).assertIsDisplayed()
-        onNodeWithText(AppStrings.ui_cross_network_management).assertDoesNotExist()
         onNodeWithText(AppStrings.ui_filter_type).performScrollTo().performClick()
         val filterRoute = assertIs<AppRoute.Payload>(navigator.currentRoute)
         assertIs<FileFilterScreen>(AppRoutePayloadStore.resolve(filterRoute))

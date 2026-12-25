@@ -12,7 +12,8 @@ abstract class PrepareLicenseAssets : Sync() {
     abstract val outputDirectory: DirectoryProperty
 }
 
-if (rootProject.findProject(":proMain") == null) {
+val includeProMain = rootProject.findProject(":proMain") != null
+if (!includeProMain) {
     val prepareLicenseAssets = tasks.register<PrepareLicenseAssets>("prepareLicenseAssets") {
         from(rootProject.tasks.named("prepareLicenseBundle"))
         outputDirectory.set(layout.buildDirectory.dir("generated/license-assets"))
@@ -101,6 +102,9 @@ configurations.matching { it.name == "releaseRuntimeClasspath" }.configureEach {
 }
 
 android {
+    if (includeProMain) {
+        sourceSets.getByName("androidTest").java.directories.add(rootProject.file("proMain/host/androidInstrumentedTest/java").path)
+    }
     namespace = "com.folderspan"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
 
@@ -165,6 +169,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            if (includeProMain) proguardFile(rootProject.file("proMain/host/proguard-rules.pro"))
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
             }

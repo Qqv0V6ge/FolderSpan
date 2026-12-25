@@ -5,6 +5,8 @@ import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.db.SqlPreparedStatement
 import com.folderspan.service.mcp.http.createMcpHttpTestDatabase
+import com.folderspan.sync.rules.*
+import com.russhwolf.settings.MapSettings
 import com.folderspan.service.mcp.automation.McpSyncFacade
 import com.folderspan.service.mcp.automation.McpAutomationException
 import com.folderspan.notification.RequestNotificationDispatcher
@@ -12,6 +14,7 @@ import com.folderspan.notification.SyncNotificationEvent
 import com.folderspan.notification.syncNotificationTarget
 import com.folderspan.db.FolderSpanDatabase
 import com.folderspan.data.file.FileSimpleInfo
+import com.folderspan.data.file.PathInfo
 import com.folderspan.data.main.Local
 import com.folderspan.data.main.network.Network
 import com.folderspan.data.main.network.NetworkDriveExtras
@@ -78,6 +81,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlin.test.assertNull
+import kotlin.test.assertNotNull
 import kotlinx.datetime.TimeZone
 
 class SyncStateExecutionJvmTest {
@@ -2086,12 +2090,497 @@ class SyncStateExecutionJvmTest {
         } finally { servers.forEach { it.stop(true) } }
     }
 
+    @Test
+    fun ruleImportEditsResolveAndPersistOnlyForThisTaskAndKeepOriginalPrivateBindings() = runBlocking {
+        fixture { sync, source, target, store ->
+            val env = SyncRuleEnvironment("linux", "1", "x86_64", "Desktop", "desktop",
+                mapOf("photos" to source.toString()), "fixture")
+            val scope = RuleScope(env, "guest", MapSettings()) { "guest" }
+            val rule = SyncRule("Photos", source = "\$photos", targets = listOf("\$vault/\$deviceName/Photos"),
+                variables = listOf(SyncRuleVariable("vault")))
+            val choices = mapOf("vault" to RuleLocation(SyncEndpointType.Local, "", target.toString()))
+            val edits = mapOf(0 to "Camera", 1 to "Archive/\$sourceName")
+            val original = scope.preview(sync, rule, choices)
+            assertNull(scope.preview(sync, rule, choices, edits).source)
+            val camera = Files.createDirectory(source.resolve("Camera"))
+            val preview = scope.preview(sync, rule, choices, edits)
+            assertEquals(camera.toString(), preview.source?.path)
+            val expected = target.resolve("Archive/Camera")
+            assertEquals(expected.toString(), preview.targets.single()?.path)
+            assertEquals(setOf(0), preview.creating)
+            assertTrue(scope.save(sync, rule, choices, choices.keys, false, original, false, edits).isFailure)
+            // Even a different expression expanding to the same path invalidates an earlier preview.
+            assertTrue(scope.save(sync, rule, choices, choices.keys, false, preview, false,
+                edits + (1 to "Archive/Camera")).isFailure)
+            assertFailsWith<IllegalArgumentException> { scope.preview(sync, rule, choices, mapOf(1 to "..")) }
+            assertTrue(store.loadTasks().isEmpty())
+            val saved = scope.save(sync, rule, choices, choices.keys, false, preview, false, edits).getOrThrow().task
+            assertEquals(camera.toString(), saved.sourcePath)
+            assertEquals(expected.toString(), saved.targetPath)
+            assertFalse(Files.exists(expected))
+            assertEquals(choices.values.single().path, scope.mappings.read().values.single().path)
+            assertEquals(original.targets, scope.preview(sync, rule, emptyMap()).targets)
+            assertEquals(target.toString(), scope.preview(sync, rule, emptyMap(), mapOf(1 to "")).targets.single()?.path)
+        }
+    }
+
+    @Test
+    fun ruleImportPreviewsBeforePersistingAndDoesNotRebindTasks() = runBlocking {
+        fixture { sync, source, target, store ->
+            val settings = MapSettings()
+            val env = SyncRuleEnvironment("linux", "1", "x86_64", "本机", "desktop",
+                mapOf("photos" to source.toString()), "fixture")
+            var account = "alice"
+            val scope = RuleScope(env, account, settings) { account }
+            val rule = SyncRule("Photos", source = "\$photos", targets = listOf("\$backup/\$deviceName/Photos"))
+            val first = scope.preview(sync, rule, emptyMap())
+            assertEquals(setOf("backup"), first.missing)
+            assertEquals(source.toString(), first.source?.path)
+            val choices = mapOf("backup" to RuleLocation(SyncEndpointType.Local, "", target.toString()))
+            val preview = scope.preview(sync, rule, choices)
+            assertEquals(setOf(0), preview.creating)
+            assertTrue(preview.missing.isEmpty())
+            assertTrue(scope.mappings.read().isEmpty())
+            assertTrue(store.loadTasks().isEmpty())
+            assertFalse(Files.exists(target.resolve("本机")))
+            account = "bob"
+            assertTrue(scope.save(sync, rule, choices, choices.keys, false, preview, false).isFailure)
+            assertTrue(store.loadTasks().isEmpty())
+            account = "alice"
+            val receipt = scope.save(sync, rule, choices, choices.keys, false, preview, false).getOrThrow()
+            assertTrue(receipt.mappingsSaved)
+            val saved = receipt.task
+            assertFalse(saved.enabled)
+            assertEquals("fixture", saved.ownerDeviceId)
+            assertEquals(target.resolve("本机/Photos").toString(), saved.targetPath)
+            assertFalse(Files.exists(target.resolve("本机")))
+            val automatic = scope.preview(sync, rule, emptyMap())
+            assertTrue(automatic.duplicate)
+            assertEquals(preview.targets, automatic.targets)
+            val second = scope.save(sync, rule, emptyMap(), emptySet(), false, automatic, false).getOrThrow().task
+            assertTrue(second.id != saved.id)
+            scope.mappings.update("backup", null)
+            assertEquals(setOf("backup"), scope.preview(sync, rule, emptyMap()).missing)
+            assertEquals(listOf(saved.targetPath, saved.targetPath), store.loadTasks().map { it.targetPath })
+            val full = object : com.russhwolf.settings.Settings by MapSettings() {
+                override fun putString(key: String, value: String) = error("Preference storage full")
+            }
+            val constrained = RuleScope(env, account, full) { account }
+            val checked = constrained.preview(sync, rule, choices)
+            val partial = constrained.save(sync, rule, choices, choices.keys, false, checked, false).getOrThrow()
+            assertFalse(partial.mappingsSaved)
+            assertEquals(1, store.loadTasks().count { it.id == partial.task.id })
+            assertEquals(3, store.loadTasks().size)
+        }
+    }
+
+    @Test
+    fun ruleImportRequiresReverseConfirmationAndGatesAutomaticMirrorRuns() = runBlocking {
+        fixture { sync, source, target, store ->
+            val existing = save(sync, target, source)
+            val protectedFile = Files.writeString(target.resolve("keep.txt"), "not yet approved")
+            val env = SyncRuleEnvironment("linux", "1", "x86_64", "device", "desktop",
+                mapOf("photos" to source.toString(), "documents" to target.toString()), "fixture")
+            val scope = RuleScope(env, "guest", MapSettings()) { "guest" }
+            val rule = SyncRule("Mirror", source = "\$photos", targets = listOf("\$documents"),
+                mode = SyncMode.Mirror, scheduleType = SyncScheduleType.Daily)
+            val preview = scope.preview(sync, rule, emptyMap())
+            val blocked = scope.save(sync, rule, emptyMap(), emptySet(), true, preview, false)
+            assertTrue(blocked.exceptionOrNull() is SyncReverseTaskException)
+            assertEquals(existing.id, store.loadTasks().single().id)
+            val task = scope.save(sync, rule, emptyMap(), emptySet(), true, preview, true).getOrThrow().task
+            assertTrue(sync.requiresSyncPreview(task))
+            assertEquals("invalid_state", assertFailsWith<McpAutomationException> { McpSyncFacade(sync).run(task.id) }.code)
+            sync.runTaskInternal(task, "schedule")
+            assertTrue(sync.requiresSyncPreview(task))
+            assertEquals("not yet approved", Files.readString(protectedFile))
+            assertTrue(sync.recordsFor(task.id).isEmpty())
+        }
+    }
+
+    @Test
+    fun rulePhotoSampleUsesHostDirectoriesAndOnlyPromptsForTheSftpBackup() = runBlocking {
+        fixture { sync, source, target, store ->
+            val rule = SyncRulePackage.decode(Files.readAllBytes(Path.of("../docs/sync-rule-samples/photo-backup.fsrule")))
+            val host = com.folderspan.service.webui.WebUiHostInfo(
+                separator = source.fileSystem.separator, home = source.toString(), cache = "", app = "",
+                roots = listOf(PathInfo(source.toString(), 0, 0)),
+                deviceId = "fixture", deviceName = "Tablet", os = "linux", directories = mapOf("photos" to source.toString()),
+            )
+            val settings = MapSettings()
+            fun scope(info: com.folderspan.service.webui.WebUiHostInfo) =
+                RuleScope(info.toSyncRuleEnvironment(), "owner", settings) { "owner" }
+            val selectedHost = scope(host)
+            val first = selectedHost.preview(sync, rule, emptyMap())
+            assertEquals(source.toString(), first.source?.path)
+            assertEquals(setOf("backup"), first.missing)
+            withSftpTargets(sync, listOf(target)) { destinations ->
+                val selected = mapOf("backup" to destinations.single())
+                val preview = selectedHost.preview(sync, rule, selected)
+                assertEquals("/Tablet/Photos", preview.targets.single()?.path)
+                assertEquals(setOf(0), preview.creating)
+                assertTrue(store.loadTasks().isEmpty())
+                assertFalse(Files.exists(target.resolve("Tablet")))
+                val result = selectedHost.save(sync, rule, selected, selected.keys, false, preview, false).getOrThrow()
+                assertTrue(result.mappingsSaved)
+                val auto = scope(host).preview(sync, rule, emptyMap())
+                assertTrue(auto.missing.isEmpty())
+                assertEquals(preview.targets, auto.targets)
+                val revoked = scope(host.copy(directories = emptyMap())).preview(sync, rule, emptyMap())
+                assertEquals(setOf("photos"), revoked.missing)
+                assertNull(revoked.source)
+                assertFalse(Files.exists(target.resolve("Tablet")))
+            }
+        }
+    }
+
+    @Test
+    fun ruleAndroidExportRunsWithBothScopedRustHostResponses(): Unit = runBlocking {
+        val location = System.getenv("SYNC_RULE_MIGRATION_DIR")
+        org.junit.Assume.assumeTrue("Requires isolated Rust hosts and an Android export", !location.isNullOrBlank())
+        val root = Path.of(requireNotNull(location)).toRealPath()
+        val rule = SyncRulePackage.decode(Files.readAllBytes(root.resolve("android.fsrule")))
+        assertEquals(SyncRulePackage.decode(Files.readAllBytes(Path.of("../docs/sync-rule-samples/photo-backup.fsrule"))), rule)
+        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+        for (edition in listOf("public", "pro")) {
+            val dir = root.resolve(edition)
+            val host = json.decodeFromString<com.folderspan.service.webui.WebUiHostInfo>(
+                Files.readString(dir.resolve("host.json")),
+            )
+            val photos = dir.resolve("照片")
+            assertEquals(photos, photos.toRealPath())
+            assertEquals(photos.toString(), host.roots.single().path)
+            assertEquals(mapOf("photos" to photos.toString(), "pictures" to photos.toString()), host.directories)
+            assertEquals("headless", host.deviceType)
+            assertEquals("linux", host.os)
+            assertEquals("RuleHost", host.deviceName)
+            fixture { sync, _, target, store ->
+                val scope = RuleScope(host.toSyncRuleEnvironment(), "owner", MapSettings()) { "owner" }
+                val initial = scope.preview(sync, rule, emptyMap())
+                assertEquals(setOf("backup"), initial.missing)
+                assertEquals(photos.toString(), initial.source?.path)
+                withSftpTargets(sync, listOf(target)) { destinations ->
+                    val choices = mapOf("backup" to destinations.single())
+                    val preview = scope.preview(sync, rule, choices)
+                    assertNull(preview.error)
+                    assertEquals("/RuleHost/Photos", preview.targets.single()?.path)
+                    assertTrue(store.loadTasks().isEmpty())
+                    scope.save(sync, rule, choices, choices.keys, false, preview, false).getOrThrow()
+                    val task = store.loadTasks().single()
+                    assertFalse(Files.exists(target.resolve("RuleHost")))
+                    sync.runTaskInternal(task, "manual")
+                    assertEquals(SyncRunStatus.Success, awaitFinishedRun(sync, task.id).status)
+                    assertEquals("host-sample", Files.readString(target.resolve("RuleHost/Photos/example.txt")))
+                }
+            }
+        }
+    }
+
+    @Test
+    fun ruleCompleteProjectSampleBacksUpOnlyIncludedFilesToBothNetworkFolders() = runBlocking {
+        val platform = MutableStateFlow(SyncPlatformConditions(true, SyncNetworkType.Wifi, true))
+        fixture(platform = platform) { sync, source, target, store ->
+            val bytes = Files.readAllBytes(Path.of("../docs/sync-rule-samples/project-dual-backup.fsrule"))
+            val rule = SyncRulePackage.decode(bytes)
+            assertTrue(bytes.contentEquals(SyncRulePackage.encode(rule)))
+            assertTrue(rule.variables.all { it.overrides.keys == setOf("windows", "macos", "linux", "android", "ios") })
+            val env = SyncRuleEnvironment("linux", "1", "x86_64", "Station", "desktop",
+                mapOf("documents" to source.toString()), "fixture")
+            val scope = RuleScope(env, "guest", MapSettings()) { "guest" }
+            val project = Files.createDirectory(source.resolve("Projects"))
+            val nested = Files.createDirectory(project.resolve("Design"))
+            Files.writeString(nested.resolve("plan.pdf"), "approved")
+            Files.writeString(project.resolve("plan.draft.pdf"), "draft")
+            Files.writeString(project.resolve("ignore.txt"), "temp")
+            Files.writeString(project.resolve("other.zip"), "outside")
+            val other = Files.createDirectory(target.resolveSibling("second"))
+            val firstFolder = Files.createDirectories(target.resolve("Station/Projects"))
+            val secondFolder = Files.createDirectories(other.resolve("linux/Projects"))
+            withSftpTargets(sync, listOf(target, other)) { destinations ->
+                val choices = mapOf("primaryVault" to destinations[0], "secondaryVault" to destinations[1])
+                val missing = scope.preview(sync, rule, choices)
+                assertTrue(missing.error.orEmpty().contains(".gitignore"))
+                Files.writeString(project.resolve(".gitignore"), "ignore.txt\n")
+                val preview = scope.preview(sync, rule, choices)
+                assertNull(preview.error)
+                assertTrue(preview.missing.isEmpty(), preview.missing.toString())
+                assertEquals(listOf("/Station/Projects", "/linux/Projects"), preview.targets.map { it?.path })
+                assertTrue(store.loadTasks().isEmpty())
+                val receipt = scope.save(sync, rule, choices, emptySet(), false, preview, false).getOrThrow()
+                val task = receipt.task
+                assertFalse(task.enabled)
+                assertTrue(task.backup && task.requireCharging && task.requireWifi)
+                assertTrue(task.triggerOnDeviceConnect && task.triggerOnNetworkAvailable)
+                assertEquals(SyncScheduleType.Weekly, task.scheduleType)
+                assertEquals(31, task.scheduleWeekdays)
+                assertEquals(1290, task.scheduleTimeMinutes)
+                assertEquals(2, task.destinations.size)
+                sync.runTaskInternal(task, "manual")
+                assertEquals(SyncRunStatus.Success, awaitFinishedRun(sync, task.id).status)
+                for (folder in listOf(firstFolder, secondFolder)) {
+                    assertEquals("approved", Files.readString(folder.resolve("Design/plan.pdf")))
+                    for (excluded in listOf("plan.draft.pdf", "ignore.txt", "other.zip")) {
+                        assertFalse(Files.exists(folder.resolve(excluded)), excluded)
+                    }
+                }
+                assertTrue(Files.exists(nested.resolve("plan.pdf")))
+            }
+        }
+    }
+
+    @Test
+    fun folderGroupsRollBackEditsInsertsAndRemovalsTogetherOnLocalStateFailure() = runBlocking {
+        var writes = 0
+        fixture(onLocalWrite = { if (++writes == 4) error("Simulated local state failure") }) { sync, source, target, store ->
+            val first = save(sync, source, target)
+            val removed = save(sync, source, Files.createDirectory(target.resolveSibling("remove")))
+            val originals = listOf(first, removed)
+            val states = originals.map { sync.localStore!!.localState(it.id) }
+            val a = Files.createDirectory(target.resolveSibling("a"))
+            val b = Files.createDirectory(target.resolveSibling("b"))
+            val changes = listOf(first.copy(targetPath = a.toString()), first.copy(id = 0L, targetPath = b.toString()))
+            assertTrue(sync.createOrUpdateTasks(changes, previous = originals).isFailure)
+            assertEquals(4, writes)
+            assertEquals(originals, store.loadTasks())
+            assertEquals(originals.toSet(), sync.snapshotTasks().toSet())
+            assertEquals(states, originals.map { sync.localStore!!.localState(it.id) })
+            assertNull(sync.localStore!!.localState(removed.id + 1))
+            val saved = sync.createOrUpdateTasks(changes, previous = originals).getOrThrow()
+            assertEquals(saved, store.loadTasks())
+            assertEquals(saved.toSet(), sync.snapshotTasks().toSet())
+            assertNull(sync.localStore!!.localState(removed.id))
+        }
+    }
+
+    @Test
+    fun folderGroupsUseOnePreviewForAllLocalDestinationsBeforeCleaningTheSource() = runBlocking {
+        for (mode in listOf(SyncMode.Mirror, SyncMode.Bidirectional, SyncMode.BackupThenClean)) {
+            fixture { sync, source, target, _ ->
+                val other = Files.createDirectory(target.resolveSibling("other"))
+                Files.writeString(source.resolve("keep.txt"), "verified")
+                val template = sync.newTaskTemplate().copy(name = "multi", mode = mode, conflictPolicy = SyncConflictPolicy.Rename)
+                fun location(path: Path) = RuleLocation(SyncEndpointType.Local, "", path.toString())
+                val group = SyncFolderGroup(listOf(SyncFolderSource(location(source), "")), listOf(location(target), location(other)))
+                val proposed = sync.prepareFolderTasks(template, listOf(group), emptyList()).getOrThrow()
+                val task = sync.createOrUpdateTasks(proposed).getOrThrow().single()
+                assertEquals(2, task.destinations.size)
+                val preview = sync.createSyncPreview(task.id).getOrThrow()
+                assertTrue(Files.exists(source.resolve("keep.txt")))
+                assertFalse(Files.exists(target.resolve("keep.txt")))
+                assertFalse(Files.exists(other.resolve("keep.txt")))
+                sync.confirmSyncPreview(preview.token).getOrThrow()
+                val run = awaitFinishedRun(sync, task.id)
+                assertEquals(SyncRunStatus.Success, run.status, "$mode $run")
+                for (root in listOf(target, other)) assertEquals("verified", Files.readString(root.resolve("keep.txt")))
+                assertEquals(mode != SyncMode.BackupThenClean, Files.exists(source.resolve("keep.txt")))
+            }
+        }
+    }
+
+    @Test
+    fun folderGroupsImportRunAndExportOnlyTheConfiguredPairs() = runBlocking {
+        fixture { sync, source, target, store ->
+            val a = Files.createDirectory(source.resolve("Summer"))
+            val b = Files.createDirectory(source.resolve("Winter"))
+            val c = Files.createDirectory(source.resolve("Invoices"))
+            val archive = Files.createDirectory(target.resolveSibling("archive"))
+            val invoices = Files.createDirectory(target.resolveSibling("bills"))
+            for (path in listOf(a, b, c)) Files.writeString(path.resolve("same.txt"), path.fileName.toString())
+            val roots = mapOf("photos" to a.toString(), "videos" to b.toString(), "documents" to c.toString(),
+                "pictures" to target.toString(), "archives" to archive.toString(), "downloads" to invoices.toString())
+            val scope = RuleScope(SyncRuleEnvironment("linux", "1", "x86_64", "pc", "desktop", roots, "fixture"),
+                "guest", MapSettings()) { "guest" }
+            val group = SyncFolderGroup(listOf(SyncFolderSource("\$photos", "")), listOf("\$pictures", "\$archives"))
+                .addSource("\$videos")
+            val other = SyncFolderGroup(listOf(SyncFolderSource("\$documents", "")), listOf("\$downloads/receipts"))
+            val rule = SyncRule("Grouped", source = "\$photos", targets = group.targets).withGroups(listOf(group, other))
+            val decoded = SyncRulePackage.decode(SyncRulePackage.encode(rule))
+            val key = RuleImportPaths(rule, emptyMap()).folderKey(1)
+            val edits = mapOf(key to "edited/W")
+            val original = scope.preview(sync, decoded, emptyMap())
+            assertTrue(scope.save(sync, rule, emptyMap(), emptySet(), false, original, false, edits).isFailure)
+            val preview = scope.preview(sync, decoded, emptyMap(), edits)
+            assertNull(preview.error)
+            assertEquals(setOf(0, 1, 2, 3, 4), preview.creating)
+            assertEquals(5, preview.targets.size)
+            val result = scope.save(sync, decoded, emptyMap(), emptySet(), false, preview, false, edits).getOrThrow()
+            assertEquals(5, result.tasks.map { it.id }.distinct().size)
+            assertEquals(result.tasks, store.loadTasks())
+            assertTrue(result.tasks.all { !it.enabled && it.folderLink != null })
+            assertFalse(Files.exists(target.resolve("Summer")))
+            val editsBeforeFirstRun = sync.prepareFolderTasks(result.task, restoreFolderGroups(result.tasks), result.tasks).getOrThrow()
+            assertEquals(result.tasks.map { it.targetPath }, editsBeforeFirstRun.map { it.targetPath })
+            assertFalse(Files.exists(invoices.resolve("receipts")))
+            for (task in result.tasks) {
+                sync.runTaskInternal(task, "manual")
+                val record = awaitFinishedRun(sync, task.id)
+                assertEquals(SyncRunStatus.Success, record.status, record.message + record.items)
+            }
+            for (root in listOf(target, archive)) {
+                assertEquals("Summer", Files.readString(root.resolve("Summer/same.txt")))
+                assertEquals("Winter", Files.readString(root.resolve("edited/W/same.txt")))
+                assertFalse(Files.exists(root.resolve("Invoices")))
+                assertFalse(Files.exists(root.resolve("same.txt")))
+            }
+            assertEquals("Invoices", Files.readString(invoices.resolve("receipts/same.txt")))
+            assertFalse(Files.exists(invoices.resolve("Summer")))
+            val members = sync.folderTasks(result.tasks.last())
+            assertEquals(5, members.size)
+            val exported = SyncRuleExtraction.extract(members.last(), roots, members = members)
+            assertEquals(group.copy(sources = listOf(group.sources.first(), SyncFolderSource("\$videos", "edited/W"))), exported.groups.first())
+            assertEquals(other, exported.groups.last())
+            val restored = restoreFolderGroups(members)
+            val changed = listOf(restored.first().copy(sources = listOf(restored.first().sources.first(),
+                restored.first().sources.last().copy(subdirectory = "new"))), restored.last())
+            val proposed = sync.prepareFolderTasks(members.first(), changed, members).getOrThrow()
+            val updated = sync.createOrUpdateTasks(proposed, previous = members).getOrThrow()
+            assertEquals(members.map { it.id }.toSet(), updated.map { it.id }.toSet())
+            assertEquals(changed, restoreFolderGroups(updated))
+            assertEquals(5, store.loadTasks().size)
+            val remaining = sync.prepareFolderTasks(updated.first(), changed.drop(1), updated).getOrThrow()
+            assertEquals(updated.last().id, remaining.single().id)
+            assertEquals(updated.last().lastRunAt, remaining.single().lastRunAt)
+            val saved = sync.createOrUpdateTasks(remaining, previous = updated).getOrThrow()
+            assertEquals(saved, store.loadTasks())
+            assertTrue(updated.dropLast(1).all { store.loadRuns(it.id).isEmpty() })
+            assertTrue(store.loadRuns(saved.single().id).isNotEmpty())
+            val partial = restoreFolderGroups(updated.drop(1))
+            assertEquals(4, partial.sumOf { it.sources.size * it.targets.size })
+            assertFalse(partial.any { group ->
+                group.sources.any { it.location.path == a.toString() } && group.targets.any { it.path == target.toString() }
+            })
+        }
+    }
+
+    @Test
+    fun folderGroupsRejectOverlapsAndPartialWritesAndProtectAllChildren() = runBlocking {
+        fixture { sync, source, target, store ->
+            val left = Files.createDirectories(source.resolve("A/Photos"))
+            val right = Files.createDirectories(source.resolve("B/Photos"))
+            val roots = mapOf("photos" to left.toString(), "videos" to right.toString(), "archives" to target.toString())
+            val scope = RuleScope(SyncRuleEnvironment("linux", "1", "x86_64", "pc", "desktop", roots, "fixture"),
+                "guest", MapSettings()) { "guest" }
+            val group = SyncFolderGroup(listOf(SyncFolderSource("\$photos", "")), listOf("\$archives")).addSource("\$videos")
+            val rule = SyncRule("Folders", source = "\$photos", targets = group.targets).withGroups(listOf(group))
+            val collision = scope.preview(sync, rule, emptyMap())
+            assertNotNull(collision.error)
+            assertTrue(scope.save(sync, rule, emptyMap(), emptySet(), false, collision, false).isFailure)
+            val edits = mapOf(RuleImportPaths(rule, emptyMap()).folderKey(1) to "Other")
+            val preview = scope.preview(sync, rule, emptyMap(), edits)
+            assertNull(preview.error)
+            Files.delete(right)
+            assertTrue(scope.save(sync, rule, emptyMap(), emptySet(), false, preview, false, edits).isFailure)
+            assertTrue(store.loadTasks().isEmpty())
+            Files.createDirectory(right)
+            var verified = 0
+            val tasks = scope.save(sync, rule, emptyMap(), emptySet(), false, preview, false, edits) {
+                verified++
+                ProtectedRuleSource("bundle", "1.0.0", "artifact", "a".repeat(64))
+            }.getOrThrow().tasks
+            assertEquals(1, verified)
+            assertEquals(2, tasks.size)
+            assertTrue(tasks.all { it.protectedRuleSource != null })
+            assertFailsWith<SyncRulePackageException> { SyncRuleExtraction.extract(tasks.last(), roots, members = tasks) }
+        }
+    }
+
+    @Test
+    fun folderGroupsOneToManySupportsLegacyLocalTargetsAndRejectsInvalidLastTask() = runBlocking {
+        fixture { sync, source, target, store ->
+            val other = Files.createDirectory(target.resolveSibling("other"))
+            val roots = mapOf("photos" to source.toString(), "videos" to target.toString(), "archives" to other.toString())
+            val scope = RuleScope(SyncRuleEnvironment("linux", "1", "x86_64", "pc", "desktop", roots, "fixture"),
+                "guest", MapSettings()) { "guest" }
+            val rule = SyncRule("Fanout", source = "\$photos", targets = listOf("\$videos", "\$archives"))
+            val preview = scope.preview(sync, rule, emptyMap())
+            val task = sync.newTaskTemplate().copy(name = "fanout", sourcePath = source.toString(), targetPath = target.toString())
+            assertTrue(sync.createOrUpdateTasks(listOf(task, task.copy(targetPath = source.toString()))).isFailure)
+            assertTrue(store.loadTasks().isEmpty())
+            store.failOnInsert = 2
+            assertTrue(scope.save(sync, rule, emptyMap(), emptySet(), false, preview, false).isFailure)
+            assertTrue(store.loadTasks().isEmpty())
+            assertTrue(sync.snapshotTasks().isEmpty())
+            store.failOnInsert = null
+            val receipt = scope.save(sync, rule, emptyMap(), emptySet(), false, preview, false).getOrThrow()
+            assertEquals(2, receipt.tasks.size)
+            Files.writeString(source.resolve("one.txt"), "one")
+            for (child in receipt.tasks) {
+                sync.runTaskInternal(child, "manual")
+                assertEquals(SyncRunStatus.Success, awaitFinishedRun(sync, child.id).status)
+            }
+            for (root in listOf(target, other)) assertEquals("one", Files.readString(root.resolve("one.txt")))
+        }
+    }
+
+    @Test
+    fun ruleAlreadyImportedRunsOnBothDestinationsWithoutReopeningThePackage() = runBlocking {
+        fixture { sync, source, target, store ->
+            val other = Files.createDirectory(target.resolveSibling("second"))
+            val env = SyncRuleEnvironment("linux", "1", "x86_64", "device", "desktop",
+                mapOf("photos" to source.toString(), "documents" to target.toString(), "archives" to other.toString()), "fixture")
+            val scope = RuleScope(env, "buyer", MapSettings()) { "buyer" }
+            val rule = SyncRule("Mirrorless", source = "\$photos", targets = listOf("\$documents", "\$archives"))
+            val localPreview = scope.preview(sync, rule, emptyMap())
+            assertNull(localPreview.error)
+            assertTrue(localPreview.missing.isEmpty())
+            assertTrue(store.loadTasks().isEmpty())
+            withSftpTargets(sync, listOf(target, other)) { destinations ->
+                val choices = mapOf("documents" to destinations[0], "archives" to destinations[1])
+                val preview = scope.preview(sync, rule, choices)
+                assertEquals(2, preview.targets.size)
+                assertNull(preview.error)
+                assertTrue(preview.missing.isEmpty(), preview.missing.toString())
+                var checks = 0
+                val receipt = scope.save(sync, rule, choices, emptySet(), false, preview, false) {
+                    check(++checks == 1)
+                    ProtectedRuleSource("rule-1", "1.0.0", "artifact-2", "a".repeat(64))
+                }.getOrThrow()
+                val task = store.loadTasks().single()
+                assertEquals(receipt.task.id, task.id)
+                assertEquals(2, task.destinations.size)
+                assertNotNull(task.protectedRuleSource)
+                Files.writeString(source.resolve("sample.txt"), "offline")
+                sync.runTaskInternal(task, "manual")
+                assertEquals(SyncRunStatus.Success, awaitFinishedRun(sync, task.id).status)
+                for (root in listOf(target, other)) assertEquals("offline", Files.readString(root.resolve("sample.txt")))
+                assertEquals(1, checks)
+            }
+        }
+    }
+
+    @Test
+    fun ruleImportRechecksDirectoryAndRejectsNestedAndLostBindings() = runBlocking {
+        fixture { sync, source, target, store ->
+            val env = SyncRuleEnvironment("linux", "1", "x86_64", "device", "desktop",
+                mapOf("photos" to source.toString(), "backup" to target.toString()), "fixture")
+            val scope = RuleScope(env, "guest", MapSettings()) { "guest" }
+            val rule = SyncRule("Photos", source = "\$photos", targets = listOf("\$backup"))
+            val checked = scope.preview(sync, rule, emptyMap())
+            assertTrue(checked.missing.isEmpty())
+            assertEquals(null, checked.error)
+            val nested = Files.createDirectory(source.resolve("nested"))
+            val override = RuleLocation(SyncEndpointType.Local, "", nested.toString())
+            assertTrue(scope.preview(sync, rule, mapOf("backup" to override)).error != null)
+            val disk = RuleLocation(SyncEndpointType.Network, "unavailable", "/", networkEntryId = 4, connectionBinding = "old")
+            scope.mappings.update("backup", disk)
+            assertEquals(setOf("backup"), scope.preview(sync, rule, emptyMap()).missing)
+            scope.mappings.update("backup", null)
+            Files.delete(target)
+            assertTrue(scope.save(sync, rule, emptyMap(), emptySet(), false, checked, false).isFailure)
+            assertTrue(store.loadTasks().isEmpty())
+        }
+    }
+
     private class Store : SyncTaskStore {
+        var failOnInsert: Int? = null
         private val tasks = linkedMapOf<Long, SyncTask>()
         private val runs = linkedMapOf<Long, MutableList<SyncRunRecord>>()
         private val failures = mutableMapOf<Pair<Long, Long>, List<SyncFailureItem>>()
         override fun loadTasks() = tasks.values.toList()
-        override fun saveTask(task: SyncTask) = task.copy(id = task.id.takeIf { it > 0 } ?: (tasks.size + 1L)).also { tasks[it.id] = it }
+        override fun saveTask(task: SyncTask): SyncTask {
+            check(task.id > 0 || tasks.size + 1 != failOnInsert) { "Test insert failure" }
+            return task.copy(id = task.id.takeIf { it > 0 } ?: (tasks.size + 1L)).also { tasks[it.id] = it }
+        }
         override fun deleteTask(taskId: Long) { tasks.remove(taskId) }
         override fun appendRun(record: SyncRunRecord) { runs.getOrPut(record.taskId) { mutableListOf() }.add(0, record) }
         override fun loadRuns(taskId: Long) = runs[taskId].orEmpty()
@@ -2104,7 +2593,7 @@ class SyncStateExecutionJvmTest {
     }
 
     private suspend fun fixture(onBaselineWrite: (() -> Unit)? = null, onRecoveryWrite: (() -> Unit)? = null,
-        platform: MutableStateFlow<SyncPlatformConditions>? = null,
+        platform: MutableStateFlow<SyncPlatformConditions>? = null, onLocalWrite: (() -> Unit)? = null,
         block: suspend (SyncState, Path, Path, Store) -> Unit) {
         val root = Files.createTempDirectory("sync-execution")
         val source = Files.createDirectory(root.resolve("source"))
@@ -2115,6 +2604,7 @@ class SyncStateExecutionJvmTest {
                 return rawDriver.execute(identifier, sql, parameters, binders).also {
                     if (sql.startsWith("INSERT OR REPLACE INTO SyncBaselineEntry")) onBaselineWrite?.invoke()
                     if (sql.startsWith("INSERT OR REPLACE INTO SyncFileRecovery")) onRecoveryWrite?.invoke()
+                    if (sql.startsWith("INSERT OR REPLACE INTO SyncTaskLocalState")) onLocalWrite?.invoke()
                 }
             }
         }

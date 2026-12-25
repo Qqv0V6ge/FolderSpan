@@ -22,7 +22,7 @@
 | 角色 | 数据快照 | `app.roles.snapshot` | 设备访问角色、权限、角色-权限关联 | 远端快照为空时不覆盖本机角色配置。 |
 | 网络盘 | 数据快照 | `app.networks.snapshot` | 网络存储配置 | 密码和扩展配置以本地 AES-GCM 密文同步；上传前会同时写入同一 target 的包装密钥。 |
 | 同步任务 | 数据快照 | `app.syncTasks.snapshot` | 自动同步任务配置 | 运行时间、下次执行时间、最近状态和消息会重置为初始状态。 |
-| （随配置目标） | 数据快照 | `app.secrets.dataEncryptionKey` | 当前配置目标的凭据包装密钥 | 不出现在手动同步勾选列表，也不是普通 `settings.*` 项。使用另一台设备的配置时随该 target 拉取并写入本机金库，以便解开网盘/WebRTC 密文。 |
+| （随配置目标） | 数据快照 | `app.secrets.dataEncryptionKey` | 当前配置目标的凭据包装密钥 | 不出现在手动同步勾选列表，也不是普通 `settings.*` 项。使用另一台设备的配置时随该 target 拉取并写入本机金库，用于解密网络盘凭据。旧房间快照 `app.webRtcRooms.snapshot` 已停用，拉取配置时忽略该项。 |
 
 ## 允许同步的普通设置
 

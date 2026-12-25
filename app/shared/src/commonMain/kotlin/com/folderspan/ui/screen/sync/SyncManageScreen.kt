@@ -34,6 +34,7 @@ import com.folderspan.ui.components.grid.GridListFabPadding
 import com.folderspan.ui.components.model.StringMapUiState
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.state.main.*
+import com.folderspan.sync.rules.folderTasks
 import com.folderspan.utils.executeAsListAwait
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
@@ -181,7 +182,7 @@ object SyncManageScreen : AppScreenRoute {
         val showBatchActions by remember(selectionMode, selectedTasks) {
             derivedStateOf { selectionMode && selectedTasks.isNotEmpty() }
         }
-        val showAddAction by remember(selectionMode) { derivedStateOf { !selectionMode } }
+        val showAddAction = !selectionMode && tasks.isNotEmpty()
         val allVisibleSelected by remember(displayTasks, selectedTaskIds) {
             derivedStateOf {
                 displayTasks.isNotEmpty() && selectedTaskIds.size == displayTasks.size
@@ -230,7 +231,7 @@ object SyncManageScreen : AppScreenRoute {
                         if (selectionMode) {
                             Text(AppStrings.ui_arg0_items_selected.format(arg0 = (selectedTaskIds.size).toString()))
                         } else {
-                            Text(AppStrings.ui_synchronization_management)
+                            Text(AppStrings.ui_synchronization_management, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     },
                     navigationIcon = {
@@ -244,12 +245,12 @@ object SyncManageScreen : AppScreenRoute {
                         }) {
                             Icon(
                                 if (selectionMode) Icons.Default.Close else Icons.AutoMirrored.Default.ArrowBack,
-                                contentDescription = null
+                                contentDescription = if (selectionMode) AppStrings.ui_cancel else AppStrings.sync_preview_back
                             )
                         }
                     },
                     actions = {
-                        if (!selectionMode) {
+                        if (showAddAction) {
                             if (hasActiveFilter) {
                                 FilledTonalIconButton(onClick = {
                                     filterQueryDraft = filterQuery
@@ -276,6 +277,12 @@ object SyncManageScreen : AppScreenRoute {
                             }) {
                                 Icon(Icons.Default.Checklist, contentDescription = AppStrings.ui_batch_operation)
                             }
+                        }
+                        if (showAddAction) {
+                            SyncRulesMenu(
+                                onImport = { navigator.push(SyncRuleImportScreen) },
+                                onVariables = { navigator.push(SyncRuleVariablesScreen) },
+                            )
                         }
                         if (selectionMode && displayTasks.isNotEmpty()) {
                             TextButton(onClick = {
@@ -359,16 +366,21 @@ object SyncManageScreen : AppScreenRoute {
             },
             snackbarHost = { SnackbarHost(snackbarHostState) },
         ) { paddingValues ->
+            if (tasks.isEmpty()) {
+                SyncStart(
+                    onCreate = { navigator.push(SyncEditScreen()) },
+                    onImport = { navigator.push(SyncRuleImportScreen) },
+                    onVariables = { navigator.push(SyncRuleVariablesScreen) },
+                    modifier = Modifier.padding(paddingValues),
+                )
+                return@AppScaffold
+            }
             GridList(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(paddingValues),
                 isEmpty = displayTasks.isEmpty(),
-                emptyMessage = if (tasks.isEmpty()) {
-                    AppStrings.ui_no_sync_tasks_yet
-                } else {
-                    AppStrings.ui_no_matching_sync_task
-                },
+                emptyMessage = AppStrings.ui_no_matching_sync_task,
                 floatingActionButtonPadding = if (showBatchActions || showAddAction) {
                     GridListFabPadding
                 } else {
@@ -436,7 +448,9 @@ object SyncManageScreen : AppScreenRoute {
                         onDelete = {
                             scope.launch {
                                 val snackbarResult = snackbarHostState.showLatestSnackbar(
-                                    message = AppStrings.ui_confirm_deletion_task_arg0.format(arg0 = task.name.ifBlank { AppStrings.ui_unnamed_sync }),
+                                    message = AppStrings.ui_confirm_deletion_task_arg0.format(
+                                        arg0 = task.name.ifBlank { AppStrings.ui_unnamed_sync } +
+                                            (task.folderLink?.let { " · " + it.memberLabel() } ?: "")),
                                     actionLabel = AppStrings.ui_delete,
                                     withDismissAction = true,
                                     duration = SnackbarDuration.Short,
@@ -453,6 +467,11 @@ object SyncManageScreen : AppScreenRoute {
                         waitingConditions = syncState.waitingRunConditions[task.id],
                         onCancelWaiting = { syncState.cancelActiveRun(task.id) },
                         onPreview = { navigator.push(SyncRunPreviewScreen(task.id)) },
+                        onExportRule = { navigator.push(SyncRuleExportScreen(task.id)) },
+                        onSelectGroup = if (task.folderLink != null && syncState.folderTasks(task).all { it.id in visibleTaskIds }) ({
+                            selectedTaskIds = syncState.folderTasks(task).mapTo(mutableSetOf()) { it.id }
+                            selectionMode = true
+                        }) else null,
                         onPendingDeletions = { navigator.push(SyncRunPreviewScreen(task.id, pendingDeletionsOnly = true)) },
                     )
                 }
@@ -538,6 +557,8 @@ internal fun SyncTaskCard(
     onPreview: () -> Unit = {},
     onPendingDeletions: () -> Unit = {},
     runtime: SyncRuntimeStatistics? = null,
+    onExportRule: (() -> Unit)? = null,
+    onSelectGroup: (() -> Unit)? = null,
 ) {
     val statusText = if (task.lastStatus == SyncRunStatus.Success && task.lastMessage == AppStrings.ui_no_changes) AppStrings.ui_no_changes else statusLabel(task.lastStatus)
     val showStatus = task.lastStatus != SyncRunStatus.Idle
@@ -632,6 +653,12 @@ internal fun SyncTaskCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                task.folderLink?.let { link ->
+                    SyncMetaLabel(
+                        text = link.memberLabel(),
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
                 if (showStatus) {
                     SyncMetaLabel(text = statusText, color = statusTint)
                 }
@@ -707,14 +734,33 @@ internal fun SyncTaskCard(
                                 },
                                 leadingIcon = { Icon(Icons.Default.Description, contentDescription = null) }
                             )
+                            if (ownedByCurrentDevice && onSelectGroup != null) {
+                                DropdownMenuItem(
+                                    text = { Text(AppStrings.sync_groups_select) },
+                                    onClick = { menuExpanded = false; onSelectGroup() },
+                                    modifier = Modifier.testTag("sync-select-group-" + task.id),
+                                )
+                            }
                             DropdownMenuItem(
-                                text = { Text(if (ownedByCurrentDevice) AppStrings.ui_edit else AppStrings.sync_take_ownership) },
+                                text = { Text(when {
+                                    !ownedByCurrentDevice -> AppStrings.sync_take_ownership
+                                    task.folderLink != null -> AppStrings.sync_groups_edit
+                                    else -> AppStrings.ui_edit
+                                }) },
                                 onClick = {
                                     menuExpanded = false
                                     onEdit()
                                 },
                                 leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) }
                             )
+                            if (ownedByCurrentDevice && onExportRule != null) {
+                                DropdownMenuItem(
+                                    text = { Text(AppStrings.sync_rule_ui_export) },
+                                    onClick = { menuExpanded = false; onExportRule() },
+                                    leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) },
+                                    modifier = Modifier.testTag("sync-rule-export-${task.id}"),
+                                )
+                            }
                             if (ownedByCurrentDevice && task.scheduleType != SyncScheduleType.Manual) {
                                 DropdownMenuItem(
                                     text = { Text(if (task.enabled) AppStrings.ui_turn_off_scheduled_execution else AppStrings.ui_enable_scheduled_execution) },
@@ -1147,3 +1193,9 @@ private fun endpointText(
     }
     return "$endpoint:$path"
 }
+
+private fun SyncFolderLink.memberLabel() = if (bases.size > 1) {
+    groupLabel(group) + " · " + AppStrings.ui_source + " " + (source + 1)
+} else AppStrings.sync_groups_member.format(
+    arg0 = (group + 1).toString(), arg1 = (source + 1).toString(), arg2 = (target + 1).toString(),
+)

@@ -21,7 +21,7 @@ class DeviceCertificateState(private val database: FolderSpanDatabase) {
     private data class AuthState(
         // Map<连接的token, 角色id>
         val permissions: Map<String, Long> = emptyMap(),
-        // 同一设备的 TLS / WebRTC 会话分别授权，设备撤销仍覆盖全部会话。
+        // 同一设备的 不同传输会话分别授权，设备撤销仍覆盖全部会话。
         val deviceTokens: Map<String, Set<String>> = emptyMap(),
         // Map<token, 设备ID>，避免并发遍历 map
         val tokenDeviceIds: Map<String, String> = emptyMap(),

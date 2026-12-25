@@ -42,14 +42,9 @@ class DevicePresenceMonitorTest {
             pathSeparator = "/",
             type = DeviceType.JVM,
         )
-        val webRtcDevice = sessionDevice.withCopy(
-            id = "webrtc",
-            transportType = DeviceTransportType.WebRtc,
-        )
-
         assertEquals(
             listOf(sessionDevice),
-            sessionPresenceProbeTargets(listOf(sessionDevice, webRtcDevice)),
+            sessionPresenceProbeTargets(listOf(sessionDevice)),
         )
     }
 

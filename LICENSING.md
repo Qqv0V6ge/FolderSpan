@@ -8,7 +8,7 @@
 
 随附 Java Runtime 的 GPLv2、Classpath Exception、Assembly Exception 和其他第三方条款独立适用，必须保留 `runtime/legal`。使用哪个发行商和构建的 JDK，应按该实际构建保存对应源码与获取方式。未来 iOS 若静态链接 LGPL 的 libsmb2，还需履行该库的源码、修改与重链接义务；放入许可全文不能代替这些材料。
 
-普通版构建配置将产品许可和第三方声明复制进 Android 的 `assets/licenses/`、JVM 的 `licenses/` 资源以及 Web 的 `licenses/` 目录。桌面和 Headless 普通版原生分发还包含独立许可文件。Pro 构建不接入这份 no-pro 组件清单。已有公开 v1.0.0 资产未在本次被重打包，不能据此声称旧安装包已含新增声明。
+普通版构建配置将产品许可和第三方声明复制进 Android 的 `assets/licenses/`、JVM 的 `licenses/` 资源以及 Web 的 `licenses/` 目录。桌面和 Headless 普通版原生分发还包含独立许可文件。普通版清单不包含已移除的 WebRTC 组件。Pro 构建不接入这份 no-pro 组件清单。Pro 原生客户端的跨网传输依赖声明随其宿主资源提供，Rust Headless 另按实际构建目标与功能收集许可。已有公开 v1.0.0 资产未在本次被重打包，不能据此声称旧安装包已含新增声明。
 
 更新依赖或静态资源后，按 [维护说明](third-party/README.md) 更新来源索引并重新生成声明，然后检查最终发行包。声明的生成、校验不联网：
 

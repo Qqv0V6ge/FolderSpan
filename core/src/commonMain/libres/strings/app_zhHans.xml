@@ -1,5 +1,162 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="sync_rule_ui_pending">请先选择同步位置</string>
+    <string name="sync_rule_ui_no_files">此目录中没有可见的 .fsrule 文件</string>
+    <string name="sync_rule_ui_storage_hint">部分规则文件可能不可见。可在系统设置中检查“所有文件访问”权限。</string>
+    <string name="sync_rule_ui_ready">位置已确认</string>
+    <string name="sync_rule_ui_checking">正在检查位置…</string>
+    <string name="sync_rule_ui_unresolved">请检查同步位置</string>
+    <string name="sync_rule_ui_additional">关联位置</string>
+    <string name="sync_rule_ui_runtime">运行设置</string>
+    <string name="sync_rule_ui_remember_base">记住的根目录</string>
+    <string name="sync_rule_ui_suffix">子目录</string>
+    <string name="sync_rule_ui_suffix_hint">子目录留空时使用所选位置。修改只对本次导入生效。</string>
+    <string name="sync_rule_ui_suffix_empty">留空使用所选位置</string>
+    <string name="sync_rule_ui_suffix_clear">清空子目录</string>
+    <string name="sync_rule_ui_suffix_append">追加变量</string>
+    <string name="sync_rule_ui_suffix_reset">恢复原值</string>
+    <string name="sync_rule_ui_suffix_invalid">请输入相对子目录，用 / 分隔。不能使用绝对路径、.. 或未知变量。</string>
+    <string name="sync_rule_ui_path_unavailable">无法访问此目录，请检查位置、子目录和权限。</string>
+    <string name="sync_start_hint">选择来源和目标，设置文件的同步方式。</string>
+    <string name="sync_start_file">从文件导入</string>
+    <string name="sync_start_file_hint">打开 .fsrule 文件，预览设置</string>
+    <string name="sync_start_locations_hint">设置规则常用的文件夹和连接</string>
+    <string name="sync_rule_ui_menu">同步规则</string>
+    <string name="sync_rule_ui_import">导入规则</string>
+    <string name="sync_rule_ui_variables">默认位置</string>
+    <string name="sync_rule_ui_export">制作并导出规则</string>
+    <string name="sync_rule_ui_save_file">导出 .fsrule</string>
+    <string name="sync_rule_ui_select_file">选择 .fsrule 文件</string>
+    <string name="sync_rule_ui_update">单向更新</string>
+    <string name="sync_rule_ui_file_hint">选择规则文件，核对来源、目标和同步方式。</string>
+    <string name="sync_rule_ui_personal">个人规则，未经市场审核。请核对所有传输位置与删除风险。</string>
+    <string name="sync_rule_ui_duplicate">已有同名任务。导入会另外创建一条任务，保留原任务及历史。</string>
+    <string name="sync_rule_ui_create">创建新任务</string>
+    <string name="sync_rule_ui_creating">首次运行时创建此目录</string>
+    <string name="sync_rule_ui_automatic">启用规则的定时和事件触发</string>
+    <string name="sync_rule_ui_first_run">首次运行前必须先确认预览。</string>
+    <string name="sync_rule_ui_mirror">目标中多出的文件可能被删除。</string>
+    <string name="sync_rule_ui_bidi">更改和删除可能传播到所有位置。</string>
+    <string name="sync_rule_ui_locations">同步位置</string>
+    <string name="sync_rule_ui_choose">选择位置</string>
+    <string name="sync_rule_ui_location_needed">请补选位置</string>
+    <string name="sync_rule_ui_remember">记住此用途的位置</string>
+    <string name="sync_rule_ui_defaults">已记住的位置</string>
+    <string name="sync_rule_ui_defaults_hint">默认位置只用于以后导入的规则。更改或清除后，已有任务仍使用原路径。</string>
+    <string name="sync_rule_ui_system">系统目录</string>
+    <string name="sync_rule_ui_unassigned">尚未设置</string>
+    <string name="sync_rule_ui_change">更改位置</string>
+    <string name="sync_rule_ui_clear">清除默认位置</string>
+    <string name="sync_rule_ui_clear_hint">以后导入规则时可能需要重新选择。</string>
+    <string name="sync_rule_ui_connect">连接位置</string>
+    <string name="sync_rule_ui_directory">目录</string>
+    <string name="sync_rule_ui_name">规则名称</string>
+    <string name="sync_rule_ui_description">说明</string>
+    <string name="sync_rule_ui_paths">位置表达式</string>
+    <string name="sync_rule_ui_variable">选择变量</string>
+    <string name="sync_rule_ui_fragment">追加名称片段</string>
+    <string name="sync_rule_ui_custom">自定义位置</string>
+    <string name="sync_rule_ui_new">添加自定义位置</string>
+    <string name="sync_rule_ui_key">变量名（不含 $）</string>
+    <string name="sync_rule_ui_label">显示名称</string>
+    <string name="sync_rule_ui_purpose">共用位置的用途</string>
+    <string name="sync_rule_ui_private">仅限这条规则</string>
+    <string name="sync_rule_ui_default">通用默认位置</string>
+    <string name="sync_rule_ui_overrides">系统覆盖</string>
+    <string name="sync_rule_ui_reset">留空</string>
+    <string name="sync_rule_ui_simulation">平台预览</string>
+    <string name="sync_rule_ui_simulate_hint">仅模拟表达式。接收者的实际目录和权限在导入时检查。</string>
+    <string name="sync_rule_ui_privacy">导出前请检查名称、说明、子目录与过滤文本中是否包含姓名或其他隐私信息。</string>
+    <string name="sync_rule_ui_public">完整导出内容</string>
+    <string name="sync_rule_ui_policy">同步方式与风险</string>
+    <string name="sync_rule_ui_conditions">触发与运行条件</string>
+    <string name="sync_rule_ui_none">无</string>
+    <string name="sync_rule_ui_missing">此任务已不可用。请返回同步管理。</string>
+    <string name="sync_rule_ui_io_error">无法访问该文件或目录。请检查权限后重试。</string>
+    <string name="sync_rule_ui_large">规则包超过 1 MiB 上限。</string>
+    <string name="sync_rule_ui_invalid">规则包不完整或格式不受支持。</string>
+    <string name="sync_rule_ui_version">规则包版本不受支持，请检查客户端版本。</string>
+    <string name="sync_rule_ui_integrity">规则包完整性校验失败。请重新获取原文件。</string>
+    <string name="sync_rule_ui_protected">此版本无法验证该市场规则的签名或许可。请在支持验证的客户端打开。</string>
+    <string name="sync_rule_ui_unsafe">请检查变量名、引用和路径，移除绝对路径及隐私信息。</string>
+    <string name="sync_rule_ui_selection">请先将任务来源改为可读取的目录，并使用固定目标。无法导出单独选择的文件。</string>
+    <string name="sync_rule_ui_reference">存储引用无法安全转换。请在任务中重新选择目录或连接。</string>
+    <string name="sync_rule_ui_check">重新检查</string>
+    <string name="sync_rule_ui_saved">已导出到</string>
+    <string name="sync_rule_ui_save_error">导出失败。请检查目录写入权限与剩余空间。</string>
+    <string name="sync_rule_ui_mapping_warning">任务已创建。部分位置未能保存，请在“默认位置”中重新设置。</string>
+    <string name="sync_groups_add_source">添加来源</string>
+    <string name="sync_groups_add_target">添加目标</string>
+    <string name="sync_groups_add">添加独立分组</string>
+    <string name="sync_groups_label">第 ${arg0} 组</string>
+    <string name="sync_groups_total">${arg0} 组 · ${arg1} 条同步路径</string>
+    <string name="sync_groups_hint">组内的每个来源都会同步到所有目标。不同分组互不影响。</string>
+    <string name="sync_groups_subfolder">在每个目标中的子目录</string>
+    <string name="sync_groups_auto">使用来源文件夹名</string>
+    <string name="sync_groups_invalid_folder">请填写相对目录，例如 照片/旅行。不能使用绝对路径或上级目录。</string>
+    <string name="sync_groups_incomplete">每组至少需要一个来源和一个目标，合计最多 64 条同步路径。</string>
+    <string name="sync_groups_overlap">写入目录重复或重叠，请为同名来源设置不同的子目录，或更换目标。</string>
+    <string name="sync_groups_source_conflict">来源重复或可能被其他分组改写，请检查各组的来源目录。</string>
+    <string name="sync_groups_preview">实际写入位置</string>
+    <string name="sync_groups_remove">移除这一组</string>
+    <string name="sync_groups_edit">编辑全部分组</string>
+    <string name="sync_groups_select">选中全部关联任务</string>
+    <string name="sync_groups_save_fewer">将同时删除已移除路径的同步任务及其运行记录。已同步的文件会保留。确定保存吗？</string>
+    <string name="sync_groups_member">第 ${arg0} 组 · 来源 ${arg1} · 目标 ${arg2}</string>
+    <string name="sync_groups_settings">此处的设置应用到全部分组。保存后可分别运行，也可在同步管理中选中整组。</string>
+    <string name="sync_groups_choose_source">选择来源文件夹</string>
+    <string name="sync_groups_choose_target">选择目标文件夹</string>
+    <string name="sync_groups_remove_source">移除来源</string>
+    <string name="sync_groups_remove_target">移除目标</string>
+    <string name="sync_groups_display_name">来源文件夹名</string>
+    <string name="sync_groups_open">设置多个来源或目标</string>
+    <string name="sync_groups_simple">返回单路径编辑</string>
+    <string name="sync_groups_default">默认按来源文件夹名分开存放</string>
+    <string name="sync_groups_example">例如 相册/旅行</string>
+    <string name="sync_groups_discard">返回后会丢弃未保存的分组设置，保留进入分组前的来源和目标。</string>
+    <string name="sync_rule_ui_network_targets">备份任务需要为每个目标选择已连接的网络存储中的现有目录。</string>
+    <string name="sync_rule_ui_review">检查导出内容</string>
+    <string name="sync_rule_ui_edit">继续编辑</string>
+    <string name="sync_rule_ui_variables_hint">将位置变量放在第一段。子目录用 / 分隔，名称片段独占一段。</string>
+    <string name="sync_rule_ui_offline">位置不可用，请重新选择。</string>
+    <string name="sync_rule_ui_input">导入位置</string>
+    <string name="sync_rule_ui_connection_hint">选择已连接的设备或网络存储。</string>
+    <string name="sync_rule_ui_home">主目录</string>
+    <string name="sync_rule_ui_documents">文档</string>
+    <string name="sync_rule_ui_downloads">下载</string>
+    <string name="sync_rule_ui_photos">照片</string>
+    <string name="sync_rule_ui_pictures">图片</string>
+    <string name="sync_rule_ui_videos">视频</string>
+    <string name="sync_rule_ui_music">音乐</string>
+    <string name="sync_rule_ui_audio">音频</string>
+    <string name="sync_rule_ui_recordings">录音</string>
+    <string name="sync_rule_ui_screenshots">截图</string>
+    <string name="sync_rule_ui_projects">项目</string>
+    <string name="sync_rule_ui_archives">归档</string>
+    <string name="sync_rule_ui_shared">共享目录</string>
+    <string name="sync_rule_ui_temporary">临时目录</string>
+    <string name="sync_rule_ui_local">本机位置</string>
+    <string name="sync_rule_ui_external">外置存储</string>
+    <string name="sync_rule_ui_remote">远端设备</string>
+    <string name="sync_rule_ui_network">网络存储</string>
+    <string name="sync_rule_ui_cloud">云盘</string>
+    <string name="sync_rule_ui_backup">备份位置</string>
+    <string name="sync_rule_ui_sync">同步位置</string>
+    <string name="sync_rule_ui_workspace">工作区</string>
+    <string name="sync_rule_ui_receive">接收位置</string>
+    <string name="sync_rule_ui_export_location">导出位置</string>
+    <string name="sync_rule_ui_device_name">设备名称</string>
+    <string name="sync_rule_ui_device_type">设备类型</string>
+    <string name="sync_rule_ui_os">操作系统</string>
+    <string name="sync_rule_ui_os_version">系统版本</string>
+    <string name="sync_rule_ui_arch">架构</string>
+    <string name="sync_rule_ui_rule_name">规则名称</string>
+    <string name="sync_rule_ui_task_name">任务名称</string>
+    <string name="sync_rule_ui_source_name">来源目录名</string>
+    <string name="sync_rule_ui_source_device_name">来源设备名</string>
+    <string name="sync_rule_ui_target_device_name">目标设备名</string>
+    <string name="software_browser_error">无法打开浏览器，请复制下方网址查看协议。</string>
+    <string name="software_consent_version">软件协议 ${arg0} 版 · 在浏览器中查看</string>
     <string name="app_name">FolderSpan</string>
     <string name="device_role_admin_name">超级管理员</string>
     <string name="device_role_admin_comment">设置后设备将拥有所有权限，请仅授予可信设备。</string>
@@ -51,12 +208,12 @@
     <string name="settings_about_software_privacy_policy_subtitle">查看本地数据、网络传输与权限说明</string>
     <string name="settings_about_software_auto_capture_logs">自动捕获日志</string>
     <string name="settings_about_software_auto_capture_logs_subtitle">在本机记录应用日志。日志可能包含文件路径和设备名，仅在你发送反馈时才会上传。默认关闭。</string>
-    <string name="agreement_user_scope">适用与确认（版本 1.2，更新日期：2026 年 12 月 11 日）：本协议由 FolderSpan 服务运营者（个人运营，联系邮箱：572169725@qq.com，以下简称“我们”）与你订立，适用于 FolderSpan 在 Android、iOS、桌面及 Web 上提供的文件管理、设备连接等软件功能。本地文件管理和基础设置无需同意本协议即可使用。链接分享、设备连接、远程存储、同步和 MCP 等联网或共享功能须在阅读后主动勾选同意软件用户协议与隐私政策后启用；不同意或撤回同意不影响本地功能。安装、打开软件或接受本协议不替代系统权限或依法需要的单独同意。Web 版基础文件操作仍由你已登录的执行设备完成，文件内容和操作指令会通过现有连接传输。使用原生 Headless 时，浏览器连接到你选择的宿主，并使用该宿主签发的访问密钥；可用目录和操作取决于宿主授予的权限。账号、在线同步、商城与反馈等在线服务另适用登录页面展示的账号与在线服务协议及隐私政策；不同意在线服务条款，不影响无需账号的软件功能。</string>
+    <string name="agreement_user_scope">适用与确认（版本 2.1，更新日期：2026 年 12 月 23 日）：本协议由 FolderSpan 服务运营者（个人运营，联系邮箱：572169725@qq.com，以下简称“我们”）与你订立，适用于 FolderSpan 在 Android、iOS、桌面及 Web 上提供的文件管理、设备连接等软件功能。本地文件管理和基础设置无需同意本协议即可使用。链接分享、设备连接、远程存储、同步和 MCP 等联网或共享功能须在阅读后主动勾选同意软件用户协议与隐私政策后启用；不同意或撤回同意不影响本地功能。安装、打开软件或接受本协议不替代系统权限或依法需要的单独同意。Web 版基础文件操作仍由你已登录的执行设备完成，文件内容和操作指令会通过现有连接传输。使用原生 Headless 时，浏览器连接到你选择的宿主，并使用该宿主签发的访问密钥；可用目录和操作取决于宿主授予的权限。账号、在线同步、商城与反馈等在线服务另适用登录页面展示的账号与在线服务协议及隐私政策；不同意在线服务条款，不影响无需账号的软件功能。</string>
     <string name="agreement_user_permissions">权限与增强访问：为完成你选择的操作，FolderSpan 可能申请文件或媒体访问、本地网络、通知、后台运行、忽略电池优化、开机或登录启动等权限。Android 上的“所有文件访问”、Root 或 Shizuku 能力会扩大可访问范围，仅应在理解风险且确有需要时启用；你可在系统或软件设置中撤回权限，但对应功能可能不可用。</string>
-    <string name="agreement_user_instructions_and_automation">操作指令与自动化：复制、移动、重命名、删除、编辑、上传、下载、同步、备份、分享及 MCP 自动化等操作会按照你的即时指令、已保存规则或已授权访问凭据执行，并可能直接改变本机、受信设备或远端存储中的数据。启用定时任务、事件触发、后台服务、自动分享、自动接收或自动化接口前，请核对来源与全部目标、过滤规则、冲突与删除策略和访问权限；镜像、双向或清理操作可能删除文件，停止任务不会撤销已完成的操作。 使用下载管理时，请核对来源、执行下载的设备和保存位置。选择远端设备或网盘作为目标不会自动取得写入权限；暂停或取消不会撤回已完成写入的文件或接收方已经保存的副本。</string>
+    <string name="agreement_user_instructions_and_automation">操作指令与自动化：复制、移动、重命名、删除、编辑、上传、下载、同步、备份、分享及 MCP 自动化等操作会按照你的即时指令、已保存规则或已授权访问凭据执行，并可能直接改变本机、受信设备或远端存储中的数据。启用定时任务、事件触发、后台服务、自动分享、自动接收或自动化接口前，请核对来源与全部目标、过滤规则、冲突与删除策略和访问权限；镜像、双向或清理操作可能删除文件，停止任务不会撤销已完成的操作。 使用下载管理时，请核对来源、执行下载的设备和保存位置。选择远端设备或网盘作为目标不会自动取得写入权限；暂停或取消不会撤回已完成写入的文件或接收方已经保存的副本。 在支持同步规则的版本中，导入前请检查每组的来源、全部目标、子目录、过滤、冲突、删除及触发条件，并按接收设备或所连接宿主的授权选定位置。每个来源会同步到本组的全部目标。导入会创建一个或多个独立任务，首次运行前请核对并确认预览。个人规则未经市场审核。导出或转交前，请确认有权分享并检查名称、说明、相对子目录和过滤文本。若支持带许可的市场规则，许可约束后续导入。已保存任务仍按其自身配置与权限运行。</string>
     <string name="agreement_user_remote_services">第三方与自建服务：连接网络位置、授权第三方网盘、使用 STUN/TURN 服务或打开网站时，相应服务由其提供者按自身条款、隐私和计费规则独立提供。Web 版还可能由你连接的 Runtime 执行文件操作并处理必要内容与凭据。我们无法控制你配置的服务器、执行设备、网络路径或接收方，也不保证其持续可用或安全。 基础文件功能不依赖插件。仅在包含插件运行环境的版本中，你可以选择安装或启用插件，并在授权前查看作者、用途和申请的权限范围。第三方插件及其连接的服务分别适用其公布的条款。停用或撤销权限不收回此前已经发送的内容。</string>
     <string name="agreement_user_acceptable_use">合规使用：不得利用 FolderSpan 未经授权访问设备、账号、目录或网络，不得绕过权限、攻击或干扰系统，不得传播恶意程序、违法信息或侵害他人隐私、知识产权及其他合法权益的内容，也不得将分享链接、MCP Token 或连接凭据提供给无权使用者。</string>
-    <string name="agreement_user_sharing_security">分享与连接安全：链接分享、网页上传、设备互连、WebRTC 和 MCP 会使选定内容或操作能力对网络中的其他主体可达。请使用可信网络，设置必要的密码、访问范围和最小权限，核验设备名称与 TLS 证书指纹，及时停用或轮换泄露的链接、票据和 Token。自签名证书提示不等于对端可信，最终连接判断由你作出。 仅向可信接收者分享房间码。持有房间码的人可以读取其中配置的 TURN 凭据。目标设备按访问权限决定是否接受文件连接。</string>
+    <string name="agreement_user_sharing_security">分享与连接安全：链接分享、网页上传、局域网连接、Pro 版原生 P2P 跨网连接 和 MCP 会使选定内容或操作能力对网络中的其他主体可达。请使用可信网络，设置必要的密码、访问范围和最小权限，核验设备名称与 TLS 证书指纹，及时停用或轮换泄露的链接、票据和 Token。自签名证书提示不等于对端可信，最终连接判断由你作出。仅向可信接收者分享房间码。持有房间码的人可以读取其中配置的 TURN 凭据。加入房间不代表已获准访问文件。目标设备决定是否接受连接，并按角色和目录权限控制读写。使用 Web 版时，请只登录可信的管理宿主（Runtime），远程管理请使用 HTTPS。</string>
     <string name="agreement_user_data_protection">数据、备份与内容加密：文件操作可能不可撤销，并可能受断网、权限变化、服务端行为、磁盘故障或兼容性影响。批量移动、覆盖、删除、同步或开放写入前，请备份重要数据并验证结果；历史、缓存、恢复文件和任务状态不能替代正式备份。网络内容加密默认关闭，仅保护通过该功能写入的文件内容，不隐藏文件名、路径、大小等元数据，也不自动转换已有普通文件；关闭开关不解密已有密文。请保管内容密码及原位置的加密资料，丢失后可能无法恢复文件。</string>
     <string name="agreement_user_service_changes">服务变更：不同平台、系统版本和网络协议支持的功能可能不同，实验室功能可能不稳定。我们可为安全、兼容、法律或产品原因修复、调整、暂停或终止功能，并在需要时更新本协议；重大变更将通过软件界面、发布页或官方网站提示。</string>
     <string name="agreement_user_intellectual_property">知识产权：FolderSpan 的名称、界面、文档及软件成果受适用法律保护。以开源方式发布的软件及第三方组件适用各自许可证，本协议不限制该许可证授予的权利；其他部分按本协议授予有限、非独占、不可转让的使用许可。相关许可可在软件的开源许可入口或发布仓库查阅。</string>
@@ -64,20 +221,20 @@
     <string name="agreement_user_termination">停止使用与清理：你可在“设置 → 关于软件 → 撤回软件许可”中确认撤回并退出；重新打开后可直接使用本地功能，联网或共享功能须再次主动同意后解锁，本机文件和配置保留。此操作不撤回账号在线服务许可、不注销账号，也不移除独立云盘授权。你可随时停止使用，关闭任务与网络服务，并删除连接和记录。“清理软件数据”、清除浏览器站点数据或卸载软件仅按对应范围处理本机数据，不等于注销在线账号，也不会自动删除远端文件、账号同步副本、备份或接收方已取得的内容；请分别在相应设备、服务或账号入口处理。</string>
     <string name="agreement_user_minors">未成年人：无需账号的软件功能可由未满所在地法定成年年龄的用户在监护人阅读并同意后使用。监护人应指导未成年人避免公开文件、设备地址、链接、凭据或其他个人信息；不满十四周岁未成年人的个人信息应由监护人决定和管理。账号与在线服务及智能助理仅向年满十八周岁且达到所在地法定成年年龄的用户开放，不提供监护人代为同意注册的流程。</string>
     <string name="agreement_user_law_and_contact">法律与联系：本协议适用你所在地对消费者、网络安全、数据和知识产权具有强制效力的法律；开源部分继续适用其发布许可证。争议可先联系 FolderSpan 服务运营者，邮箱 572169725@qq.com，官方网站 https://folderspan.com；无法解决时，可依法向有管辖权的机构主张权利。</string>
-    <string name="agreement_privacy_scope">适用范围与处理者（版本 1.2，更新日期：2026 年 12 月 11 日）：本政策说明 FolderSpan 软件功能在当前设备、你选择的执行设备及所连接服务之间如何处理信息。本地文件管理和基础设置可在未同意本政策时使用；联网或共享功能需主动确认后启用，系统权限仍单独申请。Web 版基础文件操作使用你已登录的执行设备及现有连接，不属于浏览器离线处理。连接原生 Headless 时，浏览器将访问密钥和操作请求发送给所选宿主；宿主核验密钥，并按授权处理目录信息和文件内容。个人信息处理者为 FolderSpan 服务运营者（个人运营），联系邮箱 572169725@qq.com，官方网站 https://folderspan.com。账号、在线同步、商城、在线反馈等服务另适用登录页面的账号与在线服务隐私政策；接受本政策不表示已同意启用这些服务。</string>
+    <string name="agreement_privacy_scope">适用范围与处理者（版本 2.1，更新日期：2026 年 12 月 23 日）：本政策说明 FolderSpan 软件功能在当前设备、你选择的执行设备及所连接服务之间如何处理信息。本地文件管理和基础设置可在未同意本政策时使用；联网或共享功能需主动确认后启用，系统权限仍单独申请。Web 版基础文件操作使用你已登录的执行设备及现有连接，不属于浏览器离线处理。连接原生 Headless 时，浏览器将访问密钥和操作请求发送给所选宿主；宿主核验密钥，并按授权处理目录信息和文件内容。个人信息处理者为 FolderSpan 服务运营者（个人运营），联系邮箱 572169725@qq.com，官方网站 https://folderspan.com。账号、在线同步、商城、在线反馈等服务另适用登录页面的账号与在线服务隐私政策；接受本政策不表示已同意启用这些服务。</string>
     <string name="agreement_privacy_principles">处理原则：FolderSpan 以本机处理为默认方式，按照功能必要、最小范围和你的指令处理数据。基础功能无需把本地文件集中上传到 FolderSpan 运营服务器即可工作；处理依据通常是履行你请求的软件功能、你的同意，以及安全防护或法律规定的必要处理。</string>
     <string name="agreement_privacy_local_files">本地文件与内容：当你浏览、搜索、预览、分析、编辑、复制、移动、重命名、删除、分享或传输文件时，软件会处理所选目录及文件的名称、路径、类型、大小、时间、权限、缩略图和必要内容。编辑器还可能生成本地备份或恢复数据。这些数据默认留在你的设备或浏览器存储中。</string>
     <string name="agreement_privacy_devices">设备发现、连接与消息：局域网扫描和设备连接会处理设备标识、设备名称与类型、IP 地址、端口、连接方式、首次和最近连接时间、角色权限、证书及其指纹。你发送的设备消息、文件、目录信息和传输状态会传给指定对端，消息正文及会话状态可保存在双方本地数据库中。</string>
     <string name="agreement_privacy_link_sharing">链接分享与接收：创建分享链接或运行分享服务时，软件会在你的设备上提供选定文件、目录、名称、路径元数据、访问规则、密码验证状态、临时票据和传输状态。获得有效链接、票据或密码的接收方可在授权范围内下载；你开放网页上传或写入后，接收方也可向指定位置提交或改变内容。 当你主动把 URL 转为分享时，分享设备会向源站请求内容并传给获准的接收方，并可能在内存中临时缓存部分内容以加快读取。分享数据源关闭后会移除对应缓存，但不会收回接收方已保存的副本。</string>
     <string name="agreement_privacy_network_drives">网络位置与凭据：连接 FTP、SFTP、SMB、NFS、WebDAV、S3、Google Drive、Dropbox、Nextcloud、Seafile、HTTP/HTTPS 目录等位置时，软件处理名称、协议、地址、账号、密码、私钥、访问或刷新令牌、请求头、存储桶、区域、根目录或资料库等所需配置。Google Drive 和 Dropbox 的官方授权仅在 Pro 版中提供。使用这两个服务的运营者授权中转时，运营者服务器会加密保存第三方账号标识、邮箱、访问令牌、刷新令牌和授权范围，保存九十天；仅刷新访问令牌会重新计算九十天，单纯使用不续期。在网络位置编辑页移除授权会删除本机凭据并请求中转服务撤销、删除记录；远端撤销失败时请联系运营者，并可在第三方账号中撤销访问权限。也可在第三方账号的应用授权管理中撤销访问权限，但这不会立即删除中转记录，中转记录仍须撤销或到期删除。中转授权不关联 FolderSpan 账号，注销 FolderSpan 账号不会自动删除该授权。请求所需的路径、内容和元数据会发送给指定服务；经 Runtime 执行时，相应执行设备也会处理操作数据。本机保存的密码和扩展凭据加密存储，使用时需解密；这不表示远端服务或账号同步无法处理相关配置。</string>
-    <string name="agreement_privacy_sync_and_backup">同步与备份：文件同步、自动备份及多目标复制会读取所选来源与全部目标，处理文件内容、路径、大小、时间、差异、冲突、删除候选、执行记录及恢复资料，并按任务规则向对应设备或存储服务传输。定时或事件触发任务可在后台运行；任务记录、基线和恢复资料通常在本机保存。删除任务或清理本机记录不会删除已有备份。登录后的账号数据同步是另一项在线服务，所选配置的云端处理见账号与在线服务隐私政策。</string>
+    <string name="agreement_privacy_sync_and_backup">同步与备份：文件同步、自动备份及多目标复制会读取各组所选的来源与目标，处理文件内容、路径、大小、时间、差异、冲突、删除候选、执行记录及恢复资料，并按任务规则向对应设备或存储服务传输。定时或事件触发任务可在后台运行；任务记录、基线和恢复资料通常在本机保存。删除任务或清理本机记录不会删除已有备份。登录后的账号数据同步是另一项在线服务，所选配置的云端处理见账号与在线服务隐私政策。 导入同步规则时，执行设备或所连接宿主解析位置表达式，并使用获授权目录和连接。选择记住的位置会保存在执行环境，供今后导入使用；更改或清除默认位置不改变已保存任务的路径。个人规则包包括名称、说明、各组的来源与目标位置表达式、相对子目录、过滤和其他任务设置，提取时不包含文件内容、绝对路径、连接身份或凭据。自由文本仍可能含个人信息。支持带许可的版本可在受支持的设备上核验所保存的规则包和许可。公开发布、购买及在线许可按账号与在线服务隐私政策处理。</string>
     <string name="agreement_privacy_content_encryption">内容加密：在支持的网络位置主动开启后，执行设备在写入前加密、读取时校验并解密文件内容；位置中保存恢复所需的加密资料，存储服务仍可看到文件名、路径、大小和请求元数据。内容密码与连接密码用途不同，原内容密码和位置资料是跨设备恢复所必需；Web 使用所连接 Runtime 的能力。已有普通文件不会自动转换，关闭功能不会自动解密或删除已有密文及位置资料。请保留可恢复备份。</string>
-    <string name="agreement_privacy_webrtc">WebRTC：WebRTC 仅在 Pro 版中提供。它通过 FolderSpan 提供的房间和信令服务协调跨网设备连接。房间、成员及在线数据按账号与在线服务隐私政策处理。STUN 和 TURN 服务可见连接地址与端口。采用 TURN 中继时，配置的 TURN 服务转发加密文件或消息数据，并处理鉴权凭据和流量元数据。Web 版通过已登录的 Runtime 连接房间服务，浏览器负责建立 WebRTC 数据通道。</string>
-    <string name="agreement_privacy_clipboard_and_imports">剪贴板、外部打开与导入：仅在你触发粘贴、打开或分享导入等操作时，软件读取相应的剪贴板文本、URL、文件引用或其他应用授予的内容，并用于预览、复制或下载。桌面浏览器扩展仅在你选择发送命令后向同一设备上的 FolderSpan 客户端交付所选 HTTP 或 HTTPS 链接和去重用的随机标识。访问你粘贴或输入的 URL 时，对应网站或服务器会收到常规网络请求信息，例如执行设备的 IP 地址和请求头。你为下载填写的自定义请求头、Token 或 Cookie 只随请求发送到原链接所在的源站。点击测试连接会向该源站发送检查请求，此操作不创建下载任务或保存响应正文。在 Web 提交下载时，页面把所选链接和提供的源站凭据发送给你连接的 Runtime，由该 Runtime 向源站发起请求。使用 WebDAV 目标时，页面还会把连接配置和所需凭据发送给该 Runtime，用于当前管理会话。选择 Pro 云盘目标时，页面发送连接配置和所选目录标识，Runtime 使用已获授权的云盘账号写入，并在宿主加密保存恢复写入所需的上传会话。写入受密码保护的目录时，Runtime 使用你在当前会话授予的解锁权限。使用 WebRTC 设备作为目标时，浏览器在当前连接中转发 Runtime 与所选设备之间的 TLS 密文，接收设备独立验证写入权限。下载管理在执行设备上保存下载任务状态、所选目录和续传所需的暂存文件。你可在下载管理中按任务状态暂停、继续或取消下载。Android 使用系统后台传输，下载通知显示当前阶段和进度，并提供返回下载管理的入口。iOS 会将符合后台条件的 HTTPS 文件链接及分段请求交给系统后台传输。保存到 FolderSpan 本机文档目录的文件可通过 iOS 的「文件」应用访问。在保护存储可用时，下载链接及提供的源站凭据按任务保存，在源文件校验完成或任务取消后清理。写入已选设备或网络目录时，接收端会收到文件内容和写入所需的路径信息。支持续传的网络位置还会在执行设备上保存受保护的上传会话，以恢复写入。启用内容加密时，网络存储服务收到加密后的文件内容。</string>
+    <string name="agreement_privacy_cross_network">跨网设备连接：Pro 版通过 FolderSpan 官方房间和信令服务协调原生 P2P 连接。房间、成员及在线数据适用账号与在线服务隐私政策。双方通过信令交换候选 IP 地址、端口和临时证书信息，使用 ICE 选择直连或中继路径，通过 QUIC 加密传输。对端可能获知你的局域网或公网地址及端口。配置的 STUN 和 TURN 服务可见连接地址与端口。使用 TURN 中继时，中继服务处理鉴权凭据和流量元数据，只转发加密的文件和消息。官方信令服务不传输文件或消息正文。局域网设备连接仍使用 TLS。</string>
+    <string name="agreement_privacy_clipboard_and_imports">剪贴板、外部打开与导入：仅在你触发粘贴、打开或分享导入等操作时，软件读取相应的剪贴板文本、URL、文件引用或其他应用授予的内容，并用于预览、复制或下载。桌面浏览器扩展仅在你选择发送命令后向同一设备上的 FolderSpan 客户端交付所选 HTTP 或 HTTPS 链接和去重用的随机标识。访问你粘贴或输入的 URL 时，对应网站或服务器会收到常规网络请求信息，例如执行设备的 IP 地址和请求头。你为下载填写的自定义请求头、Token 或 Cookie 只随请求发送到原链接所在的源站。点击测试连接会向该源站发送检查请求，此操作不创建下载任务或保存响应正文。在 Web 提交下载时，页面把所选链接和提供的源站凭据发送给你连接的 Runtime，由该 Runtime 向源站发起请求。使用 WebDAV 目标时，页面还会把连接配置和所需凭据发送给该 Runtime，用于当前管理会话。选择 Pro 云盘目标时，页面发送连接配置和所选目录标识，Runtime 使用已获授权的云盘账号写入，并在宿主加密保存恢复写入所需的上传会话。写入受密码保护的目录时，Runtime 使用你在当前会话授予的解锁权限。选择设备作为下载目标时，Runtime 通过已授权的设备连接写入，接收设备独立核验写入权限。连接失效后，需重新连接并取得授权才能继续写入。下载管理在执行设备上保存下载任务状态、所选目录和续传所需的暂存文件。你可在下载管理中按任务状态暂停、继续或取消下载。Android 使用系统后台传输，下载通知显示当前阶段和进度，并提供返回下载管理的入口。iOS 会将符合后台条件的 HTTPS 文件链接及分段请求交给系统后台传输。保存到 FolderSpan 本机文档目录的文件可通过 iOS 的「文件」应用访问。在保护存储可用时，下载链接及提供的源站凭据按任务保存，在源文件校验完成或任务取消后清理。写入已选设备或网络目录时，接收端会收到文件内容和写入所需的路径信息。支持续传的网络位置还会在执行设备上保存受保护的上传会话，以恢复写入。启用内容加密时，网络存储服务收到加密后的文件内容。</string>
     <string name="agreement_privacy_mcp">MCP 自动化：MCP 服务默认关闭；开启后默认限本机访问，局域网访问需另行允许。软件在本机保存端口、开关、授权名称、密钥哈希、权限范围和使用时间。持有有效访问凭据的客户端可在授权范围内读取或变更文件、任务、设备及配置；你选择的 AI 或自动化客户端还可能将工具返回的文件内容、路径和结果发送给其模型或服务提供者，其处理规则需另行核对。完整密钥仅在创建或轮换时显示，可撤销或轮换授权以停止后续访问。</string>
     <string name="agreement_privacy_logs">日志与崩溃信息：自动捕获日志默认关闭。开启后，软件在本机缓存最多约 2 MiB 的运行日志，可能包含时间、错误、堆栈、文件路径、设备名、服务器地址和操作状态；崩溃摘要也可能本地保存。基础记录不会自动发送，只有在你明确复制、导出或提交相关内容时才离开设备。</string>
     <string name="agreement_privacy_permissions">系统权限：文件或媒体访问用于文件管理；本地网络与网络状态用于发现、连接、分享和 MCP；通知用于传输、请求和错误提醒；前台服务、唤醒锁、电池优化例外、定时或开机启动用于你启用的后台任务；Root 或 Shizuku 用于你明确选择的增强文件访问。权限状态由操作系统管理，你可随时撤回。</string>
-    <string name="agreement_privacy_third_parties">共享、委托与第三方：基础文件功能当前不集成广告或行为分析 SDK，我们不出售个人信息。你选择设备连接、分享、网盘授权、远端读写、备份、WebRTC 中继、Runtime 或自动化客户端时，必要数据会传给相应接收方。开源库支持本机功能，本身不当然取得你的数据；但不能据此认定外部服务或在线服务都只在本机处理。 仅在包含插件运行环境的版本中，插件可在被授予的范围内处理相关文件、目录、输入和自己的存储数据。获准访问网络的插件可能把数据发给它所连接的服务，请先核对插件公布的接收方、用途和清理方式。你可调整或撤销权限、停用插件或清理其本机数据；本机清理不删除已发往外部服务或已另行备份的副本。</string>
+    <string name="agreement_privacy_third_parties">共享、委托与第三方：基础文件功能当前不集成广告或行为分析 SDK，我们不出售个人信息。你选择设备连接、分享、网盘授权、远端读写、备份、TURN 中继、Runtime 或自动化客户端时，必要数据会传给相应接收方。开源库支持本机功能，本身不当然取得你的数据；但不能据此认定外部服务或在线服务都只在本机处理。 仅在包含插件运行环境的版本中，插件可在被授予的范围内处理相关文件、目录、输入和自己的存储数据。获准访问网络的插件可能把数据发给它所连接的服务，请先核对插件公布的接收方、用途和清理方式。你可调整或撤销权限、停用插件或清理其本机数据；本机清理不删除已发往外部服务或已另行备份的副本。</string>
     <string name="agreement_privacy_cross_border">跨境传输：我们不会为基础功能统一安排文件跨境传输。但如果你配置境外服务器、对象存储、STUN/TURN 服务，或向境外接收方分享内容，相关数据可能按你的选择传往境外。请在操作前了解接收方、处理目的、数据种类、保护措施和行使权利的方式，并确保满足适用法律要求。</string>
     <string name="agreement_privacy_retention_and_security">保存与安全：本地记录通常保存至你删除相关项目、清理软件数据、清除浏览器站点数据或卸载软件；最近文件等部分记录设有数量限制，缓存和临时票据可更早失效。软件采用凭据加密、Token 哈希、TLS、自签名证书指纹、权限范围和访问控制等措施，但任何设备、局域网和互联网传输都无法保证绝对安全。</string>
     <string name="agreement_privacy_rights">你的权利：你也可在“设置 → 关于软件 → 撤回软件许可”中撤回软件协议同意并退出，重新打开后可直接使用本地功能，联网或共享功能须再次主动同意后解锁；账号许可与注销可分别在“我的账号 → 撤回在线服务许可”和“我的账号 → 注销账号”中处理。你可查看、更正或删除本机设备、消息、网络位置、书签、收藏、最近记录、任务和分享配置，关闭日志、MCP、分享及后台任务，撤销系统权限，并按清理范围移除本机数据。停止任务、撤权、退出登录或卸载不会自动删除远端文件、备份、账号或已传给第三方的数据；账号数据按在线服务入口或政策处理，第三方副本向相应接收方处理。其他查阅、复制、更正、删除或解释请求可发送至 572169725@qq.com。</string>
@@ -147,29 +304,15 @@
     <string name="ui_inboxworks_mail">InboxWorks · 邮件</string>
     <string name="ui_ops_team_run_reminders">Ops Team · 运行提醒</string>
     <string name="ui_region_cannot_empty">Region 不能为空</string>
-    <string name="ui_room_id_cannot_empty">Room ID 不能为空。</string>
-    <string name="ui_room_id_invalid_must_base64url_256_bit_value">Room ID 无效，需为 base64url 256-bit 值。</string>
     <string name="ui_s3_settings">S3 设置</string>
     <string name="ui_sftp_settings">SFTP 设置</string>
     <string name="ui_smb_settings">SMB 设置</string>
     <string name="ui_secretaccesskey_cannot_empty">SecretAccessKey 不能为空</string>
     <string name="ui_sessiontoken_optional">SessionToken(可选)</string>
-    <string name="ui_turn_password">TURN 密码</string>
-    <string name="ui_turn_username">TURN 用户名</string>
     <string name="ui_token_header_name">Token Header 名称</string>
     <string name="ui_token_prefix">Token 前缀</string>
-    <string name="ui_webrtc_connection_parameters_not_available">WebRTC 连接参数不可用</string>
-    <string name="ui_websocket_address">WebSocket 地址</string>
-    <string name="ui_websocket_address_cannot_empty">WebSocket 地址不能为空。</string>
-    <string name="webrtc_test_connection_closed">WebSocket 连接已关闭，请重试。</string>
-    <string name="webrtc_test_connection_timeout">WebSocket 连接测试超时，请检查地址或网络状态。</string>
-    <string name="webrtc_test_address_unresolved">无法解析信令服务器地址，请检查地址格式。</string>
-    <string name="webrtc_test_connection_failed">无法连接到信令服务器，请检查地址或网络状态。</string>
-    <string name="webrtc_test_tls_failed">TLS 连接失败，请检查服务器证书或地址配置。</string>
-    <string name="webrtc_test_failed">连接测试失败，请稍后重试。</string>
-    <string name="webrtc_directory_stream_not_supported">暂不支持目录流传输</string>
-    <string name="webrtc_target_device_not_connected">目标设备未连接</string>
-    <string name="webrtc_connection_request_rejected">连接请求已被拒绝</string>
+    <string name="directory_stream_not_supported">暂不支持目录流传输</string>
+    <string name="transfer_target_device_not_connected">目标设备未连接</string>
     <string name="file_symbolic_link_read_not_supported">不支持读取符号链接：${path}</string>
     <string name="file_symbolic_link_copy_not_supported">暂不支持复制或打包符号链接，已跳过此项</string>
     <string name="file_write_incomplete">文件写入未完成</string>
@@ -189,8 +332,7 @@
     <string name="message_task_device_disconnected">设备已断开连接</string>
     <string name="message_task_source_device_disconnected">源设备已断开连接</string>
     <string name="message_task_target_device_disconnected">目标设备已断开连接</string>
-    <string name="message_task_source_device_webrtc_disabled">源设备未启用 WebRTC 文件传输</string>
-    <string name="webrtc_pro_only">WebRTC 文件传输仅在 FolderSpan Pro 中提供。</string>
+    <string name="message_task_source_device_unavailable">源设备不可用</string>
     <string name="message_task_source_share_session_expired">源共享会话已失效</string>
     <string name="message_task_target_share_session_expired">目标共享会话已失效</string>
     <string name="message_task_source_network_disconnected">来源网络已断开连接</string>
@@ -220,27 +362,6 @@
     <string name="network_region_label">区域</string>
     <string name="network_force_path_style_label">强制路径样式</string>
     <string name="network_token_label">令牌</string>
-    <string name="webrtc_label">跨网设备</string>
-    <string name="ui_cross_network_management">跨网管理</string>
-    <string name="webrtc_room_id_label">Room ID</string>
-    <string name="webrtc_stun_url_label">STUN URL</string>
-    <string name="webrtc_turn_url_label">TURN URL（多个用分号分隔）</string>
-    <string name="webrtc_invalid_ice_url">ICE 地址无效，请检查协议、主机、端口和传输参数</string>
-    <string name="webrtc_ice_failed_without_turn">无法建立可用的 ICE 路径；未配置 TURN 中继</string>
-    <string name="webrtc_ice_failed_turn_credentials">无法建立可用的 ICE 路径；TURN 凭据不完整，请检查中继配置</string>
-    <string name="webrtc_ice_failed_check_services">无法建立可用的 ICE 路径；请检查 STUN/TURN 服务可达性、凭据和网络策略</string>
-    <string name="webrtc_ice_server_unreachable">ICE 服务曾报告无法访问（701），请检查服务地址、网络访问和 TLS 证书</string>
-    <string name="webrtc_ice_server_auth_rejected">ICE 服务曾报告认证或访问被拒绝</string>
-    <string name="webrtc_ice_recovery_timeout">ICE 恢复超过 30 秒，连接已关闭，请重新连接设备</string>
-    <string name="webrtc_ice_candidate_limit_exceeded">远端 ICE 待处理候选超过安全上限，连接已关闭</string>
-    <string name="webrtc_waiting_for_peer_approval">等待对端批准</string>
-    <string name="webrtc_ice_negotiating">ICE 协商中</string>
-    <string name="webrtc_establishing_data_channel">数据通道建立中</string>
-    <string name="webrtc_disconnected">已断开</string>
-    <string name="webrtc_not_in_room">未加入房间</string>
-    <string name="webrtc_waiting_to_join_room">等待加入房间</string>
-    <string name="webrtc_left_room">已离开房间</string>
-    <string name="ui_official">房间</string>
     <string name="ui_web_client">Web 客户端</string>
     <string name="ui_ignore_file">ignore 文件</string>
     <string name="ui_known_hosts_optional">known_hosts（可选，高级）</string>
@@ -325,7 +446,6 @@
     <string name="ui_keep_current_edits">保留当前编辑</string>
     <string name="ui_keep_files">保留文件</string>
     <string name="ui_keep_folder">保留文件夹</string>
-    <string name="ui_signaling">信令：</string>
     <string name="ui_trust_connect">信任并连接</string>
     <string name="ui_information">信息</string>
     <string name="ui_modify_initialization_vector_size">修改初始化向量大小</string>
@@ -478,11 +598,9 @@
     <string name="ui_synchronize_network_storage_configuration">同步网络存储配置。</string>
     <string name="ui_synchronize_automatic_synchronization_task_configuration">同步自动同步任务配置。</string>
     <string name="ui_synchronize_device_access_roles_permissions">同步设备访问角色与权限。</string>
-    <string name="ui_synchronize_room_configurations_remote_connections">同步远程连接的房间配置。</string>
     <string name="ui_transmission_between_devices_same_network">同网设备传输</string>
     <string name="ui_name">名称</string>
     <string name="ui_name_cannot_empty">名称不能为空</string>
-    <string name="ui_name_cannot_exceed_arg0_characters">名称不能超过 ${arg0} 个字符</string>
     <string name="ui_start">启动</string>
     <string name="ui_enable_ftps">启用 FTPS</string>
     <string name="ui_after_enabling_password_you_can_clear_old_authorization_require">启用密码后，可以清理旧授权并要求设备重新验证；也可以保留旧授权，已授权设备将继续无需输入新密码。</string>
@@ -557,8 +675,7 @@
     <string name="ui_device_directory_will_traversed_local_copy_task_will_created">将遍历设备目录，并为每个选中设备和每个展开后的条目创建下载到本地的复制任务。</string>
     <string name="ui_device_directory_will_traversed_expanded_entries_each_selected_device">将遍历设备目录，并删除每个选中设备上的展开条目，删除后不可恢复。</string>
     <string name="ui_lan_discovery_device_connection_only_used_when_required_software">局域网发现和设备连接只在软件功能需要时使用。</string>
-    <string name="ui_network_capabilities_used_lan_device_discovery_file_sharing_links">网络传输说明：局域网发现、设备连接、链接分享、远端文件、同步与备份、WebRTC、MCP 和 Runtime 会按实际操作使用网络。范围由你的指令、任务规则和授权决定；请只连接可信设备与服务，并妥善保管分享链接、密码、私钥、网盘授权及自动化访问凭据。</string>
-    <string name="ui_expand_ice_turn">展开 ICE / TURN</string>
+    <string name="ui_network_capabilities_used_lan_device_discovery_file_sharing_links">网络传输说明：局域网发现、设备连接、链接分享、远端文件、同步与备份、MCP 和 Runtime 按你的指令、任务规则和授权使用网络。Web 版与已登录的管理宿主共用一个设备身份和房间席位。宿主与对端设备之间复制文件时，浏览器用于审批、控制任务和查看进度与结果，文件正文不经过浏览器。从浏览器本机向对端导入文件或将对端文件导出到浏览器本机时，文件分块经过宿主，宿主可读取文件内容。传输速度受浏览器与宿主、宿主与对端两段带宽限制，宿主可能需要临时存储空间。你可取消传输，系统会清理相关临时文件，已写入的文件不会自动撤回。关闭页面或切换宿主可能中断传输。请只连接可信设备与服务，并妥善保管分享链接、密码、私钥、网盘授权及自动化访问凭据。</string>
     <string name="ui_expand_directory_candidates">展开目录候选</string>
     <string name="ui_properties">属性</string>
     <string name="ui_toolbox">工具箱</string>
@@ -674,7 +791,6 @@
     <string name="ui_execution_records_cleared">已清空执行记录</string>
     <string name="ui_recent_searches_cleared">已清空最近搜索</string>
     <string name="ui_used">已用</string>
-    <string name="ui_logged_user">已登录用户</string>
     <string name="ui_signed_device">已登录的设备</string>
     <string name="ui_already_have_account">已经有账号？</string>
     <string name="ui_pinned">已置顶</string>
@@ -709,7 +825,6 @@
     <string name="ui_current_location">当前位置</string>
     <string name="ui_current_match">当前匹配项</string>
     <string name="ui_current_platform_does_not_support_system_sharing">当前平台不支持系统分享</string>
-    <string name="ui_current_room">当前房间</string>
     <string name="ui_currently_unable_enter_data_editing_please_reload_first">当前无法进入资料编辑，请先重新加载。</string>
     <string name="ui_there_currently_no_device_records_display">当前没有可展示的设备记录。</string>
     <string name="ui_there_currently_no_settings_display_please_try_again_later">当前没有可显示的设置，请稍后重试。</string>
@@ -736,10 +851,6 @@
     <string name="ui_i_have_read_agree_following_terms">我已阅读并同意以下条款</string>
     <string name="ui_my_network_disk">我的网盘</string>
     <string name="ui_my_account">我的账号</string>
-    <string name="ui_room_information">房间信息</string>
-    <string name="ui_room_name">房间名称</string>
-    <string name="ui_all_selected_rooms_have_been_unpinned">所选房间已全部取消置顶</string>
-    <string name="ui_all_selected_rooms_have_been_pinned_top">所选房间已全部置顶</string>
     <string name="ui_selected_items_pinned">所选项目已固定</string>
     <string name="ui_selected_item_already_your_collection">所选项目已存在收藏中</string>
     <string name="ui_manual">手动</string>
@@ -772,7 +883,6 @@
     <string name="ui_publish_current_file_directory_temporary_access_link_other_party">把当前文件或目录发布成临时访问链接，对方打开浏览器就能下载或查看。</string>
     <string name="ui_publish_files_directories_temporary_access_links_other_devices_download">把文件或目录发布成临时访问链接，让其他设备通过浏览器下载或查看。</string>
     <string name="ui_organize_repetitive_tasks_into_clear_processes_reuse_commonly_used">把重复任务整理成清晰流程，也能复用常用模板。</string>
-    <string name="ui_folding_ice_turn">折叠 ICE / TURN</string>
     <string name="ui_reject">拒绝</string>
     <string name="ui_reject_0">拒绝(0)</string>
     <string name="ui_connection_refused">拒绝连接</string>
@@ -800,7 +910,6 @@
     <string name="ui_search">搜索</string>
     <string name="ui_search_filter">搜索与筛选</string>
     <string name="ui_search_filter_synchronization_tasks">搜索与筛选同步任务</string>
-    <string name="ui_search_filter_rooms">搜索与筛选房间</string>
     <string name="ui_search_filter_collections">搜索与筛选收藏</string>
     <string name="ui_search_filter_web">搜索与筛选网络</string>
     <string name="ui_search_bookmarks">搜索书签</string>
@@ -809,7 +918,6 @@
     <string name="ui_search_name_host">搜索名称或 Host</string>
     <string name="ui_search_name_path">搜索名称或路径</string>
     <string name="ui_search_replace">搜索和替换</string>
-    <string name="ui_search_room_name_websocket_address_room_id_source">搜索房间名、WebSocket 地址、Room ID 或来源</string>
     <string name="ui_search_plugin">搜索插件</string>
     <string name="ui_search_files">搜索文件</string>
     <string name="ui_search_direction">搜索方向</string>
@@ -874,9 +982,8 @@
     <string name="ui_new_product_express">新品速递</string>
     <string name="ui_create_new_action">新增</string>
     <string name="ui_add_bookmark">新增书签</string>
-    <string name="ui_add_new_task">新增任务</string>
+    <string name="ui_add_new_task">新建任务</string>
     <string name="ui_failed_add">新增失败</string>
-    <string name="ui_add_new_room">新增房间</string>
     <string name="ui_add_extension">新增扩展名</string>
     <string name="ui_add_new_permissions">新增权限</string>
     <string name="ui_new_type">新增类型</string>
@@ -904,7 +1011,6 @@
     <string name="ui_nickname_optional">昵称（选填）</string>
     <string name="ui_show_invisible_characters">显示不可见字符</string>
     <string name="ui_display_format">显示与格式</string>
-    <string name="ui_show_webrtc_page_sidebar">显示侧边栏中的跨网设备</string>
     <string name="ui_show_sync_page_sidebar">显示侧边栏中的同步页面</string>
     <string name="ui_show_web_pages_sidebar">显示侧边栏中的网络页面</string>
     <string name="ui_show_device_page_sidebar">显示侧边栏中的局域网设备</string>
@@ -968,7 +1074,6 @@
     <string name="ui_service_port">服务端口</string>
     <string name="ui_not_saved">未保存</string>
     <string name="ui_upload_not_allowed">未允许上传</string>
-    <string name="ui_no_rooms_deleted">未删除任何房间</string>
     <string name="ui_unnamed">未命名</string>
     <string name="ui_unnamed_sync">未命名同步</string>
     <string name="legacy_profile_device_not_found_marker">未找到设备</string>
@@ -998,7 +1103,6 @@
     <string name="ui_source_endpoint_unavailable_path_cannot_selected">来源端点不可用，无法选择路径</string>
     <string name="ui_source_type">来源类型</string>
     <string name="ui_source_path">来源路径</string>
-    <string name="webrtc_source_prefix">来源：</string>
     <string name="ui_other_apps">来自其他应用</string>
     <string name="ui_plugin_author">来自插件作者</string>
     <string name="ui_release_switch_previous_page">松开切换到上一页</string>
@@ -1023,6 +1127,11 @@
     <string name="ui_it_helps_you_draft_reply_based_content_email_can">根据邮件内容帮你起草回复，也能调整语气和翻译内容。</string>
     <string name="ui_new_shared_file_detected">检测到新的分享文件。</string>
     <string name="ui_password_link_detected">检测到链接内密码</string>
+    <string name="onboarding_share_accepted">已同意接收</string>
+    <string name="onboarding_share_declined">已拒绝接收</string>
+    <string name="onboarding_folder_pasted">已粘贴到本地</string>
+    <string name="onboarding_replay">再试一次</string>
+    <string name="onboarding_link_copied">链接已复制（演示）</string>
     <string name="ui_welcome_folderspan">欢迎使用 FolderSpan</string>
     <string name="ui_regular_expression_error">正则表达式错误</string>
     <string name="profile_deleting">正在删除...</string>
@@ -1196,7 +1305,6 @@
     <string name="ui_editor_search_history">编辑器搜索历史</string>
     <string name="ui_edit_key">编辑密钥</string>
     <string name="ui_edit_key_algorithm">编辑密钥算法</string>
-    <string name="ui_edit_room">编辑房间</string>
     <string name="ui_edit_summary_algorithm">编辑摘要算法</string>
     <string name="ui_edit_port">编辑端口</string>
     <string name="ui_editing_algorithm">编辑算法</string>
@@ -1414,14 +1522,11 @@
     <string name="ui_connection_failed_please_check_network_connection_device_status">连接失败，请检查网络连接或设备状态</string>
     <string name="ui_connection_failed_browser_cannot_access_target_service_check_endpoint">连接失败：浏览器无法访问目标服务（请检查 endpoint / CORS / HTTPS 证书）</string>
     <string name="ui_connection_successful">连接成功</string>
-    <string name="ui_connecting_rooms">连接房间</string>
     <string name="ui_lost_connection">连接断开</string>
     <string name="ui_connect_new_devices">连接新设备</string>
     <string name="ui_connection_method">连接方式</string>
-    <string name="ui_connection_status">连接状态</string>
     <string name="ui_connect_network_devices">连接网络设备</string>
     <string name="ui_connection_refused_please_reconnect">连接被拒绝，请重新连接。</string>
-    <string name="ui_connect_devices">连接设备</string>
     <string name="ui_after_connecting_device_browse_remote_directory_directly_copy_move">连接另一台设备后，可以直接浏览它的文件。试着把一个文件夹复制到本机。</string>
     <string name="ui_append_file">追加文件</string>
     <string name="ui_exit">退出</string>
@@ -1438,7 +1543,6 @@
     <string name="ui_choose_share_files">选择分享文件</string>
     <string name="ui_select_device_same_network_send_files">点击同一网络中的接收设备</string>
     <string name="ui_select_connected_device_enter_remote_file">点击已连接的设备，浏览它的文件</string>
-    <string name="ui_select_room">选择房间</string>
     <string name="ui_select_receiving_directory">选择接收目录</string>
     <string name="ui_select_favorites">选择收藏</string>
     <string name="ui_select_file">选择文件</string>
@@ -1466,7 +1570,6 @@
     <string name="ui_email">邮箱</string>
     <string name="ui_partially_successful">部分成功</string>
     <string name="ui_configure_sidebar_display_switch">配置侧边栏显示开关</string>
-    <string name="ui_configuration_exception">配置异常</string>
     <string name="ui_configure_quick_sharing_service_settings">配置快捷分享服务设置</string>
     <string name="ui_configure_file_sharing_service_settings">配置文件共享服务设置</string>
     <string name="ui_redo">重做</string>
@@ -1488,7 +1591,6 @@
     <string name="ui_share_link">链接方式分享</string>
     <string name="ui_link_based_file_sharing_service_still_running_do_you">链接方式分享文件服务仍在运行，是否继续？</string>
     <string name="ui_error">错误</string>
-    <string name="webrtc_error_prefix">错误：</string>
     <string name="ui_interval">间隔</string>
     <string name="ui_interval_minutes">间隔分钟</string>
     <string name="ui_descending_order">降序</string>
@@ -1540,7 +1642,6 @@
     <string name="ui_arg0_rating">${arg0} 评分</string>
     <string name="editor_signed_byte_delta_arg0_arg1">${arg0}${arg1} 字节</string>
     <string name="ui_arg0_still_not_authorized">${arg0}仍未授权</string>
-    <string name="ui_arg0_devices">${arg0}台设备</string>
     <string name="ui_arg0_not_available_current_platform_runtime">${arg0}在当前平台或运行方式下不可用</string>
     <string name="ui_arg0_authorization_denied">${arg0}授权被拒绝</string>
     <string name="ui_arg0_items">${arg0}项</string>
@@ -1568,7 +1669,6 @@
     <string name="ui_change_scope_arg0">变更范围（${arg0}）</string>
     <string name="ui_request_root_startup_arg0">启动时请求 Root: ${arg0}</string>
     <string name="ui_failed_start_simple_sharing_service_arg0">启动简易分享服务失败: ${arg0}</string>
-    <string name="ui_online_arg0_station">在线 ${arg0} 台</string>
     <string name="ui_max_devices_arg0">最多 ${arg0} 台设备</string>
     <string name="ui_basic_statistics_arg0">基础统计 · ${arg0}</string>
     <string name="ui_failed_arg0">失败 (${arg0})</string>
@@ -1636,7 +1736,6 @@
     <string name="ui_copy_arg0_this_device">把“${arg0}”复制到这台设备？</string>
     <string name="ui_line_break_arg0_arg1">换行：${arg0}${arg1}</string>
     <string name="ui_search_filter_synchronization_tasks_currently_arg0_conditions">搜索与筛选同步任务，当前${arg0}个条件</string>
-    <string name="ui_search_filter_rooms_current_arg0_conditions">搜索与筛选房间，当前${arg0}个条件</string>
     <string name="ui_search_filter_collections_current_arg0_conditions">搜索与筛选收藏，当前${arg0}个条件</string>
     <string name="ui_search_filter_network_currently_arg0_conditions">搜索与筛选网络，当前${arg0}个条件</string>
     <string name="ui_search_filter_current_arg0_conditions">搜索与筛选，当前${arg0}个条件</string>
@@ -1673,7 +1772,6 @@
     <string name="ui_you_sure_you_want_delete_selected_arg0_devices">确定要删除已选 ${arg0} 台设备吗？</string>
     <string name="ui_you_sure_you_want_delete_arg0_tasks">确认删除 ${arg0} 个任务？</string>
     <string name="ui_confirm_deletion_task_arg0">确认删除任务：${arg0}？</string>
-    <string name="ui_you_sure_you_want_delete_selected_arg0_rooms">确认删除已选 ${arg0} 个房间吗？</string>
     <string name="ui_you_sure_you_want_delete_selected_arg0_bookmarks">确认删除选中的 ${arg0} 个书签吗？</string>
     <string name="ui_page_arg0_arg1">第 ${arg0} / ${arg1} 页</string>
     <string name="ui_line_arg0">第 ${arg0} 行</string>
@@ -1858,11 +1956,9 @@
     <string name="transfer_device_directory_walk_failed">${device} 目录遍历失败：${path}：${detail}</string>
     <string name="transfer_select_connected_device">请先选择至少一台已连接设备</string>
     <string name="validation_field_required">${field} 不能为空</string>
-    <string name="dialog_delete_named_item">确认删除“${name}”吗？</string>
     <string name="ui_entries_failed"> 个条目失败</string>
     <string name="ui_android_devices">Android设备</string>
     <string name="ui_pc_equipment">PC设备</string>
-    <string name="ui_webrtc_room_connection_parameters_not_available">WebRTC 房间连接参数不可用</string>
     <string name="ui_ios_devices">iOS设备</string>
     <string name="ui_upload_progress">上传进度</string>
     <string name="ui_download_progress">下载进度</string>
@@ -2004,12 +2100,9 @@
     <string name="ui_arg0_arg1_speed_arg2">(${arg0}/${arg1}), 速度 ${arg2}, </string>
     <string name="ui_http_device_heartbeat_failed_disconnected_id_arg0_message_arg1">HTTP 设备心跳失败，断开连接: id=${arg0}, message=${arg1}</string>
     <string name="ui_http_device_connection_failed_id_arg0_host_arg1_arg2">TLS 会话设备连接失败: id=${arg0}, host=${arg1}:${arg2}, </string>
-    <string name="ui_webrtc_auto_approval_failed_failed_generate_access_token_device">WebRTC 自动批准失败：未能为设备 ${arg0} 生成访问令牌</string>
-    <string name="ui_webrtc_connection_approval_failed_failed_generate_access_token_device">WebRTC 连接批准失败：未能为设备 ${arg0} 生成访问令牌</string>
     <string name="ui_task_execution_exception_taskkey_arg0">任务执行异常: taskKey=${arg0}</string>
     <string name="ui_transfer_progress_arg0">传输进度 ${arg0} </string>
     <string name="ui_transfer_progress_arg0_arg1_arg2_speed_arg3_remaining_arg4">传输进度 ${arg0} (${arg1}/${arg2}), 速度 ${arg3}, 剩余 ${arg4}</string>
-    <string name="ui_failed_save_webrtc_room_arg0">保存 WebRTC 房间失败: ${arg0}</string>
     <string name="ui_failed_save_network_disk_arg0">保存网络磁盘失败: ${arg0}</string>
     <string name="ui_shared_short_polling_session_canceled_deviceid_arg0">共享短轮询会话已取消: deviceId=${arg0}</string>
     <string name="ui_shared_short_polling_session_ended_closed_deviceid_arg0">共享短轮询会话已结束并关闭: deviceId=${arg0}</string>
@@ -2030,7 +2123,6 @@
     <string name="ui_failed_delete_task_failure_item_file_taskkey_arg0_path">删除任务失败项文件失败: taskKey=${arg0}, path=${arg1}</string>
     <string name="ui_delete_source_arg0">删除源${arg0}</string>
     <string name="ui_failed_delete_network_disk_arg0">删除网络磁盘失败: ${arg0}</string>
-    <string name="ui_failed_load_webrtc_room_arg0">加载 WebRTC 房间失败: ${arg0}</string>
     <string name="ui_failed_load_network_disk_arg0">加载网络磁盘失败: ${arg0}</string>
     <string name="ui_initiate_shared_short_polling_deviceid_arg0_host_arg1_arg2">发起共享短轮询: deviceId=${arg0}, host=${arg1}:${arg2}</string>
     <string name="ui_copy_arg0">复制${arg0}</string>
@@ -2040,17 +2132,13 @@
     <string name="ui_skipped_arg0">已跳过：${arg0}</string>
     <string name="ui_start_deleting_files_arg0">开始删除文件: ${arg0}</string>
     <string name="ui_start_copying_files_arg0_arg1">开始复制文件: ${arg0} -&gt; ${arg1}</string>
-    <string name="ui_batch_deletion_webrtc_rooms_failed_arg0">批量删除 WebRTC 房间失败: ${arg0}</string>
-    <string name="ui_batch_update_webrtc_room_top_status_failed_arg0">批量更新 WebRTC 房间置顶状态失败: ${arg0}</string>
     <string name="ui_file_drag_drop_device_does_not_exist_arg0">文件拖拽: 设备不存在 (${arg0})</string>
-    <string name="ui_failed_update_webrtc_room_arg0">更新 WebRTC 房间失败: ${arg0}</string>
     <string name="ui_failed_update_network_disk_arg0">更新网络磁盘失败: ${arg0}</string>
     <string name="ui_replacement_arg0_failed_path_arg1">替换${arg0}失败: path=${arg1}</string>
     <string name="ui_replacement_arg0_failed_path_arg1_taskkey_arg2">替换${arg0}失败: path=${arg1}, taskKey=${arg2}</string>
     <string name="ui_insufficient_permissions_arg0_please_check_remote_device_authorization_system">权限不足：${arg0}。请检查远端设备授权或系统文件权限。</string>
     <string name="ui_creating_folder_arg0">正在创建文件夹：${arg0}</string>
     <string name="ui_creating_empty_file_arg0">正在创建空文件：${arg0}</string>
-    <string name="ui_browser_webrtc_prohibits_sending_device_ping_target_arg0_arg1">浏览器 WebRTC 禁止发送设备 Ping: target=${arg0}:${arg1}</string>
     <string name="ui_target_arg0_not_online">目标${arg0}不在线</string>
     <string name="ui_target_arg0_does_not_exist">目标${arg0}不存在</string>
     <string name="ui_target_arg0_not_connected">目标${arg0}未连接</string>
@@ -2084,7 +2172,6 @@
     <string name="message_task_remote_resume_waiting">已恢复，等待继续复制</string>
     <string name="ui_select_at_least_one_character_group">请至少启用一种字符组。</string>
     <string name="ui_current_login_has_expired_please_log_again">当前登录已失效，请重新登录。</string>
-    <string name="ui_operation_failed_please_try_again_later">操作失败，请稍后重试。</string>
     <string name="ui_no_profile_yet">暂无简介</string>
     <string name="ui_unable_save_settings_this_time_please_try_again_later">暂时无法保存设置，请稍后重试。</string>
     <string name="ui_unable_delete_settings_this_time_please_try_again_later">暂时无法删除设置，请稍后重试。</string>
@@ -2095,7 +2182,6 @@
     <string name="ui_unable_read_settings_moment_please_try_again_later">暂时无法读取设置，请稍后重试。</string>
     <string name="ui_uncategorized">未分类</string>
     <string name="ui_unnamed_plugin">未命名插件</string>
-    <string name="ui_unnamed_user">未命名用户</string>
     <string name="ui_unnamed_setting">未命名设置</string>
     <string name="ui_no_account_number_provided">未提供账号编号</string>
     <string name="ui_no_email_provided">未提供邮箱</string>
@@ -2105,9 +2191,6 @@
     <string name="ui_device_missing_available_sync_target">该设备缺少可用的同步目标。</string>
     <string name="ui_this_setting_does_not_support_synchronization">该设置不支持同步。</string>
     <string name="ui_this_setting_has_not_yet_been_written_locally">该设置尚未写入本地。</string>
-    <string name="ui_please_log_before_continuing">请先登录后再继续。</string>
-    <string name="ui_log_in_before_connecting_official_webrtc_room">请先登录，再连接房间。</string>
-    <string name="ui_device_id_required_for_official_webrtc_room">当前设备信息不完整，无法连接房间。</string>
     <string name="permission_login_startup_title">开机启动</string>
     <string name="permission_login_startup_description">允许 FolderSpan 在当前用户登录系统后自动启动</string>
     <string name="ui_other_party_refused_receive">对方拒绝接收</string>
@@ -2524,10 +2607,6 @@
     <string name="ui_invalid_discovery_device_id">无效的发现设备 ID</string>
     <string name="ui_sftp_known_hosts_unparseable_connection_rejected">known_hosts 无法解析，拒绝连接</string>
     <string name="ui_sftp_host_key_confirmation_required">首次连接需要确认服务器指纹，请打开应用确认，或填写已核验的 known_hosts 条目。</string>
-    <string name="ui_webrtc_only_host_can_approve_browser_connection">只有应用主机可以批准浏览器连接</string>
-    <string name="ui_webrtc_configured_file_share_access_key_required">需要已配置的文件分享访问密钥</string>
-    <string name="ui_webrtc_client_token_header_required">信令客户端令牌必须通过请求头发送</string>
-    <string name="ui_webrtc_client_token_missing">缺少信令客户端令牌</string>
     <string name="ui_tls_identity_file_invalid">TLS 身份文件无效、已损坏、版本不受支持或认证失败</string>
     <string name="ui_persisted_tls_identity_parse_failed_reset_rejected">无法解析已持久化的 TLS 身份，拒绝自动重置</string>
     <string name="ui_persisted_tls_identity_invalid">已持久化的 TLS 身份无效</string>
@@ -2552,9 +2631,6 @@
     <string name="ui_device_auto_connection_tls_fingerprint_missing_manual_review">自动连接设备缺少 TLS 指纹，转人工确认</string>
     <string name="ui_device_auto_connection_saved_tls_fingerprint_missing_manual_review">自动连接设备缺少已保存 TLS 指纹，转人工确认</string>
     <string name="ui_device_auto_connection_tls_fingerprint_mismatch">自动连接设备 TLS 指纹不匹配，拒绝连接</string>
-    <string name="ui_http_webrtc_join_failed">HTTP WebRTC join 失败</string>
-    <string name="ui_http_webrtc_send_failed">HTTP WebRTC send 失败</string>
-    <string name="ui_http_webrtc_leave_failed">HTTP WebRTC leave 失败</string>
     <string name="ui_sftp_server_side_copy_unsupported">SFTP 服务器不支持 copy-file 扩展，无法执行服务端复制</string>
     <string name="ui_sftp_server_rejected_copy_file_extension">SFTP 服务器拒绝 copy-file 扩展</string>
     <string name="ui_sftp_open_directory_failed">打开目录失败</string>
@@ -2594,12 +2670,7 @@
     <string name="ui_tls_identity_temp_file_sync_failed">同步 TLS 身份临时文件失败</string>
     <string name="ui_tls_identity_temp_file_descriptor_close_failed">关闭 TLS 身份临时文件描述符失败</string>
     <string name="ui_tls_identity_temp_file_cleanup_after_write_failure_failed">TLS 身份写入失败，且无法清理临时文件</string>
-    <string name="ui_webrtc_file_operation_failed">文件操作失败</string>
-    <string name="ui_browser_webrtc_connection_address_incomplete">浏览器 WebRTC 连接地址不完整</string>
-    <string name="ui_browser_webrtc_secure_page_requires_http_signaling">浏览器 WebRTC 页面必须是安全上下文，设备信令地址必须使用 HTTP</string>
-    <string name="ui_join_webrtc_room_first">请先加入 WebRTC 房间</string>
-    <string name="ui_device_no_longer_in_current_room">设备已不在当前房间中</string>
-    <string name="ui_cannot_connect_webrtc_device_rejoin_room">暂时无法连接这台设备，请重新加入房间后再试。</string>
+    <string name="ui_device_file_operation_failed">文件操作失败</string>
     <string name="ui_share_short_poll_failed">共享短轮询失败</string>
     <string name="ui_paste_clipboard_files">粘贴剪贴板文件</string>
     <string name="ui_clipboard_file_paste_permission_denied">当前位置不允许粘贴文件</string>
@@ -2691,7 +2762,6 @@
     <string name="device_message_copy">复制消息</string>
     <string name="ui_device_renaming_failed_arg0">设备重命名失败: ${arg0}</string>
     <string name="error_device_file_name_empty">文件名称不能为空</string>
-    <string name="ui_remote_device_id_cannot_be_empty">远端 Device ID 不能为空</string>
     <string name="ui_remote_sharing_does_not_support_direct_query_of_file_information">远程共享不支持直接查询文件信息</string>
     <string name="ui_remove_bookmark_error_arg0">删除书签异常: ${arg0}</string>
     <string name="ui_remove_client_count_arg0">删除（客户端）: count=${arg0}</string>
@@ -2701,7 +2771,6 @@
     <string name="ui_device_file_range_reading_failed_arg0">设备读取文件范围失败: ${arg0}</string>
     <string name="ui_missing_metadata_for_archiving_uploads">缺少归档上传元数据</string>
     <string name="ui_access_request_denied">访问请求已被拒绝</string>
-    <string name="ui_webrtc_signaling_arg0_payloadlen_arg1">WebRTC信令发送: ${arg0} payloadLen=${arg1}</string>
     <string name="ui_read_data_with_length_exceeding_the_request_length">读取长度超过请求长度</string>
     <string name="ui_upload_path_exceeds_shared_directory_or_contains_symbolic_links">上传路径越过共享目录或包含符号链接</string>
     <string name="ui_get_bookmark_failed_arg0">获取书签失败: ${arg0}</string>
@@ -2720,14 +2789,12 @@
     <string name="ui_device_query_failed_arg0">设备查询文件失败: ${arg0}</string>
     <string name="ui_remote_reject_issuing_access_token">远端拒绝签发访问令牌</string>
     <string name="ui_device_session_write_stream_failed_arg0_path_arg1_message_arg2">设备会话写流失败: stream=${arg0} path=${arg1} message=${arg2}</string>
-    <string name="ui_remote_rejected_connection_request">远端拒绝了连接请求</string>
     <string name="ui_webdav_creates_a_directory_arg0">WebDav 创建目录开始: ${arg0}</string>
     <string name="ui_device_session_read_stream_completed_arg0_path_arg1">设备会话读流完成: stream=${arg0} path=${arg1}</string>
     <string name="ui_send_file_stream_control_message_successfully_remote_arg0_transferid_arg1">发送文件流控制消息成功: remote=${arg0} transferId=${arg1} type=PayloadComplete</string>
     <string name="ui_download_script">下载脚本</string>
     <string name="ui_create_a_bookmark_error_arg0">创建书签异常: ${arg0}</string>
     <string name="ui_device_session_open_unauthorized_stream_arg0_kind_arg1">设备会话 OPEN 未授权: stream=${arg0} kind=${arg1}</string>
-    <string name="ui_http_webrtc_signaling_connection_is_canceled_arg0">HTTP WebRTC 信令连接已取消: ${arg0}</string>
     <string name="ui_cleanup_incomplete_uploads_failed">清理未完成上传失败</string>
     <string name="ui_long_flow_upload_failed_preparing_to_rollback_slices_to_complete_arg0">长流上传分段失败，准备回退分片补齐: ${arg0}</string>
     <string name="ui_backup_read_length_mismatch">备份读取长度不匹配</string>
@@ -2784,7 +2851,6 @@
     <string name="ui_no_recoverable_edit_records">没有可恢复的编辑记录</string>
     <string name="ui_shared_root_directory_cannot_be_deleted">共享根目录不能删除</string>
     <string name="ui_device_retrieves_bookmark_failure_arg0">设备获取书签失败: ${arg0}</string>
-    <string name="ui_webrtc_signaling_connection_is_canceled_arg0">WebRTC信令连接已取消: ${arg0}</string>
     <string name="ui_directory_error">目录错误</string>
     <string name="ui_long_flow_download_segment_stop_arg0">长流下载分段停止: ${arg0}</string>
     <string name="ui_ftp_list_failed_arg0">FTP 列表失败: ${arg0}</string>
@@ -2811,7 +2877,6 @@
     <string name="ui_failed_to_retrieve_file_information_by_path_http_arg0_arg1">按路径获取文件信息失败: HTTP ${arg0} ${arg1}</string>
     <string name="ui_shared_root_directory_cannot_be_renamed">共享根目录不能重命名</string>
     <string name="ui_read_the_target_directory_failed">读取目标目录失败</string>
-    <string name="ui_the_webrtc_gateway_is_not_initialized">房间服务尚未就绪，请稍后重试。</string>
     <string name="ui_search_range_exceeds_the_file">搜索范围超出文件</string>
     <string name="ui_the_percentage_must_be_between_0_and_100">百分比必须在 0 到 100 之间</string>
     <string name="ui_save_before_verifying_file_version">保存前无法验证文件版本</string>
@@ -2845,7 +2910,6 @@
     <string name="ui_link_share_script_completed">完成!</string>
     <string name="ui_shared_small_files_archive_files_arg0_remaining_arg1">共享小文件归档未命中: files=${arg0}, remaining=${arg1}, </string>
     <string name="ui_read_file_range_length_mismatch_expect_arg0_actual_arg1_range_arg2_arg3">读取文件范围长度不匹配: expect=${arg0}, actual=${arg1}, range=${arg2}-${arg3}</string>
-    <string name="ui_webrtc_signaling_connection_ended_arg0">WebRTC信令连接结束: ${arg0}</string>
     <string name="ui_the_file_is_being_loaded">正在加载文件</string>
     <string name="ui_link_sharing_ticket_has_been_exchanged_clientid_arg0">链接分享 ticket 已兑换: clientId=${arg0}</string>
     <string name="ui_device_session_receives_goaway">设备会话收到 GOAWAY</string>
@@ -2858,7 +2922,6 @@
     <string name="ui_the_network_storage_connection_has_failed">网络存储连接已失效</string>
     <string name="ui_device_tls_certificate_fingerprint_does_not_match">设备 TLS 证书指纹不匹配</string>
     <string name="ui_insert_block_failed_path_arg0_idx_arg1">写入块返回失败: path=${arg0}, idx=${arg1}</string>
-    <string name="ui_the_connection_to_the_device_arg0_has_been_disconnected_please_manually">与设备 ${arg0} 的连接已断开，请手动重新连接</string>
     <string name="legacy_task_progress_percent_pattern">(?:复制|上传|下载|传输)进度\s+([0-9]+(?:\.[0-9]+)?)%</string>
     <string name="ui_open_arg0_in_the_browser">在浏览器中打开 ${arg0}</string>
     <string name="ui_file_details">文件详情</string>
@@ -2904,7 +2967,6 @@
     <string name="ui_shared_read_range_request_exception">共享读取范围请求异常</string>
     <string name="ui_rename_information_cannot_be_empty">重命名信息不能为空</string>
     <string name="ui_webdav_upload_failed_http_arg0_arg1">WebDav 上传失败: HTTP ${arg0} ${arg1}</string>
-    <string name="ui_target_device_data_channel_not_opened">目标设备数据通道未打开</string>
     <string name="ui_allowed_to_upload">已允许上传</string>
     <string name="ui_the_current_page_boundary_contains_cross_page_characters_and_direct">当前页边界包含跨页字符，不能直接修改该边界</string>
     <string name="ui_upload_target_is_not_a_directory">上传目标不是目录</string>
@@ -3012,7 +3074,6 @@
     <string name="ui_s3_copy_failed">S3 复制失败</string>
     <string name="ui_archive_header_ends_before">归档头提前结束</string>
     <string name="ui_timeout_for_file_stream_result">等待文件流结果超时</string>
-    <string name="ui_send_signal_failure_type_arg0_to_arg1_arg2">发送信令失败: type=${arg0} to=${arg1} ${arg2}</string>
     <string name="ui_replace_the_length_mismatch">替换页读取长度不匹配</string>
     <string name="ui_ignore_root_directory_arg0">忽略根目录：${arg0}</string>
     <string name="ui_device_failed_to_retrieve_file_list_arg0">设备获取文件列表失败: ${arg0}</string>
@@ -3028,8 +3089,6 @@
     <string name="ui_remote_access_token_not_issued">远端未签发访问令牌</string>
     <string name="legacy_upload_file_or_folder_request_pattern">^(.+) 请求上传文件或文件夹。$</string>
     <string name="ui_directory_created_successfully_path_arg0">创建目录成功: path=${arg0}</string>
-    <string name="webrtc_signaling_not_connected">WebRTC信令未连接</string>
-    <string name="ui_room_id_invalid_base64_url_256_bit">Room ID 无效（需 base64url 256-bit）</string>
     <string name="ui_create_a_folder">创建文件夹</string>
     <string name="ui_initialization_of_ftp_client_failed">初始化 FTP 客户端失败</string>
     <string name="ui_failed_to_delete_from_s3">S3 删除失败</string>
@@ -3049,7 +3108,6 @@
     <string name="ui_link_share_list_exception_arg0">链接分享列表异常: ${arg0}</string>
     <string name="ui_s3_bucket_cannot_be_empty">S3 Bucket 不能为空</string>
     <string name="ui_application_notification_is_visible_skip_system_notification_requestid_arg0">应用内通知已可见，跳过系统通知: requestId=${arg0}</string>
-    <string name="ui_webrtc_host_discovery_failed_arg0">WebRTC 主机发现失败: ${arg0}</string>
     <string name="ui_ftp_server_does_not_support_server_replication_arg0">FTP 服务器不支持服务端复制: ${arg0}</string>
     <string name="ui_this_content_requires_a_password_to_access">此内容需要密码才能访问</string>
     <string name="ui_root_directory_list_count_arg0">根目录列表: count=${arg0}</string>
@@ -3061,7 +3119,6 @@
     <string name="ui_heartbeat_failed_to_connect_multiple_times_within_arg0_seconds_stopping_arg1">心跳在 ${arg0} 秒内多次连接失败，停止: ${arg1}</string>
     <string name="ui_enter_the_specific_shared_directory_and_upload">请进入具体共享目录后上传</string>
     <string name="ui_device_session_transmission_close_role_arg0">设备会话传输关闭: role=${arg0}</string>
-    <string name="ui_webrtc_signaling_has_been_closed">WebRTC信令已关闭</string>
     <string name="ui_remove_bookmark_failure_http_arg0_arg1">删除书签失败: HTTP ${arg0} ${arg1}</string>
     <string name="ui_to_switch_to_https">需要切换到 HTTPS</string>
     <string name="ui_device_session_transmission_stop_role_arg0">设备会话传输停止: role=${arg0}</string>
@@ -3121,7 +3178,6 @@
     <string name="ui_maxpendingeditbytes_must_be_greater_than_0">maxPendingEditBytes 必须大于 0</string>
     <string name="ui_flow_reading_exceeds_the_devices_direct_stream_limit_arg0">流式读取范围超过设备直连长流限制: ${arg0}</string>
     <string name="ui_path_file_information_retrieval_failed_arg0">按路径获取文件信息异常: ${arg0}</string>
-    <string name="webrtc_http_signaling_not_connected">HTTP WebRTC 信令未连接</string>
     <string name="ui_webdav_download_successful_arg0">WebDav 下载成功: ${arg0}</string>
     <string name="ui_access_denied">访问被拒绝</string>
     <string name="ui_task_path_src_arg0_dest_arg1">任务路径：src=${arg0} dest=${arg1}</string>
@@ -3160,7 +3216,6 @@
     <string name="ui_upload_read_length_mismatch_expected_arg0_actual_arg1">上传读取长度不匹配: expect=${arg0}, actual=${arg1}</string>
     <string name="ui_unable_to_coordinate_reading_external_files">无法协调读取外部文件</string>
     <string name="ui_reading_metadata_for_shared_history_failed_path_arg0">读取分享历史元数据失败: path=${arg0}</string>
-    <string name="ui_data_channel_empty_timeout">数据通道排空超时</string>
     <string name="ui_shared_list_business_failed_path_arg0">共享列表业务失败: path=${arg0}, </string>
     <string name="legacy_permission_unauthorized_marker">无权</string>
     <string name="ui_no_trustworthy_metadata_for_remote_links_please_upgrade_the_remote_and_retry">无法确认远端条目是否为符号链接，已停止递归操作。请检查服务器或所用协议是否提供相关元数据。</string>
@@ -3171,7 +3226,6 @@
     <string name="ui_the_request_body_is_too_large">请求体过大</string>
     <string name="ui_ios_external_file_reading_failed_type_arg0">iOS 外部文件读取失败: type=${arg0}</string>
     <string name="ui_cancel_request">取消请求</string>
-    <string name="ui_webrtc_signaling_receiver_loop_exception_arg0">WebRTC信令接收循环异常: ${arg0}</string>
     <string name="ui_unable_to_write_to_local_file">无法写入本地文件</string>
     <string name="ui_shared_copy_failed_arg0">共享复制失败: ${arg0}</string>
     <string name="ui_webdav_stream_download_failed_arg0">WebDav 流式下载失败: ${arg0}</string>
@@ -3179,7 +3233,6 @@
     <string name="ui_upload_file_size_does_not_match">上传文件大小不匹配</string>
     <string name="ui_device_session_receives_rst_stream_arg0">设备会话收到 RST: stream=${arg0}</string>
     <string name="ui_flow_download_failed">流式下载失败</string>
-    <string name="ui_device_connection_via_webrtc_id_arg0">设备连接走 WebRTC: id=${arg0}</string>
     <string name="ui_the_current_platform_does_not_support_downloading_zip_files_you_can">当前平台暂不支持下载 ZIP，可使用脚本下载。</string>
     <string name="ui_rename_response_count_arg0">重命名响应: count=${arg0}</string>
     <string name="ui_read_path_failed">读取路径失败</string>
@@ -3199,7 +3252,6 @@
     <string name="ui_parse_history_failure_path_arg0">解析分享历史失败: path=${arg0}</string>
     <string name="error_data_size_declared_block_length_mismatch">数据大小与声明的块长度不匹配</string>
     <string name="ui_disconnected">已断开连接</string>
-    <string name="ui_official_webrtc_gateway_address_unavailable">暂时无法连接房间服务，请稍后重试。</string>
     <string name="ui_read_the_chunk_failed">读取分片失败</string>
     <string name="ui_s3_continuation_failed_the_server_returned_a_range_that_does_not_match_the">S3 续传失败: 服务端返回范围与本地偏移不一致</string>
     <string name="ui_lan_beacon_broadcast_stop">LAN beacon 广播停止</string>
@@ -3223,7 +3275,6 @@
     <string name="ui_link_download_failed_http_arg0_arg1">链接分享下载失败: HTTP ${arg0} ${arg1}</string>
     <string name="ui_added_file_content_successfully_path_arg0">追加文件内容成功: path=${arg0}</string>
     <string name="ui_read_range_length_mismatch">读取范围长度不匹配</string>
-    <string name="ui_device_connection_via_browser_webrtc_id_arg0">设备连接走浏览器 WebRTC: id=${arg0}</string>
     <string name="ui_insert_block_failed_http_arg0_arg1">写入块失败: HTTP ${arg0} ${arg1}</string>
     <string name="ui_unable_to_read_shared_files">无法读取分享文件</string>
     <string name="ui_webdav_list_start_arg0">WebDav 列表开始: ${arg0}</string>
@@ -3283,7 +3334,6 @@
     <string name="ui_request_exception_for_shared_list">共享列表请求异常</string>
     <string name="ui_work_order_uuid">工单 UUID</string>
     <string name="ui_create_directory_client_path_arg0">创建目录（客户端）: path=${arg0}</string>
-    <string name="ui_webrtc_room_connection_is_closed_please_manually_reconnect">WebRTC 房间连接已关闭，请手动重新连接</string>
     <string name="ui_create_backup_failed">创建备份失败</string>
     <string name="ui_download_zip_requires_secure_context_folderspan_uses_the_local_self_signed">下载 ZIP 需要安全上下文。FolderSpan 使用本机自签名证书，浏览器提示证书风险是预期现象，当前局域网分享不涉及第三方服务。</string>
     <string name="ui_append_file_content_error_arg0">追加文件内容异常: ${arg0}</string>
@@ -3295,7 +3345,6 @@
     <string name="ui_unable_to_write_a_complete_backup">无法写入完整备份</string>
     <string name="ui_lan_beacon_stops_listening">LAN beacon 监听停止</string>
     <string name="ui_download_file_arg0">下载文件: ${arg0}</string>
-    <string name="ui_parameter_connection_incomplete">连接参数不完整</string>
     <string name="ui_remote_rejected_file_reception">远端拒绝接收文件</string>
     <string name="ui_device_session_connect_token_missing_device_arg0_type_arg1">设备会话 Connect 未发放 token: device=${arg0} type=${arg1}</string>
     <string name="ui_request_timeout">请求超时</string>
@@ -3313,11 +3362,9 @@
     <string name="ui_file_editor_session_closed">文件编辑器会话已关闭</string>
     <string name="ui_backup_space_is_insufficient_requiring_arg0_bytes_available_arg1_bytes">备份空间不足，需要 ${arg0} 字节，可用 ${arg1} 字节</string>
     <string name="ui_device_session_read_stream_opened_arg0_path_arg1_start_arg2_end_arg3">设备会话读流打开: stream=${arg0} path=${arg1} start=${arg2} end=${arg3}</string>
-    <string name="ui_peerconnection_failed_arg0">创建 PeerConnection 失败: ${arg0}</string>
     <string name="ui_current_content_source_does_not_support_arg0">当前内容源不支持${arg0}</string>
     <string name="ui_shared_connection_result_type_arg0_token_length_arg1">共享连接结果: type=${arg0}, tokenLen=${arg1}</string>
     <string name="ui_download_task_failed">下载任务未能完成</string>
-    <string name="ui_webrtc_connection_parameters_are_incomplete">浏览器 WebRTC 连接参数不完整</string>
     <string name="ui_request_to_upload_permissions">请求上传权限</string>
     <string name="legacy_cannot_connect_to_pattern">^无法连接到 (.+): (.+)$</string>
     <string name="ui_s3_creates_a_directory_error">S3 创建目录失败</string>
@@ -3336,7 +3383,6 @@
     <string name="ui_shared_write_target_parent_path_is_not_a_directory">共享写入目标的父路径不是目录</string>
     <string name="ui_target_directory_arg0_target_dir_does_not_exist_creating_automatically">目标目录 (${arg0}TARGET_DIR) 不存在，将自动创建...</string>
     <string name="ui_missing_metadata_writing">缺少写入元数据</string>
-    <string name="ui_webrtc_signaling_connection_arg0">WebRTC信令连接中: ${arg0}</string>
     <string name="ui_s3_query_failed">S3 查询对象失败</string>
     <string name="ui_device_session_server_ends_remote_arg0_device_arg1">设备会话服务端结束: remote=${arg0} device=${arg1}</string>
     <string name="ui_unauthorized">未授权</string>
@@ -3429,7 +3475,6 @@
     <string name="ui_backing_off_for_arg0_ms_reason_arg1">退避 ${arg0} ms，原因: ${arg1}</string>
     <string name="ui_the_system_does_not_support_accessing_the_specified_path">系统分享不支持访问该路径</string>
     <string name="ui_failed_to_save_s3_resume_state_arg0">S3 保存续传状态失败: ${arg0}</string>
-    <string name="ui_add_ice_failure_remote_arg0_arg1">添加 ICE 失败: remote=${arg0} ${arg1}</string>
     <string name="ui_download_completed_arg0_result_arg1">下载完成: ${arg0} 结果=${arg1}</string>
     <string name="ui_managed_by_browser">由浏览器管理</string>
     <string name="ui_shared_target_does_not_support_replacement">共享目标不支持替换</string>
@@ -3437,7 +3482,6 @@
     <string name="ui_no_permission_to_update_bookmarks">没有权限更新书签</string>
     <string name="ui_the_current_network_endpoint_does_not_support_service_replication">当前网络端点不支持服务端复制</string>
     <string name="error_share_upload_failed">共享上传失败</string>
-    <string name="ui_http_webrtc_signaling_connection_failed">HTTP WebRTC 信令连接失败</string>
     <string name="ui_create_file_failure">创建文件失败</string>
     <string name="ui_archive_directory_length_must_be_0">归档目录长度必须为 0</string>
     <string name="ui_the_server_does_not_provide_the_total_file_size">服务器未提供文件总大小</string>
@@ -3482,7 +3526,6 @@
     <string name="ui_heartbeat_first_retry_arg0_after_failure_stop_arg1">心跳首次连接重试 ${arg0} 次后仍失败，停止: ${arg1}</string>
     <string name="ui_webdav_list_failed_arg0">WebDav 列表失败: ${arg0}</string>
     <string name="ui_no_reversible_changes">没有可撤销的修改</string>
-    <string name="webrtc_signaling_error">信令错误</string>
     <string name="ui_request_to_delete_bookmark_id_arg0">请求删除书签: id=${arg0}</string>
     <string name="ui_create_sharing_history_file_failure">创建分享历史文件失败</string>
     <string name="ui_root_service_is_not_ready">Root 服务未就绪</string>
@@ -3494,7 +3537,6 @@
     <string name="ui_device_session_client_certificate_fingerprint_mismatch_host_arg0">设备会话客户端证书指纹不匹配: host=${arg0}</string>
     <string name="editor_content_source_validation_failed">校验内容源失败</string>
     <string name="ui_long_flow_upload_range_returns_failure_path_arg0_offset_arg1">长流上传范围返回失败: path=${arg0}, offset=${arg1}</string>
-    <string name="ui_http_webrtc_signaling_connection_failed_arg0">HTTP WebRTC 信令连接失败: ${arg0}</string>
     <string name="ui_region_cannot_be_empty">S3 Region 不能为空</string>
     <string name="ui_webdav_rename_failed_arg0">WebDav 重命名失败: ${arg0}</string>
     <string name="ui_request_to_retrieve_the_bookmark">请求获取书签</string>
@@ -3503,7 +3545,6 @@
     <string name="ui_target_device_connection_not_ready">目标设备连接未就绪</string>
     <string name="ui_device_session_termination_certificate_fingerprint_does_not_match_id_arg0">设备会话连接中止: 证书指纹不匹配 id=${arg0}</string>
     <string name="ui_invalid_range_for_editing_snapshot">编辑快照读取范围无效</string>
-    <string name="ui_room_connection_is_closed">房间连接已关闭</string>
     <string name="ui_stay_on_http">留在 HTTP</string>
     <string name="ui_download_failed_from_s3">S3 下载失败</string>
     <string name="ui_ftp_creates_file_failed_arg0">FTP 创建文件失败: ${arg0}</string>
@@ -3521,7 +3562,6 @@
     <string name="ui_device_identifies_the_certificate_fingerprint_and_tls_handshake_mismatch">设备 Identify 响应中的证书指纹与 TLS 握手不一致</string>
     <string name="ui_refresh_page_to_view_latest_file_action">刷新页面查看最新文件</string>
     <string name="ui_create_device_session_client_id_arg0">创建设备会话客户端: id=${arg0}</string>
-    <string name="ui_parsing_signaling_message_failed_arg0_payloadlen_arg1">解析信令消息失败: ${arg0} payloadLen=${arg1}</string>
     <string name="ui_file_too_large_cannot_read_all_at_once_arg0_bytes_please_use_chunked_reading">文件过大，无法一次性读入内存：${arg0} bytes，请改用分块读取</string>
     <string name="ui_enable_editing_before_confirming_changes">启用编辑前必须确认修改风险</string>
     <string name="ui_s3_creates_a_directory_successfully_arg0">S3 创建目录成功: ${arg0}</string>
@@ -3603,7 +3643,6 @@
     <string name="ui_link_share_traversal_failed_arg0">链接分享遍历失败: ${arg0}</string>
     <string name="ui_remote_path_invalid">远程路径段无效</string>
     <string name="ui_regular_expressions_cannot_exceed_arg0_characters">正则表达式不能超过 ${arg0} 个字符</string>
-    <string name="ui_webrtc_signaling_arg0">WebRTC信令主动关闭: ${arg0}</string>
     <string name="ui_bookmark_operation_failed">书签操作失败</string>
     <string name="ui_replace_range_exceeds_the_limit_for_undo_history_storage_please_reduce_the">本次替换超过撤销历史存储上限，请缩小替换范围</string>
     <string name="ui_long_range_writing">等长范围写入</string>
@@ -3628,8 +3667,6 @@
     <string name="ui_device_session_file_stream_concurrency_limit_exceeded_arg0_kind_arg1">设备会话文件流超过并发上限: stream=${arg0} kind=${arg1} </string>
     <string name="ui_split_size_invalid">分片大小无效</string>
     <string name="ui_gbk_mapping_resource_incomplete">GBK 映射资源不完整</string>
-    <string name="ui_the_device_is_offline">目标设备已离线</string>
-    <string name="ui_unauthorised_webrtc_connection_request">未获授权的 WebRTC 连接请求</string>
     <string name="ui_the_range_backup_cannot_be_written">无法写入范围备份</string>
     <string name="ui_device_query_file_information_failed_arg0">设备查询文件信息失败: ${arg0}</string>
     <string name="ui_device_session_scheduling_starts">设备会话对端调度启动</string>
@@ -3639,7 +3676,6 @@
     <string name="ui_shared_renaming_of_parameters_is_invalid">共享重命名参数无效</string>
     <string name="ui_share_files_only_support_reading">分享文件仅支持读取</string>
     <string name="ui_shared_file_download_error_task_arg0_dest_arg1_error_arg2">共享文件下载异常: task=${arg0}, dest=${arg1}, error=${arg2}</string>
-    <string name="ui_http_webrtc_signaling_failed">HTTP WebRTC 信令发送失败</string>
     <string name="ui_shared_upload_target_does_not_exist_please_retry_from_the_first_block">共享上传临时目标不存在，请从首块重试</string>
     <string name="ui_the_file_is_deleted_during_upload">源文件在上传过程中消失</string>
     <string name="ui_continue_with_the_enter_key_or_press_any_other_key_to_cancel_the_operation">按回车键继续，或按任意其他键取消操作...</string>
@@ -3656,7 +3692,6 @@
     <string name="ui_upload_path_invalid">上传路径无效</string>
     <string name="ui_cannot_write_to_the_index_cache">无法写入行索引缓存</string>
     <string name="ui_device_session_rejected_connection_missing_alpn_folderspan_1_remote_arg0">设备会话拒绝连接: 缺少 ALPN folderspan/1 remote=${arg0}</string>
-    <string name="ui_webrtc_connection_failed_arg0">WebRTC信令连接失败: ${arg0}</string>
     <string name="ui_ignore_unauthorized_offer_remote_arg0">忽略未授权 offer: remote=${arg0}</string>
     <string name="ui_smb_server_does_not_support_remote_replication_arg0">SMB 服务器不支持远程复制: ${arg0}</string>
     <string name="ui_paths_and_file_names_cannot_be_empty">路径和文件名不能为空</string>
@@ -3690,12 +3725,10 @@
     <string name="ui_number_of_entries_exceeds_the_limit">归档条目数量超过限制</string>
     <string name="ui_rename_request_client_count_arg0">重命名请求（客户端）: count=${arg0}</string>
     <string name="ui_rename_failed">重命名失败</string>
-    <string name="ui_webrtc_signaling_receiver_arg0_payloadlen_arg1">WebRTC信令接收: ${arg0} payloadLen=${arg1}</string>
     <string name="ui_shared_path_invalid">共享路径无效</string>
     <string name="network_s3_multipart_upload_failed">S3 上传分片失败</string>
     <string name="ui_no_image_decoding_is_possible">无法解码图片</string>
     <string name="ui_arg0_folders_arg1_files">${arg0} 个文件夹 · ${arg1} 个文件</string>
-    <string name="ui_webrtc_signaling_is_connected_arg0">WebRTC信令已连接: ${arg0}</string>
     <string name="ui_batch_small_files_uploaded_with_an_exception_arg0">批量小文件归档上传异常: ${arg0}</string>
     <string name="ui_secret_key_cannot_be_empty">S3 Secret Key 不能为空</string>
     <string name="ui_can_the_current_shared_content_be_saved_as_a_zip_file">可以将当前共享内容打包保存为 ZIP。</string>
@@ -3720,7 +3753,6 @@
     <string name="ui_service_handles_exceptions">服务处理异常</string>
     <string name="ui_clear_folderspan_local_data_failed">清理 FolderSpan 本地数据失败</string>
     <string name="ui_ftp_command_failed_arg0">FTP 命令失败: ${arg0}</string>
-    <string name="ui_webrtc_server_address_cannot_be_empty">浏览器 WebRTC 服务器地址不能为空</string>
     <string name="ui_open_directory_arg0">单目录分享，打开目录: ${arg0}</string>
     <string name="ui_unauthorized_access">未授权访问</string>
     <string name="ui_static_resources">静态资源</string>
@@ -3772,7 +3804,6 @@
     <string name="ui_item_count_arg0">${arg0} 项</string>
     <string name="ui_gbk_mapping_resource_damaged">GBK 映射资源损坏</string>
     <string name="ui_device_internal_copy_client_src_arg0_dest_arg1">设备内复制（客户端）: src=${arg0}, dest=${arg1}</string>
-    <string name="webrtc_join_room_required">请先加入房间</string>
     <string name="ui_insert_block_failed">写入块失败</string>
     <string name="ui_heartbeat_failed_consecutively_arg0_times_stopping_arg1">心跳连续失败 ${arg0} 次，停止: ${arg1}</string>
     <string name="ui_error_cannot_parse_path">错误: 无法解析路径</string>
@@ -3813,7 +3844,6 @@
     <string name="ui_archive_entry_length_does_not_match">归档条目长度不匹配</string>
     <string name="ui_complete_backup_read_length_mismatch">完整备份读取长度不匹配</string>
     <string name="ui_write_the_parameter_invalid">写入参数无效</string>
-    <string name="ui_http_webrtc_signaling_is_connected_arg0_client_arg1_role_arg2">HTTP WebRTC 信令已连接: ${arg0} client=${arg1} role=${arg2}</string>
     <string name="error_web_file_name_empty">文件名不能为空</string>
     <string name="ui_creating_file_error_arg0">创建文件异常: ${arg0}</string>
     <string name="ui_heartbeat_failed_to_connect_multiple_times_within_arg0_seconds">心跳在 ${arg0} 秒内多次连接失败</string>
@@ -3837,10 +3867,8 @@
     <string name="ui_test_feedback_mapper_chinese_category_json">{&quot;data&quot;:{&quot;list&quot;:[{&quot;key&quot;:&quot;&quot;,&quot;label&quot;:&quot;ignored&quot;},{&quot;key&quot;:&quot;bug&quot;,&quot;label&quot;:&quot;问题&quot;}]}}</string>
     <string name="ui_test_editor_text_codec_multilingual_emoji_sample">FolderSpan 中文 😀</string>
     <string name="ui_test_task_failure_support_the_file_is_being_packed">正在打包 folder/file.txt</string>
-    <string name="ui_test_web_rtc_room_state_there_is_a_room">已存在房间</string>
     <string name="ui_test_device_message_chinese_emoji">你🙂</string>
     <string name="ui_test_localized_message_serialization_return_from_the_remote_e_custom">远端返回：E_CUSTOM</string>
-    <string name="ui_test_web_rtc_room_manage_screen_confirm_deleting_3_selected_rooms">确认删除已选 3 个房间吗？</string>
     <string name="ui_test_network_copy_to_batch_upload_failed">批量上传部分失败</string>
     <string name="ui_test_network_copy_to_batch_download_failed">批量下载部分失败</string>
     <string name="ui_test_file_editor_content_source_fixtures_test_injection_range_written_failed">测试注入范围写入后失败</string>
@@ -3851,7 +3879,6 @@
     <string name="ui_test_user_profile_page_device_text_identifier">标识</string>
     <string name="ui_test_file_runtime_task_executor_recovery_route_file_deletion_failed">单个源文件删除失败</string>
     <string name="ui_test_user_facing_copy_network_failure_text_should_not_use_english_technical">网络失败文案不应使用英文技术描述。</string>
-    <string name="ui_test_web_rtc_room_state_common_room">普通房间</string>
     <string name="ui_test_task_failure_support_transmission_progress_50_15_30_speed_1_mb_s">传输进度 50% (15/30), 速度 1 MB/s, 剩余 1 秒</string>
     <string name="ui_test_file_task_directory_queue_executor_should_not_create_in_batches">不应逐项创建</string>
     <string name="ui_test_user_profile_view_model_remove_device_should_not_request_device_list">不应该请求设备列表。</string>
@@ -3863,7 +3890,6 @@
     <string name="ui_test_clipboard_url_download_engine_should_not_retry">不应重试</string>
     <string name="ui_test_pro_snackbar_confirm_coverage">确认覆盖？</string>
     <string name="ui_test_permission_reminder_notification_completed_3_synchronized_tasks">已完成 3 项同步任务</string>
-    <string name="ui_test_web_rtc_room_state_invalid_room">无效房间</string>
     <string name="ui_test_onboarding_pages_cloud">云端</string>
     <string name="ui_test_task_runtime_metric_mode_item"> 项/s</string>
     <string name="ui_test_editor_text_codec_gbk_chinese_sample">A中文Z</string>
@@ -3888,7 +3914,6 @@
     <string name="ui_test_notification_route_registry_quantity">数量</string>
     <string name="ui_test_localized_message_serialization_file_sharing_service_failed_to_start">文件共享服务启动失败</string>
     <string name="ui_test_file_editor_document_insert_interrupt">写入中断</string>
-    <string name="ui_test_web_rtc_room_state_testing_room">测试房间</string>
     <string name="ui_test_welcome_agreement_screen_do_not_automatically_upload">不会主动上传</string>
     <string name="ui_test_profile_avatar_control_avatar_address">头像地址</string>
     <string name="ui_test_device_path_service_restricted_role">受限角色</string>
@@ -3896,7 +3921,6 @@
     <string name="ui_test_large_file_search_engine_hello">你好</string>
     <string name="ui_test_clipboard_snapshot_dispatcher_https_example_com_file_zip">说明 https://example.com/file.zip</string>
     <string name="ui_test_file_runtime_task_executor_recovery_route_server_replication_failed">服务端复制失败</string>
-    <string name="ui_test_web_rtc_room_state_updated_room">更新后房间</string>
     <string name="ui_test_link_share_file_presentation_test">测试</string>
     <string name="ui_test_task_progress_support_the_data_to_be_copied_is_being_retrieved_128">正在获取需要复制的数据：已发现 128 项</string>
     <string name="ui_test_device_settings_sync_service_local_download">本地下载</string>
@@ -3916,7 +3940,6 @@
     <string name="ui_test_about_software_screen_new_plugin_market">新增插件市场</string>
     <string name="ui_test_device_bookmark_service_first_item">第一项</string>
     <string name="ui_test_device_connection_failure_dialog_confirm_this_is_the_same_trustworthy">确认这是同一台可信设备</string>
-    <string name="ui_test_web_rtc_room_manage_screen_confirm_deleting_office">确认删除“Office”吗？</string>
     <string name="ui_test_device_session_batch_result_batch_request_failed">批量请求失败</string>
     <string name="ui_test_task_failure_support_no_permissions_no_permissions_please_check_remote">权限不足：没有权限。请检查远端设备授权或系统文件权限。</string>
     <string name="ui_test_index_template_aria_label_download_gradle_properties">aria-label=&quot;下载 gradle.properties&quot;</string>
@@ -3947,7 +3970,6 @@
     <string name="ui_test_editor_file_statistics_analyzer_chinese">中</string>
     <string name="ui_test_index_template_download_report_1_pdf">download=&quot;报告 1.pdf&quot;</string>
     <string name="ui_test_file_editor_document_tail">aaa中tail</string>
-    <string name="ui_test_web_rtc_room_state_room_c">房间 C</string>
     <string name="ui_test_device_settings_sync_service_remote_directory">远端目录</string>
     <string name="ui_test_device_message_transfer_coordinator_literal">  你🙂&#10;&lt;em&gt;literal&lt;/em&gt;  </string>
     <string name="ui_test_user_facing_copy_unknown_failure_message_should_not_use_english">未知失败文案不应使用英文技术描述。</string>
@@ -3980,7 +4002,6 @@
     <string name="ui_test_index_template_click_on_the_file_subject_to_download_and_cannot">点击文件主体必须下载，不能触发预览</string>
     <string name="ui_test_clipboard_url_download_dialogs_https_example_test_file_bin">说明 https://example.test/file.bin</string>
     <string name="ui_test_index_template_the_download_link_must_be_displayed_alongside_the">下载链接必须与预览链接并列，不能嵌套</string>
-    <string name="ui_test_web_rtc_room_state_room_a">房间 A</string>
     <string name="ui_test_localized_message_serialization_remote_path_does_not_exist">远端路径不存在</string>
     <string name="ui_test_share_download_script_resource_rem_parse_json_list_directory">rem 解析目录 JSON 列表</string>
     <string name="ui_test_large_file_search_engine_hi_cd_hi">ab你好cd你好</string>
@@ -3996,9 +4017,7 @@
     <string name="ui_test_sync_state_target_device_is_offline">目标设备不在线</string>
     <string name="ui_test_pro_snackbar_saved_successfully_message">保存成功</string>
     <string name="ui_test_account_notification_action_row_view"> 查看 </string>
-    <string name="ui_test_web_rtc_room_state_http_signaling">HTTP 信令</string>
     <string name="ui_test_task_failure_support_3_seconds">3 秒</string>
-    <string name="ui_test_web_rtc_room_state_top_room">待置顶房间</string>
     <string name="ui_test_feedback_page_compose_load_the_second_order_detail_after_switching">切换选择后应加载第二条工单详情</string>
     <string name="ui_test_feedback_api_file_upload_response_json">{&quot;code&quot;:0,&quot;msg&quot;:&quot;OK&quot;,&quot;data&quot;:{&quot;uuid&quot;:&quot;file&quot;,&quot;originalName&quot;:&quot;截图.png&quot;,&quot;contentType&quot;:&quot;image/png&quot;,&quot;size&quot;:4,&quot;url&quot;:&quot;https://objects.example.test/report/file.png?signature=test&quot;,&quot;expiresAt&quot;:&quot;2026-08-15T04:00:00Z&quot;}}</string>
     <string name="ui_test_index_template_the_file_body_download_link_must_be_displayed_alongside">文件主体下载链接必须与操作图标并列，不能嵌套</string>
@@ -4016,7 +4035,6 @@
     <string name="ui_test_device_bookmark_service_test_bookmarks">测试书签</string>
     <string name="ui_test_editor_text_codec_folderspan">FolderSpan 中文</string>
     <string name="ui_test_user_profile_view_model_remove_device_should_not_request_materials">不应该请求资料。</string>
-    <string name="ui_test_web_rtc_room_state_room_b">房间 B</string>
     <string name="ui_test_test_task_runtime_persistence_store_queue_file_damaged_taskkey_arg0">损坏的队列文件: taskKey=${arg0}, stage=${arg1}, category=${arg2}, file=${arg3}</string>
     <string name="ui_test_index_template_aria_label_download_report_1_pdf">aria-label=&quot;下载 报告 1.pdf&quot;</string>
     <string name="ui_test_device_transport_pipeline_length">长度</string>
@@ -4024,15 +4042,6 @@
     <string name="ui_test_device_settings_sync_service_remote_download">远端下载</string>
     <string name="ui_test_onboarding_pages_entry">条目</string>
     <string name="ui_test_http_share_file_server_engine_jvm_invalid_http_status_line_arg0">无效的 HTTP 状态行: ${arg0}</string>
-    <string name="ui_webrtc_phase_signaling">信令与连接审批</string>
-    <string name="ui_webrtc_phase_peer_connection">PeerConnection 协商</string>
-    <string name="ui_webrtc_phase_data_channel">正在建立 Session DataChannel</string>
-    <string name="ui_webrtc_phase_session_authentication">正在认证 Device Session</string>
-    <string name="ui_webrtc_phase_ready">Device Session 已就绪</string>
-    <string name="ui_webrtc_phase_failed">Device Session 失败</string>
-    <string name="ui_webrtc_session_protocol_incompatible">对端使用了不兼容的 WebRTC Device Session 协议，请更新两端设备。</string>
-    <string name="ui_webrtc_session_authentication_timeout">WebRTC Device Session 认证超时。</string>
-    <string name="ui_webrtc_session_protocol_error_arg0">WebRTC Device Session 协议错误：${arg0}</string>
     <string name="ui_sftp_host_key_changed">SFTP 服务器主机密钥已变化，已拒绝连接。请核验变更后再在 known_hosts 中填写新公钥。</string>
     <string name="ui_sftp_host_key_not_trusted">未信任服务器主机密钥，已取消 SFTP 连接。</string>
     <string name="ui_sftp_trust_host_title">信任此 SFTP 服务器？</string>
@@ -4041,15 +4050,16 @@
     <string name="ui_web_ui_listener_failed_arg0">Web UI 监听器启动失败：${arg0}</string>
     <string name="ui_web_ui_setup_secret_arg0">Web UI 初始密钥（仅显示一次）：${arg0}</string>
     <string name="ui_web_ui_login_title">登录 FolderSpan</string>
+    <string name="ui_web_ui_login_host_notice">请只登录可信的管理宿主（Runtime）。浏览器本机导入或导出的文件会分块经过宿主，宿主可读取内容。宿主与其他设备之间复制文件时，文件内容不经过浏览器。</string>
     <string name="ui_web_ui_login_secret">访问密钥</string>
     <string name="ui_web_ui_login_submit">登录</string>
     <string name="ui_web_ui_login_failed">登录失败，请检查密钥后重试。</string>
-    <string name="ui_web_ui_login_http_warning">当前页面通过明文 HTTP 提供。路径上的观察者可以读取凭据。在不信任的网络中请优先使用打印的 HTTPS 地址。</string>
+    <string name="ui_web_ui_login_http_warning">当前连接使用明文 HTTP，网络中的其他人可能读取访问密钥和文件内容。远程管理请使用 HTTPS。</string>
     <string name="ui_web_ui_session_expired">Web UI 会话已过期或运行时已重启，请重新登录。</string>
     <string name="ui_web_ui_reconnecting">正在重新连接 FolderSpan 运行时…</string>
     <string name="ui_web_ui_runtime_address">Runtime 地址</string>
     <string name="ui_web_ui_runtime_reload">切换目标</string>
-    <string name="ui_web_ui_runtime_switch_note">切换将重新加载页面并丢弃未保存的编辑。请先保存需要保留的内容；原 runtime 已接受的任务会继续运行。</string>
+    <string name="ui_web_ui_runtime_switch_note">切换宿主会重新加载页面，丢弃未保存的编辑，并可能中断文件传输。请先保存编辑，等待传输完成或取消传输。原宿主已接收的链接下载可继续运行，写入设备时可能需要重新连接并授权。</string>
     <string name="ui_web_ui_runtime_reconnecting">正在重新连接；未确认的操作不会自动重试</string>
     <string name="ui_web_ui_runtime_logout">退出管理登录</string>
     <string name="ui_device_identity_unverified">身份未验证</string>
@@ -4532,31 +4542,6 @@
     <string name="home_unlock_features_title">解锁更多功能</string>
     <string name="home_unlock_features_message">本地功能可继续使用，同意软件协议后可解锁联网与共享功能。</string>
     <string name="home_unlock_features_action">查看并解锁</string>
-    <string name="official_room_import">导入房间</string>
-    <string name="official_room_code">房间分享码</string>
-    <string name="official_room_code_invalid">无法识别此房间码。请检查是否完整，或请房主重新分享。</string>
-    <string name="official_room_export">导出房间</string>
-    <string name="official_room_export_warning">任何持码者都能解码房间的 TURN 用户名和密码。只将分享码发给你信任的人。</string>
-    <string name="official_room_members">申请与成员</string>
-    <string name="webrtc_runtime_secure">请使用 HTTPS 或本机回环地址连接你的 Runtime。</string>
-    <string name="official_room_personal">个人房间</string>
-    <string name="official_room_apply">申请加入</string>
-    <string name="official_room_check_status">查看申请状态</string>
-    <string name="official_room_pending">待房主批准</string>
-    <string name="official_room_approved">已批准</string>
-    <string name="official_room_rejected">房主已拒绝申请</string>
-    <string name="official_room_removed">房主已移除成员资格</string>
-    <string name="official_room_leave">退出成员关系</string>
-    <string name="official_room_leave_warning">退出后，当前账号的所有设备将失去此房间的访问资格。</string>
-    <string name="official_room_left">已退出房间</string>
-    <string name="official_room_unavailable">房间、申请或当前权限已变更。请刷新后重试。</string>
-    <string name="official_room_no_members">当前没有申请或成员。</string>
-    <string name="official_room_approve">批准</string>
-    <string name="official_room_reject">拒绝</string>
-    <string name="official_room_remove">移除成员</string>
-    <string name="official_room_remove_warning">移除后，该成员账号的所有设备将失去此房间的访问资格。</string>
-    <string name="official_room_previous">上一页</string>
-    <string name="official_room_next">下一页</string>
     <string name="download_manager_title">下载管理</string>
     <string name="download_manager_add">新建下载</string>
     <string name="download_manager_empty">还没有下载任务</string>
@@ -4656,9 +4641,4 @@
     <string name="ui_web_ui_login_protocol_mismatch">协议不兼容，请配套更新 Web 和 Runtime。</string>
     <string name="ui_web_ui_login_incomplete_response">Runtime 未提供完整的登录信息，请检查是否使用最新版本。</string>
     <string name="ui_web_ui_login_connection_failed">无法建立管理连接，请重新登录。</string>
-    <string name="onboarding_folder_pasted">已粘贴到本地</string>
-    <string name="onboarding_link_copied">链接已复制（演示）</string>
-    <string name="onboarding_replay">再试一次</string>
-    <string name="onboarding_share_accepted">已同意接收</string>
-    <string name="onboarding_share_declined">已拒绝接收</string>
 </resources>

@@ -11,6 +11,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
@@ -33,7 +34,6 @@ import com.folderspan.ui.components.showLatestSnackbar
 import com.folderspan.ui.components.dialog.SyncPathSelectorDialog
 import com.folderspan.ui.components.file.FileSelectorFeatureKeys
 import com.folderspan.ui.components.grid.GridList
-import com.folderspan.ui.components.grid.GridListFabPadding
 import com.folderspan.ui.components.menu.EditableExposedOutlinedDropdownMenu
 import com.folderspan.ui.components.model.StringListUiState
 import com.folderspan.ui.components.scaffold.AppScaffold
@@ -44,6 +44,7 @@ import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.currentOrThrow
 import com.folderspan.service.network.StorageReference
+import com.folderspan.sync.rules.*
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.decodeFromString
@@ -79,6 +80,21 @@ class SyncEditScreen(
         }
 
         val endpoints = syncState.availableEndpoints()
+        val previous = remember(taskId, editingTask != null) { editingTask?.let(syncState::folderTasks).orEmpty() }
+        val linked = template.folderLink != null ||
+            !template.backup && template.destinations.size > 1 && template.selectedSources.isEmpty()
+        var foldersJson by rememberSaveable(taskId, linked) {
+            mutableStateOf(if (linked) Json.encodeToString(restoreFolderGroups(previous)) else null)
+        }
+        val groups = remember(foldersJson) {
+            foldersJson?.let { Json.decodeFromString<List<SyncFolderGroup<RuleLocation>>>(it) }
+        }
+        var picking by remember { mutableStateOf<FolderPick?>(null) }
+        var discardGroups by remember { mutableStateOf(false) }
+        var saving by remember { mutableStateOf(false) }
+        fun updateGroups(value: List<SyncFolderGroup<RuleLocation>>) {
+            foldersJson = Json.encodeToString(value)
+        }
 
         var name by rememberSaveable(taskId) { mutableStateOf(template.name) }
         var enabled by rememberSaveable(taskId) { mutableStateOf(template.enabled) }
@@ -108,9 +124,10 @@ class SyncEditScreen(
         }
         var availableIgnoreFileNames by remember(taskId) { mutableStateOf(emptyList<String>()) }
         var showIgnoreFileSelection by rememberSaveable(taskId) { mutableStateOf(false) }
-        var previousSourceType by remember(taskId) { mutableStateOf(template.sourceType) }
-        var previousSourceRef by remember(taskId) { mutableStateOf(template.sourceRef) }
-        var previousSourcePath by remember(taskId) { mutableStateOf(template.sourcePath) }
+        val ignoreSources = groups?.flatMap { group -> group.sources.map { it.location } }?.distinct()
+            ?: listOf(RuleLocation(sourceType, sourceRef, sourcePath,
+                sourceReferenceJson?.let { Json.decodeFromString<StorageReference>(it) }))
+        var previousSources by remember(taskId) { mutableStateOf(ignoreSources) }
         val ignoreFileNames = decodeIgnoreFileSelection(ignoreFileSelection)
         val ignoreFileDraftNames = decodeIgnoreFileSelection(ignoreFileDraftSelection)
         var filterRaw by rememberSaveable(taskId) { mutableStateOf(template.filterRaw) }
@@ -127,7 +144,7 @@ class SyncEditScreen(
         var requireWifi by rememberSaveable(taskId) { mutableStateOf(template.requireWifi) }
         var requireCharging by rememberSaveable(taskId) { mutableStateOf(template.requireCharging) }
         var showDisableRecycle by remember { mutableStateOf(false) }
-        var pendingDefinitionTask by remember { mutableStateOf<SyncTask?>(null) }
+        var pendingDefinitionTask by remember { mutableStateOf<List<SyncTask>?>(null) }
         var scheduleType by rememberSaveable(taskId) { mutableStateOf(template.scheduleType) }
         var scheduleTimeText by rememberSaveable(taskId) { mutableStateOf(syncScheduleTimeText(template.scheduleTimeMinutes)) }
         var scheduleWeekdays by rememberSaveable(taskId) { mutableStateOf(template.scheduleWeekdays) }
@@ -137,7 +154,7 @@ class SyncEditScreen(
         var retryCountText by rememberSaveable(taskId) { mutableStateOf(template.retryCount.toString()) }
         var timeoutSecondsText by rememberSaveable(taskId) { mutableStateOf(template.timeoutSeconds.toString()) }
         var parallelismText by rememberSaveable(taskId) { mutableStateOf(template.parallelism.toString()) }
-        var pendingReverseTask by remember { mutableStateOf<SyncTask?>(null) }
+        var pendingReverseTask by remember { mutableStateOf<List<SyncTask>?>(null) }
         var reverseTasks by remember { mutableStateOf<List<SyncTask>>(emptyList()) }
         var showSourcePathSelector by rememberSaveable(taskId) { mutableStateOf(false) }
         var selectedSourcePath by rememberSaveable(taskId) { mutableStateOf(sourcePath) }
@@ -298,15 +315,11 @@ class SyncEditScreen(
                 targetRef = targetOptions.firstOrNull()?.ref.orEmpty()
             }
         }
-        LaunchedEffect(sourceType, sourceRef, sourcePath, useIgnoreFiles) {
-            val sourceChanged = syncSourceChanged(
-                previousType = previousSourceType,
-                previousRef = previousSourceRef,
-                previousPath = previousSourcePath,
-                currentType = sourceType,
-                currentRef = sourceRef,
-                currentPath = sourcePath,
-            )
+        LaunchedEffect(ignoreSources, useIgnoreFiles) {
+            val sourceChanged = previousSources.size != ignoreSources.size || previousSources.zip(ignoreSources).any { (old, current) ->
+                syncSourceChanged(old.type, old.ref, old.path, current.type, current.ref, current.path)
+            }
+            previousSources = ignoreSources
             var selectionForSource = ignoreFileNames
             if (sourceChanged) {
                 selectionForSource = emptyList()
@@ -315,30 +328,20 @@ class SyncEditScreen(
                 availableIgnoreFileNames = emptyList()
                 showIgnoreFileSelection = false
             }
-            previousSourceType = sourceType
-            previousSourceRef = sourceRef
-            previousSourcePath = sourcePath
-
-            if (
-                !useIgnoreFiles ||
-                sourcePath.isBlank() ||
-                (sourceType != SyncEndpointType.Local && sourceRef.isBlank())
-            ) {
+            if (!useIgnoreFiles || ignoreSources.isEmpty() || ignoreSources.any {
+                    it.path.isBlank() || it.type != SyncEndpointType.Local && it.ref.isBlank()
+                }) {
                 availableIgnoreFileNames = emptyList()
                 showIgnoreFileSelection = false
                 return@LaunchedEffect
             }
-
-            val discoveredFileNames = syncState.discoverSourceIgnoreFileNames(
-                sourceType = sourceType,
-                sourceRef = sourceRef,
-                sourcePath = sourcePath,
-                storageReference = sourceReferenceJson?.let { Json.decodeFromString<StorageReference>(it) },
-            ).getOrElse {
-                availableIgnoreFileNames = emptyList()
-                showIgnoreFileSelection = false
-                return@LaunchedEffect
-            }
+            val discoveredFileNames = ignoreSources.map { root ->
+                syncState.discoverSourceIgnoreFileNames(root.type, root.ref, root.path, root.storageReference).getOrElse {
+                    availableIgnoreFileNames = emptyList()
+                    showIgnoreFileSelection = false
+                    return@LaunchedEffect
+                }
+            }.reduce { common, files -> common.filter { it in files } }
             availableIgnoreFileNames = discoveredFileNames
             val retainedSelection = retainAvailableIgnoreFileSelection(
                 selectedFileNames = selectionForSource,
@@ -359,7 +362,9 @@ class SyncEditScreen(
 
         val strictEndpointValidation = editingTask == null || takeOwnership
 
-        val validationError = remember(
+        val validationError = if (groups != null) {
+            if (name.isBlank()) AppStrings.ui_task_name_cannot_empty else null
+        } else remember(
             name,
             sourceType,
             sourceRef,
@@ -385,8 +390,13 @@ class SyncEditScreen(
         val executionSettingsValid = validSyncExecutionSettings(retryCountText, timeoutSecondsText, parallelismText)
         val protectionSettingsValid = validSyncProtectionSettings(retentionText, deleteThresholdText, mode, recycleEnabled)
         val scheduleInputError = syncScheduleInputError(scheduleType, scheduleTimeText, scheduleWeekdays)
-        suspend fun saveTask(task: SyncTask, confirmReverseTasks: Boolean = false) {
-            val result = syncState.createOrUpdateTask(task, confirmReverseTasks, takeOwnership)
+        suspend fun saveTask(task: List<SyncTask>, confirmReverseTasks: Boolean = false) {
+            if (saving) return
+            saving = true
+            val result = try {
+                syncState.createOrUpdateTasks(task, confirmReverseTasks, takeOwnership,
+                    previous = if (groups != null) previous else emptyList())
+            } finally { saving = false }
             val failure = result.exceptionOrNull()
             when {
                 result.isSuccess -> navigator.pop()
@@ -398,91 +408,109 @@ class SyncEditScreen(
             }
         }
 
+        fun submitTask() {
+            if (saving) return
+            if (validationError != null || !executionSettingsValid || !protectionSettingsValid || scheduleInputError != null) {
+                coroutineScope.launch {
+                    snackbarHostState.showLatestSnackbar(validationError ?: scheduleInputError ?: if (!executionSettingsValid) AppStrings.sync_invalid_execution_settings
+                        else if (retentionText.toIntOrNull() !in 1..365) AppStrings.sync_invalid_retention else AppStrings.sync_invalid_delete_threshold)
+                }
+                return
+            }
+            coroutineScope.launch {
+                val interval = intervalMinutesText.toLongOrNull()?.coerceAtLeast(1L) ?: 15L
+
+                if (groups == null && backup && destinations.isEmpty()) {
+                    snackbarHostState.showLatestSnackbar(AppStrings.ui_storage_no_candidate)
+                    return@launch
+                }
+                val primary = destinations.firstOrNull()
+                val task = template.copy(
+                    id = template.id,
+                    name = name.trim(),
+                    enabled = enabled,
+                    sourceType = sourceType,
+                    sourceRef = sourceRef,
+                    sourcePath = sourcePath.trim(),
+                    sourceStorageReference = sourceReferenceJson?.let { Json.decodeFromString<StorageReference>(it) },
+                    targetType = if (backup) primary?.type ?: targetType else targetType,
+                    targetRef = if (backup) primary?.ref ?: targetRef else targetRef,
+                    targetPath = if (backup) primary?.path ?: targetPath.trim() else targetPath.trim(),
+                    targetStorageReference = if (backup) primary?.storageReference else targetReferenceJson?.let { Json.decodeFromString<StorageReference>(it) },
+                    backup = backup,
+                    destinations = if (backup || template.selectedSources.isNotEmpty()) destinations else emptyList(),
+                    selectRecommended = false,
+                    preferredEntryIds = emptyList(),
+                    selectedSources = template.selectedSources,
+                    currentSourceReferences = template.currentSourceReferences,
+
+                    includeSubdirectories = includeSubdirectories,
+                    includeEmptyDirectories = includeEmptyDirectories,
+                    useIgnoreFiles = useIgnoreFiles,
+                    ignoreFileNames = ignoreFileNames,
+                    filterRaw = filterRaw.trim(),
+                    conflictPolicy = conflictPolicy,
+                    mode = mode,
+                    bidiConflictPolicy = bidiPolicy,
+                    recycleEnabled = recycleEnabled,
+                    recycleRetentionDays = retentionText.toIntOrNull()?.takeIf { it in 1..365 } ?: template.recycleRetentionDays.coerceIn(1, 365),
+                    deleteThreshold = deleteThresholdText.toIntOrNull()?.takeIf { it in 1..100_000 } ?: template.deleteThreshold.coerceIn(1, 100_000),
+                    includeRaw = includeRaw.trim(),
+                    notifyLevel = notifyLevel,
+                    triggerOnDeviceConnect = triggerOnDeviceConnect,
+                    triggerOnNetworkAvailable = triggerOnNetworkAvailable,
+                    requireWifi = requireWifi,
+                    requireCharging = requireCharging,
+                    scheduleType = scheduleType,
+                    scheduleTimeMinutes = parseSyncScheduleTime(scheduleTimeText) ?: template.scheduleTimeMinutes,
+                    scheduleWeekdays = scheduleWeekdays,
+                    intervalMinutes = interval,
+                    createdAt = template.createdAt,
+                    retryCount = retryCountText.toInt(),
+                    timeoutSeconds = timeoutSecondsText.toInt(),
+                    parallelism = parallelismText.toInt(),
+                )
+                val proposed = if (groups == null) listOf(task) else {
+                    saving = true
+                    val result = try { syncState.prepareFolderTasks(task, groups, previous) }
+                        finally { saving = false }
+                    result.getOrElse {
+                        snackbarHostState.showLatestSnackbar(it.message ?: AppStrings.sync_rule_ui_path_unavailable)
+                        return@launch
+                    }
+                }
+                if (editingTask != null && proposed.map(::syncDefinitionFingerprint) != previous.map(::syncDefinitionFingerprint)) {
+                    pendingDefinitionTask = proposed
+                } else saveTask(proposed)
+            }
+        }
+
         AppScaffold(
             topBar = {
                 TopAppBar(
                     title = {
                         Text(
                             if (takeOwnership) AppStrings.sync_take_ownership else if (editingTask == null) AppStrings.ui_add_sync else AppStrings.ui_edit_sync,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                     },
                     navigationIcon = {
                         IconButton(onClick = { navigator.pop() }) {
-                            Icon(Icons.AutoMirrored.Default.ArrowBack, contentDescription = null)
+                            Icon(Icons.AutoMirrored.Default.ArrowBack, contentDescription = AppStrings.ui_return)
                         }
-                    }
-                )
-            },
-            floatingActionButton = {
-                ExtendedFloatingActionButton(
-                    text = { Text(AppStrings.ui_save) },
-                    icon = { Icon(Icons.Default.Check, contentDescription = null) },
-                    onClick = {
-                        if (validationError != null || !executionSettingsValid || !protectionSettingsValid || scheduleInputError != null) {
-                            coroutineScope.launch {
-                                snackbarHostState.showLatestSnackbar(validationError ?: scheduleInputError ?: if (!executionSettingsValid) AppStrings.sync_invalid_execution_settings
-                                    else if (retentionText.toIntOrNull() !in 1..365) AppStrings.sync_invalid_retention else AppStrings.sync_invalid_delete_threshold)
-                            }
-                            return@ExtendedFloatingActionButton
+                    },
+                    actions = {
+                        Button(
+                            onClick = ::submitTask,
+                            enabled = !saving,
+                            modifier = Modifier.padding(end = 12.dp).testTag("sync-save"),
+                        ) {
+                            if (saving) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            else Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                            Text(AppStrings.ui_save)
                         }
-                        coroutineScope.launch {
-                            val interval = intervalMinutesText.toLongOrNull()?.coerceAtLeast(1L) ?: 15L
-
-                            if (backup && destinations.isEmpty()) {
-                                snackbarHostState.showLatestSnackbar(AppStrings.ui_storage_no_candidate)
-                                return@launch
-                            }
-                            val primary = destinations.firstOrNull()
-                            val task = template.copy(
-                                id = template.id,
-                                name = name.trim(),
-                                enabled = enabled,
-                                sourceType = sourceType,
-                                sourceRef = sourceRef,
-                                sourcePath = sourcePath.trim(),
-                                sourceStorageReference = sourceReferenceJson?.let { Json.decodeFromString<StorageReference>(it) },
-                                targetType = if (backup) primary?.type ?: targetType else targetType,
-                                targetRef = if (backup) primary?.ref ?: targetRef else targetRef,
-                                targetPath = if (backup) primary?.path ?: targetPath.trim() else targetPath.trim(),
-                                targetStorageReference = if (backup) primary?.storageReference else targetReferenceJson?.let { Json.decodeFromString<StorageReference>(it) },
-                                backup = backup,
-                                destinations = if (backup || template.selectedSources.isNotEmpty()) destinations else emptyList(),
-                                selectRecommended = false,
-                                preferredEntryIds = emptyList(),
-                                selectedSources = template.selectedSources,
-                                currentSourceReferences = template.currentSourceReferences,
-
-                                includeSubdirectories = includeSubdirectories,
-                                includeEmptyDirectories = includeEmptyDirectories,
-                                useIgnoreFiles = useIgnoreFiles,
-                                ignoreFileNames = ignoreFileNames,
-                                filterRaw = filterRaw.trim(),
-                                conflictPolicy = conflictPolicy,
-                                mode = mode,
-                                bidiConflictPolicy = bidiPolicy,
-                                recycleEnabled = recycleEnabled,
-                                recycleRetentionDays = retentionText.toIntOrNull()?.takeIf { it in 1..365 } ?: template.recycleRetentionDays.coerceIn(1, 365),
-                                deleteThreshold = deleteThresholdText.toIntOrNull()?.takeIf { it in 1..100_000 } ?: template.deleteThreshold.coerceIn(1, 100_000),
-                                includeRaw = includeRaw.trim(),
-                                notifyLevel = notifyLevel,
-                                triggerOnDeviceConnect = triggerOnDeviceConnect,
-                                triggerOnNetworkAvailable = triggerOnNetworkAvailable,
-                                requireWifi = requireWifi,
-                                requireCharging = requireCharging,
-                                scheduleType = scheduleType,
-                                scheduleTimeMinutes = parseSyncScheduleTime(scheduleTimeText) ?: template.scheduleTimeMinutes,
-                                scheduleWeekdays = scheduleWeekdays,
-                                intervalMinutes = interval,
-                                createdAt = template.createdAt,
-                                retryCount = retryCountText.toInt(),
-                                timeoutSeconds = timeoutSecondsText.toInt(),
-                                parallelism = parallelismText.toInt(),
-                            )
-                            if (editingTask != null && syncDefinitionFingerprint(task) != syncDefinitionFingerprint(template)) {
-                                pendingDefinitionTask = task
-                            } else saveTask(task)
-                        }
-                    }
+                    },
                 )
             },
             snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -494,7 +522,6 @@ class SyncEditScreen(
                     .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
                 verticalSpacing = 16.dp,
                 horizontalSpacing = 16.dp,
-                floatingActionButtonPadding = GridListFabPadding,
             ) {
                 if (takeOwnership) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
@@ -519,27 +546,82 @@ class SyncEditScreen(
                         singleLine = true,
                     )
                 }
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    NetworkEditSectionTitle(AppStrings.ui_source)
-                }
-                item {
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        EditableExposedOutlinedDropdownMenu(
-                            optionsUiState = StringListUiState(SyncEndpointType.entries.map { labelForType(it) }),
-                            value = labelForType(sourceType),
-                            onValueChange = { selected ->
-                                sourceType = SyncEndpointType.entries.firstOrNull { labelForType(it) == selected }
-                                    ?: sourceType
+                if (groups == null) {
+                    if (template.selectedSources.isEmpty()) item {
+                        FilledTonalButton(
+                            onClick = {
+                                try {
+                                    val from = if (editingTask == null && sourcePath == template.sourcePath && sourceType == SyncEndpointType.Local)
+                                        emptyList() else listOf(SyncFolderSource(syncState.ruleLocation(sourceType, sourceRef, sourcePath,
+                                            sourceReferenceJson?.let { Json.decodeFromString<StorageReference>(it) }), ""))
+                                    val to = when {
+                                        destinations.isNotEmpty() -> destinations
+                                        editingTask == null && targetPath == template.targetPath && targetType == SyncEndpointType.Local -> emptyList()
+                                        else -> listOf(syncState.ruleLocation(targetType, targetRef, targetPath,
+                                            targetReferenceJson?.let { Json.decodeFromString<StorageReference>(it) }))
+                                    }
+                                    updateGroups(listOf(SyncFolderGroup(from, to)))
+                                } catch (error: IllegalStateException) {
+                                    coroutineScope.launch { snackbarHostState.showLatestSnackbar(error.message ?: AppStrings.sync_rule_ui_offline) }
+                                }
                             },
-                            modifier = Modifier.fillMaxWidth(),
-                            readOnly = true,
-                            label = { Text(AppStrings.ui_source_type) },
-                        )
+                            modifier = Modifier.testTag("sync-groups-open"),
+                        ) { Text(AppStrings.sync_groups_open) }
                     }
-                }
-                item(span = { GridItemSpan(max(1, maxLineSpan - 1)) }) {
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        if (sourceType == SyncEndpointType.Local) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        NetworkEditSectionTitle(AppStrings.ui_source)
+                    }
+                    item {
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            EditableExposedOutlinedDropdownMenu(
+                                optionsUiState = StringListUiState(SyncEndpointType.entries.map { labelForType(it) }),
+                                value = labelForType(sourceType),
+                                onValueChange = { selected ->
+                                    sourceType = SyncEndpointType.entries.firstOrNull { labelForType(it) == selected }
+                                        ?: sourceType
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                readOnly = true,
+                                label = { Text(AppStrings.ui_source_type) },
+                            )
+                        }
+                    }
+                    item(span = { GridItemSpan(max(1, maxLineSpan - 1)) }) {
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            if (sourceType == SyncEndpointType.Local) {
+                                SyncPathTextField(
+                                    value = sourcePath,
+                                    onValueChange = { item -> sourcePath = item; sourceReferenceJson = null },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    label = AppStrings.ui_source_path,
+                                    selectContentDescription = AppStrings.ui_select_source_path,
+                                    onSelectClick = { openSourcePathSelector() },
+                                )
+                            } else {
+                                EditableExposedOutlinedDropdownMenu(
+                                    optionsUiState = StringListUiState(sourceDisplayOptions.map { item -> item.label }),
+                                    value = selectedRefLabel(sourceType, sourceRef, sourceDisplayOptions),
+                                    onValueChange = { selected ->
+                                        sourceRef = sourceDisplayOptions.firstOrNull { item -> item.label == selected }
+                                            ?.ref
+                                            .orEmpty()
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    readOnly = true,
+                                    label = { Text(AppStrings.ui_source_endpoint) },
+                                )
+                            }
+                        }
+                    }
+                    if (sourceType != SyncEndpointType.Local) {
+                        if (sourceOptions.isEmpty()) {
+                            item(span = { GridItemSpan(maxLineSpan) }) {
+                                Text(
+                                    text = AppStrings.ui_no_source_endpoint_available_needs_support_reading,
+                                )
+                            }
+                        }
+                        item(span = { GridItemSpan(maxLineSpan) }) {
                             SyncPathTextField(
                                 value = sourcePath,
                                 onValueChange = { item -> sourcePath = item; sourceReferenceJson = null },
@@ -548,63 +630,63 @@ class SyncEditScreen(
                                 selectContentDescription = AppStrings.ui_select_source_path,
                                 onSelectClick = { openSourcePathSelector() },
                             )
-                        } else {
+                        }
+                    }
+
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        NetworkEditSectionTitle(AppStrings.ui_target)
+                    }
+                    item {
+                        Box(modifier = Modifier.fillMaxWidth()) {
                             EditableExposedOutlinedDropdownMenu(
-                                optionsUiState = StringListUiState(sourceDisplayOptions.map { item -> item.label }),
-                                value = selectedRefLabel(sourceType, sourceRef, sourceDisplayOptions),
+                                optionsUiState = StringListUiState(SyncEndpointType.entries.map { labelForType(it) }),
+                                value = labelForType(targetType),
                                 onValueChange = { selected ->
-                                    sourceRef = sourceDisplayOptions.firstOrNull { item -> item.label == selected }
-                                        ?.ref
-                                        .orEmpty()
+                                    targetType = SyncEndpointType.entries.firstOrNull { labelForType(it) == selected }
+                                        ?: targetType
                                 },
                                 modifier = Modifier.fillMaxWidth(),
                                 readOnly = true,
-                                label = { Text(AppStrings.ui_source_endpoint) },
+                                label = { Text(AppStrings.ui_target_type) },
                             )
                         }
                     }
-                }
-                if (sourceType != SyncEndpointType.Local) {
-                    if (sourceOptions.isEmpty()) {
+                    item(span = { GridItemSpan(max(1, maxLineSpan - 1)) }) {
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            if (targetType == SyncEndpointType.Local) {
+                                SyncPathTextField(
+                                    value = targetPath,
+                                    onValueChange = { item -> targetPath = item; targetReferenceJson = null },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    label = AppStrings.ui_target_path,
+                                    selectContentDescription = AppStrings.ui_select_target_path,
+                                    onSelectClick = { openTargetPathSelector() },
+                                )
+                            } else {
+                                EditableExposedOutlinedDropdownMenu(
+                                    optionsUiState = StringListUiState(targetDisplayOptions.map { item -> item.label }),
+                                    value = selectedRefLabel(targetType, targetRef, targetDisplayOptions),
+                                    onValueChange = { selected ->
+                                        targetRef = targetDisplayOptions.firstOrNull { item -> item.label == selected }
+                                            ?.ref
+                                            .orEmpty()
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    readOnly = true,
+                                    label = { Text(AppStrings.ui_target_endpoint) },
+                                )
+                            }
+                        }
+                    }
+                    if (targetType != SyncEndpointType.Local) {
+                        if (targetOptions.isEmpty()) {
+                            item(span = { GridItemSpan(maxLineSpan) }) {
+                                Text(
+                                    text = AppStrings.ui_no_target_endpoint_available_needs_support_writing,
+                                )
+                            }
+                        }
                         item(span = { GridItemSpan(maxLineSpan) }) {
-                            Text(
-                                text = AppStrings.ui_no_source_endpoint_available_needs_support_reading,
-                            )
-                        }
-                    }
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        SyncPathTextField(
-                            value = sourcePath,
-                            onValueChange = { item -> sourcePath = item; sourceReferenceJson = null },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = AppStrings.ui_source_path,
-                            selectContentDescription = AppStrings.ui_select_source_path,
-                            onSelectClick = { openSourcePathSelector() },
-                        )
-                    }
-                }
-
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    NetworkEditSectionTitle(AppStrings.ui_target)
-                }
-                item {
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        EditableExposedOutlinedDropdownMenu(
-                            optionsUiState = StringListUiState(SyncEndpointType.entries.map { labelForType(it) }),
-                            value = labelForType(targetType),
-                            onValueChange = { selected ->
-                                targetType = SyncEndpointType.entries.firstOrNull { labelForType(it) == selected }
-                                    ?: targetType
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            readOnly = true,
-                            label = { Text(AppStrings.ui_target_type) },
-                        )
-                    }
-                }
-                item(span = { GridItemSpan(max(1, maxLineSpan - 1)) }) {
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        if (targetType == SyncEndpointType.Local) {
                             SyncPathTextField(
                                 value = targetPath,
                                 onValueChange = { item -> targetPath = item; targetReferenceJson = null },
@@ -613,39 +695,15 @@ class SyncEditScreen(
                                 selectContentDescription = AppStrings.ui_select_target_path,
                                 onSelectClick = { openTargetPathSelector() },
                             )
-                        } else {
-                            EditableExposedOutlinedDropdownMenu(
-                                optionsUiState = StringListUiState(targetDisplayOptions.map { item -> item.label }),
-                                value = selectedRefLabel(targetType, targetRef, targetDisplayOptions),
-                                onValueChange = { selected ->
-                                    targetRef = targetDisplayOptions.firstOrNull { item -> item.label == selected }
-                                        ?.ref
-                                        .orEmpty()
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                                readOnly = true,
-                                label = { Text(AppStrings.ui_target_endpoint) },
-                            )
                         }
                     }
-                }
-                if (targetType != SyncEndpointType.Local) {
-                    if (targetOptions.isEmpty()) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            Text(
-                                text = AppStrings.ui_no_target_endpoint_available_needs_support_writing,
-                            )
-                        }
-                    }
+
+                } else {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        SyncPathTextField(
-                            value = targetPath,
-                            onValueChange = { item -> targetPath = item; targetReferenceJson = null },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = AppStrings.ui_target_path,
-                            selectContentDescription = AppStrings.ui_select_target_path,
-                            onSelectClick = { openTargetPathSelector() },
-                        )
+                        SyncFolderGroupEditor(groups, endpoints, ::updateGroups, { picking = it })
+                    }
+                    if (!linked) item {
+                        TextButton({ discardGroups = true }) { Text(AppStrings.sync_groups_simple) }
                     }
                 }
 
@@ -660,7 +718,7 @@ class SyncEditScreen(
                         supportingText = AppStrings.ui_storage_keep_history,
                     )
                 }
-                if (backup || template.selectedSources.isNotEmpty()) {
+                if (groups == null && (backup || template.selectedSources.isNotEmpty())) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(AppStrings.ui_storage_targets)
@@ -814,6 +872,29 @@ class SyncEditScreen(
             }
         }
 
+        if (discardGroups) AlertDialog(
+            onDismissRequest = { discardGroups = false },
+            title = { Text(AppStrings.sync_groups_simple) },
+            text = { Text(AppStrings.sync_groups_discard) },
+            confirmButton = { TextButton({ foldersJson = null; discardGroups = false }) { Text(AppStrings.ui_confirm) } },
+            dismissButton = { TextButton({ discardGroups = false }) { Text(AppStrings.ui_cancel) } },
+        )
+
+        if (groups != null) picking?.let { pick ->
+            RuleDirectoryChooser(
+                if (pick.source) AppStrings.sync_groups_choose_source else AppStrings.sync_groups_choose_target,
+                endpoints.filter { if (pick.source) it.canRead else it.canWrite && (!backup || it.type == SyncEndpointType.Network) },
+                deviceState, networkState, { picking = null },
+            ) { endpoint, path, file ->
+                picking = null
+                try {
+                    val location = syncState.ruleLocation(endpoint.type, endpoint.ref, path, file?.storageReference)
+                    updateGroups(pick.applyTo(groups, location))
+                } catch (error: IllegalStateException) {
+                    coroutineScope.launch { snackbarHostState.showLatestSnackbar(error.message ?: AppStrings.sync_rule_ui_offline) }
+                }
+            }
+        }
         pendingReverseTask?.let { pending ->
             SyncReverseTaskDialog(
                 tasks = reverseTasks,
@@ -830,7 +911,7 @@ class SyncEditScreen(
         }
 
         pendingDefinitionTask?.let { pending ->
-            SyncDefinitionChangeDialog(onConfirm = {
+            SyncDefinitionChangeDialog(removing = pending.size < previous.size, onConfirm = {
                 pendingDefinitionTask = null
                 coroutineScope.launch { saveTask(pending) }
             }, onDismiss = { pendingDefinitionTask = null })

@@ -22,7 +22,6 @@ import com.folderspan.testing.grantTestAdministratorAccess
 import com.folderspan.ui.state.device.DeviceCertificateState
 import com.folderspan.ui.state.device.DeviceSharePathGrant
 import com.folderspan.ui.state.device.DeviceSharePathScope
-import com.folderspan.ui.state.device.DeviceTokenFingerprint
 import com.folderspan.ui.state.file.DrawerBookmarkType
 import com.folderspan.utils.DatabaseReady
 import com.folderspan.utils.FileAccessPermission
@@ -61,27 +60,27 @@ class DevicePathServiceTest {
     fun parallelSessionsKeepIndependentTokensAndDeviceWideRevocation() = runBlocking {
         val certificates = DeviceCertificateState(createInMemoryDatabase())
         certificates.addDeviceSessionTokenAndPermission("peer", "tls", 1L)
-        certificates.addDeviceSessionTokenAndPermission("peer", "webrtc", 1L)
+        certificates.addDeviceSessionTokenAndPermission("peer", "second-session", 1L)
         assertTrue(certificates.isTokenValid("tls"))
-        assertTrue(certificates.isTokenValid("webrtc"))
+        assertTrue(certificates.isTokenValid("second-session"))
         certificates.setDevicePermission("peer", 2L)
         assertTrue(certificates.checkPermission(FileAccessPermission.Denied, "tls", "/test", "write"))
-        assertTrue(certificates.checkPermission(FileAccessPermission.Denied, "webrtc", "/test", "write"))
+        assertTrue(certificates.checkPermission(FileAccessPermission.Denied, "second-session", "/test", "write"))
         certificates.removeToken("tls")
         assertFalse(certificates.isTokenValid("tls"))
-        assertTrue(certificates.isTokenValid("webrtc"))
+        assertTrue(certificates.isTokenValid("second-session"))
         certificates.removeDeviceToken("peer")
-        assertFalse(certificates.isTokenValid("webrtc"))
+        assertFalse(certificates.isTokenValid("second-session"))
     }
 
     @Test
     fun legacyTokenReplacementStillRevokesAllEarlierSessions() {
         val certificates = DeviceCertificateState(createInMemoryDatabase())
         certificates.addDeviceSessionTokenAndPermission("peer", "tls", 1L)
-        certificates.addDeviceSessionTokenAndPermission("peer", "webrtc", 1L)
+        certificates.addDeviceSessionTokenAndPermission("peer", "second-session", 1L)
         certificates.setDeviceTokenAndPermission("peer", "replacement", 1L)
         assertFalse(certificates.isTokenValid("tls"))
-        assertFalse(certificates.isTokenValid("webrtc"))
+        assertFalse(certificates.isTokenValid("second-session"))
         assertTrue(certificates.isTokenValid("replacement"))
         certificates.removeDevicePermission("peer")
         assertFalse(certificates.isTokenValid("replacement"))
@@ -200,45 +199,6 @@ class DevicePathServiceTest {
             parent.toFile().deleteRecursively()
         }
         Unit
-    }
-
-    @Test
-    fun webRtcPeerTokenIsBoundToTheApprovedDevice() {
-        val database = createInMemoryDatabase()
-        val certificateState = DeviceCertificateState(database)
-        val service = DevicePathService(certificateState) { "local-device" }
-        val token = "token-bound-to-peer-a"
-        certificateState.setDeviceTokenAndPermission(
-            deviceId = "peer-a",
-            token = token,
-            roleId = 1L,
-            fingerprint = DeviceTokenFingerprint(
-                deviceId = "peer-a",
-                clientIp = null,
-                userAgent = null,
-            ),
-        )
-
-        assertTrue(service.isAuthorizedWebRtcPeerToken(token, "peer-a"))
-        assertFalse(service.isAuthorizedWebRtcPeerToken(token, "peer-b"))
-        assertFalse(service.isAuthorizedWebRtcPeerToken(token, ""))
-        assertFalse(service.isAuthorizedWebRtcPeerToken("missing-token", "peer-a"))
-    }
-
-    @Test
-    fun webRtcPeerTokenWithoutFingerprintIsRejected() {
-        val database = createInMemoryDatabase()
-        val certificateState = DeviceCertificateState(database)
-        val service = DevicePathService(certificateState) { "local-device" }
-        val token = "token-without-fingerprint"
-        certificateState.setDeviceTokenAndPermission(
-            deviceId = "peer-a",
-            token = token,
-            roleId = 1L,
-        )
-
-        assertFalse(service.isAuthorizedWebRtcPeerToken(token, "peer-a"))
-        assertTrue(certificateState.isTokenValid(token))
     }
 
     @Test
@@ -546,7 +506,7 @@ private fun grantPathPermission(
     database.deviceRoleDevicePermissionQueries.insert(roleId, permissionId)
 }
 
-private fun createInMemoryDatabase(): FolderSpanDatabase {
+internal fun createInMemoryDatabase(): FolderSpanDatabase {
     SettingsUtils.init(createSettings())
     val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
     FolderSpanDatabase.Schema.create(driver)

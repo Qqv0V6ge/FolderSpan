@@ -21,7 +21,13 @@ data class WelcomeAgreementFeature(
 
 enum class WelcomeAgreementDocumentType {
     UserAgreement,
-    PrivacyPolicy,
+    PrivacyPolicy;
+
+    fun url(language: String?): String {
+        val prefix = if (language?.substringBefore('-')?.substringBefore('_') == "en") "en/" else ""
+        val slug = if (this == UserAgreement) "software-user-agreement" else "software-privacy-policy"
+        return "https://folderspan.com/${prefix}legal/$slug/"
+    }
 }
 
 data class WelcomeAgreementDocument(
@@ -106,7 +112,7 @@ fun welcomeAgreementDocument(type: WelcomeAgreementDocumentType): WelcomeAgreeme
                 AppStrings.agreement_privacy_network_drives,
                 AppStrings.agreement_privacy_sync_and_backup,
                 AppStrings.agreement_privacy_content_encryption,
-                AppStrings.agreement_privacy_webrtc,
+                AppStrings.agreement_privacy_cross_network,
                 AppStrings.agreement_privacy_clipboard_and_imports,
                 AppStrings.agreement_privacy_mcp,
                 AppStrings.agreement_privacy_logs,

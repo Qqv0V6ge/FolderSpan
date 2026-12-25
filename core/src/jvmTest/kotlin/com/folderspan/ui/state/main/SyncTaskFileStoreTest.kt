@@ -12,6 +12,22 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class SyncTaskFileStoreTest {
+    @Test
+    fun folderLinksSurviveReopeningTheProtobufStore() {
+        val root = Files.createTempDirectory("sync-folder-link")
+        try {
+            val store = TempSyncTaskStore(root.absolutePathString())
+            val legacy = store.saveTask(syncTask("plain", 100))
+            val base = StorageDestination(SyncEndpointType.Local, "", "/archive")
+            val link = SyncFolderLink("batch", 1, 2, 3, "media/photos", listOf(base), 42L, "test-binding")
+            val grouped = store.saveTask(syncTask("group", 200).copy(folderLink = link))
+            val reopened = TempSyncTaskStore(root.absolutePathString()).loadTasks().associateBy { it.id }
+            assertNull(reopened.getValue(legacy.id).folderLink)
+            assertEquals(grouped, reopened.getValue(grouped.id))
+            assertEquals(link, reopened.getValue(grouped.id).folderLink)
+        } finally { root.toFile().deleteRecursively() }
+    }
+
     @Test fun runHistoryKeepsItsModeAndChosenParticipantsAfterTheTaskChanges() {
         val root = Files.createTempDirectory("sync-participant-history")
         try {
@@ -78,6 +94,10 @@ class SyncTaskFileStoreTest {
                 failureCount = 0,
             )
         )
+        store.deleteTaskDefinition(task.id)
+        assertTrue(store.loadTasks().isEmpty())
+        assertEquals(1L, store.loadRuns(task.id).single().runId)
+        assertEquals(task, store.saveTask(task))
         store.deleteTask(task.id)
 
         assertTrue(store.loadTasks().isEmpty())

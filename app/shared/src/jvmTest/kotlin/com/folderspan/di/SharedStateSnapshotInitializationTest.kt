@@ -23,7 +23,6 @@ import com.folderspan.ui.state.main.NotificationState
 import com.folderspan.ui.state.main.SyncState
 import com.folderspan.ui.state.main.TaskState
 import com.folderspan.ui.state.main.TempSyncTaskStore
-import com.folderspan.ui.state.main.WebRtcRoomState
 import com.russhwolf.settings.PropertiesSettings
 import com.russhwolf.settings.Settings
 import java.util.Properties
@@ -95,9 +94,6 @@ class SharedStateSnapshotInitializationTest(private val stateName: String) {
                 shareRequest.toMap(), allowDeviceShareConnection.toMap())
         }
         "NetworkState" -> reader(NetworkState(database)) { listOf(entries.toList(), connectedEntries.toList()) }
-        "WebRtcRoomState" -> reader(WebRtcRoomState(database)) {
-            listOf(rooms.toList(), officialIsLoading, officialRefreshState, officialAppendState, officialError)
-        }
         "FileState" -> reader(FileState()) { listOf(fileAndFolder.toList(), dropOperationState.files.toList()) }
         "HomeState" -> reader(HomeState()) { checkedFileSimpleInfo.toList() }
         "FileShareState" -> reader(FileShareState()) {
@@ -130,7 +126,7 @@ class SharedStateSnapshotInitializationTest(private val stateName: String) {
         @JvmStatic
         @Parameterized.Parameters(name = "{0}")
         fun states(): List<Array<String>> = listOf(
-            "WebUiAttachment", "TaskState", "SyncState", "DeviceState", "NetworkState", "WebRtcRoomState",
+            "WebUiAttachment", "TaskState", "SyncState", "DeviceState", "NetworkState",
             "FileState", "HomeState", "FileShareState", "FileFilterState", "FileFavoriteState", "FileBookmarkState",
             "FileOperationState", "DeviceRoleState", "DevicePermissionState", "DeviceSettingsState", "SyncConditionRuns",
             "NotificationState", "MainState(StateFlow)",

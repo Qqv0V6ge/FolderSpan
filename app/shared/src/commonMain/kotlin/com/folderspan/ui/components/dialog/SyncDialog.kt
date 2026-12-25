@@ -9,6 +9,8 @@ import androidx.compose.runtime.*
 import com.folderspan.data.main.DiskBase
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.ui.components.file.FileSelectorEntryRegion
+import com.folderspan.ui.components.file.FileSelectorConstraints
+import com.folderspan.ui.components.file.FileSelectorEntryKind
 import com.folderspan.ui.components.file.FileSelectorFeatureKeys
 import com.folderspan.ui.components.file.rememberFileSelectorPathMemory
 
@@ -20,6 +22,7 @@ fun SyncPathSelectorDialog(
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
     featureKey: String = FileSelectorFeatureKeys.SYNC_SOURCE_PATH,
+    directoriesOnly: Boolean = false,
     onConfirmFile: (FileSimpleInfo?) -> Unit = {},
 ) {
     val defaultOpenPath = selectedPath.ifBlank { deskType.pathSeparator }
@@ -63,7 +66,12 @@ fun SyncPathSelectorDialog(
             }
         },
     ) {
+        val constraints = if (directoriesOnly) {
+            FileSelectorConstraints(allowedKinds = setOf(FileSelectorEntryKind.Directory))
+        } else FileSelectorConstraints.Unrestricted
         FileSelectorEntryRegion(
+            displayConstraints = constraints,
+            selectionConstraints = constraints,
             deskType = deskType,
             openPath = pathMemory.initialOpenPath,
             pathMemory = pathMemory,

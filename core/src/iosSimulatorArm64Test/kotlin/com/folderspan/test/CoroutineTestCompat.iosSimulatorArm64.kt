@@ -14,8 +14,7 @@ import platform.Foundation.dateWithTimeIntervalSinceNow
 import platform.Foundation.runUntilDate
 
 actual fun runSuspendTest(block: suspend () -> Unit): TestResult {
-    // Native WebRTC dispatches its events to MainScope. Keep the Darwin main loop
-    // alive while the suspend test runs, as an iOS application would.
+    // Keep the Darwin main loop alive for callbacks dispatched to the main thread.
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     val result = scope.async { withTimeout(120_000L) { block() } }
     try {

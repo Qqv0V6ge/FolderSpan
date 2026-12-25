@@ -243,6 +243,7 @@ fun FileSelectorEntryRegion(
     selectionConstraints: FileSelectorConstraints = FileSelectorConstraints.Unrestricted,
     initialDirectory: FileSimpleInfo? = null,
     pathMemory: FileSelectorPathMemoryState? = null,
+    emptyMessage: String? = null,
 ) {
     // 协程作用域
     val scope = rememberCoroutineScope()
@@ -683,7 +684,7 @@ fun FileSelectorEntryRegion(
                 isLoading = isLoading && !hasEntries,
                 errorState = exception?.takeIf { !hasEntries }?.toPageErrorState(),
                 isEmpty = !hasEntries,
-                emptyMessage = exception?.toPageEmptyMessage(),
+                emptyMessage = exception?.toPageEmptyMessage() ?: emptyMessage,
             ),
             modifier = Modifier
                 .fillMaxWidth()

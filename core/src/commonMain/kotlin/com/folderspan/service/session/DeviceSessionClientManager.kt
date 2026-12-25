@@ -199,7 +199,6 @@ class DeviceSessionClientManager(
         connectDevice: SocketDevice,
         allowChangedTrustedCertificate: Boolean,
         accountDeviceAuthorization: Boolean,
-        relayChannel: DeviceSessionByteChannel? = null,
     ): Boolean {
         val tlsFingerprint = connectDevice.normalizedTlsFingerprint()
         LogKit.i(
@@ -220,7 +219,7 @@ class DeviceSessionClientManager(
             throw IllegalStateException(DEVICE_CERTIFICATE_FINGERPRINT_MISMATCH_MESSAGE)
         }
         LogKit.i(AppStrings.ui_tls_handshake_host_arg0_port_arg1.format(arg0 = (connectDevice.host), arg1 = (connectDevice.httpsPortOrFallback()).toString()))
-        val channel = relayChannel ?: connectPinnedDeviceSessionChannel(
+        val channel = connectPinnedDeviceSessionChannel(
             host = connectDevice.host,
             port = connectDevice.httpsPortOrFallback(),
             expectedFingerprintSha256 = tlsFingerprint,
@@ -234,16 +233,7 @@ class DeviceSessionClientManager(
                 authentication = DeviceSessionClientAuthenticationContext(
                     peerDeviceId = connectDevice.id,
                     authenticate = { session ->
-                        if (relayChannel != null) {
-                            val identified = session.rpcValue<EmptyRequest, SocketDevice>(
-                                DEVICE_SESSION_RPC_IDENTIFY, EmptyRequest(),
-                            )
-                            if (identified.id != connectDevice.id ||
-                                identified.normalizedTlsFingerprint() != tlsFingerprint) {
-                                error(DEVICE_CERTIFICATE_FINGERPRINT_MISMATCH_MESSAGE)
-                            }
-                        }
-                        performConnect(session, connectDevice, accountDeviceAuthorization, downloadDeliveryOnly = relayChannel != null)
+                        performConnect(session, connectDevice, accountDeviceAuthorization)
                     },
                 ),
                 messaging = if (enableMessaging) {
@@ -333,16 +323,6 @@ class DeviceSessionClientManager(
         }
     }
 
-    internal suspend fun connectThroughPinnedDownloadRelay(
-        trustedDevice: SocketDevice,
-        channel: DeviceSessionByteChannel,
-    ): Boolean {
-        check(!registerInDeviceState && !enableMessaging)
-        return connectTrustedDevice(
-            trustedDevice, allowChangedTrustedCertificate = false, accountDeviceAuthorization = false, relayChannel = channel,
-        )
-    }
-
     fun disconnect(notifyCancel: Boolean = true): Boolean {
         LogKit.i(AppStrings.ui_device_conversation_ended_notifycancel_arg0.format(arg0 = (notifyCancel).toString()))
         active = false
@@ -395,7 +375,6 @@ class DeviceSessionClientManager(
         session: DeviceSessionPeer,
         connectDevice: SocketDevice,
         accountDeviceAuthorization: Boolean,
-        downloadDeliveryOnly: Boolean,
     ): DeviceSessionConnectResponse {
         val selfDevice = getSocketDevice()
         val featureEnabled = SettingsUtils.fileShare.isAccountDeviceAutoConnectEnabled()
@@ -415,7 +394,6 @@ class DeviceSessionClientManager(
             device = selfDevice,
             shareNonce = connectDevice.shareConnectNonce,
             authorizationMode = authorizationMode,
-            downloadDeliveryOnly = downloadDeliveryOnly,
         )
         val unsignedPayloadSha256 = ProtoBufCodec.encode(unsignedRequest).accountDeviceSha256()
         val identityProof = createDeviceIdentityProof(

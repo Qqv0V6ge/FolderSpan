@@ -46,17 +46,13 @@ class WebUiPlatformBridgeTest {
         request(session, "POST", path, json.encodeToString(value).encodeToByteArray()).value()
 
     @Test
-    fun deviceCertificateStaysWithItsAuthenticatedRuntimeAndOfficialBridgeRejectsOtherGateways(): Unit = runBlocking {
-        val owner = WebUiPlatformSession("official-signaling-runtime")
+    fun deviceCertificateStaysWithItsAuthenticatedRuntime(): Unit = runBlocking {
+        val owner = WebUiPlatformSession("device-certificate-runtime")
         try {
             val host = platform.hostInfo(owner)
             assertTrue(host.deviceCertificatePem.startsWith("-----BEGIN CERTIFICATE-----"))
             assertEquals(host.publicKey,
                 request(owner, "POST", "/devices/certificate-key", host.deviceCertificatePem.encodeToByteArray()).value<String?>())
-            assertFailsWith<IllegalArgumentException> {
-                post<WebUiOfficialSignalingOpen, WebUiHandle>(owner, "/devices/official-signaling/open",
-                    WebUiOfficialSignalingOpen("wss://untrusted.invalid/api/v1/webrtc/ws", mapOf("Authorization" to "Bearer test")))
-            }
         } finally {
             owner.close()
         }

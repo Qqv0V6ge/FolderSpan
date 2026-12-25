@@ -29,6 +29,9 @@ interface SyncTaskStore {
 
     fun deleteTask(taskId: Long)
 
+    // A batch may still roll back. Keep run history until the local database commits.
+    fun deleteTaskDefinition(taskId: Long) = deleteTask(taskId)
+
     fun appendRun(record: SyncRunRecord)
 
     fun loadRuns(taskId: Long): List<SyncRunRecord>
@@ -86,6 +89,10 @@ class TempSyncTaskStore private constructor(resolveBaseDir: () -> String) : Sync
     override fun deleteTask(taskId: Long) = withOperationLock {
         deleteFileIfExists(buildTaskFilePath(taskId), AppStrings.ui_sync_tasks)
         deleteRunsLocked(taskId)
+    }
+
+    override fun deleteTaskDefinition(taskId: Long) = withOperationLock {
+        deleteFileIfExists(buildTaskFilePath(taskId), AppStrings.ui_sync_tasks, strict = true)
     }
 
     override fun appendRun(record: SyncRunRecord) = withOperationLock {
@@ -236,10 +243,11 @@ class TempSyncTaskStore private constructor(resolveBaseDir: () -> String) : Sync
         }.getOrThrow()
     }
 
-    private fun deleteFileIfExists(path: String, label: String) {
+    private fun deleteFileIfExists(path: String, label: String, strict: Boolean = false) {
         if (!PrivateFileStorage.exists(FileAccessPermission.Allowed, path)) return
         PrivateFileStorage.deleteFile(FileAccessPermission.Allowed, path).onFailure { error ->
             LogKit.e(AppStrings.ui_failed_delete_arg0_path_arg1.format(arg0 = label, arg1 = path), error)
+            if (strict) throw error
         }
     }
 

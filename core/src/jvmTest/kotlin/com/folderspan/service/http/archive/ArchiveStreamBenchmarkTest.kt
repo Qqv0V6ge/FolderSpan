@@ -76,9 +76,9 @@ class ArchiveStreamBenchmarkTest {
                 targetRoot = fixtureRoot.resolve("session-archive-target"),
             )
             metrics += runArchiveScenario(
-                name = "webrtc-wan-fsar2-zstd",
+                name = "stream-wan-fsar2-zstd",
                 fixture = fixture,
-                targetRoot = fixtureRoot.resolve("webrtc-target"),
+                targetRoot = fixtureRoot.resolve("stream-target"),
                 options = FolderSpanArchiveStreamOptions(
                     FolderSpanArchiveCompressionCodec.ZSTD,
                 ),

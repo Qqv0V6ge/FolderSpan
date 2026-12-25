@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "prepared_date": "2026-10-21",
-  "scope": "This inventory was captured for the 2026-10-21 dependency snapshot. Source-code synchronization from FileManager e71042a0 updates dependency declarations, including webrtc-java 0.20.0; the component table and native correspondence have NOT been refreshed or revalidated for those new versions. Refresh the affected inventory, upstream terms and actual binary correspondence before a new distribution. Maven metadata inventory: standard-edition Android release and current macOS ARM64 desktop runtime; includes Kotlin metadata variants. Additional native/resource notices are conditional on the indicated platform (including a future iOS route). This is a notice collection, not a claim that every listed component ships on every platform. Existing public v1.0.0 assets have not been rebuilt by this change. The 2026-12-02 dependency update refreshed matching version entries and added WorkManager from an independently resolved ordinary-edition Android release and Linux x64 desktop runtime. Earlier evidence files retain their original snapshots.",
+  "prepared_date": "2026-12-16",
+  "scope": "This inventory was captured for the 2026-10-21 dependency snapshot. Source-code synchronization from FileManager e71042a0 updates dependency declarations, including desktop dependencies; the component table and native correspondence have NOT been refreshed or revalidated for those new versions. Refresh the affected inventory, upstream terms and actual binary correspondence before a new distribution. Maven metadata inventory: standard-edition Android release and current macOS ARM64 desktop runtime; includes Kotlin metadata variants. Additional native/resource notices are conditional on the indicated platform (including a future iOS route). This is a notice collection, not a claim that every listed component ships on every platform. Existing public v1.0.0 assets have not been rebuilt by this change. The 2026-12-02 dependency update refreshed matching version entries and added WorkManager from an independently resolved ordinary-edition Android release and Linux x64 desktop runtime. Earlier evidence files retain their original snapshots. The 2.1 standard edition omits the retired browser and native peer stack. Its inventory excludes components specific to that stack. Historical dependency evidence remains tied to the builds it describes.",
   "maven_inventory_source": "third-party/maven/components.csv",
-  "maven_components": 557,
+  "maven_components": 553,
   "texts": [
     {
       "file": "LICENSE",
@@ -349,13 +349,6 @@
       "applies_to": "公开WindowsARM64 app/jna-platform-5.14.0-*.jar"
     },
     {
-      "file": "third-party/maven/external-texts/webrtc-java-0.18.0/LICENSE",
-      "name": "webrtc-java主LICENSE 0.18.0",
-      "source_url": "https://raw.githubusercontent.com/devopvoid/webrtc-java/v0.18.0/LICENSE",
-      "sha256": "79eff09fec0be5d711b69223523250fb11f666a7983e986f52c60f47e897e1ac",
-      "applies_to": "core/build.gradle.kts的webrtc-java声明 | 公开WindowsARM64 app/webrtc-java-0.18.0-*.jar；其他桌面native classifier逐包待核"
-    },
-    {
       "file": "third-party/maven/external-texts/okio-zstd-parent-0.4.0/LICENSE",
       "name": "okio-zstd封装主LICENSE parent-0.4.0（发布模块0.4.0）",
       "source_url": "https://raw.githubusercontent.com/square/okio-zstd/parent-0.4.0/LICENSE",
@@ -555,7 +548,7 @@
       "file": "third-party/native/NATIVE-NOTICE.txt",
       "name": "Native — NATIVE-NOTICE.txt",
       "source_url": "See third-party/native/index.csv and bundle-map.json",
-      "sha256": "3ee544d74218201fd8f857ca5fc0138287ba0b442219d87a21358b8cab3cd760",
+      "sha256": "2b750fdb1a8a4ae73123e537c2e250640e865aea2c307982e8fd03411bd7b99b",
       "applies_to": "android; macos-desktop; ios-future"
     },
     {
@@ -599,41 +592,6 @@
       "source_url": "https://raw.githubusercontent.com/facebook/zstd/1dbc2e09084e843f6c0dcc2d0791610015c50979/lib/common/xxhash.h",
       "sha256": "c2840bd10d1cd7a5f5fcff83b1317f18ce45f6f6df243d575a27048ee3aaf190",
       "applies_to": "android; macos-desktop"
-    },
-    {
-      "file": "third-party/native/licenses/webrtc-android/LICENSE",
-      "name": "Native — licenses/webrtc-android/LICENSE",
-      "source_url": "https://raw.githubusercontent.com/webrtc-sdk/android/v125.6422.06.1/LICENSE",
-      "sha256": "e6b282fe6c0fb353928923470457f31b44cbab203effd60c0cde4a5bb96c8aec",
-      "applies_to": "android"
-    },
-    {
-      "file": "third-party/native/licenses/webrtc-android/WEBRTC.md",
-      "name": "Native — licenses/webrtc-android/WEBRTC.md",
-      "source_url": "https://raw.githubusercontent.com/webrtc-sdk/android/v125.6422.06.1/Licenses/WEBRTC.md",
-      "sha256": "d1f9382c6878ac024155fd6d44a5977329108bb8b0a01cea40e4a2f1d7de252e",
-      "applies_to": "android"
-    },
-    {
-      "file": "third-party/native/licenses/webrtc-java/LICENSE",
-      "name": "Native — licenses/webrtc-java/LICENSE",
-      "source_url": "https://raw.githubusercontent.com/devopvoid/webrtc-java/v0.18.0/LICENSE",
-      "sha256": "79eff09fec0be5d711b69223523250fb11f666a7983e986f52c60f47e897e1ac",
-      "applies_to": "macos-desktop"
-    },
-    {
-      "file": "third-party/native/licenses/webrtc-java/NOTICE",
-      "name": "Native — licenses/webrtc-java/NOTICE",
-      "source_url": "https://raw.githubusercontent.com/devopvoid/webrtc-java/v0.18.0/NOTICE",
-      "sha256": "c406726a379062b5c3b338f684f3adf1a9822797998ccbac5e3c5de6d3363e14",
-      "applies_to": "macos-desktop"
-    },
-    {
-      "file": "third-party/native/licenses/webrtc-java/webrtc-jni/src/main/cpp/dependencies/jni-voithos/LICENSE",
-      "name": "Native — licenses/webrtc-java/webrtc-jni/src/main/cpp/dependencies/jni-voithos/LICENSE",
-      "source_url": "https://raw.githubusercontent.com/devopvoid/webrtc-java/v0.18.0/webrtc-jni/src/main/cpp/dependencies/jni-voithos/LICENSE",
-      "sha256": "862bac38618bb26bf199c18ce1f2a62ba3de6cc60d5fada482ebe44a4e3d7450",
-      "applies_to": "macos-desktop"
     },
     {
       "file": "third-party/native/licenses/skiko/LICENSE",
@@ -860,276 +818,10 @@
       "applies_to": "macos-desktop"
     },
     {
-      "file": "third-party/native/licenses/webrtc-desktop-branch7977/LICENSE",
-      "name": "Native — licenses/webrtc-desktop-branch7977/LICENSE",
-      "source_url": "https://webrtc.googlesource.com/src/+/e1991d7f7bd00eaa701dcdd8d6786b746c623c30/LICENSE?format=TEXT",
-      "sha256": "ab00a482b6a3902e40211b43c5d0441962ea99b6cc7c25c0f243fa270b78d482",
-      "applies_to": "macos-desktop"
-    },
-    {
-      "file": "third-party/native/licenses/webrtc-desktop-branch7977/PATENTS",
-      "name": "Native — licenses/webrtc-desktop-branch7977/PATENTS",
-      "source_url": "https://webrtc.googlesource.com/src/+/e1991d7f7bd00eaa701dcdd8d6786b746c623c30/PATENTS?format=TEXT",
-      "sha256": "01462e2068d1a04c2274f3389773014c14ed9bc3446b28303543bd3e3c064145",
-      "applies_to": "macos-desktop"
-    },
-    {
-      "file": "third-party/native/licenses/webrtc-desktop-branch7977/common_audio/third_party/ooura/LICENSE",
-      "name": "Native — licenses/webrtc-desktop-branch7977/common_audio/third_party/ooura/LICENSE",
-      "source_url": "https://webrtc.googlesource.com/src/+/e1991d7f7bd00eaa701dcdd8d6786b746c623c30/common_audio/third_party/ooura/LICENSE?format=TEXT",
-      "sha256": "25b7731b70c77ecd5f3bb19303fbaa99be18860f81d44f71da670fdcd04829db",
-      "applies_to": "macos-desktop"
-    },
-    {
-      "file": "third-party/native/licenses/webrtc-desktop-branch7977/common_audio/third_party/spl_sqrt_floor/LICENSE",
-      "name": "Native — licenses/webrtc-desktop-branch7977/common_audio/third_party/spl_sqrt_floor/LICENSE",
-      "source_url": "https://webrtc.googlesource.com/src/+/e1991d7f7bd00eaa701dcdd8d6786b746c623c30/common_audio/third_party/spl_sqrt_floor/LICENSE?format=TEXT",
-      "sha256": "41d791701e3e1c1073470403de7e342442d1e6a2af72681023b13a2f45f2125c",
-      "applies_to": "macos-desktop"
-    },
-    {
-      "file": "third-party/native/licenses/webrtc-desktop-branch7977/modules/third_party/fft/LICENSE",
-      "name": "Native — licenses/webrtc-desktop-branch7977/modules/third_party/fft/LICENSE",
-      "source_url": "https://webrtc.googlesource.com/src/+/e1991d7f7bd00eaa701dcdd8d6786b746c623c30/modules/third_party/fft/LICENSE?format=TEXT",
-      "sha256": "6fdbabd2c95c5efc6f1e46175278239afb9343120a3022ed0e0cb04267a6aeb3",
-      "applies_to": "macos-desktop"
-    },
-    {
-      "file": "third-party/native/licenses/webrtc-desktop-branch7977/modules/third_party/g711/LICENSE",
-      "name": "Native — licenses/webrtc-desktop-branch7977/modules/third_party/g711/LICENSE",
-      "source_url": "https://webrtc.googlesource.com/src/+/e1991d7f7bd00eaa701dcdd8d6786b746c623c30/modules/third_party/g711/LICENSE?format=TEXT",
-      "sha256": "b29c8f13f91feb2dab7d6655444369fa9f29c0d7121a52dab90ff97e40343a85",
-      "applies_to": "macos-desktop"
-    },
-    {
-      "file": "third-party/native/licenses/webrtc-desktop-branch7977/modules/third_party/g722/LICENSE",
-      "name": "Native — licenses/webrtc-desktop-branch7977/modules/third_party/g722/LICENSE",
-      "source_url": "https://webrtc.googlesource.com/src/+/e1991d7f7bd00eaa701dcdd8d6786b746c623c30/modules/third_party/g722/LICENSE?format=TEXT",
-      "sha256": "61862327fd00d6a4deb2c1276577782c2500f4fe103e072018fc369d8e37e876",
-      "applies_to": "macos-desktop"
-    },
-    {
-      "file": "third-party/native/licenses/webrtc-desktop-branch7977/modules/third_party/portaudio/LICENSE",
-      "name": "Native — licenses/webrtc-desktop-branch7977/modules/third_party/portaudio/LICENSE",
-      "source_url": "https://webrtc.googlesource.com/src/+/e1991d7f7bd00eaa701dcdd8d6786b746c623c30/modules/third_party/portaudio/LICENSE?format=TEXT",
-      "sha256": "641007ea2810c4cfc10a5d1a44db33983ec1409305e953c7119cc2457ec5c536",
-      "applies_to": "macos-desktop"
-    },
-    {
-      "file": "third-party/native/licenses/webrtc-desktop-branch7977/third_party/abseil-cpp/LICENSE",
-      "name": "Native — licenses/webrtc-desktop-branch7977/third_party/abseil-cpp/LICENSE",
-      "source_url": "https://chromium.googlesource.com/chromium/src/third_party/+/6282fd7d3e9a766f8ff80018867f13825b3305ab/abseil-cpp/LICENSE?format=TEXT",
-      "sha256": "c79a7fea0e3cac04cd43f20e7b648e5a0ff8fa5344e644b0ee09ca1162b62747",
-      "applies_to": "macos-desktop"
-    },
-    {
-      "file": "third-party/native/licenses/webrtc-desktop-branch7977/third_party/android_sdk/LICENSE",
-      "name": "Native — licenses/webrtc-desktop-branch7977/third_party/android_sdk/LICENSE",
-      "source_url": "https://chromium.googlesource.com/chromium/src/third_party/+/6282fd7d3e9a766f8ff80018867f13825b3305ab/android_sdk/LICENSE?format=TEXT",
-      "sha256": "85a84a92acffa105f51233e05d5fdc28eab76d1a8d180c924d9d3b2ea0389b55",
-      "applies_to": "macos-desktop"
-    },
-    {
-      "file": "third-party/native/licenses/webrtc-desktop-branch7977/third_party/android_toolchain/NOTICE",
-      "name": "Native — licenses/webrtc-desktop-branch7977/third_party/android_toolchain/NOTICE",
-      "source_url": "https://chromium.googlesource.com/chromium/src/third_party/+/6282fd7d3e9a766f8ff80018867f13825b3305ab/android_toolchain/NOTICE?format=TEXT",
-      "sha256": "31b13387e6bde5c7e7006b63ea762020ce583be32e4d62417584c03ac3d3f19a",
-      "applies_to": "macos-desktop"
-    },
-    {
-      "file": "third-party/native/licenses/webrtc-desktop-branch7977/third_party/boringssl/src/LICENSE",
-      "name": "Native — licenses/webrtc-desktop-branch7977/third_party/boringssl/src/LICENSE",
-      "source_url": "https://boringssl.googlesource.com/boringssl.git/+/8daf854545e60454740b3c2286de391bcf8b1685/LICENSE?format=TEXT",
-      "sha256": "827c8d8fc207c2392794eef9e00fe246f9f61fdcc132556c275be3dd8c3cd97f",
-      "applies_to": "macos-desktop"
-    },
-    {
-      "file": "third-party/native/licenses/webrtc-desktop-branch7977/third_party/boringssl/src/third_party/fiat/LICENSE",
-      "name": "Native — licenses/webrtc-desktop-branch7977/third_party/boringssl/src/third_party/fiat/LICENSE",
-      "source_url": "https://boringssl.googlesource.com/boringssl.git/+/8daf854545e60454740b3c2286de391bcf8b1685/third_party/fiat/LICENSE?format=TEXT",
-      "sha256": "9eacbcb81be660840c714a560a9d65ba07913db98dd4baf969f78dd499fdd60f",
-      "applies_to": "macos-desktop"
-    },
-    {
-      "file": "third-party/native/licenses/webrtc-desktop-branch7977/third_party/compiler-rt/src/LICENSE.TXT",
-      "name": "Native — licenses/webrtc-desktop-branch7977/third_party/compiler-rt/src/LICENSE.TXT",
-      "source_url": "https://chromium.googlesource.com/external/github.com/llvm/llvm-project/compiler-rt.git/+/65b1f193f33193b0321493965edbb7acb7170a09/LICENSE.TXT?format=TEXT",
-      "sha256": "1a8f1058753f1ba890de984e48f0242a3a5c29a6a8f2ed9fd813f36985387e8d",
-      "applies_to": "macos-desktop"
-    },
-    {
-      "file": "third-party/native/licenses/webrtc-desktop-branch7977/third_party/cpu_features/src/LICENSE",
-      "name": "Native — licenses/webrtc-desktop-branch7977/third_party/cpu_features/src/LICENSE",
-      "source_url": "https://chromium.googlesource.com/external/github.com/google/cpu_features.git/+/81d13c49649f0714dd41fb56bb246398b6584085/LICENSE?format=TEXT",
-      "sha256": "af272c1b4dd08dd61d43e001d3134119d03ca7a2b057a64f7355fdf27fbea3dd",
-      "applies_to": "macos-desktop"
-    },
-    {
-      "file": "third-party/native/licenses/webrtc-desktop-branch7977/third_party/crc32c/src/LICENSE",
-      "name": "Native — licenses/webrtc-desktop-branch7977/third_party/crc32c/src/LICENSE",
-      "source_url": "https://chromium.googlesource.com/external/github.com/google/crc32c.git/+/2bbb3be42e20a0e6c0f7b39dc07dc863d9ffbc07/LICENSE?format=TEXT",
-      "sha256": "a1f30b77c01e0995fa32a00119e00749e8731ee8a3c4c3549bce74083c72b0b6",
-      "applies_to": "macos-desktop"
-    },
-    {
-      "file": "third-party/native/licenses/webrtc-desktop-branch7977/third_party/dav1d/LICENSE",
-      "name": "Native — licenses/webrtc-desktop-branch7977/third_party/dav1d/LICENSE",
-      "source_url": "https://chromium.googlesource.com/chromium/src/third_party/+/6282fd7d3e9a766f8ff80018867f13825b3305ab/dav1d/LICENSE?format=TEXT",
-      "sha256": "2da4494d2a8b5c742afbb905b10621e40129284c977ac138e3081ed0d9d83aed",
-      "applies_to": "macos-desktop"
-    },
-    {
-      "file": "third-party/native/licenses/webrtc-desktop-branch7977/third_party/ijar/LICENSE",
-      "name": "Native — licenses/webrtc-desktop-branch7977/third_party/ijar/LICENSE",
-      "source_url": "https://chromium.googlesource.com/chromium/src/third_party/+/6282fd7d3e9a766f8ff80018867f13825b3305ab/ijar/LICENSE?format=TEXT",
-      "sha256": "8c6db340475136df3c1201d458fa5755698eace76e510471ecc9d857d6083dac",
-      "applies_to": "macos-desktop"
-    },
-    {
-      "file": "third-party/native/licenses/webrtc-desktop-branch7977/third_party/jni_zero/LICENSE",
-      "name": "Native — licenses/webrtc-desktop-branch7977/third_party/jni_zero/LICENSE",
-      "source_url": "https://chromium.googlesource.com/chromium/src/third_party/+/6282fd7d3e9a766f8ff80018867f13825b3305ab/jni_zero/LICENSE?format=TEXT",
-      "sha256": "57faf03e216d5628169a779df31a842347e55c8e6567e1107b6cb8fb90175b59",
-      "applies_to": "macos-desktop"
-    },
-    {
-      "file": "third-party/native/licenses/webrtc-desktop-branch7977/third_party/jsoncpp/LICENSE",
-      "name": "Native — licenses/webrtc-desktop-branch7977/third_party/jsoncpp/LICENSE",
-      "source_url": "https://chromium.googlesource.com/chromium/src/third_party/+/6282fd7d3e9a766f8ff80018867f13825b3305ab/jsoncpp/LICENSE?format=TEXT",
-      "sha256": "76c45ece83a26117f86f4e349e7df118708e061e87225328fb478ce1e8b3eb86",
-      "applies_to": "macos-desktop"
-    },
-    {
-      "file": "third-party/native/licenses/webrtc-desktop-branch7977/third_party/kotlin_stdlib/LICENSE",
-      "name": "Native — licenses/webrtc-desktop-branch7977/third_party/kotlin_stdlib/LICENSE",
-      "source_url": "https://chromium.googlesource.com/chromium/src/third_party/+/6282fd7d3e9a766f8ff80018867f13825b3305ab/kotlin_stdlib/LICENSE?format=TEXT",
-      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
-      "applies_to": "macos-desktop"
-    },
-    {
-      "file": "third-party/native/licenses/webrtc-desktop-branch7977/third_party/libaom/source/libaom/LICENSE",
-      "name": "Native — licenses/webrtc-desktop-branch7977/third_party/libaom/source/libaom/LICENSE",
-      "source_url": "https://aomedia.googlesource.com/aom.git/+/43f2b6a99000057184332c8c2dd4bedc19fdec6f/LICENSE?format=TEXT",
-      "sha256": "4764a286d8b2faeaf42f4418e7d7a28d58fc8fd4d00a3d0a7f44b0a4099de7f2",
-      "applies_to": "macos-desktop"
-    },
-    {
-      "file": "third-party/native/licenses/webrtc-desktop-branch7977/third_party/libc++/src/LICENSE.TXT",
-      "name": "Native — licenses/webrtc-desktop-branch7977/third_party/libc++/src/LICENSE.TXT",
-      "source_url": "https://chromium.googlesource.com/external/github.com/llvm/llvm-project/libcxx.git/+/5abc7f839700f0f17338434e1c1c6a8c87c00c11/LICENSE.TXT?format=TEXT",
-      "sha256": "539dd7aed86e8a4f12cbdd0e6c50c189c7d74847e4fecc64ce2c6ee3a01da38b",
-      "applies_to": "macos-desktop"
-    },
-    {
-      "file": "third-party/native/licenses/webrtc-desktop-branch7977/third_party/libc++abi/src/LICENSE.TXT",
-      "name": "Native — licenses/webrtc-desktop-branch7977/third_party/libc++abi/src/LICENSE.TXT",
-      "source_url": "https://chromium.googlesource.com/external/github.com/llvm/llvm-project/libcxxabi.git/+/8f11bb1d4438d0239d0dfc1bd9456a9f31629dda/LICENSE.TXT?format=TEXT",
-      "sha256": "e2b35be49f7284a45b7baca8fc7b3ab7440e7902392b2528a457816b5bb2a15c",
-      "applies_to": "macos-desktop"
-    },
-    {
-      "file": "third-party/native/licenses/webrtc-desktop-branch7977/third_party/libjpeg_turbo/LICENSE.md",
-      "name": "Native — licenses/webrtc-desktop-branch7977/third_party/libjpeg_turbo/LICENSE.md",
-      "source_url": "https://chromium.googlesource.com/chromium/deps/libjpeg_turbo.git/+/640f254ad0fa03f6b1f29f89b7dd9366f2f6e533/LICENSE.md?format=TEXT",
-      "sha256": "96f5b328adbb78eeaaec6980d73fd558cb1e4d62560ed615646bc3cf5e532430",
-      "applies_to": "macos-desktop"
-    },
-    {
-      "file": "third-party/native/licenses/webrtc-desktop-branch7977/third_party/libjpeg_turbo/README.ijg",
-      "name": "Native — licenses/webrtc-desktop-branch7977/third_party/libjpeg_turbo/README.ijg",
-      "source_url": "https://chromium.googlesource.com/chromium/deps/libjpeg_turbo.git/+/640f254ad0fa03f6b1f29f89b7dd9366f2f6e533/README.ijg?format=TEXT",
-      "sha256": "75815e3bf6484201a3c3d17a1bbf10f2e8e3237f84df10a2357ea896db2a81d6",
-      "applies_to": "macos-desktop"
-    },
-    {
-      "file": "third-party/native/licenses/webrtc-desktop-branch7977/third_party/libsrtp/LICENSE",
-      "name": "Native — licenses/webrtc-desktop-branch7977/third_party/libsrtp/LICENSE",
-      "source_url": "https://chromium.googlesource.com/chromium/deps/libsrtp.git/+/cd5d177bf1fde755ddb4c7f0d9ff7693f8b49e5e/LICENSE?format=TEXT",
-      "sha256": "8e19d42a1eec9561f3f347253ddf2e385c55f392f025bb0fd41b88dbf38db5ae",
-      "applies_to": "macos-desktop"
-    },
-    {
-      "file": "third-party/native/licenses/webrtc-desktop-branch7977/third_party/libunwind/src/LICENSE.TXT",
-      "name": "Native — licenses/webrtc-desktop-branch7977/third_party/libunwind/src/LICENSE.TXT",
-      "source_url": "https://chromium.googlesource.com/external/github.com/llvm/llvm-project/libunwind.git/+/7ccfbebd65a02a0a3a2f86a61139c5f306678dfb/LICENSE.TXT?format=TEXT",
-      "sha256": "b5efebcaca80879234098e52d1725e6d9eb8fb96a19fce625d39184b705f7b6d",
-      "applies_to": "macos-desktop"
-    },
-    {
-      "file": "third-party/native/licenses/webrtc-desktop-branch7977/third_party/libvpx/source/libvpx/LICENSE",
-      "name": "Native — licenses/webrtc-desktop-branch7977/third_party/libvpx/source/libvpx/LICENSE",
-      "source_url": "https://chromium.googlesource.com/webm/libvpx.git/+/8592391cdb3ef142c56d835788d71d6d4de36a63/LICENSE?format=TEXT",
-      "sha256": "8267348d5af1262c11d1a08de2f5afc77457755f1ac658627dd9acf71011d615",
-      "applies_to": "macos-desktop"
-    },
-    {
-      "file": "third-party/native/licenses/webrtc-desktop-branch7977/third_party/libyuv/LICENSE",
-      "name": "Native — licenses/webrtc-desktop-branch7977/third_party/libyuv/LICENSE",
-      "source_url": "https://chromium.googlesource.com/libyuv/libyuv.git/+/5d03bf9bab5693ccf692f18b538d8d9c00387c73/LICENSE?format=TEXT",
-      "sha256": "2b2cc1180c7e6988328ad2033b04b80117419db9c4c584918bbb3cfec7e9364f",
-      "applies_to": "macos-desktop"
-    },
-    {
-      "file": "third-party/native/licenses/webrtc-desktop-branch7977/third_party/llvm-libc/src/LICENSE.TXT",
-      "name": "Native — licenses/webrtc-desktop-branch7977/third_party/llvm-libc/src/LICENSE.TXT",
-      "source_url": "https://chromium.googlesource.com/external/github.com/llvm/llvm-project/libc.git/+/6acdd35440c04fc8b4664a59425de82aa5a800bb/LICENSE.TXT?format=TEXT",
-      "sha256": "ebcd9bbf783a73d05c53ba4d586b8d5813dcdf3bbec50265860ccc885e606f47",
-      "applies_to": "macos-desktop"
-    },
-    {
-      "file": "third-party/native/licenses/webrtc-desktop-branch7977/third_party/nasm/LICENSE",
-      "name": "Native — licenses/webrtc-desktop-branch7977/third_party/nasm/LICENSE",
-      "source_url": "https://chromium.googlesource.com/chromium/deps/nasm.git/+/525a09a813be0f75b646ee93fc2a31c27b87d722/LICENSE?format=TEXT",
-      "sha256": "7436a7c46b6e4d969b41e1ce387885ae4ced25710662189ff2983665253729ac",
-      "applies_to": "macos-desktop"
-    },
-    {
-      "file": "third-party/native/licenses/webrtc-desktop-branch7977/third_party/opus/src/COPYING",
-      "name": "Native — licenses/webrtc-desktop-branch7977/third_party/opus/src/COPYING",
-      "source_url": "https://chromium.googlesource.com/chromium/src/third_party/+/6282fd7d3e9a766f8ff80018867f13825b3305ab/opus/src/COPYING?format=TEXT",
-      "sha256": "01e1167d54a096d123cf6dfbbeb19587278845c6481d2d66d545669846079551",
-      "applies_to": "macos-desktop"
-    },
-    {
-      "file": "third-party/native/licenses/webrtc-desktop-branch7977/third_party/pffft/LICENSE",
-      "name": "Native — licenses/webrtc-desktop-branch7977/third_party/pffft/LICENSE",
-      "source_url": "https://chromium.googlesource.com/chromium/src/third_party/+/6282fd7d3e9a766f8ff80018867f13825b3305ab/pffft/LICENSE?format=TEXT",
-      "sha256": "a46200592eb193853527250da098e6bb0c75424e7a2c7db8da526c4f301c3d88",
-      "applies_to": "macos-desktop"
-    },
-    {
-      "file": "third-party/native/licenses/webrtc-desktop-branch7977/third_party/protobuf-javascript/LICENSE",
-      "name": "Native — licenses/webrtc-desktop-branch7977/third_party/protobuf-javascript/LICENSE",
-      "source_url": "https://chromium.googlesource.com/chromium/src/third_party/+/6282fd7d3e9a766f8ff80018867f13825b3305ab/protobuf-javascript/LICENSE?format=TEXT",
-      "sha256": "103441a2584cb720426c60320bcba53807024aab3080b00e0da841c305757a34",
-      "applies_to": "macos-desktop"
-    },
-    {
-      "file": "third-party/native/licenses/webrtc-desktop-branch7977/third_party/protobuf/LICENSE",
-      "name": "Native — licenses/webrtc-desktop-branch7977/third_party/protobuf/LICENSE",
-      "source_url": "https://chromium.googlesource.com/chromium/src/third_party/+/6282fd7d3e9a766f8ff80018867f13825b3305ab/protobuf/LICENSE?format=TEXT",
-      "sha256": "6e5e117324afd944dcf67f36cf329843bc1a92229a8cd9bb573d7a83130fea7d",
-      "applies_to": "macos-desktop"
-    },
-    {
-      "file": "third-party/native/licenses/webrtc-desktop-branch7977/third_party/rnnoise/COPYING",
-      "name": "Native — licenses/webrtc-desktop-branch7977/third_party/rnnoise/COPYING",
-      "source_url": "https://chromium.googlesource.com/chromium/src/third_party/+/6282fd7d3e9a766f8ff80018867f13825b3305ab/rnnoise/COPYING?format=TEXT",
-      "sha256": "e2f59ff41d9d03adc3dcf3deff170f8c8cf4a6eb4a9b174762a7656d23200ffa",
-      "applies_to": "macos-desktop"
-    },
-    {
-      "file": "third-party/native/licenses/webrtc-desktop-branch7977/third_party/zlib/LICENSE",
-      "name": "Native — licenses/webrtc-desktop-branch7977/third_party/zlib/LICENSE",
-      "source_url": "https://chromium.googlesource.com/chromium/src/third_party/+/6282fd7d3e9a766f8ff80018867f13825b3305ab/zlib/LICENSE?format=TEXT",
-      "sha256": "e32ff4e00d9d94930537635291da39e7e612703334bf6fde8c7f1686fe8a45a2",
-      "applies_to": "macos-desktop"
-    },
-    {
       "file": "third-party/native/IOS-RELINK-REQUIREMENTS.md",
       "name": "Native — IOS-RELINK-REQUIREMENTS.md",
       "source_url": "See third-party/native/index.csv and bundle-map.json",
-      "sha256": "7c700df07acbce9bf22e0eb4c7a561405572292241c1fc20669d77d4b4631adb",
+      "sha256": "86848e3f132c1bfd35552fc250a9cbd24094b7b8c46f7129f8c3f4f06ba29b2d",
       "applies_to": "ios-future"
     },
     {
@@ -1158,13 +850,6 @@
       "name": "Native — licenses/curl/COPYING",
       "source_url": "https://raw.githubusercontent.com/curl/curl/curl-8_12_1/COPYING",
       "sha256": "e18f1989333b70044b2adfb7dc2f905d0119dbdcac3bc9f4bc9d540e3a29de5b",
-      "applies_to": "ios-future"
-    },
-    {
-      "file": "third-party/native/licenses/webrtc-ios/LICENSE",
-      "name": "Native — licenses/webrtc-ios/LICENSE",
-      "source_url": "https://github.com/webrtc-sdk/Specs/releases/download/125.6422.05/WebRTC.xcframework.zip#WebRTC.xcframework/LICENSE",
-      "sha256": "ab00a482b6a3902e40211b43c5d0441962ea99b6cc7c25c0f243fa270b78d482",
       "applies_to": "ios-future"
     },
     {

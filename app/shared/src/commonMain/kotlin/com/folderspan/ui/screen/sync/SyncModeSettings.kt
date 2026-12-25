@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
 import com.folderspan.ui.components.menu.EditableExposedOutlinedDropdownMenu
 import com.folderspan.ui.components.model.StringListUiState
 import com.folderspan.ui.state.main.*
@@ -102,9 +103,14 @@ internal fun SyncNotificationSettings(level: SyncNotifyLevel, onChange: (SyncNot
 }
 
 @Composable
-internal fun SyncDefinitionChangeDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+internal fun SyncDefinitionChangeDialog(onConfirm: () -> Unit, onDismiss: () -> Unit, removing: Boolean = false) {
     AlertDialog(onDismissRequest = onDismiss, title = { Text(AppStrings.sync_definition_change_title) },
-        text = { Text(AppStrings.sync_definition_change_hint) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(AppStrings.sync_definition_change_hint)
+                if (removing) Text(AppStrings.sync_groups_save_fewer)
+            }
+        },
         confirmButton = { TextButton(onConfirm) { Text(AppStrings.ui_save) } },
         dismissButton = { TextButton(onDismiss) { Text(AppStrings.ui_cancel) } })
 }

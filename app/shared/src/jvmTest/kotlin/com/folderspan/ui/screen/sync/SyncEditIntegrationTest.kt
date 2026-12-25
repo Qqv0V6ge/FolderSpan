@@ -20,6 +20,12 @@ import com.folderspan.ui.navigation.BackStackAppNavigator
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.toAppRoute
 import com.folderspan.ui.state.main.*
+import com.folderspan.sync.rules.RuleLocation
+import com.folderspan.sync.rules.SyncFolderGroup
+import com.folderspan.sync.rules.SyncFolderSource
+import com.folderspan.sync.rules.prepareFolderTasks
+import com.folderspan.sync.rules.restoreFolderGroups
+import com.folderspan.ui.theme.FolderSpanTheme
 import com.folderspan.test.ChineseLocalizationTest
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.skia.Image
@@ -39,6 +45,105 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class SyncEditIntegrationTest : ChineseLocalizationTest() {
+    private fun withLocalEditor(block: (Path, SyncState, TempSyncTaskStore) -> Unit) {
+        val root = Files.createTempDirectory("fs-")
+        val database = Proxy.newProxyInstance(FolderSpanDatabase::class.java.classLoader, arrayOf(FolderSpanDatabase::class.java)) {
+                _, _, _ -> error("Local endpoints do not require device records")
+        } as FolderSpanDatabase
+        val store = TempSyncTaskStore(root.resolve("store").toString())
+        val sync = SyncState(store) { SyncDeviceIdentity("this-device", "This computer") }
+        startKoin { modules(module { single { sync }; single { database }; single { DeviceState() }; single { NetworkState(database) } }) }
+        try {
+            block(root, sync, store)
+        } finally {
+            runBlocking { sync.stop() }
+            stopKoin()
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun newTaskCanOpenGroupsAndKeepTheDraftWhenSwitchingBack() = withLocalEditor { _, _, store ->
+        val screen = SyncEditScreen()
+        val navigator = BackStackAppNavigator(mutableListOf(AppRoute.Home, screen.toAppRoute()))
+        runSkikoComposeUiTest(size = Size(390f, 844f)) {
+            setContent {
+                FolderSpanTheme(darkTheme = false, dynamicColor = false) {
+                    CompositionLocalProvider(LocalAppNavigator provides navigator) { screen.Content() }
+                }
+            }
+            onNodeWithTag("sync-task-name").performTextReplacement("家庭资料")
+            onNodeWithTag("sync-groups-open").assertIsDisplayed().performClick()
+            onNodeWithTag("sync-source-add-0").assertIsDisplayed()
+            onNodeWithTag("sync-target-add-0").assertIsDisplayed()
+            onNodeWithTag("sync-group-add").assertIsDisplayed()
+            val save = onNodeWithTag("sync-save").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            assertTrue(save.bottom <= onNodeWithTag("sync-task-name").fetchSemanticsNode().boundsInRoot.top)
+            System.getenv("FOLDERSPAN_RULE_SCREENSHOTS")?.let { path ->
+                Files.write(Files.createDirectories(Path.of(path)).resolve("grouped-create-screen-390.png"),
+                    Image.makeFromBitmap(onRoot().captureToImage().asSkiaBitmap()).encodeToData()!!.bytes)
+            }
+            onNodeWithText(AppStrings.sync_groups_simple).performClick()
+            onNode(hasText(AppStrings.ui_cancel) and hasAnyAncestor(isDialog()), useUnmergedTree = true).performClick()
+            onNodeWithTag("sync-source-add-0").assertExists()
+            onNodeWithText(AppStrings.sync_groups_simple).performClick()
+            onNode(hasText(AppStrings.ui_confirm) and hasAnyAncestor(isDialog()), useUnmergedTree = true).performClick()
+            onNodeWithTag("sync-groups-open").assertIsDisplayed()
+            onNodeWithTag("sync-task-name").assertTextContains("家庭资料")
+        }
+        assertTrue(store.loadTasks().isEmpty())
+    }
+
+    @Test
+    fun editingOneLinkedMemberReopensAllGroupsAndPersistsOnlyItsIntendedOutputs() = withLocalEditor { root, sync, store ->
+        fun folder(name: String) = RuleLocation(SyncEndpointType.Local, "", Files.createDirectory(root.resolve(name)).toString())
+        val pictures = folder("相册")
+        val video = folder("录像")
+        val docs = folder("票据")
+        val first = folder("家庭盘")
+        val second = folder("移动盘")
+        val third = folder("归档盘")
+        val videoTargets = listOf(first, second).map { Path.of(it.path, "年度", "录像").toString() }
+        val groups = listOf(
+            SyncFolderGroup(listOf(SyncFolderSource(pictures, "")), listOf(first, second)).addSource(video),
+            SyncFolderGroup(listOf(SyncFolderSource(docs, "")), listOf(third)),
+        )
+        val template = SyncTask(0, "家庭资料", sourceType = SyncEndpointType.Local, sourcePath = pictures.path,
+            targetType = SyncEndpointType.Local, targetPath = first.path, ownerDeviceId = "this-device")
+        val tasks = runBlocking { sync.prepareFolderTasks(template, groups, emptyList()).getOrThrow() }.map(store::saveTask)
+        sync.tasks.addAll(tasks)
+        val screen = SyncEditScreen(tasks.last().id)
+        val navigator = BackStackAppNavigator(mutableListOf(AppRoute.Home, screen.toAppRoute()))
+        runSkikoComposeUiTest(size = Size(1120f, 1250f)) {
+            setContent {
+                FolderSpanTheme(darkTheme = false, dynamicColor = false) {
+                    CompositionLocalProvider(LocalAppNavigator provides navigator) { screen.Content() }
+                }
+            }
+            onNodeWithTag("sync-groups-open").assertDoesNotExist()
+            onNodeWithTag("sync-source-1-0").assertTextContains(docs.path)
+            onNodeWithTag("sync-target-0-1").assertTextContains(second.path)
+            onNodeWithText(AppStrings.ui_target + " 2 · 移动盘", useUnmergedTree = true).assertIsDisplayed()
+            onNodeWithTag("sync-output-0-1").performTextReplacement("年度/录像")
+            onNodeWithTag("sync-task-name").performClick()
+            onNodeWithText(videoTargets.last(), substring = true).assertExists()
+            System.getenv("FOLDERSPAN_RULE_SCREENSHOTS")?.let { path ->
+                Files.write(Files.createDirectories(Path.of(path)).resolve("grouped-edit-screen.png"),
+                    Image.makeFromBitmap(onRoot().captureToImage().asSkiaBitmap()).encodeToData()!!.bytes)
+            }
+            onNodeWithText(AppStrings.ui_save, useUnmergedTree = true).performClick()
+            waitUntil(timeoutMillis = 5_000) { onAllNodesWithText(AppStrings.sync_definition_change_title).fetchSemanticsNodes().isNotEmpty() }
+            onNode(hasText(AppStrings.ui_save) and hasAnyAncestor(isDialog()), useUnmergedTree = true).performClick()
+            waitUntil(timeoutMillis = 8_000) { navigator.routes.size == 1 }
+        }
+        val reopened = TempSyncTaskStore(root.resolve("store").toString()).loadTasks().sortedBy { it.id }
+        assertEquals(tasks.map { it.id }, reopened.map { it.id })
+        assertEquals(2, restoreFolderGroups(reopened).size)
+        assertEquals(videoTargets, reopened.filter { it.sourcePath == video.path }.map { it.targetPath })
+        assertEquals(third.path, reopened.single { it.sourcePath == docs.path }.targetPath)
+        assertFalse(Files.exists(Path.of(first.path, "年度")))
+    }
+
     @Test
     fun backupTargetsAreSelectedManuallyAndLegacyRecommendationChangesRequireConfirmation() {
         val root = Files.createTempDirectory("sync-manual-targets")

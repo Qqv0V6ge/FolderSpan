@@ -5,8 +5,6 @@ import com.folderspan.service.http.client.HttpRouteClientManager
 import com.folderspan.service.http.crypto.HTTP_ENCRYPTED_PAYLOAD_HEADER
 import com.folderspan.service.http.crypto.HTTP_ENCRYPTED_PAYLOAD_VERSION
 import com.folderspan.service.operation.HttpTransferStatusHeaders
-import com.folderspan.service.webrtc.signaling.HTTP_WEBRTC_CLIENT_TOKEN_HEADER
-import com.folderspan.service.webrtc.signaling.HTTP_WEBRTC_HOST_SECRET_HEADER
 import com.russhwolf.settings.MapSettings
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
@@ -43,8 +41,6 @@ class RawHttpEncryptedPayloadTest {
 
         val allowedHeaders = headers.getValue("Access-Control-Allow-Headers").splitHeaderList()
         assertContains(allowedHeaders, "Content-Type")
-        assertContains(allowedHeaders, HTTP_WEBRTC_CLIENT_TOKEN_HEADER)
-        assertContains(allowedHeaders, HTTP_WEBRTC_HOST_SECRET_HEADER)
         assertContains(allowedHeaders, WRITE_BYTES_STREAM_REQUEST_HEADER)
         assertFalse(HTTP_ENCRYPTED_PAYLOAD_HEADER in allowedHeaders)
 

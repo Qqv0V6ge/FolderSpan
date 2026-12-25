@@ -7,7 +7,6 @@ import com.folderspan.service.data.DeviceTransportType
 import com.folderspan.service.data.SocketDevice
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class AppDrawerDeviceTest {
@@ -71,33 +70,5 @@ class AppDrawerDeviceTest {
         )
 
         assertTrue(isSelectedDevice(desk, socketDevice))
-    }
-
-    @Test
-    fun webRtcDeskHighlightsMatchingWebRtcDeviceOnly() {
-        val sessionDevice = SocketDevice(
-            id = "device-1",
-            name = "Linux",
-            pathSeparator = "/",
-            host = "192.168.1.20",
-            port = 12040,
-            httpsPort = 12040,
-            type = DeviceType.JVM,
-            connectType = ConnectType.Connect,
-            transportType = DeviceTransportType.Session,
-        )
-        val webRtcDevice = sessionDevice.withCopy(transportType = DeviceTransportType.WebRtc)
-        val desk = Device(
-            id = "device-1",
-            name = "Linux",
-            pathSeparator = "/",
-            host = mutableMapOf(),
-            type = DeviceType.JVM,
-            token = "token",
-            transportType = DeviceTransportType.WebRtc,
-        )
-
-        assertFalse(isSelectedDevice(desk, sessionDevice))
-        assertTrue(isSelectedDevice(desk, webRtcDevice))
     }
 }

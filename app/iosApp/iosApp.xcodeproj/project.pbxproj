@@ -133,7 +133,6 @@
 				B9BEABDD1415DF068E2BC9B6 /* Frameworks */,
 				CEC32647756E5C55CE93803D /* Resources */,
 				A1000000000000000000000C /* Embed Foundation Extensions */,
-				7D95D2FEF0744BB94C2D6A9D /* Embed WebRTC Framework */,
 			);
 			buildRules = (
 			);
@@ -225,21 +224,6 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
-		7D95D2FEF0744BB94C2D6A9D /* Embed WebRTC Framework */ = {
-			isa = PBXShellScriptBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputPaths = (
-			);
-			name = "Embed WebRTC Framework";
-			outputPaths = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/sh;
-			shellScript = "/bin/bash \"$SRCROOT/Configuration/embed-webrtc.sh\"\n";
-			showEnvVarsInLog = 0;
-		};
 		DE0DD26D89847F44BDFADF30 /* Compile Kotlin Framework */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
@@ -300,7 +284,6 @@
 				DEVELOPMENT_ASSET_PATHS = "\"iosApp/Preview Content\"";
 				DEVELOPMENT_TEAM = TG28DN3J2L;
 				ENABLE_PREVIEWS = YES;
-				FRAMEWORK_SEARCH_PATHS = ("$(inherited)", "$(FOLDERSPAN_WEBRTC_SEARCH)");
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = iosApp/Info.plist;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
@@ -333,7 +316,6 @@
 				);
 				OTHER_LDFLAGS = (
 					"$(inherited)",
-					"$(FOLDERSPAN_WEBRTC_LINK)",
 					"-lcurl",
 					"-lsmb2",
 					"-lssh2",
@@ -473,7 +455,6 @@
 				DEVELOPMENT_ASSET_PATHS = "\"iosApp/Preview Content\"";
 				DEVELOPMENT_TEAM = TG28DN3J2L;
 				ENABLE_PREVIEWS = YES;
-				FRAMEWORK_SEARCH_PATHS = ("$(inherited)", "$(FOLDERSPAN_WEBRTC_SEARCH)");
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = iosApp/Info.plist;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
@@ -506,7 +487,6 @@
 				);
 				OTHER_LDFLAGS = (
 					"$(inherited)",
-					"$(FOLDERSPAN_WEBRTC_LINK)",
 					"-lcurl",
 					"-lsmb2",
 					"-lssh2",

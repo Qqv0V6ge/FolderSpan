@@ -62,7 +62,7 @@ internal suspend fun SyncState.prepareSyncRun(task: SyncTask, operation: Task): 
     if (task.mode != SyncMode.Update) {
         check(local?.fingerprint == syncDefinitionFingerprint(task)) { "Synchronization local state is unavailable or changed" }
     }
-    val configured = task.destinations.ifEmpty { listOf(StorageDestination(task.targetType, task.targetRef, task.targetPath, task.targetStorageReference)) }
+    val configured = task.configuredTargets()
     requireDistinctStorageDestinations(configured)
     suspend fun endpoint(id: String, type: SyncEndpointType, ref: String, location: FileSimpleInfo, source: Boolean): SyncRunEndpoint {
         ensureOperationRunning(operation.key)

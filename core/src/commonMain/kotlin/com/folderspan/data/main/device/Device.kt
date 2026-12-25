@@ -173,9 +173,6 @@ data class Device(
     val bookmarks: BookmarkOperations = BookmarkOperations()
     val files: FileOperations = FileOperations()
 
-    private fun FileSimpleInfo.bindToWebRtcSession(): FileSimpleInfo =
-        if (transportType == DeviceTransportType.WebRtc) withCopy(protocol = FileProtocol.Device, protocolId = id) else this
-
     inner class PathOperations {
         private fun getPathClient(): DevicePathClient {
             return pathClient ?: getConnect().pathRouteClient
@@ -211,7 +208,7 @@ data class Device(
                 ).map { entries ->
                     entries.filterNot { entry ->
                         isUnsafeRemoteListEntry(entry.name, entry.path)
-                    }.map { it.bindToWebRtcSession() }
+                    }.map { bindFile(it) }
                 }
             } catch (e: Exception) {
                 LogKit.e(AppStrings.ui_device_failed_to_retrieve_file_list_arg0.format(arg0 = (e.message).toString()), e)
@@ -222,7 +219,7 @@ data class Device(
         fun traverse(path: String): Flow<Result<List<FileSimpleInfo>>> {
             return try {
                 getPathClient().traversePath(path).map { result ->
-                    result.map { entries -> entries.map { it.bindToWebRtcSession() } }
+                    result.map { entries -> entries.map { bindFile(it) } }
                 }
             } catch (e: Exception) {
                 LogKit.e(AppStrings.ui_device_traversal_failed_arg0.format(arg0 = (e.message).toString()), e)
@@ -531,8 +528,8 @@ data class Device(
                 }
             }
 
-            val useSessionStreams = (sourceClient != null || targetClient != null) &&
-                listOfNotNull(sourceClient, targetClient).any { client -> client !is FileRouteClient }
+            val hostRelay = requiresHostRelay(sourceClient, targetClient)
+            val useSessionStreams = hostRelay || listOfNotNull(sourceClient, targetClient).any { it !is FileRouteClient }
             if (useSessionStreams) {
                 val startMs = Clock.System.now().toEpochMilliseconds()
                 val rateSampler = TaskProgressRateSampler(initialAt = startMs)
@@ -567,12 +564,9 @@ data class Device(
                     )
                     lastProgressReportedAt = now
                 }
-                if (sourceClient is HostDeviceFileClient && targetClient is HostDeviceFileClient &&
-                    sourceClient.hostTransfersAvailable && targetClient.hostTransfersAvailable) {
-                    return sourceClient.hostRelay(targetClient,
-                        DeviceSessionStreamOpen(DEVICE_SESSION_STREAM_READ, sourcePath, file.size, 0, file.size),
-                        DeviceSessionStreamOpen(DEVICE_SESSION_STREAM_WRITE, targetPath, file.size, 0, file.size),
-                        DeviceSessionHostTransfer(0, DeviceSessionHostTransferKind.Relay, sourcePath, file.size, 0, file.size),
+                if (hostRelay) {
+                    return relayDeviceFileRange(
+                        checkNotNull(sourceClient), checkNotNull(targetClient), sourcePath, targetPath, file.size, 0, file.size,
                         onProgress = { progress ->
                             ensureRunning()
                             var delta = (progress.values.sum() - transferred).coerceAtLeast(0)
@@ -1291,6 +1285,14 @@ data class Device(
                     }
                     return copyResult
                 }
+                if (srcFileSimpleInfo.protocol == FileProtocol.Device && destFileSimpleInfo.protocol == FileProtocol.Device) {
+                    if (sourceDevice == null) return Result.failure(
+                        DeviceEndpointUnavailableException(AppStrings.message_task_source_device_disconnected)
+                    )
+                    if (targetDevice == null) return Result.failure(
+                        DeviceEndpointUnavailableException(AppStrings.message_task_target_device_disconnected)
+                    )
+                }
                 if (sourceDevice != null || targetDevice != null) {
                     return copyViaTransportClients(
                         task = task,
@@ -1309,7 +1311,7 @@ data class Device(
 
         suspend fun get(path: String): Result<FileSimpleInfo> {
             return try {
-                getFileClient().getFileByPath(path).map { it.bindToWebRtcSession() }
+                getFileClient().getFileByPath(path).map { bindFile(it) }
             } catch (e: Exception) {
                 LogKit.e(AppStrings.ui_device_query_failed_arg0.format(arg0 = (e.message).toString()), e)
                 Result.failure(e)
@@ -1319,7 +1321,7 @@ data class Device(
         suspend fun getInfo(path: String): Result<FileInfo> {
             return try {
                 getFileClient().getFileInfoByPath(path).map { info ->
-                    if (transportType == DeviceTransportType.WebRtc) info.copy(protocol = FileProtocol.Device, protocolId = id) else info
+                    bindFile(info)
                 }
             } catch (e: Exception) {
                 LogKit.e(AppStrings.ui_device_query_file_information_failed_arg0.format(arg0 = (e.message).toString()), e)

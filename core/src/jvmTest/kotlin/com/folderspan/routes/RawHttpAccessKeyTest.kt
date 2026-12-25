@@ -59,31 +59,6 @@ class RawHttpAccessKeyTest {
         )
     }
 
-    @Test
-    fun webRtcSignalingIsProtectedAndItsPreflightAllowsAccessKeyHeader() = runBlocking {
-        val dispatcher = RawHttpApiDispatcher(protectedSettings())
-        val rejected = dispatcher.dispatch(
-            RawHttpRequest(method = "GET", path = "/api/webrtc/signaling/discover")
-        )
-        val preflight = dispatcher.dispatch(
-            RawHttpRequest(
-                method = "OPTIONS",
-                path = "/api/webrtc/signaling/discover",
-                headers = mapOf(
-                    "origin" to "https://127.0.0.1:12040",
-                    "host" to "127.0.0.1:12040",
-                ),
-            )
-        )
-
-        assertEquals(403, rejected.statusCode)
-        assertEquals(204, preflight.statusCode)
-        assertContains(
-            preflight.headers.getValue("Access-Control-Allow-Headers"),
-            FILE_SHARE_ACCESS_KEY_HEADER,
-        )
-    }
-
     private fun protectedSettings(): MapSettings = MapSettings().apply {
         writeFileShareAccessKeyConfig(
             FileShareAccessKeyConfig(enabled = true, value = "shared-key")

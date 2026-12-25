@@ -1,23 +1,23 @@
 package com.folderspan.service.webui
 
-import com.folderspan.createSettings
 import com.folderspan.PlatformType
 import com.folderspan.data.file.forRemoteAccess
 import com.folderspan.data.file.shouldHideRemoteDiskSpace
-import com.folderspan.currentDeviceName
-import com.folderspan.utils.SettingsUtils
 import com.folderspan.data.file.FileSimpleInfo
+import com.folderspan.service.mcp.file.FileEndpointDirectory
 import com.folderspan.service.http.server.linkshare.LinkShareHttpHeader
 import com.folderspan.service.http.server.linkshare.LinkShareHttpRequest
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponse
 import com.folderspan.service.mcp.file.FileEndpointErrorCode
 import com.folderspan.service.mcp.file.FileEndpointException
-import com.folderspan.service.mcp.file.FileEndpointDirectory
 import com.folderspan.service.mcp.file.FileEndpointEntry
 import com.folderspan.service.mcp.file.LocalFileEndpointGateway
 import com.folderspan.service.mcp.file.normalizeEndpointPath
 import com.folderspan.service.mcp.file.toFileSimpleInfo
 import com.folderspan.service.mcp.file.validateEndpointLeafName
+import com.folderspan.sync.rules.absoluteSyncRulePath
+import com.folderspan.sync.rules.accessibleSyncRuleDirectories
+import com.folderspan.sync.rules.syncRuleEnvironment
 import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileSensitivity
 import com.folderspan.utils.FileUtils
@@ -28,6 +28,7 @@ import com.folderspan.utils.isDropDirectoryWritable
 import com.folderspan.utils.isRestrictedAliasFilesystemPath
 import com.folderspan.utils.isWriteRangeWithinFile
 import com.folderspan.utils.restrictOwnerOnlyPath
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -106,6 +107,25 @@ internal suspend fun checkedPlatformPath(
     return if (rejectSymbolicLinks) target.toString() else path
 }
 
+internal suspend fun webUiSyncRuleDirectories(
+    candidates: Map<String, String>,
+    roots: List<String>,
+): Map<String, String> = withContext(Dispatchers.IO) {
+    val accessible = accessibleSyncRuleDirectories(candidates, roots.mapNotNull(::absoluteSyncRulePath))
+    buildMap {
+        for ((purpose, path) in accessible) {
+            val checked = try {
+                checkedPlatformPath(path, rejectSymbolicLinks = true)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                continue
+            }
+            put(purpose, checked)
+        }
+    }
+}
+
 class JvmWebUiPlatform : WebUiPlatform {
     private val files = LocalFileEndpointGateway()
     private suspend fun checkedFileEndpointPath(path: String): String = checkedPlatformPath(
@@ -146,21 +166,28 @@ class JvmWebUiPlatform : WebUiPlatform {
         val cache = Files.createTempDirectory("folderspan-platform-").toRealPath()
         restrictOwnerOnlyPath(cache, directory = true)
         session.own(cache) { PathUtils.deleteDirectory(FileAccessPermission.Allowed, cache.toString()) }
+        val environment = syncRuleEnvironment()
+        val roots = PathUtils.getRootPaths(FileAccessPermission.Allowed).getOrThrow().map { it.forRemoteAccess(PlatformType) }
+        val directories = webUiSyncRuleDirectories(environment.directories, roots.map { it.path })
         return WebUiHostInfo(
-            deviceId = createSettings().getString(SettingsUtils.KEY_DEVICE_ID, ""),
-            deviceName = currentDeviceName(),
+            deviceId = environment.hostId,
+            deviceName = environment.deviceName,
             separator = PathUtils.getPathSeparator(), home = PathUtils.getHomePath(),
             cache = cache.toString(), app = PathUtils.getAppPath(),
-            roots = PathUtils.getRootPaths(FileAccessPermission.Allowed).getOrThrow().map { it.forRemoteAccess(PlatformType) },
+            roots = roots,
             interfaces = com.folderspan.service.http.getNetworkInterfacesInfo(),
             fingerprint = com.folderspan.service.http.tls.currentDeviceTlsFingerprint(),
             publicKey = com.folderspan.service.http.tls.DeviceTlsIdentity.publicKeyPem().orEmpty(),
             deviceCertificatePem = com.folderspan.service.http.tls.DeviceTlsIdentity.certificatePem().orEmpty(),
-            officialSignalingGateway = officialSignalingGateway,
             compressionCodecs = com.folderspan.service.http.archive.FolderSpanArchivePlatformCompression.supportedCodecs.toList(),
             caseInsensitive = com.folderspan.utils.securityBoundaryCaseInsensitive,
             sensitivePaths = com.folderspan.utils.platformSensitivePathRules().map { WebUiSensitivePath(it.path, it.sensitivity, it.category, it.includeDescendants) },
-        )
+            os = environment.os,
+            osVersion = environment.osVersion,
+            arch = environment.arch,
+            deviceType = environment.deviceType,
+            directories = directories,
+        ).withEditionCapabilities()
     }
 
     override suspend fun handle(request: LinkShareHttpRequest, session: WebUiPlatformSession): LinkShareHttpResponse = try {

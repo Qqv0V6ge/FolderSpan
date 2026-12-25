@@ -23,11 +23,23 @@ object WebUiAttachment {
     var sessionGeneration by sharedSnapshotState { mutableStateOf(0L) }
         private set
 
-    internal fun advanceSessionGeneration() { sessionGeneration++ }
+    private var hostTarget: WebUiRuntimeAddress? = null
+
+    internal val authenticatedHost: WebUiHostInfo?
+        get() = hostInfo?.takeIf {
+            target != null && target === hostTarget && hasSession && connected && !stale && sessionToken.isNotBlank()
+        }
+
+    internal fun advanceSessionGeneration() {
+        sessionGeneration++
+        hostTarget = null
+        hostInfo = null
+    }
 
     val isAttached get() = mode == WebUiMode.Attached
 
     fun applyHostInfo(host: WebUiHostInfo) {
+        hostTarget = target
         hostInfo = host
         pathSeparator = host.separator
         homePath = host.home

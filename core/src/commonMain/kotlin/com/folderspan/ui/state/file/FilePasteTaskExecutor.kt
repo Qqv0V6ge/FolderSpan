@@ -29,7 +29,7 @@ import kotlinx.coroutines.withContext
 
 internal class FilePasteTaskExecutor(
     private val taskState: TaskState,
-    private val webRtcBrowserZipDownloader: FileStateWebRtcBrowserZipDownloader,
+    private val browserZipDownloader: FileStateBrowserZipDownloader,
     private val pasteOperationPlanner: FilePasteOperationPlanner,
     private val getFileAndFolder: suspend (String) -> Result<List<FileSimpleInfo>>,
     private val getFileAndFolderForDesk: suspend (DiskBase, String) -> Result<List<FileSimpleInfo>>,
@@ -52,16 +52,16 @@ internal class FilePasteTaskExecutor(
         fileOperationState: FileOperationState,
     ) {
 
-        if (webRtcBrowserZipDownloader.shouldUseBrowserZipDownloadForPaste(destFileInfo, srcFiles)) {
+        if (browserZipDownloader.shouldUseBrowserZipDownloadForPaste(destFileInfo, srcFiles)) {
             val destDirectory = if (destFileInfo.isDirectory) {
                 destFileInfo.path
             } else {
                 destFileInfo.path.parentPath(PathUtils.getPathSeparator())
             }
             if (srcFiles.size == 1 && srcFiles.single().isDirectory) {
-                webRtcBrowserZipDownloader.startFolderZipDownload(srcFiles.single(), destDirectory)
+                browserZipDownloader.startFolderZipDownload(srcFiles.single(), destDirectory)
             } else {
-                webRtcBrowserZipDownloader.startMultiZipDownload(srcFiles, destDirectory)
+                browserZipDownloader.startMultiZipDownload(srcFiles, destDirectory)
             }
             return
         }

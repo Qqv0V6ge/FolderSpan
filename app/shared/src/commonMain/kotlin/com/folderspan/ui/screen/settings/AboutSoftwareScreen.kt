@@ -65,9 +65,6 @@ import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.currentOrThrow
 import com.folderspan.ui.state.settings.SettingsState
-import com.folderspan.ui.components.agreement.AgreementDocumentDialog
-import com.folderspan.ui.screen.onboarding.WelcomeAgreementDocumentType
-import com.folderspan.ui.screen.onboarding.welcomeAgreementDocument
 import com.folderspan.utils.SettingsUtils
 import com.folderspan.utils.currentAppVersion
 import com.folderspan.utils.httpOrHttpsUrlOrNull
@@ -148,14 +145,12 @@ internal fun AboutSoftwareContent(
     val update = snapshot.update
     val openLink = update?.let { httpOrHttpsUrlOrNull(it.link) }
     var showUpdateDialog by remember { mutableStateOf(false) }
-    var selectedDocumentType by remember { mutableStateOf<WelcomeAgreementDocumentType?>(null) }
     var wasChecking by remember { mutableStateOf(false) }
-    LaunchedEffect(snapshot.status, snapshot.update?.id, snapshot.update?.version, selectedDocumentType) {
+    LaunchedEffect(snapshot.status, snapshot.update?.id, snapshot.update?.version) {
         if (
             wasChecking &&
             snapshot.status == AppUpdateStatus.Newer &&
-            snapshot.update != null &&
-            selectedDocumentType == null
+            snapshot.update != null
         ) {
             showUpdateDialog = true
         }
@@ -165,13 +160,7 @@ internal fun AboutSoftwareContent(
         showUpdateDialog = false
     }
     BoxWithConstraints(modifier = modifier) {
-        AboutSoftwareSections(
-            version, onOpenLink, autoCaptureLogs, onAutoCaptureLogsChange,
-            onOpenDocument = { type ->
-                showUpdateDialog = false
-                selectedDocumentType = type
-            },
-        ) {
+        AboutSoftwareSections(version, onOpenLink, autoCaptureLogs, onAutoCaptureLogsChange) {
             AboutSoftwareUpdates(
                 showCheck = showCheck,
                 snapshot = snapshot,
@@ -190,15 +179,6 @@ internal fun AboutSoftwareContent(
                 notesMaxHeight = if (maxHeight < 480.dp) 160.dp else 320.dp,
                 onOpenLink = onOpenLink,
                 onDismiss = { showUpdateDialog = false },
-            )
-        }
-
-        selectedDocumentType?.let { type ->
-            val document = welcomeAgreementDocument(type)
-            AgreementDocumentDialog(
-                title = document.title,
-                paragraphs = document.paragraphs,
-                onDismiss = { selectedDocumentType = null },
             )
         }
     }

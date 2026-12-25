@@ -19,8 +19,6 @@ def main():
     patched_runtime = Path(sys.argv[5])
     patched_runtime.mkdir(parents=True, exist_ok=True)
     replacements = {
-        "webrtc-java-0.20.0.jar": ("7c2b8349fd1a628b7ced59106ab4dd3314dd0a0e0944ea0e740f84ac9c4ff349",
-            "dev/onvoid/webrtc/internal/NativeLoader.class"),
         "zstd-kmp-jvm-0.4.0.jar": ("70c169b6fb10c4106cfbdb0ce117838fc4bf29974316860a66185a1392056821",
             "com/squareup/zstd/Zstd__JvmZstdKt.class"),
     }
@@ -41,6 +39,10 @@ def main():
                     destination = patched_runtime / archive.name
                     with ZipFile(destination, "w") as updated:
                         for entry in jar.infolist():
+                            # The store loader uses the external dylib copied below. Finalize
+                            # the JAR before recording its hash so staging can copy it intact.
+                            if entry.filename.startswith("jni/") and entry.filename.endswith((".dll", ".so", ".dylib")):
+                                continue
                             data = (compatibility_classes / class_name).read_bytes() if entry.filename == class_name else jar.read(entry)
                             updated.writestr(copy.copy(entry), data)
                     patched[archive.name] = {"originalSha256": expected,
@@ -81,8 +83,10 @@ def main():
         raise RuntimeError("缺少当前架构的 JNA 本机库")
     if "libsqlitejdbc.dylib" not in copied:
         raise RuntimeError("缺少当前架构的 SQLite 本机库")
+    if "libzstd-kmp.dylib" not in copied:
+        raise RuntimeError("缺少当前架构的 Zstandard 本机库")
     if set(patched) != set(replacements):
-        raise RuntimeError("缺少已验证的 WebRTC 或 Zstandard JVM 依赖")
+        raise RuntimeError("缺少已验证的 Zstandard JVM 依赖")
     for old in patched_runtime.glob("*.jar"):
         if old.name not in patched:
             old.unlink()

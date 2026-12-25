@@ -285,7 +285,7 @@ internal fun fileFailure(
             if (missingFileError != null) {
                 protobufFailure(404, missingFileError, extraHeaders)
             } else {
-                protobufFailure(500, error ?: Exception(AppStrings.ui_webrtc_file_operation_failed), extraHeaders)
+                protobufFailure(500, error ?: Exception(AppStrings.ui_device_file_operation_failed), extraHeaders)
             }
         }
     }

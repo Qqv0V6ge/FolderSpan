@@ -79,7 +79,7 @@ class SyncStateTest : ChineseLocalizationTest() {
             )
         )
         assertEquals(
-            AppStrings.webrtc_target_device_not_connected,
+            AppStrings.transfer_target_device_not_connected,
             syncTargetEndpointReadinessError(
                 type = SyncEndpointType.Device,
                 exists = true,
@@ -118,7 +118,7 @@ class SyncStateTest : ChineseLocalizationTest() {
 
     @Test
     fun syncSkippedMessageWrapsEndpointReadinessReason() {
-        assertEquals(AppStrings.ui_test_sync_state_target_device_not_connected, syncSkippedMessage(AppStrings.webrtc_target_device_not_connected))
+        assertEquals(AppStrings.ui_test_sync_state_target_device_not_connected, syncSkippedMessage(AppStrings.transfer_target_device_not_connected))
     }
 
     @Test

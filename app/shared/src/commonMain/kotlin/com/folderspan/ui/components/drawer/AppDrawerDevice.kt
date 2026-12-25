@@ -38,14 +38,11 @@ import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
 internal fun appDrawerSocketDevicesInDisplayOrder(devices: List<SocketDevice>): List<SocketDevice> {
-    val sortedDevices = devices.sortedWith(
-        compareByDescending<SocketDevice> { item -> item.hasActiveConnection() }
-            .thenBy { item -> item.transportType != DeviceTransportType.Session }
-            .thenBy { item -> item.name.lowercase() }
+    return devices.sortedWith(
+        compareBy<SocketDevice> { it.transportType }
+            .thenByDescending { it.hasActiveConnection() }
+            .thenBy { it.name.lowercase() }
     )
-
-    return sortedDevices.filter { item -> item.transportType == DeviceTransportType.Session } +
-        sortedDevices.filter { item -> item.transportType == DeviceTransportType.WebRtc }
 }
 
 internal fun appDrawerDeviceAddressInputPrefixes(addresses: List<String>): List<String> =
@@ -73,8 +70,7 @@ internal data class AppDrawerDeviceUiState(
     val currentDesk: DiskBase,
     val isExpanded: Boolean,
     val socketDeviceCount: Int,
-    val httpDevices: List<SocketDevice>,
-    val webRtcDevices: List<SocketDevice>,
+    val devicesByTransport: Map<DeviceTransportType, List<SocketDevice>>,
     val pendingSocketDevice: SocketDevice?,
     val onAddDevice: () -> Unit,
     val onManageDevices: () -> Unit,
@@ -106,17 +102,14 @@ internal fun rememberAppDrawerDeviceUiState(): AppDrawerDeviceUiState {
     }
     val socketDevices = deviceState.socketDevices.toList()
     val groupedDevices = remember(socketDevices) {
-        val sortedDevices = appDrawerSocketDevicesInDisplayOrder(socketDevices)
-        sortedDevices.filter { item -> item.transportType == DeviceTransportType.Session } to
-            sortedDevices.filter { item -> item.transportType == DeviceTransportType.WebRtc }
+        appDrawerSocketDevicesInDisplayOrder(socketDevices).groupBy { it.transportType }
     }
 
     return AppDrawerDeviceUiState(
         currentDesk = currentDesk,
         isExpanded = isExpandDevice,
         socketDeviceCount = socketDevices.size,
-        httpDevices = groupedDevices.first,
-        webRtcDevices = groupedDevices.second,
+        devicesByTransport = groupedDevices,
         pendingSocketDevice = pendingSocketDevice,
         onAddDevice = { deviceState.updateDeviceAdd(true) },
         onManageDevices = { mainState.pushScreen(DeviceScreen()) },
@@ -189,37 +182,16 @@ internal fun LazyListScope.appDrawerDevice(uiState: AppDrawerDeviceUiState, onHo
         )
     }
 
-    if (uiState.isExpanded && uiState.httpDevices.isNotEmpty()) {
+    if (uiState.isExpanded) for ((transport, devices) in uiState.devicesByTransport) {
         item(
-            key = "drawer_device_http_label",
+            key = "drawer_device_${transport}_label",
             contentType = "drawer_device_section_label",
         ) {
-            DeviceTransportSectionLabel(AppStrings.ui_lan_devices)
+            DeviceTransportSectionLabel(transport.drawerLabel())
         }
         items(
-            items = uiState.httpDevices,
-            key = { device -> "drawer_device_http_${device.id}" },
-            contentType = { "drawer_device_row" },
-        ) { device ->
-            DeviceDrawerStateListItem(
-                device = device,
-                selected = isSelectedDevice(uiState.currentDesk, device),
-                onClick = { uiState.onDeviceClick(device) },
-                onCancelConnectionClick = { uiState.onCancelConnection(device) },
-            )
-        }
-    }
-
-    if (uiState.isExpanded && uiState.webRtcDevices.isNotEmpty()) {
-        item(
-            key = "drawer_device_webrtc_label",
-            contentType = "drawer_device_section_label",
-        ) {
-            DeviceTransportSectionLabel(AppStrings.webrtc_label)
-        }
-        items(
-            items = uiState.webRtcDevices,
-            key = { device -> "drawer_device_webrtc_${device.id}" },
+            items = devices,
+            key = { device -> "drawer_device_${transport}_${device.id}" },
             contentType = { "drawer_device_row" },
         ) { device ->
             DeviceDrawerStateListItem(

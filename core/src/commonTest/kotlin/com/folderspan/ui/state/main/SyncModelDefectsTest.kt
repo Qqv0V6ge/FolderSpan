@@ -49,6 +49,11 @@ class SyncModelDefectsTest {
     fun reverseDetectionChecksBothEndpointsNestedPathsAndOwner() {
         val candidate = task()
         val reverse = task(2).copy(sourcePath = "/target/sub", targetPath = "/source")
+        val second = candidate.configuredTargets().single().copy(path = "/second")
+        val multiple = candidate.copy(destinations = candidate.configuredTargets() + second)
+        val reverseSecond = reverse.copy(sourcePath = "/second/inside")
+        assertEquals(listOf(reverseSecond), findReverseSyncTasks(multiple, listOf(reverseSecond), separatorOf = { _, _ -> "/" }))
+        assertEquals(listOf(multiple), findReverseSyncTasks(reverseSecond, listOf(multiple), separatorOf = { _, _ -> "/" }))
         assertEquals(listOf(reverse), findReverseSyncTasks(candidate, listOf(candidate, reverse), separatorOf = { _, _ -> "/" }))
         assertTrue(findReverseSyncTasks(candidate, listOf(reverse.copy(ownerDeviceId = "other")), separatorOf = { _, _ -> "/" }).isEmpty())
         assertTrue(findReverseSyncTasks(candidate, listOf(reverse.copy(sourceRef = "other")), separatorOf = { _, _ -> "/" }).isEmpty())

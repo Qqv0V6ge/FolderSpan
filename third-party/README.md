@@ -3,12 +3,14 @@
 本目录保存普通版声明生成所需的组件索引、上游许可原文、版权和本地修改说明。项目Apache-2.0仅覆盖FolderSpan有权授权的普通版自有代码，第三方条款独立适用。
 
 - [manifest.json](manifest.json)：每份原文的来源URL、适用范围和SHA-256；相同字节在输出中合并展示，但各组件关联保留。
-- [Maven组件清单](maven/components.csv)：普通版Android release和macOS ARM64桌面的555个已解析组件，包括Kotlin元数据变体；不是全部目标的最终SBOM。
+- [Maven 组件清单](maven/components.csv) 收录普通版的 553 个条目，包括 Kotlin 元数据变体。历史解析记录对应当时的构建，不能代替当前各平台的完整依赖核验。
 - [根第三方声明](../THIRD_PARTY_NOTICES.txt)：由上述输入离线生成。每个发行目标还需核对实际嵌入内容和平台范围。
 - [OkHttp公共后缀数据源码](maven/okhttp-publicsuffix-source/README.md)：保留4.12.0对应MPL数据、可编辑规则/例外及精确来源。
 - [未来iOS重链接条件](native/IOS-RELINK-REQUIREMENTS.md)：静态LGPL等条件须按实际发行另行完成。
 
-原生包装层的Apache声明不替代WebRTC、Skia/Adobe DNG SDK或其他嵌入代码的条件。实际随包JRE须保留完整runtime/legal，并按实际发行商/build提供完整对应源码或有效提供方式；仅有src.zip或总声明不等于源码交付完成。声明集合不代表桌面WebRTC实际core/GN依赖图、未来iOS重链接或所有目标的二进制对应已验证。旧公开v1.0.0资产未在本次重建。
+原生封装层的 Apache 声明不替代 Skia、Adobe DNG SDK 等嵌入组件的条款。实际随包JRE须保留完整runtime/legal，并按实际发行商/build提供完整对应源码或有效提供方式；仅有src.zip或总声明不等于源码交付完成。iOS 重链接和各目标的二进制对应关系仍需按实际制品核验。旧公开v1.0.0资产未在本次重建。
+
+2.1 普通版不含官方房间传输组件。清单仅纳入当前适用的声明，历史发布材料和上游原文保留供旧包核查。
 
 ## 离线维护与核验
 

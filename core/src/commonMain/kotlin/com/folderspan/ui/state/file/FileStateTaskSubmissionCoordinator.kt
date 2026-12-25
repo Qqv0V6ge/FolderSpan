@@ -20,7 +20,7 @@ import com.folderspan.utils.PathUtils
 internal class FileStateTaskSubmissionCoordinator(
     private val taskState: TaskState,
     private val scope: CoroutineScope,
-    private val webRtcBrowserZipDownloader: FileStateWebRtcBrowserZipDownloader,
+    private val browserZipDownloader: FileStateBrowserZipDownloader,
     private val executeCopyTask: suspend (Task, FileSimpleInfo, FileSimpleInfo) -> Result<Boolean>,
     private val executeDeleteTask: suspend (Task, FileSimpleInfo) -> Result<Boolean>,
     private val finishSuccessfulTask: (Task) -> Unit,
@@ -85,8 +85,8 @@ internal class FileStateTaskSubmissionCoordinator(
 
 
     fun downloadRemoteFile(file: FileSimpleInfo, destDirectory: String) {
-        if (webRtcBrowserZipDownloader.shouldUseBrowserZipDownload(file)) {
-            webRtcBrowserZipDownloader.startFolderZipDownload(file, destDirectory)
+        if (browserZipDownloader.shouldUseBrowserZipDownload(file)) {
+            browserZipDownloader.startFolderZipDownload(file, destDirectory)
             return
         }
         val separator = PathUtils.getPathSeparator()

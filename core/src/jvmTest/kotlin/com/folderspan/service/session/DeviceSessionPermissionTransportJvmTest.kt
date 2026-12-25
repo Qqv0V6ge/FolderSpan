@@ -27,11 +27,6 @@ import com.folderspan.service.file.DeviceDownloadTarget
 import com.folderspan.service.file.DeviceFileService
 import com.folderspan.service.path.DevicePathEntries
 import com.folderspan.service.path.DevicePathService
-import com.folderspan.service.webrtc.WEB_RTC_DEVICE_SESSION_CHANNEL_LABEL
-import com.folderspan.service.webrtc.WebRtcDeviceSessionByteChannel
-import com.folderspan.service.webrtc.WebRtcDeviceSessionCarrierLimits
-import com.folderspan.service.webrtc.models.WebRtcDataChannel
-import com.folderspan.service.webrtc.models.WebRtcDataChannelState
 import com.folderspan.ui.state.device.DeviceCertificateState
 import com.folderspan.ui.state.device.DeviceSharePathGrant
 import com.folderspan.ui.state.device.DeviceSharePathScope
@@ -41,16 +36,10 @@ import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.ProtoBufCodec
 import com.folderspan.utils.SettingsUtils
 import com.russhwolf.settings.MapSettings
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.nio.file.Files
@@ -106,8 +95,8 @@ class DeviceSessionPermissionTransportJvmTest {
     }
 
     @Test
-    fun webRtcByteAdapterPreservesPermissionsAndBatchOrder() = runBlocking {
-        verifyPermissionMatrix(PermissionTestCarrier.FakeWebRtcDataChannel)
+    fun fragmentedStreamPreservesPermissionsAndBatchOrder() = runBlocking {
+        verifyPermissionMatrix(PermissionTestCarrier.FragmentedBytes)
     }
 
     @Test fun unsupportedWriteCheckIsOptionalButPermissionDenialsRemainFatal() = runBlocking {
@@ -385,7 +374,7 @@ private class PermissionFixture : AutoCloseable {
     }
 
     // 测试适配层固定已授权 token，只连接真实服务与公共 Session 控制端点。
-    // 不覆盖 DeviceSessionServer 的建连审批、Share RPC 白名单或 TLS/ICE；
+    // 不覆盖 DeviceSessionServer 的建连审批、Share RPC 白名单或底层传输；
     // Share 文件/写入调用刻意验证底层服务边界，即使上层已有更严格白名单也不能放行。
     fun handler(token: String) = DeviceSessionRequestHandler { request ->
         val value = when (request.method) {
@@ -421,7 +410,7 @@ private class PermissionFixture : AutoCloseable {
     }
 }
 
-private enum class PermissionTestCarrier { ContinuousBytes, FakeWebRtcDataChannel }
+private enum class PermissionTestCarrier { ContinuousBytes, FragmentedBytes }
 
 private suspend fun withPermissionSession(
     carrier: PermissionTestCarrier,
@@ -429,7 +418,7 @@ private suspend fun withPermissionSession(
     block: suspend (DeviceSessionPeer) -> Unit,
 ) = withTimeout(15_000L) {
     coroutineScope {
-        val (clientChannel, serverChannel) = permissionChannels(carrier, this)
+        val (clientChannel, serverChannel) = permissionChannels(carrier)
         val plan = DeviceSessionWindowPlan(2 * 1024 * 1024, DEVICE_SESSION_MAX_PAYLOAD_BYTES, 2)
         val client = DeviceSessionPeer(DeviceSessionTransport(clientChannel, plan, plan, true), plan)
         val server = DeviceSessionPeer(
@@ -449,26 +438,17 @@ private suspend fun withPermissionSession(
     }
 }
 
-private fun permissionChannels(
-    carrier: PermissionTestCarrier,
-    scope: CoroutineScope,
-): Pair<DeviceSessionByteChannel, DeviceSessionByteChannel> {
-    if (carrier == PermissionTestCarrier.ContinuousBytes) {
-        val toServer = Channel<ByteArray>(64)
-        val toClient = Channel<ByteArray>(64)
-        return FragmentedPermissionChannel(toClient, toServer) to FragmentedPermissionChannel(toServer, toClient)
-    }
-    val client = PermissionDataChannel()
-    val server = PermissionDataChannel()
-    client.peer = server
-    server.peer = client
-    val limits = WebRtcDeviceSessionCarrierLimits(messageBytes = 128)
-    return WebRtcDeviceSessionByteChannel(client, scope, limits) to WebRtcDeviceSessionByteChannel(server, scope, limits)
+private fun permissionChannels(carrier: PermissionTestCarrier): Pair<DeviceSessionByteChannel, DeviceSessionByteChannel> {
+    val toServer = Channel<ByteArray>(64)
+    val toClient = Channel<ByteArray>(64)
+    val maxRead = if (carrier == PermissionTestCarrier.FragmentedBytes) 3 else Int.MAX_VALUE
+    return FragmentedPermissionChannel(toClient, toServer, maxRead) to FragmentedPermissionChannel(toServer, toClient, maxRead)
 }
 
 private class FragmentedPermissionChannel(
     private val incoming: Channel<ByteArray>,
     private val outgoing: Channel<ByteArray>,
+    private val maxRead: Int,
 ) : DeviceSessionByteChannel {
     private var current = byteArrayOf()
     private var position = 0
@@ -478,7 +458,7 @@ private class FragmentedPermissionChannel(
             current = incoming.receiveCatching().getOrNull() ?: return -1
             position = 0
         }
-        val count = minOf(3, length, current.size - position)
+        val count = minOf(maxRead, length, current.size - position)
         current.copyInto(buffer, offset, position, position + count)
         position += count
         return count
@@ -489,30 +469,6 @@ private class FragmentedPermissionChannel(
     override suspend fun flush() = Unit
     override fun close() {
         outgoing.close()
-    }
-}
-
-private class PermissionDataChannel : WebRtcDataChannel {
-    private val incoming = Channel<ByteArray>(512)
-    private val closeEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    var peer: PermissionDataChannel? = null
-    private var open = true
-    override val label = WEB_RTC_DEVICE_SESSION_CHANNEL_LABEL
-    override val state get() = if (open) WebRtcDataChannelState.Open else WebRtcDataChannelState.Closed
-    override val bufferedAmount = 0L
-    override val onOpen: Flow<Unit> = emptyFlow()
-    override val onClose = closeEvents.asSharedFlow()
-    override val onMessage = incoming.receiveAsFlow()
-    override fun send(data: ByteArray): Boolean {
-        val target = peer?.takeIf { it.open } ?: return false
-        return open && target.incoming.trySend(data.copyOf()).isSuccess
-    }
-    override fun close() {
-        if (!open) return
-        open = false
-        incoming.close()
-        closeEvents.tryEmit(Unit)
-        peer?.close()
     }
 }
 

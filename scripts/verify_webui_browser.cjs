@@ -111,20 +111,21 @@ async function main() {
         console.log(checks.at(-1));
     }
     async function api(index, method, suffix, body) {
+        // Legacy JVM fixtures do not include protocolVersion.
+        const { url: origin, protocolVersion = 4 } = fixtures.runtimes[index];
         const selected = await page.evaluate(() => sessionStorage.getItem('folderspan.webui.target'));
-        if (selected === fixtures.runtimes[index].url && !suffix.startsWith('platform/files/content?')) {
-            return page.evaluate(fixtureCommand, { origin: fixtures.runtimes[index].url,
-                secret: secrets[index].trim(), method, suffix, body });
+        if (selected === origin && !suffix.startsWith('platform/files/content?')) {
+            return page.evaluate(fixtureCommand, { origin, protocolVersion, secret: secrets[index].trim(), method, suffix, body });
         }
-        return page.evaluate(async ({ origin, token, method, suffix, body }) => {
+        return page.evaluate(async ({ origin, protocolVersion, token, method, suffix, body }) => {
             const reply = await fetch(origin + '/api/web-ui/' + suffix, {
-                method, credentials: 'omit', headers: { 'X-FolderSpan-WebUi-Session': token, 'X-FolderSpan-WebUi-Version': '4',
+                method, credentials: 'omit', headers: { 'X-FolderSpan-WebUi-Session': token, 'X-FolderSpan-WebUi-Version': String(protocolVersion),
                     ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
                 body: body === undefined ? undefined : JSON.stringify(body),
             });
             const bytes = new Uint8Array(await reply.arrayBuffer());
             return { status: reply.status, text: new TextDecoder().decode(bytes), bytes: Array.from(bytes) };
-        }, { origin: fixtures.runtimes[index].url, token: sessions.get(index).sessionToken, method, suffix, body });
+        }, { origin, protocolVersion, token: sessions.get(index).sessionToken, method, suffix, body });
     }
     async function fileFlow(index) {
         const root = path.join(fixtures.runtimes[index].directory, 'home');

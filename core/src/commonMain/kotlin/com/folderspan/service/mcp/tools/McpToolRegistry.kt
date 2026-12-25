@@ -78,7 +78,8 @@ class McpToolRegistry(
         arguments: JsonObject,
         scopes: Set<McpTokenScope>,
     ): McpCallToolResult {
-        val tool = tools[name] ?: return errorResult("not_found", "tool was not found")
+        val tool = tools[name] ?: deviceToolAlias(name)?.let(tools::get)
+            ?: return errorResult("not_found", "tool was not found")
         if (!scopes.containsAll(tool.requiredScopes)) {
             return errorResult("permission_denied", "token does not allow this tool")
         }
@@ -203,12 +204,6 @@ class McpToolRegistry(
         tool("folderspan_device_connect", "Connect a discovered online HTTP device.", McpTokenScope.DevicesConnect, stringIdSchema()) { args ->
             json(facade.device.connect(args.requiredString("id"), DeviceTransportType.Session))
         },
-        tool("folderspan_webrtc_devices_list", "List currently discovered online WebRTC peers.", McpTokenScope.DevicesRead, emptySchema(), readOnly = true) {
-            json(facade.device.list(DeviceTransportType.WebRtc))
-        },
-        tool("folderspan_webrtc_device_connect", "Connect a currently discovered WebRTC peer.", McpTokenScope.DevicesConnect, stringIdSchema()) { args ->
-            json(facade.device.connect(args.requiredString("id"), DeviceTransportType.WebRtc))
-        },
         tool("folderspan_networks_list", "List configured network sources without credentials.", McpTokenScope.NetworksRead, pageSchema(), readOnly = true) { args ->
             json(facade.network.list(args.string("cursor"), args.int("limit")))
         },
@@ -306,10 +301,10 @@ class McpToolRegistry(
                 ),
             )
         },
-        )
+        ) + additionalDeviceTools { facade }
     }
 
-    private fun tool(
+    internal fun tool(
         name: String,
         description: String,
         scope: McpTokenScope,
@@ -400,7 +395,7 @@ object McpJsonSchemaValidator {
     private fun invalid(message: String): Nothing = throw McpAutomationException("invalid_argument", message)
 }
 
-private fun emptySchema(): JsonObject = objectSchema(emptyMap())
+internal fun emptySchema(): JsonObject = objectSchema(emptyMap())
 
 private fun pageSchema(): JsonObject = objectSchema(
     mapOf(
@@ -432,7 +427,7 @@ private fun scopeIdSchema(): JsonObject = objectSchema(scopeSchemaProperties() +
 
 private fun idSchema(): JsonObject = objectSchema(mapOf("id" to integerSchema(minimum = 1)), setOf("id"))
 
-private fun stringIdSchema(): JsonObject = objectSchema(mapOf("id" to stringSchema(minLength = 1)), setOf("id"))
+internal fun stringIdSchema(): JsonObject = objectSchema(mapOf("id" to stringSchema(minLength = 1)), setOf("id"))
 
 private fun idBooleanSchema(name: String): JsonObject = objectSchema(
     mapOf("id" to integerSchema(minimum = 1), name to booleanSchema()),
@@ -599,10 +594,10 @@ private fun parseWriteMode(value: String): FileWriteMode = when (value) {
     else -> throw McpAutomationException("invalid_argument", "mode is invalid")
 }
 
-private fun JsonObject.requiredString(name: String): String = string(name)?.takeIf(String::isNotBlank)
+internal fun JsonObject.requiredString(name: String): String = string(name)?.takeIf(String::isNotBlank)
     ?: throw McpAutomationException("invalid_argument", "$name is required")
 
-private fun JsonObject.requiredStringAllowingEmpty(name: String): String = string(name)
+internal fun JsonObject.requiredStringAllowingEmpty(name: String): String = string(name)
     ?: throw McpAutomationException("invalid_argument", "$name is required")
 
 private fun JsonObject.string(name: String): String? = (this[name] as? JsonPrimitive)?.contentOrNull
@@ -623,7 +618,7 @@ private fun JsonObject.longArray(name: String): List<Long> = (this[name] as? Jso
     ?.map { item -> item.jsonPrimitive.longOrNull ?: throw McpAutomationException("invalid_argument", "$name must contain integers") }
     ?: throw McpAutomationException("invalid_argument", "$name is required")
 
-private inline fun <reified T> json(value: T): JsonElement = TOOL_JSON.encodeToJsonElement(value)
+internal inline fun <reified T> json(value: T): JsonElement = TOOL_JSON.encodeToJsonElement(value)
 
 private fun jsonObject(name: String, value: Boolean): JsonObject = buildJsonObject { put(name, value) }
 private fun jsonObject(name: String, value: Int): JsonObject = buildJsonObject { put(name, value) }

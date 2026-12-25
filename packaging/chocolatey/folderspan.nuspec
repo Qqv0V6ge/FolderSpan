@@ -26,7 +26,6 @@ Features
 - Discover devices on your local network, browse shared files and transfer files between devices.
 - Share files or folders through a local address or QR code so recipients can browse them in a web browser.
 - Create and manage file sync tasks and view their progress.
-- Connect devices across networks through WebRTC after configuring a signaling source.
 
 The standard edition is permanently free, contains no ads or in-app purchases, and does not require a FolderSpan account. FolderSpan does not proactively send usage statistics or crash logs to the developer. Connections and transfers you initiate still exchange the data needed by the receiving device or remote storage service.
 
