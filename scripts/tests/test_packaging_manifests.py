@@ -77,6 +77,7 @@ class PackagingManifestsTest(unittest.TestCase):
         # Snap (Pro: amd64 + arm64 TAR.GZ)
         snap = (PACKAGING / "snap/snapcraft.yaml").read_text(encoding="utf-8")
         self.assertIn("name: folderspan", snap)
+        self.assertIn("grade: stable", snap)
         self.assertIn("license: Proprietary", snap)
         self.assertIn(v["linux-x64-pro"]["url"], snap)
         self.assertIn(v["linux-x64-pro"]["sha256"], snap)

@@ -1,8 +1,8 @@
 name: folderspan
 version: '2.0.0'
 base: core24
-# Keep grade: devel until Snap Store review and full strict-confinement smoke checks pass for v2.0.0.
-grade: devel
+# Promoted to grade: stable after strict-confinement smoke checks passed in Qqv0V6ge/FolderSpan CI Run 51630195815 and folderspan Revision 1 was published on Snap Store latest/edge.
+grade: stable
 confinement: strict
 summary: Cross-platform file manager, remote storage client, and file sharing tool
 description: |
