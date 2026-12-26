@@ -73,13 +73,27 @@ def chocolatey(edition: str, version: str, msi: Path, destination: Path) -> None
     license_file = "LICENSING.md" if edition == "pro" else "LICENSE"
     description = (
         "FolderSpan Pro is a cross-platform file manager, remote storage client, download manager, "
-        "and plugin workspace. Local file management works without signing in. "
-        "Pro modules and third-party components retain their own license terms in LICENSING.md. "
-        "This Chocolatey package installs the Windows x64 Pro MSI."
+        "and plugin workspace. This package installs the Pro build, which is not fully open source: "
+        "while the open-source core (standard edition, no-pro) is Apache-2.0, the Pro build includes "
+        "proprietary Pro/plugin modules and third-party components governed by LICENSING.md. "
+        "Local file management works offline without signing in. A free account supports up to "
+        "3 signed-in devices and 50 MiB of plugin cloud storage (plugin data only); optional paid "
+        "Basic Membership plans (https://folderspan.com/en/pricing/) raise limits to 5 devices and "
+        "512 MiB of plugin cloud storage, and individual paid plugins in the marketplace may require "
+        "separate purchase. This Chocolatey package installs the Windows x64 Pro MSI."
         if edition == "pro"
         else "FolderSpan standard edition is an open-source cross-platform file manager and file sharing tool. "
         "Own code is licensed under Apache-2.0; third-party components retain their respective terms. "
         "This Chocolatey package installs the Windows x64 standard-edition MSI."
+    )
+    icon_url = (
+        "https://cdn.jsdelivr.net/gh/Qqv0V6ge/FolderSpan@60d0342ac6e993e562c042f4ca6e544e55971a7c/"
+        "fastlane/metadata/android/en-US/images/icon.png"
+    )
+    tags = (
+        "folderspan file-manager file-transfer lan remote-storage sync download-manager ftp sftp smb webdav s3 freemium"
+        if edition == "pro"
+        else "folderspan file-manager file-transfer lan remote-storage sync download-manager ftp sftp smb webdav s3"
     )
 
     tools_dir = destination / "tools"
@@ -94,6 +108,7 @@ def chocolatey(edition: str, version: str, msi: Path, destination: Path) -> None
     <authors>FolderSpan</authors>
     <owners>FolderSpan</owners>
     <projectUrl>https://folderspan.com</projectUrl>
+    <iconUrl>{icon_url}</iconUrl>
     <licenseUrl>{REPO}/blob/v{version}/{license_file}</licenseUrl>
     <projectSourceUrl>{REPO}</projectSourceUrl>
     <packageSourceUrl>{REPO}/tree/v{version}/packaging/chocolatey</packageSourceUrl>
@@ -102,7 +117,7 @@ def chocolatey(edition: str, version: str, msi: Path, destination: Path) -> None
     <summary>Cross-platform file manager, remote storage client, download manager, and file sharing tool.</summary>
     <description><![CDATA[{description}]]></description>
     <releaseNotes>{REPO}/releases/tag/v{version}</releaseNotes>
-    <tags>folderspan file-manager file-transfer lan remote-storage sync download-manager ftp sftp smb webdav s3</tags>
+    <tags>{tags}</tags>
   </metadata>
   <files>
     <file src="tools\\chocolateyInstall.ps1" target="tools" />

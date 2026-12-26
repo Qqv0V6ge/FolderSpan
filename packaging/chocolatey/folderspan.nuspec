@@ -9,6 +9,7 @@
     <authors>FolderSpan</authors>
     <owners>FolderSpan</owners>
     <projectUrl>https://folderspan.com</projectUrl>
+    <iconUrl>https://cdn.jsdelivr.net/gh/Qqv0V6ge/FolderSpan@60d0342ac6e993e562c042f4ca6e544e55971a7c/fastlane/metadata/android/en-US/images/icon.png</iconUrl>
     <licenseUrl>https://github.com/Qqv0V6ge/FolderSpan/blob/v2.0.0/LICENSING.md</licenseUrl>
     <projectSourceUrl>https://github.com/Qqv0V6ge/FolderSpan</projectSourceUrl>
     <packageSourceUrl>https://github.com/Qqv0V6ge/FolderSpan/tree/v2.0.0/packaging/chocolatey</packageSourceUrl>
@@ -17,7 +18,18 @@
     <summary>Cross-platform file manager, remote storage client, download manager, and plugin workspace (Pro edition).</summary>
     <description><![CDATA[FolderSpan Pro is a cross-platform file manager and file sharing tool. Browse local files, access connected devices and remote storage, download files from URLs, create folder sync tasks, and extend workflows with plugins.
 
-Features
+### Licensing and Open-Source Scope
+- **This package installs the Pro build (FolderSpan Pro), which is not fully open source.**
+- While FolderSpan's open-source core (standard edition, `no-pro`) is licensed under Apache-2.0, this Pro build includes proprietary Pro and plugin modules (`proMain/` and `plugin/`), third-party components, and a bundled Java Runtime, each governed by its respective license terms in [LICENSING.md](https://github.com/Qqv0V6ge/FolderSpan/blob/v2.0.0/LICENSING.md).
+- A separate open-source standard edition (`no-pro`) without proprietary Pro modules is published on GitHub Releases.
+
+### Free Usage vs Paid Membership
+- **Offline / No Account (Free)**: Local file management, direct network storage (FTP, SFTP, SMB, WebDAV, S3), LAN link/QR sharing, URL downloads, and folder synchronization work without signing in or purchasing a membership.
+- **Free Account**: Free registration enables account settings sync, official cloud storage integrations, cross-network WebRTC rooms, and free plugins, with limits of **up to 3 signed-in devices** and **50 MiB of plugin cloud storage** (for plugin data only, not general file backup).
+- **Paid Basic Membership ([folderspan.com/en/pricing/](https://folderspan.com/en/pricing/))**: Optional one-time fixed-term plans (1 / 3 / 6 / 12 months, non-auto-renewing) raise account limits to **up to 5 signed-in devices** and **512 MiB of plugin cloud storage**.
+- **Plugin Marketplace**: Free plugins require no payment; individual paid plugins in the marketplace may require separate purchase.
+
+### Features
 - Manage local files: browse, search, filter, switch between list and grid views, and organize with bookmarks, favorites, and recent history.
 - Connect to FTP, SFTP, SMB, WebDAV, S3, and official cloud storage integrations.
 - Discover devices on your local network, transfer files between authorized devices, or share files and folders through a local browser link or QR code.
@@ -25,11 +37,9 @@ Features
 - Create and monitor folder sync tasks across storage locations.
 - Access Pro capabilities including the plugin marketplace, account settings sync, and cross-network WebRTC rooms.
 
-Local file management works without signing in. Pro modules and third-party components retain their own license terms as documented in LICENSING.md.
-
 This Chocolatey package installs the Windows x64 Pro MSI (product version 2.0.361 for FolderSpan 2.0.0).]]></description>
     <releaseNotes>https://github.com/Qqv0V6ge/FolderSpan/releases/tag/v2.0.0</releaseNotes>
-    <tags>folderspan file-manager file-transfer lan remote-storage sync download-manager ftp sftp smb webdav s3</tags>
+    <tags>folderspan file-manager file-transfer lan remote-storage sync download-manager ftp sftp smb webdav s3 freemium</tags>
   </metadata>
   <files>
     <file src="tools\chocolateyInstall.ps1" target="tools" />
