@@ -27,6 +27,13 @@ import com.folderspan.service.file.DeviceDownloadTarget
 import com.folderspan.service.file.DeviceFileService
 import com.folderspan.service.path.DevicePathEntries
 import com.folderspan.service.path.DevicePathService
+import com.folderspan.service.path.ScopedDirectoryChannel
+import com.folderspan.service.path.ScopedDirectoryDeniedException
+import com.folderspan.service.path.ScopedDirectoryPeer
+import com.folderspan.service.path.ScopedDirectoryService
+import com.folderspan.service.path.ScopedShareChannel
+import com.folderspan.service.path.ScopedSharePeer
+import com.folderspan.service.path.ScopedShareService
 import com.folderspan.service.webrtc.WEB_RTC_DEVICE_SESSION_CHANNEL_LABEL
 import com.folderspan.service.webrtc.WebRtcDeviceSessionByteChannel
 import com.folderspan.service.webrtc.WebRtcDeviceSessionCarrierLimits
@@ -53,6 +60,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.io.IOException
 import java.nio.file.Files
 import kotlin.io.path.absolutePathString
 import kotlin.test.Test
@@ -64,6 +72,250 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 class DeviceSessionPermissionTransportJvmTest {
+    @Test fun scopedShareRequiresNegotiationAndReadsOnlyTheAdvertisedVirtualRoots() = runBlocking {
+        PermissionFixture().use { fixture ->
+            val certificates = fixture.certificates
+            val token = fixture.shareToken
+            certificates.addDeviceSessionTokenAndPermission("reader", token, 41L)
+            val roots = DeviceSharePathScope(listOf(
+                DeviceSharePathGrant(fixture.allowed.toString(), isDirectory = true, displayName = "folder"),
+                DeviceSharePathGrant(fixture.allowedFile.toString(), isDirectory = false, displayName = "single"),
+            ))
+            val seen = mutableListOf<ScopedSharePeer>()
+            ScopedShareService.handler = { peer, payload ->
+                seen += peer
+                payload
+            }
+            try {
+                for (carrier in PermissionTestCarrier.entries) {
+                    certificates.setDeviceSharePathScope(token, roots)
+                    val session = ScopedShareSession()
+                    assertTrue(session.bind("reader", token, certificates, false) { true })
+                    try {
+                        withShareRuntime(carrier, session, advertised = false) { clients ->
+                            val legacy = ReadOnlyShareSessionAdapter(clients, clients, { true }, { true })
+                            assertTrue(legacy.scopedRead == null)
+                        }
+                        withShareRuntime(carrier, session, advertised = true) { clients ->
+                            var active = true
+                            val adapter = ReadOnlyShareSessionAdapter(clients, clients, { active }, { true })
+                            val channel = requireNotNull(adapter.scopedRead)
+                            assertTrue(channel === adapter.scopedRead)
+                            assertFailsWith<ScopedDirectoryDeniedException> { clients.exchange(byteArrayOf()) }
+                            val payload = ByteArray(ScopedShareChannel.MAX_PAYLOAD_BYTES) { (it % 251).toByte() }
+                            assertContentEquals(payload, channel.exchange(payload))
+                            assertFailsWith<IllegalArgumentException> { channel.exchange(ByteArray(payload.size + 1)) }
+                            val peer = seen.last()
+                            val directory = peer.roots.single { it.isDirectory }
+                            val file = peer.roots.single { !it.isDirectory }
+                            assertEquals(fixture.allowed.toString(), directory.physicalPath)
+                            assertEquals(fixture.allowedFile.toString(), file.physicalPath)
+                            assertTrue(peer.allows(directory.virtualPath))
+                            assertTrue(peer.allows(directory.virtualPath + "/allowed.txt"))
+                            assertTrue(peer.allows(file.virtualPath))
+                            assertFalse(peer.allows("/"))
+                            assertFalse(peer.allows(file.virtualPath + "/child"))
+                            assertFalse(peer.allows(directory.virtualPath + "/../outside"))
+                            assertFalse(peer.allows(directory.virtualPath + "/escape/nested/secret.txt"))
+                            assertFalse(peer.allows(file.physicalPath))
+                            certificates.setDeviceSharePathScope(token, DeviceSharePathScope(roots.grants))
+                            assertFalse(peer.active())
+                            assertTrue(peer.roots.isEmpty())
+                            certificates.setDeviceSharePathScope(token, roots)
+                            assertFalse(peer.active())
+                            assertFailsWith<ScopedDirectoryDeniedException> { channel.exchange(byteArrayOf()) }
+                            active = false
+                            assertTrue(adapter.scopedRead == null)
+                            active = true
+                            assertTrue(adapter.scopedRead == null)
+                            assertFailsWith<ScopedDirectoryDeniedException> { channel.exchange(byteArrayOf()) }
+                        }
+                    } finally { session.close() }
+                }
+                assertEquals(2, seen.size)
+                assertTrue(seen.first() !== seen.last())
+            } finally { ScopedShareService.handler = null }
+        }
+    }
+
+    @Test fun scopedShareRejectsOrdinaryDownloadOnlyAndUnregisteredSessionsAndRechecksReplies() = runBlocking {
+        PermissionFixture().use { fixture ->
+            val certificates = fixture.certificates
+            val token = fixture.shareToken
+            certificates.addDeviceSessionTokenAndPermission("reader", token, 41L)
+            certificates.addDeviceSessionTokenAndPermission("reader", fixture.roleToken, 41L)
+            val session = ScopedShareSession()
+            val request = DeviceSessionControlRequest(1, DEVICE_SESSION_RPC_SCOPED_SHARE_READ)
+            assertFalse(ScopedShareSession().bind("reader", token, certificates, false) { true })
+            ScopedShareService.handler = { _, _ ->
+                certificates.removeToken(token)
+                byteArrayOf(1)
+            }
+            try {
+                for ((credential, restricted) in listOf(fixture.roleToken to false, token to true)) {
+                    val denied = ScopedShareSession()
+                    assertFalse(denied.bind("reader", credential, certificates, restricted) { true })
+                    assertEquals(DEVICE_SESSION_RPC_FORBIDDEN, denied.handle(request).status)
+                }
+                assertTrue(session.bind("reader", token, certificates, false) { true })
+                val late = session.handle(request)
+                assertEquals(DEVICE_SESSION_RPC_FORBIDDEN, late.status)
+                assertTrue(late.payload.isEmpty())
+                assertFalse(session.bind("reader", token, certificates, false) { true })
+            } finally {
+                session.close()
+                ScopedShareService.handler = null
+            }
+        }
+    }
+
+    @Test fun scopedDirectoryProtocolEnforcesBothLimitsAndNeverFallsBack() = runBlocking {
+        assertFalse(isDeviceSessionRpcAllowedBeforeAuthorization(DEVICE_SESSION_RPC_SCOPED_DIRECTORY))
+        assertFalse(isDeviceShareSessionRpcAllowed(DEVICE_SESSION_RPC_SCOPED_DIRECTORY))
+        val limit = ScopedDirectoryChannel.MAX_PAYLOAD_BYTES
+        assertEquals(48 * 1024, limit)
+        for (carrier in PermissionTestCarrier.entries) {
+            val methods = mutableListOf<String>()
+            var status = DEVICE_SESSION_RPC_NOT_FOUND
+            val handler = DeviceSessionRequestHandler { request ->
+                methods += request.method
+                DeviceSessionControlResponse(request.requestId, status,
+                    payload = if (status == DEVICE_SESSION_RPC_OK) ByteArray(limit + 1) else byteArrayOf())
+            }
+            withScopedSession(carrier, handler, enabled = false) { channel ->
+                assertFailsWith<ScopedDirectoryDeniedException> { channel.exchange(byteArrayOf()) }
+                assertTrue(methods.isEmpty())
+            }
+            lateinit var closed: ScopedDirectoryChannel
+            withScopedSession(carrier, handler) { channel ->
+                closed = channel
+                assertFailsWith<IllegalArgumentException> { channel.exchange(ByteArray(limit + 1)) }
+                assertTrue(methods.isEmpty())
+                assertFailsWith<UnsupportedOperationException> { channel.exchange(byteArrayOf()) }
+                for (denial in listOf(DEVICE_SESSION_RPC_UNAUTHORIZED, DEVICE_SESSION_RPC_FORBIDDEN)) {
+                    status = denial
+                    assertFailsWith<ScopedDirectoryDeniedException> { channel.exchange(byteArrayOf()) }
+                }
+                status = DEVICE_SESSION_RPC_OK
+                assertFailsWith<IOException> { channel.exchange(byteArrayOf()) }
+                assertEquals(List(4) { "ScopedDirectoryV1" }, methods)
+            }
+            assertFailsWith<IOException> { closed.exchange(byteArrayOf()) }
+        }
+    }
+
+    @Test fun scopedDirectoryUsesOnePeerPerConnectionAndRechecksPathRoles() = runBlocking {
+        PermissionFixture().use { fixture ->
+            val certificates = fixture.certificates
+            val limit = ScopedDirectoryChannel.MAX_PAYLOAD_BYTES
+            val peers = mutableListOf<ScopedDirectoryPeer>()
+            val payload = ByteArray(limit) { (it % 251).toByte() }
+            try {
+                for (carrier in PermissionTestCarrier.entries) {
+                    val token = "session-${carrier.name}"
+                    certificates.addDeviceSessionTokenAndPermission("device", token, 41L)
+                    val session = ScopedDirectorySession()
+                    session.bind("device", token, certificates, restricted = false) { true }
+                    try {
+                        withScopedSession(carrier, session) { channel ->
+                            assertFailsWith<UnsupportedOperationException> { channel.exchange(byteArrayOf()) }
+                            ScopedDirectoryService.handler = { peer, bytes ->
+                                peers += peer
+                                bytes
+                            }
+                            assertContentEquals(payload, channel.exchange(payload))
+                            val peer = peers.last()
+                            assertEquals("device", peer.deviceId)
+                            assertTrue(peer.active())
+                            assertTrue(peer.allows(fixture.allowedFile.toString(), write = false))
+                            assertTrue(peer.allows(fixture.allowed.resolve("fresh").toString(), write = true))
+                            assertFalse(peer.allows(fixture.protectedPath, write = false))
+                            assertFalse(peer.allows(fixture.link.resolve("nested/secret.txt").toString(), write = false))
+                            assertFalse(peer.allows(fixture.outside.toString(), write = false))
+                            certificates.setDevicePermission("device", 42L)
+                            assertFalse(peer.allows(fixture.allowedFile.toString(), write = false))
+                            assertTrue(peer.allows(fixture.allowedFile.toString(), write = true))
+                            assertContentEquals(byteArrayOf(), channel.exchange(byteArrayOf()))
+                            assertTrue(peer === peers.last())
+                            session.close()
+                            assertFalse(peer.active())
+                            assertFalse(peer.allows(fixture.allowedFile.toString(), write = true))
+                            assertFailsWith<ScopedDirectoryDeniedException> { channel.exchange(byteArrayOf()) }
+                        }
+                    } finally {
+                        session.close()
+                        ScopedDirectoryService.handler = null
+                    }
+                }
+                assertTrue(peers.first() !== peers.last())
+            } finally {
+                ScopedDirectoryService.handler = null
+            }
+        }
+    }
+
+    @Test fun scopedDirectoryRejectsRestrictedReboundAndRevokedSessionsAndSuppressesLateReplies() = runBlocking {
+        PermissionFixture().use { fixture ->
+            val certificates = fixture.certificates
+            val token = fixture.roleToken
+            certificates.addDeviceSessionTokenAndPermission("device", token, 41L)
+            certificates.addDeviceSessionTokenAndPermission("device", fixture.shareToken, 41L)
+            assertTrue(certificates.getDeviceSharePathScope(fixture.shareToken) != null)
+            val request = DeviceSessionControlRequest(1, DEVICE_SESSION_RPC_SCOPED_DIRECTORY)
+            val session = ScopedDirectorySession()
+            var calls = 0
+            try {
+                ScopedDirectoryService.handler = { _, bytes -> calls++; bytes }
+                assertEquals(DEVICE_SESSION_RPC_FORBIDDEN, session.handle(request).status)
+                for ((id, credential, restricted) in listOf(
+                    Triple("device", token, true),
+                    Triple("other", token, false),
+                    Triple("device", fixture.shareToken, false),
+                    Triple("device", "missing", false),
+                )) {
+                    val denied = ScopedDirectorySession()
+                    denied.bind(id, credential, certificates, restricted) { true }
+                    assertEquals(DEVICE_SESSION_RPC_FORBIDDEN, denied.handle(request).status)
+                    denied.close()
+                }
+                val rebound = ScopedDirectorySession()
+                rebound.bind("device", token, certificates, false) { true }
+                rebound.bind("device", token, certificates, false) { true }
+                assertEquals(DEVICE_SESSION_RPC_FORBIDDEN, rebound.handle(request).status)
+                var bound = true
+                val changed = ScopedDirectorySession()
+                changed.bind("device", token, certificates, false) { bound }
+                bound = false
+                assertEquals(DEVICE_SESSION_RPC_FORBIDDEN, changed.handle(request).status)
+                bound = true
+                assertEquals(DEVICE_SESSION_RPC_FORBIDDEN, changed.handle(request).status)
+                session.bind("device", token, certificates, false) { true }
+                val oversized = ByteArray(ScopedDirectoryChannel.MAX_PAYLOAD_BYTES + 1)
+                assertEquals(DEVICE_SESSION_RPC_BAD_REQUEST, session.handle(request.copy(payload = oversized)).status)
+                assertEquals(0, calls)
+                ScopedDirectoryService.handler = null
+                ScopedDirectoryService.handler = { _, _ -> oversized }
+                val rejected = session.handle(request)
+                assertEquals(DEVICE_SESSION_RPC_INTERNAL, rejected.status)
+                assertTrue(rejected.payload.isEmpty())
+                ScopedDirectoryService.handler = null
+                ScopedDirectoryService.handler = { _, _ -> error("private handler details") }
+                assertTrue(session.handle(request).errorMessage.isEmpty())
+                ScopedDirectoryService.handler = null
+                ScopedDirectoryService.handler = { _, _ ->
+                    certificates.removeToken(token)
+                    byteArrayOf(1)
+                }
+                val revoked = session.handle(request)
+                assertEquals(DEVICE_SESSION_RPC_FORBIDDEN, revoked.status)
+                assertTrue(revoked.payload.isEmpty())
+            } finally {
+                session.close()
+                ScopedDirectoryService.handler = null
+            }
+        }
+    }
+
     @Test fun authenticationAndPermissionFailuresRemainDistinctOnBothCarriers() = runBlocking {
         for (carrier in PermissionTestCarrier.entries) {
             for (status in listOf(DEVICE_SESSION_RPC_UNAUTHORIZED, DEVICE_SESSION_RPC_FORBIDDEN)) {
@@ -422,6 +674,71 @@ private class PermissionFixture : AutoCloseable {
 }
 
 private enum class PermissionTestCarrier { ContinuousBytes, FakeWebRtcDataChannel }
+
+private suspend fun withShareRuntime(
+    carrier: PermissionTestCarrier,
+    handler: ScopedShareSession,
+    advertised: Boolean,
+    block: suspend (DeviceSessionClients) -> Unit,
+) = withTimeout(15_000L) {
+    coroutineScope {
+        val (clientChannel, serverChannel) = permissionChannels(carrier, this)
+        val plan = DeviceSessionWindowPlan(2 * 1024 * 1024, DEVICE_SESSION_MAX_PAYLOAD_BYTES, 2)
+        val server = DeviceSessionPeer(
+            DeviceSessionTransport(serverChannel, plan, plan, false), plan, DeviceSessionEndpointRole.Server,
+        )
+        server.setRequestHandler { request ->
+            if (request.method == DEVICE_SESSION_RPC_CONNECT) {
+                val response = DeviceSessionConnectResponse(
+                    com.folderspan.service.data.DeviceConnectResponse(
+                        connectType = DeviceConnectType.APPROVED,
+                        token = "share-test",
+                        authorizationMode = com.folderspan.service.data.DeviceConnectAuthorizationMode.STANDARD,
+                    ),
+                    maxFileStreams = 2, recommendedChunkBytes = DEVICE_SESSION_MAX_PAYLOAD_BYTES,
+                    archiveCapabilities = com.folderspan.service.http.archive.FolderSpanArchiveStreamCapabilities.unsupported(),
+                    supportsScopedShareRead = advertised,
+                )
+                DeviceSessionControlResponse(request.requestId, DEVICE_SESSION_RPC_OK, ProtoBufCodec.encode(response))
+            } else handler.handle(request)
+        }
+        val serverJob = server.start(this)
+        try {
+            val runtime = DeviceSessionClientRuntimeLauncher.start(
+                clientChannel, this, DeviceSessionClientAuthenticationContext("publisher") { peer ->
+                    ProtoBufCodec.decode(peer.rpc(DEVICE_SESSION_RPC_CONNECT, byteArrayOf()).payload)
+                }, sessionPlan = plan,
+            )
+            try { block(runtime.clients) }
+            finally {
+                runtime.clients.transferBudget.close()
+                runtime.close()
+                runtime.sessionJob.cancelAndJoin()
+            }
+        } finally {
+            server.close()
+            serverJob.cancelAndJoin()
+        }
+    }
+}
+
+private suspend fun withScopedSession(
+    carrier: PermissionTestCarrier,
+    handler: DeviceSessionRequestHandler,
+    enabled: Boolean = true,
+    block: suspend (ScopedDirectoryChannel) -> Unit,
+) = withPermissionSession(carrier, handler) { peer ->
+    val clients = createDeviceSessionClients(
+        peer, com.folderspan.service.operation.HttpTransferStatus.default(),
+        com.folderspan.service.http.archive.FolderSpanArchiveStreamCapabilities.unsupported(),
+        scopedDirectoryAllowed = enabled,
+    )
+    try {
+        block(clients)
+    } finally {
+        clients.transferBudget.close()
+    }
+}
 
 private suspend fun withPermissionSession(
     carrier: PermissionTestCarrier,

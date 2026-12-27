@@ -14,6 +14,7 @@ import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.main.network.Network
 import com.folderspan.data.main.network.NetworkAccess
 import com.folderspan.service.sync.SyncConditionsMonitor
+import com.folderspan.service.sync.SyncNetworkType
 import com.folderspan.service.sync.SyncRunCondition
 import com.folderspan.service.sync.beforeSyncConditionFile
 import com.folderspan.service.sync.withSyncConditionPath
@@ -88,6 +89,12 @@ class SyncState(
     internal val endpointFiles = SyncEndpointFileOperations()
     internal val conditionsMonitor by lazy {
         KoinPlatformTools.defaultContext().getOrNull()?.getOrNull<SyncConditionsMonitor>() ?: SyncConditionsMonitor(scope)
+    }
+    /** Only the platform link state. No peer, address, storage connection or account metadata. */
+    val networkAvailable: Boolean? get() = when (conditionsMonitor.state.value.network) {
+        SyncNetworkType.Unknown -> null
+        SyncNetworkType.Offline -> false
+        else -> true
     }
     internal val conditionRuns by lazy { SyncConditionRuns(scope, { conditionsMonitor.state }, ::getTask,
         ::isTaskOwnedByCurrentDevice, ::hasActiveSyncRun, ::enqueueReadyRun, interrupted = { request ->

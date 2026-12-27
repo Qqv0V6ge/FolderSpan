@@ -64,6 +64,9 @@ import com.folderspan.service.http.archive.FolderSpanArchiveStreamCapabilities
 import com.folderspan.service.http.archive.FolderSpanArchiveTransferResult
 import com.folderspan.service.http.archive.FolderSpanArchiveWriteRequest
 import com.folderspan.service.path.DevicePathClient
+import com.folderspan.service.path.ScopedDirectoryChannel
+import com.folderspan.service.path.ScopedDirectoryDeniedException
+import com.folderspan.service.path.ScopedShareChannel
 import com.folderspan.service.path.DevicePathEntries
 import com.folderspan.service.path.normalizeDeviceTraversePath
 import com.folderspan.service.path.restoreDevicePathEntries
@@ -74,6 +77,7 @@ import com.folderspan.utils.LogKit
 import com.folderspan.utils.ProtoBufCodec
 import com.folderspan.utils.SettingsUtils
 import kotlinx.coroutines.CancellationException
+import kotlinx.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -246,6 +250,7 @@ class DeviceSessionClientManager(
                         performConnect(session, connectDevice, accountDeviceAuthorization, downloadDeliveryOnly = relayChannel != null)
                     },
                 ),
+                allowScopedDirectory = relayChannel == null && connectDevice.shareConnectNonce.isBlank(),
                 messaging = if (enableMessaging) {
                     DeviceSessionClientMessagingContext(
                         endpointRegistry = deviceState.deviceMessageEndpointRegistry,
@@ -559,11 +564,15 @@ internal fun createDeviceSessionClients(
     transferStatus: HttpTransferStatus,
     archiveCapabilities: FolderSpanArchiveStreamCapabilities,
     transferStatusProvider: (() -> HttpTransferStatus)? = null,
+    scopedDirectoryAllowed: Boolean = false,
+    scopedShareAllowed: Boolean = false,
 ): DeviceSessionClients = DeviceSessionClients(
     peer = peer,
     transferStatus = transferStatus,
     archiveCapabilities = archiveCapabilities,
     transferStatusProvider = transferStatusProvider,
+    scopedDirectoryAllowed = scopedDirectoryAllowed,
+    scopedShareAllowed = scopedShareAllowed,
 )
 
 internal class DeviceSessionClients(
@@ -571,7 +580,47 @@ internal class DeviceSessionClients(
     private val transferStatus: HttpTransferStatus,
     private val archiveCapabilities: FolderSpanArchiveStreamCapabilities,
     private val transferStatusProvider: (() -> HttpTransferStatus)? = null,
-) : ContinuousRangeDeviceFileClient, DevicePathClient, DeviceBookmarkClient, HostDeviceFileClient, DeviceTransferBudgetOwner {
+    private val scopedDirectoryAllowed: Boolean = false,
+    private val scopedShareAllowed: Boolean = false,
+) : ContinuousRangeDeviceFileClient, DevicePathClient, DeviceBookmarkClient, HostDeviceFileClient, DeviceTransferBudgetOwner,
+    ScopedDirectoryChannel {
+    override suspend fun exchange(payload: ByteArray): ByteArray {
+        if (!scopedDirectoryAllowed || scopedShareAllowed) throw ScopedDirectoryDeniedException()
+        return exchangeScoped(DEVICE_SESSION_RPC_SCOPED_DIRECTORY, payload)
+    }
+
+    internal fun shareChannel(active: () -> Boolean): ScopedShareChannel? {
+        if (!scopedShareAllowed || scopedDirectoryAllowed) return null
+        return object : ScopedShareChannel {
+            override suspend fun exchange(payload: ByteArray): ByteArray {
+                if (!active()) throw ScopedDirectoryDeniedException()
+                val reply = exchangeScoped(DEVICE_SESSION_RPC_SCOPED_SHARE_READ, payload)
+                if (!active()) throw ScopedDirectoryDeniedException()
+                return reply
+            }
+        }
+    }
+
+    private suspend fun exchangeScoped(method: String, payload: ByteArray): ByteArray {
+        require(payload.size <= ScopedDirectoryChannel.MAX_PAYLOAD_BYTES) { "Scoped directory request too large" }
+        val response = try {
+            peer.rpc(method, payload)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            throw IOException("Scoped directory transport unavailable")
+        }
+        if (response.payload.size > ScopedDirectoryChannel.MAX_PAYLOAD_BYTES) {
+            throw IOException("Scoped directory response too large")
+        }
+        return when (response.status) {
+            DEVICE_SESSION_RPC_OK -> response.payload
+            DEVICE_SESSION_RPC_NOT_FOUND -> throw UnsupportedOperationException("Scoped directory RPC unsupported")
+            DEVICE_SESSION_RPC_UNAUTHORIZED, DEVICE_SESSION_RPC_FORBIDDEN -> throw ScopedDirectoryDeniedException()
+            else -> throw IOException("Scoped directory exchange failed")
+        }
+    }
+
     override val transferBudget get() = peer.transferBudget
     init { transferBudget.bind(transferStatus.maxParallelRequests) { this.transferStatus() } }
     override val hostTransfersAvailable: Boolean get() = peer.connection.supportsHostTransfers
