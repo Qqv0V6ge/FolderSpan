@@ -146,7 +146,7 @@ object HomeScreen : AppScreenRoute {
                 HomeSoftwareConsentBanner(
                     softwareConsent = softwareConsent,
                     onUnlock = { SettingsUtils.ensureSoftwareConsent() },
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
                 )
                 FileScreen(snackbarHostState)
             }

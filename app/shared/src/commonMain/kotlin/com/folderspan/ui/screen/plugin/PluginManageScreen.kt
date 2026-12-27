@@ -742,7 +742,7 @@ internal fun PluginManageContent(
                                     Box(
                                         modifier = Modifier
                                             .fillMaxSize()
-                                            .padding(24.dp),
+                                            .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Column(
@@ -768,7 +768,7 @@ internal fun PluginManageContent(
                                 } else {
                                     LazyColumn(
                                         modifier = Modifier.fillMaxSize(),
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 10.dp),
                                         verticalArrangement = Arrangement.spacedBy(4.dp),
                                     ) {
                                         items(filteredPlugins, key = { it.manifest.id }) { plugin ->
@@ -871,7 +871,7 @@ internal fun PluginManageContent(
                                 modifier = Modifier.weight(1f).fillMaxHeight(),
                                 empty = { message ->
                                     Column(
-                                        modifier = Modifier.padding(24.dp),
+                                        modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.spacedBy(12.dp),
                                     ) {
@@ -1571,7 +1571,6 @@ private fun PluginDetails(
             contentPadding = PaddingValues(
                 start = horizontalPadding,
                 end = horizontalPadding,
-                top = 18.dp,
                 bottom = 28.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(0.dp),

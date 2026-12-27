@@ -83,6 +83,7 @@ class OnboardingScreen(
                         page = page,
                         pageNumber = pageIndex + 1,
                         pageCount = pages.size,
+                        hasTopBar = forceView,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -111,6 +112,7 @@ private fun OnboardingPageContent(
     page: OnboardingPage,
     pageNumber: Int,
     pageCount: Int,
+    hasTopBar: Boolean,
     modifier: Modifier = Modifier,
 ) {
     var selectedStepIndex by rememberSaveable(page.key) {
@@ -130,12 +132,13 @@ private fun OnboardingPageContent(
     BoxWithConstraints(modifier = modifier) {
         val contentLayout = resolveOnboardingContentLayout(width = maxWidth, height = maxHeight)
         val horizontalPadding = if (contentLayout == OnboardingContentLayout.Row) 32.dp else 20.dp
+        val topPadding = if (hasTopBar) 0.dp else 24.dp
 
         if (contentLayout == OnboardingContentLayout.Row) {
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = horizontalPadding, vertical = 24.dp),
+                    .padding(start = horizontalPadding, end = horizontalPadding, top = topPadding, bottom = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(32.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -148,7 +151,7 @@ private fun OnboardingPageContent(
                     modifier = Modifier
                         .weight(1.08f)
                         .fillMaxHeight()
-                        .padding(vertical = 24.dp)
+                        .padding(top = topPadding, bottom = 24.dp)
                         .heightIn(min = onboardingTargetPreviewMinHeight(contentLayout))
                 )
                 OnboardingCopy(
@@ -178,7 +181,7 @@ private fun OnboardingPageContent(
                     pageCount = pageCount,
                     selectedStepIndex = selectedActionIndex,
                     onStepSelected = selectStep,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp)
+                    modifier = Modifier.fillMaxWidth().padding(top = topPadding, bottom = 24.dp)
                 )
                 OnboardingTargetPreview(
                     page = page,

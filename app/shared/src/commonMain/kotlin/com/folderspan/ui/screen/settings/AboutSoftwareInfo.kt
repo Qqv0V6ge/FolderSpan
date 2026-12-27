@@ -139,13 +139,18 @@ internal fun AboutSoftwareIdentitySection(
     modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = modifier.padding(AboutSoftwareSpacingLg),
+        modifier = modifier.padding(
+            start = AboutSoftwareSpacingLg,
+            end = AboutSoftwareSpacingLg,
+            bottom = AboutSoftwareSpacingLg,
+        ),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(AboutSoftwareSpacingSm),
     ) {
         Box(
             modifier = Modifier
                 .size(AboutSoftwareIconWellSize)
+                .testTag("about-software-icon")
                 .clip(MaterialTheme.shapes.medium)
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest),
             contentAlignment = Alignment.Center,

@@ -37,7 +37,7 @@ internal fun PluginEmptyState(
         modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 32.dp)
+            .padding(start = 24.dp, end = 24.dp, bottom = 32.dp)
     } else {
         modifier
             .fillMaxWidth()

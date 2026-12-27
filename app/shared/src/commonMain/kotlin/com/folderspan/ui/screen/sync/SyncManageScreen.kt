@@ -376,7 +376,7 @@ object SyncManageScreen : AppScreenRoute {
                 }
             ) {
                 item(key = "sync-schedule-scope", span = { GridItemSpan(maxLineSpan) }) {
-                    Text(syncSchedulePlatformHint(), Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    Text(syncSchedulePlatformHint(), Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
                         style = MaterialTheme.typography.bodySmall)
                 }
                 items(displayTasks, key = { item -> item.id }) { task ->

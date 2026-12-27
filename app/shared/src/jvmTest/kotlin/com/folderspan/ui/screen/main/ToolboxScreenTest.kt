@@ -19,6 +19,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -247,6 +248,8 @@ class ToolboxScreenTest {
                 }
             }
             val first = onNodeWithText(AppStrings.ui_device_management).getUnclippedBoundsInRoot()
+            val list = onNode(hasScrollAction()).getUnclippedBoundsInRoot()
+            assertEquals(list.top, first.top)
             val fourth = onNodeWithText(
                 if (PRO_AVAILABLE) AppStrings.ui_network_management else AppStrings.ui_synchronization_management
             ).getUnclippedBoundsInRoot()

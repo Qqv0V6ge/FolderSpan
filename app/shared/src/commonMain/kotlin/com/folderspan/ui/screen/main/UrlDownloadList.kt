@@ -624,7 +624,7 @@ private fun DownloadTaskList(
                             key(detailItem.id) {
                                 Column(
                                     Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                                        .padding(start = 24.dp, top = 20.dp, end = 24.dp, bottom = fabPadding + 16.dp),
+                                        .padding(start = 24.dp, end = 24.dp, bottom = fabPadding + 16.dp),
                                 ) {
                                     details(detailItem, primaryActionFor(detailItem))
                                 }

@@ -7,6 +7,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.assertTopPositionInRootIsEqualTo
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -41,6 +42,7 @@ class AboutSoftwareScreenTest : ChineseLocalizationTest() {
             }
         }
 
+        onNodeWithTag("about-software-icon").assertTopPositionInRootIsEqualTo(0.dp)
         onNodeWithTag("about-software-version")
             .assertIsDisplayed()
             .assertTextEquals("1.2.3")

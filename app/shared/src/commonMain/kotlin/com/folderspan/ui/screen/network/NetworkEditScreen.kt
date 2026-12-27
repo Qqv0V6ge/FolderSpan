@@ -72,7 +72,7 @@ class NetworkEditScreen(
             }) { padding ->
                 Text(
                     AppStrings.storage_official_authorization_pro_only,
-                    modifier = Modifier.padding(padding).padding(16.dp),
+                    modifier = Modifier.padding(padding).padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
                 )
             }
             return
