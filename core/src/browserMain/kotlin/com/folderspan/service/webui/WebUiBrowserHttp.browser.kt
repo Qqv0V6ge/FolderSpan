@@ -46,13 +46,9 @@ actual object WebUiBrowserHttp {
         throw if (failure is Exception) failure else IllegalStateException("Runtime transport failed", failure)
     }
 
-    actual fun selectedTarget(): String? = runCatching {
-        window.sessionStorage.getItem("folderspan.webui.target")
-    }.getOrNull()
-
-    actual fun selectTargetAndReload(address: String) {
-        window.sessionStorage.setItem("folderspan.webui.target", address)
-        window.location.reload()
+    actual fun reload(target: WebUiRuntimeAddress?) {
+        // Open the other origin before authentication so saved keys never cross hosts.
+        if (target == null) window.location.reload() else window.location.assign(target.origin)
     }
 
     actual fun origin(): String = window.location.origin

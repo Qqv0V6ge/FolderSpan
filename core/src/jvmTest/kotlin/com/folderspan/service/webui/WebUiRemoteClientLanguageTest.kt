@@ -13,7 +13,7 @@ class WebUiRemoteClientLanguageTest {
         try {
             WebUiAttachment.target = null
             val client = WebUiRemoteClient(this)
-            for ((language, expected) in listOf("en" to "Choose a runtime address.", "zhHans" to "请选择 Runtime 地址。")) {
+            for ((language, expected) in listOf("en" to "Open this page at the runtime’s HTTPS address.", "zhHans" to "请从运行服务的 HTTPS 地址打开此页面。")) {
                 LibresSettings.languageCode = language
                 assertEquals(expected, client.login("unused").exceptionOrNull()?.message)
             }

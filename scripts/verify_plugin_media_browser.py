@@ -161,7 +161,7 @@ with (work/'headless.log').open('wb') as log:
         validation=urllib.request.Request(origin+'/api/web-ui/login',data=json.dumps({'protocolVersion':version,'secret':secret.strip()}).encode(),headers={'Content-Type':'application/json','Origin':origin})
         with urllib.request.urlopen(validation,timeout=5) as response: assert json.load(response)['ok']
         print('isolated host credential validated',flush=True)
-        subprocess.run(['node',str(Path(__file__).with_suffix('.cjs')),origin,str(work),str(server.server_port),pin,str(package),plugin_id,page_id],
+        subprocess.run(['node',str(Path(__file__).with_suffix('.cjs')),origin.replace('http:', 'https:'),str(work),str(server.server_port),pin,str(package),plugin_id,page_id],
                        input=secret.encode(),check=True,timeout=600)
     finally:
         child.terminate()

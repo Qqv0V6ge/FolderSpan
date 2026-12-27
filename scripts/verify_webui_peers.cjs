@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const http = require('node:http');
-const { chromium } = require(process.env.FOLDERSPAN_PLAYWRIGHT || 'playwright');
+const { launchFixtureBrowser, signIn, seedFixtureSettings } = require('./webui_fixture_browser.cjs');
 const { observePlatform } = require('./webui_transport.cjs');
 
 async function until(check, message, timeout = 30000) {
@@ -46,7 +46,7 @@ async function main() {
     const fixtures = JSON.parse(await fs.readFile(process.argv[2], 'utf8'));
     const output = path.resolve(process.argv[3]);
     await fs.mkdir(output, { recursive: true });
-    const checks = [], errors = [], sessions = [], pages = [], paths = [[], []], outbound = [];
+    const checks = [], errors = [], pages = [], paths = [[], []], outbound = [];
     const fileRequests = [], fileResponses = [];
     const diagnostics = [];
     const management = [{ events: {}, requests: 0 }, { events: {}, requests: 0 }];
@@ -65,25 +65,20 @@ async function main() {
     await new Promise(resolve => dav.listen(0, '127.0.0.1', resolve));
     let browser;
     try {
-        browser = await chromium.launch({ executablePath: process.env.FOLDERSPAN_CHROMIUM, args: ['--enable-unsafe-swiftshader'] });
+        browser = await launchFixtureBrowser(fixtures.runtimes.map(runtime => runtime.url));
         for (let index = 0; index < 2; index++) {
             const runtime = fixtures.runtimes[index];
             const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'en-US' });
-            await context.addInitScript(({ runtime, index }) => {
-                sessionStorage.setItem('folderspan.webui.target', runtime.url);
-                const prefix = `runtime:${runtime.url.length}:${runtime.url}:`;
-                const defaults = {
-                    'settings.app.onboarding.completed': 'true', 'settings.app.welcomeAgreement.accepted.2.0': 'true',
+            await context.addInitScript(seedFixtureSettings, {
+                origin: runtime.url, settings: {
+                    'settings.app.onboarding.completed': 'true', 'settings.app.welcomeAgreement.accepted.2.1': 'true',
                     'settings.appearance.language': 'en', 'settings.drawer.expand.device': 'false',
                     'settings.fileShare.port': String(runtime.devicePort), 'settings.easyFileShare.port': String(runtime.sharePort),
                     'settings.easyFileShare.autoStart': String(index === 1),
                     'settings.easyFileShare.sharePaths': JSON.stringify([runtime.directory + '/home/alpha.txt']),
                     'settings.mcp.port': String(runtime.mcpPort),
-                };
-                for (const [key, value] of Object.entries(defaults)) {
-                    if (localStorage.getItem(prefix + key) === null) localStorage.setItem(prefix + key, value);
-                }
-            }, { runtime, index });
+                },
+            });
             await context.addInitScript(allowed => {
                 const NativeWebSocket = globalThis.WebSocket;
                 globalThis.WebSocket = class extends NativeWebSocket {
@@ -158,18 +153,13 @@ async function main() {
                 }).catch(() => {});
             });
             pages.push(page);
-            await page.goto(fixtures.site.url);
-            await page.getByRole('textbox').nth(1).click({ force: true });
-            await render(page);
-            await page.keyboard.insertText((await fs.readFile(path.join(runtime.directory, 'secret.txt'), 'utf8')).trim());
-            await render(page);
+            await page.goto(runtime.url);
             const [login] = await Promise.all([
                 page.platform.waitForResponse(r => r.url() === runtime.url + '/api/web-ui/login' && r.request().method() === 'POST'),
                 page.platform.waitForResponse(r => r.url().endsWith('/platform/listeners') && r.request().method() === 'POST' && r.status() === 200),
-                page.getByRole('button', { name: 'Sign in', exact: true }).click({ force: true }),
+                signIn(page, runtime, await fs.readFile(path.join(runtime.directory, 'secret.txt'), 'utf8')),
             ]);
             assert.equal(login.status(), 200);
-            sessions.push(await login.json());
             await render(page);
             console.log(`Peer ${index} ready`);
         }
@@ -270,11 +260,7 @@ async function main() {
         await fs.writeFile(path.join(output, 'failure.json'), JSON.stringify({ message: error.message, errors, checks, paths, fileRequests, fileResponses, diagnostics }, null, 2));
         throw error;
     } finally {
-        // Explicitly release listeners so the fixture can be reused immediately.
-        for (let i = 0; i < sessions.length; i++) await fetch(fixtures.runtimes[i].url + '/api/web-ui/logout', {
-            method: 'POST', headers: { 'X-FolderSpan-WebUi-Session': sessions[i].sessionToken, 'X-FolderSpan-WebUi-Version': '4' },
-            signal: AbortSignal.timeout(5000),
-        }).catch(() => {});
+        // Closing the management sockets releases the sessions and their listeners.
         await browser?.close();
         dav.closeAllConnections(); await new Promise(resolve => dav.close(resolve));
     }

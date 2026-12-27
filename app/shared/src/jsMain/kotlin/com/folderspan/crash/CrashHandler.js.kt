@@ -1,5 +1,6 @@
 package com.folderspan.crash
 
+import com.folderspan.service.webui.WebUiAttachment
 import com.folderspan.ui.state.main.CrashInfo
 import kotlinx.browser.window
 
@@ -29,7 +30,7 @@ actual fun installPlatformCrashHandler(onCrash: (CrashInfo) -> Unit) {
 }
 
 actual fun exitApp() {
-    window.location.reload()
+    if (WebUiAttachment.isAttached) WebUiAttachment.logoutRequested = true else window.location.reload()
 }
 
 private fun scheduleReload() {

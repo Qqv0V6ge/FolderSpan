@@ -21,7 +21,7 @@ class AppDrawerRuntimeMenuTest {
     }
 
     @Test
-    fun attachedMenuOpensRuntimeSelectorAndClosesMenu() = runComposeUiTest {
+    fun exitClosesMenuWithoutOfferingTargetSelection() = runComposeUiTest {
         var requests = 0
         setContent {
             MaterialTheme {
@@ -29,14 +29,14 @@ class AppDrawerRuntimeMenuTest {
                     onOpenFromClipboard = {},
                     onOpenFeedback = null,
                     onOpenSettings = {},
-                    onExit = {},
-                    onSwitchRuntime = { requests++ },
+                    onExit = { requests++ },
                 )
             }
         }
         onNodeWithContentDescription(AppStrings.ui_more_options).performClick()
-        onNodeWithText(AppStrings.ui_web_ui_runtime_reload).performClick()
-        assertEquals(1, requests)
         onNodeWithText(AppStrings.ui_web_ui_runtime_reload).assertDoesNotExist()
+        onNodeWithText(AppStrings.ui_exit_software).performClick()
+        assertEquals(1, requests)
+        onNodeWithText(AppStrings.ui_exit_software).assertDoesNotExist()
     }
 }

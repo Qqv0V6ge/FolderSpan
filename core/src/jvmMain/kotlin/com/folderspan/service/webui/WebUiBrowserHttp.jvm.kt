@@ -9,9 +9,7 @@ actual object WebUiBrowserHttp {
         contentType: String?,
     ): WebUiHttpExchange = WebUiHttpExchange(status = 404)
 
-    actual fun selectedTarget(): String? = null
-
-    actual fun selectTargetAndReload(address: String) = Unit
+    actual fun reload(target: WebUiRuntimeAddress?) = Unit
 
     actual fun origin(): String = ""
 

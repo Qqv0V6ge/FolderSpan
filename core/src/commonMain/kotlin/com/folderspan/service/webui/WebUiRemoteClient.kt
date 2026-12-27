@@ -10,7 +10,6 @@ import strings.AppStrings
 /** Authentication and platform events only; all business state belongs to the caller. */
 class WebUiRemoteClient(
     private val scope: CoroutineScope,
-    private val reload: (WebUiRuntimeAddress) -> Unit = {},
 ) {
     private val json = WebUiPlatformClient.json
     private var monitoring: Job? = null
@@ -23,15 +22,20 @@ class WebUiRemoteClient(
 
     private suspend fun retire(target: WebUiRuntimeAddress?, token: String, opened: WebUiManagementConnection? = null) =
         withContext(NonCancellable) {
+            // Closing the management socket also releases its session on the host.
+            if (token.isNotBlank() && target != null && opened?.closed?.isCompleted != true) {
+                withTimeoutOrNull(2_000) {
+                    runCatching {
+                        WebUiBrowserHttp.exchange("POST", target.httpUrl(WEB_UI_LOGOUT_PATH), mapOf(
+                            WEB_UI_SESSION_HEADER to token, WEB_UI_PROTOCOL_HEADER to WEB_UI_PROTOCOL_VERSION.toString()))
+                    }
+                }
+            }
             opened?.close()
-            if (token.isNotBlank() && target != null) withTimeoutOrNull(2_000) { runCatching {
-                WebUiBrowserHttp.exchange("POST", target.httpUrl(WEB_UI_LOGOUT_PATH), mapOf(
-                    WEB_UI_SESSION_HEADER to token, WEB_UI_PROTOCOL_HEADER to WEB_UI_PROTOCOL_VERSION.toString()))
-            } }
             Unit
         }
 
-    suspend fun login(secret: String): Result<Unit> = platformResult {
+    suspend fun login(secret: String, remember: Boolean = false): Result<Unit> = platformResult {
         val target = checkNotNull(WebUiAttachment.target) { AppStrings.ui_web_ui_login_target_required }
         val attempt = ++generation
         clearSession()
@@ -50,7 +54,8 @@ class WebUiRemoteClient(
             WebUiBrowserHttp.exchange("POST", target.httpUrl(WEB_UI_LOGIN_PATH),
                 body = json.encodeToString(WebUiLoginRequest(secret.trim(), WEB_UI_PROTOCOL_VERSION)).encodeToByteArray(), contentType = "application/json")
         }
-        check(response.status == 200) { AppStrings.ui_web_ui_login_failed }
+        if (response.status == 401) throw WebUiLoginRejected()
+        check(response.status == 200) { AppStrings.ui_web_ui_login_runtime_unreachable }
         val login = loginStep({ AppStrings.ui_web_ui_login_incomplete_response }) {
             json.decodeFromString<WebUiLoginResponse>(response.body.decodeToString())
         }
@@ -67,6 +72,11 @@ class WebUiRemoteClient(
             }
             opened = active
             requireCurrent(attempt, target)
+            // Persist only after the management socket has authenticated.
+            if (remember) {
+                loginStep({ AppStrings.ui_web_ui_storage_failed }) { WebUiRememberedLogin.save(secret.trim()) }
+                requireCurrent(attempt, target)
+            }
             connection = active
             WebUiPlatformClient.connection = active
             WebUiAttachment.applyHostInfo(host)
@@ -78,7 +88,7 @@ class WebUiRemoteClient(
                 val failure = active.closed.await()
                 if (generation == attempt && connection === active && WebUiAttachment.target === target) {
                     WebUiAttachment.stale = true
-                    closeSessionAndReload(target, failure)
+                    clearSession(failure)
                 }
             }
         } catch (error: Throwable) {
@@ -97,29 +107,18 @@ class WebUiRemoteClient(
 
     suspend fun checkConnection() {
         // The management connection owns the lease and detects a disconnected Runtime.
-        val target = WebUiAttachment.target ?: return
         if (WebUiAttachment.hasSession && monitoring?.isActive != true) {
-            closeSessionAndReload(target)
+            WebUiAttachment.stale = true
+            disconnect()
         }
     }
 
-    suspend fun switchTarget(target: WebUiRuntimeAddress) = closeSessionAndReload(target)
-
-    suspend fun disconnect() = logout()
-
-    suspend fun logout() {
+    suspend fun disconnect() {
         ++generation
         clearSession()
     }
 
-    private suspend fun closeSessionAndReload(
-        destination: WebUiRuntimeAddress,
-        failure: Throwable = IllegalStateException("Runtime session closed"),
-    ) {
-        val attempt = ++generation
-        clearSession(failure)
-        if (generation == attempt) reload(destination)
-    }
+    suspend fun logout() = disconnect()
 
     private suspend fun clearSession(failure: Throwable = IllegalStateException("Runtime session closed")) {
         val previousMonitoring = monitoring
@@ -139,5 +138,15 @@ class WebUiRemoteClient(
             if (previousMonitoring !== current) previousMonitoring?.cancelAndJoin()
             retire(target, token, previous)
         }
+    }
+}
+
+class WebUiLoginRejected : IllegalStateException(AppStrings.ui_web_ui_login_failed)
+
+suspend fun retryWebUiConnection(attempt: suspend () -> Boolean) {
+    var wait = 500L
+    while (!attempt()) {
+        delay(wait)
+        wait = (wait * 2).coerceAtMost(10_000L)
     }
 }

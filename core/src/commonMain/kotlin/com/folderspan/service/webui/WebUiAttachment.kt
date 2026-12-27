@@ -8,7 +8,7 @@ import com.folderspan.data.file.PathInfo
 
 object WebUiAttachment {
     var mode by sharedSnapshotState { mutableStateOf(WebUiMode.Native) }
-    var showConnectionDialog by sharedSnapshotState { mutableStateOf(false) }
+    var logoutRequested by sharedSnapshotState { mutableStateOf(false) }
     var target: WebUiRuntimeAddress? = null
     var connected by sharedSnapshotState { mutableStateOf(false) }
     var hasSession by sharedSnapshotState { mutableStateOf(false) }
@@ -50,7 +50,7 @@ object WebUiAttachment {
     fun reset() {
         advanceSessionGeneration()
         mode = WebUiMode.Native
-        showConnectionDialog = false
+        logoutRequested = false
         target = null
         connected = false
         hasSession = false

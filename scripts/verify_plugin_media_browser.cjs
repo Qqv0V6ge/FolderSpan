@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const {existsSync, readFileSync, unlinkSync, writeFileSync} = require('node:fs');
 const {dirname,join} = require('node:path');
 const {chromium} = require(process.env.FOLDERSPAN_PLAYWRIGHT || 'playwright');
+const {fixturePin, seedFixtureSettings, signIn: submitLogin} = require('./webui_fixture_browser.cjs');
 const [origin, out, port, pin, pkg, pluginId, pageId] = process.argv.slice(2);
 const secret = readFileSync(0, 'utf8');
 assert(new URL(origin).hostname === '127.0.0.1', 'Expected isolated loopback host');
@@ -46,31 +47,14 @@ async function login(page) {
   const signIn=match(page,'Sign in');
   if (!await signIn.isVisible()) await Promise.race([signIn.waitFor({timeout:80000}),match(page,'Toolbox').waitFor({timeout:80000}),match(page,'HTTPS 样片').waitFor({timeout:80000})]);
   if (await signIn.isVisible()) {
-    const password=page.getByRole('textbox',{name:'Access secret'});
-    const render=()=>page.evaluate(()=>new Promise(resolve=>{
-      let remaining=8; const frame=()=>--remaining?requestAnimationFrame(frame):resolve(); requestAnimationFrame(frame);
-    }));
     await page.bringToFront();
-    const bounds=await password.boundingBox();
-    const editable=()=>page.evaluate(()=>{
-      let el=document.activeElement; while(el?.shadowRoot?.activeElement)el=el.shadowRoot.activeElement;
-      return el && (el.isContentEditable || ['INPUT','TEXTAREA'].includes(el.tagName));
-    });
-    for(const [x,y] of [[bounds.x+36,bounds.y+bounds.height/2],[600,541],[620,552],[610,532]]){
-      await page.mouse.click(x,y,{delay:100}); await render();
-      if(await editable())break;
-    }
-    await page.keyboard.press('Control+A'); await page.keyboard.insertText(secret.trim()); await render();
-    if(!await page.getByRole('button',{name:'Sign in',exact:true}).isEnabled()) {
-      await password.click({force:true}); await render(); await page.keyboard.press('Control+A'); await page.keyboard.type(secret.trim(),{delay:10}); await render();
-    }
-    await click(page,'Sign in');
+    await submitLogin(page, {url:origin}, secret);
     await signIn.waitFor({state:'hidden',timeout:30000});
   }
 }
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.FOLDERSPAN_CHROMIUM,args:['--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader','--disable-background-timer-throttling','--disable-renderer-backgrounding','--no-proxy-server',
-    '--host-resolver-rules=MAP media.example.test 127.0.0.1:'+port,'--ignore-certificate-errors-spki-list='+pin]});
+    '--host-resolver-rules=MAP media.example.test 127.0.0.1:'+port,'--ignore-certificate-errors-spki-list='+pin+','+await fixturePin(origin)]});
   let page;
   try{
     report.browser=browser.version();
@@ -110,26 +94,16 @@ async function login(page) {
       globalThis.playingBlob=()=>refs.map(ref=>ref.deref()).find(el=>el&&!el.paused&&el.currentSrc.startsWith('blob:'))?.currentSrc;
     });
     // Same disposable onboarding fixture as the client's registered Web route tests.
-    await context.addInitScript(origin=>{
-      if(location.origin!==origin)return;
-      const prefix='runtime:'+origin.length+':'+origin+':';
-      localStorage.setItem(prefix+'settings.app.onboarding.completed','true');
-      localStorage.setItem(prefix+'settings.app.welcomeAgreement.accepted.2.0','true');
-    },origin);
+    await context.addInitScript(seedFixtureSettings,{origin,settings:{
+      'settings.app.onboarding.completed':'true',
+      'settings.app.welcomeAgreement.accepted.2.1':'true',
+    }});
     report.onboarding='preconfigured for this disposable browser profile';
     context.on('request',r=>{if(r.url()===origin+'/api/web-ui/login') console.log('login sent expected fixture credential',r.postDataJSON()?.secret===secret.trim());});
     context.on('response',r=>{if(r.url()===origin+'/api/web-ui/login') console.log('login status',r.status());});
     await context.route(/^https?:\/\//,route=>{
       const u=new URL(route.request().url());
-      if(u.origin===origin){
-        if(u.pathname==='/api/web-ui/login' && route.request().method()==='POST') {
-          // Log in normally to this disposable host with its own ephemeral credential.
-          const payload=route.request().postDataJSON();
-          report.credentialProvidedAtLoginRequest ||= payload.secret!==secret.trim();
-          return route.continue({postData:JSON.stringify({...payload,secret:secret.trim()})});
-        }
-        return route.continue();
-      }
+      if(u.origin===origin)return route.continue();
       if(u.origin==='https://media.example.test'){report.resources.push(u.pathname);return route.continue();}
       return route.abort();
     });

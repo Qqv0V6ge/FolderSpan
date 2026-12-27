@@ -33,7 +33,6 @@ import kotlin.time.Clock
 import kotlin.uuid.Uuid
 
 private const val MAIN_WINDOW_NAME = "folderspan-main"
-private const val TARGET_STORAGE_KEY = "folderspan.webui.target"
 private const val REPLY_TIMEOUT_MS = 250L
 private val pluginIdPattern = Regex("[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_-]*)+")
 private val pageIdPattern = Regex("[A-Za-z0-9_-]{1,64}")
@@ -247,11 +246,7 @@ fun WebPluginWindowApp(target: PluginWindowTarget) {
     var revoking by remember { mutableStateOf(false) }
 
     LaunchedEffect(target) {
-        val selected = runCatching { window.sessionStorage.getItem(TARGET_STORAGE_KEY) }.getOrNull()
-        findMainSession(selected)?.let { origin ->
-            val saved = runCatching { window.sessionStorage.setItem(TARGET_STORAGE_KEY, origin) }.isSuccess
-            if (saved) delegatedOrigin = origin
-        }
+        delegatedOrigin = findMainSession(window.location.origin)
         detectWebUiAttachment()
         initKoin()
         ready = true

@@ -4134,6 +4134,7 @@
     <string name="ui_web_ui_setup_secret_arg0">Web UI 初始密钥（仅显示一次）：${arg0}</string>
     <string name="ui_web_ui_login_title">登录 FolderSpan</string>
     <string name="ui_web_ui_login_host_notice">请只登录可信的管理宿主（Runtime）。浏览器本机导入或导出的文件会分块经过宿主，宿主可读取内容。宿主与其他设备之间复制文件时，文件内容不经过浏览器。</string>
+    <string name="ui_web_ui_storage_failed">无法保存或清除访问密钥。请检查浏览器的站点存储权限后重试。</string>
     <string name="ui_web_ui_login_secret">访问密钥</string>
     <string name="ui_web_ui_login_submit">登录</string>
     <string name="ui_web_ui_login_failed">登录失败，请检查密钥后重试。</string>
@@ -5123,7 +5124,7 @@
 插件版本：${arg2}
 问题描述：
 </string>
-    <string name="ui_web_ui_login_target_required">请选择 Runtime 地址。</string>
+    <string name="ui_web_ui_login_target_required">请从运行服务的 HTTPS 地址打开此页面。</string>
     <string name="ui_web_ui_login_target_changed">登录期间 Runtime 地址已变更，请重试。</string>
     <string name="ui_web_ui_login_runtime_unreachable">无法连接 Runtime，请检查地址和 TLS 证书。</string>
     <string name="ui_web_ui_login_protocol_mismatch">协议不兼容，请配套更新 Web 和 Runtime。</string>

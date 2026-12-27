@@ -4,7 +4,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { chromium } = require(process.env.FOLDERSPAN_PLAYWRIGHT || 'playwright');
+const { launchFixtureBrowser, signIn, seedFixtureSettings } = require('./webui_fixture_browser.cjs');
 const { observePlatform, fixtureCommand } = require('./webui_transport.cjs');
 
 async function main() {
@@ -12,9 +12,9 @@ async function main() {
     const output = path.resolve(process.argv[3] || 'build/platform-http/browser');
     await fs.mkdir(output, { recursive: true });
     const secrets = await Promise.all(fixtures.runtimes.map(r => fs.readFile(path.join(r.directory, 'secret.txt'), 'utf8')));
-    const browser = await chromium.launch({ executablePath: process.env.FOLDERSPAN_CHROMIUM, args: ['--enable-unsafe-swiftshader'] });
+    const browser = await launchFixtureBrowser(fixtures.runtimes.map(runtime => runtime.url));
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'en-US' });
-    await context.addInitScript(runtimes => {
+    await context.addInitScript(() => {
         const NativeWebSocket = globalThis.WebSocket;
         const managementSockets = [];
         globalThis.WebSocket = class extends NativeWebSocket {
@@ -24,34 +24,33 @@ async function main() {
             }
         };
         globalThis.__webUiCloseFixtureSockets = () => managementSockets.forEach(socket => socket.close());
-        if (!/^https?:$/.test(location.protocol)) return;
-        for (const runtime of runtimes) {
-            const prefix = `runtime:${runtime.url.length}:${runtime.url}:`;
-            const defaults = {
+    });
+    for (const runtime of fixtures.runtimes) {
+        await context.addInitScript(seedFixtureSettings, {
+            origin: runtime.url, settings: {
                 'settings.app.onboarding.completed': 'true',
-                'settings.app.welcomeAgreement.accepted.2.0': 'true',
+                'settings.app.welcomeAgreement.accepted.2.1': 'true',
                 'settings.appearance.language': 'en',
                 'settings.fileShare.port': String(runtime.devicePort),
                 'settings.easyFileShare.port': String(runtime.sharePort),
                 'settings.easyFileShare.autoStart': 'true',
                 'settings.easyFileShare.sharePaths': JSON.stringify([runtime.directory + '/home/alpha.txt']),
                 'settings.mcp.port': String(runtime.mcpPort),
-            };
-            for (const [key, value] of Object.entries(defaults)) {
-                if (localStorage.getItem(prefix + key) === null) localStorage.setItem(prefix + key, value);
-            }
-        }
-    }, fixtures.runtimes);
+            },
+        });
+    }
     const page = await context.newPage();
     const platform = observePlatform(page);
     const navigation = [];
     page.on('framenavigated', frame => { if (frame === page.mainFrame()) navigation.push(frame.url()); });
-    const errors = [], requests = [], sessions = new Map(), checks = [], tokenOrigins = new Map();
+    const errors = [], requests = [], fileResponses = [], sessions = new Map(), checks = [], tokenOrigins = new Map();
     page.on('pageerror', error => errors.push(error.stack || error.message));
-    page.on('response', async response => {
-        if (response.url().endsWith('/api/web-ui/login') && response.status() === 200) {
-            const login = await response.json(); tokenOrigins.set(login.sessionToken, new URL(response.url()).origin);
-        }
+    platform.on('response', async response => {
+        const pathname = new URL(response.url()).pathname;
+        if (!pathname.startsWith('/api/web-ui/platform/files')) return;
+        const status = response.status();
+        const failure = status >= 400 ? await response.json().catch(() => null) : null;
+        fileResponses.push({ method: response.request().method(), path: pathname, status, code: failure?.code });
     });
     page.on('request', request => {
         if (!request.url().includes('/api/web-ui/')) return;
@@ -64,57 +63,56 @@ async function main() {
         const tick = () => --frames ? requestAnimationFrame(tick) : resolve();
         requestAnimationFrame(tick);
     }));
-    const click = async (x, y) => { await page.bringToFront(); await page.mouse.click(x, y); await render(); };
-    const fill = async (x, y, value) => { await click(x, y); await page.keyboard.press('Control+A'); await page.keyboard.insertText(value); await render(); };
-    async function field(index, value) {
-        await page.getByRole('textbox').nth(index).click({ force: true });
-        await render(); await page.keyboard.press('Control+A'); await page.keyboard.insertText(value); await render();
-    }
-    async function select(index, connectedCanvas = false) {
-        if (connectedCanvas) {
-            // The connected overlay uses Compose's canvas at the fixed test viewport.
-            await page.screenshot({ path: path.join(output, 'switch-before.png') });
-            let focused = false;
-            for (let attempt = 0; attempt < 3 && !focused; attempt++) {
-                await click(600, 330);
-                focused = await page.waitForFunction(() => {
-                    let element = document.activeElement;
-                    while (element?.shadowRoot?.activeElement) element = element.shadowRoot.activeElement;
-                    return element && (element.tagName === 'INPUT' || element.tagName === 'TEXTAREA' || element.isContentEditable);
-                }, null, { timeout: 1500 }).then(() => true, () => false);
-            }
-            assert.ok(focused, 'Canvas runtime address field did not acquire input focus');
-            await page.keyboard.press('Control+A');
-            await page.keyboard.insertText(fixtures.runtimes[index].url); await render();
-            await page.screenshot({ path: path.join(output, 'switch-address.png') });
-            await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.mouse.click(640, 576)]);
-        } else {
-            await page.getByRole('heading', { name: 'Sign in to FolderSpan', exact: true }).waitFor();
-            await field(0, fixtures.runtimes[index].url);
-            await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.getByRole('button', { name: 'Switch target', exact: true }).click({ force: true })]);
-        }
-        await render();
-        assert.equal(await page.evaluate(() => sessionStorage.getItem('folderspan.webui.target')), fixtures.runtimes[index].url);
-    }
-    async function login(index) {
-        await field(1, secrets[index].trim());
-        const businessStarted = platform.waitForRequest(r => r.url().includes('/platform/files/'), { timeout: 30000 });
-        const authenticated = platform.waitForResponse(r => r.url() === fixtures.runtimes[index].url + '/api/web-ui/login' && r.request().method() === 'POST');
-        await page.getByRole('button', { name: 'Sign in', exact: true }).click({ force: true });
-        const response = await authenticated;
+    const loginHeading = page.getByRole('heading', { name: 'Sign in to FolderSpan', exact: true });
+    async function login(index, trigger) {
+        const runtime = fixtures.runtimes[index];
+        const [response] = await Promise.all([
+            page.waitForResponse(r => r.url() === runtime.url + '/api/web-ui/login' && r.request().method() === 'POST'),
+            platform.waitForRequest(r => r.url().startsWith(runtime.url + '/api/web-ui/platform/files/')),
+            trigger ? trigger() : signIn(page, runtime, secrets[index]),
+        ]);
         assert.equal(response.status(), 200);
-        sessions.set(index, await response.json());
-        tokenOrigins.set(sessions.get(index).sessionToken, fixtures.runtimes[index].url);
-        await businessStarted;
+        const result = await response.json();
+        assert.ok(result.ok && result.host?.cache && result.sessionToken, 'Runtime did not complete login');
+        assert.ok(!tokenOrigins.has(result.sessionToken), 'Reauthentication must issue a fresh session');
+        sessions.set(index, result);
+        tokenOrigins.set(result.sessionToken, runtime.url);
         await render();
-        checks.push(`Runtime ${index} login starts browser business`);
+        await page.getByRole('button', { name: /alpha\.txt/ }).first().waitFor();
+        const storage = await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]));
+        assert.ok(!storage.includes(secrets[index].trim()) && !storage.includes(result.sessionToken));
+        assert.equal(await page.evaluate(() => sessionStorage.getItem('folderspan.webui.target')), null);
+        checks.push(`Runtime ${index} ${trigger ? 'automatic' : 'manual'} same-origin login starts browser business`);
         console.log(checks.at(-1));
     }
+    async function exit(index) {
+        const runtime = fixtures.runtimes[index];
+        await page.getByRole('button', { name: 'More options', exact: true }).first().click({ force: true });
+        const action = page.getByRole('button', { name: 'Exit software', exact: true })
+            .or(page.getByRole('menuitem', { name: 'Exit software', exact: true })).or(page.getByText('Exit software', { exact: true })).first();
+        await action.waitFor();
+        assert.equal(await page.getByText('Switch target', { exact: true }).count(), 0);
+        const count = navigation.length;
+        const [logout] = await Promise.all([
+            page.waitForResponse(r => r.url() === runtime.url + '/api/web-ui/logout' && r.request().method() === 'POST'),
+            page.waitForNavigation({ waitUntil: 'load' }),
+            action.click({ force: true }),
+        ]);
+        assert.equal(logout.status(), 200, 'Exit must release the active session before closing the socket');
+        await loginHeading.waitFor();
+        assert.equal(navigation.length, count + 1, 'Explicit exit must reload exactly once');
+        const status = await page.evaluate(async ({ token, version }) => (await fetch('/api/web-ui/platform/files/roots', {
+            headers: { 'X-FolderSpan-WebUi-Session': token, 'X-FolderSpan-WebUi-Version': String(version) },
+        })).status, { token: sessions.get(index).sessionToken, version: runtime.protocolVersion });
+        assert.equal(status, 401, 'Old session must be rejected after exit');
+        await page.reload();
+        await loginHeading.waitFor();
+        checks.push('Exit software clears the local login, POST logout returns 200, and old session returns 401');
+    }
     async function api(index, method, suffix, body) {
-        // Legacy JVM fixtures do not include protocolVersion.
-        const { url: origin, protocolVersion = 4 } = fixtures.runtimes[index];
-        const selected = await page.evaluate(() => sessionStorage.getItem('folderspan.webui.target'));
-        if (selected === origin && !suffix.startsWith('platform/files/content?')) {
+        const { url: origin, protocolVersion } = fixtures.runtimes[index];
+        assert.equal(new URL(page.url()).origin, origin);
+        if (!suffix.startsWith('platform/files/content?')) {
             return page.evaluate(fixtureCommand, { origin, protocolVersion, secret: secrets[index].trim(), method, suffix, body });
         }
         return page.evaluate(async ({ origin, protocolVersion, token, method, suffix, body }) => {
@@ -138,12 +136,16 @@ async function main() {
             document.dispatchEvent(new DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true }));
         }, { name, bytes });
         const destination = path.join(root, name);
+        const expected = Buffer.from(bytes);
         const deadline = Date.now() + 30000;
-        while ((await fs.stat(destination).catch(() => null))?.size !== bytes.length) {
-            assert.ok(Date.now() < deadline, 'Shared browser import task did not finish');
+        // Sized writes can allocate the complete destination before the last chunk arrives.
+        while (!(await fs.readFile(destination).catch(error => {
+            if (error.code === 'ENOENT') return null;
+            throw error;
+        }))?.equals(expected)) {
+            assert.ok(Date.now() < deadline, 'Shared browser import did not produce the expected bytes');
             await new Promise(resolve => setTimeout(resolve, 100));
         }
-        assert.deepEqual(await fs.readFile(destination), Buffer.from(bytes));
         const range = await api(index, 'GET', 'platform/files/content?path=' + encodeURIComponent(destination) + '&offset=1048570&length=10');
         assert.equal(range.status, 200);
         assert.deepEqual(range.bytes, bytes.slice(1048570, 1048580));
@@ -155,8 +157,7 @@ async function main() {
         console.log(checks.at(-1));
     }
     try {
-        await page.goto(fixtures.site.url, { waitUntil: 'load' });
-        await select(0);
+        await page.goto(fixtures.runtimes[0].url, { waitUntil: 'load' });
         await login(0);
         await fileFlow(0);
         // A real external request must be answered by the shared handler in this browser.
@@ -170,27 +171,32 @@ async function main() {
         assert.equal(await rangeShare.text(), ' alp');
         checks.push('Share listener → WebSocket callback → browser business → streamed HTTP response');
         const firstCache = sessions.get(0).host.cache;
-        await click(332, 31);
-        await click(450, 232);
-        await select(1, true);
+        await login(0, () => page.reload());
+        await exit(0);
+        const destination = fixtures.runtimes[1].url;
+        await page.getByRole('textbox', { name: 'Runtime address', exact: true }).click({ force: true });
+        await render();
+        await page.keyboard.press('Control+A');
+        await page.keyboard.insertText(destination);
+        await Promise.all([
+            page.waitForURL(destination + '/'),
+            page.getByRole('button', { name: 'Switch target', exact: true }).click({ force: true }),
+        ]);
+        await page.getByRole('button', { name: 'Sign in', exact: true, disabled: true }).waitFor();
+        assert.ok(!requests.some(r => r.origin === destination && r.path === '/api/web-ui/login'));
+        checks.push('Editing the address opens the other HTTPS origin without submitting a secret');
         await login(1);
         await fileFlow(1);
-        const storage = await page.evaluate(() => Object.fromEntries(Object.entries(localStorage)));
-        for (let index = 0; index < 2; index++) {
-            assert.ok(Object.keys(storage).some(key => key.startsWith(`runtime:${fixtures.runtimes[index].url.length}:${fixtures.runtimes[index].url}:`)));
-        }
-        assert.ok(!JSON.stringify(storage).includes(secrets[0].trim()) && !JSON.stringify(storage).includes(secrets[1].trim()));
-        assert.equal((await api(0, 'GET', 'platform/files/roots')).status, 401);
-        checks.push('Runtime switch isolates storage and invalidates old session');
+        const ports = await page.evaluate(() => Object.entries(localStorage)
+            .filter(([key]) => key.endsWith(':settings.easyFileShare.port')).map(([, value]) => value));
+        assert.deepEqual(ports, [String(fixtures.runtimes[1].sharePort)]);
+        checks.push('Each host has its own browser storage');
         await context.setOffline(true);
-        // Chromium's offline emulation preserves established WebSockets; terminate those fixture connections explicitly.
+        // Chromium keeps established sockets when offline. Simulate the host disappearing.
         await page.evaluate(() => globalThis.__webUiCloseFixtureSockets());
-        // Session invalidation reloads the document to stop all browser business jobs.
-        // With the entire browser offline, Chromium correctly shows its network error page.
-        await page.waitForFunction(() => document.body?.textContent.includes('ERR_INTERNET_DISCONNECTED'), null, { timeout: 40000 });
-        await context.setOffline(false);
-        await page.reload({ waitUntil: 'domcontentloaded' });
-        await login(1);
+        await page.getByRole('button', { name: 'Exit software', exact: true }).waitFor();
+        assert.equal(await loginHeading.count(), 0);
+        await login(1, () => context.setOffline(false));
         const secondCache = sessions.get(1).host.cache;
         await page.close();
         const deadline = Date.now() + 70000;
@@ -214,9 +220,9 @@ async function main() {
     } catch (error) {
         if (!page.isClosed()) {
             await page.screenshot({ path: path.join(output, 'failure.png') }).catch(() => {});
-            await fs.writeFile(path.join(output, 'failure-dom.txt'), await page.locator('body').innerText().catch(() => ''));
+            await fs.writeFile(path.join(output, 'failure-dom.txt'), await page.locator('body').ariaSnapshot().then(tree => secrets.reduce((s, key) => s.replaceAll(key.trim(), '[redacted]'), tree)).catch(() => ''));
         }
-        await fs.writeFile(path.join(output, 'failure.json'), JSON.stringify({ message: error.message, errors, checks, navigation, selectedTarget: await page.evaluate(() => sessionStorage.getItem('folderspan.webui.target')).catch(() => null), requests: requests.map(({token, ...request}) => request) }, null, 2));
+        await fs.writeFile(path.join(output, 'failure.json'), JSON.stringify({ message: error.message, errors, checks, navigation, requests: requests.map(({token, ...request}) => request), fileResponses }, null, 2));
         throw error;
     } finally { await browser.close(); }
 }

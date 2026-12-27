@@ -15,10 +15,7 @@ expect object WebUiBrowserHttp {
         contentType: String? = null,
     ): WebUiHttpExchange
 
-    /** Null or a legacy empty value uses bootstrap/default selection. Only an address is persisted. */
-    fun selectedTarget(): String?
-
-    fun selectTargetAndReload(address: String)
+    fun reload(target: WebUiRuntimeAddress? = null)
 
     fun origin(): String
 

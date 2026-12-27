@@ -4134,6 +4134,7 @@
     <string name="ui_web_ui_setup_secret_arg0">Web UI setup secret (shown once): ${arg0}</string>
     <string name="ui_web_ui_login_title">Sign in to FolderSpan</string>
     <string name="ui_web_ui_login_host_notice">Sign in only to a trusted host (Runtime). Files you import or export on this browser’s device pass through the host in chunks. The host can read them. Files copied between the host and another device bypass the browser.</string>
+    <string name="ui_web_ui_storage_failed">Could not save or clear the access key. Check site storage permissions and try again.</string>
     <string name="ui_web_ui_login_secret">Access secret</string>
     <string name="ui_web_ui_login_submit">Sign in</string>
     <string name="ui_web_ui_login_failed">Sign-in failed. Check the secret and try again.</string>
@@ -5123,7 +5124,7 @@ Plugin ID: ${arg1}
 Version: ${arg2}
 Issue details:
 </string>
-    <string name="ui_web_ui_login_target_required">Choose a runtime address.</string>
+    <string name="ui_web_ui_login_target_required">Open this page at the runtime’s HTTPS address.</string>
     <string name="ui_web_ui_login_target_changed">The runtime address changed during sign-in. Try again.</string>
     <string name="ui_web_ui_login_runtime_unreachable">Could not reach the runtime. Check the address and TLS certificate.</string>
     <string name="ui_web_ui_login_protocol_mismatch">The Web UI and runtime use incompatible versions. Update them together.</string>

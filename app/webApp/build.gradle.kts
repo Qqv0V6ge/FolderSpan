@@ -59,6 +59,7 @@ kotlin {
         }
 
         webMain.resources.srcDir(rootProject.file("core/src/commonMain/composeResources/files/share-file"))
+        webMain.resources.srcDir(rootProject.file("core/src/browserMain/resources"))
         if (rootProject.findProject(":proMain") == null) {
             webMain.resources.srcDir(rootProject.tasks.named("prepareLicenseBundle"))
         }

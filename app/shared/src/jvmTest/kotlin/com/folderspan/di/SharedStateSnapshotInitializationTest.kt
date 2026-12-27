@@ -82,7 +82,7 @@ class SharedStateSnapshotInitializationTest(private val stateName: String) {
 
     private fun createReader(): () -> Any? = when (stateName) {
         "WebUiAttachment" -> reader(WebUiAttachment) {
-            listOf(mode, showConnectionDialog, connected, hasSession, stale, sessionGeneration)
+            listOf(mode, logoutRequested, connected, hasSession, stale, sessionGeneration)
         }
         "TaskState" -> reader(TaskState()) { listOf(revision, tasks.toList()) }
         "SyncState" -> reader(SyncState(TempSyncTaskStore())) {
