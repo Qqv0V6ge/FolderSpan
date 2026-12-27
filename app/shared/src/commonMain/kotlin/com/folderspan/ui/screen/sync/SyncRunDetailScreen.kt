@@ -5,7 +5,7 @@ import com.folderspan.data.StatusEnum
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -28,6 +29,7 @@ import com.folderspan.ui.components.confirmSnackbarAction
 import com.folderspan.ui.components.showLatestSnackbar
 import com.folderspan.ui.components.grid.GridList
 import com.folderspan.ui.components.grid.GridListFabPadding
+import com.folderspan.ui.components.list.groupedListItemShape
 import com.folderspan.ui.components.model.StringMapUiState
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.components.pagestate.PageStateLayout
@@ -215,8 +217,9 @@ class SyncRunDetailScreen(
                     .fillMaxSize()
                     .padding(paddingValues)
                     .padding(bottom = 8.dp),
-                verticalSpacing = 10.dp,
+                verticalSpacing = 0.dp,
                 horizontalSpacing = 10.dp,
+                fixedColumnCount = 1,
                 floatingActionButtonPadding = if (showClearRecordsAction) GridListFabPadding else 0.dp,
             ) {
                 if (task == null) {
@@ -258,7 +261,7 @@ class SyncRunDetailScreen(
                             }
                         }
                     } else {
-                        items(records, key = { item -> item.runId }) { record ->
+                        itemsIndexed(records, key = { _, item -> item.runId }) { index, record ->
                             SyncRunRecordCard(
                                 task = task,
                                 record = record,
@@ -288,7 +291,8 @@ class SyncRunDetailScreen(
                                             ) }
                                         }
                                     }
-                                }
+                                },
+                                modifier = Modifier.clip(groupedListItemShape(index, records.size)),
                             )
                         }
                     }
@@ -380,11 +384,12 @@ internal fun SyncRunRecordCard(
     canControl: Boolean = true,
     onShowFailures: () -> Unit = {},
     onShowDetails: (SyncRunItemKind?) -> Unit = {},
+    modifier: Modifier = Modifier,
 ) {
     val runTimeText = remember(record.startedAt, record.endedAt) {
         AppStrings.ui_start_arg0_end_arg1.format(arg0 = record.startedAt.timestampToYMDHM(currentSyncTimeZone()), arg1 = record.endedAt.timestampToYMDHM(currentSyncTimeZone()))
     }
-    Column(Modifier.fillMaxWidth()) {
+    Column(modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)

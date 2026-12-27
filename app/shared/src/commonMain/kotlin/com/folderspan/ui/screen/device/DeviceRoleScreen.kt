@@ -18,6 +18,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import com.folderspan.data.device.DeviceRole
 import com.folderspan.db.DevicePermission
@@ -27,6 +29,7 @@ import com.folderspan.localization.localizedName
 import com.folderspan.ui.components.showLatestSnackbar
 import com.folderspan.ui.components.grid.GridList
 import com.folderspan.ui.components.grid.GridListFabPadding
+import com.folderspan.ui.components.list.groupedListItemShape
 import com.folderspan.ui.components.dialog.SearchDialog
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.state.device.DevicePermissionState
@@ -109,7 +112,8 @@ class DeviceRoleScreen : AppScreenRoute {
             GridList(
                 modifier = Modifier.padding(paddingValues),
                 isEmpty = filteredRoles.isEmpty(),
-                floatingActionButtonPadding = GridListFabPadding
+                floatingActionButtonPadding = GridListFabPadding,
+                fixedColumnCount = 1,
             ) {
                 itemsIndexed(
                     items = filteredRoles,
@@ -117,6 +121,7 @@ class DeviceRoleScreen : AppScreenRoute {
                 ) { index, role ->
                     RoleItem(
                         role = role,
+                        shape = groupedListItemShape(index, filteredRoles.size),
                         onEdit = {
                             navigator.push(
                                 EditRoleScreen(
@@ -171,10 +176,17 @@ class DeviceRoleScreen : AppScreenRoute {
     }
 
     @Composable
-    private fun RoleItem(role: DeviceRole, onEdit: () -> Unit, onDelete: () -> Unit) {
+    private fun RoleItem(
+        role: DeviceRole,
+        onEdit: () -> Unit,
+        onDelete: () -> Unit,
+        shape: Shape = MaterialTheme.shapes.medium,
+    ) {
         val comment = role.localizedComment
         ListItem(
-            modifier = Modifier.clickable(onClick = onEdit),
+            modifier = Modifier
+                .clip(shape)
+                .clickable(onClick = onEdit),
             overlineContent = {
                 Text(AppStrings.ui_arg0_permissions_configured.format(arg0 = (role.permissionCount).toString()))
             },

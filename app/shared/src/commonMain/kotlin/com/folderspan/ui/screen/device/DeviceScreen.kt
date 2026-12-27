@@ -5,7 +5,7 @@ import strings.AppStrings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -18,6 +18,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,6 +46,7 @@ import com.folderspan.ui.components.drawer.DeviceConnectNewDialog
 import com.folderspan.ui.components.drawer.appDrawerSocketDevicesInDisplayOrder
 import com.folderspan.ui.components.grid.GridList
 import com.folderspan.ui.components.grid.GridListFabPadding
+import com.folderspan.ui.components.list.groupedListItemShape
 import com.folderspan.ui.components.model.buildDeviceConnectOptionsUiState
 import com.folderspan.ui.components.model.buildDeviceRoleOptionsUiState
 import com.folderspan.ui.components.scaffold.AppScaffold
@@ -602,8 +604,9 @@ class DeviceScreen : AppScreenRoute {
                     .padding(paddingValues)
                     .padding(horizontal = 16.dp),
                 floatingActionButtonPadding = if (showBatchActions || !selectionMode) GridListFabPadding else 0.dp,
-                verticalSpacing = 12.dp,
-                horizontalSpacing = 12.dp
+                verticalSpacing = 0.dp,
+                horizontalSpacing = 0.dp,
+                fixedColumnCount = 1,
             ) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     SingleChoiceSegmentedButtonRow(
@@ -633,9 +636,10 @@ class DeviceScreen : AppScreenRoute {
                         DeviceSectionPlaceholder(AppStrings.ui_no_equipment_yet)
                     }
                 } else {
-                    items(displayItems, key = { item -> item.id }) { item ->
+                    itemsIndexed(displayItems, key = { _, item -> item.id }) { index, item ->
                         DeviceListItem(
                             item = item,
+                            shape = groupedListItemShape(index, displayItems.size),
                             selectionMode = selectionMode,
                             isSelected = item.isManageable && item.id in selectedDeviceIds,
                             onSelectionToggle = {
@@ -745,9 +749,11 @@ class DeviceScreen : AppScreenRoute {
         onForceCloseOutgoing: () -> Unit,
         onQuickUpdateAccess: (DeviceCategory, DeviceConnectType) -> Unit,
         onOutgoingPrimaryAction: (SocketDevice) -> Unit,
-        onIncomingDisconnect: () -> Unit
+        onIncomingDisconnect: () -> Unit,
+        shape: Shape = MaterialTheme.shapes.medium,
     ) {
         Card(
+            shape = shape,
             colors = CardDefaults.cardColors(
                 containerColor = when {
                     isSelected -> colorScheme.secondaryContainer

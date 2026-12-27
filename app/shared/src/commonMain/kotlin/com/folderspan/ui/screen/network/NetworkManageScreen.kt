@@ -4,7 +4,7 @@ import strings.AppStrings
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Sort
@@ -17,6 +17,8 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -35,6 +37,7 @@ import com.folderspan.ui.components.filter.FilterSectionCard
 import com.folderspan.ui.components.filter.FilterSheetFrame
 import com.folderspan.ui.components.grid.GridList
 import com.folderspan.ui.components.grid.GridListFabPadding
+import com.folderspan.ui.components.list.groupedListItemShape
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.main.NetworkState
@@ -351,14 +354,16 @@ class NetworkManageScreen : AppScreenRoute {
                     .fillMaxSize()
                     .padding(padding),
                 isEmpty = entries.isEmpty(),
-                floatingActionButtonPadding = if (showBatchActions || showAddAction) GridListFabPadding else 0.dp
+                floatingActionButtonPadding = if (showBatchActions || showAddAction) GridListFabPadding else 0.dp,
+                fixedColumnCount = 1,
             ) {
-                items(
+                itemsIndexed(
                     items = entries,
-                    key = { entry -> entry.id }
-                ) { entry ->
+                    key = { _, entry -> entry.id }
+                ) { index, entry ->
                     NetworkItemListContent(
                         entry = entry,
+                        shape = groupedListItemShape(index, entries.size),
                         isSelected = entry.id in selectedEntryIds,
                         selectionMode = selectionMode,
                         onSelectionToggle = {
@@ -519,7 +524,8 @@ internal fun NetworkItemListContent(
     onClick: () -> Unit,
     onDisconnect: () -> Unit,
     onTogglePinned: () -> Unit,
-    onPersist: () -> Unit
+    onPersist: () -> Unit,
+    shape: Shape = MaterialTheme.shapes.medium,
 ) {
     val network = entry.network
     val protocolLabel = formatProtocolLabel(network)
@@ -678,6 +684,7 @@ internal fun NetworkItemListContent(
         },
         modifier = Modifier
             .fillMaxWidth()
+            .clip(shape)
             .clickable(onClick = if (selectionMode) onSelectionToggle else onClick)
     )
 }

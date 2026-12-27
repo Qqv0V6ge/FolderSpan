@@ -3,7 +3,7 @@ package com.folderspan.ui.screen.plugin
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -32,8 +32,8 @@ import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -771,14 +771,14 @@ internal fun PluginManageContent(
                                         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 10.dp),
                                         verticalArrangement = Arrangement.spacedBy(4.dp),
                                     ) {
-                                        items(filteredPlugins, key = { it.manifest.id }) { plugin ->
+                                        itemsIndexed(filteredPlugins, key = { _, it -> it.manifest.id }) { index, plugin ->
                                             val isSelected = selected?.manifest?.id == plugin.manifest.id
                                             Surface(
                                                 color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-                                                shape = MaterialTheme.shapes.medium,
+                                                shape = pluginGroupedCardShape(index, filteredPlugins.size),
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .clip(MaterialTheme.shapes.medium)
+                                                    .clip(pluginGroupedCardShape(index, filteredPlugins.size))
                                                     .clickable { onSelect(plugin.manifest.id) }
                                                     .semantics { this.selected = isSelected },
                                             ) {
@@ -822,10 +822,11 @@ internal fun PluginManageContent(
                                                 )
                                             }
                                         }
-                                        items(filteredFailedRecords.entries.toList(), key = { it.key }) { (id, reason) ->
+                                        val failedRecords = filteredFailedRecords.entries.toList()
+                                        itemsIndexed(failedRecords, key = { _, it -> it.key }) { index, (id, reason) ->
                                             Surface(
                                                 color = MaterialTheme.colorScheme.errorContainer,
-                                                shape = MaterialTheme.shapes.medium,
+                                                shape = pluginGroupedCardShape(index, failedRecords.size),
                                                 modifier = Modifier
                                                     .fillMaxWidth()
                                                     .testTag("plugin-failed-$id")
@@ -2362,7 +2363,7 @@ private fun PluginDetails(
                 visibleLogs.forEachIndexed { index, entry ->
                     item("log-${entry.sequence}") {
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
+                            shape = pluginGroupedCardShape(index, visibleLogs.size),
                             color = when (entry.level) {
                                 "error" -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f)
                                 "warn" -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.4f)

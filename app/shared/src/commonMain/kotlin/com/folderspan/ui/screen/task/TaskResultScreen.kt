@@ -18,9 +18,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -59,6 +60,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -68,6 +70,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.folderspan.ui.components.error.ErrorEmptyData
+import com.folderspan.ui.components.list.groupedListItemShape
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.components.text.HighlightedText
 import com.folderspan.ui.navigation.AppScreenRoute
@@ -481,16 +484,16 @@ private fun TaskResultCompactLayout(
             }
 
             else -> {
-                items(
+                itemsIndexed(
                     items = filteredResults,
-                    key = TaskResultListItem::stableKey,
-                    contentType = { "result" },
-                ) { item ->
+                    key = { _, item -> item.stableKey },
+                    contentType = { _, _ -> "result" },
+                ) { index, item ->
                     TaskResultItem(
                         item = item,
                         searchText = appliedSearchText,
                         useRegex = appliedUseRegex,
-                        modifier = contentModifier,
+                        modifier = contentModifier.clip(groupedListItemShape(index, filteredResults.size)),
                     )
                 }
             }
@@ -648,7 +651,7 @@ private fun TaskResultGrid(
             modifier = modifier,
         )
         else -> LazyVerticalGrid(
-            columns = GridCells.Adaptive(TaskResultTokens.resultGridMinItemWidth),
+            columns = GridCells.Fixed(1),
             modifier = modifier,
             contentPadding = PaddingValues(
                 bottom = TaskResultTokens.floatingActionButtonClearance,
@@ -656,16 +659,16 @@ private fun TaskResultGrid(
             horizontalArrangement = Arrangement.spacedBy(TaskResultTokens.spacingMd),
             verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
-            gridItems(
+            gridItemsIndexed(
                 items = filteredResults,
-                key = TaskResultListItem::stableKey,
-                contentType = { "result" },
-            ) { item ->
+                key = { _, item -> item.stableKey },
+                contentType = { _, _ -> "result" },
+            ) { index, item ->
                 TaskResultItem(
                     item = item,
                     searchText = searchText,
                     useRegex = useRegex,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().clip(groupedListItemShape(index, filteredResults.size)),
                 )
             }
         }

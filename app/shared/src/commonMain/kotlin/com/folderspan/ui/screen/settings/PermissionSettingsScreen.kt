@@ -3,7 +3,7 @@ package com.folderspan.ui.screen.settings
 import strings.AppStrings
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -11,6 +11,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.folderspan.permission.PermissionAction
@@ -20,6 +21,7 @@ import com.folderspan.permission.PlatformPermission
 import com.folderspan.permission.PlatformPermissionProvider
 import com.folderspan.ui.components.showLatestSnackbar
 import com.folderspan.ui.components.grid.GridList
+import com.folderspan.ui.components.list.groupedListItemShape
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.effects.OnAppResumeEffect
 import com.folderspan.ui.navigation.AppScreenRoute
@@ -76,8 +78,9 @@ class PermissionSettingsScreen : AppScreenRoute {
                     .fillMaxSize()
                     .padding(padding),
                 isEmpty = permissions.isEmpty(),
+                fixedColumnCount = 1,
             ) {
-                items(permissions, key = { item ->  item.id }) { permission ->
+                itemsIndexed(permissions, key = { _, item -> item.id }) { index, permission ->
                     val status = permissionState.statuses[permission.id] ?: PermissionStatus.Unknown
                     PermissionListItem(
                         permission = permission,
@@ -100,7 +103,8 @@ class PermissionSettingsScreen : AppScreenRoute {
                             }
                         },
                         rootStartupRequestEnabled = rootStartupRequestEnabled,
-                        onRootStartupRequestChange = settingsState::setRootStartupRequestEnabled
+                        onRootStartupRequestChange = settingsState::setRootStartupRequestEnabled,
+                        modifier = Modifier.clip(groupedListItemShape(index, permissions.size)),
                     )
                 }
             }

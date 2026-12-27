@@ -4,6 +4,7 @@ import com.folderspan.utils.FileAccessPermission
 import strings.AppStrings
 
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.material.icons.Icons
@@ -20,6 +21,7 @@ import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.main.device.Device
 import com.folderspan.ui.components.showLatestSnackbar
 import com.folderspan.ui.components.grid.GridList
+import com.folderspan.ui.components.list.groupedListItemShape
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.main.DeviceState
@@ -100,7 +102,7 @@ class TransferTestScreen : AppScreenRoute {
                         )
                     }
                 } else {
-                    devices.forEach { device ->
+                    devices.forEachIndexed { index, device ->
                         item(key = device.id, span = { GridItemSpan(maxLineSpan) }) {
                             val checked = device.id in selectedDeviceIdSnapshot
                             ListItem(
@@ -124,6 +126,7 @@ class TransferTestScreen : AppScreenRoute {
                                 },
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .clip(groupedListItemShape(index, devices.size))
                                     .clickable {
                                         updateDeviceSelection(selectedDeviceIds, device.id, !checked)
                                     }

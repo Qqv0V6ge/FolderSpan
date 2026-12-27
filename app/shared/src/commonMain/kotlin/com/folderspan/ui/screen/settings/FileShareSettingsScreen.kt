@@ -13,6 +13,7 @@ import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.folderspan.crash.exitApp
 import com.folderspan.data.main.Local
@@ -26,6 +27,7 @@ import com.folderspan.ui.components.file.FileSelectorFeatureKeys
 import com.folderspan.ui.components.dialog.TextFieldDialog
 import com.folderspan.ui.components.fields.PasswordOutlinedTextField
 import com.folderspan.ui.components.grid.GridList
+import com.folderspan.ui.components.list.groupedListItemShape
 import com.folderspan.ui.components.model.buildDeviceRoleOptionsUiState
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.navigation.AppScreenRoute
@@ -122,6 +124,7 @@ class FileShareSettingsScreen : AppScreenRoute {
                         },
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clip(groupedListItemShape(0, 1))
                             .padding(bottom = 4.dp)
                     )
                 }
@@ -138,6 +141,7 @@ class FileShareSettingsScreen : AppScreenRoute {
                         },
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clip(groupedListItemShape(0, 1))
                             .padding(vertical = 4.dp)
                     )
                 }
@@ -174,6 +178,7 @@ class FileShareSettingsScreen : AppScreenRoute {
                         },
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clip(groupedListItemShape(0, 2))
                             .padding(vertical = 4.dp)
                     )
                 }
@@ -205,6 +210,7 @@ class FileShareSettingsScreen : AppScreenRoute {
                         },
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clip(groupedListItemShape(1, 2))
                             .padding(vertical = 4.dp)
                             .clickable {
                                 enableAccessKeyAfterEdit = false
@@ -234,6 +240,7 @@ class FileShareSettingsScreen : AppScreenRoute {
                         },
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clip(groupedListItemShape(0, 3))
                             .padding(vertical = 4.dp)
                     )
                 }
@@ -250,6 +257,7 @@ class FileShareSettingsScreen : AppScreenRoute {
                         },
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clip(groupedListItemShape(1, 3))
                             .padding(vertical = 4.dp),
                     )
                 }
@@ -268,6 +276,7 @@ class FileShareSettingsScreen : AppScreenRoute {
                         },
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clip(groupedListItemShape(2, 3))
                             .padding(vertical = 4.dp)
                             .clickable(enabled = roleState.roles.isNotEmpty()) {
                                 showAutoAuthorizeRoleDialog = true
@@ -296,6 +305,7 @@ class FileShareSettingsScreen : AppScreenRoute {
                         },
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clip(groupedListItemShape(0, 2))
                             .padding(vertical = 4.dp)
                     )
                 }
@@ -311,6 +321,7 @@ class FileShareSettingsScreen : AppScreenRoute {
                         },
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clip(groupedListItemShape(1, 2))
                             .padding(vertical = 4.dp)
                             .clickable { showRemoteOpenDirectorySelector = true }
                     )

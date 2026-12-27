@@ -3,7 +3,7 @@ package com.folderspan.ui.screen.file.share
 import strings.AppStrings
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.DeleteSweep
@@ -12,6 +12,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.folderspan.data.file.FileShareHistory
 import com.folderspan.data.file.ShareHistoryDirection
@@ -20,6 +21,7 @@ import com.folderspan.ui.components.showLatestSnackbar
 import com.folderspan.ui.components.fileshare.FileShareHistoryDetailDialog
 import com.folderspan.ui.components.fileshare.FileShareHistoryListItem
 import com.folderspan.ui.components.grid.GridList
+import com.folderspan.ui.components.list.groupedListItemShape
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.state.file.FileShareStatus
 import com.folderspan.ui.navigation.AppScreenRoute
@@ -166,13 +168,15 @@ class FileShareHistoryScreen : AppScreenRoute {
                 GridList(
                     modifier = Modifier.fillMaxSize(),
                     isEmpty = histories.isEmpty(),
+                    fixedColumnCount = 1,
                 ) {
-                    items(
+                    itemsIndexed(
                         items = histories,
-                        key = { history -> history.id }
-                    ) { history ->
+                        key = { _, history -> history.id }
+                    ) { index, history ->
                         FileShareHistoryListItem(
                             history = history,
+                            modifier = Modifier.clip(groupedListItemShape(index, histories.size)),
                             onDelete = {
                                 scope.launch(Dispatchers.Default) {
                                     when (snackbarHostState.showLatestSnackbar(

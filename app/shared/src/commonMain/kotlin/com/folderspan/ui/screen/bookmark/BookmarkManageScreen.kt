@@ -3,7 +3,7 @@ package com.folderspan.ui.screen.bookmark
 import strings.AppStrings
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -17,6 +17,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.folderspan.data.main.Local
 import com.folderspan.data.main.device.Device
@@ -27,6 +28,7 @@ import com.folderspan.ui.components.dialog.BookmarkEditorDialog
 import com.folderspan.ui.components.filter.rememberFilterSheetState
 import com.folderspan.ui.components.grid.GridList
 import com.folderspan.ui.components.grid.GridListFabPadding
+import com.folderspan.ui.components.list.groupedListItemShape
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.state.file.*
 import com.folderspan.ui.navigation.AppScreenRoute
@@ -308,14 +310,17 @@ class BookmarkManageScreen : AppScreenRoute {
                 } else {
                     0.dp
                 },
+                fixedColumnCount = 1,
             ) {
-                items(
-                    items = if (isSortMode) bookmarkItems else filteredItems,
-                    key = { item -> item.id },
-                ) { bookmark ->
+                val displayedBookmarks = if (isSortMode) bookmarkItems else filteredItems
+                itemsIndexed(
+                    items = displayedBookmarks,
+                    key = { _, item -> item.id },
+                ) { index, bookmark ->
                     ReorderableItem(reorderableLazyListState, key = bookmark.id) {
                         BookmarkListItem(
                             bookmark = bookmark,
+                            modifier = Modifier.clip(groupedListItemShape(index, displayedBookmarks.size)),
                             isSelected = bookmark.id in selectedIds,
                             isSelectionMode = isSelectionMode,
                             onToggleSelect = { toggleSelection(bookmark.id) },

@@ -11,6 +11,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
@@ -19,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import com.folderspan.localization.AppLanguageMode
 import com.folderspan.localization.AppText
 import com.folderspan.ui.components.grid.GridList
+import com.folderspan.ui.components.list.groupedListItemShape
 import strings.AppStrings
 
 @Composable
@@ -27,7 +29,7 @@ internal fun LanguageOptions(
     onModeSelected: (AppLanguageMode) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    GridList(modifier = modifier) {
+    GridList(modifier = modifier, fixedColumnCount = 1) {
         languageOptions(
             selectedMode = selectedMode,
             onModeSelected = onModeSelected,
@@ -72,6 +74,7 @@ internal fun LazyGridScope.languageOptions(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
+                    .clip(groupedListItemShape(mode.ordinal, AppLanguageMode.entries.size))
                     .testTag("language-option-${mode.name}")
                     .semantics {
                         this.selected = selected

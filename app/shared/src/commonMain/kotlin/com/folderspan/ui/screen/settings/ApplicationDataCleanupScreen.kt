@@ -33,6 +33,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -41,6 +42,7 @@ import com.folderspan.cleanup.ApplicationDataCleanupState
 import com.folderspan.crash.exitApp
 import com.folderspan.ui.components.showLatestSnackbar
 import com.folderspan.ui.components.grid.GridList
+import com.folderspan.ui.components.list.groupedListItemShape
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
@@ -207,6 +209,7 @@ internal fun ApplicationDataCleanupOptions(
         selectedCategories.containsAll(availableCategories)
 
     GridList(modifier = modifier) {
+        val categoryCount = availableCategories.size + 1
         item(span = { GridItemSpan(maxLineSpan) }) {
             Text(
                 text = AppStrings.developer_cleanup_application_data_screen_description,
@@ -228,6 +231,7 @@ internal fun ApplicationDataCleanupOptions(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
+                    .clip(groupedListItemShape(0, categoryCount))
                     .testTag("cleanup-select-all")
                     .toggleable(
                         value = allSelected,
@@ -239,7 +243,7 @@ internal fun ApplicationDataCleanupOptions(
 
         ApplicationDataCleanupCategory.entries
             .filter(availableCategories::contains)
-            .forEach { category ->
+            .forEachIndexed { index, category ->
             item(
                 key = category.name,
                 span = { GridItemSpan(maxLineSpan) },
@@ -256,6 +260,7 @@ internal fun ApplicationDataCleanupOptions(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
+                        .clip(groupedListItemShape(index + 1, categoryCount))
                         .testTag("cleanup-category-${category.name}")
                         .toggleable(
                             value = selected,

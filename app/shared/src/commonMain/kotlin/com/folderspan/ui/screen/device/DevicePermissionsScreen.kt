@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
@@ -43,6 +43,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -56,6 +58,7 @@ import com.folderspan.ui.components.dialog.DevicePermissionEditDialog
 import com.folderspan.ui.components.dialog.SearchDialog
 import com.folderspan.ui.components.grid.GridList
 import com.folderspan.ui.components.grid.GridListFabPadding
+import com.folderspan.ui.components.list.groupedListItemShape
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
@@ -258,20 +261,18 @@ private fun DevicePermissionsPage(
                 isEmpty = permissions.isEmpty(),
                 emptyMessage = emptyMessage,
                 floatingActionButtonPadding = GridListFabPadding,
-                fixedColumnCount = permissionColumnCount(
-                    calculateWindowSizeClass(maxWidth, maxHeight),
-                ),
+                fixedColumnCount = 1,
             ) {
-                items(
+                itemsIndexed(
                     items = permissions,
-                    key = { it.id },
-                ) { permission ->
+                    key = { _, it -> it.id },
+                ) { index, permission ->
                     PermissionItem(
                         permission = permission,
+                        shape = groupedListItemShape(index, permissions.size),
                         onToggleStatus = onToggleStatus,
                         onEdit = { onEdit(permission) },
                         onDelete = { onDelete(permission) },
-                        modifier = Modifier.padding(horizontal = 8.dp),
                     )
                 }
             }
@@ -296,6 +297,7 @@ private fun PermissionItem(
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
+    shape: Shape = MaterialTheme.shapes.medium,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         ListItem(
@@ -341,7 +343,9 @@ private fun PermissionItem(
                     }
                 }
             },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(shape),
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         )
         FlowRow(

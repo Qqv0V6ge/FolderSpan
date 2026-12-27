@@ -20,6 +20,7 @@ import com.folderspan.db.FileFilter
 import com.folderspan.ui.components.showLatestSnackbar
 import com.folderspan.ui.components.grid.GridList
 import com.folderspan.ui.components.grid.GridListFabPadding
+import com.folderspan.ui.components.list.groupedListItemShape
 import com.folderspan.ui.components.dialog.TextFieldDialog
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.state.file.FileFilterState
@@ -77,7 +78,8 @@ class FileFilterManagerScreen(private val filterId: Long) : AppScreenRoute {
             val extensions = currentFilter.extensions
             GridList(
                 modifier = Modifier.padding(item),
-                floatingActionButtonPadding = GridListFabPadding
+                floatingActionButtonPadding = GridListFabPadding,
+                fixedColumnCount = 1,
             ) {
                 itemsIndexed(
                     items = extensions,
@@ -115,6 +117,7 @@ class FileFilterManagerScreen(private val filterId: Long) : AppScreenRoute {
                                     })
                         },
                         modifier = Modifier
+                            .clip(groupedListItemShape(index, extensions.size))
                             .clickable {}
                     )
                 }

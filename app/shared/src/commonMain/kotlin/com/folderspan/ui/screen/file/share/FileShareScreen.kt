@@ -11,7 +11,9 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed as lazyItemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
@@ -54,6 +56,7 @@ import com.folderspan.ui.components.file.FileIcon
 import com.folderspan.ui.components.file.fileDragSource
 import com.folderspan.ui.components.fileshare.FileShareLinkCardContainer
 import com.folderspan.ui.components.grid.GridListFabPadding
+import com.folderspan.ui.components.list.groupedListItemShape
 import com.folderspan.ui.components.model.FileSelectionUiState
 import com.folderspan.ui.components.model.StringListUiState
 import com.folderspan.ui.components.scaffold.AppScaffold
@@ -477,10 +480,10 @@ object FileShareScreen : AppScreenRoute {
                         }
                     }
 
-                    items(
+                    itemsIndexed(
                         items = deviceStatusList,
-                        key = { device -> device.id }
-                    ) { device ->
+                        key = { _, device -> device.id }
+                    ) { index, device ->
                         val authorizedAccess = fileShareState.getAuthorizedLinkShareDevice(device.id)
                         val isUploadPending = fileShareState.pendingLinkShareUploadDevices
                             .any { item -> item.id == device.id }
@@ -542,7 +545,8 @@ object FileShareScreen : AppScreenRoute {
                                         showBottomSheet = true
                                     }
                                 }
-                            }
+                            },
+                            modifier = Modifier.clip(groupedListItemShape(index, deviceStatusList.size)),
                         )
                     }
                 }
@@ -599,11 +603,11 @@ object FileShareScreen : AppScreenRoute {
                             }
                         }
                     }
-                    items(
+                    itemsIndexed(
                         items = socketDevices,
-                        key = { device -> "${device.transportType}:${device.id}" },
-                        contentType = { "share-device" },
-                    ) { device ->
+                        key = { _, device -> "${device.transportType}:${device.id}" },
+                        contentType = { _, _ -> "share-device" },
+                    ) { index, device ->
                         ShareToDeviceListItem(
                             device = device,
                             sendStatus = fileShareState.sendFile[device.id],
@@ -654,7 +658,8 @@ object FileShareScreen : AppScreenRoute {
                                 }
 
                                 showBottomSheet = true
-                            }
+                            },
+                            modifier = Modifier.clip(groupedListItemShape(index, socketDevices.size)),
                         )
                     }
                 }
@@ -1211,7 +1216,7 @@ internal fun DeviceShareSelectionSheet(
             }
             HorizontalDivider()
             LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
-                items(devices, key = { it.id }) { device ->
+                lazyItemsIndexed(devices, key = { _, device -> device.id }) { index, device ->
                     ShareToDeviceListItem(
                         device = device,
                         sendStatus = sendStatuses[device.id],
@@ -1221,6 +1226,7 @@ internal fun DeviceShareSelectionSheet(
                         selectionMode = true,
                         selected = device.id in selectedDeviceIds,
                         selectionEnabled = device.id in selectableIds,
+                        modifier = Modifier.clip(groupedListItemShape(index, devices.size)),
                     )
                 }
             }

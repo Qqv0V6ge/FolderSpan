@@ -13,7 +13,9 @@ import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import com.folderspan.ui.components.grid.GridList
+import com.folderspan.ui.components.list.groupedListItemShape
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
@@ -45,7 +47,8 @@ class DeveloperSettingsScreen : AppScreenRoute {
             GridList(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(padding)
+                    .padding(padding),
+                fixedColumnCount = 1,
             ) {
                 item {
                     ListItem(
@@ -56,6 +59,7 @@ class DeveloperSettingsScreen : AppScreenRoute {
                         },
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clip(groupedListItemShape(0, 2))
                             .clickable { navigator.push(TransferTestScreen()) }
                     )
                 }
@@ -82,6 +86,7 @@ class DeveloperSettingsScreen : AppScreenRoute {
                         },
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clip(groupedListItemShape(1, 2))
                             .clickable { navigator.push(ApplicationDataCleanupScreen()) }
                     )
                 }

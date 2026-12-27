@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -101,6 +102,7 @@ import com.folderspan.ui.components.filter.FilterSectionCard
 import com.folderspan.ui.components.filter.FilterSheetFrame
 import com.folderspan.ui.components.filter.rememberFilterSheetState
 import com.folderspan.ui.components.grid.GridListFabPadding
+import com.folderspan.ui.components.list.groupedListItemShape
 import com.folderspan.ui.components.pagestate.PageErrorState
 import com.folderspan.ui.components.pagestate.PageErrorType
 import com.folderspan.ui.components.pagestate.PageStateLayout
@@ -519,8 +521,8 @@ private fun DownloadTaskList(
                 val sidePadding = 12.dp
                 val spacing = 8.dp
                 val contentWidth = listWidth - sidePadding * 2 + spacing
-                val queueColumns = (contentWidth / (320.dp + spacing)).toInt().coerceIn(1, queue.size.coerceAtLeast(1))
-                val historyColumns = (contentWidth / (500.dp + spacing)).toInt().coerceIn(1, history.size.coerceAtLeast(1))
+                val queueColumns = 1
+                val historyColumns = 1
                 val historyCellWidth = contentWidth / historyColumns - spacing
                 val fabPadding = when {
                     batchActions >= 3 && maxWidth < 380.dp -> GridListFabPadding + 64.dp
@@ -552,9 +554,9 @@ private fun DownloadTaskList(
                         downloadSection(
                             "queue-heading", AppStrings.download_manager_queue_section, queue, listState.queueExpanded,
                             queueColumns, listState, selectionEnabled, onToggle = { listState.queueExpanded = !listState.queueExpanded },
-                        ) { group ->
+                        ) { group, rowIndex ->
                             Row(
-                                modifier = Modifier.fillMaxWidth().padding(bottom = spacing),
+                                modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(spacing),
                             ) {
                                 for (item in group) key(item.id) {
@@ -568,6 +570,7 @@ private fun DownloadTaskList(
                                         enabled = selectionEnabled,
                                         onClick = { select(item) },
                                         action = if (batchSelected == null) primaryActionFor(item) else null,
+                                        shape = groupedListItemShape(rowIndex, queue.size),
                                     )
                                 }
                                 repeat(queueColumns - group.size) { Spacer(Modifier.weight(1f)) }
@@ -576,13 +579,10 @@ private fun DownloadTaskList(
                         downloadSection(
                             "history-heading", AppStrings.download_manager_history_section, history, listState.historyExpanded,
                             historyColumns, listState, selectionEnabled, onToggle = { listState.historyExpanded = !listState.historyExpanded },
-                        ) { group ->
-                            val first = group.first() == history.first()
-                            val last = group.last() == history.last()
-                            val top = if (first) 12.dp else 0.dp
-                            val bottom = if (last) 12.dp else 0.dp
+                        ) { group, _ ->
+                            val firstIndex = history.indexOf(group.first())
                             Surface(
-                                shape = RoundedCornerShape(top, top, bottom, bottom),
+                                shape = groupedListItemShape(firstIndex, history.size),
                                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                             ) {
                                 Column {
@@ -602,7 +602,7 @@ private fun DownloadTaskList(
                                         }
                                         repeat(historyColumns - group.size) { Spacer(Modifier.weight(1f)) }
                                     }
-                                    if (!last) HorizontalDivider(
+                                    if (firstIndex + group.size < history.size) HorizontalDivider(
                                         modifier = Modifier.padding(horizontal = 10.dp),
                                         color = MaterialTheme.colorScheme.outlineVariant,
                                     )
@@ -656,7 +656,7 @@ private fun LazyListScope.downloadSection(
     listState: DownloadListState,
     selectionEnabled: Boolean,
     onToggle: () -> Unit,
-    row: @Composable (List<UrlDownloadItem>) -> Unit,
+    row: @Composable (List<UrlDownloadItem>, Int) -> Unit,
 ) {
     if (tasks.isEmpty()) return
     item(key = key) {
@@ -673,7 +673,7 @@ private fun LazyListScope.downloadSection(
         }
     }
     if (!expanded) return
-    items(tasks.chunked(columns), key = { "$key:${it.first().id}" }) { row(it) }
+    itemsIndexed(tasks.chunked(columns), key = { _, row -> "$key:${row.first().id}" }) { index, rowItems -> row(rowItems, index) }
 }
 
 @Composable
@@ -798,6 +798,7 @@ private fun DownloadQueueCard(
     enabled: Boolean,
     onClick: () -> Unit,
     action: DownloadTaskAction?,
+    shape: androidx.compose.ui.graphics.Shape = MaterialTheme.shapes.medium,
 ) {
     val colors = MaterialTheme.colorScheme
     val selected = detailSelected || batchSelected == true
@@ -805,7 +806,7 @@ private fun DownloadQueueCard(
         modifier = modifier.testTag("download-row:${item.id}")
             .downloadTaskSelection(detailSelected, batchSelected, enabled, onClick),
         color = if (selected) colors.secondaryContainer else colors.surfaceContainerLow,
-        shape = MaterialTheme.shapes.medium,
+        shape = shape,
         border = BorderStroke(1.dp, if (selected) colors.primary else colors.outlineVariant),
     ) {
         Column(

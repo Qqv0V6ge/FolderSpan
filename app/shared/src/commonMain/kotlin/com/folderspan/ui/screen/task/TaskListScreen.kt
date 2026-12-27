@@ -5,7 +5,7 @@ import strings.AppStrings
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -17,6 +17,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -30,6 +31,7 @@ import com.folderspan.ui.screen.main.rememberDownloadHistory
 import com.folderspan.ui.navigation.pushSafe
 import com.folderspan.ui.components.dialog.TaskInfoDialogContainer
 import com.folderspan.ui.components.grid.GridList
+import com.folderspan.ui.components.list.groupedListItemShape
 import com.folderspan.ui.components.pagestate.PageAppendState
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.state.file.FileState
@@ -454,8 +456,9 @@ object TaskListScreen : AppScreenRoute {
                     appendState = history?.appendState ?: PageAppendState.Idle,
                     onLoadMore = history?.let { paging -> { if (paging.hasNext) paging.loadMore() } },
                     onRetryAppend = history?.let { paging -> paging::loadMore },
+                    fixedColumnCount = 1,
                 ) {
-                    items(filteredTasks, key = { item -> item.key }) { task ->
+                    itemsIndexed(filteredTasks, key = { _, item -> item.key }) { index, task ->
                         val canContinueTask = taskRecoverySnapshot.canContinueByKey[task.key] == true
                         val failureCountInput = failureCountInputByTaskKey.getValue(task.key)
                         val failedResultCount = failureCountInput.summaryCount.takeIf { count -> count > 0 }
@@ -487,7 +490,7 @@ object TaskListScreen : AppScreenRoute {
                             onDelete = { item ->
                                 taskState.requestDeleteTasks(listOf(item.key))
                             },
-                            modifier = Modifier.padding(4.dp)
+                            shape = groupedListItemShape(index, filteredTasks.size)
                         )
                     }
                 }
@@ -519,7 +522,8 @@ private fun TaskListItem(
     onResume: (Task) -> Unit,
     onContinue: (Task) -> Unit,
     onDelete: (Task) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    shape: Shape = MaterialTheme.shapes.medium,
 ) {
     val currentIndex = task.currentProgressCur()
     val total = task.currentProgressMax()
@@ -541,6 +545,7 @@ private fun TaskListItem(
     Card(
         modifier = modifier
             .fillMaxWidth(),
+        shape = shape,
         colors = CardDefaults.cardColors(
             containerColor = containerColor,
             contentColor = contentColor,

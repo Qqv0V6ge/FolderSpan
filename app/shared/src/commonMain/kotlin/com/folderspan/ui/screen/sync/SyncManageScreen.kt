@@ -8,7 +8,7 @@ import com.folderspan.data.StatusEnum
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -20,6 +20,8 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.folderspan.db.FolderSpanDatabase
@@ -31,6 +33,7 @@ import com.folderspan.ui.components.filter.FilterSectionCard
 import com.folderspan.ui.components.filter.FilterSheetFrame
 import com.folderspan.ui.components.grid.GridList
 import com.folderspan.ui.components.grid.GridListFabPadding
+import com.folderspan.ui.components.list.groupedListItemShape
 import com.folderspan.ui.components.model.StringMapUiState
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.state.main.*
@@ -373,13 +376,14 @@ object SyncManageScreen : AppScreenRoute {
                     GridListFabPadding
                 } else {
                     0.dp
-                }
+                },
+                fixedColumnCount = 1,
             ) {
                 item(key = "sync-schedule-scope", span = { GridItemSpan(maxLineSpan) }) {
                     Text(syncSchedulePlatformHint(), Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
                         style = MaterialTheme.typography.bodySmall)
                 }
-                items(displayTasks, key = { item -> item.id }) { task ->
+                itemsIndexed(displayTasks, key = { _, item -> item.id }) { index, task ->
                     val owned = syncState.isTaskOwnedByCurrentDevice(task)
                     val runtime = rememberSyncRuntimeStatistics(task.id, owned && task.lastStatus == SyncRunStatus.Running) {
                         val operations = syncState.activeOperationTasks(task.id)
@@ -454,6 +458,7 @@ object SyncManageScreen : AppScreenRoute {
                         onCancelWaiting = { syncState.cancelActiveRun(task.id) },
                         onPreview = { navigator.push(SyncRunPreviewScreen(task.id)) },
                         onPendingDeletions = { navigator.push(SyncRunPreviewScreen(task.id, pendingDeletionsOnly = true)) },
+                        shape = groupedListItemShape(index, displayTasks.size),
                     )
                 }
             }
@@ -538,6 +543,7 @@ internal fun SyncTaskCard(
     onPreview: () -> Unit = {},
     onPendingDeletions: () -> Unit = {},
     runtime: SyncRuntimeStatistics? = null,
+    shape: Shape = MaterialTheme.shapes.medium,
 ) {
     val statusText = if (task.lastStatus == SyncRunStatus.Success && task.lastMessage == AppStrings.ui_no_changes) AppStrings.ui_no_changes else statusLabel(task.lastStatus)
     val showStatus = task.lastStatus != SyncRunStatus.Idle
@@ -578,6 +584,7 @@ internal fun SyncTaskCard(
     ListItem(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(shape)
             .clickable(onClick = if (selectionMode) onSelectionToggle else onClick),
         colors = ListItemDefaults.colors(
             containerColor = if (isSelected) {

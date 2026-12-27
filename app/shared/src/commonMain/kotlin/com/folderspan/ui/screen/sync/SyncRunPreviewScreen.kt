@@ -13,12 +13,14 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.folderspan.extensions.formatFileSize
 import com.folderspan.ui.components.pagestate.*
+import com.folderspan.ui.components.list.groupedListItemShape
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
@@ -284,20 +286,22 @@ private fun PreviewOverview(
             if (preview.mode == SyncMode.BackupThenClean) PreviewNotice(AppStrings.sync_preview_cleanup_warning)
             HorizontalDivider(Modifier.padding(top = 12.dp))
         }
-        item("all") { PreviewGroupRow(AppStrings.sync_preview_all, preview.itemCount, null) { onFilter(null, false) } }
-        itemsIndexed(preview.counts.entries.toList(), key = { _, item -> "group:${item.key}" }) { _, (action, count) ->
-            PreviewGroupRow(previewActionLabel(action), count.count, count.bytes) { onFilter(action, false) }
+        val summaryCount = 1 + preview.counts.size + if (preview.conflictCount > 0) 1 else 0
+        item("all") { PreviewGroupRow(AppStrings.sync_preview_all, preview.itemCount, null, Modifier.clip(groupedListItemShape(0, summaryCount))) { onFilter(null, false) } }
+        itemsIndexed(preview.counts.entries.toList(), key = { _, item -> "group:${item.key}" }) { index, (action, count) ->
+            PreviewGroupRow(previewActionLabel(action), count.count, count.bytes, Modifier.clip(groupedListItemShape(index + 1, summaryCount))) { onFilter(action, false) }
         }
         if (preview.conflictCount > 0) item("conflicts") {
-            ListItem(modifier = Modifier.clickable { onFilter(null, true) }, headlineContent = { Text(AppStrings.sync_preview_conflicts) },
+            ListItem(modifier = Modifier.clip(groupedListItemShape(summaryCount - 1, summaryCount)).clickable { onFilter(null, true) }, headlineContent = { Text(AppStrings.sync_preview_conflicts) },
                 supportingContent = { Text(AppStrings.sync_preview_conflict_count.format(arg0 = preview.conflictCount.toString(), arg1 = preview.conflictItemCount.toString())) })
         }
         item("participants-heading") {
             HorizontalDivider()
             PreviewNotice(if (preview.fixedRecommendedTarget) AppStrings.sync_fixed_recommended_target_hint else AppStrings.sync_preview_fixed_targets)
         }
-        itemsIndexed(preview.participants.entries.toList(), key = { _, participant -> "participant:${participant.key}" }) { _, (id, label) ->
-            ListItem(headlineContent = { Text(label) }, supportingContent = {
+        val participantCount = preview.participants.size
+        itemsIndexed(preview.participants.entries.toList(), key = { _, participant -> "participant:${participant.key}" }) { index, (id, label) ->
+            ListItem(modifier = Modifier.clip(groupedListItemShape(index, participantCount)), headlineContent = { Text(label) }, supportingContent = {
                 Column { preview.participantPaths[id].orEmpty().forEach { Text(it) } }
             })
         }
@@ -320,8 +324,8 @@ private fun PreviewNotice(message: String) {
 }
 
 @Composable
-private fun PreviewGroupRow(label: String, count: Int, bytes: Long?, onClick: () -> Unit) {
-    ListItem(modifier = Modifier.clickable(onClick = onClick), headlineContent = { Text(label) }, supportingContent = {
+private fun PreviewGroupRow(label: String, count: Int, bytes: Long?, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    ListItem(modifier = modifier.clickable(onClick = onClick), headlineContent = { Text(label) }, supportingContent = {
         Text(if (bytes == null) count.toString() else AppStrings.sync_preview_count.format(arg0 = count.toString(), arg1 = bytes.formatFileSize()))
     })
 }
@@ -343,8 +347,8 @@ private fun PreviewItems(
         HorizontalDivider()
         PageStateLayout(state, Modifier.weight(1f), onRetry = onRetry) {
             LazyColumn(Modifier.fillMaxSize().testTag("sync-preview-row-list"), state = listState) {
-                itemsIndexed(rows, key = { index, _ -> "${preview.token}:$filter:$conflictsOnly:$index" }, contentType = { _, _ -> "preview-item" }) { _, row ->
-                    ListItem(headlineContent = { Text(row.relativePath) }, supportingContent = {
+                itemsIndexed(rows, key = { index, _ -> "${preview.token}:$filter:$conflictsOnly:$index" }, contentType = { _, _ -> "preview-item" }) { index, row ->
+                    ListItem(modifier = Modifier.clip(groupedListItemShape(index, rows.size)), headlineContent = { Text(row.relativePath) }, supportingContent = {
                         Column {
                             Text(listOfNotNull(previewActionLabel(row.action), preview.participants[row.participant], row.size.formatFileSize(),
                                 AppStrings.sync_preview_conflict_tag.takeIf { row.conflict }).joinToString(" · "))

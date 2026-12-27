@@ -15,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
@@ -27,6 +28,7 @@ import com.folderspan.PlatformType
 import com.folderspan.data.main.device.DeviceType
 import com.folderspan.ui.components.dialog.SeedColorPickerDialog
 import com.folderspan.ui.components.grid.GridList
+import com.folderspan.ui.components.list.groupedListItemShape
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
@@ -74,7 +76,8 @@ class AppearanceSettingsScreen : AppScreenRoute {
             GridList(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(padding)
+                    .padding(padding),
+                fixedColumnCount = 1,
             ) {
                 item(
                     key = "appearance-section-header",
@@ -149,7 +152,7 @@ class AppearanceSettingsScreen : AppScreenRoute {
                         },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 4.dp)
+                            .clip(groupedListItemShape(0, 2))
                     )
                 }
 
@@ -168,7 +171,7 @@ class AppearanceSettingsScreen : AppScreenRoute {
                         },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 4.dp)
+                            .clip(groupedListItemShape(1, 2))
                     )
                 }
 

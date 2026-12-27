@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Folder
@@ -29,9 +29,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.main.Local
 import com.folderspan.ui.components.grid.GridList
+import com.folderspan.ui.components.list.groupedListItemShape
 import com.folderspan.ui.components.showLatestSnackbar
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.state.file.FileState
@@ -87,12 +89,13 @@ class DirectoriesSettingsScreen : AppScreenRoute {
             GridList(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(padding)
+                    .padding(padding),
+                fixedColumnCount = 1,
             ) {
-                items(
+                itemsIndexed(
                     items = directories,
-                    key = { item -> item.directory }
-                ) { item ->
+                    key = { _, item -> item.directory }
+                ) { index, item ->
                     ListItem(
                         headlineContent = { Text(item.title) },
                         supportingContent = {
@@ -142,7 +145,9 @@ class DirectoriesSettingsScreen : AppScreenRoute {
                                 )
                             }
                         },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(groupedListItemShape(index, directories.size))
                     )
                 }
             }

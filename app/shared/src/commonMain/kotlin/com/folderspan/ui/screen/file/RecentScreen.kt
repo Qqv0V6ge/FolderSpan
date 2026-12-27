@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
@@ -43,6 +43,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.folderspan.data.file.FileProtocol
@@ -66,6 +67,7 @@ import com.folderspan.ui.components.combinedClickableWithContextClick
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.components.file.FileIcon
 import com.folderspan.ui.components.grid.GridList
+import com.folderspan.ui.components.list.groupedListItemShape
 import com.folderspan.ui.state.file.FileRecentState
 import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.main.DeviceState
@@ -393,9 +395,10 @@ class RecentScreen : AppScreenRoute {
             GridList(
                 modifier = Modifier.padding(paddingValues),
                 isEmpty = filteredRecents.isEmpty(),
+                fixedColumnCount = 1,
             ) {
                 if (filteredRecents.isEmpty()) return@GridList
-                items(filteredRecents, key = { item ->  item.id }) { recent ->
+                itemsIndexed(filteredRecents, key = { _, item -> item.id }) { index, recent ->
                     val file = remember(recent) { recent.toFileSimpleInfo() }
                     val isSelected = recent.id in selectedIds
                     val containerColor =
@@ -434,6 +437,7 @@ class RecentScreen : AppScreenRoute {
                             }
                         },
                         modifier = Modifier
+                            .clip(groupedListItemShape(index, filteredRecents.size))
                             .combinedClickableWithContextClick(
                                 onClick = {
                                     if (isSelectionMode) {

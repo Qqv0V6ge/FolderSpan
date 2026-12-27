@@ -3,7 +3,7 @@ package com.folderspan.ui.screen.device
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.itemsIndexed as lazyItemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -17,6 +17,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -25,6 +26,7 @@ import com.folderspan.extensions.timestampToAdaptiveDateTime
 import com.folderspan.service.message.*
 import com.folderspan.ui.components.showLatestSnackbar
 import com.folderspan.ui.components.grid.GridList
+import com.folderspan.ui.components.list.groupedListItemShape
 import com.folderspan.ui.components.pagestate.PageStateLayout
 import com.folderspan.ui.components.pagestate.resolvePageViewState
 import com.folderspan.ui.components.pagestate.toPageErrorState
@@ -37,7 +39,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import strings.AppStrings
-import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 
 private const val DEVICE_MESSAGE_PAGE_SIZE = 50L
 private const val DEVICE_MESSAGE_COLLAPSED_CHARACTER_COUNT = 480
@@ -129,12 +131,13 @@ class DeviceMessagesScreen : AppScreenRoute {
                 isEmpty = peerIds.isEmpty(),
                 emptyMessage = AppStrings.device_message_no_conversations,
                 modifier = Modifier.fillMaxSize().padding(padding),
+                fixedColumnCount = 1,
             ) {
-                gridItems(
+                itemsIndexed(
                     items = peerIds,
-                    key = { peerDeviceId -> peerDeviceId },
-                    contentType = { "device-message-conversation" },
-                ) { peerDeviceId ->
+                    key = { _, peerDeviceId -> peerDeviceId },
+                    contentType = { _, _ -> "device-message-conversation" },
+                ) { index, peerDeviceId ->
                     val peerEndpoints = endpoints
                         .filter { identity -> identity.peerDeviceId == peerDeviceId }
                         .sortedBy { identity -> identity.transport.name }
@@ -149,6 +152,7 @@ class DeviceMessagesScreen : AppScreenRoute {
                         displayName = displayName,
                         summary = summary,
                         endpoints = peerEndpoints,
+                        modifier = Modifier.clip(groupedListItemShape(index, peerIds.size)),
                         onClick = {
                             navigator.push(
                                 DeviceMessageScreen(
@@ -419,7 +423,7 @@ data class DeviceMessageScreen(
                                 }
                             }
                         }
-                        itemsIndexed(
+                        lazyItemsIndexed(
                             items = messages,
                             key = { _, message -> message.localId },
                             contentType = { _, message -> message.direction },

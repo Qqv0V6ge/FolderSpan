@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -67,8 +68,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -83,6 +86,7 @@ import com.folderspan.ui.components.file.FileSelectorFeatureKeys
 import com.folderspan.ui.components.fields.PasswordOutlinedTextField
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.components.showLatestSnackbar
+import com.folderspan.ui.components.list.groupedListItemShape
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.currentOrThrow
@@ -340,8 +344,8 @@ internal fun DownloadRanges(
                         Text(AppStrings.download_manager_segment_summary.format(
                             arg0 = confirmed.size.toString(), arg1 = confirmed.sumOf(ClipboardByteRange::length).formatFileSize(),
                         ), style = MaterialTheme.typography.bodySmall)
-                        LazyColumn(Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            items(confirmed, key = { it.index }) { range ->
+                        LazyColumn(Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                            itemsIndexed(confirmed, key = { _, it -> it.index }) { index, range ->
                                 ListItem(
                                     headlineContent = { Text(range.length.formatFileSize()) },
                                     supportingContent = {
@@ -353,6 +357,7 @@ internal fun DownloadRanges(
                                         Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                     },
                                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                                    modifier = Modifier.clip(groupedListItemShape(index, confirmed.size)),
                                 )
                             }
                         }
@@ -892,6 +897,10 @@ private fun DownloadTargetPicker(
         )
     } else {
         DownloadTargetPickerDialog(onDismiss) {
+            val targetOptionCount = loads.sumOf { load ->
+                if (load.loading || load.destinations.isEmpty()) 1 else load.destinations.size
+            }
+            var targetOptionIndex = 0
             if (error || choice != null && desk == null) item {
                 DownloadNotice(AppStrings.download_manager_target_unavailable, error = true)
             }
@@ -905,6 +914,7 @@ private fun DownloadTargetPicker(
                         supportingText = AppStrings.download_manager_target_unavailable.takeIf { load.error != null },
                         enabled = !load.loading,
                         onClick = { discovery.retry(load.endpoint) },
+                        shape = groupedListItemShape(targetOptionIndex++, targetOptionCount),
                     )
                 }
                 load.destinations.forEach { target ->
@@ -915,6 +925,7 @@ private fun DownloadTargetPicker(
                         supportingText = detail,
                         enabled = supported && !resolving,
                         onClick = { browsing = target; error = false },
+                        shape = groupedListItemShape(targetOptionIndex++, targetOptionCount),
                     )
                 }
             }
@@ -930,7 +941,7 @@ internal fun DownloadTargetPickerDialog(onDismiss: () -> Unit, destinations: Laz
         text = {
             LazyColumn(
                 modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(0.dp),
                 content = destinations,
             )
         },
@@ -939,9 +950,15 @@ internal fun DownloadTargetPickerDialog(onDismiss: () -> Unit, destinations: Laz
 }
 
 @Composable
-internal fun DownloadTargetOption(name: String, supportingText: String?, enabled: Boolean, onClick: () -> Unit) {
+internal fun DownloadTargetOption(
+    name: String,
+    supportingText: String?,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    shape: Shape = MaterialTheme.shapes.medium,
+) {
     val colors = MaterialTheme.colorScheme
-    Surface(onClick = onClick, enabled = enabled, shape = MaterialTheme.shapes.medium, color = colors.surfaceContainerHigh) {
+    Surface(onClick = onClick, enabled = enabled, shape = shape, color = colors.surfaceContainerHigh) {
         ListItem(
             headlineContent = { Text(name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
             supportingContent = supportingText?.takeIf { it.isNotBlank() }?.let { detail ->

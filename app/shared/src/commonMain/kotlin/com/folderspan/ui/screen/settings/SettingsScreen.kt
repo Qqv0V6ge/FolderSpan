@@ -4,7 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ChevronRight
@@ -12,10 +12,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import com.folderspan.AppBuildConfig
 import com.folderspan.permission.PlatformPermissionProvider
 import com.folderspan.proManualDataSyncScreen
 import com.folderspan.ui.components.grid.GridList
+import com.folderspan.ui.components.list.groupedListItemShape
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
@@ -133,18 +135,20 @@ class SettingsScreen : AppScreenRoute {
             GridList(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(padding)
+                    .padding(padding),
+                fixedColumnCount = 1,
             ) {
-                items(
+                itemsIndexed(
                     items = settingsItems,
-                    key = { item -> item.id }
-                ) { item ->
+                    key = { _, item -> item.id }
+                ) { index, item ->
                     ListItem(
                         headlineContent = { Text(item.title) },
                         supportingContent = { Text(item.subtitle) },
                         trailingContent = { Icon(Icons.Filled.ChevronRight, contentDescription = null) },
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clip(groupedListItemShape(index, settingsItems.size))
                             .clickable(onClick = item.onClick)
                     )
                 }

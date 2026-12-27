@@ -13,6 +13,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.folderspan.service.http.server.HttpShareFileServer
 import com.folderspan.service.http.server.toServerStartFailureMessage
@@ -20,6 +21,7 @@ import com.folderspan.ui.components.showLatestSnackbar
 import com.folderspan.ui.components.dialog.EasyFileSharePathSelectorDialog
 import com.folderspan.ui.components.dialog.TextFieldDialog
 import com.folderspan.ui.components.grid.GridList
+import com.folderspan.ui.components.list.groupedListItemShape
 import com.folderspan.ui.components.model.FileSelectionUiState
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.state.file.FileShareState
@@ -148,6 +150,11 @@ class EasyFileShareSettingsScreen : AppScreenRoute {
                     .fillMaxSize()
                     .padding(padding)
             ) {
+                var linkSectionIndex = 0
+                fun linkSectionShape() = groupedListItemShape(
+                    linkSectionIndex++,
+                    10 + if (shouldShowSharePaths) 1 else 0,
+                )
                 // 链接方式分享 - 子标题头部
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Text(
@@ -170,6 +177,7 @@ class EasyFileShareSettingsScreen : AppScreenRoute {
                         },
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clip(linkSectionShape())
                             .padding(vertical = 4.dp)
                     )
                 }
@@ -190,6 +198,7 @@ class EasyFileShareSettingsScreen : AppScreenRoute {
                         },
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clip(linkSectionShape())
                             .padding(vertical = 4.dp)
                     )
                 }
@@ -221,7 +230,8 @@ class EasyFileShareSettingsScreen : AppScreenRoute {
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 4.dp)
+                                .clip(linkSectionShape())
+                            .padding(vertical = 4.dp)
                                 .clickable { showSharePathSelector = true }
                         )
                     }
@@ -242,6 +252,7 @@ class EasyFileShareSettingsScreen : AppScreenRoute {
                         },
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clip(linkSectionShape())
                             .padding(vertical = 4.dp)
                     )
                 }
@@ -261,6 +272,7 @@ class EasyFileShareSettingsScreen : AppScreenRoute {
                         },
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clip(linkSectionShape())
                             .padding(vertical = 4.dp)
                     )
                 }
@@ -286,6 +298,7 @@ class EasyFileShareSettingsScreen : AppScreenRoute {
                         },
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clip(linkSectionShape())
                             .padding(vertical = 4.dp)
                     )
                 }
@@ -309,6 +322,7 @@ class EasyFileShareSettingsScreen : AppScreenRoute {
                         },
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clip(linkSectionShape())
                             .padding(vertical = 4.dp)
                     )
                 }
@@ -328,6 +342,7 @@ class EasyFileShareSettingsScreen : AppScreenRoute {
                         },
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clip(linkSectionShape())
                             .padding(vertical = 4.dp)
                     )
                 }
@@ -347,6 +362,7 @@ class EasyFileShareSettingsScreen : AppScreenRoute {
                         },
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clip(linkSectionShape())
                             .padding(vertical = 4.dp)
                     )
                 }
@@ -367,6 +383,7 @@ class EasyFileShareSettingsScreen : AppScreenRoute {
                         },
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clip(linkSectionShape())
                             .padding(vertical = 4.dp)
                     )
                 }
@@ -393,6 +410,7 @@ class EasyFileShareSettingsScreen : AppScreenRoute {
                         },
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clip(linkSectionShape())
                             .padding(vertical = 4.dp)
                     )
                 }
@@ -406,6 +424,9 @@ class EasyFileShareSettingsScreen : AppScreenRoute {
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
+
+                var deviceSectionIndex = 0
+                fun deviceSectionShape() = groupedListItemShape(deviceSectionIndex++, 4)
 
                 // 允许其他设备分享给我
                 item {
@@ -422,6 +443,7 @@ class EasyFileShareSettingsScreen : AppScreenRoute {
                         },
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clip(deviceSectionShape())
                             .padding(vertical = 4.dp)
                     )
                 }
@@ -441,6 +463,7 @@ class EasyFileShareSettingsScreen : AppScreenRoute {
                         },
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clip(deviceSectionShape())
                             .padding(vertical = 4.dp)
                     )
                 }
@@ -467,6 +490,7 @@ class EasyFileShareSettingsScreen : AppScreenRoute {
                         },
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clip(deviceSectionShape())
                             .padding(vertical = 4.dp)
                     )
                 }
@@ -486,6 +510,7 @@ class EasyFileShareSettingsScreen : AppScreenRoute {
                         },
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clip(deviceSectionShape())
                             .padding(vertical = 4.dp)
                     )
                 }

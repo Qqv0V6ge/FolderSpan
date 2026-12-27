@@ -22,8 +22,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.folderspan.ui.components.grid.GridList
+import com.folderspan.ui.components.list.groupedListItemShape
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.state.main.DrawerState
 import com.folderspan.ui.navigation.AppScreenRoute
@@ -61,7 +63,8 @@ class PageSettingsScreen : AppScreenRoute {
             GridList(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(padding)
+                    .padding(padding),
+                fixedColumnCount = 1,
             ) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Text(
@@ -77,7 +80,8 @@ class PageSettingsScreen : AppScreenRoute {
                         title = AppStrings.ui_lan_devices,
                         subtitle = AppStrings.ui_show_device_page_sidebar,
                         checked = isShowDevice,
-                        onCheckedChange = drawerState::updateShowDevice
+                        onCheckedChange = drawerState::updateShowDevice,
+                        shape = groupedListItemShape(0, if (PRO_AVAILABLE) 4 else 3),
                     )
                 }
 
@@ -87,7 +91,8 @@ class PageSettingsScreen : AppScreenRoute {
                             title = AppStrings.webrtc_label,
                             subtitle = AppStrings.ui_show_webrtc_page_sidebar,
                             checked = isShowWebRtc,
-                            onCheckedChange = drawerState::updateShowWebRtc
+                            onCheckedChange = drawerState::updateShowWebRtc,
+                            shape = groupedListItemShape(1, 4),
                         )
                     }
                 }
@@ -97,7 +102,8 @@ class PageSettingsScreen : AppScreenRoute {
                         title = AppStrings.ui_network,
                         subtitle = AppStrings.ui_show_web_pages_sidebar,
                         checked = isShowNetwork,
-                        onCheckedChange = drawerState::updateShowNetwork
+                        onCheckedChange = drawerState::updateShowNetwork,
+                        shape = groupedListItemShape(if (PRO_AVAILABLE) 2 else 1, if (PRO_AVAILABLE) 4 else 3),
                     )
                 }
 
@@ -106,7 +112,8 @@ class PageSettingsScreen : AppScreenRoute {
                         title = AppStrings.ui_sync,
                         subtitle = AppStrings.ui_show_sync_page_sidebar,
                         checked = isShowSync,
-                        onCheckedChange = drawerState::updateShowSync
+                        onCheckedChange = drawerState::updateShowSync,
+                        shape = groupedListItemShape(if (PRO_AVAILABLE) 3 else 2, if (PRO_AVAILABLE) 4 else 3),
                     )
                 }
 
@@ -124,7 +131,8 @@ class PageSettingsScreen : AppScreenRoute {
                         title = AppStrings.ui_grid_display,
                         subtitle = AppStrings.ui_file_page_uses_grid_layout_display_files,
                         checked = isFileGridView,
-                        onCheckedChange = drawerState::updateFileGridView
+                        onCheckedChange = drawerState::updateFileGridView,
+                        shape = groupedListItemShape(0, 1),
                     )
                 }
             }
@@ -138,6 +146,7 @@ private fun PageVisibilitySwitchItem(
     subtitle: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
+    shape: androidx.compose.ui.graphics.Shape = MaterialTheme.shapes.medium,
 ) {
     ListItem(
         headlineContent = { Text(title) },
@@ -150,6 +159,6 @@ private fun PageVisibilitySwitchItem(
         },
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp)
+            .clip(shape)
     )
 }

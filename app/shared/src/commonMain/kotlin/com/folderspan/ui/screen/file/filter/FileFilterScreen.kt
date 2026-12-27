@@ -4,7 +4,7 @@ import strings.AppStrings
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -22,6 +22,7 @@ import com.folderspan.extensions.getExtensions
 import com.folderspan.ui.components.showLatestSnackbar
 import com.folderspan.ui.components.grid.GridList
 import com.folderspan.ui.components.grid.GridListFabPadding
+import com.folderspan.ui.components.list.groupedListItemShape
 import com.folderspan.ui.components.dialog.TextFieldDialog
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.state.file.FileFilterState
@@ -69,10 +70,10 @@ class FileFilterScreen : AppScreenRoute {
                 modifier = Modifier.padding(item),
                 floatingActionButtonPadding = GridListFabPadding
             ) {
-                items(
+                itemsIndexed(
                     items = filterFileTypes,
-                    key = { fileFilter -> fileFilter.type }
-                ) { fileFilter ->
+                    key = { _, fileFilter -> fileFilter.type }
+                ) { index, fileFilter ->
                     val extensions = filterFileTypes.getExtensions(fileFilter.type)
                     ListItem(
                         headlineContent = { Text(fileFilter.displayName()) },
@@ -112,9 +113,11 @@ class FileFilterScreen : AppScreenRoute {
                                     }
                             )
                         },
-                        modifier = Modifier.clickable {
-                            navigator.push(FileFilterManagerScreen(fileFilter.id))
-                        }
+                        modifier = Modifier
+                            .clip(groupedListItemShape(index, filterFileTypes.size))
+                            .clickable {
+                                navigator.push(FileFilterManagerScreen(fileFilter.id))
+                            }
                     )
                 }
             }

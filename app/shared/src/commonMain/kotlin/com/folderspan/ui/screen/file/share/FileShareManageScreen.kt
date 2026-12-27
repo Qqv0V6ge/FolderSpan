@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -43,6 +43,7 @@ import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.material3.ModalBottomSheet
@@ -65,6 +66,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
@@ -88,6 +90,7 @@ import com.folderspan.ui.components.filter.FilterSheetFrame
 import com.folderspan.ui.components.filter.rememberFilterSheetState
 import com.folderspan.ui.components.grid.GridList
 import com.folderspan.ui.components.grid.GridListFabPadding
+import com.folderspan.ui.components.list.groupedListItemShape
 import com.folderspan.ui.components.menu.EditableExposedDropdownMenu
 import com.folderspan.ui.components.model.StringListUiState
 import com.folderspan.ui.components.scaffold.AppScaffold
@@ -435,8 +438,9 @@ class FileShareManageScreen : AppScreenRoute {
                     .padding(padding)
                     .padding(horizontal = 16.dp),
                 floatingActionButtonPadding = if (showBatchActions) GridListFabPadding else 0.dp,
-                verticalSpacing = 12.dp,
-                horizontalSpacing = 12.dp
+                verticalSpacing = 0.dp,
+                horizontalSpacing = 0.dp,
+                fixedColumnCount = 1,
             ) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     SingleChoiceSegmentedButtonRow(
@@ -471,9 +475,10 @@ class FileShareManageScreen : AppScreenRoute {
                         )
                     }
                 } else {
-                    items(displayDevices, key = { device -> device.id }) { device ->
+                    itemsIndexed(displayDevices, key = { _, device -> device.id }) { index, device ->
                         FileShareDeviceItem(
                             device = device,
+                            shape = groupedListItemShape(index, displayDevices.size),
                             selectionMode = selectionMode,
                             isSelected = device.id in selectedDeviceIds,
                             onSelectionToggle = {
@@ -534,12 +539,14 @@ private fun FileShareDeviceItem(
     onSelectionToggle: () -> Unit,
     onEditClick: () -> Unit,
     onDeleteClick: () -> Unit,
-    onConnectionTypeChange: (DeviceConnectType) -> Unit
+    onConnectionTypeChange: (DeviceConnectType) -> Unit,
+    shape: Shape = MaterialTheme.shapes.medium,
 ) {
     val status = rememberShareDeviceStatus(device.connectionType)
     var expanded by remember(device.id, selectionMode) { mutableStateOf(false) }
 
     Card(
+        shape = shape,
         colors = CardDefaults.cardColors(
             containerColor = if (isSelected) {
                 colorScheme.secondaryContainer
