@@ -213,7 +213,6 @@ fun AppDrawerContainer() {
                 containerColor = Color.Transparent
             )
         )
-        HorizontalDivider()
         LazyColumn(state = drawerListState, modifier = Modifier.scrollOnFileDrag(drawerListState)) {
             item(
                 key = "drawer_toolbox",
