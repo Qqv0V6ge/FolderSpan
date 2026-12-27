@@ -67,10 +67,9 @@ internal fun proNotificationUnreadCount(): Int = 0
 internal fun isProAuthenticated(): Boolean = false
 
 internal fun proFeedbackScreen(report: String? = null): AppScreenRoute? = null
-internal fun proWebRtcRoomManageScreen(): AppScreenRoute? = null
 
 @Composable
-internal fun rememberProWebRtcDrawer(): (LazyListScope.() -> Unit)? = null
+internal fun rememberAdditionalDeviceDrawer(): (LazyListScope.() -> Unit)? = null
 
 internal fun proManualDataSyncScreen(): AppScreenRoute? = null
 internal fun handleProNotificationClick(data: NotificationPayload, mainState: MainState): Boolean = false

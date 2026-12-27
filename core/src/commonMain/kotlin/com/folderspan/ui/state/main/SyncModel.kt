@@ -310,6 +310,26 @@ internal fun syncSkippedMessage(reason: String): String {
     return if (normalized.isBlank()) AppStrings.ui_skipped else AppStrings.ui_skipped_arg0.format(arg0 = normalized)
 }
 
+/** Identifies the original package for recovery. This reference alone never grants access. */
+@Serializable
+data class ProtectedRuleSource(
+    val ruleId: String,
+    val version: String,
+    val artifactId: String,
+    val accountScope: String,
+) {
+    init {
+        require(ruleId.matches(identifier) && artifactId.matches(identifier))
+        require(version.matches(versionPattern) && accountScope.matches(scopePattern))
+    }
+
+    private companion object {
+        val identifier = Regex("[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}")
+        val versionPattern = Regex("[a-zA-Z0-9][a-zA-Z0-9_.+-]{0,63}")
+        val scopePattern = Regex("[a-f0-9]{64}")
+    }
+}
+
 @Serializable
 data class SyncTask(
     @EncodeDefault val id: Long,
@@ -362,6 +382,26 @@ data class SyncTask(
     @EncodeDefault val requireCharging: Boolean = false,
     @EncodeDefault val notifyLevel: SyncNotifyLevel = SyncNotifyLevel.FailuresAndConfirmations,
     @EncodeDefault val currentSourceReferences: Map<String, StorageReference> = emptyMap(),
+    val protectedRuleSource: ProtectedRuleSource? = null,
+    val folderLink: SyncFolderLink? = null,
+) {
+    internal fun configuredTargets() = destinations.ifEmpty {
+        listOf(StorageDestination(targetType, targetRef, targetPath, targetStorageReference))
+    }
+}
+
+/** A normal runnable task remains independently schedulable. These coordinates restore its editor and export. */
+@Serializable
+data class SyncFolderLink(
+    val batch: String,
+    val group: Int,
+    val source: Int,
+    val target: Int,
+    val subdirectory: String,
+    val bases: List<StorageDestination>,
+    val sourceEntryId: Long? = null,
+    val sourceBinding: String = "",
+    val selectedTargets: List<StorageDestination> = emptyList(),
 )
 
 @Serializable
@@ -525,14 +565,14 @@ fun findReverseSyncTasks(
     fun overlaps(left: String, right: String, separator: String): Boolean =
         normalizePathForCompare(left, separator) == normalizePathForCompare(right, separator) ||
             syncTargetInsideSourcePath(left, right, separator) || syncTargetInsideSourcePath(right, left, separator)
+    fun pointsAt(task: SyncTask, source: SyncTask) = task.configuredTargets().any { target ->
+        target.type == source.sourceType && target.ref == source.sourceRef &&
+            target.storageReference == source.sourceStorageReference &&
+            overlaps(target.path, source.sourcePath, separatorOf(target.type, target.ref))
+    }
     return tasks.filter { task ->
         task.id != candidate.id && task.mode != SyncMode.Bidirectional && isSyncTaskOwnedBy(task, currentDeviceId) &&
-            candidate.sourceType == task.targetType && candidate.sourceRef == task.targetRef &&
-            candidate.targetType == task.sourceType && candidate.targetRef == task.sourceRef &&
-            candidate.sourceStorageReference == task.targetStorageReference &&
-            candidate.targetStorageReference == task.sourceStorageReference &&
-            overlaps(candidate.sourcePath, task.targetPath, separatorOf(candidate.sourceType, candidate.sourceRef)) &&
-            overlaps(candidate.targetPath, task.sourcePath, separatorOf(candidate.targetType, candidate.targetRef))
+            pointsAt(candidate, task) && pointsAt(task, candidate)
     }
 }
 
@@ -581,11 +621,15 @@ fun mergeSyncTaskSnapshot(
     currentDeviceId: String,
     now: Long,
 ): SyncTaskSnapshotMerge {
-    val localById = local.associateBy { it.id }
-    val remoteIds = remote.mapTo(mutableSetOf()) { it.id }
+    require(remote.none { it.protectedRuleSource != null })
+    val (protected, ordinary) = local.partition { it.protectedRuleSource != null }
+    val protectedIds = protected.mapTo(mutableSetOf()) { it.id }
+    val incomingTasks = remote.filterNot { it.id in protectedIds }
+    val localById = ordinary.associateBy { it.id }
+    val remoteIds = incomingTasks.mapTo(mutableSetOf()) { it.id }
     val deleted = localById.keys - remoteIds
     val cleared = deleted.toMutableSet()
-    val merged = remote.map { incoming ->
+    val merged = incomingTasks.map { incoming ->
         val previous = localById[incoming.id]
         val sameOwner = previous != null && previous.ownerDeviceId == incoming.ownerDeviceId
         if (previous != null && !sameOwner) cleared.add(incoming.id)
@@ -602,7 +646,7 @@ fun mergeSyncTaskSnapshot(
             nextRunAt = nextRunAt,
         )
     }
-    return SyncTaskSnapshotMerge(merged, deleted, cleared)
+    return SyncTaskSnapshotMerge(merged + protected, deleted, cleared)
 }
 
 internal enum class SyncPlanAction { CreateDirectory, Copy, RenameCopy, Unchanged, Skip }

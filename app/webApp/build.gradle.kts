@@ -71,6 +71,14 @@ kotlin {
 tasks.withType<KotlinWebpack>().matching { it.name.endsWith("ProductionWebpack") }.configureEach {
     sourceMaps = false
 }
+
+// Inline source maps make the Pro JS bundle expensive to parse before the login screen can render.
+if (findProject(":proMain") != null) {
+    val debugMaps = providers.gradleProperty("proWebSourceMaps").map { it.toBooleanStrict() }.orElse(false)
+    tasks.withType<KotlinWebpack>().matching { it.name == "jsBrowserDevelopmentWebpack" }.configureEach {
+        sourceMaps = debugMaps.get()
+    }
+}
 if (includePlugin) {
     tasks.withType<KotlinWebpack>().configureEach {
         inputs.file(rootProject.file("plugin/webpack-worker-resources.cjs"))
@@ -98,6 +106,11 @@ if (includePlugin) {
     tasks.withType<KotlinJsIrLink>().configureEach {
         incrementalJsIr = false
         if (name.endsWith("KotlinJs")) compilerOptions.freeCompilerArgs.add("-Xir-per-module=false")
+        // Without DCE the plugin-enabled development bundle exceeds V8's 10,000-field limit.
+        if (name == "compileDevelopmentExecutableKotlinWasmJs") {
+            incrementalWasm = false
+            compilerOptions.freeCompilerArgs.add("-Xir-dce")
+        }
     }
 }
 

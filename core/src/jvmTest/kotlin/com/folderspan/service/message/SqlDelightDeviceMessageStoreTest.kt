@@ -61,9 +61,9 @@ class SqlDelightDeviceMessageStoreTest {
         val store = SqlDelightDeviceMessageStore(createInMemoryDatabase().database)
 
         store.insertOutgoing(PEER, message("session-message-0001", "session", 100L), 100L)
-        store.insertOutgoing(PEER, message("webrtc-message-0001", "webrtc", 200L), 200L)
+        store.insertOutgoing(PEER, message("msg-message-0001", "msg", 200L), 200L)
 
-        assertEquals(listOf("webrtc", "session"), store.page(PEER, 20).map(DeviceStoredMessage::body))
+        assertEquals(listOf("msg", "session"), store.page(PEER, 20).map(DeviceStoredMessage::body))
         assertEquals(1, store.conversations().size)
     }
 

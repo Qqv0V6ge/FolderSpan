@@ -173,7 +173,7 @@ class McpSecurityAndAutomationTest {
     }
 
     @Test
-    fun deviceAndWebRtcListsContainOnlyOnlinePeersGroupedByStatus() {
+    fun deviceListContainsOnlyOnlinePeersGroupedByStatus() {
         fun device(
             id: String,
             status: ConnectType,
@@ -187,16 +187,12 @@ class McpSecurityAndAutomationTest {
             device("discovered", ConnectType.UnConnect),
             device("failed", ConnectType.Fail),
             device("rejected", ConnectType.Rejected),
-            device("rtc", ConnectType.Connect, DeviceTransportType.WebRtc),
         )
         val http = groupOnlineDevices(devices, setOf("approval"), DeviceTransportType.Session)
-        val webRtc = groupOnlineDevices(devices, emptySet(), DeviceTransportType.WebRtc)
 
         assertEquals(listOf("connected"), http.connected.map { it.id })
         assertEquals(listOf("connecting"), http.connecting.map { it.id })
         assertEquals(listOf("approval"), http.approvalRequired.map { it.id })
         assertEquals(listOf("discovered"), http.discovered.map { it.id })
-        assertEquals(listOf("rtc"), webRtc.connected.map { it.id })
-        assertTrue(webRtc.connecting.isEmpty() && webRtc.approvalRequired.isEmpty() && webRtc.discovered.isEmpty())
     }
 }

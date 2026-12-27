@@ -45,6 +45,20 @@ internal fun syncScheduleLabel(task: SyncTask): String = when (task.scheduleType
     }.joinToString(", ") + " " + syncScheduleTimeText(task.scheduleTimeMinutes)
 }
 
+internal fun syncScheduleLabel(
+    type: SyncScheduleType,
+    intervalMinutes: Long,
+    scheduleTimeMinutes: Int,
+    scheduleWeekdays: Int,
+): String = when (type) {
+    SyncScheduleType.Manual -> AppStrings.ui_manual_execution
+    SyncScheduleType.Interval -> AppStrings.ui_every_arg0_minutes.format(arg0 = intervalMinutes.toString())
+    SyncScheduleType.Daily -> AppStrings.sync_schedule_daily + " " + syncScheduleTimeText(scheduleTimeMinutes)
+    SyncScheduleType.Weekly -> AppStrings.sync_schedule_weekly + " " + syncWeekdayLabels().filterIndexed { index, _ ->
+        scheduleWeekdays and (1 shl index) != 0
+    }.joinToString(", ") + " " + syncScheduleTimeText(scheduleTimeMinutes)
+}
+
 internal fun syncSchedulePlatformHint(platform: DeviceType = PlatformType): String = when (platform) {
     DeviceType.Android -> AppStrings.sync_schedule_scope_android
     DeviceType.IOS -> AppStrings.sync_schedule_scope_ios

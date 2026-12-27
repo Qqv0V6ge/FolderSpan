@@ -142,6 +142,7 @@ internal object PluginDevelopmentScreen : AppScreenRoute {
         val snackbar = remember { SnackbarHostState() }
         var link by remember { mutableStateOf("") }
         var busy by remember { mutableStateOf(false) }
+        var partitionProject by remember { mutableStateOf<String?>(null) }
         var resetting by remember { mutableStateOf<String?>(null) }
         fun operation(action: suspend () -> Unit) {
             if (busy) return
@@ -211,6 +212,7 @@ internal object PluginDevelopmentScreen : AppScreenRoute {
             onReload = { operation { manager.reload(it) } },
             onRestart = { operation { manager.reload(it, true) } },
             onReset = { resetting = it },
+            onPartitions = { partitionProject = it },
             onRevoke = { projectId ->
                 operation {
                     manager.revoke(projectId)
@@ -221,6 +223,12 @@ internal object PluginDevelopmentScreen : AppScreenRoute {
             blockedPages = blockedPages,
             onOpenBlockedPage = { pendingPages.open(it) },
         )
+        partitionProject?.let { projectId ->
+            val repo = manager.environment(projectId)?.repository
+            val manifest = projects[projectId]?.manifest
+            if (repo != null && manifest != null) PluginPartitionDialog(repo, manifest.id, projectId,
+                onChange = {}, onDismiss = { partitionProject = null })
+        }
         resetting?.let { id ->
             AlertDialog(
                 onDismissRequest = { resetting = null },
@@ -264,6 +272,7 @@ internal fun PluginDevelopmentContent(
     cloudConfigured: Boolean = false,
     blockedPages: Map<String, PluginDevelopmentOpenPage> = emptyMap(),
     onOpenBlockedPage: (PluginDevelopmentOpenPage) -> Unit = {},
+    onPartitions: ((String) -> Unit)? = null,
 ) {
     val projectErrors = projects.mapNotNull { project -> project.status.error?.let { project.projectId to it } }
     LaunchedEffect(unavailable, projectErrors) {
@@ -373,6 +382,7 @@ internal fun PluginDevelopmentContent(
                                 onRestart = { onRestart(current.projectId) },
                                 onReset = { onReset(current.projectId) },
                                 onRevoke = { onRevoke(current.projectId) },
+                                onPartitions = onPartitions,
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxHeight(),
@@ -406,6 +416,7 @@ internal fun PluginDevelopmentContent(
                             onRestart = { onRestart(current.projectId) },
                             onReset = { onReset(current.projectId) },
                             onRevoke = { onRevoke(current.projectId) },
+                            onPartitions = onPartitions,
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth(),
@@ -712,7 +723,7 @@ private fun PluginDevProjectRail(
 ) {
     val colors = MaterialTheme.colorScheme
     Surface(
-        color = colors.surfaceContainerLowest,
+        color = colors.surface,
         modifier = modifier,
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -890,6 +901,7 @@ private fun PluginDevProjectInspector(
     onRestart: () -> Unit,
     onReset: () -> Unit,
     onRevoke: () -> Unit,
+    onPartitions: ((String) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -959,15 +971,17 @@ private fun PluginDevProjectInspector(
                                 color = colors.onSurface,
                                 modifier = Modifier.semantics { heading() },
                             )
-                            SelectionContainer {
-                                Text(
-                                    text = if (manifest != null) "${manifest.id} · ${manifest.version}" else project.projectId,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontFamily = FontFamily.Monospace,
-                                    color = colors.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                            if (manifest != null) {
+                                SelectionContainer {
+                                    Text(
+                                        text = "${manifest.id} · ${manifest.version}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontFamily = FontFamily.Monospace,
+                                        color = colors.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
                         }
                         if (!isNarrowDetail) {
@@ -1087,6 +1101,10 @@ private fun PluginDevProjectInspector(
                 }
             }
 
+            if (manifest != null && onPartitions != null) item(key = "partitions") {
+                TextButton(onClick = { onPartitions(project.projectId) }, enabled = canControl,
+                    modifier = Modifier.testTag("plugin-development-partitions")) { Text(AppStrings.plugin_partition_title) }
+            }
             item(key = "session-control") {
                 Surface(
                     color = colors.surfaceContainerLow,
@@ -1173,12 +1191,14 @@ private fun PluginDevProjectInspector(
                                         emphasized = true,
                                         modifier = Modifier.weight(1.4f),
                                     )
-                                    PluginDevMetricTile(
-                                        label = projectIdTitle,
-                                        value = project.projectId,
-                                        monospace = true,
-                                        modifier = Modifier.weight(0.85f),
-                                    )
+                                    if (manifest != null) {
+                                        PluginDevMetricTile(
+                                            label = projectIdTitle,
+                                            value = project.projectId,
+                                            monospace = true,
+                                            modifier = Modifier.weight(0.85f),
+                                        )
+                                    }
                                     PluginDevMetricTile(
                                         label = sdkTitle,
                                         value = sdkValue,
@@ -1198,12 +1218,14 @@ private fun PluginDevProjectInspector(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    PluginDevMetricTile(
-                                        label = projectIdTitle,
-                                        value = project.projectId,
-                                        monospace = true,
-                                        modifier = Modifier.weight(1f),
-                                    )
+                                    if (manifest != null) {
+                                        PluginDevMetricTile(
+                                            label = projectIdTitle,
+                                            value = project.projectId,
+                                            monospace = true,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
                                     PluginDevMetricTile(
                                         label = sdkTitle,
                                         value = sdkValue,

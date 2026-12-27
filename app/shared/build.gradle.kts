@@ -21,6 +21,14 @@ val androidMaterialAcceptance = providers.gradleProperty("androidMaterialAccepta
 if (includePlugin) {
     tasks.withType<Test>().configureEach {
         dependsOn(":plugin:generateWidgetFixtures")
+        for ((name, sample) in mapOf(
+            "markdownFixture" to "markdown-preview", "photoFixture" to "photo-properties", "appEntriesFixture" to "app-entries",
+            "batchRenameFixture" to "batch-rename",
+        )) {
+            val archive = rootProject.file("plugin/build/widget-fixtures/$sample.fsplugin")
+            inputs.file(archive)
+            systemProperty("folderspan.$name", archive.absolutePath)
+        }
         inputs.file(rootProject.layout.projectDirectory.file("plugin/build/widget-fixtures/sdk-showcase.fsplugin"))
         systemProperty("folderspan.showcasePlugin", rootProject.layout.projectDirectory.file("plugin/build/widget-fixtures/sdk-showcase.fsplugin").asFile.absolutePath)
         systemProperty("folderspan.liveProjectScript", rootProject.layout.projectDirectory.file("plugin/tooling/test/live-project.mjs").asFile.absolutePath)
@@ -36,6 +44,11 @@ if (includePlugin) {
 val pluginSourceExcludes = listOf(
     "**/PluginStorage*.kt",
     "**/PluginIntegration.kt",
+    "**/di/Plugin*.kt",
+    "**/di/PluginProviderFileApiGatewayTest.kt",
+    "**/ui/screen/main/PluginGlobalSearchTest.kt",
+    "**/ui/screen/file/PluginFileExtensionHost.kt",
+    "**/ui/screen/file/PluginFileExtensionHostTest.kt",
     "**/PluginDesktopIntegration.kt",
     "**/PluginIosIntegration.kt",
     "**/PluginModule.kt",
@@ -116,9 +129,6 @@ fun composeIosNativeRoots(targetName: String): List<File> {
         iosNativeEnvName("IOS_NATIVE_XCFRAMEWORKS_ROOT", targetName)?.let { providers.environmentVariable(it).orNull },
         providers.gradleProperty("iosNativeXcframeworksRoot").orNull,
         providers.environmentVariable("IOS_NATIVE_XCFRAMEWORKS_ROOT").orNull,
-        rootProject.file("app/iosApp/Pods/WebRTC-SDK")
-            .takeIf { includeProMain && it.exists() }
-            ?.absolutePath,
         file("${System.getProperty("user.home")}/ios-native-xcframeworks")
             .takeIf { it.exists() }
             ?.absolutePath
@@ -137,7 +147,7 @@ fun composeIosXcframeworks(root: File): List<File> {
             ?.filter { it.isDirectory && it.name.endsWith(".xcframework") }
             ?: emptyList()
     }
-    return if (includeProMain) frameworks else frameworks.filterNot { it.name == "WebRTC.xcframework" }
+    return frameworks.filterNot { it.name == "WebRTC.xcframework" }
 }
 
 fun composeIosXcframeworkSlice(xcframework: File, targetName: String): File? {
@@ -171,18 +181,6 @@ fun composeIosNativeLinkerOpts(targetName: String): List<String> {
             }
     }
     return linkerOpts.distinct()
-}
-
-fun composeIosNativeFrameworks(targetName: String): List<File> {
-    return composeIosNativeRoots(targetName)
-        .flatMap { root -> composeIosXcframeworks(root) }
-        .mapNotNull { xcframework -> composeIosXcframeworkSlice(xcframework, targetName) }
-        .flatMap { slice ->
-            slice.listFiles()
-                ?.filter { it.isDirectory && it.name.endsWith(".framework") }
-                ?: emptyList()
-        }
-        .distinctBy { it.absolutePath }
 }
 
 configurations.all {
@@ -365,8 +363,20 @@ kotlin {
             implementation(libs.kotlin.test)
             implementation(libs.compose.ui.test)
         }
+        listOf("jvmTest", "iosTest", "jsTest", "wasmJsTest").forEach {
+            getByName(it).kotlin.srcDir("src/nonAndroidTest/kotlin")
+        }
+        getByName("androidHostTest").apply {
+            kotlin.srcDir("src/androidUiTest/kotlin")
+            dependencies {
+                implementation(libs.androidx.test.ext.junit)
+                implementation("androidx.compose.ui:ui-test-manifest:1.12.1")
+                implementation("org.robolectric:robolectric:4.16")
+            }
+        }
         if (androidMaterialAcceptance) {
             getByName("androidDeviceTest").apply {
+                kotlin.srcDir("src/androidUiTest/kotlin")
                 dependencies {
                     implementation("androidx.test.ext:junit:1.3.0")
                     implementation("androidx.test:runner:1.7.0")
@@ -419,22 +429,4 @@ dependencies {
 compose.resources {
     packageOfResClass = "com.folderspan.composeapp.generated.resources"
     publicResClass = true
-}
-
-val iosSimulatorWebRtcFramework = composeIosNativeFrameworks("iosSimulatorArm64")
-    .firstOrNull { it.name == "WebRTC.framework" }
-
-val copyIosSimulatorWebRtcFrameworkForTests =
-    tasks.register<Sync>("copyIosSimulatorWebRtcFrameworkForTests") {
-        description = "Copies the WebRTC framework into the iOS simulator test bundle."
-        enabled = iosSimulatorWebRtcFramework != null
-        iosSimulatorWebRtcFramework?.let { framework ->
-            from(framework)
-            into(layout.buildDirectory.dir("bin/iosSimulatorArm64/debugTest/Frameworks/WebRTC.framework"))
-        }
-        dependsOn("linkDebugTestIosSimulatorArm64")
-    }
-
-tasks.matching { it.name == "iosSimulatorArm64Test" }.configureEach {
-    dependsOn(copyIosSimulatorWebRtcFrameworkForTests)
 }

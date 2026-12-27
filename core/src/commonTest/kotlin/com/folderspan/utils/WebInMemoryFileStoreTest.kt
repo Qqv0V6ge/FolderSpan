@@ -4,11 +4,36 @@ import com.folderspan.test.runSuspendTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class WebInMemoryFileStoreTest {
+    @Test
+    fun exclusivePublicationCopiesCompleteContentAndPreservesExistingSiblings() {
+        val root = "/web-exclusive-test"
+        WebInMemoryFileStore.ensureDirectory(root).getOrThrow()
+        try {
+            val data = byteArrayOf(1, 2, 3)
+            val path = "$root/complete"
+            assertTrue(WebInMemoryFileStore.createFileExclusive(path, data))
+            data[0] = 9
+            val revision = assertNotNull(WebInMemoryFileStore.fileRevision(path))
+            assertFalse(WebInMemoryFileStore.createFileExclusive(path, data))
+            assertContentEquals(byteArrayOf(1, 2, 3), WebInMemoryFileStore.readFile(path).getOrThrow())
+            assertEquals(revision, WebInMemoryFileStore.fileRevision(path))
+            WebInMemoryFileStore.writeBytes(path, data.size.toLong(), data, 0).getOrThrow()
+            assertEquals(revision + 1, WebInMemoryFileStore.fileRevision(path))
+            assertFalse(WebInMemoryFileStore.createFileExclusive(root, data))
+            assertFalse(WebInMemoryFileStore.createFileExclusive("$root/missing/a", data))
+            assertFalse(WebInMemoryFileStore.createFileExclusive("$root/../escape", data))
+            assertEquals(1, WebInMemoryFileStore.list(root).getOrThrow().size)
+        } finally {
+            WebInMemoryFileStore.delete(root)
+        }
+    }
+
     @Test
     fun directoryIdentitySurvivesEditsButNotReplacement() {
         val root = "/web-directory-identity-test"

@@ -39,13 +39,6 @@ class DevicePathService internal constructor(
     private val localDeviceIdProvider: () -> String,
     private val hostPlatform: DeviceType = PlatformType,
 ) {
-    internal fun isAuthorizedWebRtcPeerToken(authToken: String, remoteDeviceId: String): Boolean {
-        return remoteDeviceId.isNotBlank() &&
-            deviceCertificateState.getDeviceIdByToken(authToken) == remoteDeviceId &&
-            deviceCertificateState.hasTokenFingerprint(authToken) &&
-            deviceCertificateState.isTokenValid(authToken)
-    }
-
     constructor(
         deviceCertificateState: DeviceCertificateState,
         localDeviceIdProvider: () -> String = {

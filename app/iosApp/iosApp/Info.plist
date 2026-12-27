@@ -44,7 +44,9 @@
 		</dict>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>FolderSpan includes the WebRTC library for file transfers between devices. FolderSpan does not use the camera.</string>
+	<string>A plugin you invoked can open the system camera. FolderSpan does not receive a photo automatically.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>A plugin you invoked can open the system photo picker. FolderSpan does not receive selected files automatically.</string>
 	<key>UIFileSharingEnabled</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

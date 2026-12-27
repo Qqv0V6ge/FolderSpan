@@ -52,10 +52,17 @@ internal fun PluginDirectoryRuleDialog(
     singleRule: Boolean = false,
     displayName: String = manifest.name,
     availableSources: List<PluginEndpointInfo> = emptyList(),
+    deviceWrite: Boolean? = null,
 ) {
     var rules by remember(manifest.id, initialRules) { mutableStateOf(initialRules) }
     val selected = rules
-    val error = runCatching { validatePluginDirectoryRules(manifest, selected) }.exceptionOrNull()?.message
+    val sending = deviceWrite != null && selected.any { it.endpoint == "device" }
+    val remote = deviceWrite != null && selected.any { it.endpoint != "local" }
+    val kind = selected.singleOrNull()?.endpoint
+    val error = if (remote && (selected.size != 1 || selected.single().pattern.any { it == '*' || it == '?' } ||
+        kind == "share" && selected.single().pattern.drop(1).contains('/'))) {
+        AppStrings.plugin_device_exact_required
+    } else runCatching { validatePluginDirectoryRules(manifest, selected) }.exceptionOrNull()?.message
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -68,13 +75,32 @@ internal fun PluginDirectoryRuleDialog(
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 developmentSource?.let { Text("${AppStrings.plugin_dev_source}: $it", color = MaterialTheme.colorScheme.primary) }
                 reason?.let { Text(AppStrings.plugin_directory_consent_reason.format(arg0 = it), style = MaterialTheme.typography.bodyMedium) }
-                Text(AppStrings.plugin_directory_consent_review, style = MaterialTheme.typography.bodySmall)
-                Text(AppStrings.plugin_directory_consent_wildcards, style = MaterialTheme.typography.bodySmall)
-                PluginDirectoryRulesEditor(manifest, rules, { rules = it }, singleRule = singleRule, availableSources = availableSources)
+                if (sending) {
+                    Text(AppStrings.plugin_device_send_notice, style = MaterialTheme.typography.bodyMedium)
+                    Text(pluginDeviceScope(deviceWrite == true), style = MaterialTheme.typography.titleSmall)
+                } else if (remote && kind == "share") {
+                    Text(AppStrings.plugin_share_read_scope, style = MaterialTheme.typography.bodyMedium)
+                } else if (remote && kind == "network") {
+                    Text(AppStrings.plugin_network_read_scope, style = MaterialTheme.typography.bodyMedium)
+                    if (deviceWrite == true) Text(AppStrings.plugin_network_create_scope)
+                } else {
+                    if (selected.any { it.endpoint == "device" }) {
+                        Text(AppStrings.plugin_device_metadata_only, style = MaterialTheme.typography.bodyMedium)
+                    }
+                    if (selected.any { it.endpoint == "share" || it.endpoint == "network" }) Text(AppStrings.plugin_remote_metadata_only)
+                    Text(AppStrings.plugin_directory_consent_review, style = MaterialTheme.typography.bodySmall)
+                    Text(AppStrings.plugin_directory_consent_wildcards, style = MaterialTheme.typography.bodySmall)
+                }
+                PluginDirectoryRulesEditor(manifest, rules, { rules = it }, singleRule = singleRule,
+                    availableSources = availableSources, exactDevice = remote)
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
-        confirmButton = { TextButton({ onConfirm(selected) }, enabled = error == null) { Text(AppStrings.plugin_directory_consent_confirm) } },
+        confirmButton = {
+            TextButton({ onConfirm(selected) }, enabled = error == null) {
+                Text(if (sending) AppStrings.plugin_device_send else AppStrings.plugin_directory_consent_confirm)
+            }
+        },
         dismissButton = { TextButton(onDismiss) { Text(AppStrings.ui_cancel) } },
     )
 }
@@ -87,6 +113,7 @@ internal fun PluginDirectoryRulesEditor(
     modifier: Modifier = Modifier,
     singleRule: Boolean = false,
     availableSources: List<PluginEndpointInfo> = emptyList(),
+    exactDevice: Boolean = false,
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         if (rules.isEmpty()) Text(AppStrings.plugin_directory_rules_empty, style = MaterialTheme.typography.bodyMedium)
@@ -106,7 +133,7 @@ internal fun PluginDirectoryRulesEditor(
                             }
                         }
                     }
-                    TextButton({ onChange(rules.filterIndexed { i, _ -> i != index }) }) { Text(AppStrings.ui_remove) }
+                    if (!exactDevice) TextButton({ onChange(rules.filterIndexed { i, _ -> i != index }) }) { Text(AppStrings.ui_remove) }
                 }
                 if (rule.endpoint != "local") {
                     OutlinedTextField(rule.id.orEmpty(), { replace(rule.copy(id = it)) },
@@ -125,7 +152,12 @@ internal fun PluginDirectoryRulesEditor(
                         }
                     }
                 }
-                OutlinedTextField(rule.pattern, { replace(rule.copy(pattern = it)) }, label = { Text(AppStrings.plugin_directory_consent_pattern) },
+                OutlinedTextField(rule.pattern, { replace(rule.copy(pattern = it)) },
+                    label = { Text(when {
+                        exactDevice && rule.endpoint == "share" -> AppStrings.plugin_share_exact_item
+                        exactDevice -> AppStrings.plugin_device_exact_directory
+                        else -> AppStrings.plugin_directory_consent_pattern
+                    }) },
                     modifier = Modifier.fillMaxWidth(), singleLine = true)
             }
         }

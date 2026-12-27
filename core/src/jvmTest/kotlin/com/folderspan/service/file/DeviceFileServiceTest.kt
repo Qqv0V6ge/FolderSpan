@@ -244,7 +244,7 @@ class DeviceFileServiceTest {
 
         val directory = Files.createTempDirectory("device-file-bytes")
         val target = directory.resolve("data.bin").absolutePathString()
-        val data = "hello-webrtc".encodeToByteArray()
+        val data = "hello-end".encodeToByteArray()
 
         val writeResult = service.writeBytes(
             token,
@@ -301,7 +301,7 @@ class DeviceFileServiceTest {
         val directory = Files.createTempDirectory("device-file-offset")
         val target = directory.resolve("offset.bin").absolutePathString()
         val head = "hello-".encodeToByteArray()
-        val tail = "webrtc".encodeToByteArray()
+        val tail = "end".encodeToByteArray()
         val fileSize = (head.size + tail.size).toLong()
 
         val firstWrite = service.writeBytes(
@@ -336,7 +336,7 @@ class DeviceFileServiceTest {
             token,
             ReadBytesRequest(target, 0L, fileSize)
         )
-        assertEquals("hello-webrtc", readResult.getOrThrow().decodeToString())
+        assertEquals("hello-end", readResult.getOrThrow().decodeToString())
         assertTrue(Files.isRegularFile(Path.of(target)))
     }
 

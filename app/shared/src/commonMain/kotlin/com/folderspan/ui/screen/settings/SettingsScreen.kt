@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import com.folderspan.AppBuildConfig
+import com.folderspan.pluginApplicationEntries
 import com.folderspan.permission.PlatformPermissionProvider
 import com.folderspan.proManualDataSyncScreen
 import com.folderspan.ui.components.grid.GridList
@@ -116,6 +117,10 @@ class SettingsScreen : AppScreenRoute {
                     onClick = { navigator.push(DeveloperSettingsScreen()) }
                 )
             )
+        }
+
+        pluginApplicationEntries("settings.pages").forEach { entry ->
+            settingsItems.add(SettingItem(entry.id, entry.title, "${AppStrings.plugin_title} · ${entry.subtitle}", entry.onClick))
         }
 
         AppScaffold(

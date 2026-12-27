@@ -10,7 +10,6 @@ import com.folderspan.service.http.tls.restrictToModernTls
 import com.folderspan.service.session.DEVICE_SESSION_ALPN
 import com.folderspan.service.session.DeviceListenerCallbacks
 import com.folderspan.service.session.createDeviceListenerCallbacks
-import com.folderspan.service.webrtc.closeDownloadRelayDeviceListener
 import com.folderspan.service.session.DeviceSessionServerApprovalContext
 import com.folderspan.service.session.DeviceSessionServerRuntimeLauncher
 import com.folderspan.service.session.JvmDeviceSessionByteChannel
@@ -50,8 +49,6 @@ internal class RawTlsHttpServer(
     private var plainServerSocket: ServerSocket? = null
     private var plainAcceptJob: Job? = null
     private var tlsServerSocket: SSLServerSocket? = null
-    val deviceSessionLoopbackPort: Int get() = checkNotNull(tlsServerSocket).localPort
-    val deviceSessionListenerBound: Boolean get() = tlsServerSocket?.isClosed == false
     private var tlsAcceptJob: Job? = null
 
     suspend fun start(port: Int) {
@@ -151,7 +148,7 @@ internal class RawTlsHttpServer(
                 }
             } finally {
                 if (!socket.isClosed) {
-                    closeDownloadRelayDeviceListener(socket.localPort) { runCatching { socket.close() } }
+                    runCatching { socket.close() }
                 }
                 if (tlsServerSocket === socket) tlsServerSocket = null
             }

@@ -75,7 +75,7 @@ class ClipboardUrlFilePasteJvmTest {
         var copyStarts = 0
         val executor = FilePasteTaskExecutor(
             taskState = tasks,
-            webRtcBrowserZipDownloader = FileStateWebRtcBrowserZipDownloader(
+            browserZipDownloader = FileStateBrowserZipDownloader(
                 taskState = tasks,
                 deviceForProtocolId = { null },
                 collectDirectoryEntries = { _, _, _ -> emptyList() },

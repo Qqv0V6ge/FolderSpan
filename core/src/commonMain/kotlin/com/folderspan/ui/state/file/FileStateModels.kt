@@ -17,7 +17,6 @@ import com.folderspan.data.main.share.Share
 import com.folderspan.extensions.*
 import com.folderspan.ignore.ResolvedIgnoreMatcher
 import com.folderspan.ignore.filterIgnoredOperationEntries
-import com.folderspan.service.data.DeviceTransportType
 import com.folderspan.service.file.*
 import com.folderspan.service.http.archive.FolderSpanArchiveEntryRequest
 import com.folderspan.service.http.archive.selectSmallFileArchiveBatches
@@ -125,25 +124,25 @@ internal fun buildIncomingShareHistoryInput(
     )
 }
 
-internal data class WebRtcBrowserMultiZipRoot(
+internal data class BrowserMultiZipRoot(
     val source: FileSimpleInfo,
     val zipRootName: String,
 )
 
-internal data class WebRtcBrowserMultiZipPlan(
+internal data class BrowserMultiZipPlan(
     val fileName: String,
-    val roots: List<WebRtcBrowserMultiZipRoot>,
+    val roots: List<BrowserMultiZipRoot>,
 )
 
-internal fun buildWebRtcBrowserMultiZipPlan(sources: List<FileSimpleInfo>): WebRtcBrowserMultiZipPlan {
+internal fun buildBrowserMultiZipPlan(sources: List<FileSimpleInfo>): BrowserMultiZipPlan {
     val usedNames = mutableSetOf<String>()
     val roots = sources.map { source ->
-        WebRtcBrowserMultiZipRoot(
+        BrowserMultiZipRoot(
             source = source,
             zipRootName = uniqueZipRootName(source.name.ifBlank { "item" }, usedNames),
         )
     }
-    return WebRtcBrowserMultiZipPlan(fileName = "downloads.zip", roots = roots)
+    return BrowserMultiZipPlan(fileName = "downloads.zip", roots = roots)
 }
 
 internal fun uniqueZipRootName(rawName: String, usedNames: MutableSet<String>): String {
@@ -167,10 +166,6 @@ internal fun uniqueZipRootName(rawName: String, usedNames: MutableSet<String>): 
         }
         index++
     }
-}
-
-fun Device.usesWebRtcFileTransport(): Boolean {
-    return transportType == DeviceTransportType.WebRtc
 }
 
 internal fun resolveDeviceRelayPipelineConfig(device: Device): DeviceTransportPipelineConfig {
@@ -267,7 +262,7 @@ internal const val TASK_RUNTIME_ADAPTIVE_DELETE_QUEUE_BATCH_SIZE = 512
 internal const val IGNORE_FILE_OPERATION_MAX_BYTES = 256 * 1024
 internal const val TASK_IGNORED_SKIP_COUNT_VALUE_KEY = "__ignored_skip_count"
 internal const val TASK_SMALL_FILE_METRIC_MAX_AVERAGE_BYTES = 256L * 1024L
-internal const val TASK_WEBRTC_BROWSER_ZIP_DEST_KEY = "__webrtc_browser_zip_dest"
+internal const val TASK_BROWSER_ZIP_DEST_KEY = "__browser_zip_dest"
 
 internal data class RuntimeSmallFileArchiveBatch(
     val queuedEntries: List<TaskRuntimeQueuedEntry>,

@@ -149,6 +149,26 @@
     <string name="agreement_user_scope">Scope and confirmation (version 1.2, updated December 11, 2026): This Agreement is between you and the individual operator of FolderSpan (contact: 572169725@qq.com, referred to as we), for FolderSpan file management, device connections and other software features on Android, iOS, desktop and Web. Local file management and basic settings are available without accepting this Agreement. To enable connected or sharing features such as link sharing, device connections, remote storage, sync and MCP, read and actively accept the software user agreement and privacy policy. Declining or withdrawing consent does not prevent local use. Installing or opening the app, or accepting this Agreement, does not replace system permissions or legally required separate consent. Basic Web file operations still run on the execution device you are signed in to, with file content and instructions sent over the existing connection. When using native Headless, your browser connects to a host you select using an access key issued by that host. The available folders and operations depend on the permissions granted by the host. Accounts, online synchronization, the marketplace and feedback are separately governed by the account and online-service terms and privacy policy shown at login. Declining online-service terms does not prevent use of software features that require no account.</string>
     <string name="agreement_user_permissions">Permissions and elevated access: To perform actions you choose, FolderSpan may request file or media access, local-network access, notifications, background operation, battery-optimization exemptions, and launch-at-boot or sign-in capabilities. Android all-files access, Root, or Shizuku can greatly expand accessible data and should be enabled only when necessary and understood. You may revoke permissions in system or app settings, but affected features may stop working.</string>
     <string name="agreement_user_instructions_and_automation">Instructions and automation: Copying, moving, renaming, deleting, editing, uploading, downloading, synchronization, backups, sharing and MCP automation follow your immediate instructions, saved rules or authorized credentials and can change data on this device, trusted devices or remote storage. Before enabling schedules, event triggers, background services, automatic sharing or receiving, or automation, check the source and every destination, filters, conflict and deletion rules, and permissions. Mirroring, two-way synchronization and cleanup can delete files. Stopping a task does not undo completed operations. When using the download manager, check the source, the device performing the download and the destination. Choosing a remote device or cloud drive does not grant write permission. Pausing or cancelling does not undo files already written or retrieve copies a recipient has saved.</string>
+    <!-- Draft supplement on temporary file grants. Pending verification and review. Not in effect.
+         Where a build and source support one-time file access, you can review the plugin, selected inputs and proposed outputs before approving or cancelling an operation. Approval adds no persistent directory access. Outputs can only be created under approved names. Files already written remain after cancellation or revocation. Review them before deciding whether to delete them.
+
+         On supported devices, a plugin must first have the relevant permission. After you click an action in the plugin, you can check which plugin made the request in the same window and allow or decline each clipboard read, clipboard write or system share. Review the filename and size before sharing a file. You can choose a recipient in the system share sheet or cancel. Closing the window or revoking permission ends requests awaiting confirmation. It cannot recall data already passed to the system or a recipient.
+
+         Before a plugin copies or moves a batch in approved local folders, you can review the sources, destination, collision policy and continued work after the plugin page closes. You can approve or decline the batch. Once approved, you can cancel it in the task center. Overwriting removes the existing destination first, so a failed copy can still lose the old file. Moving can delete originals. Cancellation cannot restore content already replaced or deleted.
+
+         The host asks for fresh approval before resuming interrupted transfers or retrying eligible failures. Review the remaining items first. Restarting the host does not start work automatically. If the outcome is unknown, inspect the files before taking further action.
+
+         Plugins can also submit calculations in slices. Closing the page pauses work by default. Only with your explicit permission can it continue within the running client process. After a restart, continuing requires fresh confirmation. Use the task center to check, pause or cancel eligible work. Revoking permission or replacing the plugin package prevents the old calculation from resuming.
+
+         Within approved local folders, plugins may read parts of a file or browse directory entries one page at a time. Supported devices can stage output locally and create a new file in one step after checking its length. Existing names are preserved. You may revoke folder access to stop subsequent requests. Review and manage files already created.
+
+         In approved local folders, plugins can search ordinary files by name, extension, size, modification time or content. They may also inspect file and folder details. You can stop the search or revoke access. Image dimensions and audio details come from headers and cannot establish that a file is complete or safe.
+
+         Plugins can preview proposed changes to local files. Batch rename and deletion are preview only. For eligible copies, moves or new items, you can review all paths and collision policies in the host before approving or declining the batch. You may ask to stop outstanding items after approval. Completed operations remain in place. A move may remove originals. This entry point cannot overwrite an existing destination.
+
+         In builds that support plugin access to folders on another device, the local client explains the request, lets you review the device and exact folder, and prompts you before sending it. In the active main window on the other device, its user reviews the authenticated ID of the requesting device, the folder and access scope. Access defaults to read-only. Only a device that supports safe creation can additionally allow new files or folders. After approval there, you must confirm the plugin name and ID, destination device ID, folder and access scope locally. If either side declines, this request gives the plugin no access. Approval lasts for the current connection only. Reconnects require a new request. Devices with the same name do not inherit access.
+
+         The local client may retain approved device folder rules. Saved rules do not automatically restore plugin access on reconnection. -->
     <string name="agreement_user_remote_services">Third-party and self-hosted services: Network storage, third-party drive authorization, STUN/TURN services and websites are independently provided under their respective terms, privacy rules and charges. Web operations may also run on a Runtime you connect, which processes necessary contents and credentials. We do not control your configured servers, execution devices, network routes or recipients and cannot guarantee their availability or security. Basic file features do not depend on plugins. Only builds with a plugin runtime let you choose to install or enable plugins. Check the author, purpose, and requested permissions before granting access. Third-party plugins and the services they connect to have their own terms. Disabling a plugin or revoking access cannot retrieve data already sent.</string>
     <string name="agreement_user_acceptable_use">Acceptable use: You must not use FolderSpan to access devices, accounts, directories, or networks without authorization; bypass controls; attack or disrupt systems; distribute malware or unlawful content; infringe privacy, intellectual-property, or other rights; or provide sharing links, MCP Tokens, or connection credentials to unauthorized persons.</string>
     <string name="agreement_user_sharing_security">Sharing and connection security: Link sharing, browser uploads, device connections, WebRTC, and MCP can make selected content or capabilities reachable by others on a network. Use trusted networks, set passwords and least-privilege scopes where appropriate, verify device names and TLS certificate fingerprints, and promptly disable or rotate exposed links, tickets, and Tokens. A self-signed certificate warning does not establish trust; you decide whether to connect. Share room codes with trusted recipients. Anyone with the code can read its configured TURN credentials. The target device controls whether to accept file connections.</string>
@@ -172,6 +192,28 @@
     <string name="agreement_privacy_mcp">MCP automation: The MCP service is off by default. When enabled, access is restricted to this device unless you separately allow LAN access. FolderSpan locally stores ports, switches, authorization names, secret hashes, scopes and usage times. Clients with valid credentials can read or change files, tasks, devices and configuration within their scopes. An AI or automation client you choose may also send tool-returned file contents, paths and results to its model or service provider; check that processing separately. Full secrets appear only on creation or rotation. Revoke or rotate authorization to stop subsequent access.</string>
     <string name="agreement_privacy_logs">Logs and crash information: Automatic log capture is off by default. When enabled, FolderSpan caches up to approximately 2 MiB of runtime logs locally, potentially including times, errors, stack traces, file paths, device names, server addresses, and operation status. Crash summaries may also be retained locally. Base logging does not send this data automatically; it leaves the device only when you explicitly copy, export, or submit it.</string>
     <string name="agreement_privacy_permissions">System permissions: File or media access supports file management; local-network and network-state access supports discovery, connections, sharing, and MCP; notifications support transfer, request, and error alerts; foreground services, wake locks, battery exemptions, alarms, and startup support background tasks you enable; Root or Shizuku supports explicitly selected elevated file access. Your operating system manages these permissions, and you can revoke them.</string>
+    <!-- Draft processing notice on temporary file grants. Pending verification and review. Not in effect.
+         When you approve one-time file access, the selected plugin can receive filenames, sizes, modification times and temporary references locally, and read the approved contents. When creating results, it also receives the approved output names and temporary references. This entry does not expose the actual folder or automatically grant network access. References expire on completion, cancellation, timeout, plugin version change or revocation. You control the saved results.
+
+         When you choose a plugin to show details or a preview in an approved folder, the plugin can receive the selected file reference, name, kind, size, modification time and interface language. It can read the file within your existing grant. Web file commands run in the tab where you started the action. A batch rename preview checks proposed names and file metadata without writing files. You can close the preview, change folder access or disable the plugin.
+
+         The host stores a random installation identifier and an authorization revision in the local plugin record. These distinguish installations and allow the host to reject old file requests after access changes. Reinstalling the same plugin after removal creates a new identifier.
+
+         Only after you click an action in the plugin and confirm the request does the host give that plugin plain text from the clipboard or write text supplied by the plugin to the system clipboard. Other apps with clipboard access may also read that text. When you confirm a share, the host provides the system share sheet with text or with the name and a copy of the contents of one local file the plugin has permission to read. The host omits the original file path. You can choose a receiving app or service or cancel the share. Opening the share sheet does not confirm delivery.
+
+         When you choose to copy or move local files through a plugin, the host reads the sources, destination and collision policy to display a confirmation. If you approve, the task center can continue processing the files after the plugin page closes. The local task center records progress, receipts and a fingerprint that identifies the submitter. The host checks the account, project, installation, package and permissions before showing the plugin up to 64 recent matching records, including ongoing work. The plugin may pause or cancel eligible tasks. Resuming or retrying requires a new confirmation. You can inspect or delete task records in the task center. Retention follows the platform’s storage lifecycle. Restarting the host does not automatically replay references saved by the plugin.
+
+         When you start a calculation through a plugin, the client keeps task metadata and checkpoints in local plugin-private storage to show progress and resume work. Checkpoints can include intermediate results saved by that plugin. Isolated slices process input provided to the plugin. The plugin can read its own results. You may decline work after page closure, pause or cancel. The client retains up to eight compute records per submitting identity.
+
+         When an authorized plugin reads a local file or browses a directory, the host returns requested blocks or details such as entry names, locations, sizes and modification times to that plugin. Web access is limited to the requesting page’s virtual files. On supported hosts, the client stages the bytes supplied by the plugin before committing a new file. You may revoke access. Incomplete output is not published under the destination name. Idle streams and directory cursors are released after 60 seconds.
+
+         For a content search, the client reads candidate files within approved local folders to match the requested filters. The search returns matching entries to the plugin and excludes counts for files outside the grant. A metadata request can also provide creation time and hidden status. The client may inspect up to the first 64 KiB to identify image dimensions or WAV audio details for the plugin. You can stop searching or revoke access.
+
+         During a local batch preview, the host checks sources, destinations, collisions and file state within approved folders. The plugin receives an itemized preview. When eligible, the current plugin instance also receives a single-use plan ID valid for two minutes. If you approve, the host rechecks permissions and file identity for each item and returns its status and any available error code to the plugin. A declined plan ID cannot be submitted again.
+
+         When you send a plugin folder request to another device, that device sees the authenticated ID of the requesting device, the exact folder and requested access. The request does not include the plugin name, ID or purpose. The other device has already received the request if you decline final confirmation locally. After both approvals, the local client and plugin may receive authorized folder and entry details and the requested file contents. When creation is approved, the destination name, location and new data go to the other device. You can revoke access or disconnect to prevent further access. This does not recall data already transferred or remove files already created.
+
+         The local client may retain the approved device ID and folder rules for inspection and management. Access for this connection expires on disconnect. The plugin must apply again after reconnection. -->
     <string name="agreement_privacy_third_parties">Sharing, processors and third parties: Base file features currently contain no advertising or behavioral-analytics SDKs, and we do not sell personal information. Device connections, sharing, drive authorization, remote access, backups, WebRTC relays, Runtime and automation send necessary data to their respective recipients when you use them. Open-source libraries support local features without inherently receiving your data. This does not mean external services or online services process everything locally. Only in builds with a plugin runtime, a plugin may process files, folders, inputs and its own stored data within the permissions you grant. A plugin with network access may send data to services it connects to. Check the recipients, purposes and deletion options disclosed by the plugin. You can change or revoke permissions, disable a plugin or clear its local data. Clearing local data does not delete copies already sent to external services or backed up separately.</string>
     <string name="agreement_privacy_cross_border">International transfers: We do not centrally arrange international transfers of files for base features. If you configure a foreign server, object store, signaling/STUN/TURN service, or share with a recipient abroad, related data may travel internationally at your direction. Before doing so, understand the recipient, purpose, data categories, safeguards, and rights process, and ensure the transfer complies with applicable law.</string>
     <string name="agreement_privacy_retention_and_security">Retention and security: Local records generally remain until you delete an item, clear app data or browser site data, or uninstall. Some records such as recents have count limits, while caches and temporary tickets may expire sooner. FolderSpan uses controls including encrypted credentials, Token hashing, TLS, self-signed certificate fingerprints, permission scopes, and access checks, but no device, LAN, or internet transfer can be absolutely secure.</string>
@@ -242,20 +284,14 @@
     <string name="ui_inboxworks_mail">InboxWorks · Mail</string>
     <string name="ui_ops_team_run_reminders">Ops Team · Run Reminders</string>
     <string name="ui_region_cannot_empty">Region cannot be empty</string>
-    <string name="ui_room_id_cannot_empty">Room ID cannot be empty.</string>
-    <string name="ui_room_id_invalid_must_base64url_256_bit_value">Room ID is invalid and must be a base64url 256-bit value.</string>
     <string name="ui_s3_settings">S3 settings</string>
     <string name="ui_sftp_settings">SFTP settings</string>
     <string name="ui_smb_settings">SMB settings</string>
     <string name="ui_secretaccesskey_cannot_empty">SecretAccessKey cannot be empty</string>
     <string name="ui_sessiontoken_optional">SessionToken(optional)</string>
-    <string name="ui_turn_password">TURN password</string>
-    <string name="ui_turn_username">TURN username</string>
     <string name="ui_token_header_name">Token header name</string>
     <string name="ui_token_prefix">Token prefix</string>
     <string name="ui_webrtc_connection_parameters_not_available">WebRTC connection parameters are not available</string>
-    <string name="ui_websocket_address">WebSocket address</string>
-    <string name="ui_websocket_address_cannot_empty">WebSocket address cannot be empty.</string>
     <string name="webrtc_test_connection_closed">The WebSocket connection closed. Try again.</string>
     <string name="webrtc_test_connection_timeout">The WebSocket connection test timed out. Check the address or network.</string>
     <string name="webrtc_test_address_unresolved">The signaling server address could not be resolved. Check the address.</string>
@@ -316,7 +352,6 @@
     <string name="network_force_path_style_label">Force path style</string>
     <string name="network_token_label">Token</string>
     <string name="webrtc_label">Cross-network devices</string>
-    <string name="ui_cross_network_management">Cross-network management</string>
     <string name="webrtc_room_id_label">Room ID</string>
     <string name="webrtc_stun_url_label">STUN URL</string>
     <string name="webrtc_turn_url_label">TURN URL (separate multiple URLs with semicolons)</string>
@@ -335,7 +370,6 @@
     <string name="webrtc_not_in_room">Not in a room</string>
     <string name="webrtc_waiting_to_join_room">Waiting to join the room</string>
     <string name="webrtc_left_room">Left the room</string>
-    <string name="ui_official">Room</string>
     <string name="ui_web_client">Web client</string>
     <string name="ui_ignore_file">Ignore file</string>
     <string name="ui_known_hosts_optional">known_hosts (optional, advanced)</string>
@@ -573,11 +607,9 @@
     <string name="ui_synchronize_network_storage_configuration">Synchronize network storage configuration.</string>
     <string name="ui_synchronize_automatic_synchronization_task_configuration">Synchronize automatic synchronization task configuration.</string>
     <string name="ui_synchronize_device_access_roles_permissions">Synchronize device access roles and permissions.</string>
-    <string name="ui_synchronize_room_configurations_remote_connections">Synchronize room configurations for remote connections.</string>
     <string name="ui_transmission_between_devices_same_network">Transmission between devices on the same network</string>
     <string name="ui_name">Name</string>
     <string name="ui_name_cannot_empty">Name cannot be empty</string>
-    <string name="ui_name_cannot_exceed_arg0_characters">Name cannot exceed ${arg0} characters</string>
     <string name="ui_start">Start</string>
     <string name="ui_enable_ftps">Enable FTPS</string>
     <string name="ui_after_enabling_password_you_can_clear_old_authorization_require">After enabling a password, you can clear the old authorization and require the device to re-authenticate; you can also keep the old authorization and authorized devices will continue to be exempt from entering a new password.</string>
@@ -653,7 +685,6 @@
     <string name="ui_device_directory_will_traversed_expanded_entries_each_selected_device">The device directory will be traversed and the expanded entries on each selected device will be deleted. Deletion cannot be restored.</string>
     <string name="ui_lan_discovery_device_connection_only_used_when_required_software">LAN discovery and device connection are only used when required for software functionality.</string>
     <string name="ui_network_capabilities_used_lan_device_discovery_file_sharing_links">Network transfers: LAN discovery, device connections, link sharing, remote files, synchronization and backups, WebRTC, MCP and Runtime use the network as required by actual operations. Scope depends on your instructions, task rules and permissions. Connect only to trusted devices and services and protect sharing links, passwords, private keys, drive authorization and automation credentials.</string>
-    <string name="ui_expand_ice_turn">Expand ICE / TURN</string>
     <string name="ui_expand_directory_candidates">Expand directory candidates</string>
     <string name="ui_properties">Properties</string>
     <string name="ui_toolbox">Toolbox</string>
@@ -769,7 +800,6 @@
     <string name="ui_execution_records_cleared">Execution records cleared</string>
     <string name="ui_recent_searches_cleared">Recent searches cleared</string>
     <string name="ui_used">Used</string>
-    <string name="ui_logged_user">Logged in user</string>
     <string name="ui_signed_device">Signed-in device</string>
     <string name="ui_already_have_account">Already have an account?</string>
     <string name="ui_pinned">Pinned</string>
@@ -805,7 +835,6 @@
     <string name="ui_current_location">Current location</string>
     <string name="ui_current_match">Current match</string>
     <string name="ui_current_platform_does_not_support_system_sharing">The current platform does not support system sharing</string>
-    <string name="ui_current_room">Current room</string>
     <string name="ui_currently_unable_enter_data_editing_please_reload_first">Currently unable to enter data editing, please reload first.</string>
     <string name="ui_there_currently_no_device_records_display">There are currently no device records to display.</string>
     <string name="ui_there_currently_no_settings_display_please_try_again_later">There are currently no settings to display, please try again later.</string>
@@ -832,10 +861,6 @@
     <string name="ui_i_have_read_agree_following_terms">I have read and agree to the following terms</string>
     <string name="ui_my_network_disk">My network disk</string>
     <string name="ui_my_account">My account</string>
-    <string name="ui_room_information">Room information</string>
-    <string name="ui_room_name">Room name</string>
-    <string name="ui_all_selected_rooms_have_been_unpinned">All selected rooms have been unpinned</string>
-    <string name="ui_all_selected_rooms_have_been_pinned_top">All selected rooms have been pinned to the top</string>
     <string name="ui_selected_items_pinned">Selected items are pinned</string>
     <string name="ui_selected_item_already_your_collection">The selected item is already in your collection</string>
     <string name="ui_manual">Manual</string>
@@ -868,7 +893,6 @@
     <string name="ui_publish_current_file_directory_temporary_access_link_other_party">Publish the current file or directory as a temporary access link, and the other party can download or view it by opening the browser.</string>
     <string name="ui_publish_files_directories_temporary_access_links_other_devices_download">Publish files or directories as temporary access links for other devices to download or view through browsers.</string>
     <string name="ui_organize_repetitive_tasks_into_clear_processes_reuse_commonly_used">Organize repetitive tasks into clear processes and reuse commonly used templates.</string>
-    <string name="ui_folding_ice_turn">FOLDING ICE / TURN</string>
     <string name="ui_reject">Reject</string>
     <string name="ui_reject_0">Reject(0)</string>
     <string name="ui_connection_refused">Connection refused</string>
@@ -896,7 +920,6 @@
     <string name="ui_search">Search</string>
     <string name="ui_search_filter">Search and filter</string>
     <string name="ui_search_filter_synchronization_tasks">Search and filter synchronization tasks</string>
-    <string name="ui_search_filter_rooms">Search and filter rooms</string>
     <string name="ui_search_filter_collections">Search and filter collections</string>
     <string name="ui_search_filter_web">Search and filter the web</string>
     <string name="ui_search_bookmarks">Search bookmarks</string>
@@ -905,7 +928,6 @@
     <string name="ui_search_name_host">Search name or host</string>
     <string name="ui_search_name_path">Search name or path</string>
     <string name="ui_search_replace">Search and replace</string>
-    <string name="ui_search_room_name_websocket_address_room_id_source">Search for room name, WebSocket address, Room ID, or source</string>
     <string name="ui_search_plugin">Search plugin</string>
     <string name="ui_search_files">Search files</string>
     <string name="ui_search_direction">Search direction</string>
@@ -972,7 +994,6 @@
     <string name="ui_add_bookmark">Add bookmark</string>
     <string name="ui_add_new_task">Add new task</string>
     <string name="ui_failed_add">Failed to add</string>
-    <string name="ui_add_new_room">Add new room</string>
     <string name="ui_add_extension">Add extension</string>
     <string name="ui_add_new_permissions">Add new permissions</string>
     <string name="ui_new_type">New type</string>
@@ -1064,7 +1085,6 @@
     <string name="ui_service_port">Service port</string>
     <string name="ui_not_saved">Not saved</string>
     <string name="ui_upload_not_allowed">Upload not allowed</string>
-    <string name="ui_no_rooms_deleted">No rooms deleted</string>
     <string name="ui_unnamed">Unnamed</string>
     <string name="ui_unnamed_sync">Unnamed sync</string>
     <string name="legacy_profile_device_not_found_marker">Device not found</string>
@@ -1292,7 +1312,6 @@
     <string name="ui_editor_search_history">Editor search history</string>
     <string name="ui_edit_key">Edit key</string>
     <string name="ui_edit_key_algorithm">Edit key algorithm</string>
-    <string name="ui_edit_room">Edit room</string>
     <string name="ui_edit_summary_algorithm">Edit summary algorithm</string>
     <string name="ui_edit_port">Edit port</string>
     <string name="ui_editing_algorithm">Editing algorithm</string>
@@ -1510,14 +1529,11 @@
     <string name="ui_connection_failed_please_check_network_connection_device_status">Connection failed, please check network connection or device status</string>
     <string name="ui_connection_failed_browser_cannot_access_target_service_check_endpoint">Connection failed: The browser cannot access the target service (check endpoint / CORS / HTTPS certificate)</string>
     <string name="ui_connection_successful">Connection successful</string>
-    <string name="ui_connecting_rooms">Connecting rooms</string>
     <string name="ui_lost_connection">Lost connection</string>
     <string name="ui_connect_new_devices">Connect new devices</string>
     <string name="ui_connection_method">Connection method</string>
-    <string name="ui_connection_status">Connection status</string>
     <string name="ui_connect_network_devices">Connect network devices</string>
     <string name="ui_connection_refused_please_reconnect">Connection refused, please reconnect.</string>
-    <string name="ui_connect_devices">Connect devices</string>
     <string name="ui_after_connecting_device_browse_remote_directory_directly_copy_move">After connecting to the device, browse the remote directory, directly copy, move, open or delete files, and maintain the same file experience across devices.</string>
     <string name="ui_append_file">Append file</string>
     <string name="ui_exit">Exit</string>
@@ -1534,7 +1550,6 @@
     <string name="ui_choose_share_files">Choose to share files</string>
     <string name="ui_select_device_same_network_send_files">Select a device on the same network to send files</string>
     <string name="ui_select_connected_device_enter_remote_file">Select the connected device to enter the remote file</string>
-    <string name="ui_select_room">Select room</string>
     <string name="ui_select_receiving_directory">Select receiving directory</string>
     <string name="ui_select_favorites">Select favorites</string>
     <string name="ui_select_file">Select file</string>
@@ -1562,7 +1577,6 @@
     <string name="ui_email">Email</string>
     <string name="ui_partially_successful">Partially successful</string>
     <string name="ui_configure_sidebar_display_switch">Configure the sidebar display switch</string>
-    <string name="ui_configuration_exception">Configuration exception</string>
     <string name="ui_configure_quick_sharing_service_settings">Configure quick sharing service settings</string>
     <string name="ui_configure_file_sharing_service_settings">Configure file sharing service settings</string>
     <string name="ui_redo">Redo</string>
@@ -1636,7 +1650,6 @@
     <string name="ui_arg0_rating">${arg0} Rating</string>
     <string name="editor_signed_byte_delta_arg0_arg1">${arg0}${arg1} bytes</string>
     <string name="ui_arg0_still_not_authorized">${arg0} is still not authorized</string>
-    <string name="ui_arg0_devices">${arg0} devices</string>
     <string name="ui_arg0_not_available_current_platform_runtime">${arg0} is not available on the current platform or runtime</string>
     <string name="ui_arg0_authorization_denied">${arg0}Authorization denied</string>
     <string name="ui_arg0_items">${arg0} items</string>
@@ -1664,7 +1677,6 @@
     <string name="ui_change_scope_arg0">Change scope (${arg0})</string>
     <string name="ui_request_root_startup_arg0">Request Root at startup: ${arg0}</string>
     <string name="ui_failed_start_simple_sharing_service_arg0">Failed to start simple sharing service: ${arg0}</string>
-    <string name="ui_online_arg0_station">Online ${arg0} station</string>
     <string name="ui_max_devices_arg0">Up to ${arg0} devices</string>
     <string name="ui_basic_statistics_arg0">Basic statistics · ${arg0}</string>
     <string name="ui_failed_arg0">Failed (${arg0})</string>
@@ -1732,7 +1744,6 @@
     <string name="ui_copy_arg0_this_device">Copy "${arg0}" to this device?</string>
     <string name="ui_line_break_arg0_arg1">Line break: ${arg0}${arg1}</string>
     <string name="ui_search_filter_synchronization_tasks_currently_arg0_conditions">Search and filter synchronization tasks, currently ${arg0} conditions</string>
-    <string name="ui_search_filter_rooms_current_arg0_conditions">Search and filter rooms, current ${arg0} conditions</string>
     <string name="ui_search_filter_collections_current_arg0_conditions">Search and filter collections, current ${arg0} conditions</string>
     <string name="ui_search_filter_network_currently_arg0_conditions">Search and filter the network, currently ${arg0} conditions</string>
     <string name="ui_search_filter_current_arg0_conditions">Search and filter, current ${arg0} conditions</string>
@@ -1769,7 +1780,6 @@
     <string name="ui_you_sure_you_want_delete_selected_arg0_devices">Are you sure you want to delete the selected ${arg0} devices?</string>
     <string name="ui_you_sure_you_want_delete_arg0_tasks">Are you sure you want to delete ${arg0} tasks?</string>
     <string name="ui_confirm_deletion_task_arg0">Confirm deletion task: ${arg0}?</string>
-    <string name="ui_you_sure_you_want_delete_selected_arg0_rooms">Are you sure you want to delete the selected ${arg0} rooms?</string>
     <string name="ui_you_sure_you_want_delete_selected_arg0_bookmarks">Are you sure you want to delete the selected ${arg0} bookmarks?</string>
     <string name="ui_page_arg0_arg1">Page ${arg0} / ${arg1}</string>
     <string name="ui_line_arg0">Line ${arg0}</string>
@@ -1954,7 +1964,6 @@
     <string name="transfer_device_directory_walk_failed">${device} failed to traverse directory ${path}: ${detail}</string>
     <string name="transfer_select_connected_device">Select at least one connected device first</string>
     <string name="validation_field_required">${field} is required</string>
-    <string name="dialog_delete_named_item">Delete "${name}"?</string>
     <string name="ui_entries_failed">Entries failed</string>
     <string name="ui_android_devices">Android devices</string>
     <string name="ui_pc_equipment">PC equipment</string>
@@ -2053,6 +2062,12 @@
     <string name="ui_dark_mode">Dark mode</string>
     <string name="ui_source_device">Source device</string>
     <string name="ui_user_cancels_task">User cancels task</string>
+    <string name="plugin_task_resume_hint">Return to the plugin that started this task to confirm and resume.</string>
+    <string name="plugin_task_retry_hint">Return to the plugin that started this task to confirm and retry.</string>
+    <string name="plugin_task_needs_review">Review the results of the completed steps.</string>
+    <string name="plugin_task_cancelling">Canceling</string>
+    <string name="plugin_task_actions">Plugin actions</string>
+    <string name="plugin_task_action_failed">The action did not complete. Check the current task status.</string>
     <string name="ui_user_cancels_sync">User cancels sync</string>
     <string name="ui_user_disconnected">User disconnected</string>
     <string name="ui_directory_ready">Directory is ready</string>
@@ -2180,7 +2195,6 @@
     <string name="message_task_remote_resume_waiting">Resumed; waiting to continue copying</string>
     <string name="ui_select_at_least_one_character_group">Select at least one character group.</string>
     <string name="ui_current_login_has_expired_please_log_again">The current login has expired, please log in again.</string>
-    <string name="ui_operation_failed_please_try_again_later">The operation failed, please try again later.</string>
     <string name="ui_no_profile_yet">No profile yet</string>
     <string name="ui_unable_save_settings_this_time_please_try_again_later">Unable to save settings at this time, please try again later.</string>
     <string name="ui_unable_delete_settings_this_time_please_try_again_later">Unable to delete settings at this time, please try again later.</string>
@@ -2191,7 +2205,6 @@
     <string name="ui_unable_read_settings_moment_please_try_again_later">Unable to read settings at the moment, please try again later.</string>
     <string name="ui_uncategorized">Uncategorized</string>
     <string name="ui_unnamed_plugin">Unnamed plugin</string>
-    <string name="ui_unnamed_user">Unnamed user</string>
     <string name="ui_unnamed_setting">Unnamed setting</string>
     <string name="ui_no_account_number_provided">No account number provided</string>
     <string name="ui_no_email_provided">No email provided</string>
@@ -2201,7 +2214,6 @@
     <string name="ui_device_missing_available_sync_target">The device is missing an available sync target.</string>
     <string name="ui_this_setting_does_not_support_synchronization">This setting does not support synchronization.</string>
     <string name="ui_this_setting_has_not_yet_been_written_locally">This setting has not yet been written locally.</string>
-    <string name="ui_please_log_before_continuing">Please log in before continuing.</string>
     <string name="ui_log_in_before_connecting_official_webrtc_room">Sign in to connect to the room.</string>
     <string name="ui_device_id_required_for_official_webrtc_room">Could not connect to the room. Device information is incomplete.</string>
     <string name="permission_login_startup_title">Launch at login</string>
@@ -2694,7 +2706,6 @@
     <string name="ui_browser_webrtc_connection_address_incomplete">The browser WebRTC connection address is incomplete</string>
     <string name="ui_browser_webrtc_secure_page_requires_http_signaling">The browser WebRTC page must be a secure context and the device signaling address must use HTTP</string>
     <string name="ui_join_webrtc_room_first">Join a WebRTC room first</string>
-    <string name="ui_device_no_longer_in_current_room">The device is no longer in the current room</string>
     <string name="ui_cannot_connect_webrtc_device_rejoin_room">Can't connect to this device. Rejoin the room and try again.</string>
     <string name="ui_share_short_poll_failed">Share short polling failed</string>
     <string name="ui_paste_clipboard_files">Paste files from clipboard</string>
@@ -2787,7 +2798,6 @@
     <string name="device_message_copy">Copy message</string>
     <string name="ui_device_renaming_failed_arg0">Device renaming failed: ${arg0}</string>
     <string name="error_device_file_name_empty">File name cannot be empty</string>
-    <string name="ui_remote_device_id_cannot_be_empty">Remote Device ID cannot be empty</string>
     <string name="ui_remote_sharing_does_not_support_direct_query_of_file_information">Remote sharing does not support direct query of file information.</string>
     <string name="ui_remove_bookmark_error_arg0">Remove bookmark error: ${arg0}</string>
     <string name="ui_remove_client_count_arg0">Remove (Client): count = ${arg0}</string>
@@ -2816,7 +2826,6 @@
     <string name="ui_device_query_failed_arg0">Device query failed: ${arg0}</string>
     <string name="ui_remote_reject_issuing_access_token">Remote reject issuing access token</string>
     <string name="ui_device_session_write_stream_failed_arg0_path_arg1_message_arg2">Stream = ${arg0} path = ${arg1} message = ${arg2}</string>
-    <string name="ui_remote_rejected_connection_request">Remote rejected connection request</string>
     <string name="ui_webdav_creates_a_directory_arg0">WebDav creates a directory: ${arg0}</string>
     <string name="ui_device_session_read_stream_completed_arg0_path_arg1">Stream = ${arg0} path = ${arg1}</string>
     <string name="ui_send_file_stream_control_message_successfully_remote_arg0_transferid_arg1">Send file stream control message successfully: remote=${arg0} transferId=${arg1} type=PayloadComplete</string>
@@ -2954,7 +2963,6 @@
     <string name="ui_the_network_storage_connection_has_failed">The network storage connection has failed.</string>
     <string name="ui_device_tls_certificate_fingerprint_does_not_match">Device TLS certificate fingerprint does not match.</string>
     <string name="ui_insert_block_failed_path_arg0_idx_arg1">Insert block failed: path=${arg0}, idx=${arg1}</string>
-    <string name="ui_the_connection_to_the_device_arg0_has_been_disconnected_please_manually">The connection to the device ${arg0} has been disconnected, please manually reconnect.</string>
     <string name="legacy_task_progress_percent_pattern">Progress (%)</string>
     <string name="ui_open_arg0_in_the_browser">Open ${arg0} in the browser</string>
     <string name="ui_file_details">File details</string>
@@ -3125,7 +3133,6 @@
     <string name="legacy_upload_file_or_folder_request_pattern">^(.+) Request to upload file or folder.</string>
     <string name="ui_directory_created_successfully_path_arg0">Directory created successfully: path=${arg0}</string>
     <string name="webrtc_signaling_not_connected">WebRTC signaling not connected</string>
-    <string name="ui_room_id_invalid_base64_url_256_bit">Room ID invalid (base64 URL 256-bit)</string>
     <string name="ui_create_a_folder">Create a folder.</string>
     <string name="ui_initialization_of_ftp_client_failed">Initialization of FTP client failed</string>
     <string name="ui_failed_to_delete_from_s3">Failed to delete from S3</string>
@@ -3391,7 +3398,6 @@
     <string name="ui_unable_to_write_a_complete_backup">Unable to write a complete backup.</string>
     <string name="ui_lan_beacon_stops_listening">LAN beacon stops listening</string>
     <string name="ui_download_file_arg0">Download file: ${arg0}</string>
-    <string name="ui_parameter_connection_incomplete">Parameter connection incomplete</string>
     <string name="ui_remote_rejected_file_reception">Remote rejected file reception</string>
     <string name="ui_device_session_connect_token_missing_device_arg0_type_arg1">Device: ${arg0} type: ${arg1}</string>
     <string name="ui_request_timeout">Request timeout</string>
@@ -3599,7 +3605,6 @@
     <string name="ui_target_device_connection_not_ready">Target device connection not ready.</string>
     <string name="ui_device_session_termination_certificate_fingerprint_does_not_match_id_arg0">Device session termination: certificate fingerprint does not match id=${arg0}</string>
     <string name="ui_invalid_range_for_editing_snapshot">Invalid range for editing snapshot</string>
-    <string name="ui_room_connection_is_closed">Room connection is closed.</string>
     <string name="ui_stay_on_http">Stay on HTTP</string>
     <string name="ui_download_failed_from_s3">Download failed from S3</string>
     <string name="ui_ftp_creates_file_failed_arg0">FTP creates file failed: ${arg0}</string>
@@ -3617,7 +3622,6 @@
     <string name="ui_device_identifies_the_certificate_fingerprint_and_tls_handshake_mismatch">Device identifies the certificate fingerprint and TLS handshake mismatch.</string>
     <string name="ui_refresh_page_to_view_latest_file_action">Refresh the page to view the latest file</string>
     <string name="ui_create_device_session_client_id_arg0">Create device session client: id=${arg0}</string>
-    <string name="ui_parsing_signaling_message_failed_arg0_payloadlen_arg1">Parsing signaling message failed: ${arg0} payloadLen=${arg1}</string>
     <string name="ui_file_too_large_cannot_read_all_at_once_arg0_bytes_please_use_chunked_reading">File too large, cannot read all at once: ${arg0} bytes, please use chunked reading.</string>
     <string name="ui_enable_editing_before_confirming_changes">Enable editing before confirming changes.</string>
     <string name="ui_s3_creates_a_directory_successfully_arg0">S3 creates a directory successfully: ${arg0}</string>
@@ -3724,7 +3728,6 @@
     <string name="ui_device_session_file_stream_concurrency_limit_exceeded_arg0_kind_arg1">Stream = ${arg0} kind = ${arg1}</string>
     <string name="ui_split_size_invalid">Split size invalid.</string>
     <string name="ui_gbk_mapping_resource_incomplete">GBK mapping resource incomplete</string>
-    <string name="ui_the_device_is_offline">The device is offline.</string>
     <string name="ui_unauthorised_webrtc_connection_request">Unauthorised WebRTC connection request</string>
     <string name="ui_the_range_backup_cannot_be_written">The range backup cannot be written.</string>
     <string name="ui_device_query_file_information_failed_arg0">Device query file information failed: ${arg0}</string>
@@ -4271,6 +4274,89 @@
     <string name="plugin_notifications">Show system notifications</string>
     <string name="plugin_alarms">Run scheduled actions while FolderSpan is open</string>
     <string name="plugin_account_read">Read your current account UUID, display name and avatar address</string>
+    <string name="plugin_perm_files_selection">Request temporary access to selected files</string>
+    <string name="plugin_perm_files_watch">Watch approved locations for changes</string>
+    <string name="plugin_perm_files_provider">Provide a virtual file source</string>
+    <string name="plugin_perm_storage_local">Save plugin data on this device</string>
+    <string name="plugin_perm_storage_secure">Use protected credentials</string>
+    <string name="plugin_perm_database">Read and write a private database</string>
+    <string name="plugin_perm_network_realtime">Connect to approved hosts in real time</string>
+    <string name="plugin_perm_oauth">Request third-party sign-in</string>
+    <string name="plugin_perm_clipboard_read">Read the clipboard</string>
+    <string name="plugin_perm_clipboard_write">Write to the clipboard</string>
+    <string name="plugin_perm_share">Share text or a file through the system</string>
+    <string name="plugin_window_dialog">Plugin request</string>
+    <string name="plugin_transfer_after_close">This batch will continue in the task center after you close the plugin page. You can cancel it there.</string>
+    <string name="plugin_transfer_delete_source">Moving deletes each original after copying it.</string>
+    <string name="plugin_transfer_sources">Sources</string>
+    <string name="plugin_transfer_resume">Resume unfinished items</string>
+    <string name="plugin_plan_confirm">Review batch</string>
+    <string name="plugin_plan_keep">Existing files will be kept. Review each source and destination. Completed changes remain if the batch stops.</string>
+    <string name="plugin_plan_new_directory">Create folder</string>
+    <string name="plugin_plan_skipped">Already exists. This item will be skipped.</string>
+    <string name="plugin_compute_start">Start plugin computation</string>
+    <string name="plugin_compute_independent">Allow this plugin to keep computing after you close the page? This applies only while this app is running. Resuming after restart requires confirmation.</string>
+    <string name="plugin_compute_attached">Closing the page will pause this task after the current step. You can resume it later.</string>
+    <string name="plugin_compute_checkpoint">Steps already saved on this device</string>
+    <string name="plugin_transfer_retry">Retry failed items</string>
+    <string name="plugin_transfer_destination">Destination folder</string>
+    <string name="plugin_transfer_fail">Mark each name conflict as failed.</string>
+    <string name="plugin_transfer_skip">Skip items with matching names.</string>
+    <string name="plugin_transfer_rename">Use a new name for each conflict.</string>
+    <string name="plugin_transfer_replace">Delete matching destination items before copying. A failed copy may leave the old item deleted.</string>
+    <string name="plugin_window_input">Your response</string>
+    <string name="plugin_window_clipboard_read">Allow the plugin to read the current clipboard text once? Only continue if you know what it contains.</string>
+    <string name="plugin_window_clipboard_write">Replace the clipboard contents with the following text?</string>
+    <string name="plugin_window_share_text">Share this text? Choose the recipient in the system panel.</string>
+    <string name="plugin_window_share_file">Share a copy of this file? Choose the recipient in the system panel.</string>
+    <string name="plugin_window_responding">Waiting for the system…</string>
+    <string name="plugin_perm_camera">Use the camera for photos or scans</string>
+    <string name="plugin_perm_photos">Access selected photos</string>
+    <string name="plugin_perm_devices">Interact with approved devices</string>
+    <string name="plugin_perm_system_info">Read system and disk information</string>
+    <string name="plugin_perm_events">Subscribe to application events</string>
+    <string name="plugin_perm_background">Request background execution</string>
+    <string name="plugin_perm_services_call">Send data to declared plugin services</string>
+    <string name="plugin_perm_services_provide">Accept calls from other plugins</string>
+    <string name="plugin_scope_upgrade">Review the updated permissions and scope. Cancel to keep the installed version.</string>
+    <string name="plugin_scope_directories">File operations are limited to approved locations and permitted actions on each source.</string>
+    <string name="plugin_scope_extensions">Declared extension access</string>
+    <string name="plugin_scope_availability">Each operation depends on host support and current access. Sharing data with another plugin may require separate approval.</string>
+    <string name="plugin_scope_selection">A temporary approval covers only the selected items for that request. It gives no access to the surrounding folders.</string>
+    <string name="plugin_selection_review">Review file access</string>
+    <string name="plugin_selection_lifetime">This command can read only the files listed below for up to 30 seconds. It cannot access their folders or the network.</string>
+    <string name="plugin_selection_no_overwrite">Each output can be created once, up to 512 KiB. Existing files cannot be overwritten. Files already created are kept.</string>
+    <string name="plugin_selection_input">Read</string>
+    <string name="plugin_selection_output">Create</string>
+    <string name="plugin_selection_once">Allow once</string>
+    <string name="plugin_provider_defaults">Default providers</string>
+    <string name="plugin_file_toolbar">File toolbar</string>
+    <string name="plugin_navigation_items">Sidebar entries</string>
+    <string name="plugin_file_preview">File preview</string>
+    <string name="plugin_file_no_fields">No extra information for this file.</string>
+    <string name="plugin_file_view_failed">This plugin could not display the file. The original file details are still available.</string>
+    <string name="plugin_file_view_timeout">The plugin took too long. Try again or choose another plugin.</string>
+    <string name="plugin_page_popup_blocked">The browser did not open the plugin tab. Allow pop-ups for this site and try again.</string>
+    <string name="plugin_command_search">Toolbox command search</string>
+    <string name="plugin_shortcuts">Plugin shortcuts</string>
+    <string name="plugin_shortcuts_hint">Off by default. Shortcuts work only in the main window. Enabling a key combination replaces its previous plugin command.</string>
+    <string name="plugin_command_changed">The plugin or its permissions changed. Reopen the entry and review the action.</string>
+    <string name="plugin_target_move_up">Move ${arg0} up</string>
+    <string name="plugin_target_move_down">Move ${arg0} down</string>
+    <string name="plugin_provider_default_hint">Choose one default per type. Selecting a provider does not run it. Availability depends on host support and permissions.</string>
+    <string name="plugin_selection_conflict">Output names must be unique and must not already exist. Check the destination.</string>
+    <string name="plugin_selection_unsupported">This file source does not support secure one-time access.</string>
+    <string name="plugin_selection_denied">The selection or its permissions changed. Select the files again and review access.</string>
+    <string name="plugin_command_page_blocked">The plugin page could not open. Close any other file plugin window and retry from the file menu.</string>
+    <string name="plugin_scope_background">Isolated calls on this client process only the supplied arguments for up to 30 seconds. They do not inherit foreground file or network access. Persistent tasks require separate approval of the host, scope and expiry.</string>
+    <string name="plugin_scope_commands">Background or external commands</string>
+    <string name="plugin_scope_subscriptions">Events and handlers</string>
+    <string name="plugin_service_install">Install and enable ${arg0}</string>
+    <string name="plugin_service_review">Review and renew service permissions for ${arg0}</string>
+    <string name="plugin_service_missing">Missing service ${arg0}</string>
+    <string name="plugin_service_version">Incompatible service version. Requires ${arg0}</string>
+    <string name="plugin_scope_services">Services offered to other plugins</string>
+    <string name="plugin_scope_recipients">Recipient plugins and services</string>
     <string name="plugin_auto_disabled">Plugin disabled after repeated failures</string>
     <string name="plugin_starting">Starting plugin</string>
     <string name="plugin_pages">Contributed pages</string>
@@ -4962,44 +5048,7 @@
     <string name="home_unlock_features_title">Unlock more features</string>
     <string name="home_unlock_features_message">Keep using local files, or agree to unlock connected features.</string>
     <string name="home_unlock_features_action">Review and unlock</string>
-    <string name="official_room_import">Import room</string>
-    <string name="official_room_code">Room code</string>
-    <string name="official_room_code_invalid">This room code could not be read. Check that it is complete or ask the room owner to share it again.</string>
-    <string name="official_room_export">Export room</string>
-    <string name="official_room_export_warning">Anyone with this code can read the room’s TURN username and password. Share it only with people you trust.</string>
-    <string name="official_room_members">Requests and members</string>
-    <string name="official_room_review_tab">Pending</string>
-    <string name="official_room_members_tab">Members</string>
-    <string name="official_room_pending_count">Pending: ${count}</string>
-    <string name="official_room_member_count">Members: ${count}</string>
-    <string name="official_room_no_requests">No pending requests</string>
-    <string name="official_room_no_approved_members">No approved members</string>
     <string name="webrtc_runtime_secure">Use HTTPS or a local loopback address to connect to your Runtime.</string>
-    <string name="official_room_personal">Personal room</string>
-    <string name="official_room_apply">Request to join</string>
-    <string name="official_room_check_status">Check request status</string>
-    <string name="official_room_pending">Awaiting approval</string>
-    <string name="official_room_approved">Approved</string>
-    <string name="official_room_rejected">Request declined</string>
-    <string name="official_room_removed">Membership removed</string>
-    <string name="official_room_leave">Leave membership</string>
-    <string name="official_room_leave_warning">Leaving removes access to this room for every device on your account.</string>
-    <string name="official_room_left">Left room</string>
-    <string name="official_room_search">Search by room name or ID</string>
-    <string name="official_room_connect_confirm">Connect to “${name}”?</string>
-    <string name="official_room_unavailable">The room, request, or your access may have changed. Refresh and try again.</string>
-    <string name="official_room_no_members">No requests or members to show.</string>
-    <string name="official_room_approve">Approve</string>
-    <string name="official_room_reject">Decline</string>
-    <string name="official_room_remove">Remove member</string>
-    <string name="official_room_remove_warning">Removing this member revokes room access for every device on their account.</string>
-    <string name="official_room_batch_approve">Approve selected</string>
-    <string name="official_room_batch_reject">Decline selected</string>
-    <string name="official_room_batch_remove">Remove selected</string>
-    <string name="official_room_batch_remove_warning">Removing the ${count} selected members revokes room access for every device on their accounts.</string>
-    <string name="official_room_member_changes_failed">${count} actions did not finish. Try again.</string>
-    <string name="official_room_previous">Previous page</string>
-    <string name="official_room_next">Next page</string>
     <string name="download_manager_title">Download manager</string>
     <string name="download_manager_add">New download</string>
     <string name="download_manager_empty">No downloads yet</string>
@@ -5093,15 +5142,105 @@
     <string name="download_manager_refresh">Refresh downloads</string>
     <string name="download_manager_keep_both_action">Keep both files</string>
     <string name="download_manager_operation_failed">The action could not be completed. Check the link and destination.</string>
+    <string name="plugin_headless_title">Pro background execution</string>
+    <string name="plugin_headless_host">Host ID</string>
+    <string name="plugin_headless_fingerprint">Host proof key SHA-256 fingerprint</string>
+    <string name="plugin_headless_copy_fingerprint">Copy key fingerprint</string>
+    <string name="plugin_headless_new">New background plan</string>
+    <string name="plugin_headless_recheck">Check execution records</string>
+    <string name="plugin_headless_empty">No runs for this management account.</string>
+    <string name="plugin_headless_boundary">Approved commands can continue after all pages close. Signing out of Web management leaves approvals active. Review results or revoke access here.</string>
+    <string name="plugin_headless_path">Absolute .fsplugin path on host</string>
+    <string name="plugin_headless_plugin">Plugin ID</string>
+    <string name="plugin_headless_command">Command ID</string>
+    <string name="plugin_headless_payload">Command arguments (JSON object)</string>
+    <string name="plugin_headless_authority">Allow only the required directory and domains. The host and plugin receive these arguments. Omit passwords, tokens and package keys.</string>
+    <string name="plugin_headless_read">Read</string>
+    <string name="plugin_headless_write">Write</string>
+    <string name="plugin_headless_directory">Absolute directory on host</string>
+    <string name="plugin_headless_hosts">Domains (optional, comma separated)</string>
+    <string name="plugin_headless_validity">Authorization in seconds (60 to 86400)</string>
+    <string name="plugin_headless_trigger">Trigger</string>
+    <string name="plugin_headless_manual">Manual</string>
+    <string name="plugin_headless_timer">Run once at a scheduled time</string>
+    <string name="plugin_headless_created">Run when a named file appears</string>
+    <string name="plugin_headless_time">Run at (Unix seconds)</string>
+    <string name="plugin_headless_file">Name of the expected new file</string>
+    <string name="plugin_headless_invalid_package">Enter an absolute package path on the host, a plugin ID and a command ID.</string>
+    <string name="plugin_headless_invalid_payload">Use a JSON object within the host limit. Remove the host-provided top-level fields selection, checkpoint, interaction and event.</string>
+    <string name="plugin_headless_invalid_validity">Enter a whole number of seconds from 60 to 86400.</string>
+    <string name="plugin_headless_invalid_directory">Enter the absolute host directory for read or write access.</string>
+    <string name="plugin_headless_invalid_time">Enter a future Unix timestamp in seconds within the authorization period.</string>
+    <string name="plugin_headless_invalid_file">File creation requires read access. Enter one new filename without a path.</string>
+    <string name="plugin_headless_preview">Preview approval plan</string>
+    <string name="plugin_headless_preview_error">No matching preview. Check host paths, package signature, command declaration, account and access scope before retrying.</string>
+    <string name="plugin_headless_review">Review the host, signer and full access scope. On confirmation the host will run the command independently according to its trigger.</string>
+    <string name="plugin_headless_licensing">Licensing mode</string>
+    <string name="plugin_headless_signer">Signer fingerprint</string>
+    <string name="plugin_headless_digest">Package SHA-256</string>
+    <string name="plugin_headless_scope">Full arguments and permissions for review</string>
+    <string name="plugin_headless_authorized_until">Authorization expires (Unix seconds)</string>
+    <string name="plugin_headless_resources">Queue limit ${arg0}, memory ${arg1} bytes, calls ${arg2}, total I/O ${arg3} bytes.</string>
+    <string name="plugin_headless_more">Show more records</string>
+    <string name="plugin_headless_limits">Each run allows up to ${arg0} seconds and ${arg1} payload bytes. Up to ${arg2} commands can run concurrently.</string>
+    <string name="plugin_headless_plan">Plan ID and digest</string>
+    <string name="plugin_headless_expires">Preview expires (Unix seconds)</string>
+    <string name="plugin_headless_confirm">Approve and submit</string>
+    <string name="plugin_headless_submitted">Host accepted run ${arg0}. Check the result below.</string>
+    <string name="plugin_headless_logs_error">Could not read records. Check the host connection and sign-in status, then check again.</string>
+    <string name="plugin_headless_unknown">Outcome unconfirmed. Check the execution records before submitting again.</string>
+    <string name="plugin_headless_updated">Host confirmed the action.</string>
+    <string name="plugin_headless_checkpoint">Checkpoint saved</string>
+    <string name="plugin_headless_updated_at">Updated (Unix seconds)</string>
+    <string name="plugin_headless_result">Result digest</string>
+    <string name="plugin_headless_reason">Host reason code</string>
+    <string name="plugin_headless_proof">View headless execution proof</string>
+    <string name="plugin_headless_proof_help">Copy and save the proof as UTF-8 JSON for import into Studio. Copy the key fingerprint separately from this page to verify its origin.</string>
+    <string name="plugin_headless_copy_proof">Copy proof JSON</string>
+    <string name="plugin_headless_proof_error">The proof is unavailable or mismatched. Check the run status, host and artifact.</string>
+    <string name="plugin_headless_stop">Stop this run</string>
+    <string name="plugin_headless_disable">Disable trigger</string>
+    <string name="plugin_headless_revoke">Revoke approval</string>
+    <string name="plugin_headless_logout">Sign out of the background account</string>
+    <string name="plugin_headless_stop_help">Stop only the current run. Completed file operations will remain.</string>
+    <string name="plugin_headless_disable_help">Disable the trigger for this plan. Check any run already in progress.</string>
+    <string name="plugin_headless_revoke_help">Revoke this plan’s authorization. Future execution requires new approval.</string>
+    <string name="plugin_headless_logout_help">Sign out the current independent host account. This revokes all active plans relying on it. Your Web management session will stay open.</string>
+    <string name="plugin_headless_scheduled">Scheduled</string>
+    <string name="plugin_headless_queued">Queued</string>
+    <string name="plugin_headless_running">Running</string>
+    <string name="plugin_headless_completed">Completed</string>
+    <string name="plugin_headless_failed">Failed</string>
+    <string name="plugin_headless_stopped">Stopped</string>
+    <string name="plugin_headless_disabled">Disabled</string>
+    <string name="plugin_headless_revoked">Revoked</string>
+    <string name="plugin_headless_needs_recheck">Needs review</string>
+    <string name="plugin_headless_expired">Expired</string>
+    <string name="plugin_browser_copies_choose">Choose read-only copies</string>
+    <string name="plugin_browser_copies_scope">Choose up to 32 files, 8 MiB each and 16 MiB total. The browser creates copies in this tab without uploading files to the Runtime. This plugin can read all the copies. Closing this dialog or the plugin window clears the copies.</string>
+    <string name="plugin_browser_copies_selection">Check the files to use for this action. The plugin can still read unchecked copies in this batch, for example to detect duplicate names.</string>
+    <string name="plugin_browser_copies_failed">Could not open the copies. Check file sizes, duplicate names and plugin permissions, then try again.</string>
+    <string name="plugin_browser_copies_no_match">No action matches the checked files. Select a supported file type and number of files.</string>
+    <string name="plugin_partition_title">Manage device storage</string>
+    <string name="plugin_partition_local">Local data</string>
+    <string name="plugin_partition_database">Databases</string>
+    <string name="plugin_partition_credentials">Protected credentials</string>
+    <string name="plugin_partition_cache">Cache</string>
+    <string name="plugin_partition_automation">Workflows</string>
+    <string name="plugin_partition_sync">Sync checkpoints</string>
+    <string name="plugin_partition_clear">Clear</string>
+    <string name="plugin_partition_hint">Sizes include only device partitions of this installation or development project. Session values are released on stop.</string>
+    <string name="plugin_partition_confirm">Clear ${arg0} (${arg1}) for all accounts on this device? The plugin will stop and release its temporary session. Other persistent partitions and synced settings will remain. This cannot be undone.</string>
+    <string name="plugin_partition_error">Device storage could not be verified. Close this dialog, check the installation and device keys, and review the usage again.</string>
     <string name="plugin_storage_section_title">Storage</string>
     <string name="plugin_storage_total">Total used</string>
     <string name="plugin_storage_package">Package</string>
     <string name="plugin_storage_data">Private data</string>
     <string name="plugin_storage_clear_action">Clear data</string>
-    <string name="plugin_storage_clear_hint">Clearing data removes only the plugin’s private settings and cached files. The plugin and its permissions stay intact.</string>
+    <string name="plugin_storage_clear_hint">Clearing all data removes settings, private files, credentials, databases and automation data. You can also clear a single device partition.</string>
     <string name="plugin_storage_clear_empty_hint">No clearable private data.</string>
     <string name="plugin_storage_clear_confirm_title">Clear plugin data</string>
-    <string name="plugin_storage_clear_confirm_message">Clear private data (${arg1}) saved by “${arg0}”? Any running instance will stop first, and its private settings and cached files will be removed. The plugin and its permissions will be kept.</string>
+    <string name="plugin_storage_clear_confirm_message">Clear all data for “${arg0}” (${arg1})? The plugin will stop. Settings, private files, credentials, databases, workflows and checkpoints for all accounts on this device will be removed. Synced settings will also be marked for deletion on their respective accounts. The plugin and its permissions will remain.</string>
     <string name="plugin_storage_clear_success">Cleared private plugin data</string>
     <string name="plugin_permissions_granted_summary">${arg0} / ${arg1} granted</string>
     <string name="plugin_access_scope">Access scope</string>
@@ -5117,6 +5256,24 @@
     <string name="plugin_directory_consent_pattern">Absolute directory path or wildcard pattern</string>
     <string name="plugin_directory_consent_add_rule">Add directory rule</string>
     <string name="plugin_directory_consent_install_reason">The plugin is requesting directory access for installation or an update.</string>
+    <string name="plugin_device_metadata_only">A device rule only lets the plugin see source information. Both devices must approve access to the directory contents.</string>
+    <string name="plugin_device_send_notice">The selected device will receive this device’s ID, the directory below and the requested access level. The plugin name and ID stay on this device. You’ll confirm access here after the other device approves.</string>
+    <string name="plugin_device_send">Send request</string>
+    <string name="plugin_device_exact_directory">Absolute directory path</string>
+    <string name="plugin_device_exact_required">Choose one specific directory and remove wildcards from the path.</string>
+    <string name="plugin_remote_metadata_only">Saved rules identify the source. Reading files needs separate approval for the current connection.</string>
+    <string name="plugin_share_read_scope">Allow this plugin to read one shared item on this connection. Use its virtual name, such as /notes.txt or /reports. A shared directory includes its contents. Files cannot be changed.</string>
+    <string name="plugin_network_read_scope">Allow this plugin to read the selected S3 prefix on this connection. Requests use the account connected by the host. The plugin does not receive its credentials.</string>
+    <string name="plugin_network_create_scope">Where supported, this also allows creating new objects up to 24 KiB each. Existing objects cannot be overwritten.</string>
+    <string name="plugin_share_exact_item">Shared item</string>
+    <string name="plugin_device_incoming_title">Allow this device to access a local directory?</string>
+    <string name="plugin_device_final_title">Allow the plugin to access this device directory?</string>
+    <string name="plugin_device_plugin_name">Plugin name</string>
+    <string name="plugin_device_plugin_id">Plugin ID</string>
+    <string name="plugin_device_authenticated_id">Authenticated device ID</string>
+    <string name="plugin_device_read_create">Read and create folders and files. Each new file is limited to 24 KiB. Existing files cannot be overwritten.</string>
+    <string name="plugin_device_allow_create">Also allow new folders and files (24 KiB per file, no overwriting)</string>
+    <string name="plugin_device_lifetime">Access ends when this connection closes. A new connection requires a new request.</string>
     <string name="plugin_directory_rule_limit">You can add up to ${arg0} directory rules.</string>
     <string name="plugin_directory_rule_duplicate">A directory rule is listed more than once.</string>
     <string name="plugin_directory_rule_undeclared_endpoint">The plugin has not declared this source type.</string>
@@ -5215,4 +5372,275 @@ Issue details:
     <string name="plugin_package_authentication_failed">Plugin package authentication failed. The key may be wrong or the package may be damaged.</string>
     <string name="plugin_platform_keys_configuration_invalid">The app’s configuration for verifying official plugin packages is invalid.</string>
     <string name="plugin_directory_grants_edit_conflict">Directory access permissions changed. Reopen the editor and try again.</string>
+    <string name="directory_stream_not_supported">Directory streaming is not supported</string>
+    <string name="message_task_source_device_unavailable">The source device is unavailable</string>
+    <string name="ui_device_file_operation_failed">File operation failed</string>
+    <string name="transfer_target_device_not_connected">The target device is not connected</string>
+    <string name="ui_web_ui_login_host_notice">Sign in only to a trusted host (Runtime). Files you import or export on this browser’s device pass through the host in chunks. The host can read them. Files copied between the host and another device bypass the browser.</string>
+    <string name="rule_market_browse">Browse rule marketplace</string>
+    <string name="rule_market_browse_hint">Choose a rule, then select your own sync locations</string>
+    <string name="rule_market_preview">Preview and import</string>
+    <string name="rule_market_purchases">Purchases</string>
+    <string name="rule_market_author_label">Author</string>
+    <string name="rule_market_guide">Choose your folders and review the settings before creating a task.</string>
+    <string name="rule_market_mine_hint">Sign in to check reviews, update a rule or remove it from the marketplace.</string>
+    <string name="rule_market_purchases_hint">Sign in with the account used for purchase to view orders and get your rules again.</string>
+    <string name="rule_market_category_manual">Enter a name</string>
+    <string name="rule_market_category_input">Enter the full category name</string>
+    <string name="rule_market_market">Rule marketplace</string>
+    <string name="rule_market_mine">My publications</string>
+    <string name="rule_market_category">Category</string>
+    <string name="rule_market_unavailable">Could not open this rule. Check your connection or refresh the list to see if it is still available.</string>
+    <string name="rule_market_unpublish">Unpublish and withdraw pending version</string>
+    <string name="rule_market_unpublish_note">This rule will no longer be available for download. Saved tasks are unaffected.</string>
+    <string name="rule_market_publish">Submit for review</string>
+    <string name="rule_market_publish_note">Reviewers will receive this configuration and your public author name. Check descriptions, subfolders and filters.</string>
+    <string name="rule_market_author">Public author name</string>
+    <string name="rule_market_version">Version</string>
+    <string name="rule_market_price">Price in CNY (0 for free)</string>
+    <string name="rule_market_paid">Paid</string>
+    <string name="rule_market_popular">Downloads</string>
+    <string name="rule_market_recent">Recently updated</string>
+    <string name="rule_market_empty">No matching rules</string>
+    <string name="rule_market_failed">Could not load online rules</string>
+    <string name="rule_market_pending">In review</string>
+    <string name="rule_market_approved">Approved</string>
+    <string name="rule_market_rejected">Rejected</string>
+    <string name="rule_market_withdrawn">Withdrawn</string>
+    <string name="rule_market_not_listed">Not listed</string>
+    <string name="rule_market_listed">Listed</string>
+    <string name="rule_market_platforms">Supported systems</string>
+    <string name="rule_market_inputs">Required locations</string>
+    <string name="rule_market_estimate">Estimated locations to choose</string>
+    <string name="rule_market_risk">This mode may replace or delete files. Preview the first run.</string>
+    <string name="rule_market_new">Publish as a new rule</string>
+    <string name="rule_market_change">Update a rule or resubmit</string>
+    <string name="rule_market_sent">Submitted for review. Check My submissions for updates.</string>
+    <string name="rule_market_retry">Action unconfirmed. Check My submissions or retry the original request.</string>
+    <string name="software_browser_error">Could not open the browser. Copy this address to view the document.</string>
+    <string name="software_consent_version">Software terms · v${arg0} · Opens in browser</string>
+    <string name="sync_rule_ui_pending">Choose sync locations</string>
+    <string name="sync_rule_ui_no_files">No .fsrule files are visible in this folder</string>
+    <string name="sync_rule_ui_storage_hint">Some rule files may be hidden. Check All files access in system settings.</string>
+    <string name="sync_rule_ui_ready">Locations verified</string>
+    <string name="sync_rule_ui_checking">Checking locations…</string>
+    <string name="sync_rule_ui_unresolved">Check sync locations</string>
+    <string name="sync_rule_ui_additional">Related location</string>
+    <string name="sync_rule_ui_runtime">Run settings</string>
+    <string name="sync_rule_ui_remember_base">Folder to remember</string>
+    <string name="sync_rule_ui_suffix">Subfolder</string>
+    <string name="sync_rule_ui_suffix_hint">Leave the subfolder blank to use the selected location. Edits apply only to this import.</string>
+    <string name="sync_rule_ui_suffix_empty">Leave empty to use the selected folder</string>
+    <string name="sync_rule_ui_suffix_clear">Clear subfolder</string>
+    <string name="sync_rule_ui_suffix_append">Append variable</string>
+    <string name="sync_rule_ui_suffix_reset">Restore original</string>
+    <string name="sync_rule_ui_suffix_invalid">Use a relative path with / between folders. Avoid absolute paths, .. and unknown variables.</string>
+    <string name="sync_rule_ui_path_unavailable">Cannot access this folder. Check the location, subfolder and permissions.</string>
+    <string name="rule_market_search">Search rules</string>
+    <string name="rule_market_import_file">Import from file</string>
+    <string name="rule_market_offline_import">Try again later, or open a local .fsrule file.</string>
+    <string name="rule_market_no_items">No public sync rules yet</string>
+    <string name="rule_market_no_publications">No submissions yet</string>
+    <string name="rule_market_no_results">Try another keyword or clear the filters.</string>
+    <string name="rule_market_more">Load more rules</string>
+    <string name="rule_market_reload">Could not refresh. Showing the previous results.</string>
+    <string name="rule_market_more_failed">Could not load more rules</string>
+    <string name="rule_market_unknown_status">Review status unknown</string>
+    <string name="rule_market_reviewed">Reviewed by the marketplace. Check the locations and sync settings before creating the task.</string>
+    <string name="sync_start_hint">Choose the source, destination and how to sync your files.</string>
+    <string name="sync_start_file">Import from file</string>
+    <string name="sync_start_file_hint">Review a .fsrule file before creating a task</string>
+    <string name="sync_start_locations_hint">Manage the folders and connections used by your rules</string>
+    <string name="sync_rule_ui_menu">Sync rules</string>
+    <string name="sync_rule_ui_import">Import rule</string>
+    <string name="sync_rule_ui_variables">Default locations</string>
+    <string name="sync_rule_ui_export">Create and export rule</string>
+    <string name="sync_rule_ui_save_file">Export .fsrule</string>
+    <string name="sync_rule_ui_select_file">Choose a .fsrule file</string>
+    <string name="sync_rule_ui_update">One-way update</string>
+    <string name="sync_rule_ui_file_hint">Choose a rule file to review the source, destinations and sync settings.</string>
+    <string name="sync_rule_ui_personal">Personal rule. The marketplace has not reviewed it. Check all transfer locations and deletion risks.</string>
+    <string name="sync_rule_ui_duplicate">A task with this name exists. Importing creates a separate task and keeps the existing task and its history.</string>
+    <string name="sync_rule_ui_create">Create a new task</string>
+    <string name="sync_rule_ui_creating">This folder will be created on the first run</string>
+    <string name="sync_rule_ui_automatic">Enable the schedule and event triggers</string>
+    <string name="sync_rule_ui_first_run">Review and confirm the preview before the first run.</string>
+    <string name="sync_rule_ui_mirror">Extra files at the target can be deleted.</string>
+    <string name="sync_rule_ui_bidi">Changes and deletions can propagate to every location.</string>
+    <string name="sync_rule_ui_locations">Sync locations</string>
+    <string name="sync_rule_ui_choose">Choose location</string>
+    <string name="sync_rule_ui_location_needed">Choose a location to continue</string>
+    <string name="sync_rule_ui_remember">Remember this location for this purpose</string>
+    <string name="sync_rule_ui_defaults">Saved locations</string>
+    <string name="sync_rule_ui_defaults_hint">Default locations apply to future imports. Changing or clearing them keeps paths in existing tasks unchanged.</string>
+    <string name="sync_rule_ui_system">System folders</string>
+    <string name="sync_rule_ui_unassigned">Not set</string>
+    <string name="sync_rule_ui_change">Change location</string>
+    <string name="sync_rule_ui_clear">Clear default</string>
+    <string name="sync_rule_ui_clear_hint">You may need to choose a location again on your next import.</string>
+    <string name="sync_rule_ui_connect">Connection</string>
+    <string name="sync_rule_ui_directory">Folder</string>
+    <string name="sync_rule_ui_name">Rule name</string>
+    <string name="sync_rule_ui_description">Description</string>
+    <string name="sync_rule_ui_paths">Location expressions</string>
+    <string name="sync_rule_ui_variable">Choose variable</string>
+    <string name="sync_rule_ui_fragment">Append name component</string>
+    <string name="sync_rule_ui_custom">Custom locations</string>
+    <string name="sync_rule_ui_new">Add custom location</string>
+    <string name="sync_rule_ui_key">Variable name (without $)</string>
+    <string name="sync_rule_ui_label">Display name</string>
+    <string name="sync_rule_ui_purpose">Shared purpose</string>
+    <string name="sync_rule_ui_private">This rule only</string>
+    <string name="sync_rule_ui_default">Default location</string>
+    <string name="sync_rule_ui_overrides">System overrides</string>
+    <string name="sync_rule_ui_reset">Leave blank</string>
+    <string name="sync_rule_ui_simulation">Platform preview</string>
+    <string name="sync_rule_ui_simulate_hint">These expressions are simulated. Folders and access are checked on the receiving device during import.</string>
+    <string name="sync_rule_ui_privacy">Before exporting, check names, descriptions, subfolders and filters for personal information.</string>
+    <string name="sync_rule_ui_public">Full exported content</string>
+    <string name="sync_rule_ui_policy">Sync settings and risks</string>
+    <string name="sync_rule_ui_conditions">Schedule and conditions</string>
+    <string name="sync_rule_ui_none">None</string>
+    <string name="sync_rule_ui_missing">This task is unavailable. Return to sync management.</string>
+    <string name="sync_rule_ui_io_error">Cannot access this file or folder. Check access and try again.</string>
+    <string name="sync_rule_ui_large">The rule package exceeds the 1 MiB limit.</string>
+    <string name="sync_rule_ui_invalid">The package is incomplete or uses an unsupported format.</string>
+    <string name="sync_rule_ui_version">Unsupported package version. Check your app version.</string>
+    <string name="sync_rule_ui_integrity">The package failed its integrity check. Get a fresh copy of the original file.</string>
+    <string name="sync_rule_ui_protected">This build cannot verify the marketplace signature or license. Open the package in a supported client.</string>
+    <string name="sync_rule_ui_unsafe">Check variable names, references and paths. Remove absolute paths and private details.</string>
+    <string name="sync_rule_ui_selection">Choose a readable source folder and fixed targets in the task first. Individual file selections cannot be exported.</string>
+    <string name="sync_rule_ui_reference">This storage reference cannot be shared safely. Select the folder or connection again in the task.</string>
+    <string name="sync_rule_ui_check">Check again</string>
+    <string name="sync_rule_ui_saved">Exported to</string>
+    <string name="sync_rule_ui_save_error">Export failed. Check write access and available space.</string>
+    <string name="sync_rule_ui_mapping_warning">Task created. Some locations were not saved. Set them again in Default locations.</string>
+    <string name="sync_groups_add_source">Add source</string>
+    <string name="sync_groups_add_target">Add target</string>
+    <string name="sync_groups_add">Add group</string>
+    <string name="sync_groups_label">Group ${arg0}</string>
+    <string name="sync_groups_total">Groups ${arg0} · Sync paths ${arg1}</string>
+    <string name="sync_groups_hint">Each source syncs to every destination in its group. Groups are independent.</string>
+    <string name="sync_groups_subfolder">Subfolder in each destination</string>
+    <string name="sync_groups_auto">Use source folder name</string>
+    <string name="sync_groups_invalid_folder">Enter a relative folder such as Photos/Trips. Absolute paths and parent folders are not allowed.</string>
+    <string name="sync_groups_incomplete">Choose at least one source and destination per group, up to 64 sync paths in total.</string>
+    <string name="sync_groups_overlap">Output folders overlap. Give sources distinct subfolders or change a destination.</string>
+    <string name="sync_groups_source_conflict">A source is repeated or may be changed by another group. Check the source folders.</string>
+    <string name="sync_groups_preview">Output folders</string>
+    <string name="sync_groups_remove">Remove group</string>
+    <string name="sync_groups_edit">Edit all groups</string>
+    <string name="sync_groups_select">Select linked tasks</string>
+    <string name="sync_groups_save_fewer">Saving removes the tasks and history for removed paths. Synced files are kept. Save changes?</string>
+    <string name="sync_groups_member">Group ${arg0} · Source ${arg1} · Destination ${arg2}</string>
+    <string name="sync_groups_settings">Settings apply to all groups. Run paths separately or select all linked tasks in Sync management.</string>
+    <string name="sync_groups_choose_source">Choose source folder</string>
+    <string name="sync_groups_choose_target">Choose destination folder</string>
+    <string name="sync_groups_remove_source">Remove source</string>
+    <string name="sync_groups_remove_target">Remove destination</string>
+    <string name="sync_groups_display_name">Source folder name</string>
+    <string name="sync_groups_open">Set up multiple folders</string>
+    <string name="sync_groups_simple">Back to single path</string>
+    <string name="sync_groups_default">Uses each source folder name by default</string>
+    <string name="sync_groups_example">For example, Photos/Trips</string>
+    <string name="sync_groups_discard">This discards unsaved group changes and keeps the original source and destination.</string>
+    <string name="sync_rule_ui_network_targets">Choose an existing folder on connected network storage for each backup target.</string>
+    <string name="sync_rule_ui_review">Review export</string>
+    <string name="sync_rule_ui_edit">Continue editing</string>
+    <string name="sync_rule_ui_variables_hint">Start with a location variable. Separate folders with / and keep each name component in its own segment.</string>
+    <string name="sync_rule_ui_offline">Location unavailable. Choose again.</string>
+    <string name="sync_rule_ui_input">Import locations</string>
+    <string name="sync_rule_ui_connection_hint">Choose a connected device or network storage.</string>
+    <string name="sync_rule_ui_home">Home</string>
+    <string name="sync_rule_ui_documents">Documents</string>
+    <string name="sync_rule_ui_downloads">Downloads</string>
+    <string name="sync_rule_ui_photos">Photos</string>
+    <string name="sync_rule_ui_pictures">Pictures</string>
+    <string name="sync_rule_ui_videos">Videos</string>
+    <string name="sync_rule_ui_music">Music</string>
+    <string name="sync_rule_ui_audio">Audio</string>
+    <string name="sync_rule_ui_recordings">Recordings</string>
+    <string name="sync_rule_ui_screenshots">Screenshots</string>
+    <string name="sync_rule_ui_projects">Projects</string>
+    <string name="sync_rule_ui_archives">Archives</string>
+    <string name="sync_rule_ui_shared">Shared folder</string>
+    <string name="sync_rule_ui_temporary">Temporary folder</string>
+    <string name="sync_rule_ui_local">Local storage</string>
+    <string name="sync_rule_ui_external">External storage</string>
+    <string name="sync_rule_ui_remote">Remote device</string>
+    <string name="sync_rule_ui_network">Network storage</string>
+    <string name="sync_rule_ui_cloud">Cloud storage</string>
+    <string name="sync_rule_ui_backup">Backup location</string>
+    <string name="sync_rule_ui_sync">Sync location</string>
+    <string name="sync_rule_ui_workspace">Workspace</string>
+    <string name="sync_rule_ui_receive">Receiving folder</string>
+    <string name="sync_rule_ui_export_location">Export folder</string>
+    <string name="sync_rule_ui_device_name">Device name</string>
+    <string name="sync_rule_ui_device_type">Device type</string>
+    <string name="sync_rule_ui_os">Operating system</string>
+    <string name="sync_rule_ui_os_version">OS version</string>
+    <string name="sync_rule_ui_arch">Architecture</string>
+    <string name="sync_rule_ui_rule_name">Rule name</string>
+    <string name="sync_rule_ui_task_name">Task name</string>
+    <string name="sync_rule_ui_source_name">Source folder name</string>
+    <string name="sync_rule_ui_source_device_name">Source device name</string>
+    <string name="sync_rule_ui_target_device_name">Target device name</string>
+    <string name="agreement_privacy_cross_network">Connections across networks: Pro uses official FolderSpan rooms and signaling to coordinate native P2P connections. The Account and Online Services Privacy Policy covers room, membership and online status data. The devices exchange candidate IP addresses, ports and temporary certificate information through signaling. ICE selects a direct or relayed path, and QUIC encrypts the traffic. The peer may learn your local or public IP address and port. Configured STUN and TURN services can see connection addresses and ports. A TURN relay processes authentication credentials and traffic metadata and forwards files and messages only in encrypted form. The official signaling service does not carry file or message content. LAN device connections still use TLS.</string>
+    <string name="onboarding_share_accepted">Request accepted</string>
+    <string name="onboarding_share_declined">Request declined</string>
+    <string name="onboarding_folder_pasted">Pasted locally</string>
+    <string name="onboarding_replay">Try again</string>
+    <string name="onboarding_link_copied">Link copied (demo)</string>
+    <string name="payment_alipay">Pay with Alipay</string>
+    <string name="payment_storage_failed">Could not save your purchase. Check your device storage and try again.</string>
+    <string name="payment_refund_help">To request a refund or check its status, contact support with your original order details.</string>
+    <string name="payment_refund_review">Refund awaiting approval</string>
+    <string name="payment_refund_processing">Refund in progress</string>
+    <string name="payment_refund_manual">Checking the refund with the original payment provider</string>
+    <string name="payment_refund_unknown">Refund awaiting verification</string>
+    <string name="payment_refund_failed">This refund failed</string>
+    <string name="payment_refund_rejected">Refund request declined</string>
+    <string name="payment_full_refund">Refunded in full · ${arg0}</string>
+    <string name="payment_partial_refund">Partially refunded · ${arg0}</string>
+    <string name="payment_alipay_help">Pay once with Alipay. Return here to check your purchase.</string>
+    <string name="payment_unavailable">Purchases are unavailable. You can still download plugins you own.</string>
+    <string name="payment_waiting">Checking your payment. Please check back shortly.</string>
+    <string name="payment_unverified">Could not verify this payment. Refresh the original order.</string>
+    <string name="privacy_public_optional">Optional. You can register without a public profile.</string>
+    <string name="privacy_hide_profile">Make profile private</string>
+    <string name="privacy_show_profile">Make my profile public</string>
+    <string name="privacy_hide_description">Visitors will no longer see your public profile. Other account features remain available. Previous links and copies may still exist.</string>
+    <string name="privacy_reconfirm">The account terms and privacy policy have changed. Sign in again to review both documents and confirm overseas processing. Consent management, deletion and refund requests by email remain available.</string>
+    <string name="privacy_waiver">I reviewed the orders and terms above. I separately agree to give up the remaining benefits and lose access when my account is deleted. I can request a refund first. This choice does not request a refund or affect pending refunds, unsettled payments or statutory rights.</string>
+    <string name="privacy_waiver_intro">Review your remaining benefits. You can request a full refund for Basic membership and paid plugins within 168 hours of delivery, without giving a reason. Contact 572169725@qq.com first if needed.</string>
+    <string name="privacy_waiver_member">Basic membership</string>
+    <string name="privacy_waiver_plugin">Purchased plugin</string>
+    <string name="privacy_waiver_no_end">No fixed end date</string>
+    <string name="sync_groups_skipped">Skipped ${arg0} folders because they were duplicates or exceeded the limit of ${arg1} sync paths.</string>
+    <string name="sync_rule_ui_advanced">Advanced · Edit paths and variables</string>
+    <string name="sync_groups_section_title">Sync folder groups</string>
+    <string name="sync_groups_pair_count">${arg0} paths</string>
+    <string name="sync_groups_empty_source_hint">Choose a folder on this device, another device, or network storage</string>
+    <string name="sync_groups_empty_target_hint">Choose where files will be synced</string>
+    <string name="sync_groups_empty_backup_target_hint">Choose a saved network storage folder</string>
+    <string name="sync_groups_add_subfolder">Set destination subfolder</string>
+    <string name="sync_groups_direct_output">Writes directly into each destination</string>
+    <string name="sync_groups_primary_target">Primary</string>
+    <string name="sync_groups_preview_expand">Show all paths (${arg0})</string>
+    <string name="sync_groups_preview_collapse">Hide path preview</string>
+    <string name="sync_groups_selected_sources_title">Selected items</string>
+    <string name="sync_groups_selected_sources_count">${arg0} fixed items selected</string>
+    <string name="sync_groups_backup_network_only">Automatic backup requires saved network storage for every destination.</string>
+    <string name="sync_groups_endpoint_chooser_hint">Choose a storage location, then browse to select a folder</string>
+    <string name="sync_edit_strategy_section">Strategy &amp; filters</string>
+    <string name="sync_edit_schedule_section">Schedule, triggers &amp; execution</string>
+    <string name="sync_edit_execution_section">Execution &amp; notifications</string>
+    <string name="sync_rule_ui_needed_badge">Action needed</string>
+    <string name="sync_rule_ui_unavailable_badge">Unavailable</string>
+    <string name="ui_web_ui_storage_failed">Could not save or clear the access key. Check site storage permissions and try again.</string>
+    <string name="ui_web_ui_remember_password">Remember password</string>
+    <string name="privacy_plugin_keys">Plugin key-value sync</string>
+    <string name="privacy_plugin_keys_description">When enabled, original keys, values, versions, timestamps and deletion markers from installed plugins sync across your devices via FolderSpan servers. The servers can read them and may process them in Seoul, South Korea. Disabled plugins may still sync. This is separate from device backup and plugin network permissions. Turn it off here to stop future sync. Delete existing cloud copies separately.</string>
+    <string name="privacy_plugin_on">Enable sync</string>
+    <string name="privacy_plugin_off">Turn off sync</string>
 </resources>

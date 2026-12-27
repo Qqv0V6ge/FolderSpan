@@ -1,7 +1,6 @@
 package com.folderspan.utils
 
 import com.folderspan.test.createInMemorySettings
-import com.folderspan.ui.state.main.DrawerState
 import com.folderspan.ui.state.settings.SettingsState
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -30,18 +29,6 @@ class SettingsChangeSyncTest {
     }
 
     @Test
-    fun drawerStateDoesNotNotifyWebRtcDrawerSettings() {
-        val changedKeys = mutableListOf<String>()
-        val drawerState = DrawerState(createInMemorySettings())
-        SettingsChangeSync.setHandler { key -> changedKeys.add(key) }
-
-        drawerState.updateShowWebRtc(true)
-        drawerState.updateShowDevice(false)
-
-        assertEquals(listOf(SettingsUtils.KEY_DRAWER_SHOW_DEVICE), changedKeys)
-    }
-
-    @Test
     fun syncSnapshotChangeNotifierEmitsBookmarkAndFavoriteChanges() {
         val changes = mutableListOf<String>()
         SyncSnapshotChangeNotifier.setBookmarkHandler { changes += "bookmarks" }
@@ -53,5 +40,17 @@ class SettingsChangeSyncTest {
         SyncSnapshotChangeNotifier.onEditorSearchHistoryChanged()
 
         assertEquals(listOf("bookmarks", "favorites", "editor-search-history"), changes)
+    }
+
+    @Test
+    fun pluginEventObserverCanBeRemovedWithoutReplacingSnapshotHandler() {
+        val changes = mutableListOf<String>()
+        SyncSnapshotChangeNotifier.setBookmarkHandler { changes += "snapshot" }
+        val remove = SyncSnapshotChangeNotifier.addPluginEventHandler { changes += it }
+        SyncSnapshotChangeNotifier.onBookmarksChanged()
+        remove()
+        SyncSnapshotChangeNotifier.onBookmarksChanged()
+        assertEquals(listOf("snapshot", "bookmarks.changed", "snapshot"), changes)
+        SyncSnapshotChangeNotifier.setBookmarkHandler(null)
     }
 }

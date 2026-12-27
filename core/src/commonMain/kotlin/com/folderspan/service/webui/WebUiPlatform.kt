@@ -4,7 +4,6 @@ import com.folderspan.service.network.StoragePath
 import com.folderspan.service.network.StorageReference
 
 import com.folderspan.data.file.FileSimpleInfo
-import com.folderspan.data.file.PathInfo
 import com.folderspan.service.http.server.linkshare.LinkShareHttpRequest
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponse
 import kotlinx.serialization.EncodeDefault
@@ -20,44 +19,15 @@ const val WEB_UI_RESOURCE_LEASE_MS = 60_000L
 const val WEB_UI_POLL_TIMEOUT_MS = 25_000L
 
 @Serializable
-data class WebUiHostInfo(
-    val separator: String,
-    val home: String,
-    val cache: String,
-    val app: String,
-    val roots: List<PathInfo>,
-    val interfaces: List<com.folderspan.service.http.NetworkInterfaceInfo> = emptyList(),
-    val fingerprint: String = "",
-    val publicKey: String = "",
-    val compressionCodecs: List<Int> = emptyList(),
-    val caseInsensitive: Boolean = false,
-    val sensitivePaths: List<WebUiSensitivePath> = emptyList(),
-    val deviceId: String = "",
-    val deviceName: String = "",
-    val deviceCertificatePem: String = "",
-    val officialSignalingGateway: String = "",
-    val downloadManager: WebUiDownloadCapability? = null,
-)
-
-@Serializable
 data class WebUiDownloadCapability(
     val version: Int,
     val destinations: List<String> = emptyList(),
-    val deviceRelay: Boolean = false,
     val requestOptions: Boolean = false,
     val maxConnections: Int = 8,
     val conflictModes: Boolean = false,
     val sourceProbe: Boolean = false,
     val cloudDestinations: Boolean = false,
 )
-
-@Serializable
-internal data class WebUiOfficialSignalingOpen(val gatewayUrl: String, val headers: Map<String, String>) {
-    override fun toString(): String = "WebUiOfficialSignalingOpen(<redacted>)"
-}
-
-@Serializable
-internal data class WebUiOfficialSignalingFrame(val text: String)
 
 @Serializable
 data class WebUiPathRequest(val path: String)

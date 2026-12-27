@@ -102,7 +102,6 @@ internal class WebUiDownloadClient private constructor(
     internal val connection: WebUiManagementConnection,
     val destinations: List<String>,
     val hostLabel: String,
-    val supportsDeviceRelay: Boolean,
     val supportsRequestOptions: Boolean,
     val maximumConnections: Int,
     val supportsConflictModes: Boolean,
@@ -224,7 +223,7 @@ internal class WebUiDownloadClient private constructor(
             if (!WebUiAttachment.hasSession || connection.closed.isCompleted) return null
             val label = listOf(host.deviceName, target.origin).filter { it.isNotBlank() }.joinToString(" · ")
             return WebUiDownloadClient(
-                target, connection, capability.destinations, label, capability.deviceRelay, capability.requestOptions,
+                target, connection, capability.destinations, label, capability.requestOptions,
                 capability.maxConnections, capability.conflictModes, capability.sourceProbe,
                 capability.cloudDestinations,
             )

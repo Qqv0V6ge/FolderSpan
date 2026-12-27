@@ -20,7 +20,8 @@ import kotlinx.serialization.protobuf.ProtoNumber
 internal const val DEVICE_SESSION_RPC_CONNECT = "Connect"
 internal const val DEVICE_SESSION_RPC_IDENTIFY = "Identify"
 internal const val DEVICE_SESSION_RPC_THEME = "Theme"
-internal const val DEVICE_SESSION_RPC_WEBRTC_ICE = "WebRtcIce"
+internal const val DEVICE_SESSION_RPC_SCOPED_DIRECTORY = "ScopedDirectoryV1"
+internal const val DEVICE_SESSION_RPC_SCOPED_SHARE_READ = "ShareReadV1"
 internal const val DEVICE_SESSION_RPC_LIST_PATH = "ListPath"
 internal const val DEVICE_SESSION_RPC_ROOT_PATHS = "RootPaths"
 internal const val DEVICE_SESSION_RPC_DIRECTORIES = "Directories"
@@ -38,7 +39,6 @@ internal const val DEVICE_SESSION_RPC_SUBSCRIBE_TRANSFER_FEEDBACK = "SubscribeTr
 internal const val DEVICE_SESSION_RPC_TRANSFER_FEEDBACK = "TransferFeedback"
 internal const val DEVICE_SESSION_RPC_GET_FILE_BY_PATH = "GetFileByPath"
 internal const val DEVICE_SESSION_RPC_DOWNLOAD_PUBLICATION_SUPPORTED = "DownloadPublicationIdentitySupported"
-internal const val DEVICE_SESSION_RPC_WEBRTC_DOWNLOAD_RELAY_TARGET = "WebRtcDownloadRelayTarget"
 internal const val DEVICE_SESSION_RPC_BIND_DOWNLOAD_DIRECTORY = "BindDownloadDirectory"
 internal const val DEVICE_SESSION_RPC_DOWNLOAD_TARGET_EXISTS = "DownloadTargetExists"
 internal const val DEVICE_SESSION_RPC_CREATE_DOWNLOAD_STAGE = "CreateDownloadStageWithIdentity"
@@ -80,14 +80,12 @@ internal const val DEVICE_SESSION_RPC_INTERNAL = 5
 internal const val DEVICE_SESSION_RPC_RATE_LIMITED = 6
 internal const val DEVICE_SESSION_RPC_CONFLICT = 7
 
-@Serializable
-internal data class DeviceSessionIceQuery(val connectionAttemptId: String, val negotiation: Int)
-
 internal fun isDeviceSessionRpcAllowedBeforeAuthorization(method: String): Boolean {
     return method == DEVICE_SESSION_RPC_CONNECT || method == DEVICE_SESSION_RPC_IDENTIFY
 }
 
 private val deviceSessionTransferMethods = setOf(
+    DEVICE_SESSION_RPC_SCOPED_DIRECTORY, DEVICE_SESSION_RPC_SCOPED_SHARE_READ,
     DEVICE_SESSION_RPC_ROOT_PATHS, DEVICE_SESSION_RPC_LIST_PATH, DEVICE_SESSION_RPC_PATH_EXISTS,
     DEVICE_SESSION_RPC_CREATE_DIRECTORY, DEVICE_SESSION_RPC_DELETE_DIRECTORY, DEVICE_SESSION_RPC_CREATE_FOLDERS,
     DEVICE_SESSION_RPC_CREATE_EMPTY_DIRECTORIES, DEVICE_SESSION_RPC_CREATE_FILES, DEVICE_SESSION_RPC_RENAME,
@@ -99,7 +97,8 @@ private val deviceSessionTransferMethods = setOf(
 internal fun isDeviceSessionTransferRpc(method: String): Boolean = method in deviceSessionTransferMethods
 
 internal fun isDeviceShareSessionRpcAllowed(method: String): Boolean {
-    return method == DEVICE_SESSION_RPC_ROOT_PATHS || method == DEVICE_SESSION_RPC_LIST_PATH ||
+    return method == DEVICE_SESSION_RPC_SCOPED_SHARE_READ ||
+        method == DEVICE_SESSION_RPC_ROOT_PATHS || method == DEVICE_SESSION_RPC_LIST_PATH ||
         method == DEVICE_SESSION_RPC_SUBSCRIBE_TRANSFER_FEEDBACK || method == DEVICE_SESSION_RPC_TRANSFER_FEEDBACK
 }
 
@@ -158,6 +157,8 @@ internal data class DeviceSessionConnectResponse(
     @ProtoNumber(3) val recommendedChunkBytes: Int,
     @ProtoNumber(4) val archiveCapabilities: FolderSpanArchiveStreamCapabilities,
     @ProtoNumber(5) val supportsTransferFeedback: Boolean = false,
+    // Field 6 already denotes a different sharing capability on the 2.1 wire.
+    @ProtoNumber(7) val supportsScopedShareRead: Boolean = false,
 ) {
     init {
         require(maxFileStreams > 0) { "maxFileStreams must be positive" }

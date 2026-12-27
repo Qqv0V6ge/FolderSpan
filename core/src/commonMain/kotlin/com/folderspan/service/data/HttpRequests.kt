@@ -1,8 +1,5 @@
 package com.folderspan.service.data
 
-import com.folderspan.service.account.AccountDeviceProof
-import com.folderspan.service.http.tls.DeviceIdentityProof
-
 import com.folderspan.data.main.device.DeviceConnectType
 import com.folderspan.ui.state.file.DrawerBookmarkType
 import com.folderspan.ui.state.file.FileShareStatus
@@ -160,33 +157,6 @@ enum class DeviceConnectAuthorizationMode {
     STANDARD,
     ACCOUNT_DEVICE,
 }
-
-@OptIn(ExperimentalSerializationApi::class)
-@Serializable
-enum class DeviceSessionBootstrapAuthorizationType {
-    UNSPECIFIED,
-    WEB_RTC_PREAPPROVED,
-}
-
-@OptIn(ExperimentalSerializationApi::class)
-@Serializable
-data class DeviceSessionBootstrapAuthorization(
-    @ProtoNumber(1) val type: DeviceSessionBootstrapAuthorizationType,
-    @ProtoNumber(2) val opaqueAuthorization: String,
-    @ProtoNumber(3) val connectionAttemptId: String,
-)
-
-@OptIn(ExperimentalSerializationApi::class)
-@Serializable
-data class DeviceConnectRequest(
-    @ProtoNumber(1) val device: SocketDevice,
-    @ProtoNumber(2) val shareNonce: String = "",
-    @ProtoNumber(3) val authorizationMode: DeviceConnectAuthorizationMode,
-    @ProtoNumber(4) val accountDeviceProof: AccountDeviceProof? = null,
-    @ProtoNumber(5) val identityProof: DeviceIdentityProof? = null,
-    @ProtoNumber(6) val bootstrapAuthorization: DeviceSessionBootstrapAuthorization? = null,
-    @ProtoNumber(7) val downloadDeliveryOnly: Boolean = false,
-)
 
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable

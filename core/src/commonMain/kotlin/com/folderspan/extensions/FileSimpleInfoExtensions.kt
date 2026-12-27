@@ -37,10 +37,3 @@ internal fun FileSimpleInfo.withSharedProtocol(root: FileSimpleInfo): FileSimple
         protocolId = root.protocolId,
     )
 }
-
-internal fun FileSimpleInfo.normalizeWebRtcRemoteProtocolId(remoteId: String): FileSimpleInfo {
-    if (protocol != FileProtocol.Device || remoteId.isBlank() || protocolId == remoteId) {
-        return this
-    }
-    return withCopy(protocolId = remoteId)
-}

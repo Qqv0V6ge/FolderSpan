@@ -35,11 +35,6 @@ class WebUiWireTest {
             WebUiDownloadCapability(version = 1, destinations = listOf("local", "network")),
             WebUiPlatformClient.json.decodeFromString<WebUiHostInfo>(newHost).downloadManager,
         )
-        val relayHost = oldHost.dropLast(1) + ""","downloadManager":{"version":1,"destinations":["device"],"deviceRelay":true}}"""
-        assertEquals(
-            WebUiDownloadCapability(version = 1, destinations = listOf("device"), deviceRelay = true),
-            WebUiPlatformClient.json.decodeFromString<WebUiHostInfo>(relayHost).downloadManager,
-        )
         val optionsHost = newHost.replace("\"version\":1", "\"version\":1,\"requestOptions\":true")
         assertTrue(WebUiPlatformClient.json.decodeFromString<WebUiHostInfo>(optionsHost).downloadManager!!.requestOptions)
         val cloudHost = newHost.replace("\"version\":1", "\"version\":1,\"cloudDestinations\":true")
@@ -112,11 +107,5 @@ class WebUiWireTest {
         assertFalse(isWebUiCommandRoute("GET", "https://foreign.example/api/web-ui/platform/files"))
         assertTrue(isWebUiCommandRoute("POST", "$WEB_UI_PLATFORM_PATH/files/create"))
         assertTrue(isWebUiCommandRoute("POST", "$WEB_UI_PLATFORM_PATH/compression"))
-        val relay = "$WEB_UI_PLATFORM_PATH/devices/download-relay"
-        assertTrue(isWebUiCommandRoute("POST", relay))
-        assertTrue(isWebUiCommandRoute("GET", "$relay?handle=relay&operation=read"))
-        assertTrue(isWebUiCommandRoute("PUT", "$relay?handle=relay&operation=write"))
-        assertTrue(isWebUiCommandRoute("GET", "$relay?handle=relay&operation=bind"))
-        assertTrue(isWebUiCommandRoute("DELETE", "$relay?handle=relay"))
     }
 }

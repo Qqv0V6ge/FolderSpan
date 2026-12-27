@@ -9,6 +9,7 @@ import com.folderspan.ui.components.drawer.MoreOptionsDropdown
 import com.folderspan.ui.navigation.AppRoute
 import com.folderspan.ui.navigation.AppRoutePayloadStore
 import com.folderspan.ui.navigation.MutableAppNavigator
+import com.folderspan.ui.screen.main.additionalDeviceTool
 import com.folderspan.ui.screen.main.NotificationDetailScreen
 import com.folderspan.ui.screen.main.openLocalNotification
 import com.folderspan.ui.screen.network.form.addedStorageProtocols
@@ -40,7 +41,7 @@ class NoProIntegrationTest : ChineseLocalizationTest() {
             assertEquals(notification, screen.notification)
             assertNull(proFeedbackScreen())
             assertNull(proManualDataSyncScreen())
-            assertNull(proWebRtcRoomManageScreen())
+            assertNull(additionalDeviceTool(navigator))
             assertNull(appDrawerAccountHeaderClickRoute())
         } finally {
             navigator.popToRoot()
@@ -67,6 +68,6 @@ class NoProIntegrationTest : ChineseLocalizationTest() {
         onNodeWithTag("about-software-check").assertDoesNotExist()
         onNodeWithTag("about-software-history").assertDoesNotExist()
         onNodeWithTag("about-software-user-agreement").performScrollTo().performClick()
-        onNodeWithText(AppStrings.ui_got_it).assertIsDisplayed()
+        onNodeWithTag("about-software-privacy-policy").performScrollTo().performClick()
     }
 }

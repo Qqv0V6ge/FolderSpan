@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.folderspan.PlatformType
+import com.folderspan.pluginTaskCenterItems
 import com.folderspan.data.StatusEnum
 import com.folderspan.data.file.toIcon
 import com.folderspan.data.main.device.DeviceType
@@ -39,6 +40,7 @@ import com.folderspan.ui.state.file.UrlDownloadStatus
 import com.folderspan.ui.state.file.managedDownloadId
 import com.folderspan.ui.state.file.taskCenterEntry
 import com.folderspan.ui.state.main.Task
+import com.folderspan.ui.state.main.isPluginTransfer
 import com.folderspan.ui.state.main.TaskState
 import com.folderspan.ui.state.main.TaskType
 import com.folderspan.ui.navigation.AppScreenRoute
@@ -170,12 +172,20 @@ object TaskListScreen : AppScreenRoute {
             buildTaskListSnapshot((live + historyTasks).distinctBy { it.key })
         }
         val tasks = taskListSnapshot.tasks
+        val pluginItems = pluginTaskCenterItems()
+        val pluginCenter = remember(pluginItems) { PluginTaskCenter(pluginItems) }
+        val computations = pluginCenter.computations
+        val filteredComputations = remember(computations, selectedFilter) {
+            computations.filter { selectedFilter == null || it.status == selectedFilter }
+        }
         val loadedHistory = history?.items.orEmpty()
-        val totalTaskCount = historyCounts?.let { tasks.size - loadedHistory.size + it.completed + it.cancelled }
-            ?: tasks.size.toLong()
-        val totalFailureCount = historyCounts?.let { counts ->
+        val totalTaskCount = (historyCounts?.let { tasks.size - loadedHistory.size + it.completed + it.cancelled }
+            ?: tasks.size.toLong()) + computations.size
+        val totalLoadingCount = taskListSnapshot.loadingCount + computations.count { it.status == StatusEnum.LOADING }
+        val totalPauseCount = taskListSnapshot.pauseCount + computations.count { it.status == StatusEnum.PAUSE }
+        val totalFailureCount = (historyCounts?.let { counts ->
             taskListSnapshot.failureCount - loadedHistory.count { it.status == UrlDownloadStatus.Cancelled } + counts.cancelled
-        } ?: taskListSnapshot.failureCount.toLong()
+        } ?: taskListSnapshot.failureCount.toLong()) + computations.count { it.status == StatusEnum.FAILURE }
 
         val failureCountInputs = tasks.map { task ->
             TaskFailureCountInput(
@@ -262,7 +272,7 @@ object TaskListScreen : AppScreenRoute {
             }
         }
         val canResumeSelectedTasks = remember(selectedTaskItems) {
-            selectedTaskItems.any { item -> item.status == StatusEnum.PAUSE }
+            selectedTaskItems.any { item -> item.status == StatusEnum.PAUSE && !item.isPluginTransfer }
         }
         val canContinueSelectedTasks = remember(selectedTaskItems, taskRecoverySnapshot.canContinueByKey) {
             selectedTaskItems.any { task -> taskRecoverySnapshot.canContinueByKey[task.key] == true }
@@ -283,7 +293,7 @@ object TaskListScreen : AppScreenRoute {
                         if (selectionMode) {
                             Text(AppStrings.ui_arg0_items_selected.format(arg0 = (selectedTasks.size).toString()))
                         } else {
-                            Text(if (tasks.isEmpty()) AppStrings.ui_task_management else AppStrings.ui_task_management_arg0.format(arg0 = totalTaskCount.toString()))
+                            Text(if (totalTaskCount == 0L) AppStrings.ui_task_management else AppStrings.ui_task_management_arg0.format(arg0 = totalTaskCount.toString()))
                         }
                     },
                     navigationIcon = {
@@ -355,7 +365,7 @@ object TaskListScreen : AppScreenRoute {
                             FloatingActionButton(
                                 onClick = {
                                     selectedTaskItems.forEach { task ->
-                                        if (task.status == StatusEnum.PAUSE) {
+                                        if (task.status == StatusEnum.PAUSE && !task.isPluginTransfer) {
                                             taskState.requestResume(task)
                                         }
                                     }
@@ -423,7 +433,7 @@ object TaskListScreen : AppScreenRoute {
                         },
                         shape = SegmentedButtonDefaults.itemShape(index = 1, count = 4)
                     ) {
-                        Text(AppStrings.ui_executing_arg0.format(arg0 = (taskListSnapshot.loadingCount).toString()))
+                        Text(AppStrings.ui_executing_arg0.format(arg0 = totalLoadingCount.toString()))
                     }
                     SegmentedButton(
                         selected = selectedFilter == StatusEnum.PAUSE,
@@ -432,7 +442,7 @@ object TaskListScreen : AppScreenRoute {
                         },
                         shape = SegmentedButtonDefaults.itemShape(index = 2, count = 4)
                     ) {
-                        Text(AppStrings.ui_pause_arg0.format(arg0 = (taskListSnapshot.pauseCount).toString()))
+                        Text(AppStrings.ui_pause_arg0.format(arg0 = totalPauseCount.toString()))
                     }
                     SegmentedButton(
                         selected = selectedFilter == StatusEnum.FAILURE,
@@ -450,11 +460,17 @@ object TaskListScreen : AppScreenRoute {
                         .weight(1f)
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 8.dp),
-                    isEmpty = filteredTasks.isEmpty() && history?.loading != true && history?.failed != true,
+                    isEmpty = filteredTasks.isEmpty() && filteredComputations.isEmpty() &&
+                        history?.loading != true && history?.failed != true,
                     appendState = history?.appendState ?: PageAppendState.Idle,
                     onLoadMore = history?.let { paging -> { if (paging.hasNext) paging.loadMore() } },
                     onRetryAppend = history?.let { paging -> paging::loadMore },
                 ) {
+                    items(filteredComputations) { item ->
+                        key(item.pluginId, item.ref) {
+                            PluginComputationCard(item, selectionMode, Modifier.padding(4.dp))
+                        }
+                    }
                     items(filteredTasks, key = { item -> item.key }) { task ->
                         val canContinueTask = taskRecoverySnapshot.canContinueByKey[task.key] == true
                         val failureCountInput = failureCountInputByTaskKey.getValue(task.key)
@@ -463,6 +479,7 @@ object TaskListScreen : AppScreenRoute {
                             ?: 0
                         TaskListItem(
                             task = task,
+                            pluginItem = pluginCenter.transferFor(task),
                             canContinueTask = canContinueTask,
                             failedResultCount = failedResultCount,
                             onClick = { clickedTask ->
@@ -510,6 +527,7 @@ object TaskListScreen : AppScreenRoute {
 @Composable
 private fun TaskListItem(
     task: Task,
+    pluginItem: PluginTaskItem?,
     canContinueTask: Boolean,
     failedResultCount: Int,
     onClick: (Task) -> Unit,
@@ -615,6 +633,12 @@ private fun TaskListItem(
                     // 中间：任务信息
                     Column(modifier = Modifier.weight(1f)) {
                         task.ToTitle(style = typography.titleMedium)
+                        task.values["pluginSubmitter"]?.let { id ->
+                            Text(id, style = typography.labelSmall, color = supportingContentColor)
+                        }
+                        if (pluginItem == null && task.isPluginTransfer && task.status == StatusEnum.PAUSE) {
+                            Text(AppStrings.plugin_task_resume_hint, style = typography.bodySmall, color = supportingContentColor)
+                        }
                         Spacer(Modifier.height(4.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             task.protocol.toIcon(
@@ -638,6 +662,7 @@ private fun TaskListItem(
                 }
 
                 // 操作按钮行（非选择模式时显示）
+                if (!selectionMode && pluginItem != null) PluginTaskControls(pluginItem)
                 if (!selectionMode && task.managedDownloadId != null) {
                     TextButton(onClick = { onClick(task) }, modifier = Modifier.align(Alignment.End)) {
                         Text(AppStrings.download_manager_title)
@@ -669,7 +694,7 @@ private fun TaskListItem(
                                 }
                             }
 
-                            StatusEnum.PAUSE if task.taskType != TaskType.Download -> {
+                            StatusEnum.PAUSE if task.taskType != TaskType.Download && !task.isPluginTransfer -> {
                                 FilledTonalButton(
                                     onClick = { onResume(task) },
                                     modifier = Modifier.weight(1f),
@@ -688,7 +713,7 @@ private fun TaskListItem(
                                 }
                             }
 
-                            StatusEnum.FAILURE if canContinueTask -> {
+                            StatusEnum.FAILURE if canContinueTask && !task.isPluginTransfer -> {
                                 FilledTonalButton(
                                     onClick = { onContinue(task) },
                                     modifier = Modifier.weight(1f),

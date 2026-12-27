@@ -114,8 +114,8 @@ class FileStateCopyRouteTest : ChineseLocalizationTest() {
     }
 
     @Test
-    fun browserWebRtcMultiZipPlanUsesSingleArchiveAndUniqueRootNames() {
-        val plan = buildWebRtcBrowserMultiZipPlan(
+    fun browserMultiZipPlanUsesSingleArchiveAndUniqueRootNames() {
+        val plan = buildBrowserMultiZipPlan(
             sources = listOf(
                 file("/remote/a.txt", "a.txt"),
                 file("/other/a.txt", "a.txt"),
@@ -127,8 +127,8 @@ class FileStateCopyRouteTest : ChineseLocalizationTest() {
     }
 
     @Test
-    fun webRtcTransferProgressTextIncludesSpeedAndRemainingTime() {
-        val text = buildWebRtcTransferProgressText(
+    fun transferProgressTextIncludesSpeedAndRemainingTime() {
+        val text = buildTransferProgressText(
             transferredBytes = 512L * 1024L,
             totalBytes = 1024L * 1024L,
             chunkSize = 256 * 1024,
@@ -142,14 +142,14 @@ class FileStateCopyRouteTest : ChineseLocalizationTest() {
     }
 
     @Test
-    fun webRtcZipTotalBytesIgnoresDirectoriesAndNegativeSizes() {
+    fun browserZipTotalBytesIgnoresDirectoriesAndNegativeSizes() {
         val files = listOf(
             file("/remote/a.txt", "a.txt").withCopy(size = 512L),
             file("/remote/bad.bin", "bad.bin").withCopy(size = -1L),
             file("/remote/folder", "folder").withCopy(isDirectory = true, size = 4_096L),
         )
 
-        assertEquals(512L, webRtcZipTotalFileBytes(files))
+        assertEquals(512L, browserZipTotalFileBytes(files))
     }
 
     private fun file(path: String, name: String): FileSimpleInfo =

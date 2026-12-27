@@ -16,7 +16,6 @@ import com.folderspan.service.message.DeviceConversationSummary
 import com.folderspan.service.message.DeviceMessageDirection
 import com.folderspan.service.message.DeviceMessageEndpointIdentity
 import com.folderspan.service.message.DeviceMessageLiveEndpoint
-import com.folderspan.service.message.DeviceMessageMetadata
 import com.folderspan.service.message.DeviceMessagePersistenceException
 import com.folderspan.service.message.DeviceMessageStatus
 import com.folderspan.service.message.DeviceMessageStore
@@ -39,10 +38,6 @@ import com.folderspan.service.http.archive.FolderSpanArchiveTransferResult
 import com.folderspan.service.http.archive.FolderSpanArchiveWriteRequest
 import com.folderspan.service.operation.HttpTransferStatus
 import com.folderspan.service.path.DevicePathEntries
-import com.folderspan.service.webrtc.WEB_RTC_DEVICE_SESSION_CHANNEL_LABEL
-import com.folderspan.service.webrtc.WebRtcDeviceSessionByteChannel
-import com.folderspan.service.webrtc.models.WebRtcDataChannel
-import com.folderspan.service.webrtc.models.WebRtcDataChannelState
 import com.folderspan.test.runSuspendTest
 import com.folderspan.ui.state.file.DrawerBookmark
 import com.folderspan.ui.state.file.DrawerBookmarkType
@@ -55,13 +50,9 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.single
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -111,7 +102,7 @@ class DeviceSessionSymmetricControlTest {
     }
 
     @Test
-    fun publicClientBehaviorMatchesContinuousAndWebRtcCarriers() = runSuspendTest {
+    fun publicClientBehaviorMatchesContinuousAndFragmentedStreams() = runSuspendTest {
         TestDeviceSessionCarrier.entries.forEach { carrier ->
             DeviceSessionPeerTestPair(carrier).use { client, server ->
                 val clients = createDeviceSessionClients(
@@ -937,7 +928,7 @@ private suspend fun createTestSessionMessageSide(
 
 private enum class TestDeviceSessionCarrier {
     ContinuousByteStream,
-    WebRtcDataChannel,
+    FragmentedBytes,
 }
 
 private class DeviceSessionPeerTestPair(
@@ -950,7 +941,7 @@ private class DeviceSessionPeerTestPair(
     )
 
     suspend fun <T> use(block: suspend (DeviceSessionPeer, DeviceSessionPeer) -> T): T = coroutineScope {
-        val (clientChannel, serverChannel) = createChannels(this)
+        val (clientChannel, serverChannel) = createChannels()
         val client = DeviceSessionPeer(
             transport = DeviceSessionTransport(clientChannel, plan, plan, isClient = true),
             receivePlan = plan,
@@ -971,71 +962,19 @@ private class DeviceSessionPeerTestPair(
         }
     }
 
-    private fun createChannels(scope: CoroutineScope): Pair<DeviceSessionByteChannel, DeviceSessionByteChannel> {
-        return when (carrier) {
-            TestDeviceSessionCarrier.ContinuousByteStream -> {
-                val clientToServer = Channel<ByteArray>(Channel.UNLIMITED)
-                val serverToClient = Channel<ByteArray>(Channel.UNLIMITED)
-                Pair(
-                    TestDeviceSessionByteChannel(serverToClient, clientToServer),
-                    TestDeviceSessionByteChannel(clientToServer, serverToClient),
-                )
-            }
-            TestDeviceSessionCarrier.WebRtcDataChannel -> {
-                val client = TestSessionDataChannel()
-                val server = TestSessionDataChannel()
-                client.connect(server)
-                server.connect(client)
-                Pair(
-                    WebRtcDeviceSessionByteChannel(client, scope),
-                    WebRtcDeviceSessionByteChannel(server, scope),
-                )
-            }
-        }
-    }
-}
-
-private class TestSessionDataChannel : WebRtcDataChannel {
-    private val incoming = Channel<ByteArray>(capacity = 512)
-    private val openEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    private val closeEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    private var peer: TestSessionDataChannel? = null
-    private var open = true
-
-    override val label: String = WEB_RTC_DEVICE_SESSION_CHANNEL_LABEL
-    override val state: WebRtcDataChannelState
-        get() = if (open) WebRtcDataChannelState.Open else WebRtcDataChannelState.Closed
-    override val bufferedAmount: Long = 0L
-    override val onOpen: Flow<Unit> = openEvents.asSharedFlow()
-    override val onClose: Flow<Unit> = closeEvents.asSharedFlow()
-    override val onMessage: Flow<ByteArray> = incoming.receiveAsFlow()
-
-    fun connect(peer: TestSessionDataChannel) {
-        this.peer = peer
-    }
-
-    override fun send(data: ByteArray): Boolean {
-        if (!open) return false
-        val target = peer?.takeIf { it.open } ?: return false
-        return target.incoming.trySend(data.copyOf()).isSuccess
-    }
-
-    override fun close() {
-        closeLocal(notifyPeer = true)
-    }
-
-    private fun closeLocal(notifyPeer: Boolean) {
-        if (!open) return
-        open = false
-        incoming.close()
-        closeEvents.tryEmit(Unit)
-        if (notifyPeer) peer?.closeLocal(notifyPeer = false)
+    private fun createChannels(): Pair<DeviceSessionByteChannel, DeviceSessionByteChannel> {
+        val clientToServer = Channel<ByteArray>(64)
+        val serverToClient = Channel<ByteArray>(64)
+        val maxRead = if (carrier == TestDeviceSessionCarrier.FragmentedBytes) 127 else Int.MAX_VALUE
+        return TestDeviceSessionByteChannel(serverToClient, clientToServer, maxRead) to
+            TestDeviceSessionByteChannel(clientToServer, serverToClient, maxRead)
     }
 }
 
 private class TestDeviceSessionByteChannel(
     private val incoming: Channel<ByteArray>,
     private val outgoing: Channel<ByteArray>,
+    private val maxRead: Int = Int.MAX_VALUE,
 ) : DeviceSessionByteChannel {
     private var current = ByteArray(0)
     private var currentOffset = 0
@@ -1045,7 +984,7 @@ private class TestDeviceSessionByteChannel(
             current = incoming.receiveCatching().getOrNull() ?: return -1
             currentOffset = 0
         }
-        val count = minOf(length, current.size - currentOffset)
+        val count = minOf(length, current.size - currentOffset, maxRead)
         current.copyInto(buffer, destinationOffset = offset, startIndex = currentOffset, endIndex = currentOffset + count)
         currentOffset += count
         return count
