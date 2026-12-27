@@ -213,8 +213,8 @@ class UrlDownloadManagerLayoutTest : ChineseLocalizationTest() {
             onNodeWithText(AppStrings.download_manager_pause).performClick()
             assertEquals(listOf("running"), paused)
             onNodeWithTag("downloadDetailPane").assertDoesNotExist()
+            assertTrue(second.top >= first.bottom && second.left == first.left && second.right == first.right)
             if (width >= 840) {
-                assertTrue(second.left > first.right && first.top == second.top)
                 runningRow.performClick()
                 val pane = onNodeWithTag("downloadDetailPane").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
                 assertTrue(pane.left > runningRow.fetchSemanticsNode().boundsInRoot.right && pane.right == width.toFloat())
@@ -224,8 +224,6 @@ class UrlDownloadManagerLayoutTest : ChineseLocalizationTest() {
                 onNodeWithTag("closeDownloadDetails").performClick()
                 onNodeWithTag("downloadDetailPane").assertDoesNotExist()
                 assertEquals(first, runningRow.fetchSemanticsNode().boundsInRoot)
-            } else {
-                assertTrue(second.top >= first.bottom && first.left == second.left)
             }
             onRoot().saveScreenshot("queue-${width}x800")
             queue.performClick()
@@ -246,8 +244,8 @@ class UrlDownloadManagerLayoutTest : ChineseLocalizationTest() {
     }
 
     @Test
-    fun historyFitsOneTwoOrThreeItemsPerRowAndOpensTheChosenDestination() {
-        for ((width, columns) in listOf(360 to 1, 1280 to 2, 1660 to 3)) {
+    fun historyStaysInOneColumnAndOpensTheChosenDestination() {
+        for (width in listOf(360, 1280, 1660)) {
             runSkikoComposeUiTest(size = Size(width.toFloat(), 830f)) {
                 val base = downloadItems()
                 val saved = base.last()
@@ -269,9 +267,9 @@ class UrlDownloadManagerLayoutTest : ChineseLocalizationTest() {
                 val bounds = historyIds.map { id ->
                     onNodeWithTag("download-row:$id").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
                 }
-                assertTrue(bounds.take(columns).all { it.top == bounds.first().top })
-                assertTrue(bounds.take(columns).zipWithNext().all { (left, right) -> left.right < right.left })
-                assertTrue(bounds[columns].top >= bounds.first().bottom)
+                assertTrue(bounds.zipWithNext().all { (above, below) ->
+                    below.top >= above.bottom && below.left == above.left && below.right == above.right
+                })
 
                 onRoot().saveScreenshot("history-${width}x830")
                 val openFirst = hasText(AppStrings.ui_open) and hasAnyAncestor(hasTestTag("download-row:done"))
