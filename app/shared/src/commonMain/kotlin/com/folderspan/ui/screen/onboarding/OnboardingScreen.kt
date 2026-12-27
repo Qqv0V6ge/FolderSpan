@@ -92,6 +92,7 @@ class OnboardingScreen(
                         page = page,
                         pageNumber = pageIndex + 1,
                         pageCount = pages.size,
+                        hasTopBar = forceView,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -120,6 +121,7 @@ private fun OnboardingPageContent(
     page: OnboardingPage,
     pageNumber: Int,
     pageCount: Int,
+    hasTopBar: Boolean,
     modifier: Modifier = Modifier,
 ) {
     var selectedStepIndex by rememberSaveable(page.key) {
@@ -176,7 +178,7 @@ private fun OnboardingPageContent(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = horizontalPadding, vertical = 16.dp),
+                    .padding(start = horizontalPadding, end = horizontalPadding, top = if (hasTopBar) 0.dp else 16.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(24.dp),
                 horizontalAlignment = Alignment.Start
             ) {

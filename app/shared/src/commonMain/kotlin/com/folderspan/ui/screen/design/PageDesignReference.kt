@@ -342,7 +342,7 @@ private fun FileListPaneWidget(
             text = text.listTitle,
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier
-                .padding(16.dp)
+                .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
                 .semantics { heading() },
         )
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -452,7 +452,7 @@ private fun FileDetailPaneWidget(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(24.dp),
+        contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

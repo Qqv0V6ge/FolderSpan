@@ -107,6 +107,7 @@ import com.folderspan.ui.state.file.UrlDownloadManager
 import com.folderspan.ui.state.file.UrlDownloadStatus
 import com.folderspan.utils.WindowSizeClass
 import com.folderspan.utils.calculateWindowSizeClass
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.folderspan.ui.state.main.MainState
 import io.ktor.http.Url
@@ -511,7 +512,7 @@ internal fun DownloadDraft(
                 modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                     .padding(horizontal = 12.dp),
             ) {
-                DownloadFormSection(AppStrings.download_manager_source_section, Icons.Default.Link) {
+                DownloadFormSection(AppStrings.download_manager_source_section, Icons.Default.Link, topPadding = 0.dp) {
                     if (wide) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             linkField(Modifier.weight(2f))
@@ -663,9 +664,10 @@ private fun DownloadDraftBottomBar(
 private fun DownloadFormSection(
     title: String,
     icon: ImageVector,
+    topPadding: Dp = 12.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = topPadding, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.width(10.dp))

@@ -682,7 +682,7 @@ private fun TaskResultSummary(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = TaskResultTokens.spacingSm),
+            .padding(bottom = TaskResultTokens.spacingSm),
         horizontalArrangement = Arrangement.spacedBy(TaskResultTokens.spacingMd),
         verticalAlignment = Alignment.CenterVertically,
     ) {

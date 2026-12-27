@@ -776,7 +776,7 @@ private fun FileEditorOpeningScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .padding(24.dp),
+                .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
             contentAlignment = Alignment.Center,
         ) {
             if (error == null) {
@@ -1960,7 +1960,12 @@ internal fun FileEditorContent(
                     text = AppStrings.ui_coding_recognition_confidence_low_please_confirm_coding_before_editing,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                    modifier = Modifier.padding(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = if (state.isSaving || state.isLineIndexing || error != null) 2.dp else 0.dp,
+                        bottom = 2.dp,
+                    ),
                 )
             }
 

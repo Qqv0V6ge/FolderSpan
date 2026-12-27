@@ -881,6 +881,14 @@ class PluginUiTest {
             }
         }
 
+        val bodyTop = onNodeWithTag("plugin-details-list").fetchSemanticsNode().boundsInRoot.top
+        assertEquals(bodyTop, onNodeWithTag("plugin-detail-header-icon").fetchSemanticsNode().boundsInRoot.top)
+        val selectedItem = onNode(
+            isSelected() and hasAnyDescendant(hasTestTag("plugin-list-icon-${plugin.manifest.id}")),
+            useUnmergedTree = true,
+        )
+        assertEquals(bodyTop, selectedItem.fetchSemanticsNode().boundsInRoot.top)
+
         for (tag in listOf("plugin-detail-header-icon", "plugin-list-icon-${plugin.manifest.id}")) {
             val pixels = onNodeWithTag(tag, useUnmergedTree = true).captureToImage().toPixelMap()
             assertEquals(Color.Blue, pixels[pixels.width / 2, pixels.height / 2], "$tag center")

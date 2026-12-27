@@ -73,9 +73,9 @@ class UrlDownloadManagerLayoutTest : ChineseLocalizationTest() {
                                 modifier = Modifier,
                                 targetPicker = { dismiss, selected ->
                                     DownloadTargetPickerDialog(dismiss) {
-                                        item { DownloadTargetOption("本机下载", "/Downloads", true) { selected(target()) } }
-                                        item { DownloadTargetOption("工作台设备", "/Shared/Incoming", true) { selected(target()) } }
-                                        item { DownloadTargetOption("团队 WebDAV", "/Projects/Assets", true) { selected(target()) } }
+                                        item { DownloadTargetOption("本机下载", "/Downloads", true, onClick = { selected(target()) }) }
+                                        item { DownloadTargetOption("工作台设备", "/Shared/Incoming", true, onClick = { selected(target()) }) }
+                                        item { DownloadTargetOption("团队 WebDAV", "/Projects/Assets", true, onClick = { selected(target()) }) }
                                     }
                                 },
                                 onSubmit = { _, file, destination, start, _, options, mode ->
@@ -96,6 +96,9 @@ class UrlDownloadManagerLayoutTest : ChineseLocalizationTest() {
                 onNodeWithText(AppStrings.download_manager_empty).assertIsDisplayed()
                 if (width == 360) onRoot().saveScreenshot("empty-360x800")
                 onNodeWithTag("newDownload").performClick()
+                val topBar = onNodeWithTag("downloadTopBar").fetchSemanticsNode().boundsInRoot
+                val source = onNodeWithText(AppStrings.download_manager_source_section).assertIsDisplayed()
+                assertEquals(topBar.bottom, source.fetchSemanticsNode().boundsInRoot.top)
                 val bottomBar = onNodeWithTag("downloadBottomBar").assertIsDisplayed()
                 val initialBarBounds = bottomBar.fetchSemanticsNode().boundsInRoot
                 assertEquals(height.toFloat(), initialBarBounds.bottom)
