@@ -9,6 +9,8 @@ import com.folderspan.service.http.server.linkshare.LinkShareHttpRequestBody
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponse
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponseBody
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponseBodyWriter
+import com.folderspan.service.http.server.linkshare.resolveFileDelivery
+import com.folderspan.service.http.server.mp4.sampleMp4
 import com.folderspan.ui.state.file.FileShareState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -39,6 +41,40 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
 class HttpShareFileServerEngineJvmTest {
+    @Test
+    fun mp4PreviewAndAttachmentServeDifferentRangesWithoutChangingSource() = runBlocking {
+        val target = Files.createTempFile("link-share-preview", ".mp4")
+        val original = sampleMp4()
+        val port = allocateLocalPort()
+        lateinit var server: HttpShareFileServer
+        server = HttpShareFileServer(PlatformHttpCallbacks(handle = { request ->
+            server.downloadLocalFile(target.toString(), null, request, request.resolveFileDelivery())
+        }))
+        try {
+            Files.write(target, original)
+            server.start(port)
+            fun get(query: String, start: Int): FileResponse = Socket("127.0.0.1", port).use { socket ->
+                socket.soTimeout = 5_000
+                val request = "GET /video.mp4$query HTTP/1.1\r\nHost: 127.0.0.1:$port\r\n" +
+                    "Range: bytes=$start-${start + 3}\r\nConnection: close\r\n\r\n"
+                socket.getOutputStream().write(request.encodeToByteArray())
+                socket.getInputStream().buffered().readFileResponse()
+            }
+            val download = get("", 28)
+            val preview = get("?preview=1", 28)
+            assertEquals(206, preview.code)
+            assertEquals("mdat", download.bytes.decodeToString())
+            assertEquals("moov", preview.bytes.decodeToString())
+            download.headers["etag"]?.let { assertTrue(it != preview.headers["etag"]) }
+            val boundary = original.size - 524288 - 32
+            assertContentEquals(byteArrayOf(1, 1, 3, 3), get("?preview=1", boundary - 2).bytes)
+            assertContentEquals(original, Files.readAllBytes(target))
+        } finally {
+            server.stop()
+            Files.deleteIfExists(target)
+        }
+    }
+
     @Test
     fun nonVideoFilesKeepRangeResponsesFramedOnOneConnection() = runBlocking {
         val directory = Files.createTempDirectory("link-share-test")

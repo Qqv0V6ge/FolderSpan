@@ -10,6 +10,7 @@ import com.folderspan.service.http.server.linkshare.LinkShareHttpRequest
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponse
 import com.folderspan.service.http.server.linkshare.resolveLinkShareFilePresentation
 import com.folderspan.service.http.server.linkshare.resolveLinkShareFileRange
+import com.folderspan.service.http.server.mp4.mp4Preview
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.SettingsUtils
@@ -111,6 +112,9 @@ actual class HttpShareFileServer actual constructor(callbacks: PlatformHttpCallb
             requestedDelivery = delivery,
             fileMimeTypeHint = file?.mineType ?: resolvedFile.mineType,
         )
+        request.mp4Preview(presentation, resolvedFile.size) { start, end ->
+            FileUtils.readFileRange(FileAccessPermission.Allowed, filePath, start, end).getOrThrow()
+        }?.let { return it }
         range.emptyResponse(presentation)?.let { return it }
         val length = checkNotNull(range.contentLength)
         return LinkShareHttpResponse.stream(

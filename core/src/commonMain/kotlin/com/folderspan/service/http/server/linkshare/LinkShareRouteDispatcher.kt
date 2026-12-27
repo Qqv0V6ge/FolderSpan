@@ -19,6 +19,7 @@ import com.folderspan.service.file.DeviceFileClient
 import com.folderspan.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
 import com.folderspan.service.http.clipboard.ClipboardUrlShareSource
 import com.folderspan.service.http.clipboard.ClipboardUrlShareSourceRegistry
+import com.folderspan.service.http.server.mp4.mp4Preview
 import com.folderspan.service.http.server.AdvertisedHostProvider
 import com.folderspan.service.http.server.DefaultAdvertisedHostProvider
 import com.folderspan.service.http.server.LinkSharePageConfig
@@ -1194,7 +1195,7 @@ class LinkShareRouteDispatcher(
         }
     }
 
-    private fun respondSharedByteRangeDownload(
+    private suspend fun respondSharedByteRangeDownload(
         disk: DiskBase,
         file: FileSimpleInfo,
         path: String,
@@ -1206,6 +1207,9 @@ class LinkShareRouteDispatcher(
             requestedDelivery = delivery,
             fileMimeTypeHint = file.mineType,
         )
+        request.mp4Preview(presentation, file.size) { start, end ->
+            readSharedFileRange(disk, path, start, end).getOrThrow()
+        }?.let { return it }
         val range = request.resolveLinkShareFileRange(file.size.coerceAtLeast(0L))
         range.emptyResponse(presentation)?.let { return it }
         val contentLength = checkNotNull(range.contentLength)

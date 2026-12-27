@@ -5,6 +5,7 @@ import android.system.Os
 import androidx.test.platform.app.InstrumentationRegistry
 import com.folderspan.service.http.server.linkshare.LinkShareFileDelivery
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponse
+import com.folderspan.service.http.server.mp4.sampleMp4
 import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.PathUtils
 import java.io.File
@@ -38,6 +39,24 @@ class HttpShareFileServerRangeAndroidTest {
         } finally {
             directory.deleteRecursively()
             outside.delete()
+        }
+    }
+
+    @Test
+    fun previewRangesMoveIndexAndInterleaveAudioWithoutRewritingAndroidFile() = runBlocking(Dispatchers.IO) {
+        withSharedFile(".mp4") { uri, file, _ ->
+            val source = sampleMp4()
+            file.writeBytes(source)
+            withRange(uri, "bytes=28-31") { connection ->
+                assertEquals(206, connection.responseCode)
+                assertEquals("moov", connection.inputStream.use { it.readBytes() }.decodeToString())
+            }
+            val boundary = source.size - 524288 - 32
+            withRange(uri, "bytes=${boundary - 1}-${boundary + 1}") { connection ->
+                assertEquals(206, connection.responseCode)
+                assertContentEquals(byteArrayOf(1, 3, 3), connection.inputStream.use { it.readBytes() })
+            }
+            assertContentEquals(source, file.readBytes())
         }
     }
 

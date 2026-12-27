@@ -10,6 +10,7 @@ import com.folderspan.service.http.server.linkshare.LinkShareHttpResponse
 import com.folderspan.service.http.server.linkshare.linkShareStrongFileETag
 import com.folderspan.service.http.server.linkshare.resolveLinkShareFilePresentation
 import com.folderspan.service.http.server.linkshare.resolveLinkShareFileRange
+import com.folderspan.service.http.server.mp4.mp4ChannelPreview
 import com.folderspan.utils.LogKit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -121,6 +122,9 @@ actual class HttpShareFileServer actual constructor(callbacks: PlatformHttpCallb
 
         val openedSize = runCatching { input.channel.size() }.getOrNull()
         val etag = version?.takeIf { openedSize != null && path.downloadETag(openedSize) == it }
+        if (openedSize != null) {
+            request.mp4ChannelPreview(presentation, openedSize, etag, input)?.let { return it }
+        }
         val range = request.resolveLinkShareFileRange(openedSize ?: target.length(), etag)
         range.emptyResponse(presentation)?.let { response ->
             input.close()
