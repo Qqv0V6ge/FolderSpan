@@ -398,7 +398,7 @@ class ToolboxScreenTest {
                     outputDir.resolve("toolbox-filter-sheet-dark.png"),
                     encodeImage(onNodeWithTag("toolbox-filter-sheet").captureToImage(), ImageFormat.Png).getOrThrow().bytes,
                 )
-                onNodeWithText(AppStrings.ui_application).performScrollTo().performClick()
+                onNodeWithText(AppStrings.ui_application).assertIsDisplayed().performClick()
                 onNodeWithText("2/8").assertIsDisplayed()
                 onNodeWithText("图片格式转换").assertIsDisplayed()
                 onNodeWithText("EXIF 信息清理").assertIsDisplayed()
@@ -406,7 +406,7 @@ class ToolboxScreenTest {
 
                 onNodeWithTag("toolbox-filter-button").performClick()
                 onNode(androidx.compose.ui.test.hasSetTextAction()).performScrollTo().performTextReplacement("不存在的插件名称")
-                onNodeWithText(AppStrings.ui_application).performScrollTo().performClick()
+                onNodeWithText(AppStrings.ui_application).assertIsDisplayed().performClick()
                 onNodeWithText(AppStrings.toolbox_plugin_search_empty).assertIsDisplayed()
                 onNodeWithText(AppStrings.ui_reset).performClick()
                 onNodeWithText("8").assertIsDisplayed()

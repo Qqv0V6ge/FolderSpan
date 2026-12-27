@@ -61,6 +61,7 @@ import com.folderspan.ui.components.showLatestSnackbar
 import com.folderspan.ui.components.filter.FilterOptionChip
 import com.folderspan.ui.components.filter.FilterSectionCard
 import com.folderspan.ui.components.filter.FilterSheetFrame
+import com.folderspan.ui.components.filter.rememberFilterSheetState
 import com.folderspan.ui.components.combinedClickableWithContextClick
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.components.file.FileIcon
@@ -449,7 +450,8 @@ class RecentScreen : AppScreenRoute {
 
             if (showFilterSheet) {
                 ModalBottomSheet(
-                    onDismissRequest = { showFilterSheet = false }
+                    onDismissRequest = { showFilterSheet = false },
+                    sheetState = rememberFilterSheetState(),
                 ) {
                     FilterSheetFrame(
                         activeFilterCount = activeFilterCount,

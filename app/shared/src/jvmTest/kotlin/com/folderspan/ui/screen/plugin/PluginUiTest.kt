@@ -688,13 +688,13 @@ class PluginUiTest {
                             encodeImage(onNodeWithTag("plugin-filter-sheet").captureToImage(), ImageFormat.Png).getOrThrow().bytes,
                         )
                         onNodeWithText(AppStrings.plugin_filter_perm_files_read).performScrollTo().performClick()
-                        onNodeWithText(AppStrings.ui_application).performScrollTo().performClick()
+                        onNodeWithText(AppStrings.ui_application).assertIsDisplayed().performClick()
                         onAllNodesWithText("归档批处理助手").assertCountEquals(2)
                         onNodeWithText("图片格式转换").assertDoesNotExist()
 
                         onNodeWithTag("plugin-filter-button").performClick()
                         onNodeWithText(AppStrings.plugin_filter_search_placeholder).performScrollTo().performTextInput("不存在关键字")
-                        onNodeWithText(AppStrings.ui_application).performScrollTo().performClick()
+                        onNodeWithText(AppStrings.ui_application).assertIsDisplayed().performClick()
                         onNodeWithText(AppStrings.plugin_filter_empty).assertIsDisplayed()
                         onNodeWithText(AppStrings.ui_reset).performClick()
                         onNodeWithText("图片格式转换").assertIsDisplayed()
