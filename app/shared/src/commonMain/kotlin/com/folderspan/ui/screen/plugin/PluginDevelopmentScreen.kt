@@ -291,23 +291,20 @@ internal fun PluginDevelopmentContent(
 
     AppScaffold(
         topBar = {
-            Column {
-                TopAppBar(
-                    title = {
-                        Text(
-                            text = AppStrings.plugin_dev_title,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.semantics { heading() },
-                        )
-                    },
-                    navigationIcon = {
-                        IconButton(onBack) {
-                            Icon(Icons.AutoMirrored.Default.ArrowBack, AppStrings.plugin_back)
-                        }
-                    },
-                )
-                HorizontalDivider(color = dividerColor)
-            }
+            TopAppBar(
+                title = {
+                    Text(
+                        text = AppStrings.plugin_dev_title,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                },
+                navigationIcon = {
+                    IconButton(onBack) {
+                        Icon(Icons.AutoMirrored.Default.ArrowBack, AppStrings.plugin_back)
+                    }
+                },
+            )
         },
         snackbarHost = { SnackbarHost(snackbar, Modifier.testTag("plugin-development-snackbar")) },
     ) { padding ->

@@ -1969,7 +1969,9 @@ internal fun FileEditorContent(
                 )
             }
 
-            HorizontalDivider()
+            if (state.isSaving || state.isLineIndexing || error != null || state.encodingConfidence == EditorEncodingConfidence.Low) {
+                HorizontalDivider()
+            }
 
             Row(
                 modifier = Modifier
