@@ -5,6 +5,8 @@ import strings.AppStrings
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Sort
@@ -22,6 +24,7 @@ import com.folderspan.ui.components.confirmSnackbarAction
 import com.folderspan.ui.components.showLatestSnackbar
 import com.folderspan.ui.components.bookmark.BookmarkListItem
 import com.folderspan.ui.components.dialog.BookmarkEditorDialog
+import com.folderspan.ui.components.filter.rememberFilterSheetState
 import com.folderspan.ui.components.grid.GridList
 import com.folderspan.ui.components.grid.GridListFabPadding
 import com.folderspan.ui.components.scaffold.AppScaffold
@@ -70,11 +73,6 @@ class BookmarkManageScreen : AppScreenRoute {
             }
         }
 
-        val sheetState = rememberBottomSheetState(
-            initialValue = SheetValue.Hidden,
-            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
-        )
-
         val snackbarHostState = remember { SnackbarHostState() }
         val scope = rememberCoroutineScope()
 
@@ -109,7 +107,6 @@ class BookmarkManageScreen : AppScreenRoute {
                 visibleBookmarkIds.isNotEmpty() && visibleBookmarkIds.all { id -> id in selectedIds }
             }
         }
-        val typeOptions = remember { listOf<DrawerBookmarkType?>(null) + DrawerBookmarkType.entries }
 
         var isSortMode by remember { mutableStateOf(false) }
 
@@ -398,60 +395,23 @@ class BookmarkManageScreen : AppScreenRoute {
         }
 
         if (showFilters) {
-            ModalBottomSheet(
-                onDismissRequest = { showFilters = false },
-                sheetState = sheetState
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 24.dp, vertical = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    TextField(
-                        value = searchDraft,
-                        onValueChange = { item -> searchDraft = item },
-                        label = { Text(AppStrings.ui_search_bookmarks) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                        typeOptions.forEachIndexed { index, type ->
-                            val label = type?.displayName() ?: AppStrings.ui_all
-                            SegmentedButton(
-                                selected = selectedType == type,
-                                onClick = { selectedType = type },
-                                shape = SegmentedButtonDefaults.itemShape(index, typeOptions.size),
-                                label = { Text(label) }
-                            )
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
-                    ) {
-                        TextButton(
-                            onClick = {
-                                searchText = ""
-                                searchDraft = ""
-                                selectedType = null
-                                selectedIds.clear()
-                            },
-                            modifier = Modifier.padding(end = 8.dp)
-                        ) {
-                            Text(AppStrings.ui_reset)
-                        }
-                        TextButton(onClick = {
-                            searchText = searchDraft.trim()
-                            showFilters = false
-                        }) {
-                            Text(AppStrings.ui_search)
-                        }
-                    }
-                }
-            }
+            BookmarkFilterSheet(
+                searchDraft = searchDraft,
+                onSearchDraftChange = { searchDraft = it },
+                selectedType = selectedType,
+                onTypeChange = { selectedType = it },
+                onReset = {
+                    searchText = ""
+                    searchDraft = ""
+                    selectedType = null
+                    selectedIds.clear()
+                },
+                onSearch = {
+                    searchText = searchDraft.trim()
+                    showFilters = false
+                },
+                onDismiss = { showFilters = false },
+            )
         }
 
         if (showAddDialog) {
@@ -512,5 +472,67 @@ class BookmarkManageScreen : AppScreenRoute {
             )
         }
 
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun BookmarkFilterSheet(
+    searchDraft: String,
+    onSearchDraftChange: (String) -> Unit,
+    selectedType: DrawerBookmarkType?,
+    onTypeChange: (DrawerBookmarkType?) -> Unit,
+    onReset: () -> Unit,
+    onSearch: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val typeOptions = remember { listOf<DrawerBookmarkType?>(null) + DrawerBookmarkType.entries }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberFilterSheetState()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Column(
+                modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                TextField(
+                    value = searchDraft,
+                    onValueChange = onSearchDraftChange,
+                    label = { Text(AppStrings.ui_search_bookmarks) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    typeOptions.forEachIndexed { index, type ->
+                        val label = type?.displayName() ?: AppStrings.ui_all
+                        SegmentedButton(
+                            selected = selectedType == type,
+                            onClick = { onTypeChange(type) },
+                            shape = SegmentedButtonDefaults.itemShape(index, typeOptions.size),
+                            label = { Text(label) }
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                TextButton(
+                    onClick = onReset,
+                    modifier = Modifier.padding(end = 8.dp)
+                ) {
+                    Text(AppStrings.ui_reset)
+                }
+                TextButton(onClick = onSearch) {
+                    Text(AppStrings.ui_search)
+                }
+            }
+        }
     }
 }

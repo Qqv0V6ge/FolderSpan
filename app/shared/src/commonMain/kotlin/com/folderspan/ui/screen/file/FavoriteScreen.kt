@@ -30,6 +30,7 @@ import com.folderspan.ui.components.file.FileFavoriteCard
 import com.folderspan.ui.components.filter.FilterOptionChip
 import com.folderspan.ui.components.filter.FilterSectionCard
 import com.folderspan.ui.components.filter.FilterSheetFrame
+import com.folderspan.ui.components.filter.rememberFilterSheetState
 import com.folderspan.ui.components.grid.GridList
 import com.folderspan.ui.components.grid.GridListFabPadding
 import com.folderspan.ui.components.scaffold.AppScaffold
@@ -476,7 +477,8 @@ class FavoriteScreen : AppScreenRoute {
 
             if (showFilterSheet) {
                 ModalBottomSheet(
-                    onDismissRequest = { showFilterSheet = false }
+                    onDismissRequest = { showFilterSheet = false },
+                    sheetState = rememberFilterSheetState(),
                 ) {
                     FilterSheetFrame(
                         activeFilterCount = activeFilterCount,

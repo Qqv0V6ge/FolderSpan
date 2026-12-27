@@ -99,6 +99,7 @@ import com.folderspan.extensions.formatSpeed
 import com.folderspan.ui.components.filter.FilterOptionChip
 import com.folderspan.ui.components.filter.FilterSectionCard
 import com.folderspan.ui.components.filter.FilterSheetFrame
+import com.folderspan.ui.components.filter.rememberFilterSheetState
 import com.folderspan.ui.components.grid.GridListFabPadding
 import com.folderspan.ui.components.pagestate.PageErrorState
 import com.folderspan.ui.components.pagestate.PageErrorType
@@ -708,7 +709,10 @@ private fun DownloadSectionHeader(
 @Composable
 private fun DownloadFilterDialog(initial: DownloadListFilter, onDismiss: () -> Unit, onApply: (DownloadListFilter) -> Unit) {
     var filter by remember { mutableStateOf(initial) }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberFilterSheetState(),
+    ) {
         FilterSheetFrame(
             activeFilterCount = filter.count,
             searchQuery = filter.query,

@@ -54,7 +54,7 @@ class FeedbackTicketFilterSheetProviderTest {
         onNodeWithText(AppStrings.ui_suggestion).performClick()
         onNodeWithText("windows").performScrollTo().performClick()
         onNodeWithText(AppStrings.ui_feedback_last_30_days).performScrollTo().performClick()
-        onNodeWithText(AppStrings.ui_application).performScrollTo().performClick()
+        onNodeWithText(AppStrings.ui_application).assertIsDisplayed().performClick()
 
         val selection = assertNotNull(applied)
         assertEquals("suggestion", selection.type)

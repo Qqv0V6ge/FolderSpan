@@ -85,6 +85,7 @@ import com.folderspan.ui.components.file.FileSelectorFeatureKeys
 import com.folderspan.ui.components.filter.FilterOptionChip
 import com.folderspan.ui.components.filter.FilterSectionCard
 import com.folderspan.ui.components.filter.FilterSheetFrame
+import com.folderspan.ui.components.filter.rememberFilterSheetState
 import com.folderspan.ui.components.grid.GridList
 import com.folderspan.ui.components.grid.GridListFabPadding
 import com.folderspan.ui.components.menu.EditableExposedDropdownMenu
@@ -279,7 +280,8 @@ class FileShareManageScreen : AppScreenRoute {
 
         if (showFilterSheet) {
             ModalBottomSheet(
-                onDismissRequest = { showFilterSheet = false }
+                onDismissRequest = { showFilterSheet = false },
+                sheetState = rememberFilterSheetState(),
             ) {
                 FilterSheetFrame(
                     activeFilterCount = activeFilterCount,
