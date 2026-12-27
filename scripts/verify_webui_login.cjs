@@ -29,6 +29,7 @@ async function main() {
                 page.getByRole('button', { name: 'Sign in', exact: true }),
                 page.getByRole('textbox', { name: 'Runtime address', exact: true }),
                 page.getByRole('textbox', { name: 'Access secret', exact: true }),
+                page.getByRole('switch', { name: 'Remember password', exact: true, checked: true }),
                 page.getByRole('button', { name: 'Show password', exact: true }),
                 page.getByRole('heading', { name: 'Sign in to FolderSpan', exact: true }),
             ].map(element => element.waitFor({

@@ -2,11 +2,13 @@ package com.folderspan.ui.screen.webui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -128,6 +130,7 @@ private fun WebUiLoginContent(client: WebUiRemoteClient, error: String?, onError
         runCatching { WebUiRuntimeAddress.parse(address, securePage = !WebUiBrowserHttp.isPlainHttp()) }
     }
     var secret by remember { mutableStateOf("") }
+    var rememberPassword by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
     Text(
         text = AppStrings.ui_web_ui_login_title,
@@ -183,13 +186,21 @@ private fun WebUiLoginContent(client: WebUiRemoteClient, error: String?, onError
         supportingText = error?.let { message -> { Text(message) } },
         modifier = Modifier.fillMaxWidth().semantics { contentDescription = secretLabel },
     )
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .toggleable(rememberPassword, enabled = !busy, role = Role.Switch) { rememberPassword = it },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(AppStrings.ui_web_ui_remember_password, modifier = Modifier.weight(1f))
+        Switch(checked = rememberPassword, onCheckedChange = null, enabled = !busy)
+    }
     Button(
         onClick = {
             if (busy) return@Button
             busy = true
             onError(null)
             scope.launch {
-                val result = client.login(secret, remember = true)
+                val result = client.login(secret, remember = rememberPassword)
                 busy = false
                 if (result.isSuccess) secret = ""
                 else onError(result.exceptionOrNull()?.message ?: AppStrings.ui_web_ui_login_failed)

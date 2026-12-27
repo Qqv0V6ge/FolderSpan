@@ -173,6 +173,19 @@ async function main() {
         const firstCache = sessions.get(0).host.cache;
         await login(0, () => page.reload());
         await exit(0);
+        const remember = { name: 'Remember password', exact: true };
+        await page.getByRole('switch', { ...remember, checked: true }).click({ force: true });
+        await page.getByRole('switch', { ...remember, checked: false }).waitFor();
+        await login(0);
+        assert.ok(await page.evaluate(async () => {
+            const storage = await import('/folderspan-webui-login.mjs');
+            return await storage.read() === null;
+        }), 'Opting out must leave no saved access key');
+        const beforeReload = requests.length;
+        await page.reload();
+        await loginHeading.waitFor();
+        assert.ok(!requests.slice(beforeReload).some(r => r.path === '/api/web-ui/login'));
+        checks.push('Turning off Remember password leaves no saved key and reload returns to sign-in');
         const destination = fixtures.runtimes[1].url;
         await page.getByRole('textbox', { name: 'Runtime address', exact: true }).click({ force: true });
         await render();

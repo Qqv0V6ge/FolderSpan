@@ -4136,6 +4136,7 @@
     <string name="ui_web_ui_login_host_notice">Sign in only to a trusted host (Runtime). Files you import or export on this browser’s device pass through the host in chunks. The host can read them. Files copied between the host and another device bypass the browser.</string>
     <string name="ui_web_ui_storage_failed">Could not save or clear the access key. Check site storage permissions and try again.</string>
     <string name="ui_web_ui_login_secret">Access secret</string>
+    <string name="ui_web_ui_remember_password">Remember password</string>
     <string name="ui_web_ui_login_submit">Sign in</string>
     <string name="ui_web_ui_login_failed">Sign-in failed. Check the secret and try again.</string>
     <string name="ui_web_ui_login_http_warning">This connection uses plain HTTP. Others on the network may read your access key and file contents. Use HTTPS for remote management.</string>
