@@ -140,6 +140,8 @@ import com.folderspan.ui.navigation.currentOrThrow
 import com.folderspan.ui.navigation.pushSafe
 import com.folderspan.ui.notification.RequestNotificationInfo
 import com.folderspan.ui.notification.toRequestInfo
+import com.folderspan.ui.notification.canSelectForBulkAction
+import com.folderspan.ui.notification.textShareRequestId
 import com.folderspan.ui.screen.settings.PermissionSettingsScreen
 import com.folderspan.ui.state.device.DeviceRoleState
 import com.folderspan.ui.state.file.FileShareState
@@ -824,7 +826,7 @@ internal fun NotificationReadFilter.matches(isRead: Boolean): Boolean = when (th
 }
 
 internal fun TimelineNotification.isSelectable(): Boolean = when (this) {
-    is TimelineNotification.Local -> notification.toRequestInfo() == null
+    is TimelineNotification.Local -> notification.canSelectForBulkAction()
     is TimelineNotification.Account -> true
     is TimelineNotification.Announcement -> false
 }
@@ -1075,6 +1077,20 @@ private fun TimelineNotificationRow(
         isRead = item.isRead,
     )
     val requestInfo = (item as? TimelineNotification.Local)?.notification?.toRequestInfo()
+    if (!selectionMode && item is TimelineNotification.Local &&
+        (item.notification.textShareRequestId != null || requestInfo?.kind == RequestNotificationKind.DeviceShare)
+    ) {
+        Box(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+            NotificationCard(item.notification, requestInfo, detailSelected, false, onClick, onLongClick) {
+                if (requestInfo != null) {
+                    RequestActionRow(requestInfo, onRequestAction, Modifier.fillMaxWidth())
+                } else {
+                    TextShareListActions(item.notification)
+                }
+            }
+        }
+        return
+    }
     val catalogActions = when (item) {
         is TimelineNotification.Account -> item.notification.actions
         is TimelineNotification.Announcement -> item.notification.actions
@@ -1314,6 +1330,10 @@ private fun NotificationDetailPane(
         val account = (item as? TimelineNotification.Account)?.notification
         val announcement = (item as? TimelineNotification.Announcement)?.notification
         val local = (item as? TimelineNotification.Local)?.notification
+        if (local?.textShareRequestId != null) {
+            TextShareNotificationDetail(local)
+            return@Surface
+        }
         val requestInfo = local?.toRequestInfo()
         val palette = notificationIconPalette(item)
         val markdownBody = account != null || announcement != null

@@ -37,7 +37,11 @@ class AppDrawerAcceptanceActionsTest {
             }
         }
         val button = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)
-        onNodeWithContentDescription(AppStrings.ui_collapse_bookmarks).assert(button).performClick()
+        val expand = AppStrings.download_manager_expand_group.format(arg0 = AppStrings.notification_category_device)
+        val bookmarksToggle = onNodeWithContentDescription(AppStrings.ui_collapse_bookmarks)
+        assertEquals(bookmarksToggle.fetchSemanticsNode().boundsInRoot.center.x,
+            onNodeWithContentDescription(expand).fetchSemanticsNode().boundsInRoot.center.x)
+        bookmarksToggle.assert(button).performClick()
         onNodeWithContentDescription(AppStrings.ui_add_device).assert(button).performClick()
         assertEquals(1, folded.get())
         assertEquals(1, added.get())

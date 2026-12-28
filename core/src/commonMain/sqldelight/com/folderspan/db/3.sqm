@@ -1,0 +1,29 @@
+CREATE TABLE IF NOT EXISTS DeviceConversationAttachment (
+    localId INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    peerDeviceId TEXT NOT NULL,
+    direction TEXT NOT NULL CHECK (direction IN ('Incoming', 'Outgoing')),
+    batchId TEXT NOT NULL,
+    itemId TEXT NOT NULL,
+    name TEXT NOT NULL,
+    size INTEGER NOT NULL CHECK (size >= 0),
+    status TEXT NOT NULL,
+    localPath TEXT,
+    modifiedAtMillis INTEGER,
+    sha256 TEXT,
+    taskKey INTEGER,
+    bytesTransferred INTEGER NOT NULL CHECK (bytesTransferred BETWEEN 0 AND size),
+    eventSequence INTEGER NOT NULL CHECK (eventSequence >= 0),
+    sentAtMillis INTEGER NOT NULL,
+    isRead INTEGER NOT NULL,
+    UNIQUE (peerDeviceId, direction, batchId, itemId)
+);
+
+CREATE INDEX IF NOT EXISTS DeviceConversationAttachment_peer_page_idx
+ON DeviceConversationAttachment(peerDeviceId, sentAtMillis DESC, localId ASC);
+
+-- 附件使用负游标，旧消息的本地编号与翻页顺序保持不变。
+CREATE VIEW IF NOT EXISTS DeviceTimeline AS
+SELECT localId, peerDeviceId, sentAtMillis, body FROM DeviceMessage
+UNION ALL
+SELECT -localId AS localId, peerDeviceId, sentAtMillis, name AS body
+FROM DeviceConversationAttachment;

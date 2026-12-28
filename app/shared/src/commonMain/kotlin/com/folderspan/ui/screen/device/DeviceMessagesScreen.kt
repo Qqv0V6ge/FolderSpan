@@ -1,60 +1,135 @@
 package com.folderspan.ui.screen.device
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Message
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Devices
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Forum
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.*
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import com.folderspan.data.main.device.DeviceType
+import com.folderspan.data.main.device.DeviceConnectType
+import com.folderspan.db.FolderSpanDatabase
+import com.folderspan.extensions.getIcon
+import com.folderspan.extensions.timestampToYMDHM
+import com.folderspan.extensions.timestampToLocalDateTime
 import com.folderspan.extensions.timestampToAdaptiveDateTime
+import com.folderspan.service.data.ConnectType
+import com.folderspan.service.data.DeviceDiscoveryStatus
+import com.folderspan.service.data.SocketDevice
 import com.folderspan.service.message.*
 import com.folderspan.ui.components.showLatestSnackbar
 import com.folderspan.ui.components.grid.GridList
-import com.folderspan.ui.components.pagestate.PageStateLayout
-import com.folderspan.ui.components.pagestate.resolvePageViewState
-import com.folderspan.ui.components.pagestate.toPageErrorState
+import com.folderspan.ui.components.drawer.DeviceAddressDialog
+import com.folderspan.ui.components.drawer.DeviceConnectNewDialog
+import com.folderspan.ui.components.status.StatusWidget
+import com.folderspan.ui.components.pagestate.*
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.currentOrThrow
+import com.folderspan.ui.screen.main.NotificationScreen
 import com.folderspan.ui.state.main.DeviceState
+import com.folderspan.utils.executeAsListAwait
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 import strings.AppStrings
 import androidx.compose.foundation.lazy.grid.items as gridItems
 
-private const val DEVICE_MESSAGE_PAGE_SIZE = 50L
+internal const val DEVICE_MESSAGE_PAGE_SIZE = 50L
 private const val DEVICE_MESSAGE_COLLAPSED_CHARACTER_COUNT = 480
+
+@Composable
+internal fun rememberConversationNames(state: DeviceState, peers: Collection<String>): Map<String, String> =
+    rememberConversationDevices(state, peers).mapValues { it.value.name }
+
+internal data class ConversationDevice(val name: String, val type: DeviceType)
+
+@Composable
+private fun rememberConversationDevices(state: DeviceState, peers: Collection<String>): Map<String, ConversationDevice> {
+    val live = state.socketDevices.filter { it.name.isNotBlank() }.associate { it.id to ConversationDevice(it.name, it.type) }
+    val missing = peers.toSet() - live.keys
+    if (missing.isEmpty()) return live
+    val database = koinInject<FolderSpanDatabase>()
+    // An inbound session can outlive its discovery record.
+    val stored by produceState(emptyMap<String, ConversationDevice>(), database, missing) {
+        value = try {
+            withContext(Dispatchers.Default) {
+                database.deviceQueries.queryByIds(missing).executeAsListAwait()
+                    .filter { it.name.isNotBlank() }.associate { it.id to ConversationDevice(it.name, it.type) }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+    return stored + live
+}
 
 internal fun buildDeviceMessagePeerIds(
     summaries: List<DeviceConversationSummary>,
-    endpoints: Set<DeviceMessageEndpointIdentity>,
+    onlineIds: Set<String>,
 ): List<String> {
     val lastMessageByPeer = summaries.associate { summary ->
         summary.peerDeviceId to summary.lastMessageAtMillis
     }
-    return (lastMessageByPeer.keys + endpoints.map(DeviceMessageEndpointIdentity::peerDeviceId))
-        .distinct()
+    return (lastMessageByPeer.keys + onlineIds)
         .sortedWith(
             compareByDescending<String> { peerDeviceId -> lastMessageByPeer[peerDeviceId] ?: Long.MIN_VALUE }
                 .thenBy { peerDeviceId -> peerDeviceId },
         )
+}
+
+internal fun ConversationFilter.selectPeers(
+    peers: List<String>,
+    live: Set<String>,
+    devices: Map<String, ConversationDevice>,
+    summaries: Map<String, DeviceConversationSummary>,
+    matches: Map<String, Long>,
+): List<String> {
+    val filtered = peers.filter { id ->
+        val device = devices[id]
+        (online == null || online == (id in live)) &&
+            (!unread || (summaries[id]?.unreadCount ?: 0L) > 0L) &&
+            (platform == null || platform == device?.type) &&
+            (query.isEmpty() || id in matches || id.contains(query, ignoreCase = true) ||
+                device?.name?.contains(query, ignoreCase = true) == true)
+    }
+    val onlineFirst = compareByDescending<String> { it in live }
+    val order = when (sort) {
+        ConversationSort.Recent -> onlineFirst
+        ConversationSort.Unread -> onlineFirst.thenByDescending { summaries[it]?.unreadCount ?: 0L }
+        ConversationSort.Name -> onlineFirst.thenBy { (devices[it]?.name ?: it).lowercase() }
+    }
+    return filtered.sortedWith(order)
 }
 
 internal fun resolveDeviceMessageConversationEndpoint(
@@ -65,20 +140,6 @@ internal fun resolveDeviceMessageConversationEndpoint(
     selectedEndpoint?.takeIf(liveEndpoints::contains)
         ?: initialEndpoint?.takeIf(liveEndpoints::contains)
         ?: liveEndpoints.firstOrNull()
-
-internal fun deviceMessageCharacterCount(body: String): Int {
-    var count = 0
-    var index = 0
-    while (index < body.length) {
-        val character = body[index]
-        val isSurrogatePair = character in '\uD800'..'\uDBFF' &&
-                index + 1 < body.length &&
-                body[index + 1] in '\uDC00'..'\uDFFF'
-        index += if (isSurrogatePair) 2 else 1
-        count += 1
-    }
-    return count
-}
 
 internal fun canSendDeviceMessage(
     body: String,
@@ -94,6 +155,7 @@ internal fun shouldCollapseDeviceMessageBody(body: String): Boolean =
     body.length > DEVICE_MESSAGE_COLLAPSED_CHARACTER_COUNT
 
 class DeviceMessagesScreen : AppScreenRoute {
+    private var filter by mutableStateOf(ConversationFilter())
     override val requiresSoftwareConsent: Boolean get() = true
 
     @OptIn(ExperimentalMaterial3Api::class)
@@ -103,8 +165,67 @@ class DeviceMessagesScreen : AppScreenRoute {
         val deviceState = koinInject<DeviceState>()
         val conversations by deviceState.deviceMessageConversations.collectAsState()
         val endpoints by deviceState.deviceMessageLiveEndpoints.collectAsState()
-        val peerIds = buildDeviceMessagePeerIds(conversations, endpoints)
+        val sessions = endpoints.groupBy(DeviceMessageEndpointIdentity::peerDeviceId)
+        val onlineIds = sessions.keys + deviceState.socketDevices.filter { it.canShareTextOnce() }.map { it.id }
+        val peerIds = buildDeviceMessagePeerIds(conversations, onlineIds)
+        val devices = rememberConversationDevices(deviceState, peerIds)
         val summaries = conversations.associateBy(DeviceConversationSummary::peerDeviceId)
+        val keyword = filter.query
+        var counts by remember(keyword) { mutableStateOf<Map<String, Long>?>(null) }
+        var error by remember(keyword) { mutableStateOf<Throwable?>(null) }
+        var retry by remember(keyword) { mutableIntStateOf(0) }
+        LaunchedEffect(keyword, retry) {
+            if (keyword.isEmpty()) return@LaunchedEffect
+            error = null
+            if (retry == 0) delay(180)
+            deviceState.deviceMessageRevision.collect {
+                try {
+                    counts = deviceState.conversationMatches(keyword)
+                    error = null
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    error = failure
+                }
+            }
+        }
+        // Publish name and history matches together so a row's destination is stable.
+        val loading = keyword.isNotEmpty() && counts == null && error == null
+        val matches = counts.orEmpty()
+        val visible = if (loading) emptyList() else filter.selectPeers(peerIds, onlineIds, devices, summaries, matches)
+        val hasRequest = deviceState.connectionRequest.any { (id, request) ->
+            request.first == DeviceConnectType.WAITING && id !in deviceState.connectionRequestsMissingNotification
+        }
+        var adding by remember { mutableStateOf(false) }
+        var lookingUp by remember { mutableStateOf(false) }
+        val snackbar = remember { SnackbarHostState() }
+        val scope = rememberCoroutineScope()
+
+        if (adding) {
+            DeviceAddressDialog(
+                onDismiss = { adding = false },
+                onAddress = { ip, port ->
+                    adding = false
+                    lookingUp = true
+                    scope.launch {
+                        val device = try {
+                            withContext(Dispatchers.Default) { deviceState.connectDeviceByAddress(ip, port) }
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            null
+                        } finally {
+                            lookingUp = false
+                        }
+                        if (device == null) {
+                            snackbar.showLatestSnackbar(AppStrings.transfer_address_failed)
+                        } else if (deviceState.availableDeviceMessageEndpoints(device.id).isEmpty()) {
+                            navigator.push(DeviceScreen())
+                        }
+                    }
+                },
+            )
+        }
 
         LaunchedEffect(Unit) {
             deviceState.refreshDeviceMessageConversations()
@@ -113,7 +234,20 @@ class DeviceMessagesScreen : AppScreenRoute {
         AppScaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text(AppStrings.device_messages) },
+                    title = { Text(AppStrings.transfer_assistant) },
+                    actions = {
+                        if (peerIds.isNotEmpty()) {
+                            ConversationFilterAction(filter) { filter = it }
+                            if (hasRequest) {
+                                IconButton(onClick = { navigator.push(NotificationScreen()) }) {
+                                    Icon(Icons.Default.Notifications, AppStrings.transfer_setup_review)
+                                }
+                            }
+                            IconButton(onClick = { adding = true }, enabled = !lookingUp) {
+                                Icon(Icons.Default.Add, AppStrings.ui_add_device)
+                            }
+                        }
+                    },
                     navigationIcon = {
                         IconButton(onClick = navigator::pop) {
                             Icon(
@@ -124,41 +258,58 @@ class DeviceMessagesScreen : AppScreenRoute {
                     },
                 )
             },
+            snackbarHost = { SnackbarHost(snackbar) },
         ) { padding ->
-            GridList(
-                isEmpty = peerIds.isEmpty(),
-                emptyMessage = AppStrings.device_message_no_conversations,
-                modifier = Modifier.fillMaxSize().padding(padding),
-            ) {
-                gridItems(
-                    items = peerIds,
-                    key = { peerDeviceId -> peerDeviceId },
-                    contentType = { "device-message-conversation" },
-                ) { peerDeviceId ->
-                    val peerEndpoints = endpoints
-                        .filter { identity -> identity.peerDeviceId == peerDeviceId }
-                        .sortedBy { identity -> identity.transport.name }
-                    val summary = summaries[peerDeviceId]
-                    val displayName = deviceState.socketDevices
-                        .firstOrNull { device -> device.id == peerDeviceId }
-                        ?.name
-                        ?.takeIf(String::isNotBlank)
-                        ?: peerDeviceId
-                    DeviceMessageConversationItem(
-                        peerDeviceId = peerDeviceId,
-                        displayName = displayName,
-                        summary = summary,
-                        endpoints = peerEndpoints,
-                        onClick = {
-                            navigator.push(
-                                DeviceMessageScreen(
-                                    peerDeviceId = peerDeviceId,
-                                    deviceName = displayName,
-                                    initialEndpoint = peerEndpoints.singleOrNull(),
-                                ),
+            val content = Modifier.fillMaxSize().padding(padding)
+            if (lookingUp) LinearProgressIndicator(Modifier.fillMaxWidth().padding(padding))
+            if (peerIds.isEmpty()) {
+                ConversationSetup(
+                    hasRequest = hasRequest,
+                    hasDevices = deviceState.socketDevices.isNotEmpty(),
+                    onRequest = { navigator.push(NotificationScreen()) },
+                    onChoose = { navigator.push(DeviceScreen()) },
+                    onAdd = { adding = true },
+                    modifier = content,
+                    lookingUp = lookingUp,
+                )
+                return@AppScaffold
+            }
+            Column(content) {
+                ConversationListSearch(filter, { filter = it }, visible.size.takeUnless { loading })
+                if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (error != null) {
+                    Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(AppStrings.transfer_search_history_failed, Modifier.weight(1f), color = MaterialTheme.colorScheme.error)
+                        TextButton(onClick = { retry++ }) { Text(AppStrings.ui_try_again) }
+                    }
+                }
+                if (visible.isEmpty() && !loading && error == null) {
+                    NoSearchResults(AppStrings.transfer_no_devices_found) {
+                        filter = ConversationFilter()
+                    }
+                } else {
+                    GridList(modifier = Modifier.weight(1f)) {
+                        gridItems(visible, key = { it }, contentType = { "device-message-conversation" }) { id ->
+                            val displayName = devices[id]?.name ?: AppStrings.ui_unknown_device
+                            DeviceMessageConversationItem(
+                                icon = devices[id]?.type?.getIcon() ?: Icons.Default.Devices,
+                                displayName = displayName,
+                                summary = summaries[id],
+                                online = id in onlineIds,
+                                matches = matches[id],
+                                onClick = {
+                                    navigator.push(
+                                        DeviceMessageScreen(
+                                            peerDeviceId = id,
+                                            deviceName = displayName,
+                                            initialEndpoint = sessions[id]?.singleOrNull(),
+                                            initialSearch = if (id in matches) keyword else "",
+                                        ),
+                                    )
+                                },
                             )
-                        },
-                    )
+                        }
+                    }
                 }
             }
         }
@@ -166,88 +317,88 @@ class DeviceMessagesScreen : AppScreenRoute {
 }
 
 @Composable
-private fun DeviceMessageConversationItem(
-    peerDeviceId: String,
-    displayName: String,
-    summary: DeviceConversationSummary?,
-    endpoints: List<DeviceMessageEndpointIdentity>,
-    onClick: () -> Unit,
+internal fun ConversationSetup(
+    hasRequest: Boolean,
+    hasDevices: Boolean,
+    onRequest: () -> Unit,
+    onChoose: () -> Unit,
+    onAdd: () -> Unit,
     modifier: Modifier = Modifier,
+    lookingUp: Boolean = false,
 ) {
-    val unreadCount = summary?.unreadCount ?: 0L
-    ListItem(
-        headlineContent = {
-            Text(
-                text = displayName,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+    val (hint, label, action) = when {
+        hasRequest -> Triple(AppStrings.transfer_setup_pending, AppStrings.transfer_setup_review, onRequest)
+        hasDevices -> Triple(AppStrings.transfer_setup_nearby, AppStrings.transfer_setup_choose, onChoose)
+        else -> Triple(AppStrings.transfer_setup_hint, AppStrings.transfer_setup_ip, onAdd)
+    }
+    Column(
+        modifier.verticalScroll(rememberScrollState()),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        StatusWidget(
+            title = if (hasRequest) AppStrings.notification_device_connect_title else AppStrings.transfer_setup_title,
+            supportingText = hint,
+            modifier = Modifier.widthIn(max = 440.dp),
+            actionLabel = label,
+            onAction = action.takeUnless { lookingUp },
+        ) {
+            Icon(
+                if (hasRequest) Icons.Default.Notifications else Icons.Default.Devices,
+                contentDescription = null,
+                modifier = Modifier.size(48.dp),
+                tint = MaterialTheme.colorScheme.primary,
             )
-        },
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable(
-                role = Role.Button,
-                onClick = onClick,
-            ),
-        overlineContent = if (displayName != peerDeviceId) {
-            {
-                Text(
-                    text = peerDeviceId,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        } else {
-            null
+        }
+        if (hasDevices || hasRequest) {
+            TextButton(onClick = onAdd, enabled = !lookingUp) { Text(AppStrings.transfer_setup_ip) }
+        }
+    }
+}
+
+@Composable
+private fun DeviceMessageConversationItem(
+    displayName: String,
+    icon: ImageVector,
+    summary: DeviceConversationSummary?,
+    online: Boolean,
+    matches: Long?,
+    onClick: () -> Unit,
+) {
+    val unread = summary?.unreadCount ?: 0L
+    ListItem(
+        modifier = Modifier.clickable(role = Role.Button, onClick = onClick),
+        headlineContent = {
+            Text(displayName, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
         },
         supportingContent = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = if (endpoints.isNotEmpty()) {
-                        AppStrings.device_message_online
-                    } else {
-                        AppStrings.device_message_offline
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (endpoints.isNotEmpty()) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                )
-                Spacer(Modifier.weight(1f))
-                summary?.let {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                ConversationPresence(online)
+                if (matches != null) {
                     Text(
-                        text = it.lastMessageAtMillis.timestampToAdaptiveDateTime(),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        AppStrings.transfer_match_count.format(arg0 = matches.toString()),
+                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                if (summary != null) {
+                    Text(
+                        summary.lastMessageAtMillis.timestampToAdaptiveDateTime().substringBeforeLast(':'),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
         },
-        leadingContent = {
-            Icon(
-                Icons.AutoMirrored.Filled.Message,
-                contentDescription = null,
-                tint = if (endpoints.isNotEmpty()) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-            )
-        },
-        trailingContent = if (unreadCount > 0L) {
-            {
-                Badge {
-                    Text(unreadCount.coerceAtMost(99L).toString())
+        leadingContent = { ConversationDeviceIcon(icon, online) },
+        trailingContent = {
+            if (unread > 0L) {
+                Badge(Modifier.clearAndSetSemantics {
+                    contentDescription = AppStrings.device_message_unread_count.format(arg0 = unread.toString())
+                }) {
+                    Text(if (unread > 99) "99+" else unread.toString())
                 }
+            } else {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
             }
-        } else {
-            null
         },
     )
 }
@@ -256,6 +407,7 @@ data class DeviceMessageScreen(
     val peerDeviceId: String,
     val deviceName: String,
     val initialEndpoint: DeviceMessageEndpointIdentity? = null,
+    val initialSearch: String = "",
 ) : AppScreenRoute {
     override val requiresSoftwareConsent: Boolean get() = true
 
@@ -267,6 +419,8 @@ data class DeviceMessageScreen(
         val navigator = LocalAppNavigator.currentOrThrow
         val deviceState = koinInject<DeviceState>()
         val liveEndpoints by deviceState.deviceMessageLiveEndpoints.collectAsState()
+        val device = rememberConversationDevices(deviceState, listOf(peerDeviceId))[peerDeviceId]
+        val name = device?.name ?: deviceName
         val selectedEndpoint by deviceState.selectedDeviceMessageEndpoint.collectAsState()
         val revision by deviceState.deviceMessageRevision.collectAsState()
         val peerEndpoints = liveEndpoints
@@ -278,38 +432,89 @@ data class DeviceMessageScreen(
             liveEndpoints = peerEndpoints,
         )
         val endpointOnline = activeEndpoint != null
+        val nearby = if (endpointOnline) null else deviceState.socketDevices.firstOrNull { it.id == peerDeviceId }
         val scope = rememberCoroutineScope()
         val snackbarHostState = remember { SnackbarHostState() }
         val listState = rememberLazyListState()
+        val readingHistory by remember { derivedStateOf { listState.canScrollForward } }
         var messages by remember(peerDeviceId) { mutableStateOf<List<DeviceStoredMessage>>(emptyList()) }
         var loadingMessages by remember(peerDeviceId) { mutableStateOf(true) }
         var messageLoadError by remember(peerDeviceId) { mutableStateOf<Throwable?>(null) }
         var hasOlderMessages by remember(peerDeviceId) { mutableStateOf(false) }
-        var loadingOlder by remember(peerDeviceId) { mutableStateOf(false) }
-        var draft by remember(peerDeviceId) { mutableStateOf("") }
-        var sending by remember(peerDeviceId) { mutableStateOf(false) }
+        var forwarding by remember(peerDeviceId) { mutableStateOf<String?>(null) }
+        var searching by remember(peerDeviceId) { mutableStateOf(initialSearch.isNotEmpty()) }
+        var located by remember(peerDeviceId) { mutableStateOf<DeviceStoredMessage?>(null) }
+        var forwardedFile by remember(peerDeviceId) { mutableStateOf<DeviceAttachment?>(null) }
+        val capable by deviceState.conversationTransfers.available.collectAsState()
+        val attachmentEndpoint = peerEndpoints.firstOrNull { it in capable }
         var retryingMessageIds by remember(peerDeviceId) { mutableStateOf<Set<String>>(emptySet()) }
-        val bodyUtf8Length = remember(draft) { draft.encodeToByteArray().size }
-        val bodyCharacterCount = remember(draft) { deviceMessageCharacterCount(draft) }
-        val bodyTooLarge = bodyUtf8Length > DEVICE_MESSAGE_MAX_BODY_BYTES
-        val canSend = canSendDeviceMessage(draft, bodyUtf8Length, endpointOnline, sending)
+        var recent by remember(peerDeviceId) { mutableStateOf(emptyList<DeviceStoredMessage>()) }
+        var navigation by remember(peerDeviceId) { mutableIntStateOf(0) }
+        var appliedNavigation by remember(peerDeviceId) { mutableIntStateOf(-1) }
+        var appendState by remember(peerDeviceId) { mutableStateOf<PageAppendState>(PageAppendState.Idle) }
+        val colors = MaterialTheme.colorScheme
+        val feedback: (String) -> Unit = { scope.launch { snackbarHostState.showLatestSnackbar(it) } }
 
-        suspend fun reloadMessages(scrollToBottom: Boolean) {
+        fun goTo(message: DeviceStoredMessage?) {
+            located = message
+            navigation++
+        }
+
+        suspend fun reloadMessages() {
             loadingMessages = messages.isEmpty()
             messageLoadError = null
             try {
-                val page = deviceState.loadDeviceMessagePage(peerDeviceId, DEVICE_MESSAGE_PAGE_SIZE)
-                messages = page.asReversed()
-                hasOlderMessages = page.size.toLong() == DEVICE_MESSAGE_PAGE_SIZE
-                if (scrollToBottom && messages.isNotEmpty()) {
-                    listState.scrollToItem(messages.lastIndex)
+                val target = located
+                val offset = target?.let {
+                    (deviceState.deviceMessageOffset(it) - DEVICE_MESSAGE_PAGE_SIZE / 2).coerceAtLeast(0L)
+                } ?: 0L
+                val page = deviceState.loadDeviceMessagePage(peerDeviceId, DEVICE_MESSAGE_PAGE_SIZE, offset)
+                if (offset == 0L) recent = page
+                val jump = appliedNavigation != navigation
+                val latestChanged = messages.lastOrNull()?.localId != page.firstOrNull()?.localId
+                val reading = readingHistory
+                // Keep the existing anchor while new arrivals and transfer receipts refresh the latest page.
+                val overlap = if (!jump && (reading || !latestChanged)) {
+                    messages.indexOfFirst { it.localId == page.lastOrNull()?.localId }
+                } else 0
+                messages = messages.take(overlap.coerceAtLeast(0)) + page.asReversed()
+                if (overlap <= 0) hasOlderMessages = page.size.toLong() == DEVICE_MESSAGE_PAGE_SIZE
+                val header = if (hasOlderMessages) 1 else 0
+                if (jump && target != null) {
+                    val index = messages.indexOfFirst { it.localId == target.localId }
+                    if (index >= 0) listState.requestScrollToItem(index + header)
+                } else if (target == null && messages.isNotEmpty() && (jump || !reading && latestChanged)) {
+                    listState.requestScrollToItem(messages.lastIndex + header)
                 }
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Throwable) {
+                appliedNavigation = navigation
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
                 messageLoadError = error
             } finally {
                 loadingMessages = false
+            }
+        }
+
+        fun loadOlder() {
+            val oldest = messages.firstOrNull() ?: return
+            if (appendState == PageAppendState.Loading) return
+            appendState = PageAppendState.Loading
+            scope.launch {
+                try {
+                    val older = deviceState.loadOlderDeviceMessages(
+                        peerDeviceId, oldest.sentAtMillis, oldest.localId, DEVICE_MESSAGE_PAGE_SIZE,
+                    )
+                    if (messages.firstOrNull()?.localId == oldest.localId) {
+                        messages = older.asReversed() + messages
+                        hasOlderMessages = older.size.toLong() == DEVICE_MESSAGE_PAGE_SIZE
+                    }
+                    appendState = PageAppendState.Idle
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    appendState = PageAppendState.Error()
+                }
             }
         }
 
@@ -319,170 +524,307 @@ data class DeviceMessageScreen(
         DisposableEffect(peerDeviceId) {
             onDispose { deviceState.closeDeviceMessageConversation(peerDeviceId) }
         }
-        LaunchedEffect(revision, peerDeviceId) {
-            reloadMessages(scrollToBottom = true)
+        LaunchedEffect(revision, peerDeviceId, navigation) {
+            reloadMessages()
+        }
+        // Keyboard, window and transfer controls can resize the visible tail without adding a new message.
+        LaunchedEffect(listState) {
+            var previous = IntSize.Zero
+            var previousTailHeight = 0
+            var following = true
+            snapshotFlow {
+                val layout = listState.layoutInfo
+                val tail = layout.visibleItemsInfo.lastOrNull()?.takeIf { it.index == layout.totalItemsCount - 1 }
+                Triple(layout.viewportSize, tail?.size ?: 0, listState.canScrollForward)
+            }.collect { (size, tailHeight, canScroll) ->
+                val resized = previous != size || tailHeight > previousTailHeight
+                val followResize = previous != IntSize.Zero && resized && following &&
+                    located == null && messages.isNotEmpty()
+                if (followResize && canScroll) {
+                    listState.requestScrollToItem(messages.lastIndex + if (hasOlderMessages) 1 else 0)
+                }
+                previous = size
+                previousTailHeight = tailHeight
+                following = !canScroll || followResize
+            }
+        }
+        val partialBatches = remember(messages) {
+            messages.filter { it.attachment != null }
+                .groupBy { it.direction to it.attachment!!.batchId }
+                .filterValues { batch ->
+                    batch.any { it.attachment?.status == DeviceAttachmentStatus.Saved } &&
+                        batch.any { it.attachment?.status in setOf(DeviceAttachmentStatus.Failed,
+                            DeviceAttachmentStatus.Rejected, DeviceAttachmentStatus.Cancelled) }
+                }.keys
+        }
+
+        forwardedFile?.let { file ->
+            ForwardAttachmentDialog(
+                deviceState, file,
+                onSent = { recipient ->
+                    if (recipient == peerDeviceId) goTo(null)
+                    else feedback(AppStrings.ui_sent_arg0_items.format(arg0 = "1"))
+                },
+                onDismiss = { forwardedFile = null },
+            )
+        }
+
+        forwarding?.let { body ->
+            DeviceSendSheet(
+                initialText = body,
+                title = AppStrings.transfer_text_forward,
+                onDismiss = { forwarding = null },
+                onSent = { message ->
+                    forwarding = null
+                    scope.launch { snackbarHostState.showLatestSnackbar(message) }
+                },
+            )
         }
 
         AppScaffold(
+            modifier = Modifier.onPreviewKeyEvent {
+                if (it.type == KeyEventType.KeyDown && it.key == Key.F && (it.isCtrlPressed || it.isMetaPressed)) {
+                    searching = true
+                    true
+                } else false
+            },
             topBar = {
-                TopAppBar(
-                    title = {
-                        Text(deviceName, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    },
-                    navigationIcon = {
-                        IconButton(onClick = navigator::pop) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = AppStrings.ui_return,
-                            )
-                        }
-                    },
-                    actions = {
-                        IconButton(
-                            onClick = {
-                                scope.launch {
-                                    val snackbarResult = snackbarHostState.showLatestSnackbar(
-                                        message = AppStrings.device_message_delete_confirm_body,
-                                        actionLabel = AppStrings.ui_delete,
-                                        withDismissAction = true,
-                                        duration = SnackbarDuration.Short,
-                                    )
-                                    if (snackbarResult == SnackbarResult.ActionPerformed) {
-                                        deviceState.deleteDeviceMessageConversation(peerDeviceId)
-                                        navigator.pop()
-                                    }
-                                }
-                            },
-                        ) {
-                            Icon(
-                                Icons.Default.Delete,
-                                contentDescription = AppStrings.device_message_delete_conversation,
-                            )
+                ConversationHeader(
+                    name = name,
+                    icon = device?.type?.getIcon() ?: Icons.Default.Devices,
+                    online = endpointOnline || nearby != null,
+                    onBack = navigator::pop,
+                    onSearch = { searching = true },
+                    onLatest = if (readingHistory && located == null) ({ goTo(null) }) else null,
+                    onDelete = {
+                        scope.launch {
+                            try {
+                                deviceState.deleteDeviceMessageConversation(peerDeviceId)
+                                navigator.pop()
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) {
+                                feedback(AppStrings.ui_operation_failed)
+                            }
                         }
                     },
                 )
             },
             snackbarHost = { SnackbarHost(snackbarHostState) },
         ) { padding ->
-            Column(
+            ConversationLayout(
+                searching = searching,
+                recent = recent,
+                selectedId = located?.localId,
+                initialSearch = initialSearch,
+                revision = revision,
+                search = { query, offset, filter ->
+                    deviceState.searchDeviceMessages(peerDeviceId, query, offset, filter, DEVICE_MESSAGE_PAGE_SIZE + 1)
+                },
+                onDismiss = { searching = false },
+                onSelect = ::goTo,
                 modifier = Modifier.fillMaxSize().padding(padding),
             ) {
-                PageStateLayout(
-                    state = resolvePageViewState(
-                        isLoading = loadingMessages,
-                        errorState = messageLoadError
-                            ?.takeIf { messages.isEmpty() }
-                            ?.toPageErrorState(),
-                        isEmpty = messages.isEmpty(),
-                        emptyMessage = AppStrings.device_message_no_history,
-                    ),
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    onRetry = if (messageLoadError != null) {
-                        {
-                            scope.launch {
-                                reloadMessages(scrollToBottom = false)
-                            }
-                        }
-                    } else {
-                        null
-                    },
-                ) {
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.fillMaxSize(),
-                    ) {
-                        if (hasOlderMessages) {
-                            item(key = "load-older") {
-                                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                    TextButton(
-                                        enabled = !loadingOlder,
-                                        onClick = {
-                                            val oldest = messages.firstOrNull() ?: return@TextButton
-                                            loadingOlder = true
-                                            scope.launch {
-                                                val older = deviceState.loadOlderDeviceMessages(
-                                                    peerDeviceId = peerDeviceId,
-                                                    beforeSentAtMillis = oldest.sentAtMillis,
-                                                    beforeLocalId = oldest.localId,
-                                                    limit = DEVICE_MESSAGE_PAGE_SIZE,
-                                                )
-                                                messages = older.asReversed() + messages
-                                                hasOlderMessages = older.size.toLong() == DEVICE_MESSAGE_PAGE_SIZE
-                                                loadingOlder = false
+                BoxWithConstraints(Modifier.fillMaxSize().background(colors.surfaceContainerLow)) {
+                    val inset = maxOf((maxWidth - 920.dp) / 2, if (maxWidth < 600.dp) 12.dp else 24.dp)
+                    val previewHeight = minOf(232.dp, maxHeight * .4f)
+                    Column(Modifier.fillMaxSize()) {
+                        PageStateLayout(
+                            state = resolvePageViewState(
+                                isLoading = loadingMessages,
+                                errorState = messageLoadError?.takeIf { messages.isEmpty() }?.toPageErrorState(),
+                                isEmpty = messages.isEmpty(),
+                                emptyMessage = AppStrings.device_message_no_history,
+                            ),
+                            refreshState = if (messages.isNotEmpty() && messageLoadError != null) {
+                                PageRefreshState.Error()
+                            } else PageRefreshState.Idle,
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            onRetry = if (messageLoadError == null) null else ({ scope.launch { reloadMessages() } }),
+                            onRetryRefresh = { scope.launch { reloadMessages() } },
+                            empty = {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Icon(Icons.Default.Forum, null, Modifier.size(40.dp), tint = colors.primary)
+                                    Text(AppStrings.device_message_no_history, color = colors.onSurfaceVariant)
+                                }
+                            },
+                        ) {
+                            LazyColumn(
+                                state = listState,
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(horizontal = inset, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                if (hasOlderMessages) {
+                                    item(key = "load-older") {
+                                        if (appendState == PageAppendState.Idle) {
+                                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                                TextButton(onClick = ::loadOlder) {
+                                                    Icon(Icons.Default.History, contentDescription = null)
+                                                    Spacer(Modifier.width(8.dp))
+                                                    Text(AppStrings.device_message_load_older)
+                                                }
                                             }
-                                        },
-                                    ) {
-                                        Icon(Icons.Default.Refresh, contentDescription = null)
-                                        Spacer(Modifier.width(8.dp))
-                                        Text(AppStrings.device_message_load_older)
+                                        } else PageAppendFooter(appendState, onRetry = ::loadOlder)
+                                    }
+                                }
+                                itemsIndexed(
+                                    items = messages,
+                                    key = { _, message -> message.localId },
+                                    contentType = { _, message -> message.attachment != null },
+                                ) { index, message ->
+                                    val previous = messages.getOrNull(index - 1)
+                                    val highlighted = message.localId == located?.localId
+                                    val attachment = message.attachment
+                                    Column(Modifier.fillMaxWidth()) {
+                                        if (previous == null || highlighted ||
+                                            message.sentAtMillis - previous.sentAtMillis >= 5 * 60_000L ||
+                                            previous.sentAtMillis.timestampToLocalDateTime().date != message.sentAtMillis.timestampToLocalDateTime().date
+                                        ) {
+                                            Text(
+                                                message.sentAtMillis.timestampToAdaptiveDateTime().substringBeforeLast(':'),
+                                                Modifier.align(Alignment.CenterHorizontally).padding(vertical = 4.dp),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = colors.onSurfaceVariant,
+                                            )
+                                        }
+                                        if (attachment != null) {
+                                            if ((message.direction to attachment.batchId) in partialBatches &&
+                                                (previous?.attachment?.batchId != attachment.batchId || previous.direction != message.direction)
+                                            ) {
+                                                Text(
+                                                    AppStrings.ui_partially_successful,
+                                                    Modifier.padding(bottom = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                                                    style = MaterialTheme.typography.labelLarge, color = colors.error,
+                                                )
+                                            }
+                                            ConversationAttachmentCard(
+                                                deviceState, message, attachment,
+                                                onForward = { forwardedFile = attachment },
+                                                onFeedback = feedback,
+                                                highlighted = highlighted,
+                                            )
+                                        } else DeviceMessageBubble(
+                                            message = message,
+                                            highlighted = highlighted,
+                                            onForward = { forwarding = message.body },
+                                            onFeedback = feedback,
+                                            canRetry = endpointOnline &&
+                                                message.status in setOf(DeviceMessageStatus.Failed, DeviceMessageStatus.Unconfirmed) &&
+                                                message.messageId !in retryingMessageIds,
+                                            onRetry = {
+                                                val endpoint = activeEndpoint ?: return@DeviceMessageBubble
+                                                retryingMessageIds += message.messageId
+                                                scope.launch {
+                                                    try {
+                                                        deviceState.retryDeviceMessage(endpoint, message.messageId)
+                                                            .exceptionOrNull()?.let { feedback(deviceMessageFailureText(it)) }
+                                                    } finally {
+                                                        retryingMessageIds -= message.messageId
+                                                    }
+                                                }
+                                            },
+                                        )
                                     }
                                 }
                             }
                         }
-                        itemsIndexed(
-                            items = messages,
-                            key = { _, message -> message.localId },
-                            contentType = { _, message -> message.direction },
-                        ) { index, message ->
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                DeviceMessageBubble(
-                                    message = message,
-                                    canRetry = endpointOnline &&
-                                        message.status in setOf(
-                                            DeviceMessageStatus.Failed,
-                                            DeviceMessageStatus.Unconfirmed,
-                                        ) &&
-                                        message.messageId !in retryingMessageIds,
-                                    onRetry = {
-                                        val endpoint = activeEndpoint ?: return@DeviceMessageBubble
-                                        retryingMessageIds = retryingMessageIds + message.messageId
-                                        scope.launch {
-                                            val result = deviceState.retryDeviceMessage(
-                                                endpoint,
-                                                message.messageId,
-                                            )
-                                            retryingMessageIds = retryingMessageIds - message.messageId
-                                            result.exceptionOrNull()?.let { failure ->
-                                                snackbarHostState.showLatestSnackbar(
-                                                    deviceMessageFailureText(failure),
-                                                )
-                                            }
-                                        }
-                                    },
-                                )
-                                HorizontalDivider()
+                        if (located != null) {
+                            TextButton(onClick = { goTo(null) }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                                Icon(Icons.Default.ArrowDownward, null)
+                                Spacer(Modifier.width(8.dp))
+                                Text(AppStrings.transfer_latest)
                             }
+                        }
+                        key(peerDeviceId) {
+                            if (nearby != null && nearby.connectType != ConnectType.Connect) {
+                                ConversationConnectAction(
+                                    deviceState, nearby, Modifier.align(Alignment.CenterHorizontally).padding(bottom = 12.dp),
+                                )
+                            }
+                            ConversationComposer(
+                                state = deviceState,
+                                endpoint = activeEndpoint,
+                                attachmentEndpoint = attachmentEndpoint,
+                                peerName = name,
+                                previewHeight = previewHeight,
+                                onSent = { goTo(null) },
+                                onFeedback = feedback,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = inset).padding(bottom = 12.dp),
+                            )
                         }
                     }
                 }
-                DeviceMessageComposer(
-                    value = draft,
-                    onValueChange = { draft = it },
-                    bodyUtf8Length = bodyUtf8Length,
-                    bodyCharacterCount = bodyCharacterCount,
-                    bodyTooLarge = bodyTooLarge,
-                    online = endpointOnline,
-                    sending = sending,
-                    canSend = canSend,
-                    onSend = {
-                        val endpoint = activeEndpoint ?: return@DeviceMessageComposer
-                        val body = draft
-                        sending = true
-                        scope.launch {
-                            val result = deviceState.sendDeviceMessage(endpoint, body)
-                            sending = false
-                            if (result.isSuccess) {
-                                draft = ""
-                            } else {
-                                snackbarHostState.showLatestSnackbar(
-                                    deviceMessageFailureText(result.exceptionOrNull()),
-                                )
-                            }
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                )
             }
+        }
+    }
+}
+
+@Composable
+private fun ConversationConnectAction(state: DeviceState, device: SocketDevice, modifier: Modifier) {
+    val scope = rememberCoroutineScope()
+    var confirm by remember(device.transportType, device.connectType, device.discoveryStatus) { mutableStateOf(false) }
+    if (confirm) {
+        DeviceConnectNewDialog(
+            socketDevice = device,
+            onConnect = { auto ->
+                confirm = false
+                scope.launch { state.confirmNewDeviceConnection(device, auto) }
+            },
+            onCancel = { confirm = false },
+        )
+    }
+    if (device.connectType == ConnectType.Loading) {
+        Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+            Text(AppStrings.ui_connecting)
+            TextButton(onClick = {
+                state.disconnectSocketDevice(device)
+                state.updateSocketDeviceConnectType(device, ConnectType.UnConnect)
+            }) { Text(AppStrings.ui_cancel) }
+        }
+    } else {
+        FilledTonalButton(
+            modifier = modifier,
+            onClick = {
+                if (device.connectType == ConnectType.New && device.discoveryStatus != DeviceDiscoveryStatus.Unverified) {
+                    confirm = true
+                } else {
+                    state.updateSocketDeviceConnectType(device, ConnectType.Loading)
+                    state.connectInBackground(device)
+                }
+            },
+        ) { Text(AppStrings.ui_connect) }
+    }
+}
+
+@Composable
+internal fun ConversationBubble(
+    message: DeviceStoredMessage,
+    highlighted: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val outgoing = message.direction == DeviceMessageDirection.Outgoing
+    val colors = MaterialTheme.colorScheme
+    val small = MaterialTheme.shapes.extraSmall
+    BoxWithConstraints(
+        modifier = modifier.fillMaxWidth(),
+        contentAlignment = if (outgoing) Alignment.CenterEnd else Alignment.CenterStart,
+    ) {
+        val who = if (outgoing) AppStrings.ui_me else AppStrings.device_message_peer
+        Surface(
+            modifier = Modifier.widthIn(max = minOf(maxWidth - 16.dp, 640.dp))
+                .semantics { stateDescription = who + " " + message.sentAtMillis.timestampToYMDHM() },
+            shape = if (outgoing) MaterialTheme.shapes.large.copy(bottomEnd = small.bottomEnd)
+            else MaterialTheme.shapes.large.copy(bottomStart = small.bottomStart),
+            color = if (outgoing) colors.conversationContainer() else colors.surfaceContainerLowest,
+            contentColor = colors.onSurface,
+            border = if (highlighted) BorderStroke(2.dp, colors.primary) else null,
+        ) {
+            Column(content = content)
         }
     }
 }
@@ -490,166 +832,46 @@ data class DeviceMessageScreen(
 @Composable
 private fun DeviceMessageBubble(
     message: DeviceStoredMessage,
+    highlighted: Boolean,
+    onForward: () -> Unit,
+    onFeedback: (String) -> Unit,
     canRetry: Boolean,
     onRetry: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    var expanded by remember(message.localId) { mutableStateOf(false) }
-    val outgoing = message.direction == DeviceMessageDirection.Outgoing
-    BoxWithConstraints(
-        modifier = modifier.fillMaxWidth(),
-        contentAlignment = if (outgoing) Alignment.CenterEnd else Alignment.CenterStart,
-    ) {
-        Column(
-            modifier = Modifier.width(maxWidth * 0.94f).padding(14.dp),
-        ) {
-            Row(
-                modifier = Modifier.align(
-                    if (outgoing) Alignment.End else Alignment.Start,
-                ),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (outgoing) {
-                    Text(
-                        text = message.sentAtMillis.timestampToAdaptiveDateTime(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                    Text(
-                        text = deviceMessageStatusLabel(message.status),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = deviceMessageStatusColor(message.status),
-                        maxLines = 1,
-                    )
-                }
-                Text(
-                    text = if (outgoing) AppStrings.ui_me else AppStrings.device_message_peer,
-                    color = if (outgoing) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.tertiary
-                    },
-                    style = MaterialTheme.typography.labelLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+    val status = message.status
+    ConversationBubble(message, highlighted) {
+        Row(Modifier.padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            TransferTextActions(
+                body = message.body,
+                onForward = onForward,
+                onFeedback = onFeedback,
+                modifier = Modifier.weight(1f, fill = false),
+                details = message.sentAtMillis.timestampToYMDHM() + "  " + deviceMessageStatusLabel(status),
+            )
+            if (status == DeviceMessageStatus.Sending || status == DeviceMessageStatus.Delivered) {
+                Icon(
+                    if (status == DeviceMessageStatus.Sending) Icons.Default.Schedule else Icons.Default.DoneAll,
+                    contentDescription = deviceMessageStatusLabel(status),
+                    tint = deviceMessageStatusColor(status),
+                    modifier = Modifier.padding(end = 8.dp).size(16.dp).semantics { liveRegion = LiveRegionMode.Polite },
                 )
-                if (!outgoing) {
-                    Text(
-                        text = deviceMessageStatusLabel(message.status),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = deviceMessageStatusColor(message.status),
-                        maxLines = 1,
-                    )
-                    Text(
-                        text = message.sentAtMillis.timestampToAdaptiveDateTime(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                }
-            }
-            SelectionContainer {
-                Text(
-                    text = message.body,
-                    style = MaterialTheme.typography.bodyLarge,
-                    maxLines = if (expanded) Int.MAX_VALUE else 8,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (shouldCollapseDeviceMessageBody(message.body)) {
-                TextButton(onClick = { expanded = !expanded }) {
-                    Text(
-                        if (expanded) {
-                            AppStrings.device_message_show_less
-                        } else {
-                            AppStrings.device_message_show_more
-                        },
-                    )
-                }
-            }
-            if (canRetry) {
-                TextButton(
-                    onClick = onRetry,
-                    modifier = Modifier.align(Alignment.End),
-                ) {
-                    Text(AppStrings.device_message_retry)
-                }
             }
         }
-    }
-}
-
-@Composable
-private fun DeviceMessageComposer(
-    value: String,
-    onValueChange: (String) -> Unit,
-    bodyUtf8Length: Int,
-    bodyCharacterCount: Int,
-    bodyTooLarge: Boolean,
-    online: Boolean,
-    sending: Boolean,
-    canSend: Boolean,
-    onSend: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Surface(modifier = modifier, tonalElevation = 2.dp) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (!online) {
-                Text(
-                    text = AppStrings.device_message_offline_send_disabled,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Bottom,
+        if (status == DeviceMessageStatus.Failed || status == DeviceMessageStatus.Unconfirmed) {
+            FlowRow(
+                Modifier.padding(start = 16.dp, end = 8.dp, bottom = 8.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                OutlinedTextField(
-                    value = value,
-                    onValueChange = onValueChange,
-                    modifier = Modifier.weight(1f),
-                    enabled = online && !sending,
-                    minLines = 1,
-                    maxLines = 6,
-                    isError = bodyTooLarge,
-                    placeholder = { Text(AppStrings.device_message_input_placeholder) },
-                    supportingText = {
-                        Text(
-                            if (bodyTooLarge) {
-                                AppStrings.device_message_body_too_large
-                            } else {
-                                AppStrings.device_message_character_count.format(
-                                    arg0 = bodyCharacterCount.toString(),
-                                )
-                            },
-                        )
-                    },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
-                )
-                IconButton(
-                    onClick = onSend,
-                    enabled = canSend,
-                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
-                ) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.Send,
-                        contentDescription = AppStrings.ui_send,
-                    )
-                }
-            }
-            if (sending && bodyUtf8Length > 64 * 1024) {
                 Text(
-                    text = AppStrings.device_message_long_transfer,
+                    deviceMessageStatusLabel(status),
+                    Modifier.semantics {
+                        liveRegion = if (status == DeviceMessageStatus.Failed) LiveRegionMode.Assertive else LiveRegionMode.Polite
+                    },
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = deviceMessageStatusColor(status),
                 )
+                if (canRetry) TextButton(onClick = onRetry) { Text(AppStrings.device_message_retry) }
             }
         }
     }
@@ -665,7 +887,7 @@ private fun deviceMessageStatusColor(status: DeviceMessageStatus) = when (status
     DeviceMessageStatus.Sending -> MaterialTheme.colorScheme.onSurfaceVariant
 }
 
-private fun deviceMessageStatusLabel(status: DeviceMessageStatus): String = when (status) {
+internal fun deviceMessageStatusLabel(status: DeviceMessageStatus): String = when (status) {
     DeviceMessageStatus.Sending -> AppStrings.device_message_sending
     DeviceMessageStatus.Delivered -> AppStrings.device_message_delivered
     DeviceMessageStatus.Failed -> AppStrings.device_message_failed
@@ -673,7 +895,7 @@ private fun deviceMessageStatusLabel(status: DeviceMessageStatus): String = when
     DeviceMessageStatus.Received -> AppStrings.device_message_received
 }
 
-private fun deviceMessageFailureText(error: Throwable?): String = when (error) {
+internal fun deviceMessageFailureText(error: Throwable?): String = when (error) {
     is DeviceMessageValidationException -> AppStrings.device_message_body_too_large
     is DeviceMessagePersistenceException -> AppStrings.device_message_storage_failed
     is DeviceMessageTransferException -> when (error.error) {

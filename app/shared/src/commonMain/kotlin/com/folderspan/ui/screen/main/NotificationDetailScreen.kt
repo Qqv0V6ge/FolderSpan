@@ -34,9 +34,12 @@ import com.folderspan.ui.navigation.currentOrThrow
 import com.folderspan.ui.navigation.pushSafe
 import com.folderspan.ui.notification.RequestNotificationInfo
 import com.folderspan.ui.notification.toRequestInfo
+import com.folderspan.ui.notification.textShareRequestId
 import com.folderspan.ui.state.device.DeviceRoleState
 import com.folderspan.ui.state.file.FileShareState
 import com.folderspan.ui.state.main.DeviceState
+import com.folderspan.ui.state.main.TextShareAction
+import com.folderspan.ui.state.main.TextShareStatus
 import com.folderspan.ui.state.main.Notification
 import com.folderspan.ui.state.main.NotificationState
 import com.folderspan.ui.state.main.NotificationType
@@ -176,7 +179,7 @@ internal fun DeviceNotificationDetailContent(notification: Notification) {
                         }
                     },
                     actions = {
-                        if (requestInfo == null) {
+                        if (requestInfo == null && notification.textShareRequestId == null) {
                             IconButton(onClick = {
                                 scope.launch {
                                     val result = snackbarHostState.showLatestSnackbar(
@@ -199,6 +202,10 @@ internal fun DeviceNotificationDetailContent(notification: Notification) {
             },
             snackbarHost = { SnackbarHost(snackbarHostState) },
         ) { paddingValues ->
+            if (notification.textShareRequestId != null) {
+                TextShareNotificationDetail(notification, Modifier.padding(paddingValues))
+                return@Scaffold
+            }
             NotificationDetailLayout(
                 icon = notification.getIcon(),
                 iconColor = notification.detailIconColor(),
@@ -343,6 +350,96 @@ internal fun DeviceNotificationDetailContent(notification: Notification) {
                 onDismissRequest = {}
             )
         }
+}
+
+@Composable
+internal fun TextShareListActions(notification: Notification) {
+    val shares = koinInject<DeviceState>().textShares
+    val incoming by shares.incoming.collectAsState()
+    val request = incoming.firstOrNull { it.requestId == notification.textShareRequestId } ?: return
+    val status by request.status.collectAsState()
+    if (status == TextShareStatus.Waiting || status == TextShareStatus.Ready) {
+        TextShareActions(request::respond)
+    }
+}
+
+@Composable
+internal fun TextShareActions(
+    onChoice: (TextShareAction) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    ShareRequestActionRow(
+        modifier = modifier,
+        primaryLabel = AppStrings.ui_copy,
+        onPrimary = { onChoice(TextShareAction.Copy) },
+        onView = { onChoice(TextShareAction.View) },
+        onReject = { onChoice(TextShareAction.Reject) },
+        onAutoSave = { onChoice(TextShareAction.AutoSave) },
+        onAlwaysReject = { onChoice(TextShareAction.AlwaysReject) },
+    )
+}
+
+@Composable
+internal fun TextShareNotificationDetail(notification: Notification, modifier: Modifier = Modifier) {
+    val devices = koinInject<DeviceState>()
+    val notifications = koinInject<NotificationState>()
+    val key = notification.textShareRequestId
+    val request = remember(key) { devices.textShares.incoming.value.firstOrNull { it.requestId == key } }
+    LaunchedEffect(request) {
+        if (request != null) {
+            notifications.markAsRead(notification.id)
+            request.open()
+        }
+    }
+    val status = request?.status?.collectAsState()?.value ?: TextShareStatus.Expired
+    val body = request?.body?.collectAsState()?.value
+    TextShareNotificationLayout(
+        notification, status, body, modifier,
+        deviceName = request?.name.orEmpty(),
+        onChoice = { request?.respond(it) },
+    )
+}
+
+@Composable
+internal fun TextShareNotificationLayout(
+    notification: Notification,
+    status: TextShareStatus,
+    body: String?,
+    modifier: Modifier = Modifier,
+    deviceName: String,
+    onChoice: (TextShareAction) -> Unit,
+) {
+    NotificationDetailLayout(
+        icon = notification.getIcon(),
+        iconColor = notification.detailIconColor(),
+        category = notification.displayCategory(),
+        timestampText = notification.timestamp.timestampToSyncDate(),
+        title = notification.displayTitle(),
+        modifier = modifier.fillMaxSize(),
+        footer = {
+            if (status == TextShareStatus.Ready) {
+                TextShareActions(onChoice, Modifier.fillMaxWidth().padding(24.dp))
+            }
+        },
+    ) {
+        if (status == TextShareStatus.Ready) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(AppStrings.transfer_text_sender.format(device = deviceName), style = typography.titleMedium)
+                Text(body.orEmpty(), style = typography.bodyLarge)
+                Text(AppStrings.transfer_text_action_hint, style = typography.bodyMedium)
+                Text(shareDeadlineHint(notification.timestamp), style = typography.bodySmall)
+            }
+        } else {
+            Text(when (status) {
+                TextShareStatus.Waiting -> AppStrings.ui_loading
+                TextShareStatus.Saving -> AppStrings.ui_saving
+                TextShareStatus.Received -> AppStrings.transfer_text_saved
+                TextShareStatus.Rejected -> AppStrings.ui_rejected
+                TextShareStatus.Expired -> AppStrings.transfer_text_expired
+                else -> AppStrings.transfer_text_failed
+            }, style = typography.bodyLarge)
+        }
+    }
 }
 
 @Composable

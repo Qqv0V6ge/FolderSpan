@@ -21,6 +21,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.combine
+import kotlin.concurrent.Volatile
 import strings.AppStrings
 
 internal class DeviceSessionRpcException(
@@ -48,6 +49,8 @@ internal class DeviceSessionPeer(
     private val receivePlan: DeviceSessionWindowPlan,
     private val role: DeviceSessionEndpointRole = DeviceSessionEndpointRole.Client,
 ) {
+    @Volatile
+    internal var attachments: DeviceAttachmentSession? = null
     val transferBudget = DeviceSessionTransferBudget(receivePlan.maxFileStreams)
     private val mutex = Mutex()
     private val streamData = HashMap<Int, Channel<ByteArray>>()
@@ -473,6 +476,7 @@ internal class DeviceSessionPeer(
     private suspend fun dispatchIncoming() {
         try {
             for (frame in connection.incomingEvents) {
+                if (attachments?.streams?.consume(frame) == true) continue
                 when (frame.type) {
                 DeviceSessionFrameType.Data -> {
                     if (frame.streamId == DEVICE_SESSION_CONTROL_STREAM_ID) {
@@ -561,6 +565,10 @@ internal class DeviceSessionPeer(
 
     private suspend fun handleOpen(frame: DeviceSessionFrame) {
         val open = runCatching { DeviceSessionProtocol.decodeStreamOpen(frame.payload) }.getOrNull()
+        if (open?.kind == ATTACHMENT_READ) {
+            if (attachments?.streams?.serve(frame.streamId, open) != true) connection.sendRst(frame.streamId)
+            return
+        }
         val handler = mutex.withLock { streamOpenHandler }
         if (open == null || handler == null) {
             connection.sendRst(frame.streamId)

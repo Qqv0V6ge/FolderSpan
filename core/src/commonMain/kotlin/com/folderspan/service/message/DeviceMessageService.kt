@@ -1,5 +1,7 @@
 package com.folderspan.service.message
 
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlin.time.Clock
 
 class DeviceMessageService(
@@ -41,25 +43,41 @@ class DeviceMessageService(
         sendPersisted(stored, validated, client)
     }
 
+    internal suspend fun sendOnce(
+        peer: String,
+        body: String,
+        deliver: suspend (ValidatedDeviceMessage) -> DeviceMessageReceipt,
+    ): DeviceStoredMessage {
+        val now = nowMillis()
+        val message = prepareDeviceMessage(body, newDeviceMessageId(), now, now)
+        val stored = store.insertOutgoing(peer, message, now)
+        notifyOutgoingChanged(peer)
+        return recordDelivery(stored) { deliver(message) }
+    }
+
     private suspend fun sendPersisted(
         stored: DeviceStoredMessage,
         message: ValidatedDeviceMessage,
         client: DeviceMessageClient,
+    ): DeviceStoredMessage = recordDelivery(stored) {
+        client.send(
+            metadata = message.metadata,
+            bodyChunks = chunkDeviceMessageBody(message.bodyBytes, client.maxChunkBytes),
+        ).getOrThrow()
+    }
+
+    private suspend fun recordDelivery(
+        stored: DeviceStoredMessage,
+        transfer: suspend () -> DeviceMessageReceipt,
     ): DeviceStoredMessage {
-        val transferResult = runCatching {
-            client.send(
-                metadata = message.metadata,
-                bodyChunks = chunkDeviceMessageBody(message.bodyBytes, client.maxChunkBytes),
-            ).getOrThrow()
-        }
-        val receipt = transferResult.getOrElse { failure ->
+        val receipt = runCatching { transfer() }.getOrElse { failure ->
             val status = if ((failure as? DeviceMessageTransferException)?.deliveryUncertain == true) {
                 DeviceMessageStatus.Unconfirmed
             } else {
                 DeviceMessageStatus.Failed
             }
             runCatching {
-                store.updateOutgoingStatus(stored.peerDeviceId, stored.messageId, status)
+                withContext(NonCancellable) { store.updateOutgoingStatus(stored.peerDeviceId, stored.messageId, status) }
             }
             notifyOutgoingChanged(stored.peerDeviceId)
             throw failure

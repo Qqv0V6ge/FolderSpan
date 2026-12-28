@@ -26,7 +26,6 @@ import androidx.compose.ui.unit.dp
 import com.folderspan.clipboard.ClipboardContent
 import com.folderspan.clipboard.ClipboardTextDispatch
 import com.folderspan.clipboard.ClipboardTextPasteBus
-import com.folderspan.clipboard.ClipboardTextOpenBus
 import com.folderspan.clipboard.dispatchClipboardTextSnapshot
 import com.folderspan.clipboard.parseClipboardContent
 import com.folderspan.clipboard.readClipboardContent
@@ -224,12 +223,30 @@ internal fun rememberClipboardOpenState(
             state.dispatchContent(content, ClipboardTextEntryMode.Paste)
         }
     }
-    LaunchedEffect(state) {
-        ClipboardTextOpenBus.events.collect { content ->
-            state.dispatchContent(content, ClipboardTextEntryMode.Open)
-        }
-    }
     return state
+}
+
+@Composable
+internal fun ClipboardOpenDialogs(state: ClipboardOpenState) {
+    if (state.showDialog) {
+        ClipboardPathDialog(
+            uiState = state.dialogUiState,
+            onSelect = state::selectCandidate,
+            onDismiss = state::dismissDialog,
+        )
+    }
+    if (state.showAlreadyRunningDialog) {
+        AlertDialog(
+            onDismissRequest = state::dismissAlreadyRunningDialog,
+            title = { Text(AppStrings.ui_clipboard_url_download_title) },
+            text = { Text(AppStrings.ui_clipboard_url_download_already_running) },
+            confirmButton = {
+                TextButton(onClick = state::dismissAlreadyRunningDialog) {
+                    Text(AppStrings.ui_close)
+                }
+            },
+        )
+    }
 }
 
 internal enum class ClipboardTextEntryMode {

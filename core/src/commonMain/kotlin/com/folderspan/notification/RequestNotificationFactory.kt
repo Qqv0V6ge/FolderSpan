@@ -54,6 +54,7 @@ object RequestNotificationFactory {
     const val META_MISSING_PERMISSION_IDS = "missing_permission_ids"
 
     const val KIND_PERMISSION_REMINDER = "permission_reminder"
+    const val KIND_TEXT_SHARE = "device_text_share"
     const val KIND_APP_UPDATE = "app_update"
     const val KIND_ERROR_LOG = "error_log_capture"
     const val APP_UPDATE_REQUEST_ID = "app_update"

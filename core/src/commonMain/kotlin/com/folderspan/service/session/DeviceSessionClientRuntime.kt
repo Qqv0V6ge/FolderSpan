@@ -14,6 +14,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlin.concurrent.Volatile
 import kotlin.time.Clock
 
 internal data class DeviceSessionClientAuthenticationContext(
@@ -94,12 +95,30 @@ internal object DeviceSessionClientRuntimeLauncher {
             peer.setRequestHandler { request ->
                 transferFeedback?.handle(request)
                     ?: clients.handleIncomingRequest(request)
+                    ?: peer.attachments?.takeIf { request.method in attachmentMethods }?.handle(request, allowSubscribe = false)
                     ?: messageEndpoint?.handleIncomingRequest(request)
                     ?: DeviceSessionControlResponse(
                         requestId = request.requestId,
                         status = DEVICE_SESSION_RPC_NOT_FOUND,
                         errorMessage = request.method,
                     )
+            }
+            val endpoint = messageEndpoint
+            if (endpoint != null && messaging?.endpointRegistry?.attachmentEvents != null &&
+                response.supportsAttachments && response.connection.token.isNotBlank()) {
+                val attachments = DeviceAttachmentSession(
+                    endpoint.identity, messaging.endpointRegistry, peer.connection, scope, sessionPlan, peer::rpc,
+                ) { endpoint.active }
+                peer.attachments = attachments
+                if (withTimeoutOrNull(5_000) {
+                        try {
+                            attachments.subscribe()
+                            true
+                        } catch (_: DeviceSessionRpcException) {
+                            false
+                        }
+                    } != true
+                ) peer.attachments = null
             }
             transferFeedback?.let { feedback ->
                 if (withTimeoutOrNull(5_000) { feedback.subscribe() } != true) feedback.close()
@@ -123,14 +142,16 @@ internal object DeviceSessionClientRuntimeLauncher {
 }
 
 internal class DeviceSessionClientMessageEndpoint private constructor(
-    private val identity: DeviceMessageEndpointIdentity,
+    val identity: DeviceMessageEndpointIdentity,
     val client: DeviceMessageClient,
     private val handler: DeviceSessionMessageHandler,
     private val endpointRegistry: DeviceMessageLiveEndpointRegistry,
     private val incomingCoordinator: IncomingDeviceMessageCoordinator,
 ) {
     private val closeMutex = Mutex()
-    private var active = true
+    @Volatile
+    var active = true
+        private set
 
     suspend fun close() {
         closeMutex.withLock {

@@ -347,7 +347,7 @@ class SyncLocalStoreTest {
     }
 
     @Test fun newAndBothLegacyDatabaseVersionsKeepExistingDataAcrossRepeatedMigration() {
-        assertEquals(3L, FolderSpanDatabase.Schema.version)
+        assertEquals(4L, FolderSpanDatabase.Schema.version)
         for (oldVersion in listOf(1L, 2L)) {
             val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
             try {
@@ -360,7 +360,7 @@ class SyncLocalStoreTest {
                     while (cursor.next().value) values += cursor.getString(0)!!
                     QueryResult.Value(values)
                 }, 0).value
-                assertTrue(names.containsAll(listOf("SyncBaselineEntry", "SyncPendingDeletion", "SyncTaskLocalState", "SyncFileRecovery", "SyncRunDetail")))
+                assertTrue(names.containsAll(listOf("SyncBaselineEntry", "SyncPendingDeletion", "SyncTaskLocalState", "SyncFileRecovery", "SyncRunDetail", "DeviceConversationAttachment")))
                 assertEquals("keep", driver.executeQuery(null, "SELECT value FROM legacy_data", { cursor ->
                     cursor.next()
                     QueryResult.Value(cursor.getString(0))

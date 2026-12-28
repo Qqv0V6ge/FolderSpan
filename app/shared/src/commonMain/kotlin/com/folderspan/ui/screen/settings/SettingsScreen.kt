@@ -93,14 +93,6 @@ class SettingsScreen : AppScreenRoute {
         )
         settingsItems.add(
             SettingItem(
-                id = "laboratory",
-                title = AppStrings.settings_laboratory_title,
-                subtitle = AppStrings.settings_laboratory_subtitle,
-                onClick = { navigator.push(LaboratorySettingsScreen()) }
-            )
-        )
-        settingsItems.add(
-            SettingItem(
                 id = "about-software",
                 title = AppStrings.settings_about_software_title,
                 subtitle = AppStrings.settings_about_software_subtitle,

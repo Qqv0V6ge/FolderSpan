@@ -12,6 +12,7 @@ import com.folderspan.ui.state.file.FileShareState
 import com.folderspan.ui.state.main.DeviceState
 import com.folderspan.ui.state.main.MainState
 import com.folderspan.ui.state.main.NotificationState
+import com.folderspan.ui.state.main.TextShareAction
 import com.folderspan.utils.LogKit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -69,6 +70,18 @@ object NotificationDeepLinkHandler : KoinComponent {
                 return@addClickListener
             }
             if (requestId.isEmpty()) return@addClickListener
+            if (data[RequestNotificationFactory.META_NOTIFICATION_KIND] == RequestNotificationFactory.KIND_TEXT_SHARE) {
+                val request = deviceState.textShares.incoming.value.firstOrNull { it.requestId == requestId }
+                    ?: return@addClickListener
+                when (actionId) {
+                    NotificationActionKeys.ACTION_COPY -> request.respond(TextShareAction.Copy)
+                    NotificationActionKeys.ACTION_VIEW -> request.respond(TextShareAction.View)
+                    NotificationActionKeys.ACTION_REJECT -> request.respond(TextShareAction.Reject)
+                    NotificationActionKeys.ACTION_DEFAULT, NotificationActionKeys.ACTION_OPEN ->
+                        openNotification(requestId, notificationState, mainState)
+                }
+                return@addClickListener
+            }
 
             when (actionId) {
                 NotificationActionKeys.ACTION_SAVE -> {

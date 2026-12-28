@@ -3,6 +3,7 @@ package com.folderspan.ui.state.main
 import com.folderspan.service.http.IpAddressInfo
 import com.folderspan.service.http.NetworkInterfaceInfo
 import com.folderspan.data.main.device.DeviceType
+import com.folderspan.data.main.device.DeviceConnectType
 import com.folderspan.service.data.DeviceTransportType
 import com.folderspan.service.data.SocketDevice
 import com.folderspan.service.session.DeviceSessionClientManager
@@ -20,8 +21,22 @@ import kotlin.test.Test
 import kotlin.test.assertNotEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.test.assertFalse
 
 class DevicePresenceMonitorTest {
+    @Test
+    fun onlyPendingApprovalProtectsAnOtherwiseStaleInboundDevice() {
+        val peer = SocketDevice("peer", "Phone", "/", type = DeviceType.JVM)
+        assertTrue(peer.canExpireFromDiscovery(null))
+        assertFalse(peer.canExpireFromDiscovery(DeviceConnectType.WAITING))
+        assertTrue(peer.canExpireFromDiscovery(DeviceConnectType.REJECTED))
+        assertTrue(peer.canExpireFromDiscovery(DeviceConnectType.APPROVED))
+        DeviceTransportType.entries.filterNot { it == DeviceTransportType.Session }.forEach { transport ->
+            assertFalse(peer.withCopy(transportType = transport).canExpireFromDiscovery(null))
+        }
+    }
+
     @Test fun signaturesIncludeIpv6InterfaceAndPrefixChangesAndIgnoreLoopbackOrDownInterfaces() {
         val ipv4 = IpAddressInfo("192.168.1.10", false, 24)
         val ipv6 = IpAddressInfo("2001:db8::1", true, 64)

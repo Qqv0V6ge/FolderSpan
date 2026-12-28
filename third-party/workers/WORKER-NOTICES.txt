@@ -18,7 +18,7 @@ Separate runtime:
   The complete upstream license retains the separate Makefile attribution.
 
 The local worker has runtime-origin isolation, IndexedDB persistence, serialized
-dispatch, save-failure handling and last_insert_rowid caching. Its history in
+dispatch, save-failure handling, last_insert_rowid caching and affected row counts for writes. Its history in
 this repository begins with a public import. Protocol correspondence alone does
 not prove historical copying, derivation, independent creation or authorship.
 No individual author or absence of AI code is asserted by this note.

@@ -39,6 +39,8 @@ import com.folderspan.ui.components.dialog.DeviceShareSavePathDialog
 import com.folderspan.ui.components.model.buildDeviceRoleOptionsUiState
 import com.folderspan.ui.notification.RequestNotificationInfo
 import com.folderspan.ui.notification.toRequestInfo
+import com.folderspan.ui.notification.textShareRequestId
+import com.folderspan.ui.notification.canSelectForBulkAction
 import com.folderspan.ui.navigation.AppNavigator
 import com.folderspan.ui.navigation.AppRoute
 import com.folderspan.ui.navigation.AppRoutePayloadStore
@@ -81,7 +83,7 @@ internal class LocalNotificationScreen : AppScreenRoute {
         val revision = notificationState.revision
         val allNotifications = remember(revision) { notificationState.notifications.toList() }
         val notifications = remember(revision) { allNotifications }
-        val hasSelectableNotifications = notifications.any { item ->  item.toRequestInfo() == null }
+        val hasSelectableNotifications = notifications.any { item ->  item.canSelectForBulkAction() }
 
         LaunchedEffect(pendingOpenRequestId, revision) {
             val requestId = pendingOpenRequestId ?: return@LaunchedEffect
@@ -98,7 +100,7 @@ internal class LocalNotificationScreen : AppScreenRoute {
             false -> notifications.filter { item ->  !item.isRead } // 未读
             true -> notifications.filter { item ->  item.isRead } // 已读
         }
-        val selectableNotifications = filteredNotifications.filter { item ->  item.toRequestInfo() == null }
+        val selectableNotifications = filteredNotifications.filter { item ->  item.canSelectForBulkAction() }
 
         val unreadCount = notifications.count { item ->  !item.isRead }
         val readCount = notifications.count { item ->  item.isRead }
@@ -391,7 +393,7 @@ internal class LocalNotificationScreen : AppScreenRoute {
                     ) {
                         items(filteredNotifications, key = { item ->  item.id }) { notification ->
                             val requestInfo = notification.toRequestInfo()
-                            val isSelectable = requestInfo == null
+                            val isSelectable = notification.canSelectForBulkAction()
                             NotificationItem(
                                 notification = notification,
                                 requestInfo = requestInfo,
@@ -640,6 +642,120 @@ private fun NotificationItem(
     onOpenAppUpdate: () -> Unit,
     onRequestAction: (RequestNotificationInfo, RequestAction) -> Unit
 ) {
+    NotificationCard(notification, requestInfo, selected, selectionMode, onClick, onLongClick) {
+        if (!selectionMode && notification.textShareRequestId != null) {
+            TextShareListActions(notification)
+        } else if (!selectionMode && requestInfo != null) {
+            RequestActionRow(
+                requestInfo = requestInfo,
+                onAction = onRequestAction,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        // 操作按钮（非选择模式时显示）
+        if (!selectionMode && notification.canSelectForBulkAction()) {
+            val isPermissionReminder = RequestNotificationFactory.isPermissionReminderMetadata(notification.metadata)
+            val canOpenAppUpdate = RequestNotificationFactory.isAppUpdateMetadata(notification.metadata) &&
+                RequestNotificationFactory.appUpdateHttpLink(notification.metadata) != null
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (syncNotificationTarget(notification.metadata) != null) {
+                    SyncNotificationActionRow(notification.metadata, onOpen = onClick, modifier = Modifier.weight(1f))
+                } else if (isPermissionReminder) {
+                    FilledTonalButton(
+                        onClick = onOpenPermissionReminder,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(AppStrings.ui_go)
+                    }
+                } else if (canOpenAppUpdate) {
+                    Button(
+                        onClick = onOpenAppUpdate,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("notification-app-update-open-link"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(AppStrings.settings_about_software_open_link)
+                    }
+                } else {
+                    // 已读/未读按钮
+                    FilledTonalButton(
+                        onClick = if (notification.isRead) onMarkUnread else onMarkRead,
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = if (notification.isRead) {
+                                colorScheme.secondaryContainer
+                            } else {
+                                colorScheme.primaryContainer
+                            },
+                            contentColor = if (notification.isRead) {
+                                colorScheme.onSecondaryContainer
+                            } else {
+                                colorScheme.onPrimaryContainer
+                            }
+                        )
+                    ) {
+                        Icon(
+                            imageVector = if (notification.isRead) {
+                                Icons.Default.Markunread
+                            } else {
+                                Icons.Default.Done
+                            },
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(if (notification.isRead) AppStrings.ui_mark_unread else AppStrings.ui_mark_read)
+                    }
+                }
+
+                // 删除按钮
+                FilledTonalButton(
+                    onClick = onDelete,
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = colorScheme.errorContainer,
+                        contentColor = colorScheme.onErrorContainer
+                    )
+                ) {
+                    Icon(
+                        Icons.Default.Delete,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(AppStrings.ui_delete)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun NotificationCard(
+    notification: Notification,
+    requestInfo: RequestNotificationInfo?,
+    selected: Boolean,
+    selectionMode: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    actions: @Composable () -> Unit,
+) {
     val containerColor = when {
         selected -> colorScheme.primaryContainer
         !notification.isRead -> colorScheme.surfaceContainerHighest
@@ -762,7 +878,8 @@ private fun NotificationItem(
                     }
 
                     // 消息内容
-                    val autoRejectHint = requestInfo?.let { item ->  buildAutoRejectHint(item, notification.timestamp) }
+                    val autoRejectHint = if (notification.textShareRequestId != null) shareDeadlineHint(notification.timestamp)
+                        else requestInfo?.let { buildAutoRejectHint(it, notification.timestamp) }
                     Text(
                         text = notification.displayMessage(),
                         style = typography.bodyMedium,
@@ -782,104 +899,7 @@ private fun NotificationItem(
                 }
             }
 
-            if (!selectionMode && requestInfo != null) {
-                RequestActionRow(
-                    requestInfo = requestInfo,
-                    onAction = onRequestAction,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-
-            // 操作按钮（非选择模式时显示）
-            if (!selectionMode && requestInfo == null) {
-                val isPermissionReminder = RequestNotificationFactory.isPermissionReminderMetadata(notification.metadata)
-                val canOpenAppUpdate = RequestNotificationFactory.isAppUpdateMetadata(notification.metadata) &&
-                    RequestNotificationFactory.appUpdateHttpLink(notification.metadata) != null
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    if (syncNotificationTarget(notification.metadata) != null) {
-                        SyncNotificationActionRow(notification.metadata, onOpen = onClick, modifier = Modifier.weight(1f))
-                    } else if (isPermissionReminder) {
-                        FilledTonalButton(
-                            onClick = onOpenPermissionReminder,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(AppStrings.ui_go)
-                        }
-                    } else if (canOpenAppUpdate) {
-                        Button(
-                            onClick = onOpenAppUpdate,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("notification-app-update-open-link"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(AppStrings.settings_about_software_open_link)
-                        }
-                    } else {
-                        // 已读/未读按钮
-                        FilledTonalButton(
-                            onClick = if (notification.isRead) onMarkUnread else onMarkRead,
-                            modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = if (notification.isRead) {
-                                    colorScheme.secondaryContainer
-                                } else {
-                                    colorScheme.primaryContainer
-                                },
-                                contentColor = if (notification.isRead) {
-                                    colorScheme.onSecondaryContainer
-                                } else {
-                                    colorScheme.onPrimaryContainer
-                                }
-                            )
-                        ) {
-                            Icon(
-                                imageVector = if (notification.isRead) {
-                                    Icons.Default.Markunread
-                                } else {
-                                    Icons.Default.Done
-                                },
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(if (notification.isRead) AppStrings.ui_mark_unread else AppStrings.ui_mark_read)
-                        }
-                    }
-
-                    // 删除按钮
-                    FilledTonalButton(
-                        onClick = onDelete,
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = colorScheme.errorContainer,
-                            contentColor = colorScheme.onErrorContainer
-                        )
-                    ) {
-                        Icon(
-                            Icons.Default.Delete,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(AppStrings.ui_delete)
-                    }
-                }
-            }
+            actions()
         }
     }
 }
@@ -959,64 +979,15 @@ internal fun RequestActionRow(
             }
         }
 
-        RequestNotificationKind.DeviceShare -> {
-            var expanded by remember { mutableStateOf(false) }
-            Row(
-                modifier = modifier,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Button(
-                    onClick = { onAction(requestInfo, RequestAction.Save) },
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(AppStrings.ui_save)
-                }
-
-                FilledTonalButton(
-                    onClick = { onAction(requestInfo, RequestAction.View) },
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(AppStrings.ui_view)
-                }
-
-                FilledTonalButton(
-                    onClick = { onAction(requestInfo, RequestAction.Reject) },
-                    modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = colorScheme.errorContainer,
-                        contentColor = colorScheme.onErrorContainer
-                    )
-                ) {
-                    Text(AppStrings.ui_reject)
-                }
-
-                Box {
-                    IconButton(onClick = { expanded = true }) {
-                        Icon(Icons.Default.MoreVert, contentDescription = AppStrings.ui_more_actions)
-                    }
-                    DropdownMenu(
-                        expanded = expanded,
-                        onDismissRequest = { expanded = false }
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text(AppStrings.ui_auto_save) },
-                            onClick = {
-                                expanded = false
-                                onAction(requestInfo, RequestAction.AutoApprove)
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(AppStrings.ui_always_refuse) },
-                            onClick = {
-                                expanded = false
-                                onAction(requestInfo, RequestAction.AutoReject)
-                            }
-                        )
-                    }
-                }
-            }
-        }
+        RequestNotificationKind.DeviceShare -> ShareRequestActionRow(
+            modifier = modifier,
+            primaryLabel = AppStrings.ui_save,
+            onPrimary = { onAction(requestInfo, RequestAction.Save) },
+            onView = { onAction(requestInfo, RequestAction.View) },
+            onReject = { onAction(requestInfo, RequestAction.Reject) },
+            onAutoSave = { onAction(requestInfo, RequestAction.AutoApprove) },
+            onAlwaysReject = { onAction(requestInfo, RequestAction.AutoReject) },
+        )
 
         RequestNotificationKind.LinkShare,
         RequestNotificationKind.LinkShareUpload -> {
@@ -1051,6 +1022,74 @@ internal fun RequestActionRow(
     }
 }
 
+@Composable
+internal fun ShareRequestActionRow(
+    modifier: Modifier,
+    primaryLabel: String,
+    onPrimary: () -> Unit,
+    onView: () -> Unit,
+    onReject: () -> Unit,
+    onAutoSave: () -> Unit,
+    onAlwaysReject: () -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Button(
+            onClick = onPrimary,
+            modifier = Modifier.weight(1f)
+        ) {
+            Text(primaryLabel)
+        }
+
+        FilledTonalButton(
+            onClick = onView,
+            modifier = Modifier.weight(1f)
+        ) {
+            Text(AppStrings.ui_view)
+        }
+
+        FilledTonalButton(
+            onClick = onReject,
+            modifier = Modifier.weight(1f),
+            colors = ButtonDefaults.filledTonalButtonColors(
+                containerColor = colorScheme.errorContainer,
+                contentColor = colorScheme.onErrorContainer
+            )
+        ) {
+            Text(AppStrings.ui_reject)
+        }
+
+        Box {
+            IconButton(onClick = { expanded = true }) {
+                Icon(Icons.Default.MoreVert, contentDescription = AppStrings.ui_more_actions)
+            }
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false }
+            ) {
+                DropdownMenuItem(
+                    text = { Text(AppStrings.ui_auto_save) },
+                    onClick = {
+                        expanded = false
+                        onAutoSave()
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text(AppStrings.ui_always_refuse) },
+                    onClick = {
+                        expanded = false
+                        onAlwaysReject()
+                    }
+                )
+            }
+        }
+    }
+}
+
 internal fun buildAutoRejectHint(
     requestInfo: RequestNotificationInfo,
     requestTimestamp: Long
@@ -1060,6 +1099,10 @@ internal fun buildAutoRejectHint(
     ) {
         return null
     }
+    return shareDeadlineHint(requestTimestamp)
+}
+
+internal fun shareDeadlineHint(requestTimestamp: Long): String {
     val deadline = requestTimestamp + CONNECT_TIMEOUT * 1000L
     val localDateTime = deadline.timestampToLocalDateTime()
     val nowDateTime = Clock.System.now().toEpochMilliseconds().timestampToLocalDateTime()

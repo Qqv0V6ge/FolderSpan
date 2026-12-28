@@ -93,8 +93,8 @@ class DeviceShareBatchTest {
             state.sendFile[it.id] = FileShareStatus.WAITING
         }
 
-        submitDeviceShareBatch(setOf("a", "b"), devices, listOf(file()), false, state, start)
-        val repeated = submitDeviceShareBatch(setOf("a", "b"), devices, listOf(file()), false, state, start)
+        submitDeviceShareBatch(setOf("a", "b"), devices, listOf(file()), false, state, onShare = start)
+        val repeated = submitDeviceShareBatch(setOf("a", "b"), devices, listOf(file()), false, state, onShare = start)
 
         assertEquals(DeviceShareBatchResult(0, 0, 2), repeated)
         assertEquals(listOf("a", "b"), started)

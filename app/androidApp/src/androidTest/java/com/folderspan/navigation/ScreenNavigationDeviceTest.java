@@ -17,7 +17,7 @@ public class ScreenNavigationDeviceTest {
         String[] names = {
             "settings.SettingsScreen", "settings.AppearanceSettingsScreen", "settings.PageSettingsScreen",
             "settings.FileShareSettingsScreen", "settings.EasyFileShareSettingsScreen", "settings.DirectoriesSettingsScreen",
-            "settings.PermissionSettingsScreen", "settings.DeviceInfoScreen", "settings.LaboratorySettingsScreen",
+            "settings.PermissionSettingsScreen", "settings.DeviceInfoScreen",
             "settings.AboutSoftwareScreen", "main.ToolboxScreen", "device.DeviceScreen",
             "file.share.FileShareManageScreen", "network.NetworkManageScreen",
             "sync.SyncManageScreen", "file.filter.FileFilterScreen", "mcp.McpManageScreen"

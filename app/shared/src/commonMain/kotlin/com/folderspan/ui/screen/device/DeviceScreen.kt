@@ -10,6 +10,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.Message
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme.colorScheme
@@ -143,6 +145,7 @@ class DeviceScreen : AppScreenRoute {
         val deviceCertificateState = koinInject<DeviceCertificateState>()
         val deviceSettingsState = koinInject<DeviceSettingsState>()
         val deviceRoleState = koinInject<DeviceRoleState>()
+        val messageEndpoints by deviceState.deviceMessageLiveEndpoints.collectAsState()
         val pendingNewDevice by deviceState.pendingConnectNewDevice.collectAsState()
         LaunchedEffect(deviceRoleState) {
             deviceRoleState.refresh()
@@ -170,6 +173,17 @@ class DeviceScreen : AppScreenRoute {
 
         val scope = rememberCoroutineScope()
         val snackbarHostState = remember { SnackbarHostState() }
+        var quickTarget by remember { mutableStateOf<SocketDevice?>(null) }
+        quickTarget?.let { target ->
+            DeviceSendSheet(
+                target = target,
+                onDismiss = { quickTarget = null },
+                onSent = { message ->
+                    quickTarget = null
+                    scope.launch { snackbarHostState.showLatestSnackbar(message) }
+                },
+            )
+        }
         val accessDevicesById = deviceSettingsState.devices.associateBy { item -> item.id }
         val displayItems = buildDeviceDisplayItems(
             devices = devices,
@@ -646,6 +660,12 @@ class DeviceScreen : AppScreenRoute {
                                     selectedDeviceIds + item.id
                                 }
                             },
+                            onMessage = if (!selectionMode && (item.appearsInDrawer || item.isConnected ||
+                                messageEndpoints.any { it.peerDeviceId == item.id })
+                            ) {
+                                { navigator.push(DeviceMessageScreen(item.id, item.name)) }
+                            } else null,
+                            onQuickSend = { quickTarget = it },
                             onEditClick = {
                                 if (item.serverAccess != null || item.clientAccess != null) {
                                     selectedManagedItem = item
@@ -739,6 +759,8 @@ class DeviceScreen : AppScreenRoute {
         selectionMode: Boolean,
         isSelected: Boolean,
         onSelectionToggle: () -> Unit,
+        onMessage: (() -> Unit)?,
+        onQuickSend: (SocketDevice) -> Unit,
         onEditClick: () -> Unit,
         onDeleteClick: () -> Unit,
         onForceCloseIncoming: () -> Unit,
@@ -800,17 +822,24 @@ class DeviceScreen : AppScreenRoute {
                         )
                     }
 
-                    Spacer(modifier = Modifier.size(4.dp))
-                    if (selectionMode && item.isManageable) {
-                        Checkbox(
-                            checked = isSelected,
-                            onCheckedChange = { onSelectionToggle() }
-                        )
-                    } else if (item.isManageable) {
-                        DeviceListItemMenu(
-                            onEditClick = onEditClick,
-                            onDeleteClick = onDeleteClick
-                        )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (!selectionMode && !item.isConnected) {
+                            item.outgoingConnections.firstOrNull()?.let { device ->
+                                IconButton(onClick = { onQuickSend(device) }) {
+                                    Icon(Icons.AutoMirrored.Filled.Send, AppStrings.transfer_send_device)
+                                }
+                            }
+                        }
+                        if (onMessage != null) {
+                            IconButton(onClick = onMessage) {
+                                Icon(Icons.AutoMirrored.Filled.Message, AppStrings.device_messages)
+                            }
+                        }
+                        if (selectionMode && item.isManageable) {
+                            Checkbox(checked = isSelected, onCheckedChange = { onSelectionToggle() })
+                        } else if (item.isManageable) {
+                            DeviceListItemMenu(onEditClick, onDeleteClick)
+                        }
                     }
                 }
 

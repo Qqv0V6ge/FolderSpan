@@ -537,6 +537,11 @@ class DeviceSessionProtocolTest {
         assertTrue(isDeviceShareSessionStreamAllowed(DEVICE_SESSION_STREAM_ARCHIVE_READ))
         assertFalse(isDeviceShareSessionStreamAllowed(DEVICE_SESSION_STREAM_WRITE))
         assertFalse(isDeviceShareSessionStreamAllowed(DEVICE_SESSION_STREAM_MESSAGE_BODY))
+        assertFalse(isDeviceShareSessionStreamAllowed(ATTACHMENT_READ))
+        for (method in attachmentMethods) {
+            assertFalse(isDeviceShareSessionRpcAllowed(method))
+            assertFalse(isDeviceSessionRpcAllowedBeforeAuthorization(method))
+        }
     }
 
     @Test
@@ -677,8 +682,16 @@ class DeviceSessionProtocolTest {
             response.recommendedChunkBytes, response.archiveCapabilities)
         val readReleased = ProtoBufCodec.decode<DeviceSessionConnectResponse>(ProtoBufCodec.encode(released))
         assertFalse(readReleased.supportsTransferFeedback)
-        val extended = readReleased.copy(supportsTransferFeedback = true)
+        assertFalse(readReleased.supportsAttachments)
+        val webRtcOnly = readReleased.copy(supportsWebRtcShare = true)
+        val decoded = ProtoBufCodec.decode<DeviceSessionConnectResponse>(ProtoBufCodec.encode(webRtcOnly))
+        assertTrue(decoded.supportsWebRtcShare)
+        assertFalse(decoded.supportsAttachments)
+        val extended = readReleased.copy(supportsTransferFeedback = true, supportsAttachments = true)
         assertTrue(ProtoBufCodec.decode<DeviceSessionConnectResponse>(ProtoBufCodec.encode(extended)).supportsTransferFeedback)
+        val withAttachments = ProtoBufCodec.decode<DeviceSessionConnectResponse>(ProtoBufCodec.encode(extended))
+        assertTrue(withAttachments.supportsAttachments)
+        assertFalse(withAttachments.supportsWebRtcShare)
         assertEquals(released, ProtoBufCodec.decode<LegacyDeviceSessionConnectResponse>(ProtoBufCodec.encode(extended)))
     }
 

@@ -19,9 +19,10 @@ internal fun submitDeviceShare(
     files: List<FileSimpleInfo>,
     allowHidden: Boolean,
     shareState: FileShareState,
+    temporaryResources: Set<String>? = null,
     onShare: (SocketDevice) -> Unit,
 ): Boolean {
-    shareState.shareToDevices[device.id] = allowHidden to files.toList()
+    shareState.setDeviceShareFiles(device.id, allowHidden, files, temporaryResources)
     val status = shareState.sendFile[device.id]
     if (status == FileShareStatus.COMPLETED || status == FileShareStatus.WAITING) return false
     onShare(device)
@@ -34,6 +35,7 @@ internal fun submitDeviceShareBatch(
     files: List<FileSimpleInfo>,
     allowHidden: Boolean,
     shareState: FileShareState,
+    temporaryResources: Set<String>? = null,
     onShare: (SocketDevice) -> Unit,
 ): DeviceShareBatchResult {
     if (files.isEmpty()) return DeviceShareBatchResult(0, 0, 0)
@@ -50,7 +52,7 @@ internal fun submitDeviceShareBatch(
             skipped++
             return@forEach
         }
-        if (submitDeviceShare(device, fileSnapshot, allowHidden, shareState, onShare)) {
+        if (submitDeviceShare(device, fileSnapshot, allowHidden, shareState, temporaryResources, onShare)) {
             requested++
         } else {
             updated++

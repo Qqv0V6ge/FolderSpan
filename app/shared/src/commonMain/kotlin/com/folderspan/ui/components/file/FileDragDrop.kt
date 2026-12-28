@@ -27,6 +27,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.ui.state.file.FileDropBounds
@@ -95,9 +96,9 @@ internal fun Modifier.fileDragSource(
     }
 }
 
-internal fun Modifier.fileDropTarget(endpoint: FileDropEndpoint, excludeActions: Boolean = false): Modifier = composed {
+internal fun Modifier.fileDropTarget(endpoint: FileDropEndpoint, excludedEnd: Dp = 0.dp): Modifier = composed {
     val owner = remember { Any() }
-    val actionWidth = with(LocalDensity.current) { 48.dp.toPx() }
+    val actionWidth = with(LocalDensity.current) { excludedEnd.toPx() }
     DisposableEffect(owner, endpoint) {
         onDispose { FileDropSessionRegistry.unregister(owner) }
     }
@@ -105,7 +106,7 @@ internal fun Modifier.fileDropTarget(endpoint: FileDropEndpoint, excludeActions:
         val bounds = coordinates.boundsInRoot()
         FileDropSessionRegistry.register(
             owner, endpoint,
-            FileDropBounds(bounds.left, bounds.top, bounds.right - if (excludeActions) actionWidth else 0f, bounds.bottom),
+            FileDropBounds(bounds.left, bounds.top, bounds.right - actionWidth, bounds.bottom),
         )
     }
 }

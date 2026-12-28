@@ -48,7 +48,6 @@ import com.folderspan.extensions.DeviceIcon
 import com.folderspan.proNotificationUnreadCount
 import com.folderspan.service.http.server.SocketClientIPEnum
 import com.folderspan.service.http.server.getAllIPAddresses
-import com.folderspan.service.http.clipboard.ClipboardUrlShareInspector
 import com.folderspan.ui.components.dialog.TextFieldDialog
 import com.folderspan.ui.components.dialog.TaskInfoDialogContainer
 import com.folderspan.ui.components.model.StringListUiState
@@ -59,9 +58,9 @@ import com.folderspan.ui.screen.main.notificationBellUnreadCount
 import com.folderspan.ui.screen.settings.SettingsScreen
 import com.folderspan.ui.screen.task.TaskListScreen
 import com.folderspan.ui.screen.task.TaskResultScreen
+import com.folderspan.service.data.SocketDevice
 import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.file.FileOperationState
-import com.folderspan.ui.state.file.ClipboardUrlDownloadCoordinator
 import com.folderspan.ui.state.main.*
 import com.folderspan.utils.SettingsUtils
 import com.seiko.imageloader.rememberImagePainter
@@ -75,7 +74,7 @@ import com.folderspan.ui.state.main.DrawerState as MainDrawerState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AppDrawerContainer() {
+internal fun AppDrawerContainer(clipboardOpenState: ClipboardOpenState, onQuickSend: (SocketDevice) -> Unit) {
     val fileDragSession by FileDropSessionRegistry.session.collectAsState()
     val drawerListState = rememberLazyListState()
     var dragExpandDevice by remember { mutableStateOf(false) }
@@ -94,43 +93,15 @@ fun AppDrawerContainer() {
     val fileState = koinInject<FileState>()
     val currentDesk by fileState.deskType.collectAsState()
     val fileOperationState = koinInject<FileOperationState>()
-    val clipboardUrlDownloadCoordinator = koinInject<ClipboardUrlDownloadCoordinator>()
-    val clipboardUrlShareInspector = koinInject<ClipboardUrlShareInspector>()
-    val homeState = koinInject<HomeState>()
     val notificationState = koinInject<NotificationState>()
     val isDeviceAdd by deviceState.isDeviceAdd.collectAsState()
-    val localIpAddressState by produceState(
-        initialValue = LocalIpAddressState(),
-        key1 = isDeviceAdd,
-    ) {
-        if (!isDeviceAdd) {
-            value = LocalIpAddressState()
-            return@produceState
-        }
-        value = LocalIpAddressState()
-        value = withContext(Dispatchers.Default) {
-            LocalIpAddressState(
-                isLoaded = true,
-                addresses = runCatching {
-                    getAllIPAddresses(type = SocketClientIPEnum.ALL)
-                }.getOrDefault(emptyList()),
-                subnetOptions = StringListUiState(
-                    runCatching {
-                        appDrawerDeviceAddressInputPrefixes(
-                            getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP)
-                        )
-                    }.getOrDefault(emptyList())
-                ),
-            )
-        }
-    }
     val isShowDevice by drawerState.isShowDevice.collectAsState()
     val isShowNetwork by drawerState.isShowNetwork.collectAsState()
     val isShowSync by drawerState.isShowSync.collectAsState()
     val accountHeader = if (softwareConsent) rememberProAccountHeader() else AppDrawerAccountHeader(title = AppStrings.app_name)
     val showSignInPrompt = rememberAppDrawerSignInPrompt(enabled = PRO_AVAILABLE && !isProAuthenticated())
     val bookmarkUiState = rememberAppDrawerBookmarkUiState()
-    val deviceUiState = if (softwareConsent && isShowDevice) rememberAppDrawerDeviceUiState() else null
+    val deviceUiState = if (softwareConsent && isShowDevice) rememberAppDrawerDeviceUiState(onQuickSend) else null
     val additionalDeviceDrawer = if (PRO_AVAILABLE && softwareConsent) rememberAdditionalDeviceDrawer() else null
     val shareUiState = rememberAppDrawerShareUiState()
     val fileShareUiState = if (softwareConsent) rememberAppDrawerFileShareUiState() else null
@@ -154,12 +125,6 @@ fun AppDrawerContainer() {
     val unreadCount = notificationBellUnreadCount(
         localUnread = localUnreadCount,
         accountUnread = accountUnreadCount,
-    )
-    val clipboardOpenState = rememberClipboardOpenState(
-        fileState,
-        homeState,
-        clipboardUrlDownloadCoordinator,
-        clipboardUrlShareInspector,
     )
     val clipboardFilePasteController = rememberClipboardFilePasteController(fileState, fileOperationState)
     fun navigateToAccount() {
@@ -329,96 +294,73 @@ fun AppDrawerContainer() {
     }
 
     if (isDeviceAdd) {
-        TextFieldDialog(
-            AppStrings.ui_add_device, label = AppStrings.ui_ip_address_ip_address_port,
-            initText = localIpAddressState.subnetOptions.items.firstOrNull().orEmpty(),
-            optionsUiState = localIpAddressState.subnetOptions,
-            verifyFun = { text ->
-                if (text.isEmpty()) {
-                    Pair(true, AppStrings.ui_please_enter_ip_address_ip_address_port)
-                } else {
-                    if (!localIpAddressState.isLoaded) {
-                        Pair(true, AppStrings.ui_reading_local_address_please_wait)
-                    } else if (localIpAddressState.addresses.any { item -> text.indexOf(item) == 0 }) {
-                        Pair(true, AppStrings.ui_local_addresses_prohibited)
-                    } else {
-                        val regex = Regex(
-                            """^(([0-9]{1,3}\.){3}[0-9]{1,3}|\[([a-fA-F0-9:]+)\])(:([0-9]{1,5}))?$"""
-                        )
-                        if (regex.matches(text)) {
-                            Pair(false, "")
-                        } else {
-                            Pair(true, AppStrings.ui_please_enter_correct_ip_address_ip_address_port)
-                        }
-                    }
-                }
-            }
-        ) { item ->
-            if (item.isEmpty()) {
+        DeviceAddressDialog(
+            onDismiss = { deviceState.updateDeviceAdd(false) },
+            onAddress = { ip, port ->
                 deviceState.updateDeviceAdd(false)
-                return@TextFieldDialog
-            }
-
-            val ip: String
-            var port: String? = null
-
-            if (item.startsWith("[")) {
-                val rightBracketIndex = item.indexOf(']')
-                if (rightBracketIndex != -1) {
-                    // 截取完整的 IPv6 地址部分，如 [2001:db8::1]
-                    ip = item.take(rightBracketIndex + 1)
-                    // 检查是否存在端口部分
-                    if (rightBracketIndex + 1 < item.length && item[rightBracketIndex + 1] == ':') {
-                        port = item.substring(rightBracketIndex + 2)
+                scope.launch(Dispatchers.Default) {
+                    try {
+                        deviceState.connectDeviceByAddress(ip, port)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        // The drawer keeps discovery optional.
                     }
-                } else {
-                    // 若没有找到 ']'，则默认为整串都是 IP；也可根据需要进行异常处理
-                    ip = item
-                }
-            } else {
-                // 普通情况（如 IPv4 或不带中括号的 IPv6），用冒号分割
-                val parts = item.split(":")
-                ip = parts[0]
-                if (parts.size > 1) {
-                    port = parts[1]
-                }
-            }
-
-            deviceState.updateDeviceAdd(false)
-
-            scope.launch(Dispatchers.Default) {
-                try {
-                    deviceState.connectDeviceByAddress(
-                        ip = ip,
-                        port = port?.toInt() ?: SettingsUtils.fileShare.getPort(),
-                    )
-                } catch (t: Throwable) {
-                    if (t is CancellationException) throw t
-                }
-            }
-        }
-    }
-
-    if (clipboardOpenState.showDialog) {
-        ClipboardPathDialog(
-            uiState = clipboardOpenState.dialogUiState,
-            onSelect = clipboardOpenState::selectCandidate,
-            onDismiss = clipboardOpenState::dismissDialog
-        )
-    }
-
-    if (clipboardOpenState.showAlreadyRunningDialog) {
-        AlertDialog(
-            onDismissRequest = clipboardOpenState::dismissAlreadyRunningDialog,
-            title = { Text(AppStrings.ui_clipboard_url_download_title) },
-            text = { Text(AppStrings.ui_clipboard_url_download_already_running) },
-            confirmButton = {
-                TextButton(onClick = clipboardOpenState::dismissAlreadyRunningDialog) {
-                    Text(AppStrings.ui_close)
                 }
             },
         )
     }
+}
+
+@Composable
+internal fun DeviceAddressDialog(onDismiss: () -> Unit, onAddress: (String, Int) -> Unit) {
+    val localIpAddressState by produceState(LocalIpAddressState()) {
+        value = withContext(Dispatchers.Default) {
+            LocalIpAddressState(
+                isLoaded = true,
+                addresses = runCatching {
+                    getAllIPAddresses(type = SocketClientIPEnum.ALL)
+                }.getOrDefault(emptyList()),
+                subnetOptions = StringListUiState(
+                    runCatching {
+                        appDrawerDeviceAddressInputPrefixes(
+                            getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP)
+                        )
+                    }.getOrDefault(emptyList())
+                ),
+            )
+        }
+    }
+    val defaultPort = SettingsUtils.fileShare.getPort()
+    TextFieldDialog(
+        title = AppStrings.ui_add_device,
+        label = AppStrings.ui_ip_address_ip_address_port,
+        optionsUiState = localIpAddressState.subnetOptions,
+        verifyFun = { text ->
+            val address = parseDeviceAddress(text, defaultPort)
+            when {
+                text.isEmpty() -> false to ""
+                !localIpAddressState.isLoaded -> true to AppStrings.ui_reading_local_address_please_wait
+                address == null -> true to AppStrings.ui_please_enter_correct_ip_address_ip_address_port
+                localIpAddressState.addresses.any { it.equals(address.first, ignoreCase = true) } ->
+                    true to AppStrings.ui_local_addresses_prohibited
+                else -> false to ""
+            }
+        },
+    ) { input ->
+        val address = parseDeviceAddress(input, defaultPort)
+        if (address == null) onDismiss() else onAddress(address.first, address.second)
+    }
+}
+
+private val deviceAddressPattern = Regex("""((?:[0-9]{1,3}\.){3}[0-9]{1,3}|\[[a-fA-F0-9:]*:[a-fA-F0-9:]*\])(?::([0-9]{1,5}))?""")
+
+internal fun parseDeviceAddress(input: String, defaultPort: Int): Pair<String, Int>? {
+    val match = deviceAddressPattern.matchEntire(input.trim()) ?: return null
+    val host = match.groupValues[1]
+    if (!host.startsWith('[') && host.split('.').any { it.toInt() !in 0..255 }) return null
+    val port = match.groupValues[2].toIntOrNull() ?: defaultPort
+    return if (port in 1..65535) host to port else null
 }
 
 private data class LocalIpAddressState(

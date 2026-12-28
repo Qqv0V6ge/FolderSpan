@@ -30,6 +30,16 @@ class SettingsUtilsOnboardingTest {
     }
 
     @Test
+    fun transferAssistantUpgradePreservesExistingSoftwareConsentChoice() {
+        for (accepted in listOf(true, false)) {
+            val existing = createInMemorySettings(SettingsUtils.KEY_WELCOME_AGREEMENT_ACCEPTED to accepted)
+            SettingsUtils.init(existing)
+            assertEquals(accepted, SettingsUtils.isWelcomeAgreementAccepted())
+            assertEquals(accepted, SettingsUtils.welcomeAgreementAccepted.value)
+        }
+    }
+
+    @Test
     fun withdrawalPersistsWithoutRemovingFilesOrOtherPreferences() {
         val settings = createInMemorySettings()
         SettingsUtils.init(settings)

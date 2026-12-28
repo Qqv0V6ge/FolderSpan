@@ -4,6 +4,16 @@ import XCTest
 @testable import ExternalTextImport
 
 final class ExternalTextProviderTests: XCTestCase {
+    func testTemporaryProviderNamesAreVisibleAndCannotReplaceTextMetadata() {
+        let png = UTType.png.identifier
+        XCTAssertEqual(SharedAttachmentName.resolve(source: ".com.apple.Foundation.NSItemProvider.123.tmp",
+                                                    suggested: "shot", typeIdentifier: png), "shot.png")
+        XCTAssertEqual(SharedAttachmentName.resolve(source: nil, suggested: ".folderspan-texts.json",
+                                                    typeIdentifier: png), "shared-file.png")
+        XCTAssertEqual(SharedAttachmentName.resolve(source: "report.pdf", suggested: "ignored",
+                                                    typeIdentifier: UTType.pdf.identifier), "report.pdf")
+    }
+
     func testPreservesText() {
         let text = "  文本\nhttps://example.com/a  "
         let provider = NSItemProvider(object: text as NSString)

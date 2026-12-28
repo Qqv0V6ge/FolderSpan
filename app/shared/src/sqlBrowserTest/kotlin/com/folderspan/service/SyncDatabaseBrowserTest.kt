@@ -3,6 +3,7 @@ package com.folderspan.service
 import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.worker.WebWorkerDriver
+import com.folderspan.db.FolderSpanDatabase
 import com.folderspan.ui.state.main.SyncBaseline
 import com.folderspan.ui.state.main.SyncEndpointType
 import com.folderspan.ui.state.main.SyncEntryState
@@ -116,9 +117,28 @@ class SyncDatabaseBrowserTest {
 
     private fun createWorker(namespace: String) = Worker(window.location.origin + "/base/kotlin/sqljs.worker.js?runtime=" + namespace)
 
+    @Test fun workerReportsAffectedRowsForNewAndRepeatedEvents() = runTest {
+        val worker = createWorker("https://events-${Random.nextInt(1, Int.MAX_VALUE)}.invalid")
+        val driver = WebWorkerDriver(worker)
+        try {
+            suspend fun execute(sql: String) = driver.execute(null, sql, 0).await()
+            execute("CREATE TABLE events(sequence INTEGER PRIMARY KEY)")
+            val insert = "INSERT OR IGNORE INTO events VALUES (1)"
+            assertEquals(1L, execute(insert))
+            assertEquals(0L, execute(insert))
+            val update = "UPDATE events SET sequence = 2 WHERE sequence < 2"
+            assertEquals(1L, execute(update))
+            assertEquals(0L, execute(update))
+            assertEquals(2L, scalar(driver, "SELECT sequence FROM events"))
+        } finally {
+            driver.close()
+            worker.terminate()
+        }
+    }
+
     @Test fun workerInitializationMigratesAndDurablyCommitsBeforeReopening() = runTest {
         val tables = listOf("SyncBaselineEntry", "SyncPendingDeletion", "SyncTaskLocalState", "SyncFileRecovery", "SyncRunDetail")
-        for (oldVersion in listOf(0, 1, 2)) {
+        for (oldVersion in 0..3) {
             val namespace = "https://sync-schema-${Random.nextInt(1, Int.MAX_VALUE)}.invalid"
             var worker = createWorker(namespace)
             var driver: SqlDriver = WebWorkerDriver(worker)
@@ -128,7 +148,14 @@ class SyncDatabaseBrowserTest {
                     createSchemaWithAwait(driver)
                     driver.execute(null, "CREATE TABLE ExistingMarker(value INTEGER NOT NULL)", 0).await()
                     driver.execute(null, "INSERT INTO ExistingMarker VALUES (42)", 0).await()
-                    for (table in tables) driver.execute(null, "DROP TABLE $table", 0).await()
+                    if (oldVersion < 3) {
+                        for (table in tables) driver.execute(null, "DROP TABLE $table", 0).await()
+                    }
+                    driver.execute(null, "DROP VIEW DeviceTimeline", 0).await()
+                    driver.execute(null, "DROP TABLE DeviceConversationAttachment", 0).await()
+                    driver.execute(null, """INSERT INTO DeviceMessage
+                        (messageId, peerDeviceId, direction, body, bodyUtf8Length, bodySha256, sentAtMillis, status, createdAtMillis)
+                        VALUES ('old', 'peer', 'Outgoing', 'hello', 5, 'legacy', 1, 'Delivered', 1)""", 0).await()
                     driver.execute(null, "PRAGMA user_version = $oldVersion", 0).await()
                 }
                 val ready = CompletableDeferred<Unit>()
@@ -145,7 +172,9 @@ class SyncDatabaseBrowserTest {
                 ready.complete(Unit)
                 val state = waiting.await()
                 println("SQL.js schema ready: version=$oldVersion")
-                assertEquals(3L, scalar(driver, "PRAGMA user_version"))
+                assertEquals(FolderSpanDatabase.Schema.version, scalar(driver, "PRAGMA user_version"))
+                assertEquals(0L, scalar(driver, "SELECT count(*) FROM DeviceConversationAttachment"))
+                assertEquals(if (oldVersion == 0) 0L else 1L, scalar(driver, "SELECT count(*) FROM DeviceTimeline WHERE body='hello'"))
                 for (table in tables) assertEquals(1L, scalar(driver, "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='$table'"))
                 assertEquals(1L, scalar(driver, "SELECT count(*) FROM sqlite_master WHERE type='index' AND name='SyncFileRecoveryTaskGroup'"))
                 if (oldVersion != 0) assertEquals(42L, scalar(driver, "SELECT value FROM ExistingMarker"))

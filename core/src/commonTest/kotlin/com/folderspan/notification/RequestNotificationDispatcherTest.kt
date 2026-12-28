@@ -72,6 +72,30 @@ class RequestNotificationDispatcherTest {
     }
 
     @Test
+    fun textPreviewIsAvailableInBothNotificationsWithoutPuttingTextInTheClickPayload() {
+        RequestNotificationDispatcher.setAppInForeground(true)
+        val state = NotificationState()
+        val bundle = RequestNotificationFactory.buildCustomNotification(
+            kind = RequestNotificationFactory.KIND_TEXT_SHARE,
+            title = "Laptop",
+            message = "First line…",
+            requestId = "text-share:sample",
+            config = NotificationFactoryConfig(showInBanner = true),
+        )
+        val result = RequestNotificationDispatcher.post(state, bundle)
+        assertTrue(result.inAppVisible)
+        assertTrue(result.systemNotificationRequested)
+        assertFalse(result.systemNotificationSuppressed)
+        val system = assertNotNull(bundle.systemNotification)
+        assertEquals("First line…", system.displayBody())
+        assertEquals(system.displayBody(), state.findByRequestId(bundle.requestId)?.displayMessage())
+        assertEquals(setOf(RequestNotificationFactory.META_REQUEST_ID, RequestNotificationFactory.META_NOTIFICATION_KIND),
+            system.payloadData.keys)
+        RequestNotificationDispatcher.remove(state, bundle.requestId)
+        assertTrue(state.notifications.isEmpty())
+    }
+
+    @Test
     fun postDoesNotSuppressDeviceConnectSystemNotificationWhenForegroundBannerIsVisible() {
         RequestNotificationDispatcher.setAppInForeground(true)
         val notificationState = NotificationState()

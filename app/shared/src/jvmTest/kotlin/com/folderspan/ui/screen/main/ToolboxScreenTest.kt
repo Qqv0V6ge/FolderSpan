@@ -40,6 +40,7 @@ import com.folderspan.ui.navigation.AppRoute
 import com.folderspan.ui.navigation.AppRoutePayloadStore
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.MutableAppNavigator
+import com.folderspan.ui.screen.device.DeviceMessagesScreen
 import com.folderspan.ui.screen.file.filter.FileFilterScreen
 import com.folderspan.ui.screen.file.share.FileShareManageScreen
 import com.folderspan.ui.screen.plugin.PluginManageScreen
@@ -247,14 +248,14 @@ class ToolboxScreenTest {
                     MaterialTheme { ToolboxContent() }
                 }
             }
-            val first = onNodeWithText(AppStrings.ui_device_management).getUnclippedBoundsInRoot()
+            val first = onNodeWithText(AppStrings.transfer_assistant).getUnclippedBoundsInRoot()
             val list = onNode(hasScrollAction()).getUnclippedBoundsInRoot()
             assertEquals(list.top, first.top)
             val fourth = onNodeWithText(
-                if (PRO_AVAILABLE) AppStrings.ui_network_management else AppStrings.ui_synchronization_management
+                if (PRO_AVAILABLE) AppStrings.ui_share_management else AppStrings.ui_network_management
             ).getUnclippedBoundsInRoot()
             val fifth = onNodeWithText(
-                if (PRO_AVAILABLE) AppStrings.ui_synchronization_management else AppStrings.ui_filter_type
+                if (PRO_AVAILABLE) AppStrings.ui_network_management else AppStrings.ui_synchronization_management
             ).getUnclippedBoundsInRoot()
             assertEquals(first.top, fourth.top)
             assertTrue((fourth.left + fourth.right) / 2 > 330.dp)
@@ -273,6 +274,10 @@ class ToolboxScreenTest {
             }
         }
 
+        onNodeWithText(AppStrings.transfer_assistant).assertIsDisplayed().performClick()
+        val assistant = assertIs<AppRoute.Payload>(navigator.currentRoute)
+        assertIs<DeviceMessagesScreen>(AppRoutePayloadStore.resolve(assistant))
+        navigator.pop()
         onNodeWithText(AppStrings.ui_device_management).assertIsDisplayed()
         additionalDeviceTool(navigator)?.let { tool ->
             onNodeWithText(tool.title).performScrollTo().performClick()

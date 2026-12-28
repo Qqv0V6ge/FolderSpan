@@ -1,6 +1,22 @@
 import Foundation
 import UniformTypeIdentifiers
 
+enum SharedAttachmentName {
+    static func resolve(source: String?, suggested: String?, typeIdentifier: String) -> String {
+        func visibleName(_ value: String?) -> String? {
+            guard let name = value?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !name.isEmpty, !name.hasPrefix(".") else { return nil }
+            let invalid = CharacterSet.controlCharacters.union(CharacterSet(charactersIn: "/:"))
+            return name.unicodeScalars.map { invalid.contains($0) ? "-" : String($0) }.joined()
+        }
+        if let source = visibleName(source) { return source }
+        let name = visibleName(suggested) ?? "shared-file"
+        guard (name as NSString).pathExtension.isEmpty,
+              let ext = UTType(typeIdentifier)?.preferredFilenameExtension else { return name }
+        return "\(name).\(ext)"
+    }
+}
+
 /// 文件表示优先；文本和网页 URL 复用应用的“从剪贴板打开”流程。
 enum ExternalTextProvider {
     static func typeIdentifier(for provider: NSItemProvider) -> String? {

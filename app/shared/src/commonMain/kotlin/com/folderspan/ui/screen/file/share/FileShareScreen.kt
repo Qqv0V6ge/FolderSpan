@@ -13,8 +13,8 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -27,13 +27,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.file.toIcon
 import com.folderspan.data.main.device.Device
-import com.folderspan.data.main.device.DeviceType
 import com.folderspan.extensions.DeviceIcon
 import com.folderspan.extensions.formatFileSize
 import com.folderspan.extensions.timestampToSyncDate
@@ -57,9 +54,7 @@ import com.folderspan.ui.components.grid.GridListFabPadding
 import com.folderspan.ui.components.model.FileSelectionUiState
 import com.folderspan.ui.components.model.StringListUiState
 import com.folderspan.ui.components.scaffold.AppScaffold
-import com.folderspan.ui.screen.device.hasAllVisibleDevicesSelected
-import com.folderspan.ui.screen.device.retainVisibleDeviceSelection
-import com.folderspan.ui.screen.device.toggleAllVisibleDeviceIds
+import com.folderspan.ui.screen.device.DeviceSendSheet
 import com.folderspan.ui.state.file.FileShareLikeCategory
 import com.folderspan.ui.state.file.FileShareLikeCategory.*
 import com.folderspan.ui.state.file.ShareListDropReceiver
@@ -229,14 +224,11 @@ object FileShareScreen : AppScreenRoute {
 
         /* 分享到其他设备 */
         var curDevice by remember { mutableStateOf<SocketDevice?>(null) }
-        var showDeviceSelectionSheet by remember { mutableStateOf(false) }
-        var selectedDeviceIds by remember { mutableStateOf<Set<String>>(emptySet()) }
-        var pendingBatchDeviceIds by remember { mutableStateOf<Set<String>?>(null) }
-        val selectableDeviceIds = socketDevices
-            .filter { canSelectDeviceShare(fileShareState.sendFile[it.id]) }
-            .map { it.id }.toSet()
-        LaunchedEffect(selectableDeviceIds) {
-            selectedDeviceIds = retainVisibleDeviceSelection(selectedDeviceIds, selectableDeviceIds)
+        var sendTarget by remember { mutableStateOf<SocketDevice?>(null) }
+        var showSendSheet by remember { mutableStateOf(false) }
+        fun composeShare(device: SocketDevice? = null) {
+            sendTarget = device
+            showSendSheet = true
         }
 
         val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden)
@@ -244,29 +236,6 @@ object FileShareScreen : AppScreenRoute {
         var fileShareType by remember { mutableStateOf(FileShareType.NONE) }
         var showFileSelector by remember { mutableStateOf(false) }
         val fileSelectorSelection = remember { mutableStateListOf<FileSimpleInfo>() }
-
-        fun sendDeviceBatch(targetIds: Set<String>, selectedFiles: List<FileSimpleInfo>, allowHidden: Boolean) {
-            if (selectedFiles.isEmpty()) return
-            val result = submitDeviceShareBatch(
-                selectedDeviceIds = targetIds,
-                devices = deviceState.socketDevices.sortedBy { it.httpClient != null },
-                files = selectedFiles,
-                allowHidden = allowHidden,
-                shareState = fileShareState,
-                onShare = deviceState::share,
-            )
-            selectedDeviceIds = emptySet()
-            showDeviceSelectionSheet = false
-            scope.launch {
-                snackbarHostState.showLatestSnackbar(
-                    AppStrings.ui_device_share_batch_result.format(
-                        requested = result.requested.toString(),
-                        updated = result.updated.toString(),
-                        skipped = result.skipped.toString(),
-                    )
-                )
-            }
-        }
 
         fun refreshSelectionState() {
             selectFileType = when {
@@ -313,11 +282,9 @@ object FileShareScreen : AppScreenRoute {
         }
 
         fun launchFileSelector() {
-            if (pendingBatchDeviceIds == null) {
-                curLinkDevice = null
-                curDevice = null
-                fileShareType = FileShareType.NONE
-            }
+            curLinkDevice = null
+            curDevice = null
+            fileShareType = FileShareType.NONE
             fileSelectorSelection.clear()
             showFileSelector = true
         }
@@ -356,6 +323,18 @@ object FileShareScreen : AppScreenRoute {
             }
         }
 
+        if (showSendSheet) {
+            DeviceSendSheet(
+                target = sendTarget,
+                initialFiles = files.toList(),
+                onDismiss = { showSendSheet = false },
+                onSent = { message ->
+                    showSendSheet = false
+                    scope.launch { snackbarHostState.showLatestSnackbar(message) }
+                },
+            )
+        }
+
         AppScaffold(
             topBar = {
                 TopAppBar(
@@ -386,6 +365,11 @@ object FileShareScreen : AppScreenRoute {
                         }
                     },
                     actions = {
+                        FilledTonalButton(onClick = { composeShare() }) {
+                            Icon(Icons.AutoMirrored.Filled.Send, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(AppStrings.ui_send)
+                        }
                         BadgedBox({
                             if (showBottomSheet) return@BadgedBox
                             Badge { Text("${if (files.size > 100) "99+" else files.size}") }
@@ -394,7 +378,6 @@ object FileShareScreen : AppScreenRoute {
                                 showBottomSheet = !showBottomSheet
                                 curLinkDevice = null
                                 curDevice = null
-                                pendingBatchDeviceIds = null
                                 fileShareType = FileShareType.NONE
                                 checkedFiles.clear()
                                 refreshSelectionState()
@@ -526,7 +509,6 @@ object FileShareScreen : AppScreenRoute {
                             onClick = {
                                 if (category == RUNNING) {
                                     curLinkDevice = device
-                                    pendingBatchDeviceIds = null
                                     fileShareType = FileShareType.LINK
 
                                     val deviceFileShareInfo =
@@ -566,10 +548,7 @@ object FileShareScreen : AppScreenRoute {
                                 ),
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    IconButton(
-                                        onClick = { showDeviceSelectionSheet = true },
-                                        enabled = selectableDeviceIds.isNotEmpty(),
-                                    ) {
+                                    IconButton(onClick = { composeShare() }) {
                                         Icon(Icons.Default.Checklist, AppStrings.ui_batch_operation)
                                     }
                                     Icon(
@@ -608,38 +587,35 @@ object FileShareScreen : AppScreenRoute {
                             device = device,
                             sendStatus = fileShareState.sendFile[device.id],
                             sendMessage = fileShareState.sendFileMessage[device.id],
+                            onCompose = { composeShare(device) },
                             onCancel = {
                                 deviceState.cancelShare(device.id)
                             },
                             onClick = {
-                                if (fileShareState.sendFile[device.id] == FileShareStatus.WAITING) {
+                                val status = fileShareState.sendFile[device.id]
+                                if (status == FileShareStatus.WAITING || files.isEmpty()) {
+                                    composeShare(device)
                                     return@ShareToDeviceListItem
                                 }
-
                                 if (SettingsUtils.easyFileShare.getTapToSendOnDevice()) {
-                                    val hideFilePreference = SettingsUtils.easyFileShare.getDeviceHideFile()
-                                    val selectedFiles = fileShareState.files.toList()
-                                    if (selectedFiles.isEmpty()) {
-                                        scope.launch {
-                                            snackbarHostState.showLatestSnackbar(AppStrings.ui_please_select_file_you_want_share_first)
-                                        }
-                                        return@ShareToDeviceListItem
-                                    }
+                                    val selectedFiles = files.toList()
                                     if (submitDeviceShare(
-                                            device, selectedFiles, hideFilePreference, fileShareState, deviceState::share,
+                                            device, selectedFiles, SettingsUtils.easyFileShare.getDeviceHideFile(),
+                                            fileShareState, onShare = deviceState::share,
                                         )
                                     ) {
                                         scope.launch {
-                                            snackbarHostState.showLatestSnackbar(
-                                                AppStrings.ui_sent_arg0_items.format(arg0 = (selectedFiles.size).toString())
-                                            )
+                                            snackbarHostState.showLatestSnackbar(AppStrings.transfer_files_submitted)
                                         }
                                     }
                                     return@ShareToDeviceListItem
                                 }
-
+                                if (status != FileShareStatus.COMPLETED) {
+                                    composeShare(device)
+                                    return@ShareToDeviceListItem
+                                }
+                                // An active share also allows editing the existing file access scope.
                                 curDevice = device
-                                pendingBatchDeviceIds = null
                                 fileShareType = FileShareType.DEVICE
 
                                 val deviceFileShareInfo =
@@ -693,50 +669,10 @@ object FileShareScreen : AppScreenRoute {
                 }
             }
 
-            val isFileShareReady =
-                curLinkDevice != null || curDevice != null || pendingBatchDeviceIds != null || fileShareType == FileShareType.SYSTEM
-
-            if (showDeviceSelectionSheet && !showBottomSheet) {
-                DeviceShareSelectionSheet(
-                    devices = socketDevices.distinctBy { it.id },
-                    sendStatuses = fileShareState.sendFile.toMap(),
-                    sendMessages = fileShareState.sendFileMessage.toMap(),
-                    selectedDeviceIds = selectedDeviceIds,
-                    canSend = selectedDeviceIds.isNotEmpty() && files.isNotEmpty(),
-                    onToggleDevice = { deviceId ->
-                        selectedDeviceIds = if (deviceId in selectedDeviceIds) {
-                            selectedDeviceIds - deviceId
-                        } else {
-                            selectedDeviceIds + deviceId
-                        }
-                    },
-                    onToggleAll = {
-                        selectedDeviceIds = toggleAllVisibleDeviceIds(selectableDeviceIds, selectedDeviceIds)
-                    },
-                    onCancelShare = deviceState::cancelShare,
-                    onDismiss = {
-                        showDeviceSelectionSheet = false
-                        selectedDeviceIds = emptySet()
-                    },
-                    onSend = {
-                        if (SettingsUtils.easyFileShare.getTapToSendOnDevice()) {
-                            sendDeviceBatch(selectedDeviceIds, files.toList(), SettingsUtils.easyFileShare.getDeviceHideFile())
-                        } else {
-                            pendingBatchDeviceIds = selectedDeviceIds.toSet()
-                            curDevice = null
-                            curLinkDevice = null
-                            fileShareType = FileShareType.DEVICE
-                            checkedFiles.clear()
-                            checkedFiles.addAll(files)
-                            showDeviceSelectionSheet = false
-                            showBottomSheet = true
-                        }
-                    },
-                )
-            }
+            val isFileShareReady = curLinkDevice != null || curDevice != null || fileShareType == FileShareType.SYSTEM
 
             if (showBottomSheet) {
-                LaunchedEffect(showBottomSheet, curLinkDevice, curDevice, fileShareType, pendingBatchDeviceIds) {
+                LaunchedEffect(showBottomSheet, curLinkDevice, curDevice, fileShareType) {
                     if (!showBottomSheet || !isFileShareReady) return@LaunchedEffect
 
                     val linkAccess = curLinkDevice?.let { device ->
@@ -771,8 +707,7 @@ object FileShareScreen : AppScreenRoute {
                         }
 
                         FileShareType.DEVICE -> {
-                            val temp = if (pendingBatchDeviceIds != null) checkedFiles else
-                                curDevice?.let { fileShareState.shareToDevices[it.id]?.second }.orEmpty()
+                            val temp = curDevice?.let { fileShareState.shareToDevices[it.id]?.second }.orEmpty()
                             if (temp.size == fileShareState.files.size) 0 else -1
                         }
 
@@ -784,11 +719,9 @@ object FileShareScreen : AppScreenRoute {
 
                 ModalBottomSheet(
                     onDismissRequest = {
-                        if (pendingBatchDeviceIds != null) showDeviceSelectionSheet = true
                         showBottomSheet = false
                         curLinkDevice = null
                         curDevice = null
-                        pendingBatchDeviceIds = null
                         fileShareType = FileShareType.NONE
                         showFileSelector = false
                         isAllowUpload = false
@@ -851,15 +784,10 @@ object FileShareScreen : AppScreenRoute {
                                             }
 
                                             FileShareType.DEVICE -> {
-                                                val batchIds = pendingBatchDeviceIds
-                                                if (batchIds != null) {
-                                                    sendDeviceBatch(batchIds, checkedFiles.toList(), isHideFile)
-                                                } else {
-                                                    val device = curDevice ?: return@Button
-                                                    submitDeviceShare(
-                                                        device, checkedFiles.toList(), isHideFile, fileShareState, deviceState::share,
-                                                    )
-                                                }
+                                                val device = curDevice ?: return@Button
+                                                submitDeviceShare(
+                                                    device, checkedFiles.toList(), isHideFile, fileShareState, onShare = deviceState::share,
+                                                )
                                             }
 
                                             FileShareType.SYSTEM -> {
@@ -883,16 +811,13 @@ object FileShareScreen : AppScreenRoute {
                                         showBottomSheet = false
                                         curLinkDevice = null
                                         curDevice = null
-                                        pendingBatchDeviceIds = null
                                         fileShareType = FileShareType.NONE
                                         isAllowUpload = false
                                     },
-                                    enabled = canShareSystem && (pendingBatchDeviceIds == null || checkedFiles.isNotEmpty())
+                                    enabled = canShareSystem
                                 ) {
                                     Text(
-                                        if (pendingBatchDeviceIds != null) {
-                                            AppStrings.ui_send
-                                        } else if (fileShareType == FileShareType.SYSTEM) {
+                                        if (fileShareType == FileShareType.SYSTEM) {
                                             AppStrings.ui_share
                                         } else {
                                             AppStrings.ui_complete
@@ -1167,80 +1092,6 @@ internal fun shouldShowFileShareMergeDialog(
     return !(existingFiles.isEmpty() || incomingFiles.isEmpty()) && existingFiles.toSet() != incomingFiles.toSet()
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun DeviceShareSelectionSheet(
-    devices: List<SocketDevice>,
-    sendStatuses: Map<String, FileShareStatus>,
-    sendMessages: Map<String, String>,
-    selectedDeviceIds: Set<String>,
-    canSend: Boolean,
-    onToggleDevice: (String) -> Unit,
-    onToggleAll: () -> Unit,
-    onCancelShare: (String) -> Unit,
-    onDismiss: () -> Unit,
-    onSend: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val sheetState = rememberBottomSheetState(
-        initialValue = SheetValue.Hidden,
-        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
-    )
-    val selectableIds = devices.filter { canSelectDeviceShare(sendStatuses[it.id]) }.map { it.id }.toSet()
-    val allSelected = hasAllVisibleDevicesSelected(selectableIds, selectedDeviceIds)
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        Column(modifier.fillMaxWidth()) {
-            Row(
-                Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp, bottom = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        AppStrings.ui_select_device_send,
-                        style = typography.titleLarge,
-                        modifier = Modifier.semantics { heading() },
-                    )
-                    Text(
-                        AppStrings.ui_arg0_devices_selected.format(arg0 = selectedDeviceIds.size.toString()),
-                        style = typography.bodyMedium,
-                    )
-                }
-                IconButton(onClick = onDismiss) {
-                    Icon(Icons.Default.Close, AppStrings.ui_exit_device_selection)
-                }
-            }
-            HorizontalDivider()
-            LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
-                items(devices, key = { it.id }) { device ->
-                    ShareToDeviceListItem(
-                        device = device,
-                        sendStatus = sendStatuses[device.id],
-                        sendMessage = sendMessages[device.id],
-                        onCancel = { onCancelShare(device.id) },
-                        onClick = { onToggleDevice(device.id) },
-                        selectionMode = true,
-                        selected = device.id in selectedDeviceIds,
-                        selectionEnabled = device.id in selectableIds,
-                    )
-                }
-            }
-            HorizontalDivider()
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TextButton(onClick = onToggleAll) {
-                    Text(if (allSelected) AppStrings.ui_deselect_all else AppStrings.ui_select_all)
-                }
-                Button(onClick = onSend, enabled = canSend, modifier = Modifier.weight(1f)) {
-                    Text(AppStrings.ui_send)
-                }
-            }
-        }
-    }
-}
-
 @Composable
 internal fun ShareToDeviceListItem(
     device: SocketDevice,
@@ -1249,101 +1100,40 @@ internal fun ShareToDeviceListItem(
     onCancel: () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    selectionMode: Boolean = false,
-    selected: Boolean = false,
-    selectionEnabled: Boolean = true,
+    onCompose: () -> Unit = onClick,
 ) {
     ListItem(
-        modifier = if (selectionMode) {
-            modifier.toggleable(
-                value = selected,
-                enabled = selectionEnabled,
-                role = Role.Checkbox,
-                onValueChange = { onClick() },
-            )
-        } else {
-            modifier.clickable(role = Role.Button, onClick = onClick)
-                .semantics { contentDescription = "${AppStrings.ui_share} · ${device.name}" }
-        },
-        overlineContent = {
-            val statusLabel = shareToDeviceListItemStatusLabel(
-                sendStatus = sendStatus,
-                sendMessage = sendMessage,
-                connectType = device.connectType,
-            )
-            when (sendStatus) {
-                FileShareStatus.COMPLETED -> Badge(
-                    containerColor = colorScheme.primary
-                ) { Text(statusLabel) }
-
-                FileShareStatus.WAITING,
-                FileShareStatus.SENDING -> Badge(
-                    containerColor = colorScheme.tertiary
-                ) { Text(statusLabel) }
-
-                FileShareStatus.REJECTED -> Badge(
-                    containerColor = if (
-                        sendMessage?.contains(AppStrings.ui_reject) == true ||
-                        sendMessage?.contains(AppStrings.ui_reject) == true
-                    ) {
-                        colorScheme.error
-                    } else {
-                        colorScheme.tertiary
-                    }
-                ) { Text(statusLabel) }
-
-                FileShareStatus.ERROR -> Badge { Text(statusLabel) }
-
-                null -> when (device.connectType) {
-                    Connect -> Badge(
-                        containerColor = colorScheme.primary
-                    ) { Text(statusLabel) }
-
-                    Loading -> Badge(
-                        containerColor = colorScheme.tertiary
-                    ) { Text(statusLabel) }
-
-                    Fail,
-                    UnConnect,
-                    New,
-                    Rejected -> Badge { Text(statusLabel) }
-                }
-            }
-        },
-        headlineContent = {
-            Text(device.name)
-        },
+        modifier = modifier.clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = "${AppStrings.ui_share} · ${device.name}" },
+        headlineContent = { Text(device.name) },
         supportingContent = {
-            Text(shareToDeviceListItemSupportingText(sendStatus, sendMessage))
+            val status = shareToDeviceListItemStatusLabel(sendStatus, sendMessage, device.connectType)
+            if (sendStatus == null && device.connectType != Connect) {
+                if (device.connectType == Loading) {
+                    Badge(containerColor = colorScheme.tertiary) { Text(status) }
+                } else {
+                    Badge { Text(status) }
+                }
+            } else {
+                val detail = shareToDeviceListItemSupportingText(sendStatus, sendMessage)
+                Text(if (sendStatus == null || detail.isBlank() || detail == status) status else "$status · $detail",
+                    style = typography.bodySmall)
+            }
         },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onCompose) {
+                    Icon(Icons.AutoMirrored.Filled.Send, AppStrings.transfer_send_content)
+                }
                 if (shareToDeviceListItemCanCancel(sendStatus)) {
                     IconButton(onClick = onCancel) {
                         Icon(Icons.Default.Close, AppStrings.ui_cancel)
                     }
                 }
-                if (selectionMode) {
-                    Checkbox(checked = selected, onCheckedChange = null, enabled = selectionEnabled)
-                }
             }
         },
         leadingContent = { device.type.DeviceIcon() },
     )
-}
-
-@Preview(widthDp = 360, heightDp = 240)
-@Preview(widthDp = 1024, heightDp = 240)
-@Preview(widthDp = 640, heightDp = 300)
-@Composable
-private fun DeviceShareSelectionPreview() {
-    MaterialTheme {
-        DeviceShareSelectionSheet(
-            devices = listOf(SocketDevice("preview", "FolderSpan", "/", type = DeviceType.JVM)),
-            sendStatuses = emptyMap(), sendMessages = emptyMap(), selectedDeviceIds = setOf("preview"),
-            canSend = true, onToggleDevice = {}, onToggleAll = {}, onCancelShare = {}, onDismiss = {}, onSend = {},
-        )
-    }
 }
 
 internal fun shareToDeviceListItemCanCancel(sendStatus: FileShareStatus?): Boolean =

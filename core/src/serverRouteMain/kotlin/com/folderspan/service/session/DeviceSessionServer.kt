@@ -171,6 +171,8 @@ internal class DeviceSessionServer(
     private val outgoingStreamsMutex = Mutex()
     private val incomingMessageStreams = HashMap<Int, DeviceSessionIncomingStream>()
     private val controlAssembler = DeviceSessionControlAssembler()
+    @Volatile
+    private var attachments: DeviceAttachmentSession? = null
     private var messageHandler: DeviceSessionMessageHandler? = null
     private var messageEndpointIdentity: DeviceMessageEndpointIdentity? = null
     @Volatile
@@ -214,6 +216,7 @@ internal class DeviceSessionServer(
     }
 
     private suspend fun handleFrame(frame: DeviceSessionFrame) {
+        if (attachments?.streams?.consume(frame) == true) return
         when (frame.type) {
             DeviceSessionFrameType.Data -> {
                 if (frame.streamId == DEVICE_SESSION_CONTROL_STREAM_ID) {
@@ -359,6 +362,8 @@ internal class DeviceSessionServer(
             DEVICE_SESSION_RPC_BOOKMARK_UPDATE -> result(request, dispatcher.bookmarkService.updateBookmark(requireToken(), ProtoBufCodec.decode(request.payload)))
             DEVICE_SESSION_RPC_BOOKMARK_DELETE -> result(request, dispatcher.bookmarkService.deleteBookmark(requireToken(), ProtoBufCodec.decode(request.payload)))
             DEVICE_SESSION_RPC_BOOKMARK_REORDER -> result(request, dispatcher.bookmarkService.reorderBookmarks(requireToken(), ProtoBufCodec.decode(request.payload)))
+            in attachmentMethods -> attachments?.handle(request, allowSubscribe = true)
+                ?: DeviceSessionControlResponse(request.requestId, DEVICE_SESSION_RPC_FORBIDDEN)
             DEVICE_SESSION_RPC_BEGIN_MESSAGE,
             DEVICE_SESSION_RPC_COMMIT_MESSAGE -> messageHandler?.handle(request) ?: DeviceSessionControlResponse(
                 requestId = request.requestId,
@@ -413,6 +418,7 @@ internal class DeviceSessionServer(
             evaluatedResponse
         }
         if (response.token.isNotBlank()) {
+            cleanupMessageEndpoint()
             downloadDeliveryOnly = body.downloadDeliveryOnly
             boundToken = response.token
             boundDeviceId = body.device.id
@@ -424,6 +430,14 @@ internal class DeviceSessionServer(
             }
             if (!downloadDeliveryOnly && dispatcher.deviceCertificateState.getDeviceSharePathScope(response.token) == null) {
                 registerMessageEndpoint(body.device.id, response.token)
+                if (response.connectType == DeviceConnectType.APPROVED &&
+                    body.shareNonce.isBlank() && dispatcher.deviceState.deviceMessageEndpointRegistry.attachmentEvents != null
+                ) {
+                    attachments = DeviceAttachmentSession(
+                        checkNotNull(messageEndpointIdentity), dispatcher.deviceState.deviceMessageEndpointRegistry,
+                        transport.connection, scope, sessionPlan, controlEndpoint::rpc,
+                    ) { boundToken == response.token && dispatcher.deviceCertificateState.isTokenValid(response.token) }
+                }
             }
             if (approvalContext is DeviceSessionServerApprovalContext.Custom) {
                 approvalContext.onAuthenticated(response.token, transport.connection)
@@ -438,6 +452,7 @@ internal class DeviceSessionServer(
             recommendedChunkBytes = sessionPlan.recommendedChunkBytes(),
             archiveCapabilities = FolderSpanArchiveStreamCapabilities.local(),
             supportsTransferFeedback = !downloadDeliveryOnly,
+            supportsAttachments = response.token.isNotBlank() && attachments != null,
         )
         return DeviceSessionControlResponse(
             requestId = request.requestId,
@@ -522,6 +537,11 @@ internal class DeviceSessionServer(
             DEVICE_SESSION_STREAM_MANIFEST -> {
                 transport.connection.sendTrailer(frame.streamId)
             }
+            ATTACHMENT_READ -> {
+                if (attachments?.streams?.serve(frame.streamId, resolvedOpen) != true) {
+                    transport.connection.sendRst(frame.streamId)
+                }
+            }
             DEVICE_SESSION_STREAM_MESSAGE_BODY -> {
                 val incoming = messageHandler?.open(frame.streamId, resolvedOpen)
                 if (incoming == null) {
@@ -562,7 +582,6 @@ internal class DeviceSessionServer(
     }
 
     private suspend fun registerMessageEndpoint(deviceId: String, token: String) {
-        cleanupMessageEndpoint()
         val identity = DeviceMessageEndpointIdentity(
             peerDeviceId = deviceId,
             transport = DeviceMessageTransport.Session,
@@ -591,6 +610,7 @@ internal class DeviceSessionServer(
     }
 
     private suspend fun cleanupMessageEndpoint() {
+        attachments = null
         val identity = messageEndpointIdentity ?: return
         dispatcher.deviceState.incomingDeviceMessageCoordinator.discardEndpoint(identity)
         dispatcher.deviceState.deviceMessageEndpointRegistry.unregister(identity)

@@ -47,6 +47,7 @@ object RequestNotificationDispatcher {
             bundle.notification.shouldShowInBanner()
         val systemNotificationRequested = bundle.systemNotification != null
         val alwaysPostSystemNotification =
+            bundle.notification.metadata[RequestNotificationFactory.META_NOTIFICATION_KIND] == RequestNotificationFactory.KIND_TEXT_SHARE ||
             bundle.notification.metadata[RequestNotificationFactory.META_REQUEST_KIND] ==
                 RequestNotificationKind.DeviceConnect.name ||
                 RequestNotificationFactory.isErrorLogMetadata(bundle.notification.metadata)

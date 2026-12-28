@@ -11,7 +11,6 @@ import android.view.DragAndDropPermissions
 import android.view.DragEvent
 import com.folderspan.clipboard.ClipboardTextOpenBus
 import com.folderspan.data.file.FileSimpleInfo
-import com.folderspan.ui.navigation.AppRoute
 import com.folderspan.ui.navigation.matchesScreen
 import com.folderspan.ui.screen.file.share.FileShareScreen
 import com.folderspan.ui.state.file.FileShareState
@@ -51,6 +50,7 @@ class ShareIntentHandler(
 
     fun prepare(intent: Intent?) {
         if (!hasShareData(intent) || preparedShareIntent === intent) return
+        if (preparedShareIntent != null) fileState.endExternalShareHandling()
         preparedShareIntent = intent
         fileState.beginExternalShareHandling()
     }
@@ -66,11 +66,13 @@ class ShareIntentHandler(
     }
 
     fun handle(intent: Intent?): Boolean {
+        val isPrepared = intent != null && preparedShareIntent === intent
+        if (isPrepared) preparedShareIntent = null
         if (!hasShareData(intent)) {
+            // A temporary URI grant can expire before the first frame.
+            if (isPrepared) fileState.endExternalShareHandling()
             return false
         }
-        val isPrepared = preparedShareIntent === intent
-        preparedShareIntent = null
         if (!isPrepared) {
             fileState.beginExternalShareHandling()
         }
@@ -92,9 +94,7 @@ class ShareIntentHandler(
             complete()
             throw error
         }
-        if (!submitted) {
-            complete()
-        }
+        if (submitted) intent?.action = null else complete()
         return true
     }
 
@@ -176,7 +176,6 @@ class ShareIntentHandler(
             return true
         }
         val sharedText = extractSharedIntentText(intent) ?: return false
-        openHomeScreen()
         val submitted = ClipboardTextOpenBus.publish(sharedText)
         onComplete()
         return submitted
@@ -239,12 +238,6 @@ class ShareIntentHandler(
             !mainState.currentRoute.matchesScreen(FileShareScreen)
         ) {
             mainState.requestOpenScreen(FileShareScreen)
-        }
-    }
-
-    private fun openHomeScreen() {
-        if (mainState.currentRoute != AppRoute.Home) {
-            mainState.requestOpenScreen(AppRoute.Home)
         }
     }
 

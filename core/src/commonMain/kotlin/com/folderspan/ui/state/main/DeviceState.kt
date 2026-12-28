@@ -3,6 +3,7 @@ package com.folderspan.ui.state.main
 import com.folderspan.ui.state.sharedSnapshotState
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
+import app.cash.sqldelight.db.SqlDriver
 import com.folderspan.runtime.RuntimeServiceFailures
 import com.folderspan.PlatformType
 import com.folderspan.data.file.FileProtocol
@@ -51,6 +52,7 @@ import com.folderspan.service.message.DeviceMessageLiveEndpointRegistry
 import com.folderspan.service.message.DeviceConversationSummary
 import com.folderspan.service.message.DeviceMessageEndpointIdentity
 import com.folderspan.service.message.DeviceMessageService
+import com.folderspan.service.message.DeviceMessageFilter
 import com.folderspan.service.message.DeviceStoredMessage
 import com.folderspan.service.message.DeviceMessageTransport
 import com.folderspan.service.message.IncomingDeviceMessageCoordinator
@@ -88,6 +90,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.protobuf.ProtoBuf
 import org.koin.core.component.KoinComponent
+import org.koin.core.component.get
 import org.koin.core.component.inject
 import strings.AppStrings
 import kotlin.time.Clock
@@ -141,7 +144,7 @@ abstract class LocalDeviceState internal constructor() : KoinComponent, AccountD
     private val shareHistoryStore by inject<ShareHistoryStore>()
     private val deviceCertificateState by inject<DeviceCertificateState>()
     private val fileShareState by inject<FileShareState>()
-    private val notificationState by inject<NotificationState>()
+    internal val notificationState by inject<NotificationState>()
     private val taskState by inject<TaskState>()
     private val mainState by inject<MainState>()
     private val accountDeviceTrustRegistry by inject<AccountDeviceTrustRegistry>()
@@ -150,8 +153,10 @@ abstract class LocalDeviceState internal constructor() : KoinComponent, AccountD
     internal val mainScope = MainScope() + CoroutineExceptionHandler { _, error ->
         RuntimeServiceFailures.report("devices", error)
     }
-    internal val deviceMessageStore by lazy { SqlDelightDeviceMessageStore(database) }
+    internal val deviceMessageStore by lazy { SqlDelightDeviceMessageStore(database) { get<SqlDriver>() } }
     internal val deviceMessageEndpointRegistry = DeviceMessageLiveEndpointRegistry()
+    val conversationTransfers = ConversationTransfers(this) { peer -> _openDeviceMessageConversationId.value == peer }
+    val textShares = DeviceTextShares(this) { peer -> _openDeviceMessageConversationId.value == peer }
     private val _deviceMessageConversations = MutableStateFlow<List<DeviceConversationSummary>>(emptyList())
     val deviceMessageConversations: StateFlow<List<DeviceConversationSummary>> = _deviceMessageConversations
     private val _deviceMessageRevision = MutableStateFlow(0L)
@@ -186,7 +191,13 @@ abstract class LocalDeviceState internal constructor() : KoinComponent, AccountD
     }
 
     suspend fun refreshDeviceMessageConversations() {
-        _deviceMessageConversations.value = deviceMessageStore.conversations()
+        try {
+            _deviceMessageConversations.value = deviceMessageStore.conversations()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            LogKit.e(AppStrings.device_message_storage_failed, error)
+        }
         _deviceMessageRevision.value += 1L
     }
 
@@ -195,6 +206,22 @@ abstract class LocalDeviceState internal constructor() : KoinComponent, AccountD
         limit: Long = 50L,
         offset: Long = 0L,
     ): List<DeviceStoredMessage> = deviceMessageStore.page(peerDeviceId, limit, offset)
+
+    suspend fun searchDeviceMessages(
+        peer: String, query: String, offset: Long, filter: DeviceMessageFilter, limit: Long,
+    ): List<DeviceStoredMessage> {
+        val live = conversationTransfers.activeBatches(peer)
+        return withContext(Dispatchers.Default) {
+            deviceMessageStore.search(peer, query, limit, offset, filter, live)
+        }
+    }
+
+    suspend fun conversationMatches(query: String): Map<String, Long> = withContext(Dispatchers.Default) {
+        deviceMessageStore.conversationMatches(query)
+    }
+
+    suspend fun deviceMessageOffset(message: DeviceStoredMessage): Long =
+        deviceMessageStore.pageOffset(message.peerDeviceId, message.sentAtMillis, message.localId)
 
     suspend fun loadOlderDeviceMessages(
         peerDeviceId: String,
@@ -260,20 +287,12 @@ abstract class LocalDeviceState internal constructor() : KoinComponent, AccountD
     suspend fun sendDeviceMessage(
         endpointIdentity: DeviceMessageEndpointIdentity,
         body: String,
-    ): Result<DeviceStoredMessage> {
-        val result = deviceMessageService.send(endpointIdentity, body)
-        refreshDeviceMessageConversations()
-        return result
-    }
+    ): Result<DeviceStoredMessage> = deviceMessageService.send(endpointIdentity, body)
 
     suspend fun retryDeviceMessage(
         endpointIdentity: DeviceMessageEndpointIdentity,
         messageId: String,
-    ): Result<DeviceStoredMessage> {
-        val result = deviceMessageService.retry(endpointIdentity, messageId)
-        refreshDeviceMessageConversations()
-        return result
-    }
+    ): Result<DeviceStoredMessage> = deviceMessageService.retry(endpointIdentity, messageId)
 
     suspend fun deleteDeviceMessageConversation(peerDeviceId: String) {
         deviceMessageStore.deleteConversation(peerDeviceId)
@@ -514,9 +533,8 @@ abstract class LocalDeviceState internal constructor() : KoinComponent, AccountD
         val fileState = inject<FileState>().value
         return withContext(Dispatchers.Main) {
             val staleDevices = socketDevices.filter { item ->
-                item.transportType == DeviceTransportType.Session &&
-                    (candidateIds == null || item.id in candidateIds) &&
-                    item.sessionClient == null &&
+                (candidateIds == null || item.id in candidateIds) &&
+                    item.canExpireFromDiscovery(connectionRequest[item.id]?.first) &&
                     (!onlyInactive || !item.hasActiveConnection())
             }
             staleDevices.forEach { item ->
@@ -1779,14 +1797,18 @@ abstract class LocalDeviceState internal constructor() : KoinComponent, AccountD
         throw sessionFailure ?: IllegalStateException(AppStrings.ui_not_connected)
     }
 
-    private suspend fun resolveDeviceShareSavePath(deviceId: String, preferredPath: String?): String {
+    internal suspend fun resolveDeviceShareSavePath(
+        deviceId: String,
+        preferredPath: String?,
+        defaultDirectory: () -> String = PathUtils::getHomePath,
+    ): String {
         val requested = preferredPath?.trim().orEmpty()
         if (requested.isNotEmpty()) return requested
         return database.deviceReceiveShareQueries.selectById(deviceId)
             .executeAsOneOrNullAwait()
             ?.path
             .orEmpty()
-            .ifBlank { PathUtils.getHomePath() }
+            .ifBlank(defaultDirectory)
     }
 
     private suspend fun loadShareEntries(share: Share): List<FileSimpleInfo> {
@@ -1828,7 +1850,7 @@ abstract class LocalDeviceState internal constructor() : KoinComponent, AccountD
         }
     }
 
-    private fun openShareDesk(share: Share, entries: List<FileSimpleInfo>) {
+    internal fun openShareDesk(share: Share, entries: List<FileSimpleInfo>) {
         check(entries.all { entry -> entry.protocol == FileProtocol.Share && entry.protocolId == share.id }) {
             AppStrings.ui_failed_to_retrieve
         }
@@ -1951,7 +1973,7 @@ abstract class LocalDeviceState internal constructor() : KoinComponent, AccountD
                 localizedMessage = message,
                 type = if (success) NotificationType.Success else NotificationType.Error,
                 localizedCategory = LocalizedMessage(LocalizedMessageKeys.CATEGORY_SHARE),
-                config = NotificationFactoryConfig(sendSystemNotification = false),
+                config = NotificationFactoryConfig(showInBanner = true, sendSystemNotification = false),
             ),
         )
     }
