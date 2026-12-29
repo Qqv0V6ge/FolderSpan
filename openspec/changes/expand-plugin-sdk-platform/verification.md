@@ -500,3 +500,9 @@ Studio Firefox 完整浏览器矩阵退出 0，覆盖协议、工程编辑、文
 - `./gradlew --no-daemon :plugin:jsBrowserTest` 的虚拟文件、分块和目录用例在 ChromeHeadless 161 通过 15 项，无跳过。日志与 XML 在 `$R/provider-gateway/provider-tab-web.log` 和 `plugin/tab-jsBrowserTest/`。浏览器签名包通过真实文件选择、取消、读入 73 字节、同步、分段写入与同名拒绝，见 `$R/web-examples/js-vfs2/`。浏览器菜单的引擎替身测试不替代三例实测。
 - 10.2 覆盖事务写入、完整关闭、中止、空间、来源版本变化、只读降权、路径逃逸、断连和部分成功回执。Linux JVM 仅在可独占提交时开放新建和复制，改名、移动和删除返回 `unsupported`。Web 在内存目录原子校验身份后支持单项改名、删除与批量移动。批量改名和批量删除继续只预演。
 - 10.3 覆盖两个根双向补入、单批部分冲突、不重复提交、重启核对、篡改检查点、同一根或嵌套根拒绝、来源消失或离线不删除。仅同步两个直接层级的文件，每次最多 32 个，每个最多 1 MiB。Web 临时根不跨标签页或关页保留。
+
+## 2026-12-29 12.1 完成复核
+
+私有客户端在 JDK 21、Fedora 本机、`feat/expand-plugin-sdk-platform` 工作树使用 `./gradlew --no-daemon --offline --max-workers=1 --no-parallel --no-configuration-cache --console=plain -Pkotlin.compiler.execution.strategy=in-process -Pkotlin.incremental=false -PreleaseVersion=2.1.0 -PincludeProMain=true :core:jvmTest :app:shared:jvmTest --continue`，退出码 0，日志为 `reports/expand-plugin-sdk-platform-20261227/private-full-graphics-fix.log`。其中图形组合在受限的 1 秒图形切片上完成真实图表与 Canvas 回归，修复了慢设备首帧被 250ms 通用切片预算打断的问题。
+
+公开版完整 `:core:jvmTest :app:shared:jvmTest --continue` 仍以 `public-full-6.log` 退出 0。私有 `:plugin:jvmTest` 的图形与图表定向回归使用 `plugin-graphics-budget-final.log` 退出 0。SDK npm 507 项、CLI 80 项、Studio 2141 项以及文档和协议检查均有独立成功报告。私有 Pro 与无插件构建内容比较沿用 `private-full-6.log`、`public-full-6.log` 的制品清单，未发现私有插件实现进入普通构建。

@@ -124,7 +124,7 @@ P0 至 P4 全部纳入，按组号推进。每组使用同级 v2.1 工作树，�
 
 ## 12. 跨阶段集成验收
 
-- [ ] 12.1 分别在 v2.1 客户端和公开版运行 ./gradlew --no-daemon :core:jvmTest :app:shared:jvmTest，在私有工程补跑 :plugin:jvmTest、SDK 和 CLI 测试，确认进程退出，比较 Pro 与无插件构建内容。
+- [x] 12.1 分别在 v2.1 客户端和公开版运行 ./gradlew --no-daemon :core:jvmTest :app:shared:jvmTest，在私有工程补跑 :plugin:jvmTest、SDK 和 CLI 测试，确认进程退出，比较 Pro 与无插件构建内容。
 - [x] 12.2 使用包含当前变更的 2.1.0 预览制品，在 Android、iOS、桌面、Web JS/Wasm 对照能力矩阵复验三示例、自动化与服务协作，记录设备、提交、改动、入口、命令、证据及未验证项。
 - [x] 12.3 对照 Studio、文档站各期报告检查同一 SDK 摘要、模拟和真实宿主差异，演练停用、升级中断与匹配制品回退，确认旧授权、未核对写入与用户数据不会被错误恢复或覆盖。
 
