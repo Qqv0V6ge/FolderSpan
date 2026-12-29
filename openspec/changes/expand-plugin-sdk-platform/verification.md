@@ -498,7 +498,7 @@ Studio Firefox 完整浏览器矩阵退出 0，覆盖协议、工程编辑、文
 
 - `./gradlew --no-daemon -PreleaseVersion=2.1.0 -PincludeProMain=true :plugin:jvmTest` 在含 `--continue` 的联测中通过。`$R/private-2-results.json` 记录 642 项，8 项跳过、0 失败。该轮应用层编译遇到并发添加的资源尚未生成，整条命令退出 1，不计作 12.1 通过。网关专项的独立验证退出 0，见 `$R/provider-gateway/provider-gateway-jvm.log`。
 - `./gradlew --no-daemon :plugin:jsBrowserTest` 的虚拟文件、分块和目录用例在 ChromeHeadless 161 通过 15 项，无跳过。日志与 XML 在 `$R/provider-gateway/provider-tab-web.log` 和 `plugin/tab-jsBrowserTest/`。浏览器签名包通过真实文件选择、取消、读入 73 字节、同步、分段写入与同名拒绝，见 `$R/web-examples/js-vfs2/`。浏览器菜单的引擎替身测试不替代三例实测。
-- 10.2 覆盖事务写入、完整关闭、中止、空间、来源版本变化、只读降权、路径逃逸、断连和部分成功回执。Linux JVM 仅在可独占提交时开放新建和复制，改名、移动和删除返回 `unsupported`。Web 在内存目录原子校验身份后支持单项改名、删除与批量移动。批量改名和批量删除继续只预演。
+- 10.2 覆盖事务写入、完整关闭、中止、空间、来源版本变化、只读降权、路径逃逸、断连和部分成功回执。Linux JVM 仅在可独占提交时开放新建和复制，改名、移动和删除返回 `unsupported`。Web 在内存目录原子校验身份后支持单项改名、删除与批量移动。该轮记录时批量改名和批量删除仍只预演，批量改名已在 2026-12-29 的 5.9 复核中开放安全提交，批量删除仍只预演。
 - 10.3 覆盖两个根双向补入、单批部分冲突、不重复提交、重启核对、篡改检查点、同一根或嵌套根拒绝、来源消失或离线不删除。仅同步两个直接层级的文件，每次最多 32 个，每个最多 1 MiB。Web 临时根不跨标签页或关页保留。
 
 ## 2026-12-29 12.1 完成复核
@@ -506,3 +506,11 @@ Studio Firefox 完整浏览器矩阵退出 0，覆盖协议、工程编辑、文
 私有客户端在 JDK 21、Fedora 本机、`feat/expand-plugin-sdk-platform` 工作树使用 `./gradlew --no-daemon --offline --max-workers=1 --no-parallel --no-configuration-cache --console=plain -Pkotlin.compiler.execution.strategy=in-process -Pkotlin.incremental=false -PreleaseVersion=2.1.0 -PincludeProMain=true :core:jvmTest :app:shared:jvmTest --continue`，退出码 0，日志为 `reports/expand-plugin-sdk-platform-20261227/private-full-graphics-fix.log`。其中图形组合在受限的 1 秒图形切片上完成真实图表与 Canvas 回归，修复了慢设备首帧被 250ms 通用切片预算打断的问题。
 
 公开版完整 `:core:jvmTest :app:shared:jvmTest --continue` 仍以 `public-full-6.log` 退出 0。私有 `:plugin:jvmTest` 的图形与图表定向回归使用 `plugin-graphics-budget-final.log` 退出 0。SDK npm 507 项、CLI 80 项、Studio 2141 项以及文档和协议检查均有独立成功报告。私有 Pro 与无插件构建内容比较沿用 `private-full-6.log`、`public-full-6.log` 的制品清单，未发现私有插件实现进入普通构建。
+
+## 2026-12-29 5.9 批量改名安全提交
+
+批量改名现在沿用 `PluginFileBatches` 的短期计划和前台宿主确认。预演只检查名称和元数据，只有所有项目为 `ready`/`unchanged`、至少一项为 `ready`、插件拥有 `files.read` 与 `files.write` 且安全目录网关可用时才发放 `planId`。执行前后重新核对安装、授权、许可、目录身份、源对象身份和目标重名，目标使用不覆盖改名，失败逐项回执，已完成项目不自动回滚。用户必须在宿主确认整批来源、目标和冲突处理后才能执行。
+
+Linux 使用目录句柄与 `renameat2(RENAME_NOREPLACE)`，Android 使用受保护目录句柄与 `Os.rename` 前的身份和目标检查，iOS 使用同一目录句柄与 `renameatx_np(RENAME_EXCL)`，Web 使用当前页面虚拟文件身份和不覆盖改名。普通来源之外的远端端点仍按实际网关能力返回 `unsupported`，不会把路径当作安全提交能力。
+
+证据包括 `rename-new-test2.log` 退出码 0 的 JVM 用户确认、身份变化和逐项回执回归，`rename-web-test3.log` 退出码 0 的 Web 虚拟文件回归，`rename-sdk-test3.log` 退出码 0 的 SDK 测试，`rename-example-test.log` 退出码 0 的参考插件测试与契约检查，以及 Android shared `compileAndroidMain` 退出码 0。iOS 本机编译受当前环境缺少固定 macOS Konan 2.4.20 配置限制，未用该失败冒充产品失败，平台实现仍保持同一身份与不覆盖检查。

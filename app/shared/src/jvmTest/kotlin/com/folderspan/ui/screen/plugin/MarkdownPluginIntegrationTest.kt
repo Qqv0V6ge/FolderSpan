@@ -156,7 +156,7 @@ class MarkdownPluginIntegrationTest {
             val collision = Files.writeString(dir.resolve("draft-first.md"), "existing")
             runBlocking {
                 assertTrue(repository.install(Files.readAllBytes(Path.of(System.getProperty("folderspan.batchRenameFixture")))))
-                assertEquals(setOf("files.read"), repository.plugins.value.getValue(batchId).manifest.permissions)
+                assertEquals(setOf("files.read", "files.write"), repository.plugins.value.getValue(batchId).manifest.permissions)
                 assertTrue(menu(first, second).isEmpty())
                 repository.setDirectoryGrants(batchId, listOf(PluginDirectoryRule("local", dir.toString())))
             }
