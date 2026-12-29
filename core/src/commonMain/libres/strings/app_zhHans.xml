@@ -5488,7 +5488,6 @@
     <string name="plugin_package_authentication_failed">插件包认证失败。密钥可能不正确，或文件已损坏。</string>
     <string name="plugin_platform_keys_configuration_invalid">应用用于校验官方插件包的配置无效。</string>
     <string name="plugin_directory_grants_edit_conflict">目录访问授权已变化，请重新打开编辑界面再试。</string>
-    <string name="directory_stream_not_supported">暂不支持目录流传输</string>
     <string name="message_task_source_device_unavailable">源设备不可用</string>
     <string name="ui_device_file_operation_failed">文件操作失败</string>
     <string name="transfer_target_device_not_connected">目标设备未连接</string>

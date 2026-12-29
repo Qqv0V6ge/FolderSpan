@@ -5488,7 +5488,6 @@ Issue details:
     <string name="plugin_package_authentication_failed">Plugin package authentication failed. The key may be wrong or the package may be damaged.</string>
     <string name="plugin_platform_keys_configuration_invalid">The app’s configuration for verifying official plugin packages is invalid.</string>
     <string name="plugin_directory_grants_edit_conflict">Directory access permissions changed. Reopen the editor and try again.</string>
-    <string name="directory_stream_not_supported">Directory streaming is not supported</string>
     <string name="message_task_source_device_unavailable">The source device is unavailable</string>
     <string name="ui_device_file_operation_failed">File operation failed</string>
     <string name="transfer_target_device_not_connected">The target device is not connected</string>
