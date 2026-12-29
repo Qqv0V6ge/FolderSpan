@@ -81,6 +81,10 @@ class WelcomeAgreementScreenTest : ChineseLocalizationTest() {
         assertTrue(combinedText.contains(AppStrings.ui_test_welcome_agreement_screen_do_not_automatically_upload))
         assertTrue(AppStrings.agreement_user_remote_services.contains("仅在包含插件运行环境的版本中"))
         assertTrue(AppStrings.agreement_privacy_third_parties.contains("在被授予的范围内"))
+        assertTrue(privacyPolicy.paragraphs.contains(AppStrings.agreement_privacy_devices))
+        assertTrue(AppStrings.agreement_privacy_devices.contains("文件、目录信息和传输状态会传给指定对端"))
+        assertFalse(combinedText.contains("同名设备不能继承授权"))
+        assertFalse(combinedText.contains("申请消息不包含插件名称、标识或用途"))
         assertFalse(combinedText.contains("proMain"))
     }
 

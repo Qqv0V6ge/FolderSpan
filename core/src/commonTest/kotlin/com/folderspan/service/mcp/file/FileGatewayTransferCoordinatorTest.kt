@@ -21,7 +21,12 @@ import com.folderspan.ui.state.main.TestTaskFailureResultStore
 import com.folderspan.ui.state.main.TestTaskRuntimePersistenceStore
 import com.folderspan.utils.PathUtils
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import kotlinx.serialization.json.JsonObject
@@ -381,6 +386,187 @@ class FileGatewayTransferCoordinatorTest {
     }
 
     @Test
+    fun pluginTransferRestrictsMetadataAndKeepsOnlyUntouchedFailuresForRetry() = runTest {
+        val fixture = PluginFixture(backgroundScope)
+        val state = fixture.state
+        try {
+            assertFailsWith<IllegalArgumentException> {
+                fixture.submit("/a", extra = mapOf("pluginStarted" to "true"))
+            }
+            assertTrue(state.pluginTasks("example").isEmpty())
+            fixture.target.putFile("/a", byteArrayOf(9))
+            val key = fixture.submit("/missing", "/a", "/b", policy = FileConflictPolicy.Skip)
+            state.awaitPluginTransferStopped(key)
+            val task = state.pluginTasks("example").single()
+            assertEquals(StatusEnum.FAILURE, task.status)
+            assertEquals("true", task.values["pluginStarted"])
+            assertEquals("3", task.values["pluginCompleted"])
+            assertEquals("0", task.values["pluginRetry"])
+            assertEquals("false", task.values["pluginUncertain"])
+            assertEquals(task.values["mcpTransferReport"], task.values["pluginReport"])
+            val report = Json.decodeFromString<FileTransferReport>(task.values.getValue("pluginReport"))
+            assertEquals(1, report.failedCount)
+            assertEquals(1, report.skippedCount)
+            assertEquals(1, report.copiedCount)
+            assertTrue(state.pluginTasks("other").isEmpty())
+            assertFalse(state.claimPluginContinuation(task.withValue("pluginOwner", "other"), "next"))
+            assertFalse(state.claimPluginContinuation(task.withValue("pluginRef", "other"), "next"))
+            assertTrue(state.claimPluginContinuation(task, "next"))
+            assertFalse(state.claimPluginContinuation(task, "another"))
+            val restarted = TaskState(TestTaskFailureResultStore(), fixture.store)
+            try {
+                assertEquals("next", restarted.pluginTasks("example").single().values["pluginContinuation"])
+                assertFalse(restarted.claimPluginContinuation(task, "again"))
+            } finally { restarted.stop() }
+        } finally { state.stop() }
+    }
+
+    @Test
+    fun pluginMoveAndWriteFailuresWithSideEffectsRequireReview() = runTest {
+        val fixture = PluginFixture(backgroundScope)
+        val state = fixture.state
+        try {
+            fixture.source.failDeletes = true
+            val moved = fixture.submit("/a", move = true)
+            state.awaitPluginTransferStopped(moved)
+            val receipt = assertNotNull(state.getTask(moved))
+            val report = Json.decodeFromString<FileTransferReport>(receipt.values.getValue("pluginReport"))
+            assertEquals(1, report.sourceDeleteFailedCount)
+            assertEquals("true", receipt.values["pluginUncertain"])
+            assertEquals("", receipt.values["pluginRetry"])
+            assertFalse(fixture.submitter.retryDeleteSources(moved))
+            assertFalse(state.claimPluginContinuation(receipt, "unsafe"))
+            fixture.target.failWrites = true
+            val copied = fixture.submit("/b", ref = "copy")
+            state.awaitPluginTransferStopped(copied)
+            val failed = assertNotNull(state.getTask(copied))
+            assertEquals("true", failed.values["pluginUncertain"])
+            assertEquals("", failed.values["pluginRetry"])
+        } finally { state.stop() }
+    }
+
+    @Test
+    fun pluginPauseWaitsForWriterAndRequiresTheMatchingSessionToResume() = runTest {
+        val fixture = PluginFixture(backgroundScope)
+        val state = fixture.state
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        fixture.target.onWrite = { entered.complete(Unit); release.await() }
+        try {
+            val key = fixture.submit("/a", "/b")
+            entered.await()
+            val running = assertNotNull(state.getTask(key))
+            assertEquals("true", running.values["pluginUncertain"])
+            assertEquals("0", running.values["pluginCompleted"])
+            state.requestPause(running)
+            assertFalse(state.pluginTransferPaused(key))
+            assertFalse(state.resumePluginTransfer(assertNotNull(state.getTask(key))))
+            release.complete(Unit)
+            withTimeout(3_000) { while (!state.pluginTransferPaused(key)) yield() }
+            val paused = assertNotNull(state.getTask(key))
+            assertEquals("1", paused.values["pluginCompleted"])
+            assertEquals("false", paused.values["pluginUncertain"])
+            assertEquals(1, Json.decodeFromString<FileTransferReport>(paused.values.getValue("pluginReport")).copiedCount)
+            state.requestResume(paused.copy(values = emptyMap()))
+            assertFalse(state.canContinueTask(paused))
+            assertFalse(state.claimPluginContinuation(paused, "next"))
+            assertFalse(state.resumePluginTransfer(paused.withValue("pluginOwner", "other")))
+            assertTrue(state.pluginTransferPaused(key))
+            assertTrue(state.resumePluginTransfer(paused))
+            state.awaitPluginTransferStopped(key)
+            val finished = assertNotNull(fixture.store.loadTaskSnapshot(key))
+            assertEquals(StatusEnum.SUCCESS, finished.status)
+            assertEquals("2", finished.values["pluginCompleted"])
+            assertEquals(finished.values["mcpTransferReport"], finished.values["pluginReport"])
+        } finally {
+            release.complete(Unit)
+            state.stop()
+        }
+    }
+
+    @Test
+    fun pluginCancellationKeepsQueuedReceiptAndWaitsForAnInFlightWrite() = runTest {
+        val fixture = PluginFixture(backgroundScope)
+        val state = fixture.state
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        fixture.target.onWrite = { entered.complete(Unit); withContext(NonCancellable) { release.await() } }
+        try {
+            val writing = fixture.submit("/a")
+            entered.await()
+            val queued = fixture.submit("/b", ref = "queued")
+            val pending = assertNotNull(fixture.store.loadTaskSnapshot(queued))
+            assertEquals("0", pending.values["pluginCompleted"])
+            assertEquals("owner", pending.values["pluginOwner"])
+            assertEquals("selection", pending.values["pluginSelection"])
+            assertEquals("123", pending.values["pluginCreated"])
+            assertFalse("pluginStarted" in pending.values)
+            state.requestCancel(pending)
+            state.awaitPluginTransferStopped(queued)
+            val cancelled = assertNotNull(state.getTask(queued))
+            assertEquals(StatusEnum.FAILURE, cancelled.status)
+            assertEquals("true", cancelled.values["pluginCancelled"])
+            assertFalse(state.claimPluginContinuation(cancelled, "cancelled"))
+            state.requestCancel(assertNotNull(state.getTask(writing)))
+            val stopped = async(start = CoroutineStart.UNDISPATCHED) { state.awaitPluginTransferStopped(writing) }
+            assertFalse(stopped.isCompleted)
+            release.complete(Unit)
+            stopped.await()
+            assertEquals("true", assertNotNull(state.getTask(writing)).values["pluginCancelled"])
+            assertEquals(2, state.pluginTasks("example").size)
+            assertTrue(state.deleteTaskRecordOnly(queued))
+            assertEquals(writing, state.pluginTasks("example").single().key)
+        } finally {
+            release.complete(Unit)
+            state.stop()
+        }
+    }
+
+    @Test
+    fun pluginShutdownLeavesQueuedCheckpointWithoutUserCancellation() = runTest {
+        val fixture = PluginFixture(backgroundScope)
+        val entered = CompletableDeferred<Unit>()
+        val gate = CompletableDeferred<Unit>()
+        fixture.target.onWrite = { entered.complete(Unit); gate.await() }
+        val writing = fixture.submit("/a")
+        entered.await()
+        val queued = fixture.submit("/b", ref = "waiting")
+        fixture.state.stop()
+        fixture.state.awaitPluginTransferStopped(queued)
+        val restarted = TaskState(TestTaskFailureResultStore(), fixture.store)
+        try {
+            val waiting = assertNotNull(restarted.getTask(queued))
+            assertEquals("0", waiting.values["pluginCompleted"])
+            assertFalse("pluginCancelled" in waiting.values)
+            val interrupted = assertNotNull(restarted.getTask(writing))
+            assertEquals("true", interrupted.values["pluginUncertain"])
+            assertFalse("pluginCancelled" in interrupted.values)
+        } finally { restarted.stop() }
+    }
+
+    private inner class PluginFixture(scope: CoroutineScope) {
+        val source = MemoryGateway(FileEndpointRef(FileProtocol.Device, "source")).apply {
+            putFile("/a", byteArrayOf(1))
+            putFile("/b", byteArrayOf(2))
+        }
+        val target = MemoryGateway(FileEndpointRef(FileProtocol.Share, "target"))
+        val store = TestTaskRuntimePersistenceStore()
+        val state = TaskState(TestTaskFailureResultStore(), store)
+        val submitter = FileGatewayTaskSubmitter(state, FileGatewayTransferCoordinator(FileEndpointResolver()), scope)
+        fun submit(
+            vararg paths: String,
+            move: Boolean = false,
+            policy: FileConflictPolicy = FileConflictPolicy.Error,
+            ref: String = "original",
+            extra: Map<String, String> = emptyMap(),
+        ) = submitter.submitPluginTransfer(
+            "example", move, paths.map { FileLocator(source.endpoint, it) }, FileLocator(target.endpoint, "/"),
+            policy, FileGatewayTransferCoordinator(resolverFor(source, target)),
+            mapOf("pluginRef" to ref, "pluginOwner" to "owner", "pluginSelection" to "selection", "pluginCreated" to "123") + extra,
+        )
+    }
+
+    @Test
     fun taskSubmitterRejectsProtectedLocalPathBeforeTaskCreation() = runTest {
         val share = MemoryGateway(FileEndpointRef(FileProtocol.Share, "share"))
         val resolver = resolverFor(share)
@@ -448,6 +634,7 @@ private class MemoryGateway(
     private val files = mutableMapOf<String, ByteArray>()
     private val directories = mutableSetOf("/")
     var failWrites = false
+    var onWrite: suspend () -> Unit = {}
     var failDeletes = false
     var deleteGate: CompletableDeferred<Unit>? = null
     var readCalls = 0
@@ -513,6 +700,7 @@ private class MemoryGateway(
     }
 
     override suspend fun writeRange(path: String, fileSize: Long, offset: Long, bytes: ByteArray): Result<Boolean> = runCatching {
+        onWrite()
         if (failWrites) error("write failed")
         maxWriteBytes = maxOf(maxWriteBytes, bytes.size)
         val target = files.getOrPut(path) { ByteArray(fileSize.toInt()) }

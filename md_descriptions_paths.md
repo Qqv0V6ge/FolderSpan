@@ -4,6 +4,34 @@
 
 本文件用于汇总仓库中的专项 Markdown 文件及其路径；同步范围排除根目录其他通用文档和 `server/`，`openspec/` 仅登记主规范、活跃变更与已归档变更；描述按“目录名 + 文档内容”生成。
 
+- openspec/changes/expand-plugin-sdk-platform / v2.1 插件扩展平台目标、当前接入范围与配套仓库提案：openspec/changes/expand-plugin-sdk-platform/proposal.md
+- openspec/changes/expand-plugin-sdk-platform / 提案基线与隔离执行、在线许可、任务恢复、批量计划、双端目录授权及独立宿主设计：openspec/changes/expand-plugin-sdk-platform/design.md
+- openspec/changes/expand-plugin-sdk-platform / P0 至 P4 插件平台实现、双语资料与待复验任务清单：openspec/changes/expand-plugin-sdk-platform/tasks.md
+- openspec/changes/expand-plugin-sdk-platform / 插件平台历史验收记录及搜索、系统服务、正式存储和跨插件契约复核：openspec/changes/expand-plugin-sdk-platform/verification.md
+- openspec/changes/expand-plugin-sdk-platform/specs/headless-management-api / Pro 后台能力协商、授权与管理增量规范：openspec/changes/expand-plugin-sdk-platform/specs/headless-management-api/spec.md
+- openspec/changes/expand-plugin-sdk-platform/specs/headless-plugin-execution / 独立执行资格、许可与资源限制增量规范：openspec/changes/expand-plugin-sdk-platform/specs/headless-plugin-execution/spec.md
+- openspec/changes/expand-plugin-sdk-platform/specs/headless-runtime / 普通版与 Pro 的启动及进程边界增量规范：openspec/changes/expand-plugin-sdk-platform/specs/headless-runtime/spec.md
+- openspec/changes/expand-plugin-sdk-platform/specs/plugin-automation / 事件目录、工作流与持久订阅增量规范：openspec/changes/expand-plugin-sdk-platform/specs/plugin-automation/spec.md
+- openspec/changes/expand-plugin-sdk-platform/specs/plugin-commands / 命令上下文、逐跳委托和幂等回执增量规范：openspec/changes/expand-plugin-sdk-platform/specs/plugin-commands/spec.md
+- openspec/changes/expand-plugin-sdk-platform/specs/plugin-data-storage / 分区存储、凭据和数据清理增量规范：openspec/changes/expand-plugin-sdk-platform/specs/plugin-data-storage/spec.md
+- openspec/changes/expand-plugin-sdk-platform/specs/plugin-developer-tooling / 扩展契约、工程模板与兼容报告增量规范：openspec/changes/expand-plugin-sdk-platform/specs/plugin-developer-tooling/spec.md
+- openspec/changes/expand-plugin-sdk-platform/specs/plugin-endpoint-sdk / 文件来源、设备双端授权与逐段验证增量规范：openspec/changes/expand-plugin-sdk-platform/specs/plugin-endpoint-sdk/spec.md
+- openspec/changes/expand-plugin-sdk-platform/specs/plugin-extension-points / 文件及全局原生扩展位置增量规范：openspec/changes/expand-plugin-sdk-platform/specs/plugin-extension-points/spec.md
+- openspec/changes/expand-plugin-sdk-platform/specs/plugin-file-actions / 文件动作兼容与一次性访问入口增量规范：openspec/changes/expand-plugin-sdk-platform/specs/plugin-file-actions/spec.md
+- openspec/changes/expand-plugin-sdk-platform/specs/plugin-file-processing / 流式访问、搜索、批量计划和媒体处理增量规范：openspec/changes/expand-plugin-sdk-platform/specs/plugin-file-processing/spec.md
+- openspec/changes/expand-plugin-sdk-platform/specs/plugin-navigation / 窗口、路由、启动参数与返回值增量规范：openspec/changes/expand-plugin-sdk-platform/specs/plugin-navigation/spec.md
+- openspec/changes/expand-plugin-sdk-platform/specs/plugin-network-services / 网络请求、实时通信与接收方范围增量规范：openspec/changes/expand-plugin-sdk-platform/specs/plugin-network-services/spec.md
+- openspec/changes/expand-plugin-sdk-platform/specs/plugin-package / 签名贡献、入口和包完整性增量规范：openspec/changes/expand-plugin-sdk-platform/specs/plugin-package/spec.md
+- openspec/changes/expand-plugin-sdk-platform/specs/plugin-permissions / 权限审阅、临时文件授权与撤销增量规范：openspec/changes/expand-plugin-sdk-platform/specs/plugin-permissions/spec.md
+- openspec/changes/expand-plugin-sdk-platform/specs/plugin-providers / 提供器的发现、默认选择与降级增量规范：openspec/changes/expand-plugin-sdk-platform/specs/plugin-providers/spec.md
+- openspec/changes/expand-plugin-sdk-platform/specs/plugin-quickjs-runtime / 按需启动、在线许可共享与实例清理增量规范：openspec/changes/expand-plugin-sdk-platform/specs/plugin-quickjs-runtime/spec.md
+- openspec/changes/expand-plugin-sdk-platform/specs/plugin-runtime-info / 按操作和资源查询能力增量规范：openspec/changes/expand-plugin-sdk-platform/specs/plugin-runtime-info/spec.md
+- openspec/changes/expand-plugin-sdk-platform/specs/plugin-services / 跨插件服务发现、版本协商与调用增量规范：openspec/changes/expand-plugin-sdk-platform/specs/plugin-services/spec.md
+- openspec/changes/expand-plugin-sdk-platform/specs/plugin-system-services / 宿主环境、设备、系统分享回执与敏感交互增量规范：openspec/changes/expand-plugin-sdk-platform/specs/plugin-system-services/spec.md
+- openspec/changes/expand-plugin-sdk-platform/specs/plugin-tasks / 独立任务逐批授权、停止、检查点和重启后复核增量规范：openspec/changes/expand-plugin-sdk-platform/specs/plugin-tasks/spec.md
+- openspec/changes/expand-plugin-sdk-platform/specs/plugin-virtual-filesystems / 动态来源与虚拟文件系统增量规范：openspec/changes/expand-plugin-sdk-platform/specs/plugin-virtual-filesystems/spec.md
+- openspec/changes/expand-plugin-sdk-platform/specs/plugin-widget-sdk / 受管 Widget 与资源边界增量规范：openspec/changes/expand-plugin-sdk-platform/specs/plugin-widget-sdk/spec.md
+
 - openspec/specs/plugin-standalone-containers / 四端独立容器启动、单入口聚焦复用、进程级保活、异常兜底与网页同源协同主规范：openspec/specs/plugin-standalone-containers/spec.md
 - openspec/changes/archive/2026-12-06-open-plugins-in-standalone-containers / 插件页面在移动端独立 Activity 与模态控制器、桌面端二级窗口、网页端新标签页统一独立打开提案：openspec/changes/archive/2026-12-06-open-plugins-in-standalone-containers/proposal.md
 - openspec/changes/archive/2026-12-06-open-plugins-in-standalone-containers / 进程级运行时保活、窗口级交互路由、四端容器形态与 Web 同源会话存储开发连接协同设计：openspec/changes/archive/2026-12-06-open-plugins-in-standalone-containers/design.md
@@ -232,14 +260,17 @@
 - openspec/specs/webrtc-device-rpc / WebRTC 先审批再建连，并用 Device Session 信封承载设备 RPC 的规范：openspec/specs/webrtc-device-rpc/spec.md
 
 - docs/product / 工具箱图片快照、首次页面提交等待与尺寸通知补发、稳定 Canvas 与十四种图表、独立私有插件仓库与可选子模块、v1 包加密与强制签名、API 1 Material 3 Widget、目录授权、Canvas 与十种图表、Compose 语言映射、源码诊断和保留原实例的首帧原子热重载指南；宿主 SDK 外部化、签名模块 ABI、WebSocket DevTools、源码目录树/高亮/基础语法诊断与断连不重放、正式共享及开发独立 Worker、参考目录、Native/Web 有界栈预算及 Android 真机/R8、Apple Keychain、Windows DPAPI 验收范围说明；Windows/macOS 自有 QuickJS JNI 构建、真实图库通过、Darwin 目录 ABI 与构建工具要求、两个 npm 包的静态只读仓库、作用域在线安装与当前开发版本直接替换、统一 HTTPS 仓库、模板 .npmrc 与禁止文件依赖安装；私有文件管理、软件主题与打开自动连接；实际安装快照排查与 Application 右侧独立私有文件主标签；代码区独立滚动、可读选中行与默认软件色板；应用 Logo 与刷新、断线自动恢复；页面服务连接入口、Studio 可信云链接、Ed25519 临时设备身份、双时钟租约失效锁存、离线撤销防迟到响应复活、有界 WSS 与各平台未验收边界；当前开发者服务的工程租约、活跃与回收站分块上传、产物、会话票据、发布及账务接口约定、插件管理与开发页 Snackbar 操作提示；新增开发者发布规范草案入口，含正式插件 KV 账号隔离、云端使用资格、前台同步及容量限制；Compose API 参考统一在文档站查阅；云端开发默认信任 folderspan.com，支持自建来源覆盖；补充正式许可候选与在线执行边界、必填许可示例、显著提示、无界面状态查询的账号隔离、iOS 前后台停止与重新在线验证及实际未验收范围；桌面目标插件无窗口命令、独占资料目录、持续在线、NDJSON 状态与安全退出码：docs/product/plugin-development.md
-- plugin/sdk / SDK 公开入口、运行环境、授权账号资料和受限文件选择：plugin/sdk/README.md
+- plugin/sdk / 受控对话框、系统分享、独立任务、改名预演、文件流、搜索、元数据、批量操作、归档、摘要、编码、PDF 处理、平台支持矩阵、按类型 Provider 外观、受管组件、命令与页面、临时引用、运行环境、授权账号和受限文件选择：plugin/sdk/README.md
+- plugin/examples/markdown-preview / 声明 Markdown 打开方式、向隐藏页面交付选择、处理关闭和授权变化的双语示例：plugin/examples/markdown-preview/README.md
+- plugin/examples/photo-properties / 受限读取 PNG 与 JPEG 文件头、提交中英文属性、在受管 Widget 切换尺寸和像素总数，处理缺失信息与授权变化：plugin/examples/photo-properties/README.md
+- plugin/examples/batch-rename / 通过文件菜单预演一批新名称、修改方案、识别冲突和取消的双语示例：plugin/examples/batch-rename/README.md
 - plugin/graphics-api / Compose 图形 API 固定基线、六类平台发布产物与锁定来源核对、可复现的原生标量夹具与同 VM 宿主模块导出检查、原语言映射、默认参数与重载、生成及行为证据范围：plugin/graphics-api/README.md
 - plugin/graphics-api / Compose 图形共同闭包的完整声明、参数、返回值与原 Kotlin 签名参考：plugin/graphics-api/reference.md
 - plugin/sdk/src/graphics / CanvasWidget 原生承载、页面资源域、输入与显示帧、生命周期和图像编码接口：plugin/sdk/src/graphics/README.md
 - plugin/sdk/src/charts / 十四种原生图表的数据、气泡面积与显式分箱/统计/累计、有身份的四种标注、当前布局背景/前景覆盖与稳定绘图回调、控制器、视口与跟随、可访问数据及图像导出接口：plugin/sdk/src/charts/README.md
 
-- plugin/tooling / CLI 构建 SDK 来源、开发配对和显式账号模拟：plugin/tooling/README.md
-- plugin/examples/sdk-showcase / 中英多语言课程、逐键回退与语言事件、状态保持和后台消息、保持 1.0.0 的开发示例包；媒体播放课程、合成夹具和生成脚本；插件私有目录免授权读写与 32 MiB 分块文件示例、普通文件目录授权、UI/SDK 独立页面、稳定 Canvas、十四图与滤镜/字体/标注/覆盖/自定义绘制及交互课程、覆盖检查和三种模式签名演示包；宿主 SDK 外部化、签名模块 ABI、Worker 执行与参考目录说明；SDK/工具 0.1.0 固定 HTTPS 仓库安装与模板 .npmrc；Compose API 参考统一在文档站查阅，移除应用与示例中的重复参考页：plugin/examples/sdk-showcase/README.md
+- plugin/tooling / 快捷键及前台命令、文件属性与无页面模板、离线检查、CLI 构建 SDK 来源、开发配对和显式账号模拟：plugin/tooling/README.md
+- plugin/examples/sdk-showcase / 文件菜单显式开页与临时状态、中英多语言课程、逐键回退与语言事件、状态保持和后台消息、保持 1.0.0 的开发示例包；媒体播放课程、合成夹具和生成脚本；插件私有目录免授权读写与 32 MiB 分块文件示例、普通文件目录授权、UI/SDK 独立页面、稳定 Canvas、十四图与滤镜/字体/标注/覆盖/自定义绘制及交互课程、覆盖检查和三种模式签名演示包；宿主 SDK 外部化、签名模块 ABI、Worker 执行与参考目录说明；SDK 与工具使用同一工作树的 0.1.0 配套源码；Compose API 参考统一在文档站查阅，移除应用与示例中的重复参考页：plugin/examples/sdk-showcase/README.md
 
 - docs/product / 全量 Material Symbols 与单 Widget 代码、图标搜索、工具箱图标继承、页面内浮层边界、官网 36 类组件与全部样式、144 个原生工厂、命名插槽、Modifier、主题令牌、按钮、图标按钮与 Card 背景内容色配对及固定高度默认内边距、控制器与唯一 API 1 契约：docs/product/plugin-material3-ui.md
 - openspec/changes/archive/2026-10-09-redesign-plugin-ui-material3 / 无兼容层重设计插件 UI、对齐完整 Material 3 与 Expressive 的变更提案：openspec/changes/archive/2026-10-09-redesign-plugin-ui-material3/proposal.md
@@ -282,7 +313,7 @@
 - openspec/changes/archive/2026-10-20-add-plugin-i18n/specs/plugin-widget-sdk / 应用完整语言上下文、首次构建一致性与语言切换状态保持增量规范：openspec/changes/archive/2026-10-20-add-plugin-i18n/specs/plugin-widget-sdk/spec.md
 
 - docs/product / 插件签名、许可清单、作者候选与平台受控包协议、密文和运行材料边界、持续在线运行守卫、平台生命周期限制及 Paddle 结账构建配置：docs/product/plugin-signing.md
-- plugin / 独立私有插件仓库结构、SDK 与工具构建、常规 JVM 画刷/着色器、作者 ShaderBrush 九阶段原生对照、Paint 空 Shader 依赖与 Brush 元数据退款及文字缓存/字体更新/720 组布局查询及四种 drawText 原生对照、HTTPS npm 仓库分发、私有文件分块存储和物理路径及可选子模块接入；宿主 SDK 外部化、签名模块 ABI、Worker 执行与参考目录及文档同步资料本地保留说明；Windows/macOS JNI 构建工具、按目标打包及禁止异平台上游库回退、Windows x64 定向构建入口和 macOS 签名核对；Compose API 参考统一在文档站查阅：plugin/README.md
+- plugin / 三个独立文件处理示例、扩展工程迁移、受限执行与诊断、独立私有插件仓库结构、SDK 与工具构建、常规 JVM 画刷/着色器、作者 ShaderBrush 九阶段原生对照、Paint 空 Shader 依赖与 Brush 元数据退款及文字缓存/字体更新/720 组布局查询及四种 drawText 原生对照、HTTPS npm 仓库分发、私有文件分块存储和物理路径及可选子模块接入；宿主 SDK 外部化、签名模块 ABI、Worker 执行与参考目录及文档同步资料本地保留说明；Windows/macOS JNI 构建工具、按目标打包及禁止异平台上游库回退、Windows x64 定向构建入口和 macOS 签名核对；Compose API 参考统一在文档站查阅：plugin/README.md
 
 - openspec/changes/archive/2026-10-07-add-plugin-endpoint-sdk / Endpoint 四类来源对象、标准目录、书签与共享入口的变更提案：openspec/changes/archive/2026-10-07-add-plugin-endpoint-sdk/proposal.md
 - openspec/changes/archive/2026-10-07-add-plugin-endpoint-sdk / 来源专用 API、标准目录 Session/WebRTC 查询、授权检查及文件引用设计：openspec/changes/archive/2026-10-07-add-plugin-endpoint-sdk/design.md

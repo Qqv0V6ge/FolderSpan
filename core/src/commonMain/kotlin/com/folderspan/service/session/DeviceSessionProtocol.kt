@@ -83,6 +83,7 @@ internal fun isDeviceSessionRpcAllowedBeforeAuthorization(method: String): Boole
 }
 
 private val deviceSessionTransferMethods = setOf(
+    DEVICE_SESSION_RPC_SCOPED_DIRECTORY, DEVICE_SESSION_RPC_SCOPED_SHARE_READ,
     DEVICE_SESSION_RPC_ROOT_PATHS, DEVICE_SESSION_RPC_LIST_PATH, DEVICE_SESSION_RPC_PATH_EXISTS,
     DEVICE_SESSION_RPC_CREATE_DIRECTORY, DEVICE_SESSION_RPC_DELETE_DIRECTORY, DEVICE_SESSION_RPC_CREATE_FOLDERS,
     DEVICE_SESSION_RPC_CREATE_EMPTY_DIRECTORIES, DEVICE_SESSION_RPC_CREATE_FILES, DEVICE_SESSION_RPC_RENAME,
@@ -94,7 +95,8 @@ private val deviceSessionTransferMethods = setOf(
 internal fun isDeviceSessionTransferRpc(method: String): Boolean = method in deviceSessionTransferMethods
 
 internal fun isDeviceShareSessionRpcAllowed(method: String): Boolean {
-    return method == DEVICE_SESSION_RPC_ROOT_PATHS || method == DEVICE_SESSION_RPC_LIST_PATH ||
+    return method == DEVICE_SESSION_RPC_SCOPED_SHARE_READ ||
+        method == DEVICE_SESSION_RPC_ROOT_PATHS || method == DEVICE_SESSION_RPC_LIST_PATH ||
         method == DEVICE_SESSION_RPC_SUBSCRIBE_TRANSFER_FEEDBACK || method == DEVICE_SESSION_RPC_TRANSFER_FEEDBACK
 }
 
@@ -153,6 +155,8 @@ internal data class DeviceSessionConnectResponse(
     @ProtoNumber(3) val recommendedChunkBytes: Int,
     @ProtoNumber(4) val archiveCapabilities: FolderSpanArchiveStreamCapabilities,
     @ProtoNumber(5) val supportsTransferFeedback: Boolean = false,
+    // Field 6 already denotes a different sharing capability on the 2.1 wire.
+    @ProtoNumber(7) val supportsScopedShareRead: Boolean = false,
 ) {
     init {
         require(maxFileStreams > 0) { "maxFileStreams must be positive" }

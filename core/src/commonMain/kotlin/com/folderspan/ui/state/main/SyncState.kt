@@ -15,6 +15,7 @@ import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.main.network.Network
 import com.folderspan.data.main.network.NetworkAccess
 import com.folderspan.service.sync.SyncConditionsMonitor
+import com.folderspan.service.sync.SyncNetworkType
 import com.folderspan.service.sync.SyncRunCondition
 import com.folderspan.service.sync.beforeSyncConditionFile
 import com.folderspan.service.sync.withSyncConditionPath
@@ -38,6 +39,7 @@ import com.folderspan.notification.SyncNotificationEvent
 import com.folderspan.notification.postSyncNotification
 import com.folderspan.notification.clearSyncNotification
 import com.folderspan.ui.state.file.FileState
+import com.folderspan.sync.rules.MAX_SYNC_PAIRS
 import com.folderspan.utils.PathUtils
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.SyncSnapshotChangeNotifier
@@ -89,6 +91,12 @@ class SyncState(
     internal val endpointFiles = SyncEndpointFileOperations()
     internal val conditionsMonitor by lazy {
         KoinPlatformTools.defaultContext().getOrNull()?.getOrNull<SyncConditionsMonitor>() ?: SyncConditionsMonitor(scope)
+    }
+    /** Only the platform link state. No peer, address, storage connection or account metadata. */
+    val networkAvailable: Boolean? get() = when (conditionsMonitor.state.value.network) {
+        SyncNetworkType.Unknown -> null
+        SyncNetworkType.Offline -> false
+        else -> true
     }
     internal val conditionRuns by lazy { SyncConditionRuns(scope, { conditionsMonitor.state }, ::getTask,
         ::isTaskOwnedByCurrentDevice, ::hasActiveSyncRun, ::enqueueReadyRun, interrupted = { request ->
@@ -360,7 +368,108 @@ class SyncState(
         task: SyncTask,
         confirmReverseTasks: Boolean = false,
         takeOwnership: Boolean = false,
-    ): Result<SyncTask> = lifecycleMutex.withLock {
+    ): Result<SyncTask> = createOrUpdateTasks(listOf(task), confirmReverseTasks, takeOwnership).map { it.single() }
+
+    suspend fun createOrUpdateTasks(
+        proposed: List<SyncTask>,
+        confirmReverseTasks: Boolean = false,
+        takeOwnership: Boolean = false,
+        previous: List<SyncTask> = emptyList(),
+    ): Result<List<SyncTask>> = lifecycleMutex.withLock {
+        if (proposed.isEmpty() || proposed.size > MAX_SYNC_PAIRS) {
+            return Result.failure(IllegalArgumentException(AppStrings.sync_groups_incomplete))
+        }
+        val original = previous.associateBy { it.id }
+        val retained = proposed.mapNotNull { it.id.takeIf { id -> id > 0L } }
+        val removed = original.keys - retained.toSet()
+        if (retained.distinct().size != retained.size || previous.isNotEmpty() && (
+            retained.any { it !in original } || previous.any { old ->
+                val current = getTask(old.id)
+                current == null || syncPreviewFingerprint(old) != syncPreviewFingerprint(current) ||
+                    !isTaskOwnedByCurrentDevice(current) && !takeOwnership || hasActiveSyncRun(current.id)
+            })) return Result.failure(IllegalStateException(AppStrings.sync_preview_expired))
+        val normalized = proposed.map { task ->
+            prepareTaskForSave(task, takeOwnership).getOrElse { return Result.failure(it) }
+        }
+        if (!confirmReverseTasks) {
+            val others = snapshotTasks().filter { it.id !in original }
+            val reverse = normalized.flatMap { task ->
+                findReverseSyncTasks(task, others, ::endpointSeparatorForValidation, task.ownerDeviceId)
+            }.distinctBy { it.id }
+            if (reverse.isNotEmpty()) return Result.failure(SyncReverseTaskException(reverse))
+        }
+        currentCoroutineContext().ensureActive()
+        val before = snapshotTasks().associateBy { it.id }
+        val saved = mutableListOf<SyncTask>()
+        val originals = mutableMapOf<Long, SyncTask>()
+        val detached = mutableListOf<Long>()
+        // Finish or roll back both stores even if the editor closes during the write.
+        withContext(NonCancellable) {
+            try {
+                withContext(Dispatchers.Default) {
+                    taskStore.withExclusiveAccess {
+                        if (retained.isNotEmpty() || removed.isNotEmpty()) {
+                            taskStore.loadTasks().filter { it.id in retained || it.id in removed }.associateByTo(originals) { it.id }
+                        }
+                        for (id in retained + removed) {
+                            val existing = before[id]
+                            val stored = originals[id]
+                            check(stored?.protectedRuleSource == existing?.protectedRuleSource &&
+                                (existing == null || stored?.ownerDeviceId == existing.ownerDeviceId) &&
+                                (id !in original || stored != null && syncPreviewFingerprint(stored) == syncPreviewFingerprint(original.getValue(id)))) {
+                                AppStrings.sync_preview_expired
+                            }
+                        }
+                        normalized.forEach { saved += taskStore.saveTask(it) }
+                        for (id in removed) {
+                            taskStore.deleteTaskDefinition(id)
+                            detached += id
+                        }
+                    }
+                }
+                localStore?.reconcileBatch(saved, removed)
+            } catch (error: Exception) {
+                if (saved.isNotEmpty()) withContext(Dispatchers.Default) {
+                    runCatching {
+                        taskStore.withExclusiveAccess {
+                            val current = taskStore.loadTasks().associateBy { it.id }
+                            for (id in detached) {
+                                if (id !in current) taskStore.saveTask(originals.getValue(id))
+                            }
+                            for (task in saved.asReversed()) {
+                                if (current[task.id] != task) continue
+                                val old = originals[task.id]
+                                if (old == null) taskStore.deleteTask(task.id) else taskStore.saveTask(old)
+                            }
+                        }
+                    }.onFailure { error.addSuppressed(it) }
+                }
+                if (error is CancellationException) throw error
+                return@withContext Result.failure(error)
+            }
+            for (task in saved) {
+                val existing = before[task.id]
+                replaceOrAddTask(task)
+                if (existing != null && syncPreviewFingerprint(existing) != syncPreviewFingerprint(task)) conditionRuns.cancel(task.id)
+                if (existing != null && syncDefinitionFingerprint(existing) != syncDefinitionFingerprint(task)) clearSyncNotification(task.id)
+                refreshSyncAttention(task.id)
+            }
+            for (id in removed) {
+                forgetTask(id)
+                clearSyncNotification(id)
+            }
+            if (removed.isNotEmpty()) withContext(Dispatchers.Default) {
+                for (id in removed) {
+                    runCatching { taskStore.deleteRuns(id) }.onFailure { LogKit.w(sanitizeSyncMessage(it.message)) }
+                }
+            }
+            notifyChanged()
+            SyncSnapshotChangeNotifier.onSyncTasksConfigurationChanged()
+            Result.success(saved.toList())
+        }
+    }
+
+    private suspend fun prepareTaskForSave(task: SyncTask, takeOwnership: Boolean): Result<SyncTask> {
         syncCapabilitySettingsError(task)?.let { return Result.failure(IllegalArgumentException(it)) }
         val existing = getTask(task.id)
         if (existing != null && !isTaskOwnedByCurrentDevice(existing) && !takeOwnership) {
@@ -382,7 +491,9 @@ class SyncState(
                 for (destination in task.destinations) {
                     validateTask(task.name, task.sourceType, task.sourceRef, task.sourcePath,
                         destination.type, destination.ref, destination.path)?.let { error(it) }
-                    networkState.validateStorageDestination(destination).getOrThrow()
+                    if (destination.type == SyncEndpointType.Network || task.mode == SyncMode.Update || task.backup) {
+                        networkState.validateStorageDestination(destination).getOrThrow()
+                    }
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) { return Result.failure(error) }
@@ -471,7 +582,11 @@ class SyncState(
         val targetDesk = resolveEndpoint(normalized.targetType, normalized.targetRef)
         val sourceLocation = if (sourceDesk != null) endpointFiles.readPathInfo(normalized.sourceType, normalized.sourceRef, sourceDesk, normalized.sourcePath, sourceLocation(normalized)).getOrElse { return Result.failure(it) } else null
         val targetLocation = if (targetDesk != null) endpointFiles.readPathInfo(normalized.targetType, normalized.targetRef, targetDesk, normalized.targetPath, targetLocation(normalized)).getOrElse { return Result.failure(it) } else null
-        if (takeOwnership && sourceLocation == null) return Result.failure(IllegalArgumentException(AppStrings.ui_source_path_does_not_exist))
+        if ((takeOwnership || normalized.folderLink != null) && sourceLocation == null) return Result.failure(IllegalArgumentException(AppStrings.ui_source_path_does_not_exist))
+        if (normalized.folderLink != null && (sourceLocation?.isDirectory != true || sourceLocation.isSymbolicLink ||
+                targetLocation != null && (!targetLocation.isDirectory || targetLocation.isSymbolicLink))) {
+            return Result.failure(IllegalArgumentException(AppStrings.sync_rule_ui_path_unavailable))
+        }
         if (normalized.mode != SyncMode.Update) {
             validateModeEndpoints(normalized)?.let { return Result.failure(it) }
         }
@@ -604,6 +719,7 @@ class SyncState(
             val now = nowMillis()
             val duplicate = source.copy(
                 id = 0,
+                folderLink = null,
                 name = AppStrings.sync_copy_name_arg0.format(arg0 = source.name),
                 lastRunAt = 0,
                 nextRunAt = 0,
@@ -627,6 +743,13 @@ class SyncState(
                 }
                 return
             }
+            forgetTask(taskId)
+            deleteTaskFromStoreAsync(taskId)
+            notifyChanged()
+            SyncSnapshotChangeNotifier.onSyncTasksConfigurationChanged()
+        }
+
+        private fun forgetTask(taskId: Long) {
             conditionRuns.cancel(taskId)
             pendingMcpPreviews.remove(taskId)
             runQueue.cancel(taskId)
@@ -636,9 +759,6 @@ class SyncState(
             runHistory.remove(taskId)
             runLocks.remove(taskId)
             runningOperationTasks.remove(taskId)
-            deleteTaskFromStoreAsync(taskId)
-            notifyChanged()
-            SyncSnapshotChangeNotifier.onSyncTasksConfigurationChanged()
         }
 
         fun updateEnabled(taskId: Long, enabled: Boolean): Boolean {

@@ -7,6 +7,7 @@ import com.folderspan.service.mcp.automation.McpAutomationException
 import com.folderspan.ui.state.main.Task
 import com.folderspan.ui.state.main.TaskState
 import com.folderspan.ui.state.main.TaskType
+import com.folderspan.ui.state.main.isPluginTransfer
 import com.folderspan.utils.SensitiveFileAccessPolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -65,6 +66,73 @@ interface FileTransferControl {
             override suspend fun onProgress(completedItems: Int, totalItems: Int, path: String) = Unit
         }
     }
+}
+
+/** One durable checkpoint per top-level source, including all descendants of a directory. */
+private class PluginTransferProgress(
+    private val state: TaskState,
+    private val task: Task,
+    delegate: FileTransferControl,
+) : FileTransferControl by delegate {
+    private val retry = mutableListOf<Int>()
+    private var touched = false
+    private var uncertain = false
+
+    suspend fun beforeMutation() {
+        ensureActive()
+        if (touched) return
+        // Persist the write intent first. A crash before the next checkpoint requires review.
+        if (!state.recordPluginTransfer(task.key, listOf("pluginUncertain" to "true"))) {
+            throw CancellationException("plugin transfer no longer active")
+        }
+        touched = true
+    }
+
+    fun completed(
+        index: Int,
+        total: Int,
+        path: String,
+        items: List<FileTransferItemResult>,
+        all: List<FileTransferItemResult>,
+    ) {
+        val failures = items.filter {
+            it.status == FileTransferItemStatus.Failed || it.status == FileTransferItemStatus.SourceDeleteFailed
+        }
+        if (failures.isNotEmpty()) {
+            if (touched || failures.any { it.status == FileTransferItemStatus.SourceDeleteFailed }) {
+                uncertain = true
+            } else {
+                retry += index
+            }
+            failures.forEach { state.putResult(task, it.source.path, it.message.orEmpty()) }
+        }
+        val report = FileTransferReport(all)
+        val encoded = Json.encodeToString(report)
+        val last = index + 1 == total
+        val entries = buildList {
+            add("path" to path)
+            add("progressCur" to (index + 1).toString())
+            add("progressMax" to total.toString())
+            add("pluginCompleted" to (index + 1).toString())
+            add("pluginUncertain" to uncertain.toString())
+            add("pluginRetry" to retry.joinToString(","))
+            add("pluginReport" to encoded)
+            if (last) add("mcpTransferReport" to encoded)
+        }
+        val terminal = when {
+            !last -> null
+            report.succeeded -> StatusEnum.SUCCESS
+            else -> StatusEnum.FAILURE
+        }
+        if (!state.recordPluginTransfer(task.key, entries, terminal)) {
+            throw CancellationException("plugin transfer no longer active")
+        }
+        touched = false
+    }
+}
+
+private suspend fun FileTransferControl.beforePluginMutation() {
+    if (this is PluginTransferProgress) beforeMutation()
 }
 
 class FileGatewayTransferCoordinator(
@@ -289,9 +357,16 @@ class FileGatewayTransferCoordinator(
             control.ensureActive()
             val itemResults = runCatching {
                 copyTree(source, targetGateway, targetDirectoryPath, conflictPolicy, move, control)
-            }.getOrElse { error -> listOf(source.failure(null, error)) }
+            }.getOrElse { error ->
+                if (control is PluginTransferProgress && error is CancellationException) throw error
+                listOf(source.failure(null, error))
+            }
             results += itemResults
-            control.onProgress(index + 1, sources.size, source.path)
+            if (control is PluginTransferProgress) {
+                control.completed(index, sources.size, source.path, itemResults, results)
+            } else {
+                control.onProgress(index + 1, sources.size, source.path)
+            }
         }
         return FileTransferReport(results)
     }
@@ -350,7 +425,7 @@ class FileGatewayTransferCoordinator(
                 sourceUpdatedAt = sourceInfo.updatedAt.takeIf { delegation != null && move },
             )
             if (!move) return listOf(copied)
-            return listOf(deleteMovedSource(sourceGateway, copied))
+            return listOf(deleteMovedSource(sourceGateway, copied, control))
         }
 
         delegation?.check("files.create", targetLocator)
@@ -381,7 +456,7 @@ class FileGatewayTransferCoordinator(
         return if (hasChildFailure) {
             listOf(directoryCopied.copy(status = FileTransferItemStatus.SourceDeleteFailed, message = "child move is incomplete")) + childResults
         } else {
-            listOf(deleteMovedSource(sourceGateway, directoryCopied)) + childResults
+            listOf(deleteMovedSource(sourceGateway, directoryCopied, control)) + childResults
         }
     }
 
@@ -431,6 +506,7 @@ class FileGatewayTransferCoordinator(
     private suspend fun deleteMovedSource(
         sourceGateway: FileEndpointGateway,
         copied: FileTransferItemResult,
+        control: FileTransferControl,
     ): FileTransferItemResult = runCatching {
         deleteChecked(sourceGateway, copied.source.path, expected = copied)
         copied
@@ -447,6 +523,7 @@ class FileGatewayTransferCoordinator(
         initialPath: String,
         isDirectory: Boolean,
         policy: FileConflictPolicy,
+        control: FileTransferControl,
     ): String? {
         val destination = FileLocator(gateway.endpoint, initialPath)
         delegation?.check("files.create", destination)
@@ -659,6 +736,9 @@ class FileGatewayTaskSubmitter(
         val task = if (restrictedCoordinator == null) created else created.copy(values = created.values + ("pluginDirectoryScoped" to "true"))
         taskState.addOrUpdate(task)
         taskState.registerTaskHandler(task) {
+            if (pluginId != null && !taskState.recordPluginTransfer(task.key, listOf("pluginStarted" to "true"))) {
+                throw CancellationException("plugin transfer no longer active")
+            }
             executeTask(task) { control ->
                 val execution = restrictedCoordinator ?: delegation?.let(coordinator::delegated) ?: coordinator
                 if (type == TaskType.Move) execution.move(sources, target, policy, control)
@@ -703,6 +783,10 @@ class FileGatewayTaskSubmitter(
                 )
             }
         }
+        if (task.isPluginTransfer) {
+            operation(PluginTransferProgress(taskState, task, control))
+            return
+        }
         val report = operation(control)
         taskState.putValue(task, REPORT_VALUE_KEY, JSON.encodeToString(report))
         if (!report.succeeded) {
@@ -743,6 +827,7 @@ class FileGatewayTaskSubmitter(
 
     private companion object {
         val JSON = Json { ignoreUnknownKeys = true }
+        val PLUGIN_METADATA_KEYS = setOf("pluginRef", "pluginOwner", "pluginSelection", "pluginCreated")
         const val REPORT_VALUE_KEY = "mcpTransferReport"
     }
 }

@@ -2,6 +2,7 @@ package com.folderspan.ui.screen.main
 
 import strings.AppStrings
 import com.folderspan.pluginFileMenuActionsProvider
+import com.folderspan.pluginApplicationEntries
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -14,6 +15,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -39,6 +42,7 @@ import com.folderspan.ui.components.appbar.AppBarPathContainer
 import com.folderspan.ui.components.dialog.*
 import com.folderspan.ui.components.file.FileIcon
 import com.folderspan.ui.components.file.FileMenu
+import com.folderspan.ui.components.file.FileMenuAction
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.screen.file.CopyDestinationScreen
 import com.folderspan.ui.navigation.LocalAppNavigator
@@ -96,6 +100,10 @@ object HomeScreen : AppScreenRoute {
         val fileOperationState = koinInject<FileOperationState>()
         val isWarningOperationDialog by fileOperationState.isWarningOperationDialog.collectAsState()
         val clipboardFilePasteController = rememberClipboardFilePasteController(fileState, fileOperationState)
+        val pluginHomeWidgets = pluginApplicationEntries("home.widgets")
+        val pluginStatusItems = pluginApplicationEntries("statusBar.items")
+        val pluginSearchEntries = pluginApplicationEntries("search.providers")
+        var showPluginSearch by remember { mutableStateOf(false) }
 
         val snackbarHostState = remember { SnackbarHostState() }
         val isEditableOrModalContext = editPath ||
@@ -128,6 +136,9 @@ object HomeScreen : AppScreenRoute {
                     unreadCount = unreadCount,
                     onToggleDrawer = { mainState.updateExpandDrawer(!expandDrawer) },
                     onEditPath = { mainState.updateEditPath(true) },
+                    onSearch = { showPluginSearch = true },
+                    showSearch = pluginSearchEntries.isNotEmpty(),
+                    statusItems = pluginStatusItems,
                     title = { AppBarPathContainer() },
                 )
             },
@@ -149,8 +160,41 @@ object HomeScreen : AppScreenRoute {
                     onUnlock = { SettingsUtils.ensureSoftwareConsent() },
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
+                if (pluginHomeWidgets.isNotEmpty()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        pluginHomeWidgets.forEach { widget ->
+                            ElevatedCard(
+                                onClick = widget.onClick,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(16.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Icon(widget.icon, contentDescription = null)
+                                    Column(Modifier.weight(1f)) {
+                                        Text(widget.title, style = MaterialTheme.typography.titleMedium)
+                                        widget.subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 FileScreen(snackbarHostState)
             }
+        }
+
+        if (showPluginSearch) {
+            PluginGlobalSearchDialog(onDismissRequest = { showPluginSearch = false })
         }
 
         if (isCreateFolder) {
@@ -261,11 +305,14 @@ object HomeScreen : AppScreenRoute {
 
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
-    fun HomeTopBar(
+    private fun HomeTopBar(
         isDrawerExpanded: Boolean,
         unreadCount: Int,
         onToggleDrawer: () -> Unit,
         onEditPath: () -> Unit,
+        onSearch: () -> Unit = {},
+        showSearch: Boolean = false,
+        statusItems: List<ToolboxEntry> = emptyList(),
         title: @Composable () -> Unit,
         modifier: Modifier = Modifier,
     ) {
@@ -290,6 +337,16 @@ object HomeScreen : AppScreenRoute {
                 }
             },
             actions = {
+                if (showSearch) {
+                    IconButton(onClick = onSearch) {
+                        Icon(Icons.Default.Search, contentDescription = AppStrings.ui_search)
+                    }
+                }
+                statusItems.forEach { item ->
+                    IconButton(onClick = item.onClick) {
+                        Icon(item.icon, contentDescription = item.title)
+                    }
+                }
                 IconButton(
                     onClick = onEditPath,
                     shapes = IconButtonDefaults.shapes(),
@@ -407,7 +464,11 @@ object HomeScreen : AppScreenRoute {
             info = basePermission.info,
         )
         val pluginFileActions = pluginFileMenuActionsProvider(scope) { snackbarHostState.showSnackbar(it) }
-        val pluginActions = pluginFileActions(selectedFiles, deskType, path)
+        val toolbar = pluginFileMenuActionsProvider(scope, toolbar = true) { snackbarHostState.showSnackbar(it) }
+        val toolbarActions = toolbar(selectedFiles, deskType, path)
+        val showToolbar = toolbarActions.isNotEmpty() &&
+            with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() >= 480.dp }
+        val pluginActions = pluginFileActions(selectedFiles, deskType, path) + if (showToolbar) emptyList() else toolbarActions
         val hasMenuPermission = menuPermission.hasAnyPermission() || pluginActions.isNotEmpty()
         val isAllFavorite = selectedFiles.isNotEmpty() &&
             selectedFiles.all { item -> currentFavorites.contains(item.path) }
@@ -488,7 +549,7 @@ object HomeScreen : AppScreenRoute {
             isPasteCopyFile = isPasteCopyFile,
             isPasteMoveFile = isPasteMoveFile,
             canPasteIntoCurrent = canPasteIntoCurrent,
-            hasMenuPermission = hasMenuPermission,
+            hasMenuPermission = hasMenuPermission || showToolbar,
             canCreateInCurrentDesk = canWriteCurrentDesk,
             onToggleSelectAll = {
                 if (isPasteCopyFile) homeState.cancelCopyFile()
@@ -528,7 +589,8 @@ object HomeScreen : AppScreenRoute {
             },
             onCreateClick = { homeState.updateCreateFolder(true) },
             menuContent = {
-                FileMenu(
+                if (showToolbar) PluginSelectionToolbar(toolbarActions)
+                if (hasMenuPermission) FileMenu(
                     permission = menuPermission,
                     pluginActions = pluginActions,
                     isFavorite = isAllFavorite,
@@ -735,6 +797,28 @@ internal data class HomeBottomBarPreviewState(
         info = true,
     ),
 )
+
+@Composable
+internal fun PluginSelectionToolbar(actions: List<FileMenuAction>) {
+    if (actions.isEmpty()) return
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { expanded = true }, shapes = IconButtonDefaults.shapes()) {
+            Icon(Icons.Filled.Extension, contentDescription = AppStrings.plugin_extensions)
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            for (action in actions) {
+                key(action.id) {
+                    DropdownMenuItem(
+                        text = { Text("${action.title} · ${action.pluginName}") },
+                        leadingIcon = action.icon,
+                        onClick = { expanded = false; action.onClick(false) },
+                    )
+                }
+            }
+        }
+    }
+}
 
 @Composable
 internal fun HomeBottomBarContent(

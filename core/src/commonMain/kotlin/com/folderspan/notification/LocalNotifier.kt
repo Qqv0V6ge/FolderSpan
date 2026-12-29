@@ -144,6 +144,14 @@ internal fun errorLogNotificationActions(platformType: DeviceType): List<Notific
 }
 
 internal fun notificationActionsFor(payloadData: NotificationPayload): List<NotificationAction> {
+    payloadData["plugin_actions"]?.let { raw ->
+        val actions = raw.split('|').mapNotNull { value ->
+            val id = value.trim()
+            id.takeIf { it.isNotEmpty() && it.length <= 64 && it.all { ch -> ch.isLetterOrDigit() || ch in "._-" } }
+                ?.let { NotificationAction(it, it) }
+        }
+        if (actions.isNotEmpty()) return actions.take(3)
+    }
     if (payloadData[RequestNotificationFactory.META_NOTIFICATION_KIND] == SYNC_RUN_NOTIFICATION_KIND) {
         val target = syncNotificationTarget(payloadData) ?: return emptyList()
         return listOf(NotificationAction(if (target.opensPreview) NotificationActionKeys.ACTION_VIEW else NotificationActionKeys.ACTION_OPEN,

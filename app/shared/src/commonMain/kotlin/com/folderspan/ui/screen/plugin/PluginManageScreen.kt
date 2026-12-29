@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -12,6 +13,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Security
@@ -116,6 +119,7 @@ internal object PluginManageScreen : AppScreenRoute {
         var selectingFile by remember { mutableStateOf(false) }
         var uninstall by remember { mutableStateOf<String?>(null) }
         var reportingPlugin by remember { mutableStateOf<InstalledPlugin?>(null) }
+        var partitionTarget by remember { mutableStateOf<String?>(null) }
         var clearingStorageId by remember { mutableStateOf<String?>(null) }
         var storageUsageRefreshTick by remember { mutableStateOf(0) }
         var selectedStorageUsage by remember(selected) { mutableStateOf<PluginStorageUsage?>(null) }
@@ -239,10 +243,23 @@ internal object PluginManageScreen : AppScreenRoute {
                 if (enabled && plugins[id]?.onlineArtifact != null) runtime.revalidateAuthorization(id)
             } },
             onPermission = { id, permission, enabled -> operation(id) { repository.setPermission(id, permission, enabled) } },
+            onSubscription = { plugin, subscription, enabled -> operation(plugin.manifest.id) {
+                repository.setSubscriptionEnabled(plugin.manifest.id, subscription, enabled, plugin.accessRevision)
+            } },
+            onProviderDefault = { choice, enabled -> operation(choice.pluginId) {
+                repository.setDefaultProvider(choice, enabled)
+            } },
+            onTargetEdit = { plugin, target, edit -> operation(plugin.manifest.id) {
+                repository.editTarget(plugin, target, edit)
+            } },
             onUninstall = { uninstall = it }, onClearLogs = { selected?.let(runtime::clearLogs) },
             onDirectories = { id -> editingDirectories = plugins[id] },
             storageUsages = selected?.let { id -> selectedStorageUsage?.let { usage -> mapOf(id to usage) } }.orEmpty(),
             onClearStorage = { id -> clearingStorageId = id },
+            onPartitions = { partitionTarget = it },
+            onBrowserCopies = rememberBrowserCopiesEntry(
+                repository, runtime, plugins, unavailable, authorizationGeneration, selected, language,
+            ),
             onReport = if (PRO_AVAILABLE) {
                 { target ->
                     if (proHasAccessToken()) {
@@ -271,6 +288,11 @@ internal object PluginManageScreen : AppScreenRoute {
                 },
                 onOpenFeedback = { route -> navigator.push(route) },
             )
+        }
+        partitionTarget?.let { id ->
+            val item = plugins[id]
+            if (item != null) PluginPartitionDialog(repository, id, item.i18n.name(item.manifest, language),
+                onChange = { storageUsageRefreshTick++ }, onDismiss = { partitionTarget = null })
         }
         clearingStorageId?.let { id ->
             val targetPlugin = plugins[id]
@@ -381,17 +403,7 @@ internal enum class PluginManageSortOption {
     AttentionFirst,
 }
 
-private val PluginFilterPermissionOptions = listOf(
-    "storage",
-    "files.read",
-    "files.write",
-    "network",
-    "notifications",
-    "alarms",
-    "account.read",
-)
-
-private fun pluginFilterPermissionChipLabel(permission: String): String = when (permission) {
+internal fun pluginFilterPermissionChipLabel(permission: String): String = when (permission) {
     "storage" -> AppStrings.plugin_filter_perm_storage
     "files.read" -> AppStrings.plugin_filter_perm_files_read
     "files.write" -> AppStrings.plugin_filter_perm_files_write
@@ -399,7 +411,7 @@ private fun pluginFilterPermissionChipLabel(permission: String): String = when (
     "notifications" -> AppStrings.plugin_filter_perm_notifications
     "alarms" -> AppStrings.plugin_filter_perm_alarms
     "account.read" -> AppStrings.plugin_filter_perm_account
-    else -> permission
+    else -> pluginPermissionLabel(permission)
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -424,8 +436,14 @@ internal fun PluginManageContent(
     autoSelectFirstOnTwoPanes: Boolean = false,
     storageUsages: Map<String, PluginStorageUsage> = emptyMap(),
     onClearStorage: ((String) -> Unit)? = null,
+    onPartitions: ((String) -> Unit)? = null,
+    onBrowserCopies: ((InstalledPlugin) -> Unit)? = null,
     onReport: ((InstalledPlugin) -> Unit)? = null,
+    onSubscription: (InstalledPlugin, PluginSubscription, Boolean) -> Unit = { _, _, _ -> },
+    onProviderDefault: (PluginProviderChoice, Boolean) -> Unit = { _, _ -> },
+    onTargetEdit: (InstalledPlugin, PluginTarget, PluginTargetEdit) -> Unit = { _, _, _ -> },
 ) {
+    val openHeadless = rememberPluginHeadlessEntry()
     var moreActions by remember { mutableStateOf(false) }
     var showFilterSheet by remember { mutableStateOf(false) }
     var storageDiagnostic by remember { mutableStateOf<String?>(null) }
@@ -644,6 +662,12 @@ internal fun PluginManageContent(
                             leadingIcon = { Icon(Icons.Outlined.Code, contentDescription = null) },
                             onClick = { moreActions = false; onDevelopment() },
                         )
+                        if (openHeadless != null) DropdownMenuItem(
+                            text = { Text(AppStrings.plugin_headless_title) },
+                            leadingIcon = { Icon(Icons.Outlined.Terminal, contentDescription = null) },
+                            modifier = Modifier.testTag("plugin-headless-open"),
+                            onClick = { moreActions = false; openHeadless() },
+                        )
                         if (unavailable != null && hasListItems) {
                             DropdownMenuItem(
                                 text = { Text(AppStrings.ui_view_details) },
@@ -704,7 +728,7 @@ internal fun PluginManageContent(
                                 Modifier.fillMaxSize()
                             }
                             Surface(
-                                color = if (twoPanes) MaterialTheme.colorScheme.surfaceContainerLowest else MaterialTheme.colorScheme.surface,
+                                color = MaterialTheme.colorScheme.surface,
                                 modifier = listModifier,
                             ) {
                                 if (filteredPlugins.isEmpty() && filteredFailedRecords.isEmpty()) {
@@ -876,7 +900,12 @@ internal fun PluginManageContent(
                                         storageFailures[it.manifest.id],
                                         storageUsage = storageUsages[it.manifest.id],
                                         onClearStorage = onClearStorage,
+                                        onPartitions = onPartitions,
+                                        onBrowserCopies = onBrowserCopies,
                                         onReport = onReport,
+                                        onSubscription = onSubscription,
+                                        onProviderDefault = onProviderDefault,
+                                        onTargetEdit = onTargetEdit,
                                         onViewStorageDiagnostic = { storageDiagnostic = it },
                                     )
                                 }
@@ -1061,7 +1090,7 @@ private fun PluginManageFilterSheet(
                             selectedPermissions.toList().forEach(onTogglePermission)
                         },
                     )
-                    PluginFilterPermissionOptions.forEach { permission ->
+                    PLUGIN_PERMISSIONS.forEach { permission ->
                         FilterOptionChip(
                             selected = permission in selectedPermissions,
                             label = pluginFilterPermissionChipLabel(permission),
@@ -1277,6 +1306,7 @@ private fun PluginStorageUsageSection(
     busy: Boolean,
     storageFailure: String?,
     onClearStorage: ((String) -> Unit)?,
+    onPartitions: ((String) -> Unit)?,
     isNarrowDetail: Boolean,
     modifier: Modifier = Modifier,
     fillCardHeight: Boolean = false,
@@ -1377,6 +1407,10 @@ private fun PluginStorageUsageSection(
                         )
                     }
                 }
+                if (onPartitions != null) {
+                    TextButton(onClick = { onPartitions(pluginId) }, enabled = !busy && storageFailure == null,
+                        modifier = Modifier.testTag("plugin-partition-manager")) { Text(AppStrings.plugin_partition_title) }
+                }
                 Text(
                     text = if (usage.dataBytes > 0L) {
                         AppStrings.plugin_storage_clear_hint
@@ -1392,32 +1426,114 @@ private fun PluginStorageUsageSection(
 }
 
 @Composable
-private fun PluginPermissionRowContent(
+internal fun PluginPermissionRowContent(
     permission: String,
     checked: Boolean,
     enabled: Boolean,
     onToggle: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
-) {
+) = PluginAccessRow(pluginPermissionLabel(permission), checked, enabled, onToggle, modifier)
+
+@Composable
+private fun PluginAccessRow(label: String, checked: Boolean, enabled: Boolean, onToggle: (Boolean) -> Unit,
+    modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(enabled = enabled) { onToggle(!checked) }
+            .toggleable(checked, enabled, role = androidx.compose.ui.semantics.Role.Checkbox, onValueChange = onToggle)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = pluginPermissionLabel(permission),
+            text = label,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
         )
         Checkbox(
             checked = checked,
-            onCheckedChange = onToggle,
+            onCheckedChange = null,
             enabled = enabled,
         )
+    }
+}
+
+private fun targetLabel(point: String): String? = when (point) {
+    "file.contextMenu" -> AppStrings.ui_file_menu
+    "directory.contextMenu" -> AppStrings.ui_folder_menu
+    "file.openWith" -> AppStrings.ui_open_method
+    "file.toolbar" -> AppStrings.plugin_file_toolbar
+    "file.preview" -> AppStrings.plugin_file_preview
+    "file.details" -> AppStrings.ui_file_details
+    "navigation.items" -> AppStrings.plugin_navigation_items
+    "settings.pages" -> AppStrings.settings_title
+    "toolbox.pages" -> AppStrings.ui_toolbox
+    "commands" -> AppStrings.plugin_command_search
+    "shortcuts" -> AppStrings.plugin_shortcuts
+    else -> null
+}
+
+@Composable
+internal fun PluginExtensionPreferences(
+    plugin: InstalledPlugin,
+    enabled: Boolean,
+    onSubscription: (InstalledPlugin, PluginSubscription, Boolean) -> Unit,
+    onProviderDefault: (PluginProviderChoice, Boolean) -> Unit,
+    language: String = "en",
+    onTargetEdit: (InstalledPlugin, PluginTarget, PluginTargetEdit) -> Unit = { _, _, _ -> },
+) {
+    val contributions = plugin.manifest.contributes
+    val groups = plugin.extensions.orderedTargets.groupBy { it.point }
+    for ((point, targets) in groups) {
+        val title = targetLabel(point) ?: continue
+        Text(title, style = MaterialTheme.typography.titleSmall)
+        if (point == "shortcuts") Text(AppStrings.plugin_shortcuts_hint, style = MaterialTheme.typography.bodyMedium)
+        targets.forEachIndexed { index, target ->
+            val name = plugin.extensions.title(target, language)
+            val label = target.shortcut?.let { "$name · $it" } ?: name
+            val visible = if (target.shortcut != null) target.id in plugin.enabledShortcuts else target.id !in plugin.hiddenTargets
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                PluginAccessRow(label, visible, enabled, { show ->
+                    onTargetEdit(plugin, target, if (show) PluginTargetEdit.Show else PluginTargetEdit.Hide)
+                }, Modifier.weight(1f))
+                if (targets.size > 1) {
+                    IconButton(enabled = enabled && index > 0,
+                        onClick = { onTargetEdit(plugin, target, PluginTargetEdit.MoveUp) }) {
+                        Icon(Icons.Filled.KeyboardArrowUp, AppStrings.plugin_target_move_up.format(arg0 = label))
+                    }
+                    IconButton(enabled = enabled && index < targets.lastIndex,
+                        onClick = { onTargetEdit(plugin, target, PluginTargetEdit.MoveDown) }) {
+                        Icon(Icons.Filled.KeyboardArrowDown, AppStrings.plugin_target_move_down.format(arg0 = label))
+                    }
+                }
+            }
+        }
+    }
+    if (contributions.subscriptions.isNotEmpty()) {
+        Text(AppStrings.plugin_scope_subscriptions, style = MaterialTheme.typography.titleSmall)
+        for (subscription in contributions.subscriptions) {
+            val allowed = plugin.grants.containsAll(subscription.requiredPermissions)
+            PluginAccessRow(
+                label = "${subscription.event} · ${subscription.command}",
+                checked = plugin.enabled && allowed && subscription.id !in plugin.disabledSubscriptions,
+                enabled = enabled && plugin.enabled && allowed,
+                onToggle = { onSubscription(plugin, subscription, it) },
+            )
+        }
+    }
+    if (contributions.providers.isNotEmpty()) {
+        Text(AppStrings.plugin_provider_defaults, style = MaterialTheme.typography.titleSmall)
+        Text(AppStrings.plugin_provider_default_hint, style = MaterialTheme.typography.bodyMedium)
+        for (provider in contributions.providers) {
+            val choice = plugin.extensions.providerChoices.firstOrNull { it.provider == provider }
+            PluginAccessRow(
+                label = "${provider.kind} · ${provider.id} · ${provider.version}",
+                checked = choice?.isDefault == true,
+                enabled = enabled && choice != null,
+                onToggle = { if (choice != null) onProviderDefault(choice, it) },
+            )
+        }
     }
 }
 
@@ -1508,7 +1624,12 @@ private fun PluginDetails(
     storageFailure: String? = null,
     storageUsage: PluginStorageUsage? = null,
     onClearStorage: ((String) -> Unit)? = null,
+    onPartitions: ((String) -> Unit)? = null,
+    onBrowserCopies: ((InstalledPlugin) -> Unit)? = null,
     onReport: ((InstalledPlugin) -> Unit)? = null,
+    onSubscription: (InstalledPlugin, PluginSubscription, Boolean) -> Unit,
+    onProviderDefault: (PluginProviderChoice, Boolean) -> Unit,
+    onTargetEdit: (InstalledPlugin, PluginTarget, PluginTargetEdit) -> Unit,
     onViewStorageDiagnostic: (String) -> Unit,
 ) {
     val manifest = plugin.manifest
@@ -1522,7 +1643,7 @@ private fun PluginDetails(
     val grantedPermissionCount = remember(manifest.permissions, plugin.grants) {
         manifest.permissions.count { it in plugin.grants }
     }
-    val hasScopeSection = manifest.permissions.any { it.startsWith("files.") } || "network" in manifest.permissions
+    val hasScopeSection = manifest.requestsDirectoryAccess || "network" in manifest.permissions
     val showStorageSection = storageUsage != null || onClearStorage != null
     val resolvedUsage = storageUsage ?: PluginStorageUsage(packageBytes = 0L, dataBytes = 0L)
     val toolboxPages = manifest.contributes.toolboxPages
@@ -1702,6 +1823,14 @@ private fun PluginDetails(
                             }
                         }
                     }
+                    if (onBrowserCopies != null && storageFailure == null && authorizationFailure == null &&
+                        plugin.canOpenBrowserCopies()) {
+                        OutlinedButton(
+                            onClick = { onBrowserCopies(plugin) },
+                            enabled = !busy,
+                            modifier = Modifier.testTag("plugin-browser-copies"),
+                        ) { Text(AppStrings.plugin_browser_copies_choose) }
+                    }
                 }
             }
 
@@ -1759,6 +1888,7 @@ private fun PluginDetails(
                             busy = busy,
                             storageFailure = storageFailure,
                             onClearStorage = onClearStorage,
+                            onPartitions = onPartitions,
                             isNarrowDetail = false,
                             fillCardHeight = true,
                             modifier = Modifier
@@ -1838,6 +1968,7 @@ private fun PluginDetails(
                             busy = busy,
                             storageFailure = storageFailure,
                             onClearStorage = onClearStorage,
+                            onPartitions = onPartitions,
                             isNarrowDetail = isNarrowDetail,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1909,7 +2040,7 @@ private fun PluginDetails(
                                         manifest = manifest,
                                         modifier = Modifier.padding(16.dp),
                                         directories = plugin.directoryGrants,
-                                        onEditDirectories = if (manifest.permissions.any { it.startsWith("files.") }) {
+                                        onEditDirectories = if (manifest.requestsDirectoryAccess) {
                                             { onDirectories(manifest.id) }
                                         } else {
                                             null
@@ -2022,7 +2153,7 @@ private fun PluginDetails(
                                         manifest = manifest,
                                         modifier = Modifier.padding(16.dp),
                                         directories = plugin.directoryGrants,
-                                        onEditDirectories = if (manifest.permissions.any { it.startsWith("files.") }) {
+                                        onEditDirectories = if (manifest.requestsDirectoryAccess) {
                                             { onDirectories(manifest.id) }
                                         } else {
                                             null
@@ -2032,6 +2163,21 @@ private fun PluginDetails(
                                 }
                             }
                         }
+                    }
+                }
+            }
+
+            if (manifest.hasExtensionDisclosure) {
+                item("extension-scope") {
+                    PluginExtensionDisclosure(manifest, Modifier.fillMaxWidth().padding(top = 20.dp), listSubscriptions = false)
+                }
+            }
+            if (manifest.contributes.subscriptions.isNotEmpty() || manifest.contributes.providers.isNotEmpty() ||
+                plugin.extensions.orderedTargets.any { targetLabel(it.point) != null }) {
+                item("extension-preferences") {
+                    Column(Modifier.fillMaxWidth().padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PluginExtensionPreferences(plugin, !busy && storageFailure == null, onSubscription, onProviderDefault,
+                            language, onTargetEdit)
                     }
                 }
             }

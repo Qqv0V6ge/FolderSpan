@@ -29,7 +29,64 @@ internal fun pluginPermissionLabel(permission: String) = when (permission) {
     "notifications" -> AppStrings.plugin_notifications
     "alarms" -> AppStrings.plugin_alarms
     "account.read" -> AppStrings.plugin_account_read
+    "files.selection" -> AppStrings.plugin_perm_files_selection
+    "files.watch" -> AppStrings.plugin_perm_files_watch
+    "files.provider" -> AppStrings.plugin_perm_files_provider
+    "storage.local" -> AppStrings.plugin_perm_storage_local
+    "storage.secure" -> AppStrings.plugin_perm_storage_secure
+    "database" -> AppStrings.plugin_perm_database
+    "network.realtime" -> AppStrings.plugin_perm_network_realtime
+    "oauth" -> AppStrings.plugin_perm_oauth
+    "clipboard.read" -> AppStrings.plugin_perm_clipboard_read
+    "clipboard.write" -> AppStrings.plugin_perm_clipboard_write
+    "share" -> AppStrings.plugin_perm_share
+    "camera" -> AppStrings.plugin_perm_camera
+    "photos" -> AppStrings.plugin_perm_photos
+    "devices" -> AppStrings.plugin_perm_devices
+    "system.info" -> AppStrings.plugin_perm_system_info
+    "events" -> AppStrings.plugin_perm_events
+    "background" -> AppStrings.plugin_perm_background
+    "services.call" -> AppStrings.plugin_perm_services_call
+    "services.provide" -> AppStrings.plugin_perm_services_provide
     else -> permission
+}
+
+internal val PluginManifest.requestsDirectoryAccess: Boolean
+    get() = "files.read" in permissions || "files.write" in permissions
+
+internal val PluginManifest.hasExtensionDisclosure: Boolean
+    get() = "files.selection" in permissions || "background" in permissions || "services.call" in permissions ||
+        "services.provide" in permissions || "events" in permissions ||
+        contributes.commands.any { it.background || it.external }
+
+@Composable
+internal fun PluginExtensionDisclosure(manifest: PluginManifest, modifier: Modifier = Modifier, listSubscriptions: Boolean = true) {
+    if (!manifest.hasExtensionDisclosure) return
+    val declarations = manifest.contributes
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(AppStrings.plugin_scope_extensions, style = MaterialTheme.typography.titleSmall)
+        Text(AppStrings.plugin_scope_availability, style = MaterialTheme.typography.bodyMedium)
+        if ("files.selection" in manifest.permissions) {
+            Text(AppStrings.plugin_scope_selection, style = MaterialTheme.typography.bodyMedium)
+        }
+        if ("background" in manifest.permissions || declarations.commands.any { it.background || it.external }) {
+            Text(AppStrings.plugin_scope_background, style = MaterialTheme.typography.bodyMedium)
+        }
+        PluginScopeEntries(AppStrings.plugin_scope_commands, declarations.commands.filter { it.background || it.external }
+            .map { "${it.id} · ${it.triggers.joinToString()}" })
+        if (listSubscriptions) {
+            PluginScopeEntries(AppStrings.plugin_scope_subscriptions, declarations.subscriptions.map { "${it.event} · ${it.command}" })
+        }
+        PluginScopeEntries(AppStrings.plugin_scope_services, declarations.services.map { "${it.id} · ${it.version} · ${it.command}" })
+        PluginScopeEntries(AppStrings.plugin_scope_recipients, declarations.dependencies.map { "${it.plugin} · ${it.service} · ${it.version}" })
+    }
+}
+
+@Composable
+private fun PluginScopeEntries(title: String, entries: List<String>) {
+    if (entries.isEmpty()) return
+    Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(entries.joinToString("\n"), style = MaterialTheme.typography.bodyMedium)
 }
 
 @Composable
@@ -60,6 +117,9 @@ internal fun PluginConsentHost(hostId: String, target: PluginWindowTarget? = nul
     }
     pending?.takeIf { it.targetHostId == hostId }?.let { request ->
         val manifest = request.details.manifest
+        val previous = request.details.previous
+        val permissions = if (previous == manifest) request.details.permissions else manifest.permissions
+        var selected by remember(request) { mutableStateOf(request.initialGrants.orEmpty()) }
         AlertDialog(
             onDismissRequest = { controller.respond(request, false) },
             title = { Text(AppStrings.plugin_consent) },
@@ -95,15 +155,25 @@ internal fun PluginConsentHost(hostId: String, target: PluginWindowTarget? = nul
                             style = MaterialTheme.typography.bodyMedium
                         )
                     }
-                    if (manifest.permissions.isNotEmpty()) {
+                    if (previous != null && previous.version != manifest.version && request.details.developmentSource == null) {
+                        Text(AppStrings.plugin_scope_upgrade, style = MaterialTheme.typography.bodyMedium)
+                    }
+                    if (permissions.isNotEmpty()) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
                                 text = AppStrings.plugin_permissions,
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.primary
                             )
-                            manifest.permissions.forEach { permission ->
-                                Row(
+                            permissions.forEach { permission ->
+                                if (request.initialGrants != null) {
+                                    PluginPermissionRowContent(
+                                        permission = permission,
+                                        checked = permission in selected,
+                                        enabled = true,
+                                        onToggle = { selected = if (it) selected + permission else selected - permission },
+                                    )
+                                } else Row(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
@@ -121,10 +191,11 @@ internal fun PluginConsentHost(hostId: String, target: PluginWindowTarget? = nul
                         }
                     }
                     PluginScopeDetails(manifest, directories = request.details.directoryGrants ?: manifest.files.directories)
+                    PluginExtensionDisclosure(manifest)
                 }
             },
             confirmButton = {
-                FilledTonalButton({ controller.respond(request, true) }) {
+                FilledTonalButton({ controller.respond(request, true, selected) }) {
                     Text(AppStrings.plugin_allow)
                 }
             },
@@ -145,6 +216,36 @@ internal fun PluginConsentHost(hostId: String, target: PluginWindowTarget? = nul
     }
 }
 
+@Composable
+internal fun PluginSelectionDialog(plugin: InstalledPlugin, target: PluginTarget, files: List<PluginSelectionPreview>,
+    language: String, onDecision: (Boolean) -> Unit) {
+    val manifest = plugin.manifest
+    AlertDialog(
+        onDismissRequest = { onDecision(false) },
+        title = { Text(AppStrings.plugin_selection_review) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(plugin.i18n.name(manifest, language) + " · " + plugin.extensions.title(target, language),
+                    style = MaterialTheme.typography.titleMedium)
+                Text("${manifest.id} · ${manifest.version}", style = MaterialTheme.typography.bodySmall)
+                Text(AppStrings.plugin_selection_lifetime)
+                if (target.selection == "create") Text(AppStrings.plugin_selection_no_overwrite)
+                files.forEach { item ->
+                    HorizontalDivider()
+                    Text(AppStrings.plugin_selection_input, style = MaterialTheme.typography.labelLarge)
+                    Text(item.input)
+                    item.output?.let { path ->
+                        Text(AppStrings.plugin_selection_output, style = MaterialTheme.typography.labelLarge)
+                        Text(path)
+                    }
+                }
+            }
+        },
+        confirmButton = { FilledTonalButton({ onDecision(true) }) { Text(AppStrings.plugin_selection_once) } },
+        dismissButton = { TextButton({ onDecision(false) }) { Text(AppStrings.ui_cancel) } },
+    )
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PluginScopeDetails(
@@ -154,7 +255,7 @@ internal fun PluginScopeDetails(
     onEditDirectories: (() -> Unit)? = null,
     editDirectoriesEnabled: Boolean = true,
 ) {
-    val hasFilePermissions = manifest.permissions.any { it.startsWith("files.") }
+    val hasFilePermissions = manifest.requestsDirectoryAccess
     val hasNetworkPermission = "network" in manifest.permissions
     Column(modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         if (hasFilePermissions) {
@@ -184,9 +285,14 @@ internal fun PluginScopeDetails(
                 }
             }
 
-            if (hasNetworkPermission || true) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+            Text(AppStrings.plugin_scope_directories, style = MaterialTheme.typography.bodyMedium)
+            if (directories.any { it.endpoint == "device" }) {
+                Text(AppStrings.plugin_device_metadata_only, style = MaterialTheme.typography.bodyMedium)
             }
+            if (directories.any { it.endpoint == "share" || it.endpoint == "network" }) {
+                Text(AppStrings.plugin_remote_metadata_only, style = MaterialTheme.typography.bodyMedium)
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(

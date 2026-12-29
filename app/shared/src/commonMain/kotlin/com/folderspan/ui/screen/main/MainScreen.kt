@@ -21,6 +21,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.folderspan.ProContentProviders
+import com.folderspan.pluginCommandKeys
 import com.folderspan.ui.components.drawer.AppDrawerContainer
 import com.folderspan.ui.components.drawer.ClipboardUrlDownloadDialogHost
 import com.folderspan.ui.components.file.FileDragPreview
@@ -115,7 +116,7 @@ fun MainScreen(
             LocalAppScaffoldBannerUiState provides scaffoldBannerUiState,
             LocalFileSelectorDependencies provides fileSelectorDependencies,
         ) {
-            BoxWithConstraints(modifier = Modifier.onPreviewKeyEvent { event ->
+            BoxWithConstraints(modifier = pluginCommandKeys().onPreviewKeyEvent { event ->
                 if (event.key == Key.Escape && event.type == KeyEventType.KeyDown && FileDropSessionRegistry.session.value != null) {
                     FileDropSessionRegistry.end()
                     true
@@ -182,7 +183,7 @@ fun MainScreen(
                         homeNavigatorContent()
                     }
                 } else {
-                    Row(Modifier.background(colorScheme.background)) {
+                    Row(Modifier.background(colorScheme.surface)) {
                         AnimatedVisibility(
                             visible = expandDrawer,
                             enter = expandHorizontally() + fadeIn(),

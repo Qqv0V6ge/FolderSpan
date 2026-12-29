@@ -51,6 +51,8 @@ import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.currentOrThrow
+import com.folderspan.ui.screen.main.ToolboxEntry
+import com.folderspan.pluginApplicationEntries
 import com.folderspan.ui.state.device.DeviceCertificateState
 import com.folderspan.ui.state.device.DeviceSettingsState
 import com.folderspan.ui.state.device.DeviceRoleState
@@ -65,6 +67,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.koin.compose.koinInject
 import kotlin.time.Instant
 import com.folderspan.db.Device as DbDevice
@@ -636,6 +640,9 @@ class DeviceScreen : AppScreenRoute {
                     items(displayItems, key = { item -> item.id }) { item ->
                         DeviceListItem(
                             item = item,
+                            pluginActions = pluginApplicationEntries("devices.actions", buildJsonObject {
+                                put("device", "device:${item.id}")
+                            }),
                             selectionMode = selectionMode,
                             isSelected = item.isManageable && item.id in selectedDeviceIds,
                             onSelectionToggle = {
@@ -736,6 +743,7 @@ class DeviceScreen : AppScreenRoute {
     @Composable
     private fun DeviceListItem(
         item: DeviceDisplayItem,
+        pluginActions: List<ToolboxEntry>,
         selectionMode: Boolean,
         isSelected: Boolean,
         onSelectionToggle: () -> Unit,
@@ -868,6 +876,20 @@ class DeviceScreen : AppScreenRoute {
                                 onForceCloseOutgoing()
                             }
                         )
+                    }
+                }
+                if (!selectionMode && pluginActions.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        pluginActions.forEach { action ->
+                            TextButton(onClick = action.onClick) {
+                                Icon(action.icon, contentDescription = action.title)
+                                Spacer(Modifier.width(6.dp))
+                                Text(action.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
                     }
                 }
             }

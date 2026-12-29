@@ -2,6 +2,7 @@ package com.folderspan.ui.screen.plugin
 
 import com.folderspan.PluginWindowTarget
 import com.folderspan.plugin.PluginDevelopmentOpenPage
+import com.folderspan.plugin.PluginSystemInfoSnapshot
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runCurrent
@@ -13,6 +14,24 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PluginProcessRuntimeCoordinatorTest {
+    @Test
+    fun appearanceAndConnectivityPublishOnlyRealTransitions() {
+        val events = mutableListOf<String>()
+        val old = PluginSystemInfoSnapshot(theme = "light", connected = false, foreground = true)
+        val dark = old.copy(theme = "dark", fontScale = 1.2)
+        val restored = dark.copy(connected = true)
+        emitPluginSystemChanges(old, old.copy()) { events += it }
+        assertTrue(events.isEmpty())
+        emitPluginSystemChanges(old, dark) { events += it }
+        assertEquals(listOf("system.changed"), events)
+        events.clear()
+        emitPluginSystemChanges(dark, restored) { events += it }
+        assertEquals(listOf("system.changed", "network.changed", "network.restored"), events)
+        events.clear()
+        emitPluginSystemChanges(restored, restored.copy(connected = null)) { events += it }
+        assertEquals(listOf("system.changed", "network.changed"), events)
+    }
+
     @Test
     fun waitsForConsentAndKeepsRuntimeUntilProcessShutdown() = runTest {
         val consent = MutableStateFlow(false)

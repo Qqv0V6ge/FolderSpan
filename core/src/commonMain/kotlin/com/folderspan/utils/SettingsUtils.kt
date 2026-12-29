@@ -289,7 +289,11 @@ object SettingsUtils {
      * 首次欢迎页用户协议与隐私政策是否已同意。
      */
     fun isWelcomeAgreementAccepted(): Boolean {
-        return settings.getBoolean(KEY_WELCOME_AGREEMENT_ACCEPTED, false)
+        if (settings.hasKey(KEY_WELCOME_AGREEMENT_ACCEPTED)) return settings.getBoolean(KEY_WELCOME_AGREEMENT_ACCEPTED, false)
+        return settings.getBoolean(
+            "$LEGACY_SOFTWARE_ACCEPTED.2.0",
+            settings.getBoolean(LEGACY_SOFTWARE_ACCEPTED, false),
+        )
     }
 
     /**

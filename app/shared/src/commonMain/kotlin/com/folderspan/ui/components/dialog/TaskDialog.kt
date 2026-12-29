@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import com.folderspan.data.StatusEnum
 import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.main.Task
+import com.folderspan.ui.state.main.isPluginTransfer
 import com.folderspan.ui.state.main.TaskResidualSummary
 import com.folderspan.ui.state.main.TaskState
 import com.folderspan.ui.state.main.TaskUploadProgress
@@ -144,7 +145,7 @@ fun TaskInfoDialog(
         },
         dismissButton = {
             FlowRow {
-                if (latestTask.status == StatusEnum.FAILURE && uiState.canContinueTask) {
+                if (latestTask.status == StatusEnum.FAILURE && uiState.canContinueTask && !latestTask.isPluginTransfer) {
                     TextButton(onClick = onContinue) {
                         Text(AppStrings.ui_continue_task)
                     }
@@ -177,7 +178,9 @@ fun TaskInfoDialog(
                         TextButton(onClick = onCancelTask) {
                             Text(AppStrings.ui_cancel_task)
                         }
-                        TextButton(onClick = onResumeTask) {
+                        if (latestTask.isPluginTransfer) {
+                            Text(AppStrings.plugin_task_resume_hint, style = MaterialTheme.typography.bodySmall)
+                        } else TextButton(onClick = onResumeTask) {
                             Text(AppStrings.ui_continue_task)
                         }
                     }

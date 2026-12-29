@@ -1,5 +1,6 @@
 package com.folderspan.ui.components.dialog
 
+import com.folderspan.PluginFileDetails
 import strings.AppStrings
 
 import androidx.compose.foundation.background
@@ -289,6 +290,7 @@ fun FileInfoDialog(uiState: FileInfoDialogUiState, onCancel: () -> Unit) {
                             Spacer(Modifier.width(8.dp))
                             Text(fileInfo.updatedDate.timestampToSyncDate(), Modifier.weight(0.7f))
                         }
+                        PluginFileDetails(fileInfo)
                     }
                 }
             }

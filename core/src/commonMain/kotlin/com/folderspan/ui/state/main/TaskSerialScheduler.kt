@@ -131,6 +131,28 @@ internal class TaskSerialScheduler(
 
     fun isTaskPaused(taskKey: Long): Boolean = pauseKeys.value.contains(taskKey)
 
+    // A pause request alone says nothing about a write that has not returned yet.
+    private fun pluginTransferPausedLocked(taskKey: Long): Boolean {
+        val scheduled = scheduledTasks[taskKey] ?: return false
+        return !stopping && isTaskPaused(taskKey) && !isTaskCancelled(taskKey) &&
+            (!scheduled.started || scheduled.pauseWaiter != null)
+    }
+
+    suspend fun pluginTransferPaused(taskKey: Long): Boolean = queueMutex.withLock {
+        pluginTransferPausedLocked(taskKey)
+    }
+
+    fun resumePluginTransfer(task: Task): Boolean {
+        if (!queueMutex.tryLock()) return false
+        try {
+            if (!pluginTransferPausedLocked(task.key)) return false
+            requestResume(task)
+            return true
+        } finally {
+            queueMutex.unlock()
+        }
+    }
+
     suspend fun awaitIfPaused(taskKey: Long): Boolean {
         while (true) {
             var pauseWaiter: CompletableDeferred<TaskResumeSignal>? = null

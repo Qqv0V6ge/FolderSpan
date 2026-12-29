@@ -38,6 +38,11 @@ if (includePlugin) {
 val pluginSourceExcludes = listOf(
     "**/PluginStorage*.kt",
     "**/PluginIntegration.kt",
+    "**/di/Plugin*.kt",
+    "**/di/PluginProviderFileApiGatewayTest.kt",
+    "**/ui/screen/main/PluginGlobalSearchTest.kt",
+    "**/ui/screen/file/PluginFileExtensionHost.kt",
+    "**/ui/screen/file/PluginFileExtensionHostTest.kt",
     "**/PluginDesktopIntegration.kt",
     "**/PluginIosIntegration.kt",
     "**/PluginModule.kt",
@@ -355,8 +360,20 @@ kotlin {
             implementation(libs.kotlin.test)
             implementation(libs.compose.ui.test)
         }
+        listOf("jvmTest", "iosTest", "jsTest", "wasmJsTest").forEach {
+            getByName(it).kotlin.srcDir("src/nonAndroidTest/kotlin")
+        }
+        getByName("androidHostTest").apply {
+            kotlin.srcDir("src/androidUiTest/kotlin")
+            dependencies {
+                implementation(libs.androidx.test.ext.junit)
+                implementation("androidx.compose.ui:ui-test-manifest:1.12.1")
+                implementation("org.robolectric:robolectric:4.16")
+            }
+        }
         if (androidMaterialAcceptance) {
             getByName("androidDeviceTest").apply {
+                kotlin.srcDir("src/androidUiTest/kotlin")
                 dependencies {
                     implementation("androidx.test.ext:junit:1.3.0")
                     implementation("androidx.test:runner:1.7.0")
