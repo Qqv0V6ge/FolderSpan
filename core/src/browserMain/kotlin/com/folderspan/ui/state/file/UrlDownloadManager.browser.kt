@@ -33,6 +33,28 @@ private class BrowserUrlDownloadManager(
     private val fileState: FileState,
     private val client: WebUiDownloadClient,
 ) : UrlDownloadManager {
+    override val hosted get() = true
+    override val supportsMcpDelegation get() = client.supportsMcpLeases && client.canSubmitSource
+    override suspend fun refreshMcpLease(id: String, lease: McpDownloadLease) = client.refreshLease(id, lease)
+    override suspend fun task(id: String): UrlDownloadItem = client.get(id).toManagedItem()
+    override suspend fun taskByLease(leaseId: String): UrlDownloadItem? =
+        client.list().singleOrNull { it.mcpLeaseId == leaseId }?.toManagedItem()
+
+    private fun WebUiDownloadStatus.toManagedItem(): UrlDownloadItem {
+        val endpoint = target.endpoint
+        val network = if (endpoint.kind == "network") networkFor(endpoint.id) else null
+        val label = when (endpoint.kind) {
+            "network" -> network?.name ?: AppStrings.message_task_target_network_disconnected
+            "device" -> deviceFor(endpoint.id)?.name ?: AppStrings.message_task_target_device_disconnected
+            else -> hostDestinationLabel(client.hostLabel)
+        }
+        check(mcpLeaseId == mcpLease?.leaseId)
+        return toItem(label).copy(
+            sourceId = network?.protocolId ?: endpoint.id.orEmpty(), mcpLease = mcpLease,
+            targetResolved = endpoint.kind != "network" || network != null,
+        )
+    }
+
     override val supportsSourceProbe: Boolean get() = client.canSubmitSource && client.supportsSourceProbe
 
     override suspend fun testConnection(url: String, options: DownloadRequestOptions) =
@@ -52,14 +74,7 @@ private class BrowserUrlDownloadManager(
 
     override val tasks = flow {
         while (true) {
-            emit(client.list().map { task ->
-                val label = when (task.target.endpoint.kind) {
-                    "network" -> networkFor(task.target.endpoint.id)?.name ?: AppStrings.message_task_target_network_disconnected
-                    "device" -> deviceFor(task.target.endpoint.id)?.name ?: AppStrings.message_task_target_device_disconnected
-                    else -> hostDestinationLabel(client.hostLabel)
-                }
-                task.toItem(label)
-            })
+            emit(client.list().map { it.toManagedItem() })
             delay(1_500)
         }
     }
@@ -87,7 +102,9 @@ private class BrowserUrlDownloadManager(
         connections: Int,
         headers: Map<String, String>,
         conflictMode: DownloadConflictMode?,
-    ) {
+        mcpLease: McpDownloadLease?,
+    ): String {
+        require(mcpLease == null || supportsMcpDelegation)
         require(target.unavailableReason == null && target.directory.isDirectory)
         val location = target.directory.location
         require(conflictMode == null || conflictMode in conflictModes(location.protocol))
@@ -108,15 +125,16 @@ private class BrowserUrlDownloadManager(
             else -> error(AppStrings.ui_target_endpoint_unavailable)
         }
         val binding = bind(endpoint, location.storageReference)
-        client.submit(WebUiDownloadAdmission(
+        val status = client.submit(WebUiDownloadAdmission(
             requestId,
             WebUiDownloadTarget(endpoint, location.path, fileName),
             source(url, cookie, authorization, connections, headers),
             startImmediately,
             binding.handle,
             binding.content,
-            conflictMode.takeIf { client.supportsConflictModes },
+            conflictMode.takeIf { client.supportsConflictModes }, mcpLease,
         ))
+        return status.id
     }
 
     override suspend fun startOrResume(id: String, status: UrlDownloadStatus, keepBoth: Boolean): Boolean {

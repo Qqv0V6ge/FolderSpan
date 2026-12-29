@@ -1,5 +1,13 @@
 package com.folderspan.service.mcp.tools
 
+import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import com.folderspan.service.mcp.auth.McpAccessDecision
+import com.folderspan.service.mcp.auth.McpAccessRule
+import com.folderspan.service.mcp.auth.McpAccessPolicy
+import com.folderspan.service.mcp.auth.McpTokenRepository
+import com.folderspan.service.mcp.http.createMcpHttpTestDatabase
+import com.folderspan.service.mcp.operations.McpApprovalQueue
+import com.folderspan.service.mcp.operations.McpOperationStore
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.service.mcp.auth.McpTokenScope
 import com.folderspan.service.mcp.automation.McpAutomationException
@@ -172,6 +180,56 @@ class McpFileWriteToolTest {
         }
         assertEquals("permission_denied", denied.code)
         assertTrue(resolveMcpLinkShareAllowUpload(requestedAllowUpload = true, hostAllowUpload = true))
+    }
+
+    @Test
+    fun autoCreateDoesNotGrantOverwriteAndChangedTargetsInvalidateApproval() = runTest {
+        val directory = Files.createTempDirectory("mcp-overwrite").toRealPath().toFile()
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        try {
+            val db = createMcpHttpTestDatabase(driver)
+            val tokens = McpTokenRepository(db, driver)
+            val store = McpOperationStore(db, driver)
+            // Gateway metadata runs on Dispatchers.Default. Keep its approval window on real time too.
+            val queue = McpApprovalQueue(store, tokens, kotlinx.coroutines.CoroutineScope(
+                backgroundScope.coroutineContext + kotlinx.coroutines.Dispatchers.Default))
+            val resolver = FileEndpointResolver(mapOf(FileProtocol.Local to { LocalFileEndpointGateway() }))
+            val api = McpFileFacade(resolver, FileContentReader(resolver), FileGatewayTaskSubmitter(
+                TaskState(TestTaskFailureResultStore(), TestTaskRuntimePersistenceStore()),
+                FileGatewayTransferCoordinator(resolver), backgroundScope))
+            val registry = McpToolRegistry(fileFacade = api, operations = store, approvals = queue, tokens = tokens)
+            val policy = McpAccessPolicy(listOf(
+                McpAccessRule("files.create", "", McpAccessDecision.Allow, "Local", directory.path),
+                McpAccessRule("files.overwrite", "", McpAccessDecision.Ask, "Local", directory.path),
+            ))
+            val token = tokens.create("writer", setOf(McpTokenScope.FilesWrite, McpTokenScope.OperationsRead), policy)
+            val caller = checkNotNull(tokens.authenticate(token.token))
+            val file = File(directory, "report")
+            val tool = "folderspan_file_write"
+            assertFalse(registry.call(tool, writeArgs(file, "original"), caller).isError)
+            val args = writeArgs(file, "private content")
+            repeat(2) {
+                val result = registry.call(tool, args, caller)
+                assertEquals("pending_approval", result.structuredContent?.get("status")?.jsonPrimitive?.content)
+                assertFalse("private content" in result.toString())
+            }
+            assertEquals("original", file.readText())
+            val first = queue.pending.value.single()
+            assertFalse("private content" in first.summary)
+            file.writeText("independent edit")
+            assertTrue(queue.respond(first.operationId, true))
+            assertEquals("conflict", store.get(caller, first.operationId)?.details?.code)
+            assertEquals("independent edit", file.readText())
+            registry.call(tool, args, caller)
+            val second = queue.pending.value.single()
+            assertTrue(queue.respond(second.operationId, true))
+            assertFalse(queue.respond(second.operationId, true))
+            assertEquals("private content", file.readText())
+            assertFalse("private content" in store.audit().toString())
+        } finally {
+            driver.close()
+            directory.deleteRecursively()
+        }
     }
 
     @Test

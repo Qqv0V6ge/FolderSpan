@@ -6,6 +6,7 @@ import com.folderspan.utils.PathUtils
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -15,9 +16,26 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import strings.AppStrings
 
-private const val EDITOR_LINE_INDEX_CACHE_DIRECTORY = "file-editor-line-index"
+internal const val EDITOR_LINE_INDEX_CACHE_DIRECTORY = "file-editor-line-index"
 private const val EDITOR_LINE_INDEX_CACHE_EXTENSION = ".fsli"
 private const val DEFAULT_LINE_INDEX_CACHE_ENTRY_LIMIT = 32
+
+// All indexer instances share the application cache. Reserve a key for the whole build.
+internal object EditorIndexActivity {
+    private val lock = Mutex()
+    private val active = mutableMapOf<String, Int>()
+
+    suspend fun acquire(key: String) = lock.withLock { active[key] = active.getOrElse(key) { 0 } + 1 }
+    suspend fun release(key: String) = withContext(NonCancellable) {
+        lock.withLock {
+            val remaining = active.getValue(key) - 1
+            if (remaining == 0) active.remove(key) else active[key] = remaining
+        }
+    }
+
+    suspend fun <T : Any> ifIdle(key: String, block: () -> T): T? =
+        lock.withLock { if (key in active) null else block() }
+}
 
 interface EditorLineIndexCacheStore {
     suspend fun read(key: String): ByteArray?
@@ -112,9 +130,12 @@ class EditorBackgroundLineIndexer(
         completion = result
         taskCoordinator.launch(FileEditorTaskKind.LineIndex) {
             publish(EditorLineIndexBuildState(EditorLineIndexBuildStatus.Indexing))
+            var reserved: String? = null
             try {
                 val snapshot = source.currentSnapshot().getOrThrow()
                 val key = editorLineIndexCacheKey(snapshot, encoding)
+                EditorIndexActivity.acquire(key)
+                reserved = key
                 val cached = cache.read(key)?.let(EditorSparseLineIndex::decode)
                 if (
                     cached != null &&
@@ -161,6 +182,8 @@ class EditorBackgroundLineIndexer(
                     error = error.message,
                 ))
                 result.complete(Result.failure(error))
+            } finally {
+                reserved?.let { EditorIndexActivity.release(it) }
             }
         }.also { job = it }
     }

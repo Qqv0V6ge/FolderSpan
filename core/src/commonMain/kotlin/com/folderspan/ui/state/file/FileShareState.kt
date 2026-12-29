@@ -139,7 +139,8 @@ class FileShareState : KoinComponent {
     ): LinkShareDeviceAccess? {
         val approvedFingerprint = authorizedLinkShareDeviceFingerprints[deviceId] ?: return null
         if (!approvedFingerprint.matches(fingerprint)) return null
-        return getAuthorizedLinkShareDevice(deviceId)
+        val access = getAuthorizedLinkShareDevice(deviceId) ?: return null
+        return access.takeIf { it.validUntil == null || Clock.System.now().toEpochMilliseconds() < it.validUntil }
     }
 
     fun issueLinkShareSession(
@@ -149,6 +150,7 @@ class FileShareState : KoinComponent {
         allowUpload: Boolean = _allowUpload.value,
         files: List<FileSimpleInfo>,
         nowMillis: Long = Clock.System.now().toEpochMilliseconds(),
+        origin: LinkShareDeviceAccess? = null,
     ): LinkShareSession {
         pruneExpiredLinkShareAccess(nowMillis)
         trimOldestLinkShareSessions()
@@ -160,8 +162,10 @@ class FileShareState : KoinComponent {
                 allowHidden = allowHidden,
                 allowUpload = allowUpload,
                 files = filterShareableFiles(files),
+                managementId = origin?.managementId,
+                validUntil = origin?.validUntil,
             ),
-            expiresAtMillis = nowMillis + LINK_SHARE_SESSION_TTL_MILLIS
+            expiresAtMillis = minOf(nowMillis + LINK_SHARE_SESSION_TTL_MILLIS, origin?.validUntil ?: Long.MAX_VALUE)
         )
         linkShareSessions[session.token] = session
         return session
@@ -196,6 +200,7 @@ class FileShareState : KoinComponent {
                 allowHidden = allowHidden,
                 allowUpload = allowUpload,
                 files = filterShareableFiles(files),
+                managementId = 24.randomString(includeSpecial = false),
             ),
             expiresAtMillis = nowMillis + LINK_SHARE_TICKET_TTL_MILLIS
         )
@@ -568,9 +573,10 @@ class FileShareState : KoinComponent {
         val filteredFiles = filterShareableFiles(files)
 
         authorizedLinkShareDevices.entries.toList().forEach { (device, access) ->
-            authorizedLinkShareDevices[device] = access.withFiles(filteredFiles)
+            if (access.managementId == null) authorizedLinkShareDevices[device] = access.withFiles(filteredFiles)
         }
         linkShareSessions.entries.toList().forEach { (token, session) ->
+            if (session.access.managementId != null) return@forEach
             linkShareSessions[token] = session.copy(
                 access = session.access.withFiles(filteredFiles)
             )
@@ -712,7 +718,9 @@ class FileShareState : KoinComponent {
 data class LinkShareDeviceAccess(
     val allowHidden: Boolean,
     val allowUpload: Boolean,
-    val files: List<FileSimpleInfo>
+    val files: List<FileSimpleInfo>,
+    val managementId: String? = null,
+    val validUntil: Long? = null,
 ) {
     fun withFiles(files: List<FileSimpleInfo>): LinkShareDeviceAccess {
         return copy(files = files)

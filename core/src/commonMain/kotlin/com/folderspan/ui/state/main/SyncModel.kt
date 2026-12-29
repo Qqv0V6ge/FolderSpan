@@ -11,6 +11,7 @@ import kotlinx.serialization.EncodeDefault
 import com.folderspan.service.network.StorageReference
 import com.folderspan.service.network.StorageCapabilities
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlinx.datetime.DateTimeUnit
@@ -383,6 +384,7 @@ data class SyncTask(
     @EncodeDefault val notifyLevel: SyncNotifyLevel = SyncNotifyLevel.FailuresAndConfirmations,
     @EncodeDefault val currentSourceReferences: Map<String, StorageReference> = emptyMap(),
     val protectedRuleSource: ProtectedRuleSource? = null,
+    @Transient val mcpDelegation: McpSyncDelegation? = null,
     val folderLink: SyncFolderLink? = null,
 ) {
     internal fun configuredTargets() = destinations.ifEmpty {
@@ -621,8 +623,8 @@ fun mergeSyncTaskSnapshot(
     currentDeviceId: String,
     now: Long,
 ): SyncTaskSnapshotMerge {
-    require(remote.none { it.protectedRuleSource != null })
-    val (protected, ordinary) = local.partition { it.protectedRuleSource != null }
+    require(remote.none { it.protectedRuleSource != null || it.mcpDelegation != null })
+    val (protected, ordinary) = local.partition { it.protectedRuleSource != null || it.mcpDelegation != null }
     val protectedIds = protected.mapTo(mutableSetOf()) { it.id }
     val incomingTasks = remote.filterNot { it.id in protectedIds }
     val localById = ordinary.associateBy { it.id }

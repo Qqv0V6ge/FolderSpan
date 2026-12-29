@@ -37,6 +37,7 @@ internal class UrlDownloadExecution(
     val beginPublication: suspend (UrlDownloadPublicationReceipt) -> Boolean,
     val reportProgress: suspend (bytes: Long, total: Long?) -> Unit,
     val reportSourceProgress: suspend (ClipboardUrlDownloadProgress) -> Unit = {},
+    val checkAccess: suspend (String) -> Unit = {},
     val rememberStaging: suspend (UrlDownloadPublicationReceipt) -> Boolean = { false },
 )
 
@@ -49,6 +50,7 @@ internal class UrlDownloadQueue(
     private val taskState: TaskState,
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val discardStaging: suspend (UrlDownloadRecord) -> Boolean = { false },
+    private val checkAccess: suspend (UrlDownloadRecord, String) -> Unit = { record, _ -> check(record.mcpLease == null) },
     private val execute: suspend (UrlDownloadExecution) -> UrlDownloadAction,
 ) {
     private data class Work(val origin: String?, val job: Job)
@@ -74,6 +76,7 @@ internal class UrlDownloadQueue(
         withContext(dispatcher) { store.history(filter, before, limit) }
 
     suspend fun find(id: Long) = withContext(dispatcher) { store.find(id) }
+    suspend fun findLease(id: String) = withContext(dispatcher) { store.findLease(id) }
 
     suspend fun historyCounts() = withContext(dispatcher) { store.historyCounts() }
     private var restored = false
@@ -97,16 +100,26 @@ internal class UrlDownloadQueue(
         destination: UrlDownloadDestination,
         source: UrlDownloadSource,
         startImmediately: Boolean,
+        mcpLease: McpDownloadLease? = null,
     ): UrlDownloadRecord = if (startImmediately) executionPolicy.run {
-        enqueueRecord(id, destination, source, true)
-    } else enqueueRecord(id, destination, source, false)
+        enqueueRecord(id, destination, source, true, mcpLease)
+    } else enqueueRecord(id, destination, source, false, mcpLease)
 
     private suspend fun enqueueRecord(
         id: Long, destination: UrlDownloadDestination, source: UrlDownloadSource, startImmediately: Boolean,
+        mcpLease: McpDownloadLease?,
     ): UrlDownloadRecord = mutex.withLock {
         check(restored && !closed)
+        if (mcpLease != null) {
+            store.findLease(mcpLease.leaseId)?.let { existing ->
+                if (existing.mcpLease == mcpLease && existing.destination == destination) return@withLock existing
+                throw com.folderspan.service.mcp.automation.McpAutomationException("conflict", "download request already exists")
+            }
+            require(Url(source.url).downloadOrigin() == mcpLease.boundOrigin)
+            require(destination.conflictMode != DownloadConflictMode.Overwrite || mcpLease.allowOverwrite)
+        }
         check(taskState.getTask(id) == null) { "Download task ID already in use" }
-        val record = store.create(id, destination, startImmediately, source)
+        val record = store.create(id, destination, startImmediately, source, mcpLease)
         project(record)
         schedule()
         record
@@ -121,6 +134,10 @@ internal class UrlDownloadQueue(
     private suspend fun controlRecord(id: Long, action: UrlDownloadAction): Boolean = mutex.withLock {
         if (closed || action !in controlActions) return@withLock false
         if (action == UrlDownloadAction.ConfirmRestart && id in active) return@withLock false
+        if (action != UrlDownloadAction.Pause && action != UrlDownloadAction.Cancel) {
+            val candidate = records[id] ?: return@withLock false
+            checkAccess(candidate, candidate.destination.fileName)
+        }
         val record = store.transition(id, action) ?: return@withLock false
         project(record)
         if (action == UrlDownloadAction.Cancel && id !in active) {
@@ -134,6 +151,9 @@ internal class UrlDownloadQueue(
     suspend fun resolveNameConflict(id: Long, mode: DownloadConflictMode): Boolean = executionPolicy.run {
         mutex.withLock {
             if (closed) return@withLock false
+            val candidate = records[id] ?: return@withLock false
+            if (mode == DownloadConflictMode.Overwrite && candidate.mcpLease?.allowOverwrite == false) return@withLock false
+            checkAccess(candidate, candidate.destination.fileName)
             val record = store.resolveNameConflict(id, mode) ?: return@withLock false
             project(record)
             schedule()
@@ -143,6 +163,9 @@ internal class UrlDownloadQueue(
 
     suspend fun supplySource(id: Long, source: UrlDownloadSource): Boolean = mutex.withLock {
         if (closed) return@withLock false
+        val candidate = records[id] ?: return@withLock false
+        if (candidate.mcpLease != null && Url(source.url).downloadOrigin() != candidate.mcpLease.boundOrigin) return@withLock false
+        checkAccess(candidate, candidate.destination.fileName)
         val record = store.supplySource(id, source) ?: return@withLock false
         project(record)
         true
@@ -158,6 +181,7 @@ internal class UrlDownloadQueue(
             if (candidate.status != UrlDownloadStatus.NeedsVerification) return false
             val job = workers.launch(start = CoroutineStart.LAZY) {
                 val action = try {
+                    checkAccess(candidate, candidate.publication?.finalName ?: candidate.destination.fileName)
                     verify(candidate)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -254,6 +278,7 @@ internal class UrlDownloadQueue(
         if (record.stagingDiscarded || publication.fileIdentity == null || !pendingStagingCleanup.add(record.id)) return
         workers.launch {
             try {
+                checkAccess(record, publication.temporaryName)
                 if (stagingCleanup.withLock { discardStaging(record) }) {
                     mutex.withLock { store.markStagingDiscarded(record.id, publication) }
                 }
@@ -300,7 +325,9 @@ internal class UrlDownloadQueue(
             record,
             source,
             store.rangeStore(record.id),
+            checkAccess = { name -> checkAccess(record, name) },
             beginPublication = { receipt ->
+                checkAccess(record, receipt.finalName)
                 mutex.withLock {
                     val next = store.transition(record.id, UrlDownloadAction.BeginPublication, receipt)
                         ?: return@withLock false
@@ -309,6 +336,7 @@ internal class UrlDownloadQueue(
                 }
             },
             rememberStaging = { receipt ->
+                checkAccess(record, receipt.temporaryName)
                 mutex.withLock {
                     val task = store.rememberStaging(record.id, receipt) ?: return@withLock false
                     project(task)
@@ -321,6 +349,7 @@ internal class UrlDownloadQueue(
             },
         )
         val action = try {
+            checkAccess(record, record.destination.fileName)
             execute(execution)
         } catch (cancelled: CancellationException) {
             withContext(NonCancellable) {
@@ -381,7 +410,7 @@ internal class UrlDownloadQueue(
                 TASK_TARGET_PATH_VALUE_KEY to record.destination.directory.path,
                 TASK_PROGRESS_CUR_VALUE_KEY to progress,
                 TASK_PROGRESS_MAX_VALUE_KEY to "100",
-            ),
+            ) + if (record.mcpLease != null) mapOf(MCP_DELEGATED_DOWNLOAD_KEY to "true") else emptyMap(),
         )
         if (previous == null) {
             taskState.registerSessionTask(

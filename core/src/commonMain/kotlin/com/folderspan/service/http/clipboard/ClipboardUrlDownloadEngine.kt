@@ -499,7 +499,16 @@ internal suspend fun <T> executeClipboardUrlGet(
     while (true) {
         var redirectLocation: String? = null
         var consumed: T? = null
-        beforeRequest(Url(currentUrl))
+        val target = Url(currentUrl)
+        beforeRequest(target)
+        // A rejected origin or revoked delegation is not a transient network outage.
+        try {
+            config.beforeRequest?.invoke(target)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            throw ClipboardDownloadException(ClipboardUrlDownloadError.RedirectRejected)
+        }
         client.prepareGet(currentUrl) {
             val requestHeaders = buildClipboardUrlRequestHeaders(config, currentUrl, range = range, ifRange = ifRange)
             headers {

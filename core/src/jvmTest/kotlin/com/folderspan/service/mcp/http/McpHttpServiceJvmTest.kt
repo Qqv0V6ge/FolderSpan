@@ -43,7 +43,7 @@ import kotlin.test.assertTrue
 
 class McpHttpServiceJvmTest {
     private val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
-    private val repository = McpTokenRepository(createMcpHttpTestDatabase(driver))
+    private val repository = McpTokenRepository(createMcpHttpTestDatabase(driver), driver = driver)
     private var service: McpHttpService? = null
 
     @AfterTest

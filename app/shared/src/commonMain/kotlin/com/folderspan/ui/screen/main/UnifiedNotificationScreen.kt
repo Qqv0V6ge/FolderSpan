@@ -136,6 +136,7 @@ import com.folderspan.ui.components.showLatestSnackbar
 import com.folderspan.ui.navigation.AppNavigator
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
+import com.folderspan.ui.screen.mcp.McpApprovalInbox
 import com.folderspan.ui.navigation.currentOrThrow
 import com.folderspan.ui.navigation.pushSafe
 import com.folderspan.ui.notification.RequestNotificationInfo
@@ -708,6 +709,9 @@ class NotificationScreen internal constructor(
                             detailKey = null
                         },
                     )
+                }
+                if (effectiveTab == NotificationTab.Local && readFilter != NotificationReadFilter.Read) {
+                    McpApprovalInbox()
                 }
                 NotificationStatusFilters(
                     read = readFilter,

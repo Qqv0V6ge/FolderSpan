@@ -1,5 +1,7 @@
 package com.folderspan.ui.state.main
 
+import com.folderspan.service.mcp.auth.McpTokenPrincipal
+
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -173,8 +175,13 @@ internal fun SyncPlan.previewItems(task: SyncTask, offset: Int = 0, limit: Int =
 }
 
 /** Read-only: one snapshot per task; rows are materialized only for the requested page. */
-suspend fun SyncState.createSyncPreview(taskId: Long, pendingDeletionsOnly: Boolean = false): Result<SyncRunPreview> = try {
-    val task = checkNotNull(getTask(taskId)) { AppStrings.sync_preview_expired }
+suspend fun SyncState.createSyncPreview(
+    taskId: Long, pendingDeletionsOnly: Boolean = false, caller: McpTokenPrincipal? = null,
+): Result<SyncRunPreview> = try {
+    val saved = checkNotNull(getTask(taskId)) { AppStrings.sync_preview_expired }
+    val task = if (caller != null) mcpRequest(saved, caller, "sync.preview")
+        else pendingMcpPreviews[taskId]?.let { saved.copy(mcpDelegation = it) } ?: saved
+    checkMcpTask(task, action = if (caller == null) "sync.run" else "sync.preview")
     check(isTaskOwnedByCurrentDevice(task) && !hasActiveSyncRun(taskId)) { AppStrings.sync_preview_expired }
     var prepared = prepareSyncRun(task, createOperationTask(task)).getOrThrow()
     var pendingRunId = 0L
@@ -255,22 +262,28 @@ suspend fun SyncState.confirmSyncPreview(token: String, ignoreConditions: Boolea
         val store = checkNotNull(localStore)
         check(store.localState(task.id)?.fingerprint == syncDefinitionFingerprint(task)) { AppStrings.sync_preview_expired }
         if (cached.pendingRunId > 0) check(store.localState(task.id)?.pendingRunId == cached.pendingRunId) { AppStrings.sync_pending_deletions_changed }
+        val execution = current.copy(mcpDelegation = task.mcpDelegation ?: current.mcpDelegation)
+        checkMcpTask(execution)
         val gate = CompletableDeferred<Unit>()
         val approved = cached.prepared.preparation.plan.paths.flatMap { path -> path.operations.mapNotNull { it.pendingDeletion(path) } }.toSet()
-        check(enqueueRun(current, ignoreConditions) {
+        check(enqueueRun(execution, ignoreConditions) {
             gate.await()
-            runTaskInternal(current, "confirm", preparedPreview = cached.prepared, approvedDeletions = approved)
+            runTaskInternal(execution, "confirm", preparedPreview = cached.prepared, approvedDeletions = approved)
         }) { AppStrings.sync_preview_expired }
         try {
+            val status = if (unmetRunConditions(execution).isEmpty()) "queued" else "waiting_conditions"
+            check(execution.reportMcpOperation(status)) { AppStrings.sync_preview_expired }
             store.confirmPreview(task.id, syncDefinitionFingerprint(task),
                 if (task.requiresFixedSyncTargets()) cached.prepared.participatingDestinations else emptyList(),
                 if (task.requiresFixedSyncTargets()) cached.prepared.endpoints.first().connectionBinding else "")
             refreshSyncAttention(task.id)
             runPreviews.remove(task.id)
+            pendingMcpPreviews.remove(task.id)
             clearSyncNotification(task.id)
             gate.complete(Unit)
         } catch (error: Exception) {
             gate.cancel(CancellationException("Preview confirmation failed", error))
+            execution.reportMcpOperation("failed", code = "invalid_state")
             withContext(NonCancellable) { updateTaskStatus(task.id, SyncRunStatus.Idle, sanitizeSyncMessage(error.message)) }
             throw error
         }

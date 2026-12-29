@@ -20,7 +20,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import com.folderspan.clipboard.writeClipboardText
 import com.folderspan.extensions.randomString
-import com.folderspan.service.http.server.HttpShareFileServer
+import com.folderspan.service.http.server.HttpShareFileServerInterface
 import com.folderspan.service.http.server.ServerStartNotificationService
 import com.folderspan.service.http.server.notifyServerStartFailure
 import com.folderspan.service.http.server.toServerStartFailureMessage
@@ -53,7 +53,7 @@ data class FileShareLinkCardUiState(
 @Composable
 fun FileShareLinkCardContainer(
     fileShareState: FileShareState,
-    httpShareFileServer: HttpShareFileServer,
+    httpShareFileServer: HttpShareFileServerInterface,
     ipAddresses: List<String>,
     onClickOpenQRCode: (Pair<String, ImageRequest>) -> Unit,
     onShowMessage: (String) -> Unit = {},

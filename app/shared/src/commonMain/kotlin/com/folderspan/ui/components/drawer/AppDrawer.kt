@@ -53,6 +53,7 @@ import com.folderspan.ui.components.dialog.TaskInfoDialogContainer
 import com.folderspan.ui.components.model.StringListUiState
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.screen.main.NotificationScreen
+import com.folderspan.ui.screen.mcp.mcpPendingCount
 import com.folderspan.ui.screen.main.ToolboxScreen
 import com.folderspan.ui.screen.main.notificationBellUnreadCount
 import com.folderspan.ui.screen.settings.SettingsScreen
@@ -123,7 +124,7 @@ internal fun AppDrawerContainer(clipboardOpenState: ClipboardOpenState, onQuickS
         notificationState.notifications.count { item -> !item.isRead && item.shouldShowInBell() }
     }
     val unreadCount = notificationBellUnreadCount(
-        localUnread = localUnreadCount,
+        localUnread = localUnreadCount + if (softwareConsent) mcpPendingCount() else 0,
         accountUnread = accountUnreadCount,
     )
     val clipboardFilePasteController = rememberClipboardFilePasteController(fileState, fileOperationState)

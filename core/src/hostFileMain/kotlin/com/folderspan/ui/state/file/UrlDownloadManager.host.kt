@@ -9,7 +9,12 @@ import com.folderspan.service.http.clipboard.ClipboardUrlDownloadEngine
 import com.folderspan.service.http.clipboard.ClipboardBackgroundRangeFiles
 import com.folderspan.service.network.StorageContentFileProtection
 import com.folderspan.utils.PrivateFileStorage
+import com.folderspan.service.mcp.auth.McpTokenRepository
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.NonCancellable
@@ -25,10 +30,25 @@ internal actual fun createPlatformUrlDownloadManager(fileState: FileState): UrlD
     val store = UrlDownloadRecordStore(FileSystem.SYSTEM, directory)
     val delivery = NativeUrlDownloadDelivery(fileState)
     val engine = ClipboardUrlDownloadEngine()
-    val queue = UrlDownloadQueue(store, fileState.taskState, dispatcher = Dispatchers.IO, discardStaging = delivery::discard) { execution ->
-        when (execution.record.phase) {
-            UrlDownloadPhase.Download -> execution.fetchSource(engine, platformBackgroundRangeFiles(execution))
+    val tokens by lazy { fileState.getKoin().get<McpTokenRepository>() }
+    val queue = UrlDownloadQueue(store, fileState.taskState, dispatcher = Dispatchers.IO,
+        discardStaging = delivery::discard,
+        checkAccess = { record, name -> if (record.mcpLease != null) tokens.checkDownload(record, name) },
+    ) { execution ->
+        suspend fun run() = when (execution.record.phase) {
+            UrlDownloadPhase.Download -> execution.fetchSource(engine,
+                if (execution.record.mcpLease == null) platformBackgroundRangeFiles(execution) else null)
             UrlDownloadPhase.Delivery -> delivery.deliver(execution)
+        }
+        if (execution.record.mcpLease == null) run() else coroutineScope {
+            val guard = launch {
+                while (true) {
+                    val revision = tokens.policyRevision.value
+                    tokens.checkDownload(execution.record, execution.record.destination.fileName)
+                    withTimeoutOrNull(1000) { tokens.policyRevision.first { it != revision } }
+                }
+            }
+            try { run() } finally { guard.cancel() }
         }
     }
     return withPlatformDownloadExecution(NativeUrlDownloadManager(fileState, queue, delivery), queue)

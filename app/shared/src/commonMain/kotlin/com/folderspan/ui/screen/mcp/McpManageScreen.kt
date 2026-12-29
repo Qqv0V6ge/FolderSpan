@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -36,6 +37,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SettingsEthernet
@@ -45,6 +47,7 @@ import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -95,9 +98,12 @@ import com.folderspan.clipboard.writeClipboardText
 import com.folderspan.permission.PermissionIds
 import com.folderspan.permission.PermissionStatus
 import com.folderspan.permission.PlatformPermissionProvider
+import com.folderspan.pluginModules
 import com.folderspan.service.mcp.McpServerSettings
 import com.folderspan.service.mcp.McpServerSettingsStore
 import com.folderspan.service.mcp.isValidMcpPort
+import com.folderspan.service.mcp.auth.McpAccessPolicy
+import com.folderspan.service.mcp.auth.McpActions
 import com.folderspan.service.mcp.auth.McpOneTimeTokenSecret
 import com.folderspan.service.mcp.auth.McpTokenRecord
 import com.folderspan.service.mcp.auth.McpTokenRepository
@@ -105,6 +111,8 @@ import com.folderspan.service.mcp.auth.McpTokenScope
 import com.folderspan.service.mcp.http.McpAdvertisedEndpoint
 import com.folderspan.service.mcp.http.McpHttpServiceInterface
 import com.folderspan.service.mcp.http.McpHttpServiceStatus
+import com.folderspan.service.mcp.operations.McpOperationStore
+import com.folderspan.service.mcp.tools.McpToolRegistry
 import com.folderspan.ui.components.showLatestSnackbar
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.navigation.AppScreenRoute
@@ -114,6 +122,7 @@ import com.seiko.imageloader.component.fetcher.ByteArrayFetcher
 import com.seiko.imageloader.model.ImageRequest
 import com.seiko.imageloader.rememberImagePainter
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
@@ -138,6 +147,7 @@ internal object McpManageScreen : AppScreenRoute {
         var tokens by remember { mutableStateOf<List<McpTokenRecord>>(emptyList()) }
         var busy by remember { mutableStateOf(false) }
         var showTokenEditor by remember { mutableStateOf(false) }
+        var showAudit by remember { mutableStateOf(false) }
         var editingToken by remember { mutableStateOf<McpTokenRecord?>(null) }
         var rotatingToken by remember { mutableStateOf<McpTokenRecord?>(null) }
         var oneTimeSecret by remember { mutableStateOf<McpOneTimeTokenSecret?>(null) }
@@ -250,6 +260,11 @@ internal object McpManageScreen : AppScreenRoute {
             topBar = {
                 TopAppBar(
                     title = { Text(AppStrings.ui_mcp_management) },
+                    actions = {
+                        IconButton(onClick = { showAudit = true }) {
+                            Icon(Icons.Default.History, contentDescription = AppStrings.ui_mcp_audit_title)
+                        }
+                    },
                     navigationIcon = {
                         IconButton(
                             onClick = { navigator.pop() },
@@ -348,32 +363,28 @@ internal object McpManageScreen : AppScreenRoute {
             )
         }
 
+        if (showAudit) {
+            McpAuditDialog(tokens, koinInject<McpOperationStore>()) { showAudit = false }
+        }
+
         if (showTokenEditor) {
             McpTokenEditorDialog(
                 token = editingToken,
+                supportsP2p = koinInject<McpToolRegistry>().supportsP2p,
                 onDismiss = {
                     showTokenEditor = false
                     editingToken = null
                 },
-                onConfirm = { name, scopes ->
+                onConfirm = { name, scopes, policy ->
                     val token = editingToken
-                    scope.launch {
-                        runCatching {
-                            if (token == null) {
-                                tokenRepository.create(name, scopes).also { oneTimeSecret = it }
-                            } else {
-                                tokenRepository.rename(token.lookupId, name)
-                                tokenRepository.setScopes(token.lookupId, scopes)
-                                null
-                            }
-                        }.onSuccess {
-                            showTokenEditor = false
-                            editingToken = null
-                            refreshTokens()
-                        }.onFailure {
-                            showMessage(AppStrings.ui_mcp_action_failed)
-                        }
+                    val saved = if (token == null) {
+                        oneTimeSecret = tokenRepository.create(name, scopes, policy)
+                        true
+                    } else {
+                        tokenRepository.update(token.lookupId, name, scopes, policy, token.generation)
                     }
+                    refreshTokens()
+                    saved
                 },
             )
         }
@@ -449,9 +460,38 @@ internal enum class McpTokenPreset {
 
 internal fun withImpliedMcpScopes(scopes: Set<McpTokenScope>): Set<McpTokenScope> {
     val implied = scopes.toMutableSet()
-    if (McpTokenScope.FavoritesWrite in implied || McpTokenScope.FilesShare in implied) {
+    if (McpTokenScope.FavoritesWrite in implied || McpTokenScope.FilesShare in implied ||
+        McpTokenScope.FilesSearch in implied || McpTokenScope.FilesAnalyze in implied
+    ) {
         implied += McpTokenScope.FilesRead
     }
+    if (McpTokenScope.SettingsWrite in implied) {
+        implied += McpTokenScope.SettingsRead
+        implied += McpTokenScope.OperationsRead
+    }
+    if (McpTokenScope.ServicesControl in implied) {
+        implied += McpTokenScope.ServicesRead
+        implied += McpTokenScope.OperationsRead
+    }
+    if (McpTokenScope.TasksFailures in implied) implied += McpTokenScope.TasksRead
+    if (McpTokenScope.TasksRetry in implied) implied += McpTokenScope.TasksControl
+    if (McpTokenScope.SyncRetry in implied) implied += McpTokenScope.SyncRun
+    if (McpTokenScope.SharesManage in implied) implied += McpTokenScope.SharesRead
+    if (McpTokenScope.DownloadsCreate in implied) implied += McpTokenScope.FilesWrite
+    if (McpTokenScope.PluginsLogs in implied) implied += McpTokenScope.PluginsRead
+    if (McpTokenScope.AccountDevicesManage in implied) implied += McpTokenScope.AccountDevicesRead
+    if (McpTokenScope.MaintenanceCleanup in implied) implied += McpTokenScope.MaintenanceInspect
+    if (McpTokenScope.FilesBatch in implied || McpTokenScope.FilesArchive in implied) {
+        implied += McpTokenScope.FilesRead
+        implied += McpTokenScope.FilesWrite
+    }
+    if (implied.any { it in setOf(McpTokenScope.SyncManage, McpTokenScope.SyncRetry, McpTokenScope.TasksRetry,
+            McpTokenScope.FilesBatch, McpTokenScope.FilesArchive, McpTokenScope.DevicesPermissions,
+            McpTokenScope.DevicesMessage, McpTokenScope.DevicesDisconnect, McpTokenScope.NetworksManage,
+            McpTokenScope.DownloadsCreate, McpTokenScope.DownloadsControl, McpTokenScope.SharesManage,
+            McpTokenScope.PluginsManage, McpTokenScope.PluginsPermissions, McpTokenScope.PluginsInvoke,
+            McpTokenScope.AccountDevicesManage,
+            McpTokenScope.MaintenanceCleanup) }) implied += McpTokenScope.OperationsRead
     return implied
 }
 
@@ -478,7 +518,7 @@ internal fun mcpPresetScopes(preset: McpTokenPreset): Set<McpTokenScope> {
             McpTokenScope.SyncRun,
             McpTokenScope.FilesWrite,
         )
-        McpTokenPreset.Administrator -> McpTokenScope.entries.toSet()
+        McpTokenPreset.Administrator -> mcpPresetScopes(McpTokenPreset.Operator) + McpTokenScope.FilesShare
     }
 }
 
@@ -498,6 +538,7 @@ internal enum class McpPermissionArea {
     Networks,
     Sync,
     Files,
+    Extensions,
 }
 
 internal data class McpPermissionGroup(
@@ -530,7 +571,13 @@ internal fun McpTokenScope.permissionArea(): McpPermissionArea = when (this) {
     McpTokenScope.FilesRead,
     McpTokenScope.FilesWrite,
     McpTokenScope.FilesShare -> McpPermissionArea.Files
+    else -> McpPermissionArea.Extensions
 }
+
+internal fun mcpEditorScopes(supportsPlugins: Boolean, existing: Set<McpTokenScope>): Set<McpTokenScope> =
+    McpTokenScope.entries.filterTo(linkedSetOf()) {
+        supportsPlugins || !it.value.startsWith("plugins.") || it in existing
+    }
 
 internal fun mcpPermissionGroups(scopes: Set<McpTokenScope>): List<McpPermissionGroup> =
     McpPermissionArea.entries.mapNotNull { area ->
@@ -1175,10 +1222,10 @@ private fun McpPermissionArea.title(): String = when (this) {
     McpPermissionArea.Networks -> AppStrings.ui_mcp_area_networks
     McpPermissionArea.Sync -> AppStrings.ui_mcp_area_sync
     McpPermissionArea.Files -> AppStrings.ui_mcp_area_files
+    McpPermissionArea.Extensions -> AppStrings.ui_mcp_extensions
 }
 
-@Composable
-private fun McpTokenScope.actionTitle(): String = when (this) {
+internal fun McpTokenScope.actionTitle(): String = when (this) {
     McpTokenScope.BookmarksRead,
     McpTokenScope.FavoritesRead,
     McpTokenScope.RecentsRead,
@@ -1196,6 +1243,47 @@ private fun McpTokenScope.actionTitle(): String = when (this) {
     McpTokenScope.SyncRun -> AppStrings.ui_mcp_action_run
     McpTokenScope.FilesWrite -> AppStrings.ui_mcp_action_modify
     McpTokenScope.FilesShare -> AppStrings.ui_mcp_action_share
+    McpTokenScope.CapabilitiesRead -> AppStrings.ui_mcp_capabilities
+    McpTokenScope.OperationsRead -> AppStrings.ui_mcp_operations_read
+    McpTokenScope.FilesSearch -> AppStrings.ui_search_files
+    McpTokenScope.FilesAnalyze -> AppStrings.ui_mcp_policy_files_analyze
+    McpTokenScope.SettingsRead -> AppStrings.ui_mcp_settings_read
+    McpTokenScope.SettingsWrite -> AppStrings.ui_mcp_settings_write
+    McpTokenScope.ServicesRead -> AppStrings.ui_mcp_services_read
+    McpTokenScope.ServicesControl -> AppStrings.ui_mcp_services_control
+    McpTokenScope.TasksFailures -> AppStrings.ui_mcp_tasks_failures
+    McpTokenScope.TasksRetry -> AppStrings.ui_mcp_tasks_retry
+    McpTokenScope.FilesBatch -> AppStrings.ui_mcp_files_batch
+    McpTokenScope.FilesArchive -> AppStrings.ui_mcp_files_archive
+    McpTokenScope.SyncDetails -> AppStrings.ui_mcp_sync_details
+    McpTokenScope.SyncManage -> AppStrings.ui_mcp_sync_manage
+    McpTokenScope.SyncPreview -> AppStrings.ui_mcp_sync_preview
+    McpTokenScope.SyncRetry -> AppStrings.ui_mcp_sync_retry
+    McpTokenScope.SyncHistory -> AppStrings.ui_mcp_sync_history
+    McpTokenScope.DevicesDetails -> AppStrings.ui_mcp_devices_details
+    McpTokenScope.DevicesDisconnect -> AppStrings.ui_mcp_devices_disconnect
+    McpTokenScope.DevicesRoles -> AppStrings.ui_mcp_devices_roles
+    McpTokenScope.DevicesPermissions -> AppStrings.ui_mcp_devices_permissions
+    McpTokenScope.DevicesMessage -> AppStrings.ui_mcp_devices_message
+    McpTokenScope.NetworksDetails -> AppStrings.ui_mcp_networks_details
+    McpTokenScope.NetworksManage -> AppStrings.ui_mcp_networks_manage
+    McpTokenScope.NetworksTest -> AppStrings.ui_mcp_networks_test
+    McpTokenScope.DownloadsRead -> AppStrings.ui_mcp_downloads_read
+    McpTokenScope.DownloadsCreate -> AppStrings.ui_mcp_downloads_create
+    McpTokenScope.DownloadsControl -> AppStrings.ui_mcp_downloads_control
+    McpTokenScope.SharesRead -> AppStrings.ui_mcp_shares_read
+    McpTokenScope.SharesManage -> AppStrings.ui_mcp_shares_manage
+    McpTokenScope.SharesHistory -> AppStrings.ui_mcp_shares_history
+    McpTokenScope.PluginsRead -> AppStrings.ui_mcp_plugins_read
+    McpTokenScope.PluginsLogs -> AppStrings.ui_mcp_plugins_logs
+    McpTokenScope.PluginsManage -> AppStrings.ui_mcp_plugins_manage
+    McpTokenScope.PluginsPermissions -> AppStrings.ui_mcp_plugins_permissions
+    McpTokenScope.PluginsInvoke -> AppStrings.ui_mcp_plugins_invoke
+    McpTokenScope.AccountRead -> AppStrings.ui_mcp_account_read
+    McpTokenScope.AccountDevicesRead -> AppStrings.ui_mcp_account_devices_read
+    McpTokenScope.AccountDevicesManage -> AppStrings.ui_mcp_account_devices_manage
+    McpTokenScope.MaintenanceInspect -> AppStrings.ui_mcp_maintenance_inspect
+    McpTokenScope.MaintenanceCleanup -> AppStrings.ui_mcp_maintenance_cleanup
 }
 
 @Composable
@@ -1397,6 +1485,7 @@ internal fun McpTokenItem(
                         modifier = Modifier.padding(McpDimensions.sectionContentPadding),
                         verticalArrangement = Arrangement.spacedBy(McpDimensions.gap),
                     ) {
+                        Text(token.policy.summary(), style = MaterialTheme.typography.bodyMedium)
                         if (permissionLevel == McpPermissionLevel.Custom) {
                             McpPermissionSummary(
                                 scopes = token.scopes,
@@ -1435,19 +1524,30 @@ internal fun McpTokenItem(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun McpTokenEditorDialog(
+internal fun McpTokenEditorDialog(
     token: McpTokenRecord?,
+    supportsP2p: Boolean,
     onDismiss: () -> Unit,
-    onConfirm: (String, Set<McpTokenScope>) -> Unit,
+    onConfirm: suspend (String, Set<McpTokenScope>, McpAccessPolicy) -> Boolean,
 ) {
     var name by remember(token?.lookupId) { mutableStateOf(token?.name.orEmpty()) }
     var scopes by remember(token?.lookupId) {
         mutableStateOf(token?.scopes ?: mcpPresetScopes(McpTokenPreset.ReadOnly))
     }
+    var policy by remember(token?.lookupId) { mutableStateOf(token?.policy ?: McpAccessPolicy()) }
+    var expiryText by remember(token?.lookupId) { mutableStateOf(mcpExpiryText(token?.policy?.expiresAt)) }
+    val expiry = parseMcpExpiry(expiryText, token?.policy?.expiresAt)
+    val invalidExpiry = expiryText.isNotBlank() && expiry == null
+    val needsMigration = policy.legacy && scopes.any { it !in McpActions.legacyScopes }
+    val saveScope = rememberCoroutineScope()
+    var saving by remember { mutableStateOf(false) }
+    var saveError by remember { mutableStateOf<String?>(null) }
     val selectedPreset = McpTokenPreset.entries.firstOrNull { mcpPresetScopes(it) == scopes }
-    val allPermissionGroups = remember { mcpPermissionGroups(McpTokenScope.entries.toSet()) }
+    val allPermissionGroups = remember(token) {
+        mcpPermissionGroups(mcpEditorScopes(pluginModules().isNotEmpty(), token?.scopes.orEmpty()))
+    }
     BasicAlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!saving) onDismiss() },
         modifier = Modifier.fillMaxSize(),
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
@@ -1491,6 +1591,7 @@ private fun McpTokenEditorDialog(
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .testTag("mcp_token_editor")
                             .weight(1f),
                         contentPadding = PaddingValues(
                             horizontal = McpDimensions.dialogContentPadding,
@@ -1506,6 +1607,7 @@ private fun McpTokenEditorDialog(
                                 singleLine = true,
                                 label = { Text(AppStrings.ui_mcp_token_name) },
                             )
+                            McpExpiryField(AppStrings.ui_mcp_policy_until, expiryText, invalidExpiry) { expiryText = it }
                         }
 
                         item(key = "permission-presets") {
@@ -1538,6 +1640,18 @@ private fun McpTokenEditorDialog(
 
                         item(key = "permission-effect") {
                             McpTokenPermissionOverview(scopes = scopes)
+                            if (McpTokenScope.FavoritesWrite in scopes || McpTokenScope.FilesShare in scopes) {
+                                Text(AppStrings.ui_mcp_implicit_read, style = MaterialTheme.typography.bodySmall)
+                            }
+                            if (McpTokenScope.FilesSearch in scopes || McpTokenScope.FilesAnalyze in scopes) {
+                                Text(AppStrings.ui_mcp_search_hint, style = MaterialTheme.typography.bodySmall)
+                            }
+                            if (McpTokenScope.ServicesControl in scopes) {
+                                Text(AppStrings.ui_mcp_services_hint, style = MaterialTheme.typography.bodySmall)
+                            }
+                            if (McpTokenScope.SettingsWrite in scopes) {
+                                Text(AppStrings.ui_mcp_settings_hint, style = MaterialTheme.typography.bodySmall)
+                            }
                         }
 
                         item(key = "permission-groups") {
@@ -1551,9 +1665,22 @@ private fun McpTokenEditorDialog(
                                 )
                             }
                         }
+                        item(key = "resource-rules") {
+                            McpTokenEditorSection(title = AppStrings.ui_mcp_policy_rules) {
+                                McpPolicyEditor(policy, scopes, supportsP2p) { policy = it }
+                                if (token != null) {
+                                    if (token.policy.legacy && !policy.legacy) Text(AppStrings.ui_mcp_policy_scope_update)
+                                    Text(AppStrings.ui_mcp_policy_impact, style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
                     }
 
                     HorizontalDivider()
+                    saveError?.let { message ->
+                        Text(message, Modifier.padding(horizontal = McpDimensions.dialogContentPadding)
+                            .semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)
+                    }
 
                     Row(
                         modifier = Modifier
@@ -1570,12 +1697,30 @@ private fun McpTokenEditorDialog(
                     ) {
                         TextButton(
                             onClick = onDismiss,
+                            enabled = !saving,
                         ) {
                             Text(AppStrings.ui_cancel)
                         }
                         Button(
-                            onClick = { onConfirm(name.trim(), withImpliedMcpScopes(scopes)) },
-                            enabled = name.isNotBlank() && scopes.isNotEmpty(),
+                            modifier = Modifier.testTag("mcp_token_save"),
+                            onClick = {
+                                if (saving) return@Button
+                                saving = true
+                                val draft = policy.copy(expiresAt = expiry)
+                                saveScope.launch {
+                                    try {
+                                        if (onConfirm(name.trim(), scopes, draft)) onDismiss()
+                                        else saveError = AppStrings.ui_mcp_policy_conflict
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (_: Exception) {
+                                        saveError = AppStrings.ui_mcp_action_failed
+                                    } finally {
+                                        saving = false
+                                    }
+                                }
+                            },
+                            enabled = !saving && !invalidExpiry && !needsMigration && name.isNotBlank() && scopes.isNotEmpty(),
                         ) {
                             Text(AppStrings.ui_save)
                         }
@@ -1674,7 +1819,22 @@ private fun McpPermissionGroupSection(
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onSurface,
         )
-        MultiChoiceSegmentedButtonRow(
+        if (group.area == McpPermissionArea.Extensions) {
+            Text(AppStrings.ui_mcp_scope_implicit, style = MaterialTheme.typography.bodySmall)
+            group.scopes.forEach { item ->
+                val selected = item in selectedScopes
+                Row(
+                    modifier = Modifier.fillMaxWidth().toggleable(selected, role = Role.Checkbox) {
+                        onScopesChange(withImpliedMcpScopes(if (it) selectedScopes + item else selectedScopes - item))
+                    }.padding(vertical = McpDimensions.gap),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(McpDimensions.gap),
+                ) {
+                    Checkbox(checked = selected, onCheckedChange = null)
+                    Text(item.actionTitle())
+                }
+            }
+        } else MultiChoiceSegmentedButtonRow(
             modifier = Modifier.fillMaxWidth(),
         ) {
             group.scopes.forEachIndexed { index, item ->
@@ -1704,7 +1864,7 @@ private fun McpPermissionGroupSection(
 }
 
 @Composable
-private fun McpConfirmationDialog(
+internal fun McpConfirmationDialog(
     title: String,
     message: String,
     confirmText: String,

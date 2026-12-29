@@ -34,6 +34,9 @@ data class UrlDownloadItem(
     val status: UrlDownloadStatus,
     val progress: UrlDownloadTransferProgress? = null,
     val nameConflict: Boolean = false,
+    val sourceId: String = "",
+    val mcpLease: McpDownloadLease? = null,
+    val targetResolved: Boolean = true,
 )
 
 data class UrlDownloadHistoryFilter(
@@ -63,6 +66,7 @@ internal const val DOWNLOAD_SOURCE_CONNECTIONS_KEY = "downloadSourceConnections"
 internal const val DOWNLOAD_SPEED_KEY = "downloadSpeed"
 internal const val DOWNLOAD_ETA_KEY = "downloadEta"
 internal const val MANAGED_DOWNLOAD_ID_KEY = "downloadRecordId"
+internal const val MCP_DELEGATED_DOWNLOAD_KEY = "mcpDelegatedDownload"
 
 val Task.managedDownloadId: String? get() = values[MANAGED_DOWNLOAD_ID_KEY]
 
@@ -85,16 +89,20 @@ fun UrlDownloadItem.taskCenterEntry(key: Long = Task(TaskType.Download, status =
         TASK_PROTOCOL_LABEL_VALUE_KEY to targetLabel,
         TASK_PROGRESS_CUR_VALUE_KEY to (progress?.fraction?.times(100)?.toInt() ?: 0).toString(),
         TASK_PROGRESS_MAX_VALUE_KEY to "100",
-    ),
+    ) + if (mcpLease != null) mapOf(MCP_DELEGATED_DOWNLOAD_KEY to "true") else emptyMap(),
 )
 
 interface UrlDownloadManager {
+    val hosted: Boolean get() = false
+    val supportsMcpDelegation: Boolean get() = false
+    suspend fun refreshMcpLease(id: String, lease: McpDownloadLease): Boolean = false
     val tasks: Flow<List<UrlDownloadItem>>
     val supportsHistoryPaging: Boolean get() = false
     val historyRevision: Flow<Long> get() = flowOf(0L)
     suspend fun history(filter: UrlDownloadHistoryFilter, before: Long? = null, limit: Int = 50):
         UrlDownloadHistoryPage = UrlDownloadHistoryPage(emptyList(), null)
     suspend fun task(id: String): UrlDownloadItem? = null
+    suspend fun taskByLease(leaseId: String): UrlDownloadItem? = null
     suspend fun historyCounts(): UrlDownloadHistoryCounts? = null
     val canSubmitSource: Boolean get() = true
     val hasWritableTargets: Boolean get() = true
@@ -127,7 +135,8 @@ interface UrlDownloadManager {
         requestId: String, cookie: String = "", authorization: String = "",
         connections: Int = DEFAULT_DOWNLOAD_CONNECTIONS, headers: Map<String, String> = emptyMap(),
         conflictMode: DownloadConflictMode? = null,
-    )
+        mcpLease: McpDownloadLease? = null,
+    ): String
 
     suspend fun startOrResume(id: String, status: UrlDownloadStatus, keepBoth: Boolean): Boolean
     suspend fun pause(id: String): Boolean
@@ -145,6 +154,7 @@ internal class NativeUrlDownloadManager(
     private val queue: UrlDownloadQueue,
     private val delivery: UrlDownloadDelivery,
 ) : UrlDownloadManager {
+    override val supportsMcpDelegation: Boolean get() = true
     override val supportsSourceProbe: Boolean get() = true
 
     override suspend fun testConnection(url: String, options: DownloadRequestOptions): DownloadConnectionResult =
@@ -167,11 +177,14 @@ internal class NativeUrlDownloadManager(
 
     override suspend fun task(id: String): UrlDownloadItem? = id.toLongOrNull()?.let { queue.find(it)?.toItem() }
 
+    override suspend fun taskByLease(leaseId: String): UrlDownloadItem? = queue.findLease(leaseId)?.toItem()
+
     override suspend fun historyCounts(): UrlDownloadHistoryCounts = queue.historyCounts()
 
     private fun UrlDownloadRecord.toItem() = UrlDownloadItem(
         id.toString(), publication?.finalName ?: destination.fileName, destination.directory.path,
         destination.destinationLabel, destination.directory.protocol, phase, status, nameConflict = nameConflict,
+        sourceId = destination.directory.protocolId, mcpLease = mcpLease,
     )
 
     override fun progress(id: String): UrlDownloadTransferProgress? {
@@ -205,7 +218,8 @@ internal class NativeUrlDownloadManager(
         connections: Int,
         headers: Map<String, String>,
         conflictMode: DownloadConflictMode?,
-    ) {
+        mcpLease: McpDownloadLease?,
+    ): String {
         val source = UrlDownloadSource(url, cookie, authorization, connections = connections, headers = headers)
         val mode = conflictMode ?: DownloadConflictMode.KeepBoth
         require(mode in conflictModes(target.directory.location.protocol))
@@ -216,10 +230,10 @@ internal class NativeUrlDownloadManager(
                 AppStrings.ui_target_unavailable
             }
         }
-        withContext(Dispatchers.Default) {
+        return withContext(Dispatchers.Default) {
             queue.restore()
             val id = Task(TaskType.Download, status = StatusEnum.LOADING).key
-            queue.enqueue(id, destination, source, startImmediately)
+            queue.enqueue(id, destination, source, startImmediately, mcpLease).id.toString()
         }
     }
 

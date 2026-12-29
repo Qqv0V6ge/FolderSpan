@@ -205,14 +205,19 @@ class LinkShareRouteDispatcher(
         }
 
         val fingerprint = request.buildLinkShareTokenFingerprint()
-        val redeemedTicket = fileShareState.consumeLinkShareTicket(request.query(LINK_SHARE_TICKET_QUERY))
+        val requestedTicket = request.query(LINK_SHARE_TICKET_QUERY)
+        val redeemedTicket = fileShareState.consumeLinkShareTicket(requestedTicket)
+        if (requestedTicket != null && redeemedTicket == null) {
+            return LinkShareHttpResponse.text(403, AppStrings.ui_access_request_denied)
+        }
         if (redeemedTicket != null) {
             val session = fileShareState.issueLinkShareSession(
                 clientId = device.id,
                 fingerprint = fingerprint,
                 allowHidden = redeemedTicket.allowHidden,
                 allowUpload = redeemedTicket.allowUpload,
-                files = redeemedTicket.files
+                files = redeemedTicket.files,
+                origin = redeemedTicket.access,
             )
             fileShareState.authorizeLinkShareDevice(
                 device = device,
@@ -251,6 +256,7 @@ class LinkShareRouteDispatcher(
                 allowHidden = approvedAccess.allowHidden,
                 allowUpload = approvedAccess.allowUpload,
                 files = approvedAccess.files,
+                origin = approvedAccess,
             )
             exchange.put(
                 LINK_SHARE_PENDING_SESSION_COOKIE_KEY,

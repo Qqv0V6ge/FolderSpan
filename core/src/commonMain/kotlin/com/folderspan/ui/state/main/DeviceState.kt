@@ -240,11 +240,8 @@ abstract class LocalDeviceState internal constructor() : KoinComponent, AccountD
             .filter { identity -> identity.peerDeviceId == peerDeviceId }
             .sortedWith(compareBy<DeviceMessageEndpointIdentity> { it.transport.name }.thenBy { it.connectionId })
 
-    fun resolveDeviceMessageEndpoint(device: SocketDevice): DeviceMessageEndpointIdentity? {
-        return deviceMessageLiveEndpoints.value.singleOrNull { identity ->
-            identity.peerDeviceId == device.id && identity.transport == DeviceMessageTransport.Session
-        }
-    }
+    fun resolveDeviceMessageEndpoint(device: SocketDevice): DeviceMessageEndpointIdentity? =
+        deviceMessageEndpointRegistry.resolve(device.id, device.transportType)
 
     fun selectDeviceMessageEndpoint(identity: DeviceMessageEndpointIdentity?): Boolean {
         if (identity != null && identity !in deviceMessageLiveEndpoints.value) return false
@@ -683,7 +680,7 @@ abstract class LocalDeviceState internal constructor() : KoinComponent, AccountD
         attempt?.cancel()
         val manager = sessionConnectionManagers[device.id] ?: device.sessionClient
         val disconnected = manager?.disconnect() == true || device.httpClient?.disconnect() == true || attempt != null
-        if (return disconnected || device.connectType == ConnectType.Loading) {
+        if (disconnected || device.connectType == ConnectType.Loading) {
             updateSocketDeviceConnectType(device, ConnectType.UnConnect)
         }
         return disconnected || device.connectType == ConnectType.Loading

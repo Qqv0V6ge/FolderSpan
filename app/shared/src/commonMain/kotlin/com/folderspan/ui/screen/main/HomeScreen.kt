@@ -41,6 +41,7 @@ import com.folderspan.ui.components.file.FileIcon
 import com.folderspan.ui.components.file.FileMenu
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.screen.file.CopyDestinationScreen
+import com.folderspan.ui.screen.mcp.mcpPendingCount
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.currentOrThrow
 import com.folderspan.ui.screen.file.FileScreen
@@ -75,7 +76,7 @@ object HomeScreen : AppScreenRoute {
             notificationState.notifications.count { item -> !item.isRead && item.shouldShowInBell() }
         }
         val unreadCount = notificationBellUnreadCount(
-            localUnread = localUnreadCount,
+            localUnread = localUnreadCount + if (softwareConsent) mcpPendingCount() else 0,
             accountUnread = accountUnreadCount,
         )
 

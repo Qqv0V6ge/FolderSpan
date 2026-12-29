@@ -8,8 +8,10 @@ import com.folderspan.service.mcp.auth.McpTokenRepository
 import com.folderspan.service.mcp.protocol.MCP_HEADER_PROTOCOL_VERSION
 import com.folderspan.service.mcp.protocol.MCP_HEADER_SESSION_ID
 import com.folderspan.service.mcp.protocol.RawMcpStreamableHttpTransport
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlin.time.Duration.Companion.seconds
@@ -21,7 +23,6 @@ class McpHttpRequestHandler(
     private val sessions: McpHttpSessionStore = McpHttpSessionStore(),
 ) {
     private val toolCapacity = Semaphore(MAX_CONCURRENT_TOOL_REQUESTS)
-    private val sseCapacity = Semaphore(MAX_CONCURRENT_SSE_STREAMS)
 
     suspend fun handle(request: LinkShareHttpRequest): LinkShareHttpResponse {
         if (request.path != MCP_STATEFUL_PATH && request.path != MCP_STATELESS_PATH) {
@@ -93,7 +94,9 @@ class McpHttpRequestHandler(
         val body = readBody(request) ?: return response(413, "request body exceeds 1 MiB")
         if (!toolCapacity.tryAcquire()) return response(429, "too many concurrent MCP requests")
         return try {
-            val result = transport.handle(body.decodeToString(), principal.scopes, session, stateless)
+            val result = transport.handle(body.decodeToString(), session, stateless) {
+                tokenRepository.current(principal.lookupId, principal.generation)
+            }
             val headers = buildList {
                 session?.takeIf { item -> item.protocolVersion != null }?.let { item ->
                     add(LinkShareHttpHeader(MCP_HEADER_SESSION_ID, item.id))
@@ -114,8 +117,15 @@ class McpHttpRequestHandler(
         principal: McpTokenPrincipal,
     ): LinkShareHttpResponse {
         val id = request.header(MCP_HEADER_SESSION_ID) ?: return response(400, "MCP session ID is required")
-        val session = sessions.get(id, principal.lookupId) ?: return response(404, "MCP session was not found")
-        if (!sseCapacity.tryAcquire()) return response(429, "too many SSE streams")
+        val session = sessions.get(id, principal.lookupId, touch = false) ?: return response(404, "MCP session was not found")
+        if (!session.initialized) return response(400, "Initialized notification is required")
+        val currentCaller = tokenRepository.streamCaller(principal)
+        val initialVersion = transport.catalogVersion(principal)
+        try {
+            if (!sessions.attachSse(id, principal.lookupId)) return response(409, "MCP session already has an SSE stream")
+        } catch (_: McpHttpCapacityException) {
+            return response(429, "too many SSE streams")
+        }
         return LinkShareHttpResponse.stream(
             statusCode = 200,
             headers = listOf(
@@ -129,14 +139,22 @@ class McpHttpRequestHandler(
             try {
                 write(": connected\n\n".encodeToByteArray())
                 flush()
-                while (sessions.contains(id, principal.lookupId)) {
+                var lastToolVersion = initialVersion
+                while (true) {
                     delay(SSE_KEEPALIVE_SECONDS.seconds)
-                    if (!sessions.contains(id, principal.lookupId)) break
+                    val current = currentCaller() ?: break
+                    if (sessions.get(id, principal.lookupId, touch = false)?.initialized != true) break
+                    val currentToolVersion = transport.catalogVersion(current)
+                    if (currentToolVersion != lastToolVersion) {
+                        write("data: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/tools/list_changed\"}\n\n".encodeToByteArray())
+                        flush()
+                        lastToolVersion = currentToolVersion
+                    }
                     write(": keepalive\n\n".encodeToByteArray())
                     flush()
                 }
             } finally {
-                sseCapacity.release()
+                withContext(NonCancellable) { sessions.detachSse(id, principal.lookupId) }
             }
         }
     }

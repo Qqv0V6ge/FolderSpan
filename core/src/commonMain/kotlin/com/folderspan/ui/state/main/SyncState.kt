@@ -8,12 +8,14 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import com.folderspan.service.mcp.automation.McpAutomationException
 import com.folderspan.data.StatusEnum
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.main.network.Network
 import com.folderspan.data.main.network.NetworkAccess
 import com.folderspan.service.sync.SyncConditionsMonitor
+import com.folderspan.service.sync.SyncNetworkType
 import com.folderspan.service.sync.SyncRunCondition
 import com.folderspan.service.sync.beforeSyncConditionFile
 import com.folderspan.service.sync.withSyncConditionPath
@@ -90,6 +92,12 @@ class SyncState(
     internal val conditionsMonitor by lazy {
         KoinPlatformTools.defaultContext().getOrNull()?.getOrNull<SyncConditionsMonitor>() ?: SyncConditionsMonitor(scope)
     }
+    /** Only the platform link state. No peer, address, storage connection or account metadata. */
+    val networkAvailable: Boolean? get() = when (conditionsMonitor.state.value.network) {
+        SyncNetworkType.Unknown -> null
+        SyncNetworkType.Offline -> false
+        else -> true
+    }
     internal val conditionRuns by lazy { SyncConditionRuns(scope, { conditionsMonitor.state }, ::getTask,
         ::isTaskOwnedByCurrentDevice, ::hasActiveSyncRun, ::enqueueReadyRun, interrupted = { request ->
             val now = nowMillis()
@@ -108,6 +116,7 @@ class SyncState(
     private val runQueue = SyncRunQueue(scope)
     internal val lifecycleMutex = Mutex()
     internal val runPreviews = mutableMapOf<Long, SyncCachedPreview>()
+    internal val pendingMcpPreviews = mutableMapOf<Long, McpSyncDelegation>()
     val taskAttention = sharedSnapshotState { mutableStateMapOf<Long, SyncTaskAttention>() }
     private var started = false
     private var automaticStarted = false
@@ -159,7 +168,8 @@ class SyncState(
         val current = getTask(taskId) ?: return
         if (selected.isEmpty() || taskId in activeStorageGroups) return
         // Retry keeps its frozen file policy while current run conditions still govern admission.
-        val execution = snapshot.copy(requireWifi = current.requireWifi, requireCharging = current.requireCharging)
+        val execution = snapshot.copy(requireWifi = current.requireWifi, requireCharging = current.requireCharging,
+            mcpDelegation = current.mcpDelegation)
         val retry = record.copy(policySnapshot = execution)
         enqueueRun(current, ignoreConditions) {
             runTaskInternal(execution, "retry", storageRetry = retry, selectedTargetKeys = selected, selectedFiles = selectedFiles)
@@ -405,12 +415,13 @@ class SyncState(
                             val existing = before[id]
                             val stored = originals[id]
                             check(stored?.protectedRuleSource == existing?.protectedRuleSource &&
+                                stored?.mcpDelegation == existing?.mcpDelegation &&
                                 (existing == null || stored?.ownerDeviceId == existing.ownerDeviceId) &&
                                 (id !in original || stored != null && syncPreviewFingerprint(stored) == syncPreviewFingerprint(original.getValue(id)))) {
                                 AppStrings.sync_preview_expired
                             }
                         }
-                        normalized.forEach { saved += taskStore.saveTask(it) }
+                        normalized.forEach { saved += taskStore.saveTask(it.sealMcpDefinition()) }
                         for (id in removed) {
                             taskStore.deleteTaskDefinition(id)
                             detached += id
@@ -440,7 +451,12 @@ class SyncState(
             for (task in saved) {
                 val existing = before[task.id]
                 replaceOrAddTask(task)
-                if (existing != null && syncPreviewFingerprint(existing) != syncPreviewFingerprint(task)) conditionRuns.cancel(task.id)
+                if (existing != null && (syncPreviewFingerprint(existing) != syncPreviewFingerprint(task) ||
+                        existing.mcpDelegation != task.mcpDelegation)) {
+                    conditionRuns.cancel(task.id)
+                    pendingMcpPreviews.remove(task.id)
+                    runPreviews.remove(task.id)
+                }
                 if (existing != null && syncDefinitionFingerprint(existing) != syncDefinitionFingerprint(task)) clearSyncNotification(task.id)
                 refreshSyncAttention(task.id)
             }
@@ -551,6 +567,7 @@ class SyncState(
             !it.storageReference?.id.isNullOrEmpty() }.mapTo(mutableSetOf(), ::syncSelectedSourceKey)
         val normalized = task.copy(
             protectedRuleSource = existing?.protectedRuleSource ?: task.protectedRuleSource,
+            mcpDelegation = if (takeOwnership) null else task.mcpDelegation ?: existing?.mcpDelegation,
             ownerDeviceId = if (task.id <= 0 || takeOwnership || task.ownerDeviceId.isBlank()) identity.id else task.ownerDeviceId,
             ownerDeviceName = if (task.id <= 0 || takeOwnership || task.ownerDeviceId.isBlank()) identity.name else task.ownerDeviceName,
             policyVersion = if (task.destinations.isNotEmpty()) (getTask(task.id)?.policyVersion ?: 0L) + 1L else task.policyVersion,
@@ -708,6 +725,7 @@ class SyncState(
 
         private fun forgetTask(taskId: Long) {
             conditionRuns.cancel(taskId)
+            pendingMcpPreviews.remove(taskId)
             runQueue.cancel(taskId)
             runningOperationTasks[taskId]?.let { taskState.requestCancel(it) }
             tasks.removeAll { item -> item.id == taskId }
@@ -756,6 +774,7 @@ class SyncState(
 
         internal fun enqueueRun(task: SyncTask, ignoreConditions: Boolean = false, run: suspend () -> Unit): Boolean {
             if (!isTaskOwnedByCurrentDevice(task) || task.id in runningOperationTasks || task.id in activeStorageGroups || runLocks[task.id]?.isLocked == true) return false
+            if (task.mcpDelegation != null && ignoreConditions) return false
             return conditionRuns.offer(task, ignoreConditions, run)
         }
 
@@ -870,6 +889,19 @@ class SyncState(
                 runQueue.withPermit {
                     val latest = getTask(task.id) ?: return@withPermit
                     if (!isTaskOwnedByCurrentDevice(latest) || latest.ownerDeviceId != task.ownerDeviceId) return@withPermit
+                    if (task.mcpDelegation != null || latest.mcpDelegation != null) {
+                        try {
+                            if (task.mcpDelegation == null) throw McpAutomationException("permission_denied", "synchronization has a new owner")
+                            checkMcpTask(task, automatic = trigger == "schedule" || trigger == "event")
+                            if (!task.reportMcpOperation("running")) {
+                                throw McpAutomationException("invalid_state", "synchronization request is not active")
+                            }
+                        } catch (error: McpAutomationException) {
+                            task.reportMcpOperation("failed", code = error.code)
+                            updateTaskStatus(latest.id, SyncRunStatus.Failure, error.code)
+                            return@withPermit
+                        }
+                    }
                     if (scheduledAt != null) {
                         val persisted = withContext(Dispatchers.Default) {
                             taskStore.withExclusiveAccess { taskStore.loadTasks().firstOrNull { it.id == task.id } }
@@ -1053,6 +1085,13 @@ class SyncState(
             }
             if (taskState.isTaskCancelled(taskKey)) {
                 throw CancellationException(AppStrings.message_task_cancelled)
+            }
+            currentCoroutineContext()[SyncConditionRun]?.task?.takeIf { it.mcpDelegation != null }?.let {
+                try {
+                    checkMcpTask(it)
+                } catch (_: McpAutomationException) {
+                    throw CancellationException("synchronization authorization changed")
+                }
             }
         }
 
@@ -1880,6 +1919,7 @@ class SyncState(
                 }
             } ?: return
             conditionRun?.published = true
+            task.reportMcpResult(persisted.second, conditionsLost.isNotEmpty())
             val retainedRunIds = withContext(Dispatchers.Default) { taskStore.loadRuns(task.id).take(RUN_HISTORY_LIMIT).mapTo(mutableSetOf()) { it.runId } }
             if (retainedRunIds.isNotEmpty()) try { localStore?.pruneRunDetails(task.id, task.ownerDeviceId, retainedRunIds) }
             catch (cancelled: CancellationException) { throw cancelled }

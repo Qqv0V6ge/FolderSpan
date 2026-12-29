@@ -27,6 +27,7 @@ data class WebUiDownloadCapability(
     val conflictModes: Boolean = false,
     val sourceProbe: Boolean = false,
     val cloudDestinations: Boolean = false,
+    val mcpLeaseVersion: Int = 0,
 )
 
 @Serializable

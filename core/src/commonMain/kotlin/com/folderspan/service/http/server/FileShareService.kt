@@ -13,6 +13,8 @@ enum class SocketClientIPEnum {
  */
 expect suspend fun startFileShareService()
 
+internal expect val managedDeviceListener: ManagedShareListener
+
 /**
  * 获取本机 IP 地址列表。
  *

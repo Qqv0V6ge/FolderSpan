@@ -2,10 +2,19 @@ package com.folderspan.service.mcp.file
 
 import com.folderspan.data.StatusEnum
 import com.folderspan.data.file.FileProtocol
+import com.folderspan.service.mcp.auth.McpAccessDecision
+import com.folderspan.service.mcp.auth.McpActions
+import com.folderspan.service.mcp.auth.McpAccessPolicy
+import com.folderspan.service.mcp.auth.McpAccessRule
+import com.folderspan.service.mcp.auth.McpTokenPrincipal
+import com.folderspan.service.mcp.auth.McpTokenScope
+import com.folderspan.service.mcp.automation.McpAutomationException
 import com.folderspan.service.mcp.automation.McpDeviceShareDto
 import com.folderspan.service.mcp.automation.McpFileFacade
 import com.folderspan.service.mcp.automation.McpFileSharing
 import com.folderspan.service.mcp.automation.McpLinkShareDto
+import com.folderspan.service.mcp.tools.failurePage
+import com.folderspan.service.mcp.tools.retrySelected
 import com.folderspan.ui.state.main.TaskState
 import com.folderspan.ui.state.main.TaskType
 import com.folderspan.ui.state.main.TestTaskFailureResultStore
@@ -15,6 +24,11 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -156,6 +170,216 @@ class FileGatewayTransferCoordinatorTest {
         assertEquals("scoped", source.fileBytes("/scoped.txt")?.decodeToString())
     }
 
+    private fun limitedPrincipal(vararg extra: McpAccessRule) = McpTokenPrincipal(
+        "owner", "File manager", setOf(McpTokenScope.FilesRead, McpTokenScope.FilesWrite),
+        McpAccessPolicy(listOf(
+            McpAccessRule("files.read", "source", McpAccessDecision.Allow, "Device", "/"),
+            McpAccessRule("files.create", "target", McpAccessDecision.Allow, "Network", "/"),
+            *extra,
+        )),
+        generation = 3L,
+    )
+
+    private val mayDelete = McpAccessRule("files.delete", "source", McpAccessDecision.Allow, "Device", "/")
+
+    @Test
+    fun delegatedMoveChecksAllActionsBeforeAdmittingOrWriting() = runTest {
+        val source = MemoryGateway(FileEndpointRef(FileProtocol.Device, "source")).apply {
+            putFile("/item.txt", "one".encodeToByteArray())
+        }
+        val target = MemoryGateway(FileEndpointRef(FileProtocol.Network, "target")).apply {
+            putFile("/item.txt", "two".encodeToByteArray())
+        }
+        val state = TaskState(TestTaskFailureResultStore(), TestTaskRuntimePersistenceStore())
+        val submitter = FileGatewayTaskSubmitter(state, FileGatewayTransferCoordinator(resolverFor(source, target)), backgroundScope)
+        val allowOverwrite = McpAccessRule("files.overwrite", "target", McpAccessDecision.Ask, "Network", "/")
+        val clients = listOf(
+            limitedPrincipal() to "permission_denied",
+            limitedPrincipal(mayDelete.copy(decision = McpAccessDecision.Ask)) to "approval_required",
+            limitedPrincipal(mayDelete, allowOverwrite) to "approval_required",
+        )
+        for ((client, code) in clients) {
+            val error = assertFailsWith<McpAutomationException> {
+                submitter.submitAuthorizedMove(
+                    listOf(FileLocator(source.endpoint, "/item.txt")), FileLocator(target.endpoint, "/"),
+                    FileConflictPolicy.Overwrite, McpTransferGrant(client) { client },
+                )
+            }
+            assertEquals(code, error.code)
+        }
+        assertEquals(0, source.readCalls)
+        assertEquals(0, source.deleteCalls)
+        assertEquals("two", target.fileBytes("/item.txt")?.decodeToString())
+    }
+
+    @Test
+    fun revocationAfterCopyProtectsSourceAndDisablesUnscopedRetry() = runTest {
+        val source = MemoryGateway(FileEndpointRef(FileProtocol.Device, "source")).apply {
+            putFile("/item.txt", "payload".encodeToByteArray())
+        }
+        val target = MemoryGateway(FileEndpointRef(FileProtocol.Network, "target"))
+        val state = TaskState(TestTaskFailureResultStore(), TestTaskRuntimePersistenceStore())
+        val submitter = FileGatewayTaskSubmitter(state, FileGatewayTransferCoordinator(resolverFor(source, target)), backgroundScope)
+        val client = limitedPrincipal(mayDelete)
+        val grant = McpTransferGrant(client) { if (target.fileBytes("/item.txt") == null) client else null }
+        val key = submitter.submitAuthorizedMove(
+            listOf(FileLocator(source.endpoint, "/item.txt")), FileLocator(target.endpoint, "/"), FileConflictPolicy.Error, grant,
+        )
+        withTimeout(3_000) { while (state.getTask(key)?.status != StatusEnum.FAILURE) yield() }
+        assertEquals("payload", target.fileBytes("/item.txt")?.decodeToString())
+        assertEquals("payload", source.fileBytes("/item.txt")?.decodeToString())
+        assertEquals(0, source.deleteCalls)
+        assertFalse(submitter.retryDeleteSources(key))
+        assertFailsWith<McpAutomationException> { submitter.retryAuthorizedDeleteSources(key, grant) }
+        val replacement = client.copy(generation = client.generation + 1)
+        assertFalse(submitter.retryAuthorizedDeleteSources(key, McpTransferGrant(replacement) { replacement }))
+        assertEquals(0, source.deleteCalls)
+    }
+
+    @Test
+    fun authorizedRetryChecksSourceVersionAndDoesNotCopyAgain() = runTest {
+        val source = MemoryGateway(FileEndpointRef(FileProtocol.Device, "source")).apply {
+            putFile("/item.txt", "payload".encodeToByteArray())
+            failDeletes = true
+        }
+        val target = MemoryGateway(FileEndpointRef(FileProtocol.Network, "target"))
+        val client = limitedPrincipal(mayDelete)
+        val transfer = FileGatewayTransferCoordinator(resolverFor(source, target), delegation = McpTransferGrant(client) { client })
+        val first = transfer.move(listOf(FileLocator(source.endpoint, "/item.txt")), FileLocator(target.endpoint, "/"))
+        assertEquals(1, first.sourceDeleteFailedCount)
+        source.failDeletes = false
+        source.putFile("/item.txt", "edited".encodeToByteArray())
+        val retry = transfer.retryDeleteSources(first)
+        assertEquals(1, retry.sourceDeleteFailedCount)
+        assertEquals("edited", source.fileBytes("/item.txt")?.decodeToString())
+        assertEquals("payload", target.fileBytes("/item.txt")?.decodeToString())
+        assertEquals(1, source.readCalls)
+    }
+
+    @Test
+    fun delegatedCleanupDoesNotDeleteChangedOrUnownedTargets() = runTest {
+        val source = MemoryGateway(FileEndpointRef(FileProtocol.Device, "source")).apply {
+            putFile("/item.txt", "payload".encodeToByteArray())
+        }
+        val target = MemoryGateway(FileEndpointRef(FileProtocol.Network, "target"))
+        val client = limitedPrincipal()
+        val transfer = FileGatewayTransferCoordinator(
+            resolverFor(source, target), chunkBytes = 2,
+            delegation = McpTransferGrant(client) { if (source.readCalls == 0) client else null },
+        )
+        val result = transfer.copy(listOf(FileLocator(source.endpoint, "/item.txt")), FileLocator(target.endpoint, "/"))
+        assertEquals(1, result.failedCount)
+        assertEquals("permission_denied", result.items.single().errorCode)
+        assertEquals(0, target.deleteCalls)
+        assertEquals(0, target.maxWriteBytes)
+    }
+
+    @Test
+    fun transferApprovalRequiresAnUnchangedPlanAndCanExecuteOnlyOnce() = runTest {
+        val source = MemoryGateway(FileEndpointRef(FileProtocol.Device, "source")).apply {
+            putFile("/one", "A".encodeToByteArray())
+            putFile("/two", "B".encodeToByteArray())
+        }
+        val target = MemoryGateway(FileEndpointRef(FileProtocol.Network, "target"))
+        val state = TaskState(TestTaskFailureResultStore(), TestTaskRuntimePersistenceStore())
+        val submitter = FileGatewayTaskSubmitter(state, FileGatewayTransferCoordinator(resolverFor(source, target)), backgroundScope)
+        val caller = limitedPrincipal(
+            mayDelete.copy(decision = McpAccessDecision.Ask),
+            McpAccessRule("files.list", "source", McpAccessDecision.Allow, "Device", "/"),
+            McpAccessRule("files.list", "target", McpAccessDecision.Allow, "Network", "/"),
+        )
+        val grant = McpTransferGrant(caller) { caller }
+        suspend fun prepare() = submitter.prepareTransferApproval(
+            caller, listOf(FileLocator(source.endpoint, "/one"), FileLocator(source.endpoint, "/two")),
+            FileLocator(target.endpoint, "/"), move = true, policy = FileConflictPolicy.Error,
+        )
+        val stale = prepare()
+        source.metadataTime++
+        assertEquals("conflict", assertFailsWith<McpAutomationException> { submitter.submitApproved(stale, grant) }.code)
+        assertEquals(0, source.readCalls)
+        assertEquals(0, source.deleteCalls)
+        assertEquals(0, target.maxWriteBytes)
+        val approved = prepare()
+        assertTrue(approved.version != stale.version)
+        assertTrue(approved.summary.contains("/one") && approved.summary.contains("/two"))
+        val key = submitter.submitApproved(approved, grant)
+        withTimeout(3_000) { while (state.getTask(key)?.status != StatusEnum.SUCCESS) yield() }
+        assertEquals("A", target.fileBytes("/one")?.decodeToString())
+        assertEquals("B", target.fileBytes("/two")?.decodeToString())
+        assertEquals(2, source.deleteCalls)
+        assertFailsWith<McpAutomationException> { submitter.submitApproved(approved, grant) }
+        assertEquals(2, source.deleteCalls)
+    }
+
+    @Test
+    fun directoryApprovalCannotAdoptNewChildrenOrUnverifiableFiles() = runTest {
+        val source = MemoryGateway(FileEndpointRef(FileProtocol.Device, "source")).apply {
+            putDirectory("/photos")
+            putFile("/photos/one", "A".encodeToByteArray())
+        }
+        val state = TaskState(TestTaskFailureResultStore(), TestTaskRuntimePersistenceStore())
+        val submitter = FileGatewayTaskSubmitter(state, FileGatewayTransferCoordinator(resolverFor(source)), backgroundScope)
+        val caller = limitedPrincipal(
+            mayDelete.copy(decision = McpAccessDecision.Ask),
+            McpAccessRule("files.list", "source", McpAccessDecision.Allow, "Device", "/"),
+        )
+        suspend fun prepare() = submitter.prepareTransferApproval(
+            caller, listOf(FileLocator(source.endpoint, "/photos")), null, false, FileConflictPolicy.Error,
+        )
+        val plan = prepare()
+        source.putFile("/photos/two", "B".encodeToByteArray())
+        assertFailsWith<McpAutomationException> { submitter.submitApproved(plan, McpTransferGrant(caller) { caller }) }
+        source.metadataTime = 0
+        assertEquals("unsupported", assertFailsWith<McpAutomationException> { prepare() }.code)
+        assertEquals(0, source.deleteCalls)
+    }
+
+    @Test
+    fun retryOneFailedDeleteStagePreservesOtherFailuresAndSkipsDuplicatingWork() = runTest {
+        val source = MemoryGateway(FileEndpointRef(FileProtocol.Device, "source")).apply {
+            putFile("/one", "A".encodeToByteArray())
+            putFile("/two", "B".encodeToByteArray())
+            failDeletes = true
+        }
+        val target = MemoryGateway(FileEndpointRef(FileProtocol.Network, "target"))
+        val tasks = TaskState(TestTaskFailureResultStore(), TestTaskRuntimePersistenceStore())
+        val submitter = FileGatewayTaskSubmitter(tasks, FileGatewayTransferCoordinator(resolverFor(source, target)), backgroundScope)
+        val client = limitedPrincipal(
+            mayDelete, McpAccessRule("tasks.failures", "own", McpAccessDecision.Allow),
+            McpAccessRule("tasks.retry", "own", McpAccessDecision.Allow),
+        ).copy(scopes = McpActions.legacyScopes + setOf(McpTokenScope.TasksRetry, McpTokenScope.TasksFailures))
+        val key = submitter.submitAuthorizedMove(
+            listOf(FileLocator(source.endpoint, "/one"), FileLocator(source.endpoint, "/two")),
+            FileLocator(target.endpoint, "/"), FileConflictPolicy.Error, McpTransferGrant(client) { client },
+        )
+        withTimeout(3_000) { while (tasks.getTask(key)?.status != StatusEnum.FAILURE) yield() }
+        val until = kotlin.time.Clock.System.now().toEpochMilliseconds() + 1L
+        val failures = client.failurePage(tasks, buildJsonObject {
+            put("from", until - 3L * 24 * 60 * 60 * 1000)
+            put("until", until)
+            put("status", "source_delete_failed")
+        }).items
+        assertEquals(2, failures.size)
+        source.failDeletes = false
+        fun selections(item: String) = buildJsonArray {
+            add(buildJsonObject {
+                put("taskId", key)
+                put("itemIds", buildJsonArray { add(item) })
+            })
+        }
+        val selection = selections(failures.first().itemId)
+        val first = client.retrySelected(tasks, submitter, selection) { client }
+        assertEquals("queued", first.single().status)
+        withTimeout(3_000) { while (tasks.getTask(key)?.status != StatusEnum.FAILURE) yield() }
+        val remaining = client.failurePage(tasks, JsonObject(emptyMap())).items.single()
+        assertEquals("invalid_state", client.retrySelected(tasks, submitter, selection) { client }.single().code)
+        assertEquals("queued", client.retrySelected(tasks, submitter, selections(remaining.itemId)) { client }.single().status)
+        withTimeout(3_000) { while (tasks.getTask(key)?.status != StatusEnum.SUCCESS) yield() }
+        assertEquals(2, source.readCalls)
+        assertEquals("A", target.fileBytes("/one")?.decodeToString())
+        assertEquals("B", target.fileBytes("/two")?.decodeToString())
+    }
+
     @Test
     fun taskSubmitterRejectsProtectedLocalPathBeforeTaskCreation() = runTest {
         val share = MemoryGateway(FileEndpointRef(FileProtocol.Share, "share"))
@@ -229,6 +453,7 @@ private class MemoryGateway(
     var readCalls = 0
     var deleteCalls = 0
     var maxWriteBytes = 0
+    var metadataTime = 10L
 
     fun putFile(path: String, bytes: ByteArray) {
         files[path] = bytes
@@ -256,7 +481,7 @@ private class MemoryGateway(
         when {
             path in directories -> entry(path, true, 0L)
             path in files -> entry(path, false, files.getValue(path).size.toLong())
-            else -> error("not found")
+            else -> throw FileEndpointException(FileEndpointErrorCode.NotFound, "file not found")
         }
     }
 
@@ -300,9 +525,9 @@ private class MemoryGateway(
         path = path,
         isDirectory = directory,
         mimeType = "",
-        size = size,
+        size = if (directory) -1L else size,
         createdAt = 0L,
-        updatedAt = 0L,
+        updatedAt = metadataTime,
         endpoint = endpoint,
         permissions = permissions,
         isHidden = false,

@@ -197,6 +197,96 @@ class UrlDownloadRecordStoreTest {
     }
 
     @Test
+    fun rollbackReaderCannotActivateDelegatedWorkOrDiscardItAsHistory() = withStoreDirectory { directory ->
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        DownloadDatabase.Schema.create(driver)
+        val raw = DownloadDatabase(driver).downloadsQueries
+        val sources = UrlDownloadSourceStore(null)
+        val store = UrlDownloadRecordStore(fileSystem, directory, sources, driver)
+        val lease = McpDownloadLease("a".repeat(64), 3, "c".repeat(32), Long.MAX_VALUE, "https://example.test:443", false)
+        try {
+            val ordinary = store.create(1L, target, false, source)
+            val delegated = store.create(2L, target, false, source, lease)
+            assertEquals("WaitingToStart", raw.task(1L).executeAsOne().status)
+            fun checkLegacyView() {
+                val row = raw.task(2L).executeAsOne()
+                val legacy = delegated.copy(status = UrlDownloadStatus.valueOf(row.status),
+                    phase = UrlDownloadPhase.valueOf(row.phase), mcpLease = null)
+                assertEquals(UrlDownloadStatus.Cancelled, legacy.afterRestart().status)
+                for (action in listOf(UrlDownloadAction.Start, UrlDownloadAction.Resume, UrlDownloadAction.Dispatch,
+                    UrlDownloadAction.ConfirmRestart, UrlDownloadAction.BeginPublication, UrlDownloadAction.PublicationAbsent)) {
+                    assertNull(legacy.transition(action), action.name)
+                }
+                assertNull(row.history_order)
+                assertTrue(raw.pendingCleanup().executeAsList().isEmpty())
+                assertEquals(0L, store.historyCounts().cancelled)
+            }
+            checkLegacyView()
+            assertEquals(delegated, store.find(2L))
+            assertNotNull(store.transition(2L, UrlDownloadAction.Start))
+            assertNotNull(store.transition(2L, UrlDownloadAction.Dispatch))
+            checkLegacyView()
+            val recovered = store.restore()
+            assertEquals(ordinary, recovered.single { it.id == 1L })
+            assertEquals(UrlDownloadStatus.Paused, recovered.single { it.id == 2L }.status)
+            assertNotNull(store.transition(2L, UrlDownloadAction.Resume))
+            assertNotNull(store.transition(2L, UrlDownloadAction.Dispatch))
+            assertNotNull(store.transition(2L, UrlDownloadAction.SourceVerified))
+            assertNotNull(store.transition(2L, UrlDownloadAction.Dispatch))
+            assertNotNull(store.transition(2L, UrlDownloadAction.BeginPublication))
+            checkLegacyView()
+            val verify = store.restore().single { it.id == 2L }
+            assertEquals(UrlDownloadStatus.NeedsVerification, verify.status)
+            assertEquals(lease, verify.mcpLease)
+            checkLegacyView()
+            assertNotNull(store.transition(2L, UrlDownloadAction.PublicationConfirmed))
+            assertEquals(UrlDownloadStatus.Completed, store.find(2L)?.status)
+            assertEquals(1L, store.historyCounts().completed)
+            assertEquals(0L, store.historyCounts().cancelled)
+        } finally {
+            store.close()
+        }
+    }
+
+    @Test
+    fun previewDownloadsKeepTheirIdentityWhenTheCompatibilityGuardIsApplied() = withStoreDirectory { directory ->
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        DownloadDatabase.Schema.create(driver)
+        val sources = UrlDownloadSourceStore(null)
+        val initial = UrlDownloadRecordStore(fileSystem, directory, sources, driver)
+        val grant = McpDownloadLease("a".repeat(64), 4, "b".repeat(32), Long.MAX_VALUE, "https://example.test:443", false)
+        val ordinary = initial.create(1L, target, false, source)
+        val scenarios = listOf(UrlDownloadStatus.WaitingToStart, UrlDownloadStatus.Queued, UrlDownloadStatus.Running,
+            UrlDownloadStatus.Paused, UrlDownloadStatus.Publishing)
+        val expected = scenarios.mapIndexed { index, status ->
+            val id = 9L + index
+            val phase = if (status == UrlDownloadStatus.Publishing) UrlDownloadPhase.Delivery else UrlDownloadPhase.Download
+            val lease = grant.copy(leaseId = id.toString().padStart(32, '0'))
+            val draft = initial.create(id, target, false, source, lease)
+            // Earlier preview builds saved the real status and the plain lease JSON.
+            driver.execute(null, "UPDATE download_task SET status='${status.name}', phase='${phase.name}', " +
+                "mcp_lease=substr(mcp_lease, instr(mcp_lease, ':') + 1) WHERE id=$id", 0)
+            draft.copy(status = status, phase = phase).afterRestart()
+        }
+        initial.create(18L, target, false, source, grant)
+        driver.execute(null, "UPDATE download_task SET status='Queued', mcp_lease='{invalid' WHERE id=18", 0)
+        try {
+            repeat(2) {
+                val reopened = UrlDownloadRecordStore(fileSystem, directory, sources, driver)
+                for (record in expected) {
+                    assertEquals(record, reopened.findLease(assertNotNull(record.mcpLease).leaseId))
+                    assertEquals("Cancelled", DownloadDatabase(driver).downloadsQueries.task(record.id).executeAsOne().status)
+                }
+                assertEquals(listOf(ordinary) + expected, reopened.restore())
+                assertNull(reopened.find(18L))
+                assertNotNull(DownloadDatabase(driver).downloadsQueries.task(18L).executeAsOneOrNull())
+            }
+        } finally {
+            initial.close()
+        }
+    }
+
+    @Test
     fun historyUsesStableCursorsAndFiltersAcrossTenThousandRecords() = withStoreDirectory { directory ->
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
         DownloadDatabase.Schema.create(driver)

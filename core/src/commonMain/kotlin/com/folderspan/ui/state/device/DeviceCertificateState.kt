@@ -33,6 +33,15 @@ class DeviceCertificateState(private val database: FolderSpanDatabase) {
 
     private val authState = MutableStateFlow(AuthState())
 
+    internal fun deviceIdsForRoles(roleIds: Set<Long>): Set<String>? {
+        val state = authState.value
+        val devices = mutableSetOf<String>()
+        for ((token, role) in state.permissions) {
+            if (role in roleIds) devices += state.tokenDeviceIds[token] ?: return null
+        }
+        return devices
+    }
+
     internal fun observeTokenValidity(token: String): Flow<Boolean> =
         authState.map { it.permissions.containsKey(token) }.distinctUntilChanged()
 

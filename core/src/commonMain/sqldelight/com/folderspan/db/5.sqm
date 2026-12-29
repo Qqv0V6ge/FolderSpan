@@ -1,0 +1,80 @@
+-- 早期 v2.1 副本的版本 4、5 分别可能缺少附件或 MCP 表。
+-- 旧版只维护令牌代次，已有细粒度策略不得被默认策略覆盖。
+CREATE TABLE IF NOT EXISTS DeviceConversationAttachment (
+    localId INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    peerDeviceId TEXT NOT NULL,
+    direction TEXT NOT NULL CHECK (direction IN ('Incoming', 'Outgoing')),
+    batchId TEXT NOT NULL,
+    itemId TEXT NOT NULL,
+    name TEXT NOT NULL,
+    size INTEGER NOT NULL CHECK (size >= 0),
+    status TEXT NOT NULL,
+    localPath TEXT,
+    modifiedAtMillis INTEGER,
+    sha256 TEXT,
+    taskKey INTEGER,
+    bytesTransferred INTEGER NOT NULL CHECK (bytesTransferred BETWEEN 0 AND size),
+    eventSequence INTEGER NOT NULL CHECK (eventSequence >= 0),
+    sentAtMillis INTEGER NOT NULL,
+    isRead INTEGER NOT NULL,
+    UNIQUE (peerDeviceId, direction, batchId, itemId)
+);
+
+CREATE INDEX IF NOT EXISTS DeviceConversationAttachment_peer_page_idx
+ON DeviceConversationAttachment(peerDeviceId, sentAtMillis DESC, localId ASC);
+
+-- 附件使用负游标，旧消息的本地编号与翻页顺序保持不变。
+CREATE VIEW IF NOT EXISTS DeviceTimeline AS
+SELECT localId, peerDeviceId, sentAtMillis, body FROM DeviceMessage
+UNION ALL
+SELECT -localId AS localId, peerDeviceId, sentAtMillis, name AS body
+FROM DeviceConversationAttachment;
+
+CREATE TABLE IF NOT EXISTS McpTokenPolicy (
+    tokenLookupId TEXT NOT NULL PRIMARY KEY,
+    generation INTEGER NOT NULL,
+    policyJson TEXT NOT NULL,
+    FOREIGN KEY (tokenLookupId) REFERENCES McpToken(lookupId) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS McpTokenGeneration (
+    tokenLookupId TEXT NOT NULL PRIMARY KEY,
+    generation INTEGER NOT NULL,
+    lastInvalidation INTEGER NOT NULL,
+    FOREIGN KEY (tokenLookupId) REFERENCES McpToken(lookupId) ON DELETE CASCADE
+);
+
+INSERT OR IGNORE INTO McpTokenPolicy (tokenLookupId, generation, policyJson)
+SELECT t.lookupId, COALESCE(g.generation, 0), '{"legacy":true}'
+FROM McpToken AS t LEFT JOIN McpTokenGeneration AS g ON t.lookupId = g.tokenLookupId;
+
+CREATE TABLE IF NOT EXISTS McpOperation (
+    operationId TEXT NOT NULL PRIMARY KEY,
+    tokenLookupId TEXT NOT NULL,
+    generation INTEGER NOT NULL,
+    requestHash TEXT,
+    planHash TEXT NOT NULL,
+    action TEXT NOT NULL,
+    status TEXT NOT NULL,
+    createdAt INTEGER NOT NULL,
+    updatedAt INTEGER NOT NULL,
+    expiresAt INTEGER,
+    detailsJson TEXT NOT NULL,
+    UNIQUE(tokenLookupId, generation, requestHash)
+);
+
+CREATE INDEX IF NOT EXISTS McpOperationOwner ON McpOperation(tokenLookupId, generation, createdAt, operationId);
+CREATE INDEX IF NOT EXISTS McpOperationExpiry ON McpOperation(expiresAt);
+CREATE INDEX IF NOT EXISTS McpOperationUpdated ON McpOperation(updatedAt);
+
+CREATE TABLE IF NOT EXISTS McpOperationLog (
+    eventId INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    operationId TEXT NOT NULL,
+    tokenLookupId TEXT NOT NULL,
+    action TEXT NOT NULL,
+    status TEXT NOT NULL,
+    createdAt INTEGER NOT NULL,
+    code TEXT
+);
+
+CREATE INDEX IF NOT EXISTS McpOperationLogTime ON McpOperationLog(createdAt, eventId);

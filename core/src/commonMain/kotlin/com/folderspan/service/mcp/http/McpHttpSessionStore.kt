@@ -46,6 +46,23 @@ class McpHttpSessionStore(
         sessions[id]?.tokenLookupId == tokenLookupId
     }
 
+    suspend fun attachSse(id: String, tokenLookupId: String): Boolean = mutex.withLock {
+        pruneLocked()
+        val session = sessions[id]?.takeIf { item -> item.tokenLookupId == tokenLookupId } ?: return@withLock false
+        if (session.sseAttached) return@withLock false
+        // A disconnected client can drop the response before the stream writer starts.
+        if (sessions.values.count { it.sseAttached } >= McpHttpRequestHandler.MAX_CONCURRENT_SSE_STREAMS) {
+            throw McpHttpCapacityException("server SSE stream limit reached")
+        }
+        session.sseAttached = true
+        session.lastAccessAt = nowMillis()
+        true
+    }
+
+    suspend fun detachSse(id: String, tokenLookupId: String) = mutex.withLock {
+        sessions[id]?.takeIf { item -> item.tokenLookupId == tokenLookupId }?.sseAttached = false
+    }
+
     suspend fun clear() = mutex.withLock { sessions.clear() }
 
     private fun pruneLocked() {

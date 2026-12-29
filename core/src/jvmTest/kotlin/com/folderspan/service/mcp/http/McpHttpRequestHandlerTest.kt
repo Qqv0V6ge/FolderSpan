@@ -5,6 +5,7 @@ import com.folderspan.service.http.server.linkshare.LinkShareHttpRequest
 import com.folderspan.service.http.server.linkshare.LinkShareHttpRequestBody
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponse
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponseBody
+import com.folderspan.service.http.server.linkshare.LinkShareHttpResponseBodyWriter
 import com.folderspan.service.mcp.auth.McpTokenRepository
 import com.folderspan.service.mcp.auth.McpTokenScope
 import com.folderspan.service.mcp.protocol.MCP_HEADER_PROTOCOL_VERSION
@@ -14,6 +15,11 @@ import com.folderspan.service.mcp.protocol.McpToolDefinition
 import com.folderspan.service.mcp.protocol.RawMcpStreamableHttpTransport
 import com.folderspan.service.mcp.tools.McpRegisteredTool
 import com.folderspan.service.mcp.tools.McpToolRegistry
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -30,7 +36,7 @@ import kotlin.test.assertTrue
 
 class McpHttpRequestHandlerTest {
     private val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
-    private val repository = McpTokenRepository(createMcpHttpTestDatabase(driver))
+    private val repository = McpTokenRepository(createMcpHttpTestDatabase(driver), driver = driver)
     private val registry = McpToolRegistry(
         tools = listOf(
             McpRegisteredTool(
@@ -57,12 +63,14 @@ class McpHttpRequestHandlerTest {
             ),
         )
     )
+    private var now = 1_000L
     private val handler = McpHttpRequestHandler(
         tokenRepository = repository,
         transport = RawMcpStreamableHttpTransport(registry, "test"),
-            securityPolicy = McpHttpSecurityPolicy(
-                allowedHostProvider = McpAllowedHostProvider { setOf("192.168.1.20") },
-            ),
+        securityPolicy = McpHttpSecurityPolicy(
+            allowedHostProvider = McpAllowedHostProvider { setOf("192.168.1.20") },
+        ),
+        sessions = McpHttpSessionStore { now },
     )
 
     @AfterTest
@@ -129,6 +137,42 @@ class McpHttpRequestHandlerTest {
     }
 
     @Test
+    fun callerIdentityIsBoundToTheRequestAndRevalidatedBetweenBatchItems() = runTest {
+        val scopes = setOf(McpTokenScope.FilesRead)
+        val first = repository.create("first", scopes)
+        val second = repository.create("second", scopes)
+        val invoked = mutableListOf<String>()
+        registry.register(
+            McpRegisteredTool(
+                definition = McpToolDefinition(
+                    name = "folderspan_observe",
+                    inputSchema = buildJsonObject { put("type", "object") },
+                ),
+                scope = McpTokenScope.FilesRead,
+            ) {
+                invoked += lookupId
+                if (lookupId == first.record.lookupId) repository.setEnabled(lookupId, false)
+                buildJsonObject { put("ok", true) }
+            },
+        )
+        val call = toolCallBody("folderspan_observe")
+        val batch = handler.handle(request("POST", "/mcp/stateless", first.token, "[$call,$call]"))
+        assertTrue(batch.bodyText().contains("permission_denied"))
+        assertFalse(batch.bodyText().contains(first.record.lookupId))
+        assertEquals(401, handler.handle(request("POST", "/mcp/stateless", first.token, call)).statusCode)
+        val initial = handler.handle(request("POST", "/mcp", second.token, initializeBody()))
+        val id = assertNotNull(initial.header(MCP_HEADER_SESSION_ID))
+        handler.handle(request("POST", "/mcp", second.token, """{"jsonrpc":"2.0","method":"notifications/initialized"}""", id))
+        assertTrue(handler.handle(request("POST", "/mcp", second.token, call, id)).bodyText().contains("ok"))
+        repository.setScopes(second.record.lookupId, setOf(McpTokenScope.BookmarksRead))
+        assertFalse(handler.handle(request("POST", "/mcp", second.token, toolsListBody(), id)).bodyText().contains("folderspan_observe"))
+        assertTrue(handler.handle(request("POST", "/mcp", second.token, call, id)).bodyText().contains("permission_denied"))
+        repository.rotate(second.record.lookupId)
+        assertEquals(401, handler.handle(request("POST", "/mcp", second.token, call, id)).statusCode)
+        assertEquals(listOf(first.record.lookupId, second.record.lookupId), invoked)
+    }
+
+    @Test
     fun statelessAndStatefulLifecycleReturnProtocolHeadersAndDeleteSessions() = runTest {
         val token = repository.create("test", setOf(McpTokenScope.FilesRead)).token
         val initialize = initializeBody()
@@ -144,6 +188,7 @@ class McpHttpRequestHandlerTest {
         val sessionId = assertNotNull(initialized.header(MCP_HEADER_SESSION_ID))
         assertEquals(MCP_PROTOCOL_VERSION_2025_11_25, initialized.header(MCP_HEADER_PROTOCOL_VERSION))
 
+        assertEquals(400, handler.handle(request("GET", "/mcp", token, null, sessionId)).statusCode)
         val beforeNotification = handler.handle(
             request("POST", "/mcp", token, toolsListBody(), sessionId = sessionId)
         )
@@ -185,51 +230,120 @@ class McpHttpRequestHandlerTest {
         assertTrue(malformed.bodyText().contains("-32700"))
     }
 
-    private fun request(
-        method: String,
-        path: String,
-        token: String?,
-        body: String?,
-        sessionId: String? = null,
-        host: String = "192.168.1.20:52137",
-        origin: String? = null,
-    ): LinkShareHttpRequest {
-        val headers = buildMap<String, List<String>> {
-            put("Host", listOf(host))
-            token?.let { put("Authorization", listOf("Bearer $it")) }
-            body?.let { put("Content-Type", listOf("application/json")) }
-            sessionId?.let { put(MCP_HEADER_SESSION_ID, listOf(it)) }
-            origin?.let { put("Origin", listOf(it)) }
-        }
-        return LinkShareHttpRequest.from(
-            method = method,
-            rawUri = path,
-            headers = headers,
-            body = body?.encodeToByteArray()?.let { bytes -> LinkShareHttpRequestBody.Bytes(bytes) }
-                ?: LinkShareHttpRequestBody.Empty,
-        )
+    @Test
+    fun sseRechecksPermissionsAndStopsOnExpiryDisableOrRotation() = runTest {
+        val credential = repository.create("stream", setOf(McpTokenScope.FilesRead))
+        val token = credential.token
+        val lookupId = credential.record.lookupId
+        val id = handler.openSession(token)
+        suspend fun get() = handler.handle(request("GET", "/mcp", token, null, id))
+        val stream = McpEventStream(this, get())
+        assertEquals(409, get().statusCode)
+        repository.setScopes(lookupId, setOf(McpTokenScope.BookmarksRead))
+        awaitSseTick()
+        stream.assertNotifications(1)
+        repository.setScopes(lookupId, setOf(McpTokenScope.FavoritesRead))
+        awaitSseTick()
+        stream.assertNotifications(1)
+        stream.job.cancelAndJoin()
+        val reconnected = McpEventStream(this, get())
+        now += McpHttpSessionStore.SESSION_IDLE_TIMEOUT_MS + 1
+        awaitSseTick()
+        assertTrue(reconnected.job.isCompleted)
+        assertEquals(404, get().statusCode)
+
+        val newId = handler.openSession(token)
+        val disabled = McpEventStream(this, handler.handle(request("GET", "/mcp", token, null, newId)))
+        repository.setEnabled(lookupId, false)
+        awaitSseTick()
+        assertTrue(disabled.job.isCompleted)
+        repository.setEnabled(lookupId, true)
+        val rotated = McpEventStream(this, handler.handle(request("GET", "/mcp", token, null, newId)))
+        repository.rotate(lookupId)
+        awaitSseTick()
+        assertTrue(rotated.job.isCompleted)
     }
-
-    private fun initializeBody(): String =
-        """
-        {
-          "jsonrpc":"2.0",
-          "id":1,
-          "method":"initialize",
-          "params":{
-            "protocolVersion":"$MCP_PROTOCOL_VERSION_2025_11_25",
-            "capabilities":{},
-            "clientInfo":{"name":"test","version":"1"}
-          }
-        }
-        """.trimIndent()
-
-    private fun toolsListBody(): String =
-        """{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}"""
-
-    private fun toolCallBody(name: String): String =
-        """{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"$name","arguments":{}}}"""
 }
 
-private fun LinkShareHttpResponse.bodyText(): String =
+internal class McpEventStream(scope: CoroutineScope, response: LinkShareHttpResponse) : LinkShareHttpResponseBodyWriter {
+    private val data = StringBuilder()
+    val job = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+        (response.body as LinkShareHttpResponseBody.Stream).writer.invoke(this@McpEventStream)
+    }
+
+    override suspend fun write(bytes: ByteArray, offset: Int, length: Int) {
+        data.append(bytes.decodeToString(offset, offset + length))
+    }
+
+    override suspend fun flush() = Unit
+
+    fun assertNotifications(count: Int) {
+        val notification = """data: {"jsonrpc":"2.0","method":"notifications/tools/list_changed"}"""
+        assertEquals(List(count) { notification }, data.lines().filter { it.isNotBlank() && !it.startsWith(":") })
+    }
+}
+
+internal suspend fun awaitSseTick() = delay(McpHttpRequestHandler.SSE_KEEPALIVE_SECONDS * 1_000L + 1)
+
+internal suspend fun McpHttpRequestHandler.openSession(
+    token: String,
+    version: String = MCP_PROTOCOL_VERSION_2025_11_25,
+): String {
+    val response = handle(request("POST", "/mcp", token, initializeBody(version)))
+    assertEquals(version, response.header(MCP_HEADER_PROTOCOL_VERSION))
+    assertTrue(response.bodyText().contains("\"listChanged\":true"))
+    val id = assertNotNull(response.header(MCP_HEADER_SESSION_ID))
+    val initialized = """{"jsonrpc":"2.0","method":"notifications/initialized"}"""
+    assertEquals(202, handle(request("POST", "/mcp", token, initialized, id)).statusCode)
+    return id
+}
+
+internal fun request(
+    method: String,
+    path: String,
+    token: String?,
+    body: String?,
+    sessionId: String? = null,
+    host: String = "192.168.1.20:52137",
+    origin: String? = null,
+    protocolVersion: String? = null,
+): LinkShareHttpRequest {
+    val headers = buildMap<String, List<String>> {
+        put("Host", listOf(host))
+        token?.let { put("Authorization", listOf("Bearer $it")) }
+        body?.let { put("Content-Type", listOf("application/json")) }
+        sessionId?.let { put(MCP_HEADER_SESSION_ID, listOf(it)) }
+        protocolVersion?.let { put(MCP_HEADER_PROTOCOL_VERSION, listOf(it)) }
+        origin?.let { put("Origin", listOf(it)) }
+    }
+    return LinkShareHttpRequest.from(
+        method = method,
+        rawUri = path,
+        headers = headers,
+        body = body?.encodeToByteArray()?.let { bytes -> LinkShareHttpRequestBody.Bytes(bytes) }
+            ?: LinkShareHttpRequestBody.Empty,
+    )
+}
+
+internal fun initializeBody(version: String = MCP_PROTOCOL_VERSION_2025_11_25): String =
+    """
+    {
+      "jsonrpc":"2.0",
+      "id":1,
+      "method":"initialize",
+      "params":{
+        "protocolVersion":"$version",
+        "capabilities":{},
+        "clientInfo":{"name":"test","version":"1"}
+      }
+    }
+    """.trimIndent()
+
+internal fun toolsListBody(): String =
+    """{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}"""
+
+internal fun toolCallBody(name: String): String =
+    """{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"$name","arguments":{}}}"""
+
+internal fun LinkShareHttpResponse.bodyText(): String =
     ((body as? LinkShareHttpResponseBody.Bytes)?.bytes ?: byteArrayOf()).decodeToString()

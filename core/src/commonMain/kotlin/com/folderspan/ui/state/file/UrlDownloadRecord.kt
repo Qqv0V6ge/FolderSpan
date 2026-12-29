@@ -133,6 +133,7 @@ internal data class UrlDownloadRecord(
     val publication: UrlDownloadPublicationReceipt? = null,
     val stagingDiscarded: Boolean = false,
     val nameConflict: Boolean = false,
+    val mcpLease: McpDownloadLease? = null,
 ) {
     init {
         require(id > 0)

@@ -9,6 +9,7 @@ import androidx.compose.ui.unit.Density
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.folderspan.data.device.DeviceRole
+import com.folderspan.db.FolderSpanDatabase
 import com.folderspan.di.commonScreenModule
 import com.folderspan.service.createDatabase
 import com.folderspan.test.ChineseLocalizationTest
@@ -21,6 +22,7 @@ import com.folderspan.ui.navigation.toAppRoute
 import com.folderspan.ui.state.device.DeviceRoleState
 import com.folderspan.ui.state.settings.ThemeMode
 import com.folderspan.ui.theme.FolderSpanTheme
+import com.folderspan.utils.DatabaseReady
 import com.folderspan.utils.SettingsUtils
 import com.russhwolf.settings.Settings
 import io.github.skeptick.libres.LibresSettings
@@ -54,6 +56,8 @@ class SettingsSubpageTest : ChineseLocalizationTest() {
     @BeforeTest
     fun setUp() {
         Dispatchers.setMain(StandardTestDispatcher())
+        FolderSpanDatabase.Schema.create(driver)
+        DatabaseReady.markReady()
         SettingsUtils.init(preferences)
         startKoin {
             modules(commonScreenModule, module {

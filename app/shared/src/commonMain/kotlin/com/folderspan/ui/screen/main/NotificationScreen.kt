@@ -46,6 +46,7 @@ import com.folderspan.ui.navigation.AppRoute
 import com.folderspan.ui.navigation.AppRoutePayloadStore
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
+import com.folderspan.ui.screen.mcp.McpApprovalInbox
 import com.folderspan.ui.navigation.currentOrThrow
 import com.folderspan.ui.navigation.pushSafe
 import com.folderspan.ui.navigation.toAppRoute
@@ -329,6 +330,7 @@ internal class LocalNotificationScreen : AppScreenRoute {
                     .padding(paddingValues)
                     .fillMaxSize()
             ) {
+                if (selectedFilter != true) McpApprovalInbox()
                 // 分组过滤按钮
                 SingleChoiceSegmentedButtonRow(
                     modifier = Modifier

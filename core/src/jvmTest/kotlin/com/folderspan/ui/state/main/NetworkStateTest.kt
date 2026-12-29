@@ -2,7 +2,7 @@ package com.folderspan.ui.state.main
 
 import app.cash.sqldelight.ColumnAdapter
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
-import com.folderspan.createSettings
+import com.folderspan.test.createInMemorySettings
 import com.folderspan.data.file.FileFilterSort
 import com.folderspan.data.file.FileFilterType
 import com.folderspan.data.file.FileProtocol
@@ -39,6 +39,29 @@ class NetworkStateTest {
         } finally {
             driver.close()
             java.nio.file.Files.deleteIfExists(file)
+        }
+    }
+
+    @Test
+    fun reopeningASavedEntryCannotReuseItsConnectionIdentity() = runBlocking {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        try {
+            val state = NetworkState(createInMemoryDatabase(driver))
+            SettingsUtils.setWelcomeAgreementAccepted(true)
+            state.addNetwork(Network("bucket", "/", "S3", "example.invalid", "", ""), true)
+            val entry = state.entries.single()
+            state.connectEntry(entry)
+            val first = state.connectedEntries.single()
+            state.connectEntry(entry)
+            kotlin.test.assertSame(first, state.connectedEntries.single())
+            state.connectedEntries.clear()
+            state.connectEntry(entry)
+            val second = state.connectedEntries.single()
+            assertEquals(first, second)
+            kotlin.test.assertNotSame(first, second)
+        } finally {
+            driver.close()
+            SettingsUtils.setWelcomeAgreementAccepted(false)
         }
     }
 
@@ -321,7 +344,7 @@ private fun decryptPassword(password: String): String {
 }
 
 private fun createInMemoryDatabase(driver: JdbcSqliteDriver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)): FolderSpanDatabase {
-    SettingsUtils.init(createSettings())
+    SettingsUtils.init(createInMemorySettings())
     FolderSpanDatabase.Schema.create(driver)
     DatabaseReady.markReady()
 

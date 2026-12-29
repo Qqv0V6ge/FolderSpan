@@ -7,6 +7,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.EncodeDefault
 import com.folderspan.ui.state.file.DownloadConflictMode
+import com.folderspan.ui.state.file.McpDownloadLease
 import com.folderspan.service.http.clipboard.DownloadConnectionResult
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
@@ -49,6 +50,7 @@ internal data class WebUiDownloadAdmission(
     @EncodeDefault(EncodeDefault.Mode.NEVER) val destinationHandle: String? = null,
     @EncodeDefault(EncodeDefault.Mode.NEVER) val destinationContent: WebUiDownloadContent? = null,
     @EncodeDefault(EncodeDefault.Mode.NEVER) val conflictMode: DownloadConflictMode? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val mcpLease: McpDownloadLease? = null,
 )
 
 @Serializable
@@ -70,7 +72,21 @@ internal data class WebUiDownloadStatus(
     val confirmedBytes: Long? = null,
     val totalBytes: Long? = null,
     val confirmedSegments: Int = 0,
+    val mcpLeaseId: String? = null,
+    val mcpLease: McpDownloadLease? = null,
 )
+
+@Serializable
+internal data class DownloadLeaseUpdate(val leaseId: String, val owner: String, val generation: Long, val expiresAt: Long)
+
+internal fun WebUiDownloadStatus.acknowledges(input: WebUiDownloadAdmission): Boolean {
+    val expected = input.mcpLease ?: return mcpLeaseId == null && mcpLease == null
+    val accepted = mcpLease ?: return false
+    // An idempotent POST returns the original deadline. Only the lease endpoint may renew it.
+    return accepted.expiresAt > 0 && mcpLeaseId == expected.leaseId &&
+        accepted == expected.copy(expiresAt = accepted.expiresAt) &&
+        target.endpoint == input.target.endpoint && target.directory == input.target.directory
+}
 
 @Serializable
 internal data class WebUiDownloadPage(val tasks: List<WebUiDownloadStatus>, val nextAfter: String? = null)
@@ -107,6 +123,7 @@ internal class WebUiDownloadClient private constructor(
     val supportsConflictModes: Boolean,
     val supportsSourceProbe: Boolean,
     val supportsCloudDestinations: Boolean,
+    val supportsMcpLeases: Boolean,
 ) {
     val canSubmitSource: Boolean get() = target.protectsDeviceCredentials
 
@@ -156,7 +173,10 @@ internal class WebUiDownloadClient private constructor(
 
     suspend fun get(id: String): WebUiDownloadStatus {
         requireCurrent()
-        return WebUiPlatformClient.get<WebUiDownloadStatus>(path(id)).also { requireCurrent() }
+        return WebUiPlatformClient.get<WebUiDownloadStatus>(path(id)).also {
+            requireCurrent()
+            check(it.id == id && it.mcpLeaseId == it.mcpLease?.leaseId)
+        }
     }
 
     suspend fun testConnection(source: WebUiDownloadSource): DownloadConnectionResult {
@@ -170,15 +190,28 @@ internal class WebUiDownloadClient private constructor(
     suspend fun submit(input: WebUiDownloadAdmission): WebUiDownloadStatus {
         requireCurrent()
         check(canSubmitSource) { "Download links require a protected Runtime connection" }
-        return WebUiPlatformClient.post<WebUiDownloadAdmission, WebUiDownloadStatus>(ROOT, input)
-            .also { requireCurrent() }
+        check(input.mcpLease == null || supportsMcpLeases)
+        return WebUiPlatformClient.post<WebUiDownloadAdmission, WebUiDownloadStatus>(ROOT, input).also {
+            requireCurrent()
+            check(isDownloadId(it.id) && it.acknowledges(input))
+        }
+    }
+
+    suspend fun refreshLease(id: String, lease: McpDownloadLease): Boolean {
+        requireCurrent()
+        check(supportsMcpLeases && canSubmitSource)
+        val status = WebUiPlatformClient.post<DownloadLeaseUpdate, WebUiDownloadStatus>(
+            path(id) + "/lease", DownloadLeaseUpdate(lease.leaseId, lease.owner, lease.generation, lease.expiresAt),
+        )
+        requireCurrent()
+        return status.id == id && status.mcpLeaseId == lease.leaseId && status.mcpLease == lease
     }
 
     suspend fun updateSource(id: String, source: WebUiDownloadSource): WebUiDownloadStatus {
         requireCurrent()
         check(canSubmitSource) { "Download links require a protected Runtime connection" }
         return WebUiPlatformClient.post<WebUiDownloadSource, WebUiDownloadStatus>(path(id) + "/source", source)
-            .also { requireCurrent() }
+            .also { requireCurrent(); check(it.id == id) }
     }
 
     suspend fun control(
@@ -200,6 +233,7 @@ internal class WebUiDownloadClient private constructor(
             WebUiPlatformClient.json.decodeFromString<WebUiDownloadStatus>(response.body.decodeToString())
         }
         requireCurrent()
+        check(status.id == id)
         return status
     }
 
@@ -225,7 +259,7 @@ internal class WebUiDownloadClient private constructor(
             return WebUiDownloadClient(
                 target, connection, capability.destinations, label, capability.requestOptions,
                 capability.maxConnections, capability.conflictModes, capability.sourceProbe,
-                capability.cloudDestinations,
+                capability.cloudDestinations, capability.mcpLeaseVersion == 1,
             )
         }
     }

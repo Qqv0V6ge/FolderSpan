@@ -133,7 +133,11 @@ class NetworkState(private val database: FolderSpanDatabase) {
         return@withCredentialAccess true
     }
 
-    suspend fun addNetwork(network: Network, persist: Boolean) = DataEncryptionKey.withCredentialAccess {
+    suspend fun addNetwork(network: Network, persist: Boolean) {
+        addNetworkEntry(network, persist)
+    }
+
+    internal suspend fun addNetworkEntry(network: Network, persist: Boolean): NetworkEntry = DataEncryptionKey.withCredentialAccess {
         val entry = if (persist) {
             val id = insertNetwork(network)
             NetworkEntry(id = id, network = network, isPersisted = true)
@@ -144,12 +148,14 @@ class NetworkState(private val database: FolderSpanDatabase) {
         if (entry.isPersisted) {
             SyncSnapshotChangeNotifier.onNetworkConfigurationChanged()
         }
+        entry
     }
 
     fun connectEntry(entry: NetworkEntry) {
         if (!SettingsUtils.ensureSoftwareConsent()) return
         if (connectedEntries.any { item -> item.network == entry.network }) return
-        connectedEntries.add(entry)
+        // A saved entry can be reopened. Each connection needs a fresh identity for temporary grants.
+        connectedEntries.add(entry.copy())
     }
 
 
@@ -171,7 +177,7 @@ class NetworkState(private val database: FolderSpanDatabase) {
     private fun updateConnectedEntry(oldEntry: NetworkEntry, newEntry: NetworkEntry) {
         val index = connectedEntries.indexOfFirst { item -> item.id == oldEntry.id }
         if (index >= 0) {
-            connectedEntries[index] = newEntry
+            connectedEntries[index] = newEntry.copy()
         }
     }
 

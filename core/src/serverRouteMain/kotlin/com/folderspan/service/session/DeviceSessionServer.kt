@@ -38,6 +38,7 @@ import com.folderspan.service.data.UpdateBookmarkRequest
 import com.folderspan.service.data.WriteBytesStreamRequest
 import com.folderspan.service.data.toSerializableResult
 import com.folderspan.service.message.DeviceMessageEndpointIdentity
+import com.folderspan.service.data.DeviceTransportType
 import com.folderspan.service.message.DeviceMessageLiveEndpoint
 import com.folderspan.service.message.DeviceMessageTransport
 import com.folderspan.service.message.newDeviceMessageId
@@ -105,6 +106,7 @@ internal sealed interface DeviceSessionServerApprovalContext {
     data object Standard : DeviceSessionServerApprovalContext
 
     class Custom(
+        val messageRoute: DeviceTransportType,
         val authorize: suspend (
             request: DeviceConnectRequest,
             fingerprint: DeviceTokenFingerprint,
@@ -173,10 +175,13 @@ internal class DeviceSessionServer(
     private val controlAssembler = DeviceSessionControlAssembler()
     @Volatile
     private var attachments: DeviceAttachmentSession? = null
+    private val scopedDirectories = ScopedDirectorySession()
+    private val scopedShares = ScopedShareSession()
     private var messageHandler: DeviceSessionMessageHandler? = null
     private var messageEndpointIdentity: DeviceMessageEndpointIdentity? = null
     @Volatile
     private var boundToken: String? = null
+    @Volatile
     private var downloadDeliveryOnly = false
     @Volatile
     private var boundDeviceId: String? = null
@@ -194,6 +199,10 @@ internal class DeviceSessionServer(
     suspend fun run() {
         LogKit.i(AppStrings.ui_device_session_server_start_remote_arg0.format(arg0 = (remoteHost).toString()))
         val job = transport.start(scope)
+        job.invokeOnCompletion {
+            scopedDirectories.close()
+            scopedShares.close()
+        }
         try {
             for (frame in transport.connection.incomingEvents) {
                 handleFrame(frame)
@@ -204,6 +213,8 @@ internal class DeviceSessionServer(
             LogKit.e("device session server failed: ${error.message}", error)
             runCatching { transport.connection.goAway() }
         } finally {
+            scopedDirectories.close()
+            scopedShares.close()
             transferFeedback.close()
             authorizationJob?.cancel()
             LogKit.i(AppStrings.ui_device_session_server_ends_remote_arg0_device_arg1.format(arg0 = (remoteHost).toString(), arg1 = (boundDeviceId).toString()))
@@ -315,6 +326,8 @@ internal class DeviceSessionServer(
             DEVICE_SESSION_RPC_CONNECT -> handleConnect(request)
             DEVICE_SESSION_RPC_THEME -> ok(request, ProtoBufCodec.encode(handleTheme(request.payload)))
             DEVICE_SESSION_RPC_LIST_PATH -> result(request, dispatcher.pathService.list(requireToken(), ProtoBufCodec.decode(request.payload)))
+            DEVICE_SESSION_RPC_SCOPED_DIRECTORY -> scopedDirectories.handle(request)
+            DEVICE_SESSION_RPC_SCOPED_SHARE_READ -> scopedShares.handle(request)
             DEVICE_SESSION_RPC_ROOT_PATHS -> result(request, dispatcher.pathService.rootPaths(requireToken()))
             DEVICE_SESSION_RPC_DIRECTORIES -> result(request, dispatcher.pathService.directories(requireToken()))
             DEVICE_SESSION_RPC_PATH_EXISTS -> result(request, dispatcher.pathService.exists(requireToken(), ProtoBufCodec.decode(request.payload)))
@@ -417,11 +430,24 @@ internal class DeviceSessionServer(
         } else {
             evaluatedResponse
         }
+        var supportsScopedShareRead = false
         if (response.token.isNotBlank()) {
             cleanupMessageEndpoint()
             downloadDeliveryOnly = body.downloadDeliveryOnly
             boundToken = response.token
             boundDeviceId = body.device.id
+            scopedDirectories.bind(
+                body.device.id, response.token, dispatcher.deviceCertificateState,
+                restricted = downloadDeliveryOnly || body.shareNonce.isNotBlank() || response.connectType != DeviceConnectType.APPROVED,
+            ) {
+                !downloadDeliveryOnly && boundToken == response.token && boundDeviceId == body.device.id
+            }
+            supportsScopedShareRead = scopedShares.bind(
+                body.device.id, response.token, dispatcher.deviceCertificateState,
+                restricted = downloadDeliveryOnly || response.connectType != DeviceConnectType.APPROVED,
+            ) {
+                !downloadDeliveryOnly && boundToken == response.token && boundDeviceId == body.device.id
+            }
             authorizationJob?.cancel()
             authorizationJob = scope.launch {
                 dispatcher.deviceCertificateState.observeTokenValidity(response.token).first { valid -> !valid }
@@ -453,6 +479,7 @@ internal class DeviceSessionServer(
             archiveCapabilities = FolderSpanArchiveStreamCapabilities.local(),
             supportsTransferFeedback = !downloadDeliveryOnly,
             supportsAttachments = response.token.isNotBlank() && attachments != null,
+            supportsScopedShareRead = supportsScopedShareRead,
         )
         return DeviceSessionControlResponse(
             requestId = request.requestId,
@@ -586,6 +613,8 @@ internal class DeviceSessionServer(
             peerDeviceId = deviceId,
             transport = DeviceMessageTransport.Session,
             connectionId = newDeviceMessageId(),
+            route = (approvalContext as? DeviceSessionServerApprovalContext.Custom)?.messageRoute
+                ?: DeviceTransportType.Session,
         )
         val handler = DeviceSessionMessageHandler(
             endpointIdentity = identity,

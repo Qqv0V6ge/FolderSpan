@@ -17,11 +17,14 @@ internal actual fun openDownloadDatabaseDriver(directory: Path): SqlDriver {
     val driver = JdbcSqliteDriver("jdbc:sqlite:$path")
     try {
         DownloadDatabase(driver).transaction {
-            val initialized = driver.executeQuery(null, "PRAGMA user_version", { cursor ->
-                QueryResult.Value(cursor.next().value && cursor.getLong(0) == DownloadDatabase.Schema.version)
+            val version = driver.executeQuery(null, "PRAGMA user_version", { cursor ->
+                check(cursor.next().value)
+                QueryResult.Value(checkNotNull(cursor.getLong(0)))
             }, 0).value
-            if (!initialized) {
-                DownloadDatabase.Schema.create(driver)
+            check(version <= DownloadDatabase.Schema.version)
+            if (version != DownloadDatabase.Schema.version) {
+                if (version == 0L) DownloadDatabase.Schema.create(driver)
+                else DownloadDatabase.Schema.migrate(driver, version, DownloadDatabase.Schema.version)
                 driver.execute(null, "PRAGMA user_version = ${DownloadDatabase.Schema.version}", 0)
             }
         }

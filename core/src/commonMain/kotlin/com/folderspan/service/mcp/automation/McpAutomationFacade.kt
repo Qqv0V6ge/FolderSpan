@@ -28,6 +28,7 @@ import com.folderspan.service.mcp.file.FileEndpointException
 import com.folderspan.service.mcp.file.FileEndpointResolver
 import com.folderspan.service.mcp.file.FileEndpointRef
 import com.folderspan.service.mcp.file.FileGatewayTaskSubmitter
+import com.folderspan.service.mcp.file.McpTransferGrant
 import com.folderspan.service.mcp.file.FileLocator
 import com.folderspan.service.mcp.file.FileContentEncoding
 import com.folderspan.service.mcp.file.FileReadResult
@@ -181,6 +182,17 @@ class McpCatalogFacade(
     private val database: FolderSpanDatabase,
     private val resolver: FileEndpointResolver,
 ) {
+    internal suspend fun bookmarkLocator(protocol: FileProtocol, sourceId: String, id: Long): FileLocator? =
+        bookmarks.get(BookmarkScope.of(protocol, sourceId), id)?.let {
+            FileLocator(FileEndpointRef(protocol, sourceId), it.path)
+        }
+
+    internal suspend fun favoriteLocator(id: Long): FileLocator? =
+        database.fileFavoriteQueries.selectAll().executeAsListAwait().firstOrNull { it.id == id }?.toMcpDto()?.locator
+
+    internal suspend fun recentLocators(): Map<Long, FileLocator> =
+        database.fileRecentQueries.selectAll().executeAsListAwait().associate { it.id to it.toMcpDto().locator }
+
     suspend fun listBookmarks(
         protocol: FileProtocol,
         sourceId: String,
@@ -330,7 +342,7 @@ data class McpTaskDto(
     val availableActions: List<String>,
 )
 
-class McpTaskFacade(private val tasks: TaskState) {
+class McpTaskFacade(internal val tasks: TaskState) {
     fun list(cursor: String?, limit: Int?): McpPage<McpTaskDto> = catchingSync {
         McpOpaqueCursor.page(tasks.snapshotTasks().sortedByDescending { item -> item.key }.map(::snapshot), cursor, limit)
     }
@@ -385,7 +397,10 @@ class McpTaskFacade(private val tasks: TaskState) {
             status = task.status.name.lowercase(),
             protocol = task.protocol,
             sourceId = task.protocolId,
-            values = task.values.filterKeys { key -> !key.contains("token", ignoreCase = true) && !key.contains("password", ignoreCase = true) },
+            values = task.values.filterKeys { key ->
+                key != "mcpCaller" && key != "mcpGeneration" &&
+                    !key.contains("token", ignoreCase = true) && !key.contains("password", ignoreCase = true)
+            },
             progressCurrent = task.values["__overall_progress_cur"]?.toLongOrNull()
                 ?: task.values["progressCur"]?.toLongOrNull(),
             progressTotal = task.values["__overall_progress_max"]?.toLongOrNull()
@@ -422,7 +437,7 @@ data class McpDeviceGroups(
 )
 
 class McpDeviceFacade(
-    private val state: DeviceState,
+    internal val state: DeviceState,
 ) {
     suspend fun list(transport: DeviceTransportType): McpDeviceGroups = catchingSuspend {
         groupOnlineDevices(
@@ -471,7 +486,7 @@ data class McpNetworkDto(
     val persisted: Boolean,
 )
 
-class McpNetworkFacade(private val state: NetworkState) {
+class McpNetworkFacade(internal val state: NetworkState) {
     suspend fun list(cursor: String?, limit: Int?): McpPage<McpNetworkDto> = catchingSuspend {
         state.loadPersisted()
         val connected = state.snapshotConnectedEntryIds()
@@ -528,7 +543,7 @@ data class McpSyncTaskDto(
     val pendingState: String = "none",
 )
 
-class McpSyncFacade(private val state: SyncState) {
+class McpSyncFacade(internal val state: SyncState) {
     fun list(cursor: String?, limit: Int?): McpPage<McpSyncTaskDto> = catchingSync {
         McpOpaqueCursor.page(state.snapshotTasks().map(::dto), cursor, limit)
     }
@@ -549,7 +564,7 @@ class McpSyncFacade(private val state: SyncState) {
         dto(accepted)
     }
 
-    private fun dto(task: SyncTask): McpSyncTaskDto {
+    internal fun dto(task: SyncTask): McpSyncTaskDto {
         val owned = state.isTaskOwnedByCurrentDevice(task)
         val pending = when {
             !owned -> "none"
@@ -563,9 +578,9 @@ class McpSyncFacade(private val state: SyncState) {
 }
 
 class McpFileFacade(
-    private val resolver: FileEndpointResolver,
+    internal val resolver: FileEndpointResolver,
     private val reader: FileContentReader,
-    private val submitter: FileGatewayTaskSubmitter,
+    internal val submitter: FileGatewayTaskSubmitter,
     private val sharing: McpFileSharing? = null,
     private val writer: FileContentWriter = FileContentWriter(resolver),
 ) {
@@ -575,18 +590,29 @@ class McpFileFacade(
         gateway.roots().getOrThrow()
     }
 
-    suspend fun list(locator: FileLocator, cursor: String?, limit: Int?): McpPage<FileEndpointEntry> = catchingSuspend {
+    suspend fun list(
+        locator: FileLocator,
+        cursor: String?,
+        limit: Int?,
+        visible: suspend (FileEndpointEntry) -> Boolean = { true },
+    ): McpPage<FileEndpointEntry> = catchingSuspend {
         val offset = McpOpaqueCursor.offset(cursor)
         val pageLimit = McpOpaqueCursor.limit(limit)
         val (gateway, path) = resolver.resolve(locator)
         if (!gateway.permissions.read) throw FileEndpointException(FileEndpointErrorCode.PermissionDenied, "endpoint does not allow reading")
         gateway.openDirectory(path).use { directory ->
+            suspend fun nextVisible(): FileEndpointEntry? {
+                while (true) {
+                    val item = directory.nextEntry() ?: return null
+                    if (visible(item)) return item
+                }
+            }
             repeat(offset) {
-                if (directory.nextEntry() == null) throw McpAutomationException("invalid_argument", "cursor is out of range")
+                if (nextVisible() == null) throw McpAutomationException("invalid_argument", "cursor is out of range")
             }
             val page = ArrayList<FileEndpointEntry>(pageLimit)
-            while (page.size < pageLimit) page.add(directory.nextEntry() ?: break)
-            val hasMore = directory.nextEntry() != null
+            while (page.size < pageLimit) page.add(nextVisible() ?: break)
+            val hasMore = nextVisible() != null
             McpPage(page, McpOpaqueCursor.next(offset, page.size, offset + page.size + if (hasMore) 1 else 0))
         }
     }
@@ -735,8 +761,9 @@ class McpFileFacade(
         mode: FileWriteMode,
         expectedSize: Long?,
         expectedUpdatedAt: Long?,
+        authorizeWrite: (suspend (Boolean, FileEndpointEntry?) -> Unit)? = null,
     ): FileWriteResult = catchingSuspend {
-        writer.write(locator, data, encoding, mode, expectedSize, expectedUpdatedAt).getOrThrow()
+        writer.write(locator, data, encoding, mode, expectedSize, expectedUpdatedAt, authorizeWrite).getOrThrow()
     }
 
     suspend fun createDirectory(locator: FileLocator): FileEndpointEntry = catchingSuspend {
@@ -753,19 +780,25 @@ class McpFileFacade(
         gateway.rename(path, newName).getOrThrow()
     }
 
-    fun copy(sources: List<FileLocator>, target: FileLocator, policy: FileConflictPolicy): Long = catchingSync {
+    suspend fun copy(
+        sources: List<FileLocator>, target: FileLocator, policy: FileConflictPolicy, grant: McpTransferGrant? = null,
+    ): Long = catchingSuspend {
         require(sources.isNotEmpty()) { "sources must not be empty" }
-        submitter.submitCopy(sources, target, policy)
+        if (grant == null) submitter.submitCopy(sources, target, policy)
+        else submitter.submitAuthorizedCopy(sources, target, policy, grant)
     }
 
-    fun move(sources: List<FileLocator>, target: FileLocator, policy: FileConflictPolicy): Long = catchingSync {
+    suspend fun move(
+        sources: List<FileLocator>, target: FileLocator, policy: FileConflictPolicy, grant: McpTransferGrant? = null,
+    ): Long = catchingSuspend {
         require(sources.isNotEmpty()) { "sources must not be empty" }
-        submitter.submitMove(sources, target, policy)
+        if (grant == null) submitter.submitMove(sources, target, policy)
+        else submitter.submitAuthorizedMove(sources, target, policy, grant)
     }
 
-    fun delete(sources: List<FileLocator>): Long = catchingSync {
+    suspend fun delete(sources: List<FileLocator>, grant: McpTransferGrant? = null): Long = catchingSuspend {
         require(sources.isNotEmpty()) { "sources must not be empty" }
-        submitter.submitDelete(sources)
+        if (grant == null) submitter.submitDelete(sources) else submitter.submitAuthorizedDelete(sources, grant)
     }
 
     suspend fun shareLink(
@@ -799,6 +832,7 @@ data class McpLinkShareDto(
     val allowUpload: Boolean,
     val fileCount: Int,
     val tlsFingerprintSha256: String,
+    val shareId: String? = null,
 )
 
 @Serializable
@@ -857,6 +891,7 @@ class McpFileSharingFacade(
             allowUpload = effectiveAllowUpload,
             fileCount = filtered.size,
             tlsFingerprintSha256 = currentDeviceTlsFingerprint(),
+            shareId = ticket.access.managementId,
         )
     }
 

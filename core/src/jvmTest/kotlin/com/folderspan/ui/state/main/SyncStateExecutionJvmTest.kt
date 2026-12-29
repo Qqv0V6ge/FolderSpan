@@ -57,6 +57,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -142,8 +143,11 @@ class SyncStateExecutionJvmTest {
             val facade = McpSyncFacade(sync)
             assertEquals("invalid_state", assertFailsWith<McpAutomationException> { facade.run(task.id) }.code)
             assertEquals("preview_required", facade.list(null, 10).items.single().pendingState)
-            sync.localStore!!.confirmPreview(task.id, syncDefinitionFingerprint(task))
-            sync.refreshSyncAttention(task.id)
+            // The confirmation notice runs asynchronously under the same lock as the UI confirmation.
+            sync.lifecycleMutex.withLock {
+                sync.localStore!!.confirmPreview(task.id, syncDefinitionFingerprint(task))
+                sync.refreshSyncAttention(task.id)
+            }
             facade.run(task.id)
             awaitFinishedRun(sync, task.id)
             assertEquals("pending_deletions", facade.list(null, 10).items.single().pendingState)

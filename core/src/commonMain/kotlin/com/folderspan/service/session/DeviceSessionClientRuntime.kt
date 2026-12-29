@@ -1,6 +1,7 @@
 package com.folderspan.service.session
 
 import com.folderspan.data.main.device.DeviceConnectType
+import com.folderspan.service.data.DeviceTransportType
 import com.folderspan.service.message.DeviceMessageClient
 import com.folderspan.service.message.DeviceMessageEndpointIdentity
 import com.folderspan.service.message.DeviceMessageLiveEndpoint
@@ -25,6 +26,7 @@ internal data class DeviceSessionClientAuthenticationContext(
 internal data class DeviceSessionClientMessagingContext(
     val endpointRegistry: DeviceMessageLiveEndpointRegistry,
     val incomingCoordinator: IncomingDeviceMessageCoordinator,
+    val route: DeviceTransportType = DeviceTransportType.Session,
 )
 
 internal class DeviceSessionClientRuntime internal constructor(
@@ -53,6 +55,7 @@ internal object DeviceSessionClientRuntimeLauncher {
         authentication: DeviceSessionClientAuthenticationContext,
         messaging: DeviceSessionClientMessagingContext? = null,
         sessionPlan: DeviceSessionWindowPlan = DeviceSessionWindowPlan.fromMemory(),
+        allowScopedDirectory: Boolean = true,
     ): DeviceSessionClientRuntime {
         val transport = DeviceSessionTransport(
             channel = channel,
@@ -75,11 +78,15 @@ internal object DeviceSessionClientRuntimeLauncher {
             if (response.supportsTransferFeedback && peer.connection.supportsFeedbackTiming && response.connection.token.isNotBlank()) {
                 transferFeedback = DeviceSessionTransferFeedback(scope, transferStatus, peer.transferActivity(), peer::rpc)
             }
+            val authenticated = authentication.peerDeviceId.isNotBlank() &&
+                response.connection.connectType == DeviceConnectType.APPROVED && response.connection.token.isNotBlank()
             val clients = createDeviceSessionClients(
                 peer = peer,
                 transferStatus = transferStatus,
                 archiveCapabilities = response.archiveCapabilities.normalized(),
                 transferStatusProvider = transferFeedback?.let { it::current },
+                scopedDirectoryAllowed = authenticated && allowScopedDirectory && !response.supportsScopedShareRead,
+                scopedShareAllowed = authenticated && response.supportsScopedShareRead,
             )
             if (
                 response.connection.connectType == DeviceConnectType.APPROVED &&
@@ -90,6 +97,7 @@ internal object DeviceSessionClientRuntimeLauncher {
                     peerDeviceId = authentication.peerDeviceId,
                     endpointRegistry = messaging.endpointRegistry,
                     incomingCoordinator = messaging.incomingCoordinator,
+                    route = messaging.route,
                 )
             }
             peer.setRequestHandler { request ->
@@ -172,11 +180,13 @@ internal class DeviceSessionClientMessageEndpoint private constructor(
             peerDeviceId: String,
             endpointRegistry: DeviceMessageLiveEndpointRegistry,
             incomingCoordinator: IncomingDeviceMessageCoordinator,
+            route: DeviceTransportType,
         ): DeviceSessionClientMessageEndpoint {
             val identity = DeviceMessageEndpointIdentity(
                 peerDeviceId = peerDeviceId,
                 transport = DeviceMessageTransport.Session,
                 connectionId = newDeviceMessageId(),
+                route = route,
             )
             val handler = DeviceSessionMessageHandler(
                 endpointIdentity = identity,
