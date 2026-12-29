@@ -515,6 +515,20 @@ class FileGatewayTaskSubmitter(
         restrictedCoordinator: FileGatewayTransferCoordinator? = null,
     ): Long = submit(TaskType.Move, sources, target, policy, restrictedCoordinator)
 
+    fun submitPluginTransfer(
+        pluginId: String,
+        move: Boolean,
+        sources: List<FileLocator>,
+        target: FileLocator,
+        policy: FileConflictPolicy,
+        restrictedCoordinator: FileGatewayTransferCoordinator,
+        metadata: Map<String, String> = emptyMap(),
+    ): Long {
+        require(pluginId.isNotBlank() && sources.isNotEmpty())
+        return submit(if (move) TaskType.Move else TaskType.Copy, sources, target, policy,
+            restrictedCoordinator = restrictedCoordinator, metadata = metadata + ("pluginSubmitter" to pluginId))
+    }
+
     suspend fun prepareTransferApproval(
         principal: McpTokenPrincipal,
         sources: List<FileLocator>,
@@ -653,9 +667,10 @@ class FileGatewayTaskSubmitter(
         policy: FileConflictPolicy,
         restrictedCoordinator: FileGatewayTransferCoordinator? = null,
         delegation: McpTransferGrant? = null,
+        metadata: Map<String, String> = emptyMap(),
     ): Long {
         rejectProtectedLocalPaths(sources + target)
-        val created = createTask(type, sources, target, policy, delegation)
+        val created = createTask(type, sources, target, policy, delegation, metadata)
         val task = if (restrictedCoordinator == null) created else created.copy(values = created.values + ("pluginDirectoryScoped" to "true"))
         taskState.addOrUpdate(task)
         taskState.registerTaskHandler(task) {
@@ -725,12 +740,14 @@ class FileGatewayTaskSubmitter(
         target: FileLocator?,
         policy: FileConflictPolicy?,
         delegation: McpTransferGrant?,
+        metadata: Map<String, String> = emptyMap(),
     ): Task = Task(
         taskType = type,
         status = StatusEnum.LOADING,
         protocol = target?.endpoint?.protocol ?: sources.firstOrNull()?.endpoint?.protocol ?: FileProtocol.Local,
         protocolId = target?.endpoint?.sourceId ?: sources.firstOrNull()?.endpoint?.sourceId.orEmpty(),
         values = buildMap {
+            putAll(metadata)
             delegation?.let {
                 put("mcpCaller", it.principal.lookupId)
                 put("mcpGeneration", it.principal.generation.toString())
