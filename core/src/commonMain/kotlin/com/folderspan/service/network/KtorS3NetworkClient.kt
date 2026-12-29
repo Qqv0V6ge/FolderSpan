@@ -13,6 +13,7 @@ import io.ktor.http.content.*
 import io.ktor.utils.io.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
@@ -51,9 +52,9 @@ internal class KtorS3NetworkClient(
     override suspend fun close() { client.close() }
 
     internal fun restrictedDirectory(root: String, bound: (NetworkConnectionConfig) -> Boolean): RestrictedNetworkDirectory? {
-        return RestrictedS3Directory.open(network, root, { client.isActive && bound(network) }) { call ->
+        return RestrictedS3Directory.open(network, root, { client.engine.coroutineContext.isActive && bound(network) }) { call ->
             val plan = buildSignedRequestPlan(
-                method = HttpMethod.parse(call.method), key = call.key, query = call.query,
+                method = call.method, key = call.key, query = call.query,
                 extraHeaders = emptyMap(), signedHeaders = call.headers + (HttpHeaders.AcceptEncoding to "identity"),
                 payloadHashOverride = null, bodyBuilder = call.body?.let { bytes -> { setBody(bytes) } },
             )
