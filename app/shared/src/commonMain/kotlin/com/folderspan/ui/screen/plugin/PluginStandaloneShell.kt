@@ -72,7 +72,7 @@ internal fun PluginStandaloneShell(
                 if (accepted && runtimeState == PluginProcessRuntimeState.Ready) {
                     PluginConsentHost(hostId, target, isWindowFocused)
                     PluginFilePickerHost(hostId, target, isWindowFocused)
-                    PluginStandalonePage(target, hostId, isWindowFocused, onCloseContainer, onOpenMainRecovery, onMetadataChanged)
+                    PluginStandalonePage(target, hostId, onCloseContainer, onOpenMainRecovery, onMetadataChanged)
                 } else {
                     val title = AppStrings.plugin_title
                     PluginWindowMetadata(title, title, null, onMetadataChanged)
@@ -171,7 +171,6 @@ private fun PluginWindowMetadata(
 private fun PluginStandalonePage(
     target: PluginWindowTarget,
     hostId: String,
-    isWindowFocused: Boolean,
     onCloseContainer: () -> Unit,
     onOpenMainRecovery: (PluginMainRecoveryRoute) -> Unit,
     onMetadataChanged: (String, String, ByteArray?) -> Unit,
@@ -218,7 +217,6 @@ private fun PluginStandalonePage(
     var context by remember { mutableStateOf<JsonObject?>(null) }
     var reload by remember { mutableIntStateOf(0) }
     var pageOpened by remember(manager, id, page) { mutableStateOf(false) }
-    var lastWindowFocus by remember(manager, id, page) { mutableStateOf<Boolean?>(null) }
     var awaitingFirstFrame by remember(manager, id, page) { mutableStateOf(true) }
     var failure by remember { mutableStateOf<String?>(null) }
     var authorizationFailure by remember(manager, id, page) { mutableStateOf<PluginLicenseFailure?>(null) }
@@ -264,23 +262,6 @@ private fun PluginStandalonePage(
             catch (error: Exception) { failure = pluginHostFailureMessage(error) }
         }
     }
-    LaunchedEffect(manager, id, page, pageOpened, isWindowFocused) {
-        if (!pageOpened || installed?.enabled != true) return@LaunchedEffect
-        val previous = lastWindowFocus
-        lastWindowFocus = isWindowFocused
-        if (previous != null && previous != isWindowFocused) {
-            try {
-                manager.publishPluginEvent(
-                    if (isWindowFocused) "page.restored" else "page.hidden",
-                    buildJsonObject { put("pluginId", id); put("pageId", page) },
-                )
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                // Lifecycle notifications are best effort and never block closing the page.
-            }
-        }
-    }
     val tree = trees[id]?.get(page)
     val runtime = states[id]?.forAuthorizationGeneration(authorizationGeneration).takeIf { pageOpened || it?.authorizationFailure != null }
     val licenseFailure = pluginLicenseFailureForGeneration(authorizationFailure, failureGeneration, authorizationGeneration) ?: runtime?.authorizationFailure
@@ -293,15 +274,9 @@ private fun PluginStandalonePage(
     val pluginViewState = pluginViewStates.getOrPut(routeId) { PluginViewState() }
     pluginViewState.sequence = maxOf(pluginViewState.sequence, eventSequence[0])
     SideEffect { pluginViewStates.keys.retainAll(routeIds.toSet()) }
-    val closeWithRequest: () -> Unit = {
-        scope.launch {
-            runCatching { manager.sendPageCloseRequest(id, page, reason = "user", canPrevent = false) }
-            onCloseContainer()
-        }
-    }
     val back: () -> Unit = {
         if (viewState == PageViewState.Content && pluginOverlays.dismissTop()) Unit
-        else if (routeIds.size == 1) closeWithRequest()
+        else if (routeIds.size == 1) onCloseContainer()
         else scope.launch {
             try {
                 send(buildJsonObject {
@@ -331,7 +306,7 @@ private fun PluginStandalonePage(
         .firstNotNullOfOrNull(images::get)
     PluginWindowMetadata(title, pluginName, icon, onMetadataChanged)
     PluginStandaloneFrame(
-        title, viewState == PageViewState.Content, closeWithRequest, routeIds, back,
+        title, viewState == PageViewState.Content, onCloseContainer, routeIds, back,
         onRetry = if (viewState == PageViewState.Loading) ::requestReload else null,
     ) {
         val foreground = pluginWindowForeground()

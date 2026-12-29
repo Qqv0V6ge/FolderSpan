@@ -9,9 +9,6 @@ import com.folderspan.plugin.PluginRuntimeManager
 import com.folderspan.plugin.PluginStorageCoordinator
 import com.folderspan.runPluginStorageRuntime
 import com.folderspan.utils.LogKit
-import com.folderspan.ui.state.main.DeviceState
-import com.folderspan.ui.state.main.NetworkState
-import com.folderspan.ui.state.main.TaskState
 import com.russhwolf.settings.Settings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -24,17 +21,14 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 
 internal enum class PluginProcessRuntimeState { Waiting, Ready, Unavailable }
 
@@ -47,7 +41,6 @@ internal class PluginProcessRuntimeCoordinator(
     private var runtime: Job? = null
     private var stopped = false
     private val hosts = MutableStateFlow<Map<Any, Boolean>>(emptyMap())
-    val isForeground: Boolean get() = hosts.value.containsValue(true)
     private val foreground = hosts.map { it.containsValue(true) }.distinctUntilChanged()
     private val mutableState = MutableStateFlow(PluginProcessRuntimeState.Waiting)
     val state = mutableState.asStateFlow()
@@ -69,9 +62,9 @@ internal class PluginProcessRuntimeCoordinator(
                         }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
-                    } catch (error: Exception) {
+                    } catch (_: Exception) {
                         mutableState.value = PluginProcessRuntimeState.Unavailable
-                        LogKit.w("Plugin runtime unavailable (${error::class.simpleName}). See plugin management for details.")
+                        LogKit.w("Plugin initialization failed; see plugin management for details")
                     }
                 }
             }
@@ -101,14 +94,9 @@ internal suspend fun runPluginProcessRuntime(
     scheduler: PluginAlarmScheduler,
     storage: PluginStorageCoordinator,
     host: PluginHostApi,
-    taskState: TaskState,
-    deviceState: DeviceState,
-    networkState: NetworkState,
-    fileState: com.folderspan.ui.state.file.FileState,
     foreground: Flow<Boolean>,
     onReady: () -> Unit,
 ) {
-    var hostEvents: PluginHostEventBridge? = null
     try {
         coroutineScope {
             initializeProAuthSession(settings)
@@ -116,27 +104,14 @@ internal suspend fun runPluginProcessRuntime(
             launch { runPluginStorageRuntime(settings, repository, manager, storage, foreground) { storageReady.complete(Unit) } }
             storageReady.await()
             manager.initialize()
-            hostEvents = PluginHostEventBridge(this, manager, taskState, deviceState, networkState,
-                fileRoots = fileState::getRootPaths, systemInfo = host::systemAppearance).also { it.start() }
             development.initialize()
             scheduler.start(this)
-            manager.publishPluginEvent("app.started", buildJsonObject {})
-            launch {
-                foreground.distinctUntilChanged().collect { active ->
-                    hostEvents?.setForeground(active)
-                    manager.publishPluginEvent(
-                        if (active) "app.resumed" else "app.background",
-                        buildJsonObject { put("foreground", active) },
-                    )
-                }
-            }
             onReady()
             awaitCancellation()
         }
     } finally {
         scheduler.stop()
         withContext(NonCancellable) {
-            hostEvents?.stop()
             try {
                 development.close()
             } finally {

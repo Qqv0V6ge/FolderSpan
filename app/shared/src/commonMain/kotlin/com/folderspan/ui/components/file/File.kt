@@ -72,7 +72,6 @@ fun FileCard(
     onLongClick: (() -> Unit)? = null,
     deferTouchLongClick: Boolean = false,
     trailingContent: @Composable (() -> Unit)? = null,
-    extensionContent: @Composable (() -> Unit)? = null,
 ) {
     val selectedContainerColor = when (operationStatus) {
         FileItemOperationStatus.Copy -> colorScheme.primaryContainer
@@ -135,15 +134,12 @@ fun FileCard(
             headlineColor = headlineColor,
             supportingColor = supportingColor
         ),
-        overlineContent = if (file.description.isNotEmpty() || extensionContent != null) {
+        overlineContent = if (file.description.isNotEmpty()) {
             {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    if (file.description.isNotEmpty()) Text(
-                        text = file.description,
-                        modifier = Modifier.clearAndSetSemantics {},
-                    )
-                    extensionContent?.invoke()
-                }
+                Text(
+                    text = file.description,
+                    modifier = Modifier.clearAndSetSemantics {},
+                )
             }
         } else {
 //            if (file.isDirectory && bookmark != null) {
@@ -265,7 +261,6 @@ fun FileGridCard(
     onLongClick: (() -> Unit)? = null,
     deferTouchLongClick: Boolean = false,
     menuContent: @Composable (() -> Unit)? = null,
-    extensionContent: @Composable (() -> Unit)? = null,
 ) {
     val selectedContainerColor = when (operationStatus) {
         FileItemOperationStatus.Copy -> colorScheme.primaryContainer
@@ -373,7 +368,6 @@ fun FileGridCard(
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis
                 )
-                extensionContent?.invoke()
                 Spacer(Modifier.weight(1f))
             }
 

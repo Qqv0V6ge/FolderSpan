@@ -106,11 +106,6 @@ if (includePlugin) {
     tasks.withType<KotlinJsIrLink>().configureEach {
         incrementalJsIr = false
         if (name.endsWith("KotlinJs")) compilerOptions.freeCompilerArgs.add("-Xir-per-module=false")
-        // Without DCE the plugin-enabled development bundle exceeds V8's 10,000-field limit.
-        if (name == "compileDevelopmentExecutableKotlinWasmJs") {
-            incrementalWasm = false
-            compilerOptions.freeCompilerArgs.add("-Xir-dce")
-        }
     }
 }
 

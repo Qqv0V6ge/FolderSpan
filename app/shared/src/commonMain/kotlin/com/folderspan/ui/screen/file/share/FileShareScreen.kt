@@ -73,8 +73,6 @@ import com.folderspan.ui.state.file.buildPreparedExternalFileBatch
 import com.folderspan.ui.state.file.retainFileDropResources
 import com.folderspan.ui.state.main.DeviceState
 import com.folderspan.ui.state.main.MainState
-import com.folderspan.pluginApplicationEntries
-import com.folderspan.plugin.pluginSelectedFileForExtension
 import com.folderspan.ui.state.settings.SettingsState
 import com.folderspan.utils.DeviceRequestLogUtils
 import com.folderspan.utils.PathUtils
@@ -85,10 +83,6 @@ import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.currentOrThrow
 import com.seiko.imageloader.model.ImageRequest
 import kotlinx.coroutines.*
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import org.koin.compose.koinInject
 
 object FileShareScreen : AppScreenRoute {
@@ -140,16 +134,10 @@ object FileShareScreen : AppScreenRoute {
         val autoUpdateDeviceShareFiles by
             settingsState.easyFileShareAutoUpdateDeviceShareFiles.collectAsState()
         val currentShareFiles = files.toList()
+        var previousShareFiles by remember { mutableStateOf<List<FileSimpleInfo>?>(null) }
+
         val snackbarHostState = remember { SnackbarHostState() }
         val sheetSnackbarHostState = remember { SnackbarHostState() }
-        val pluginShareTargets = pluginApplicationEntries("share.targets", buildJsonObject {
-            put("selection", JsonArray(currentShareFiles.take(32).map(::pluginSelectedFileForExtension)))
-        }) { result ->
-            val status = (result as? JsonObject)?.get("status")?.toString()?.trim('"')
-                ?.takeIf(String::isNotBlank) ?: "completed"
-            snackbarHostState.showLatestSnackbar(status, duration = SnackbarDuration.Short)
-        }
-        var previousShareFiles by remember { mutableStateOf<List<FileSimpleInfo>?>(null) }
 
         fun synchronizeCurrentShareFiles() {
             val fileSnapshot = fileShareState.files.toList()
@@ -398,11 +386,6 @@ object FileShareScreen : AppScreenRoute {
                         }
                     },
                     actions = {
-                        pluginShareTargets.forEach { target ->
-                            IconButton(onClick = target.onClick) {
-                                Icon(target.icon, contentDescription = target.title)
-                            }
-                        }
                         BadgedBox({
                             if (showBottomSheet) return@BadgedBox
                             Badge { Text("${if (files.size > 100) "99+" else files.size}") }

@@ -248,10 +248,6 @@ fun FileSelectorEntryRegion(
     selectionConstraints: FileSelectorConstraints = FileSelectorConstraints.Unrestricted,
     initialDirectory: FileSimpleInfo? = null,
     pathMemory: FileSelectorPathMemoryState? = null,
-    directoriesOnly: Boolean = false,
-    allowMultiple: Boolean = true,
-    onConfirmMultiple: ((List<FileSimpleInfo>) -> Unit)? = null,
-    emptyMessage: String? = null,
 ) {
     // 协程作用域
     val scope = rememberCoroutineScope()
@@ -260,16 +256,6 @@ fun FileSelectorEntryRegion(
     val selectionFilterTypes = selectionFilterTypesUiState.items
     val currentOnPathChanged by rememberUpdatedState(onPathChanged)
     val currentOnFilesSelected by rememberUpdatedState(onFilesSelected)
-    val currentOnConfirmMultiple by rememberUpdatedState(onConfirmMultiple)
-    val effectiveIsSingleSelection = isSingleSelection || !allowMultiple
-    val effectiveSelectionConstraints = if (directoriesOnly) {
-        FileSelectorConstraints(
-            allowedKinds = setOf(FileSelectorEntryKind.Directory),
-            allowedExtensions = selectionConstraints.allowedExtensions,
-            minSizeBytes = selectionConstraints.minSizeBytes,
-            maxSizeBytes = selectionConstraints.maxSizeBytes,
-        )
-    } else selectionConstraints
 
     val injectedDataSource = LocalFileSelectorDataSource.current
     val dataSource = injectedDataSource ?: remember(deskType) { createFileSelectorDataSource(deskType) }
@@ -416,15 +402,15 @@ fun FileSelectorEntryRegion(
     }
 
     fun emitResolvedSelection(selectedFiles: List<FileSimpleInfo> = checkedFiles.toList()) {
-        val resolved = resolveFileSelectorConfirmSelection(
-            selectedFiles = selectedFiles,
-            currentPath = path,
-            currentDirectory = directoryReferences[path] ?: (deskType as? NetworkAccess)?.getFile(path)?.getOrNull(),
-            selectionFilterTypes = selectionFilterTypes,
-            selectionConstraints = effectiveSelectionConstraints,
+        currentOnFilesSelected(
+            resolveFileSelectorConfirmSelection(
+                selectedFiles = selectedFiles,
+                currentPath = path,
+                currentDirectory = directoryReferences[path] ?: (deskType as? NetworkAccess)?.getFile(path)?.getOrNull(),
+                selectionFilterTypes = selectionFilterTypes,
+                selectionConstraints = selectionConstraints,
+            ),
         )
-        currentOnFilesSelected(resolved)
-        if (!effectiveIsSingleSelection) currentOnConfirmMultiple?.invoke(resolved)
     }
 
     LaunchedEffect(path) {
@@ -435,7 +421,7 @@ fun FileSelectorEntryRegion(
         loadFilesFromPath()
     }
 
-    LaunchedEffect(path, selectionFilterTypes, effectiveSelectionConstraints) {
+    LaunchedEffect(path, selectionFilterTypes, selectionConstraints) {
         emitResolvedSelection()
     }
 
@@ -552,7 +538,7 @@ fun FileSelectorEntryRegion(
             selectionFilterTypes,
             configuredFileFilters,
             displayConstraints,
-            effectiveSelectionConstraints,
+            selectionConstraints,
         ) {
             prepareFileSelectorEntries(
                 files = filterFiles,
@@ -560,7 +546,7 @@ fun FileSelectorEntryRegion(
                 selectionFilterTypes = selectionFilterTypes,
                 configuredFileFilters = configuredFileFilters,
                 displayConstraints = displayConstraints,
-                selectionConstraints = effectiveSelectionConstraints,
+                selectionConstraints = selectionConstraints,
             )
         }
         val visibleFiles = remember(selectorEntries) {
@@ -630,7 +616,7 @@ fun FileSelectorEntryRegion(
 
         LaunchedEffect(
             displayConstraints,
-            effectiveSelectionConstraints,
+            selectionConstraints,
             selectionFilterTypes,
             configuredFileFilters,
         ) {
@@ -639,7 +625,7 @@ fun FileSelectorEntryRegion(
                 selectionFilterTypes = selectionFilterTypes,
                 configuredFileFilters = configuredFileFilters,
                 displayConstraints = displayConstraints,
-                selectionConstraints = effectiveSelectionConstraints,
+                selectionConstraints = selectionConstraints,
             )
             if (retainedSelections.size != checkedFiles.size) {
                 checkedFiles.clear()
@@ -657,7 +643,7 @@ fun FileSelectorEntryRegion(
                 showSelectionRejection(entry)
                 return
             }
-            if (effectiveIsSingleSelection) {
+            if (isSingleSelection) {
                 checkedFiles.clear()
                 if (!entry.isSelected) {
                     checkedFiles.add(entry.file)
@@ -725,7 +711,7 @@ fun FileSelectorEntryRegion(
                 isLoading = isLoading && !hasEntries,
                 errorState = exception?.takeIf { !hasEntries }?.toPageErrorState(),
                 isEmpty = !hasEntries,
-                emptyMessage = emptyMessage ?: exception?.toPageEmptyMessage(),
+                emptyMessage = exception?.toPageEmptyMessage(),
             ),
             modifier = Modifier
                 .fillMaxWidth()

@@ -548,14 +548,14 @@ fun findReverseSyncTasks(
     fun overlaps(left: String, right: String, separator: String): Boolean =
         normalizePathForCompare(left, separator) == normalizePathForCompare(right, separator) ||
             syncTargetInsideSourcePath(left, right, separator) || syncTargetInsideSourcePath(right, left, separator)
-    fun pointsAt(task: SyncTask, source: SyncTask) = task.configuredTargets().any { target ->
-        target.type == source.sourceType && target.ref == source.sourceRef &&
-            target.storageReference == source.sourceStorageReference &&
-            overlaps(target.path, source.sourcePath, separatorOf(target.type, target.ref))
-    }
     return tasks.filter { task ->
         task.id != candidate.id && task.mode != SyncMode.Bidirectional && isSyncTaskOwnedBy(task, currentDeviceId) &&
-            pointsAt(candidate, task) && pointsAt(task, candidate)
+            candidate.sourceType == task.targetType && candidate.sourceRef == task.targetRef &&
+            candidate.targetType == task.sourceType && candidate.targetRef == task.sourceRef &&
+            candidate.sourceStorageReference == task.targetStorageReference &&
+            candidate.targetStorageReference == task.sourceStorageReference &&
+            overlaps(candidate.sourcePath, task.targetPath, separatorOf(candidate.sourceType, candidate.sourceRef)) &&
+            overlaps(candidate.targetPath, task.sourcePath, separatorOf(candidate.targetType, candidate.targetRef))
     }
 }
 

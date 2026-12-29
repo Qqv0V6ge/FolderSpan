@@ -30,19 +30,6 @@ class SettingsUtilsOnboardingTest {
     }
 
     @Test
-    fun existingWelcomeConsentIsPreservedWhenUpdatingWithUnchangedTerms() {
-        // Seed the preference used by the previous release, independently of the current writer.
-        for (accepted in listOf(true, false)) {
-            val previous = createInMemorySettings()
-            previous.putBoolean("settings.app.welcomeAgreement.accepted.2.0", accepted)
-            SettingsUtils.init(previous)
-
-            assertEquals(accepted, SettingsUtils.isWelcomeAgreementAccepted())
-            assertEquals(accepted, SettingsUtils.welcomeAgreementAccepted.value)
-        }
-    }
-
-    @Test
     fun withdrawalPersistsWithoutRemovingFilesOrOtherPreferences() {
         val settings = createInMemorySettings()
         SettingsUtils.init(settings)

@@ -13,8 +13,6 @@ import io.ktor.http.content.*
 import io.ktor.utils.io.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
@@ -50,29 +48,7 @@ internal class KtorS3NetworkClient(
     }
     private val endpointConfig = resolveEndpointConfig()
 
-    private val attached = MutableStateFlow(true)
-
-    override suspend fun close() {
-        attached.value = false
-        client.close()
-    }
-
-    internal fun restrictedDirectory(root: String, bound: (NetworkConnectionConfig) -> Boolean): RestrictedNetworkDirectory? {
-        if (endpointConfig.protocol != URLProtocol.HTTPS || endpointConfig.basePath.isNotEmpty()) return null
-        return RestrictedS3Directory.open(network, root, { attached.value && client.isActive && bound(network) }) { call ->
-            val plan = buildSignedRequestPlan(
-                method = call.method, key = call.key, query = call.query, extraHeaders = emptyMap(),
-                signedHeaders = call.headers + (HttpHeaders.AcceptEncoding to "identity"),
-                payloadHashOverride = null, bodyBuilder = call.body?.let { bytes -> { setBody(bytes) } },
-            )
-            // Use the connected transport without inheriting redirects, retries, response caching or logging.
-            HttpClient(client.engine) { followRedirects = false; expectSuccess = false }.use { restricted ->
-                restricted.prepareRequest { applySignedRequestPlan(plan) }.execute { response ->
-                    call.receive(response)
-                }
-            }
-        }
-    }
+    override suspend fun close() { client.close() }
 
     override suspend fun list(
         path: String,

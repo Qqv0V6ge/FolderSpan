@@ -34,8 +34,7 @@ internal fun pluginEndpointSources(deviceState: DeviceState, networkState: Netwo
         },
         networks = networkState.connectedNetworks.map { network ->
             PluginNetworkEndpointSource(
-                PluginEndpointInfo(FileEndpointRef(FileProtocol.Network, pluginSourceId(FileProtocol.Network, network.protocolId)),
-                    network.name, network.pathSeparator, FileEndpointPermissions.from(network.menuPermission)),
+                PluginEndpointInfo(FileEndpointRef(FileProtocol.Network, network.protocolId), network.name, network.pathSeparator, FileEndpointPermissions.from(network.menuPermission)),
                 roots = { network.getRootPaths().map { PluginEndpointRoot(it.path, it.path, true) } },
             )
         },

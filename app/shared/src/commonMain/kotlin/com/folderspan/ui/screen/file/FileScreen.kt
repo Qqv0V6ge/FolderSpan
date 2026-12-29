@@ -2,9 +2,6 @@ package com.folderspan.ui.screen.file
 
 import strings.AppStrings
 import com.folderspan.PluginFileFeedbackEffect
-import com.folderspan.loadPluginFileExtensionLabelsForHost
-import com.folderspan.pluginFileExtensionLanguage
-import com.folderspan.pluginFileExtensionGeneration
 import com.folderspan.pluginFileMenuActionsProvider
 
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -74,7 +71,6 @@ import com.folderspan.utils.scrollToItemAfterFrame
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
-import androidx.compose.ui.text.style.TextOverflow
 import org.koin.compose.koinInject
 
 private data class FileListEntry(
@@ -170,10 +166,8 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
     val files = remember(displayEntries, updateKey) {
         fileFilterState.filter(displayEntries, updateKey)
     }
-    var pluginExtensionRevision by remember(scrollLocation) { mutableLongStateOf(0L) }
-    var pluginExtensionLabels by remember(scrollLocation) { mutableStateOf<Map<String, List<FileListExtensionLabel>>>(emptyMap()) }
-    val fileListEntries = remember(files, pluginExtensionLabels) {
-        applyPluginFileListExtensions(files, pluginExtensionLabels).map { file ->
+    val fileListEntries = remember(files) {
+        files.map { file ->
             FileListEntry(
                 operationKey = file.fileOperationKey(),
                 file = file,
@@ -232,18 +226,6 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
             cacheWindow = cacheWindow,
             firstVisibleItemIndex = initialScrollPosition?.index ?: 0,
             firstVisibleItemScrollOffset = initialScrollPosition?.offset ?: 0,
-        )
-    }
-    val visibleExtensionFiles = remember(files, lazyGridState.layoutInfo.visibleItemsInfo) {
-        lazyGridState.layoutInfo.visibleItemsInfo.mapNotNull { info -> files.getOrNull(info.index) }.take(64)
-    }
-    val pluginExtensionLanguage = pluginFileExtensionLanguage()
-    val pluginExtensionGeneration = pluginFileExtensionGeneration()
-    LaunchedEffect(visibleExtensionFiles, pluginExtensionGeneration, pluginExtensionLanguage) {
-        pluginExtensionRevision++
-        val requestRevision = pluginExtensionRevision
-        pluginExtensionLabels = loadPluginFileExtensionLabelsForHost(
-            visibleExtensionFiles, requestRevision, pluginExtensionLanguage,
         )
     }
     var isScrollRestored by remember(scrollLocation) { mutableStateOf(false) }
@@ -405,15 +387,6 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
             val item = entry.file
             val shouldLoadThumbnail = thumbnailLoadRange.value?.contains(index) == true
             val itemOperationKey = entry.operationKey
-            val extensionLabels = pluginExtensionLabels[itemOperationKey].orEmpty()
-            val renderExtensionLabels: @Composable () -> Unit = {
-                extensionLabels.take(2).forEach { label ->
-                    Text("${label.point.removePrefix("file.")}: ${label.text}", style = MaterialTheme.typography.labelSmall,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            val extensionContent: (@Composable () -> Unit)? =
-                if (extensionLabels.isNotEmpty()) renderExtensionLabels else null
             val isSelected = itemOperationKey in selectedOperationKeys
             val operationStatus = when {
                 itemOperationKey in deletingOperationKeys -> FileItemOperationStatus.Delete
@@ -618,7 +591,6 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
                     onLongClick = onMenuRequest,
                     deferTouchLongClick = dragEnabled,
                     menuContent = anchoredMenuContent,
-                    extensionContent = extensionContent,
                 )
             } else {
                 FileCard(
@@ -635,7 +607,6 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
                     onLongClick = onMenuRequest,
                     deferTouchLongClick = dragEnabled,
                     trailingContent = cardTrailingContent,
-                    extensionContent = extensionContent,
                 )
             }
         }

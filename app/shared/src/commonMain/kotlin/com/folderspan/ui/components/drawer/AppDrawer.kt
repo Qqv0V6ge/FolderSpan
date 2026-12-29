@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import com.folderspan.pluginApplicationEntries
 import androidx.compose.foundation.lazy.rememberLazyListState
 import com.folderspan.ui.components.file.scrollOnFileDrag
 import com.folderspan.ui.state.file.FileDropSessionRegistry
@@ -91,8 +89,6 @@ fun AppDrawerContainer() {
         }
     }
     val softwareConsent by SettingsUtils.welcomeAgreementAccepted.collectAsState()
-    // Both points share the drawer's bounded, declaration-only entry surface.
-    val pluginNavigation = pluginApplicationEntries("navigation.items") + pluginApplicationEntries("sidebar.views")
     val mainState = koinInject<MainState>()
     val taskState = koinInject<TaskState>()
     val drawerState = koinInject<MainDrawerState>()
@@ -172,7 +168,7 @@ fun AppDrawerContainer() {
         appDrawerAccountHeaderClickRoute()?.let(mainState::pushScreen)
     }
 
-    ModalDrawerSheet(drawerContainerColor = MaterialTheme.colorScheme.surface) {
+    ModalDrawerSheet {
         TopAppBar(
             title = {
                 AppDrawerAccountTitle(
@@ -235,19 +231,6 @@ fun AppDrawerContainer() {
                     shape = RoundedCornerShape(0.dp),
                     onClick = { mainState.pushScreen(ToolboxScreen()) },
                     badge = { Icon(Icons.Default.ChevronRight, contentDescription = null) }
-                )
-            }
-            items(pluginNavigation, key = { it.id }) { entry ->
-                NavigationDrawerItem(
-                    icon = { Icon(entry.icon, contentDescription = null) },
-                    label = { Column {
-                        Text(entry.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("${AppStrings.plugin_title} · ${entry.subtitle}", style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    } },
-                    selected = false,
-                    shape = RoundedCornerShape(0.dp),
-                    onClick = entry.onClick,
                 )
             }
             item(

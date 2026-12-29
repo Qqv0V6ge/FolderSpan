@@ -43,7 +43,6 @@ object WebInMemoryFileStore {
         var mineType: String,
         var content: ByteArray? = null,
         var source: WebExternalFileSource? = null,
-        var revision: Long = 0,
         override val identity: Long = ++nextIdentity,
     ) : Node
 
@@ -86,9 +85,6 @@ object WebInMemoryFileStore {
     fun exists(path: String): Boolean = getNode(normalizePath(path)) != null
 
     fun objectIdentity(path: String): String? = getNode(normalizePath(path))?.let { "$identitySession:${it.identity}" }
-
-    /** Unlike wall-clock metadata, a version changes even for same-size writes in one event turn. */
-    fun fileRevision(path: String): Long? = getFileNode(normalizePath(path))?.revision
 
     fun get(path: String): Result<FileSimpleInfo> {
         val normalized = normalizePath(path)
@@ -241,52 +237,6 @@ object WebInMemoryFileStore {
         return getFileNode(normalized)?.source != null
     }
 
-    private fun FileNode.completeContent(maxBytes: Long): ByteArray? = content?.takeIf {
-        source == null && size in 0L..maxBytes && size == it.size.toLong()
-    }
-
-    /** Inspect only the node and buffer size. No file data is copied or loaded. */
-    fun hasCompleteInMemoryFile(path: String, maxBytes: Long): Boolean =
-        getFileNode(normalizePath(path))?.completeContent(maxBytes) != null
-
-    /** Publish an already complete in-memory file. Never insert a placeholder or replace a sibling. */
-    fun createFileExclusive(path: String, bytes: ByteArray): Boolean {
-        if (normalizePath(path) != path || path.split('/').any { it == "." || it == ".." }) return false
-        val (parent, name) = getParentAndName(path) ?: return false
-        if (name != name.trim() || name in parent.children) return false
-        val time = now()
-        val output = FileNode(
-            name = name, createdAt = time, updatedAt = time, size = bytes.size.toLong(),
-            mineType = mineTypeFromName(name), content = bytes.copyOf(),
-        )
-        parent.children[name] = output
-        parent.updatedAt = time
-        return true
-    }
-
-    /** A synchronous, create-only transfer within one tab. No external callbacks or suspensions. */
-    fun transferFileExclusive(source: String, destination: String, move: Boolean, maxBytes: Long): Boolean {
-        val (from, sourceName) = getParentAndName(source) ?: return false
-        val (to, destinationName) = getParentAndName(destination) ?: return false
-        if (destinationName in to.children || move && (from === to || sourceName != destinationName)) return false
-        val file = from.children[sourceName] as? FileNode ?: return false
-        val bytes = file.completeContent(maxBytes) ?: return false
-
-        // Allocate a copy before inserting anything. A move retains the original object identity.
-        val time = now()
-        val output = if (move) file else FileNode(
-            name = destinationName, createdAt = time, updatedAt = time,
-            size = file.size, mineType = mineTypeFromName(destinationName), content = bytes.copyOf(),
-        )
-        to.children[destinationName] = output
-        if (move) {
-            from.children.remove(sourceName)
-            from.updatedAt = time
-        }
-        to.updatedAt = time
-        return true
-    }
-
     fun readFileRange(path: String, start: Long, end: Long): Result<ByteArray> {
         if (start !in 0..end) return Result.failure(Exception(AppStrings.ui_invalid_range))
         val normalized = normalizePath(path)
@@ -332,7 +282,6 @@ object WebInMemoryFileStore {
             node.content = ByteArray(0)
             node.mineType = mineTypeFromName(name)
             node.updatedAt = now()
-            node.revision++
             parent.updatedAt = now()
             return Result.success(true)
         }
@@ -357,7 +306,6 @@ object WebInMemoryFileStore {
         node.size = fileSize
         node.mineType = mineTypeFromName(name)
         node.updatedAt = now()
-        node.revision++
         parent.updatedAt = now()
         return Result.success(true)
     }
@@ -395,7 +343,6 @@ object WebInMemoryFileStore {
         node.content = if (fileSize == 0L) byteArrayOf() else null
         node.mineType = mineTypeFromName(name)
         node.updatedAt = now()
-        node.revision++
         parent.updatedAt = now()
         return Result.success(true)
     }
@@ -445,7 +392,6 @@ object WebInMemoryFileStore {
         existing.size = merged.size.toLong()
         existing.mineType = mineTypeFromName(name)
         existing.updatedAt = now()
-        existing.revision++
         parent.updatedAt = now()
         return Result.success(true)
     }

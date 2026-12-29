@@ -77,12 +77,6 @@ class LocalNotifierTest {
     }
 
     @Test
-    fun pluginProgressUsesOnlyBoundedDeclaredButtons() {
-        val actions = notificationActionsFor(mapOf("plugin_actions" to "pause|cancel|" + "x".repeat(70) + "|stop"))
-        assertEquals(listOf("pause", "cancel", "stop"), actions.map { it.id })
-    }
-
-    @Test
     fun sanitizingDropsLibraryKeysAndStringifiesValues() {
         val sanitized = sanitizeLibraryPayload(
             mapOf(

@@ -653,13 +653,9 @@ class PluginUiTest {
                         runOnIdle { assertNull(selected) }
                         onNodeWithText("归档批处理助手").assertIsDisplayed()
                     }
-                    val populated = onNodeWithTag("plugin-manage-root").captureToImage()
-                    if (label == "desktop") {
-                        assertEquals(scheme.surface, populated.toPixelMap()[24, populated.height - 24], "Plugin list background")
-                    }
                     Files.write(
                         outputDir.resolve("populated-$label-$themeSuffix.png"),
-                        encodeImage(populated, ImageFormat.Png).getOrThrow().bytes,
+                        encodeImage(onNodeWithTag("plugin-manage-root").captureToImage(), ImageFormat.Png).getOrThrow().bytes,
                     )
 
                     if (label == "desktop" && dark) {

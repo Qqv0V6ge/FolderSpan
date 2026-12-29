@@ -41,16 +41,4 @@ class SettingsChangeSyncTest {
 
         assertEquals(listOf("bookmarks", "favorites", "editor-search-history"), changes)
     }
-
-    @Test
-    fun pluginEventObserverCanBeRemovedWithoutReplacingSnapshotHandler() {
-        val changes = mutableListOf<String>()
-        SyncSnapshotChangeNotifier.setBookmarkHandler { changes += "snapshot" }
-        val remove = SyncSnapshotChangeNotifier.addPluginEventHandler { changes += it }
-        SyncSnapshotChangeNotifier.onBookmarksChanged()
-        remove()
-        SyncSnapshotChangeNotifier.onBookmarksChanged()
-        assertEquals(listOf("snapshot", "bookmarks.changed", "snapshot"), changes)
-        SyncSnapshotChangeNotifier.setBookmarkHandler(null)
-    }
 }

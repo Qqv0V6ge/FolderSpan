@@ -686,7 +686,6 @@ internal data class ToolboxEntry(
     val isDevelopment: Boolean = false,
     val fullBleedCustomIcon: Boolean = false,
     val iconContent: (@Composable (Modifier) -> Unit)? = null,
-    val shortcut: String? = null,
     val onClick: () -> Unit,
 )
 

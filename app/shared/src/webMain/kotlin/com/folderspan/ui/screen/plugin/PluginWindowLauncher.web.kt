@@ -12,20 +12,16 @@ internal actual object PlatformPluginWindowLauncher {
     actual fun open(target: PluginWindowTarget): Boolean {
         val key = target.containerKey
         val name = "folderspan-plugin:$key"
-        opened.entries.removeAll { runCatching { it.value.closed }.getOrDefault(true) }
-        opened[key]?.let { tab ->
-            if (runCatching { tab.name == name && tab.location.href == window.location.origin + webPluginWindowUrl(target) }
-                    .getOrDefault(false)) {
-                runCatching { tab.focus() }
-                return true
-            }
-            opened.remove(key)
-        }
+        opened.entries.removeAll { it.value.closed }
         // Keep this call in the original click stack; awaiting a channel response loses activation.
-        val tab = runCatching { window.open(webPluginWindowUrl(target), name) }.getOrNull()
+        val tab = window.open(webPluginWindowUrl(target), name)
         if (tab != null) {
             opened[key] = tab
-            runCatching { tab.focus() }
+            tab.focus()
+            return true
+        }
+        opened[key]?.takeIf { runCatching { it.name == name }.getOrDefault(false) }?.let {
+            it.focus()
             return true
         }
         return WebPluginTabs.focusExisting(key)

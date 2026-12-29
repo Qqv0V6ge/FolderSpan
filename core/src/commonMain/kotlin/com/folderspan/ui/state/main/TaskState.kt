@@ -36,18 +36,6 @@ import kotlinx.coroutines.withContext
 import com.folderspan.service.operation.OperationTransferWaitObserver
 import com.folderspan.service.operation.TransferWaitReason
 
-/** Legacy plugin fs.copy/fs.move tasks are scoped, but have no independent submitter. */
-val Task.isPluginTransfer: Boolean
-    get() = values["pluginDirectoryScoped"] == "true" && !values["pluginSubmitter"].isNullOrBlank()
-
-private val Task.isTerminalTransfer: Boolean
-    get() = status == StatusEnum.SUCCESS || status == StatusEnum.FAILURE
-
-private fun Task.matchesPluginTransfer(other: Task): Boolean =
-    isPluginTransfer && values["pluginSubmitter"] == other.values["pluginSubmitter"] &&
-        !values["pluginRef"].isNullOrBlank() && values["pluginRef"] == other.values["pluginRef"] &&
-        !values["pluginOwner"].isNullOrBlank() && values["pluginOwner"] == other.values["pluginOwner"]
-
 class TaskState(
     private val failureResultStore: TaskFailureResultStore = TempTaskFailureResultStore(),
     private val runtimeStore: TaskRuntimePersistenceStore = TempTaskRuntimePersistenceStore(),
@@ -519,9 +507,6 @@ class TaskState(
             if (status == StatusEnum.LOADING && task.key in deletingKeys.value) return@withMutableTaskSnapshot false
             val index = findIndexByKey(task.key)
             if (index >= 0) {
-                if (tasks[index].isPluginTransfer && tasks[index].isTerminalTransfer) {
-                    return@withMutableTaskSnapshot tasks[index].status == status
-                }
                 val updated = tasks[index].withStatus(status).let { updatedTask ->
                     when (status) {
                         StatusEnum.SUCCESS,
@@ -550,7 +535,6 @@ class TaskState(
 
     fun requestResume(task: Task) {
         if (deletingKeys.value.contains(task.key)) return
-        if (getTask(task.key)?.isPluginTransfer == true) return
         val control = sessionTaskControl(task.key)
         if (control == null) {
             taskScheduler.requestResume(task)
@@ -560,73 +544,10 @@ class TaskState(
         }
     }
 
-    fun pluginTasks(pluginId: String): List<Task> = withMutableTaskSnapshot {
-        tasks.filter { task ->
-            task.isPluginTransfer && task.values["pluginSubmitter"] == pluginId &&
-                !task.values["pluginRef"].isNullOrBlank()
-        }.map { it.copy(values = it.values.toMap()) }
-    }
-
-    suspend fun pluginTransferPaused(key: Long): Boolean {
-        val current = getTask(key) ?: return false
-        return current.isPluginTransfer && current.status == StatusEnum.PAUSE &&
-            !isTaskCancelled(key) && taskScheduler.pluginTransferPaused(key)
-    }
-
-    suspend fun awaitPluginTransferStopped(key: Long) {
-        if (getTask(key)?.isPluginTransfer == true) awaitTaskWritersStopped(key)
-    }
-
-    /** Only for the scoped plugin session after the user reconfirms its selection. */
-    fun resumePluginTransfer(task: Task): Boolean {
-        val current = getTask(task.key) ?: return false
-        if (!current.matchesPluginTransfer(task) || current.status != StatusEnum.PAUSE ||
-            shutdownStarted.value || task.key in deletingKeys.value || isTaskCancelled(task.key) ||
-            !taskScheduler.isTaskPaused(task.key)
-        ) return false
-        return taskScheduler.resumePluginTransfer(current)
-    }
-
-    /** Persist a single-use claim before enqueuing a replacement after restart. */
-    fun claimPluginContinuation(task: Task, nextRef: String): Boolean = withMutableTaskSnapshot {
-        val index = findIndexByKey(task.key)
-        if (index < 0 || nextRef.isBlank() || shutdownStarted.value) return@withMutableTaskSnapshot false
-        val current = tasks[index]
-        if (!current.matchesPluginTransfer(task) || !current.isTerminalTransfer ||
-            current.values["pluginCancelled"] == "true" || current.values["pluginUncertain"] == "true" ||
-            !current.values["pluginContinuation"].isNullOrEmpty() || nextRef == current.values["pluginRef"]
-        ) return@withMutableTaskSnapshot false
-        replaceTask(index, current.withValue("pluginContinuation", nextRef))
-    }
-
-    internal fun recordPluginTransfer(
-        key: Long,
-        entries: List<Pair<String, String>>,
-        terminal: StatusEnum? = null,
-    ): Boolean = withMutableTaskSnapshot {
-        val index = findIndexByKey(key)
-        if (index < 0) return@withMutableTaskSnapshot false
-        val current = tasks[index]
-        if (!current.isPluginTransfer || current.isTerminalTransfer) return@withMutableTaskSnapshot false
-        val updated = current.withValues(entries)
-        replaceTask(index, if (terminal == null) updated else {
-            val result = if (updated.values["pluginCancelled"] == "true") StatusEnum.FAILURE else terminal
-            updated.withStatus(result).clearTransientResult().clearActiveResults()
-        })
-    }
-
     fun requestCancel(task: Task, reason: String = AppStrings.ui_user_cancels_task) =
         requestCancel(task, reason, userInitiated = true)
 
     internal fun requestCancel(task: Task, reason: String, userInitiated: Boolean) {
-        val current = getTask(task.key)
-        if (current != null && current.isPluginTransfer) {
-            // Save the request before signalling the writer. Otherwise its cancellation
-            // handler could reach terminal status before the receipt is marked.
-            if (current.isTerminalTransfer || userInitiated &&
-                !recordPluginTransfer(task.key, listOf("pluginCancelled" to "true"))
-            ) return
-        }
         snapshotLock.lock()
         try {
             if (userInitiated) automaticallyCancelledKeys.remove(task.key)
@@ -1291,7 +1212,6 @@ class TaskState(
     }
 
     fun canContinueTask(task: Task): Boolean {
-        if (task.isPluginTransfer || getTask(task.key)?.isPluginTransfer == true) return false
         if (task.key in deletingKeys.value || isTaskCancelled(task.key)) return false
         sessionTaskControl(task.key)?.let { control ->
             return task.status == StatusEnum.FAILURE && control.status.value != null
@@ -1803,10 +1723,6 @@ class TaskState(
     ) {
         LogKit.e(AppStrings.ui_task_execution_exception_taskkey_arg0.format(arg0 = (taskKey).toString()), error)
         val task = getTask(taskKey) ?: latestTask ?: return
-        if (task.isPluginTransfer && task.isTerminalTransfer) {
-            clearSignals(taskKey)
-            return
-        }
         val preferredPath = task.values["path"]?.takeIf { item -> item.isNotBlank() }
         val fallback = when {
             error is CancellationException -> AppStrings.message_task_cancelled
@@ -1860,9 +1776,6 @@ class TaskState(
         deletionScope.launch {
             deletionMutex.withLock {
                 val initialTask = getTask(taskKey) ?: return@withLock
-                // Scoped transfers own no ordinary task artifacts. Their persisted receipt
-                // (including a queued cancellation or continuation claim) stays until explicit deletion.
-                if (initialTask.isPluginTransfer) return@withLock
                 if (initialTask.status !in setOf(StatusEnum.FAILURE, StatusEnum.SUCCESS) || sessionTaskControl(taskKey) != null || shutdownStarted.value || taskKey in interruptedExternalTaskKeys.value) return@withLock
                 if (withTimeoutOrNull(5_000) { awaitTaskWritersStopped(taskKey); true } != true) return@withLock
                 val task = getTask(taskKey) ?: return@withLock

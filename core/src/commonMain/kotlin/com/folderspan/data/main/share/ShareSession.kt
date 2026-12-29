@@ -4,7 +4,6 @@ import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.service.file.DeviceFileClient
 import com.folderspan.service.path.DevicePathClient
-import com.folderspan.service.path.ScopedShareChannel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 
@@ -15,7 +14,6 @@ import kotlinx.coroutines.flow.flow
  */
 interface ShareSession {
     val isActive: Boolean
-    val scopedRead: ScopedShareChannel? get() = null
 
     suspend fun listRoots(): Result<List<FileSimpleInfo>> = list("/")
 

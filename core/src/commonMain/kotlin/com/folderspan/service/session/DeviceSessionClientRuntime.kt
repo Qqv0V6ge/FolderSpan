@@ -54,7 +54,6 @@ internal object DeviceSessionClientRuntimeLauncher {
         authentication: DeviceSessionClientAuthenticationContext,
         messaging: DeviceSessionClientMessagingContext? = null,
         sessionPlan: DeviceSessionWindowPlan = DeviceSessionWindowPlan.fromMemory(),
-        allowScopedDirectory: Boolean = true,
     ): DeviceSessionClientRuntime {
         val transport = DeviceSessionTransport(
             channel = channel,
@@ -77,15 +76,11 @@ internal object DeviceSessionClientRuntimeLauncher {
             if (response.supportsTransferFeedback && peer.connection.supportsFeedbackTiming && response.connection.token.isNotBlank()) {
                 transferFeedback = DeviceSessionTransferFeedback(scope, transferStatus, peer.transferActivity(), peer::rpc)
             }
-            val authenticated = authentication.peerDeviceId.isNotBlank() &&
-                response.connection.connectType == DeviceConnectType.APPROVED && response.connection.token.isNotBlank()
             val clients = createDeviceSessionClients(
                 peer = peer,
                 transferStatus = transferStatus,
                 archiveCapabilities = response.archiveCapabilities.normalized(),
                 transferStatusProvider = transferFeedback?.let { it::current },
-                scopedDirectoryAllowed = authenticated && allowScopedDirectory && !response.supportsScopedShareRead,
-                scopedShareAllowed = authenticated && response.supportsScopedShareRead,
             )
             if (
                 response.connection.connectType == DeviceConnectType.APPROVED &&

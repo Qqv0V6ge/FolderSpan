@@ -38,21 +38,16 @@ class SyncLocalStore(
         check(state(taskId)?.fingerprint == fingerprint) { "Synchronization definition changed" }
     }
 
-    suspend fun reconcile(task: SyncTask): SyncTaskLocalState = reconcileBatch(listOf(task)).single()
-
-    internal suspend fun reconcileBatch(tasks: List<SyncTask>, removed: Set<Long> = emptySet()): List<SyncTaskLocalState> = locked {
+    suspend fun reconcile(task: SyncTask): SyncTaskLocalState = locked {
+        val fingerprint = syncDefinitionFingerprint(task)
         transactions.transactionWithResult {
-            removed.forEach { deleteTaskRows(it) }
-            tasks.map { task ->
-                val fingerprint = syncDefinitionFingerprint(task)
-                val current = state(task.id)
-                database.syncRunDetailQueries.deleteOtherOwners(task.id, task.ownerDeviceId).await()
-                if (current?.fingerprint == fingerprint) return@map current
-                database.syncBaselineEntryQueries.deleteTask(task.id).await()
-                database.syncPendingDeletionQueries.deleteTask(task.id).await()
-                database.syncTaskLocalStateQueries.upsert(task.id, fingerprint, "", 0, 0, 0).await()
-                SyncTaskLocalState(fingerprint)
-            }
+            val current = state(task.id)
+            database.syncRunDetailQueries.deleteOtherOwners(task.id, task.ownerDeviceId).await()
+            if (current?.fingerprint == fingerprint) return@transactionWithResult current
+            database.syncBaselineEntryQueries.deleteTask(task.id).await()
+            database.syncPendingDeletionQueries.deleteTask(task.id).await()
+            database.syncTaskLocalStateQueries.upsert(task.id, fingerprint, "", 0, 0, 0).await()
+            SyncTaskLocalState(fingerprint)
         }
     }
 
@@ -259,13 +254,11 @@ class SyncLocalStore(
     }
 
     suspend fun deleteTaskState(taskId: Long) = locked {
-        transactions.transaction { deleteTaskRows(taskId) }
-    }
-
-    private suspend fun deleteTaskRows(taskId: Long) {
-        database.syncBaselineEntryQueries.deleteTask(taskId).await()
-        database.syncPendingDeletionQueries.deleteTask(taskId).await()
-        database.syncTaskLocalStateQueries.deleteTask(taskId).await()
-        database.syncRunDetailQueries.deleteTask(taskId).await()
+        transactions.transaction {
+            database.syncBaselineEntryQueries.deleteTask(taskId).await()
+            database.syncPendingDeletionQueries.deleteTask(taskId).await()
+            database.syncTaskLocalStateQueries.deleteTask(taskId).await()
+            database.syncRunDetailQueries.deleteTask(taskId).await()
+        }
     }
 }

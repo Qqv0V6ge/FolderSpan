@@ -523,9 +523,6 @@ class DeviceSessionProtocolTest {
 
     @Test
     fun shareSessionAllowsOnlyVirtualPathListingAndReadStreams() {
-        assertTrue(isDeviceShareSessionRpcAllowed(DEVICE_SESSION_RPC_SCOPED_SHARE_READ))
-        assertFalse(isDeviceShareSessionRpcAllowed(DEVICE_SESSION_RPC_SCOPED_DIRECTORY))
-        assertFalse(isDeviceSessionRpcAllowedBeforeAuthorization(DEVICE_SESSION_RPC_SCOPED_SHARE_READ))
         assertTrue(isDeviceShareSessionRpcAllowed(DEVICE_SESSION_RPC_ROOT_PATHS))
         assertFalse(isDeviceShareSessionRpcAllowed(DEVICE_SESSION_RPC_DIRECTORIES))
         assertTrue(isDeviceShareSessionRpcAllowed(DEVICE_SESSION_RPC_LIST_PATH))
@@ -680,21 +677,9 @@ class DeviceSessionProtocolTest {
             response.recommendedChunkBytes, response.archiveCapabilities)
         val readReleased = ProtoBufCodec.decode<DeviceSessionConnectResponse>(ProtoBufCodec.encode(released))
         assertFalse(readReleased.supportsTransferFeedback)
-        assertFalse(readReleased.supportsScopedShareRead)
         val extended = readReleased.copy(supportsTransferFeedback = true)
         assertTrue(ProtoBufCodec.decode<DeviceSessionConnectResponse>(ProtoBufCodec.encode(extended)).supportsTransferFeedback)
         assertEquals(released, ProtoBufCodec.decode<LegacyDeviceSessionConnectResponse>(ProtoBufCodec.encode(extended)))
-        val previous = TransferFeedbackConnectResponse(
-            response.connection, response.maxFileStreams, response.recommendedChunkBytes,
-            response.archiveCapabilities, supportsTransferFeedback = true,
-        )
-        assertEquals(extended, ProtoBufCodec.decode<DeviceSessionConnectResponse>(ProtoBufCodec.encode(previous)))
-        val legacyShareBytes = ProtoBufCodec.encode(previous.copy(legacyShare = true))
-        assertFalse(ProtoBufCodec.decode<DeviceSessionConnectResponse>(legacyShareBytes).supportsScopedShareRead)
-        val shareBytes = ProtoBufCodec.encode(extended.copy(supportsScopedShareRead = true))
-        assertTrue(ProtoBufCodec.decode<DeviceSessionConnectResponse>(shareBytes).supportsScopedShareRead)
-        assertEquals(previous, ProtoBufCodec.decode<TransferFeedbackConnectResponse>(shareBytes))
-        assertEquals(released, ProtoBufCodec.decode<LegacyDeviceSessionConnectResponse>(shareBytes))
     }
 
     @Test
@@ -792,17 +777,6 @@ private data class LegacyDeviceSessionConnectResponse(
     @ProtoNumber(2) val maxFileStreams: Int,
     @ProtoNumber(3) val recommendedChunkBytes: Int,
     @ProtoNumber(4) val archiveCapabilities: FolderSpanArchiveStreamCapabilities? = null,
-)
-
-@OptIn(ExperimentalSerializationApi::class)
-@Serializable
-private data class TransferFeedbackConnectResponse(
-    @ProtoNumber(1) val connection: DeviceConnectResponse,
-    @ProtoNumber(2) val maxFileStreams: Int,
-    @ProtoNumber(3) val recommendedChunkBytes: Int,
-    @ProtoNumber(4) val archiveCapabilities: FolderSpanArchiveStreamCapabilities,
-    @ProtoNumber(5) val supportsTransferFeedback: Boolean = false,
-    @ProtoNumber(6) val legacyShare: Boolean = false,
 )
 
 class DeviceSessionConnectionControlTest {

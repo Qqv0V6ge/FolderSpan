@@ -6,7 +6,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
@@ -21,7 +20,6 @@ import com.folderspan.plugin.PluginDevelopmentProject
 import com.folderspan.plugin.PluginDevelopmentStatus
 import com.folderspan.test.createInMemorySettings
 import com.folderspan.ui.state.settings.SettingsState
-import com.folderspan.ui.theme.getDefaultColorScheme
 import com.folderspan.utils.SettingsUtils.KEY_APPEARANCE_LANGUAGE
 import io.github.skeptick.libres.LibresSettings
 import kotlinx.coroutines.*
@@ -187,9 +185,8 @@ class PluginDevelopmentKeyboardTest {
         )
 
         runComposeUiTest {
-            val scheme = getDefaultColorScheme(false)
             setContent {
-                MaterialTheme(colorScheme = scheme) {
+                MaterialTheme {
                     Box(Modifier.size(1366.dp, 900.dp)) {
                         PluginDevelopmentContent(
                             enabled = true,
@@ -212,8 +209,6 @@ class PluginDevelopmentKeyboardTest {
                 }
             }
             onNodeWithText("org.example.alpha · 0.2.0").assertIsDisplayed()
-            val pixels = onRoot().captureToImage().toPixelMap()
-            assertEquals(scheme.surface, pixels[24, pixels.height - 24], "Project list background")
             onNodeWithTag("plugin-dev-rail-beta-dev").performClick()
             onNodeWithText("org.example.beta · 0.4.0").assertIsDisplayed()
         }

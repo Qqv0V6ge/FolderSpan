@@ -29,22 +29,6 @@ import kotlin.test.assertEquals
 @OptIn(ExperimentalTestApi::class)
 class PluginDirectoryConsentTest {
     @Test
-    fun aSharePromptPermitsOneVirtualItemAndDoesNotOfferWriteAccess() = runSkikoComposeUiTest(size = Size(640f, 640f)) {
-        val manifest = PluginManifest(1, "org.example.viewer", "Viewer", "1.0.0", 1, "main.js",
-            permissions = setOf("files.read", "files.write"), files = PluginFileScope(setOf("share")),
-            licensing = PluginLicensing("standalone"), buildSdkVersion = "0.1.0")
-        val initial = PluginDirectoryRule("share", "/note.txt", "share-1")
-        var approved: List<PluginDirectoryRule>? = null
-        setContent { MaterialTheme {
-            PluginDirectoryRuleDialog(manifest, listOf(initial), { approved = it }, {}, singleRule = true, deviceWrite = true)
-        } }
-        onNodeWithText(AppStrings.plugin_share_read_scope).performScrollTo().assertIsDisplayed()
-        onNodeWithText(AppStrings.plugin_network_create_scope).assertDoesNotExist()
-        onNodeWithText(AppStrings.plugin_directory_consent_confirm).assertIsEnabled().performClick()
-        runOnIdle { assertEquals(listOf(initial), approved) }
-    }
-
-    @Test
     fun choosingAHostSourceReturnsItsExactIdWithoutChangingTheDirectoryScope() = runSkikoComposeUiTest(size = Size(640f, 640f)) {
         val manifest = PluginManifest(1, "org.example.source-picker", "Sources", "1.0.0", 1, "main.js",
             permissions = setOf("files.read"), files = PluginFileScope(setOf("network", "share")),

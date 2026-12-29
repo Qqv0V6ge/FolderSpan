@@ -33,7 +33,6 @@ internal fun PluginFilePickerHost(
         controller.registerHost(PluginUiHostRegistration(hostId, target?.pluginId, target?.projectId, isWindowFocused, foreground))
     }
     DisposableEffect(controller, hostId) { onDispose { controller.unregisterHost(hostId) } }
-    PluginWindowRequestHost(controller.windowRequests, hostId)
     key(videoLifecycleKey) { PluginVideoPreviewPresenter(controller, hostId) }
     requests.firstOrNull { it.targetHostId == hostId }?.let { request ->
         key(request) {

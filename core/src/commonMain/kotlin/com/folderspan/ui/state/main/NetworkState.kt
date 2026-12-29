@@ -152,8 +152,7 @@ class NetworkState(private val database: FolderSpanDatabase) {
     fun connectEntry(entry: NetworkEntry) {
         if (!SettingsUtils.ensureSoftwareConsent()) return
         if (connectedEntries.any { item -> item.network == entry.network }) return
-        // A saved entry can be reopened. Each connection needs a fresh identity for temporary grants.
-        connectedEntries.add(entry.copy())
+        connectedEntries.add(entry)
     }
 
 
@@ -175,7 +174,7 @@ class NetworkState(private val database: FolderSpanDatabase) {
     private fun updateConnectedEntry(oldEntry: NetworkEntry, newEntry: NetworkEntry) {
         val index = connectedEntries.indexOfFirst { item -> item.id == oldEntry.id }
         if (index >= 0) {
-            connectedEntries[index] = newEntry.copy()
+            connectedEntries[index] = newEntry
         }
     }
 
