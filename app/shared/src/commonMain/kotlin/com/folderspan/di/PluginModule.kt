@@ -5,6 +5,7 @@ import com.folderspan.pluginStorageAccount
 import com.folderspan.pluginCurrentUserProvider
 import com.folderspan.data.StatusEnum
 import com.folderspan.plugin.*
+import com.folderspan.service.mcp.tools.McpPluginHost
 import com.folderspan.service.mcp.file.FileGatewayTaskSubmitter
 import com.folderspan.service.mcp.file.FileGatewayTransferCoordinator
 import com.folderspan.service.mcp.file.FileTransferReport
@@ -28,6 +29,7 @@ private val pluginScope = named("pluginScope")
 val pluginModule = module {
     single(pluginScope) { CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate) }
     single { PluginConsentController() }
+    single<McpPluginHost> { McpInstalledPlugins(get(), get(), get(), get(), get(), get(), get()) }
     single { PluginFilePickerController() }
     single { PendingPluginDevelopmentPages() }
     single {

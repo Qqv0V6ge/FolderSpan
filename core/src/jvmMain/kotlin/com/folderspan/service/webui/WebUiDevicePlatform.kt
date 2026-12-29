@@ -24,7 +24,6 @@ internal suspend fun ownDeviceChannel(session: WebUiPlatformSession, channel: De
 
 internal suspend fun devicePlatformRequest(request: LinkShareHttpRequest, session: WebUiPlatformSession): LinkShareHttpResponse {
     val operation = request.path.removePrefix("$WEB_UI_PLATFORM_PATH/devices/")
-    if (operation.startsWith("official-signaling/")) return officialSignalingRequest(operation, request, session)
     if (operation == "transport" || operation == "transfers") return deviceStreamPlatformRequest(request, session)
     return when (request.method to operation) {
         "POST" to "connect" -> {
@@ -83,6 +82,7 @@ internal suspend fun devicePlatformRequest(request: LinkShareHttpRequest, sessio
             val input = request.platformBody<WebUiVerifySignature>()
             platformResponse(DeviceTlsIdentity.verifySha256WithRsa(input.publicKey, input.payload, input.signature))
         }
-        else -> LinkShareHttpResponse.text(404, "unknown device platform operation")
+        else -> additionalDevicePlatformRequest(operation, request, session)
+            ?: LinkShareHttpResponse.text(404, "unknown device platform operation")
     }
 }

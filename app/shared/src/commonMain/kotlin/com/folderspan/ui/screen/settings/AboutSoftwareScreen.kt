@@ -1,6 +1,5 @@
 package com.folderspan.ui.screen.settings
 
-import com.folderspan.utils.SettingsUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -12,12 +11,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -61,14 +60,12 @@ import com.folderspan.pro.domain.model.AppUpdate
 import com.folderspan.pro.domain.model.AppUpdateChannel
 import com.folderspan.pro.domain.model.AppUpdateSnapshot
 import com.folderspan.pro.domain.model.AppUpdateStatus
-import com.folderspan.ui.components.agreement.AgreementDocumentDialog
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.currentOrThrow
-import com.folderspan.ui.screen.onboarding.WelcomeAgreementDocumentType
-import com.folderspan.ui.screen.onboarding.welcomeAgreementDocument
 import com.folderspan.ui.state.settings.SettingsState
+import com.folderspan.utils.SettingsUtils
 import com.folderspan.utils.currentAppVersion
 import com.folderspan.utils.httpOrHttpsUrlOrNull
 import kotlinx.coroutines.launch
@@ -148,14 +145,12 @@ internal fun AboutSoftwareContent(
     val update = snapshot.update
     val openLink = update?.let { httpOrHttpsUrlOrNull(it.link) }
     var showUpdateDialog by remember { mutableStateOf(false) }
-    var selectedDocumentType by remember { mutableStateOf<WelcomeAgreementDocumentType?>(null) }
     var wasChecking by remember { mutableStateOf(false) }
-    LaunchedEffect(snapshot.status, snapshot.update?.id, snapshot.update?.version, selectedDocumentType) {
+    LaunchedEffect(snapshot.status, snapshot.update?.id, snapshot.update?.version) {
         if (
             wasChecking &&
             snapshot.status == AppUpdateStatus.Newer &&
-            snapshot.update != null &&
-            selectedDocumentType == null
+            snapshot.update != null
         ) {
             showUpdateDialog = true
         }
@@ -165,20 +160,8 @@ internal fun AboutSoftwareContent(
         showUpdateDialog = false
     }
     BoxWithConstraints(modifier = modifier) {
-        Column(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .widthIn(max = AboutSoftwareContentMaxWidth)
-                .verticalScroll(rememberScrollState())
-                .padding(bottom = aboutSoftwareVerticalPadding(maxHeight)),
-            verticalArrangement = Arrangement.spacedBy(AboutSoftwareSpacingMd),
-        ) {
-            AboutSoftwareIdentitySection(
-                version = version,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            AboutSoftwareActionsSection(
+        AboutSoftwareSections(version, onOpenLink, autoCaptureLogs, onAutoCaptureLogsChange) {
+            AboutSoftwareUpdates(
                 showCheck = showCheck,
                 snapshot = snapshot,
                 channel = channel,
@@ -186,13 +169,6 @@ internal fun AboutSoftwareContent(
                 onChannelChange = onChannelChange,
                 onViewNewer = { showUpdateDialog = true },
                 onOpenHistory = onOpenHistory,
-                onOpenLink = onOpenLink,
-                autoCaptureLogs = autoCaptureLogs,
-                onAutoCaptureLogsChange = onAutoCaptureLogsChange,
-                onOpenDocument = { type ->
-                    showUpdateDialog = false
-                    selectedDocumentType = type
-                },
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -205,19 +181,11 @@ internal fun AboutSoftwareContent(
                 onDismiss = { showUpdateDialog = false },
             )
         }
-        selectedDocumentType?.let { type ->
-            val document = welcomeAgreementDocument(type)
-            AgreementDocumentDialog(
-                title = document.title,
-                paragraphs = document.paragraphs,
-                onDismiss = { selectedDocumentType = null },
-            )
-        }
     }
 }
 
 @Composable
-private fun AboutSoftwareActionsSection(
+private fun AboutSoftwareUpdates(
     showCheck: Boolean,
     snapshot: AppUpdateSnapshot,
     channel: AppUpdateChannel,
@@ -225,10 +193,6 @@ private fun AboutSoftwareActionsSection(
     onChannelChange: (AppUpdateChannel) -> Unit,
     onViewNewer: () -> Unit,
     onOpenHistory: () -> Unit,
-    onOpenLink: (String) -> Unit,
-    autoCaptureLogs: Boolean,
-    onAutoCaptureLogsChange: (Boolean) -> Unit,
-    onOpenDocument: (WelcomeAgreementDocumentType) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier) {
@@ -273,7 +237,6 @@ private fun AboutSoftwareActionsSection(
             onOpenHistory = onOpenHistory,
             modifier = Modifier.fillMaxWidth(),
         )
-        AboutSoftwareLinks(onOpenLink, autoCaptureLogs, onAutoCaptureLogsChange, onOpenDocument)
     }
 }
 
@@ -285,6 +248,7 @@ internal fun AboutSoftwareHistoryItem(
     AboutSoftwareNavigationItem(
         title = AppStrings.settings_about_software_history,
         supportingText = AppStrings.settings_about_software_history_subtitle,
+        icon = Icons.Outlined.History,
         testTag = "about-software-history",
         onClick = onOpenHistory,
         modifier = modifier,
@@ -458,6 +422,7 @@ internal fun AboutSoftwareUpdateNotes(
     update: AppUpdate,
     notes: List<String>,
     modifier: Modifier = Modifier,
+    header: String? = null,
 ) {
     val title = update.title.trim()
     Column(
@@ -471,12 +436,12 @@ internal fun AboutSoftwareUpdateNotes(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        if (title.isNotEmpty() && title != update.version) {
+        if (title.isNotEmpty() && title != update.version && title != header) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodyLarge,
             )
-        } else if (update.version.isNotEmpty()) {
+        } else if (header == null && update.version.isNotEmpty()) {
             Text(
                 text = update.version,
                 style = MaterialTheme.typography.bodyLarge,

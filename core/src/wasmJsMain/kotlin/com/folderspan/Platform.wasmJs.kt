@@ -3,30 +3,14 @@ package com.folderspan
 import com.folderspan.data.main.device.DeviceType
 import com.folderspan.service.data.ConnectType
 import com.folderspan.service.data.SocketDevice
-import com.folderspan.settings.AesGcmSettingsSecretVault
-import com.folderspan.settings.RuntimeScopedSettings
-import com.folderspan.service.webui.WebUiAttachment
-import com.folderspan.settings.SensitiveSettings
 import com.folderspan.utils.PathUtils
 import com.folderspan.utils.SettingsUtils.KEY_DEVICE_ID
 import com.folderspan.utils.buildUserAgentDisplayName
 import com.russhwolf.settings.Settings
 import com.russhwolf.settings.StorageSettings
 import kotlinx.browser.window
-import kotlin.random.Random
 
-actual fun createSettings(): Settings {
-    val plaintext = RuntimeScopedSettings(StorageSettings(), WebUiAttachment.target?.origin ?: "unselected")
-    val settings = SensitiveSettings(plaintext, AesGcmSettingsSecretVault(plaintext))
-    removeLegacyStoredDeviceName(settings)
-    if (!settings.hasKey(KEY_DEVICE_ID) || settings.getString(KEY_DEVICE_ID, "").isBlank()) {
-        settings.putString(
-            KEY_DEVICE_ID,
-            "web-${Random.nextLong().toString().removePrefix("-")}-${Random.nextInt(100000, 999999)}"
-        )
-    }
-    return settings
-}
+actual fun createSettings(): Settings = browserRuntimeSettings(StorageSettings())
 
 actual val PlatformType: DeviceType = DeviceType.JS
 

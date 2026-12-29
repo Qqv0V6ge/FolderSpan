@@ -1,5 +1,6 @@
 package com.folderspan.ui.state.file
 
+import com.folderspan.PlatformType
 import com.folderspan.service.operation.withOperationTransferControl
 import strings.AppStrings
 import com.folderspan.ui.state.main.TaskArtifact
@@ -16,6 +17,7 @@ import com.folderspan.service.network.StorageReference
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.main.DiskBase
 import com.folderspan.data.main.device.Device
+import com.folderspan.data.main.device.DeviceType
 import com.folderspan.data.main.network.ChunkReadableNetworkAccess
 import com.folderspan.data.main.network.Network
 import com.folderspan.data.main.network.NetworkAccess
@@ -595,7 +597,8 @@ internal class FileStateCopyCoordinator(
                 destination.protocol == FileProtocol.Device &&
                 source.protocolId.isNotBlank() &&
                 source.protocolId == destination.protocolId
-        if (!isSameDeviceEndpoint) {
+        // A browser must propagate unsupported on-device copies instead of staging them locally.
+        if (!isSameDeviceEndpoint || PlatformType == DeviceType.JS) {
             return device.files.copyTo(task, source, destination)
         }
 

@@ -38,11 +38,26 @@ internal fun PluginConsentHost(hostId: String, target: PluginWindowTarget? = nul
     val controller = koinInject<PluginConsentController>()
     val pending by controller.request.collectAsState()
     val directories by controller.directoryRequest.collectAsState()
+    val maintenance by controller.maintenanceRequest.collectAsState()
     val foreground = pluginWindowForeground()
     SideEffect {
         controller.registerHost(PluginUiHostRegistration(hostId, target?.pluginId, target?.projectId, isWindowFocused, foreground))
     }
     DisposableEffect(controller, hostId) { onDispose { controller.unregisterHost(hostId) } }
+    maintenance?.takeIf { it.targetHostId == hostId }?.let { request ->
+        AlertDialog(
+            onDismissRequest = { controller.respond(request, false) },
+            title = { Text(if (request.clearData) AppStrings.plugin_storage_clear_confirm_title else AppStrings.plugin_uninstall) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("${request.manifest.id} · ${request.manifest.version}")
+                    Text(if (request.clearData) AppStrings.plugin_storage_clear_hint else AppStrings.plugin_uninstall_message)
+                }
+            },
+            confirmButton = { TextButton({ controller.respond(request, true) }) { Text(AppStrings.ui_confirm) } },
+            dismissButton = { TextButton({ controller.respond(request, false) }) { Text(AppStrings.ui_cancel) } },
+        )
+    }
     pending?.takeIf { it.targetHostId == hostId }?.let { request ->
         val manifest = request.details.manifest
         AlertDialog(
@@ -124,7 +139,7 @@ internal fun PluginConsentHost(hostId: String, target: PluginWindowTarget? = nul
         PluginDirectoryRuleDialog(request.details.manifest, request.details.rules,
             onConfirm = { controller.respond(request, it) }, onDismiss = { controller.respond(request, null) },
             reason = request.details.reason, developmentSource = request.details.developmentSource,
-            singleRule = request.details.rules.size == 1,
+            singleRule = request.details.singleRule,
             availableSources = pluginDirectorySourceChoices(),
             displayName = request.details.i18n.name(request.details.manifest, language))
     }

@@ -4,7 +4,7 @@ import com.folderspan.data.file.FileInfo
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.service.network.StorageContentPlatform
 import com.folderspan.service.webui.*
-import com.folderspan.service.webrtc.download.WebRtcBrowserDownloadRegistry
+import com.folderspan.service.browser.download.BrowserDownloadRegistry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.Flow
@@ -44,7 +44,7 @@ actual object FileUtils {
     actual suspend fun openFile(permission: FileAccessPermission, file: String) {
         requireFileAccess(permission)
         val info = getFile(permission, file).getOrThrow()
-        val writer = checkNotNull(WebRtcBrowserDownloadRegistry.createFileWriter(info.name, info.mineType)) { "Browser download service unavailable" }
+        val writer = checkNotNull(BrowserDownloadRegistry.createFileWriter(info.name, info.mineType)) { "Browser download service unavailable" }
         try {
             if (!writer.prepare(file, info.size).getOrThrow()) return
             if (info.size == 0L) {

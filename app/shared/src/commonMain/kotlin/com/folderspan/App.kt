@@ -12,9 +12,6 @@ import com.folderspan.data.main.share.ShareProtocol
 import com.folderspan.notification.NotificationDeepLinkHandler
 import com.folderspan.notification.StartupPermissionReminderCoordinator
 import com.folderspan.notification.initializeNotifications
-import com.folderspan.service.http.client.HttpRouteClientManager.Companion.PORT
-import com.folderspan.service.http.server.SocketClientIPEnum
-import com.folderspan.service.http.server.getAllIPAddresses
 import com.folderspan.service.mcp.McpServerSettingsStore
 import com.folderspan.service.mcp.http.McpHttpServiceLifecycle
 import com.folderspan.service.mcp.http.McpHttpServiceInterface
@@ -163,7 +160,8 @@ internal fun shouldRetrySystemShareResumeRefresh(previousPaths: Set<String>, cur
 }
 
 internal fun shouldShowWelcomeAgreement(): Boolean =
-    !SettingsUtils.isWelcomeAgreementAccepted() && !SettingsUtils.isOnboardingCompleted()
+    !SettingsUtils.isWelcomeAgreementAccepted() &&
+        (!SettingsUtils.isOnboardingCompleted() || SettingsUtils.needsSoftwareReconfirmation())
 
 internal fun shouldShowStandaloneOnboarding(): Boolean =
     SettingsUtils.isWelcomeAgreementAccepted() && !SettingsUtils.isOnboardingCompleted()
@@ -179,7 +177,7 @@ fun App(
     val crashInfo by crashState.crashInfo.collectAsState()
     val restartToken by crashState.restartToken.collectAsState()
     val softwareConsent by SettingsUtils.welcomeAgreementAccepted.collectAsState()
-    var welcomeSkipped by remember { mutableStateOf(SettingsUtils.isOnboardingCompleted()) }
+    var welcomeSkipped by remember { mutableStateOf(!shouldShowWelcomeAgreement()) }
     val showWelcomeAgreement = !softwareConsent && !welcomeSkipped
     var showStandaloneOnboarding by remember { mutableStateOf(shouldShowStandaloneOnboarding()) }
     val runtimeReady = rememberAppRuntimeReady(onFirstFrameRendered)
@@ -238,6 +236,7 @@ fun App(
                                 showWelcomeAgreement -> {
                                     WelcomeAgreementScreen(
                                         onLocalContinue = {
+                                            SettingsUtils.setWelcomeAgreementAccepted(false)
                                             SettingsUtils.setOnboardingCompleted(true)
                                             welcomeSkipped = true
                                             showStandaloneOnboarding = false
@@ -377,7 +376,7 @@ private fun AppRuntimeEffects(
         }
     }
 
-    // 浏览器从后台/隐藏恢复时刷新 WebRTC 设备发现；原生端持续监听 LAN beacon。
+    // 浏览器恢复时按需刷新设备，原生端持续监听局域网广播。
     OnAppResumeEffect {
         val isFirstResume = ignoreFirstResume
         if (ignoreFirstResume) {
@@ -387,10 +386,7 @@ private fun AppRuntimeEffects(
         if (!triggeredDeviceDiscovery || isFirstResume || loadingDevices) return@OnAppResumeEffect
 
         scope.launch(Dispatchers.Default) {
-            deviceState.scanner(
-                getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP),
-                settings.getInt(SettingsUtils.KEY_FILE_SHARE_PORT, PORT)
-            )
+            deviceState.scanner()
         }
     }
 
@@ -408,10 +404,7 @@ private fun AppRuntimeEffects(
     LaunchedEffect(Unit) {
         if (!triggeredDeviceDiscovery) return@LaunchedEffect
         withContext(Dispatchers.Default) {
-            deviceState.scanner(
-                getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP),
-                settings.getInt(SettingsUtils.KEY_FILE_SHARE_PORT, PORT)
-            )
+            deviceState.scanner()
         }
     }
 }

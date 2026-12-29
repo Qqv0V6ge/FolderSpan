@@ -29,12 +29,6 @@ enum class ConnectType(type: String) {
     Rejected("Rejected"),
 }
 
-@Serializable
-enum class DeviceTransportType(type: String) {
-    Session("Session"),
-    WebRtc("WebRtc"),
-}
-
 /** Local discovery evidence; never accept a trust status supplied by a remote peer. */
 enum class DeviceDiscoveryStatus {
     Unknown,
@@ -145,10 +139,5 @@ data class SocketDevice(
         }
     }
 
-    fun hasActiveConnection(): Boolean {
-        return when (transportType) {
-            DeviceTransportType.Session -> sessionClient != null || httpClient != null
-            DeviceTransportType.WebRtc -> connectType == ConnectType.Connect || connectType == ConnectType.Loading
-        }
-    }
+    fun hasActiveConnection(): Boolean = transportType.isActive(this)
 }

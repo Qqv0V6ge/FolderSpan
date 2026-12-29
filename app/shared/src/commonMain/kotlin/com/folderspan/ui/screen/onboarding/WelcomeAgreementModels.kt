@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.onboarding
 
+import com.folderspan.utils.WindowSizeClass
+import com.folderspan.utils.calculateWindowSizeClass
 import strings.AppStrings
 
 import androidx.compose.material.icons.Icons
@@ -9,7 +11,6 @@ import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 
 data class WelcomeAgreementFeature(
     val title: String,
@@ -20,7 +21,13 @@ data class WelcomeAgreementFeature(
 
 enum class WelcomeAgreementDocumentType {
     UserAgreement,
-    PrivacyPolicy,
+    PrivacyPolicy;
+
+    fun url(language: String?): String {
+        val prefix = if (language?.substringBefore('-')?.substringBefore('_') == "en") "en/" else ""
+        val slug = if (this == UserAgreement) "software-user-agreement" else "software-privacy-policy"
+        return "https://folderspan.com/${prefix}legal/$slug/"
+    }
 }
 
 data class WelcomeAgreementDocument(
@@ -105,7 +112,7 @@ fun welcomeAgreementDocument(type: WelcomeAgreementDocumentType): WelcomeAgreeme
                 AppStrings.agreement_privacy_network_drives,
                 AppStrings.agreement_privacy_sync_and_backup,
                 AppStrings.agreement_privacy_content_encryption,
-                AppStrings.agreement_privacy_webrtc,
+                AppStrings.agreement_privacy_cross_network,
                 AppStrings.agreement_privacy_clipboard_and_imports,
                 AppStrings.agreement_privacy_mcp,
                 AppStrings.agreement_privacy_logs,
@@ -123,16 +130,10 @@ fun welcomeAgreementDocument(type: WelcomeAgreementDocumentType): WelcomeAgreeme
     }
 
 fun resolveWelcomeAgreementContentLayout(width: Dp, height: Dp): WelcomeAgreementContentLayout =
-    if (width > height) {
+    if (calculateWindowSizeClass(width, height) >= WindowSizeClass.Expanded) {
         WelcomeAgreementContentLayout.Row
     } else {
         WelcomeAgreementContentLayout.Column
-    }
-
-fun welcomeAgreementContentMaxWidth(layout: WelcomeAgreementContentLayout): Dp =
-    when (layout) {
-        WelcomeAgreementContentLayout.Row -> 1120.dp
-        WelcomeAgreementContentLayout.Column -> 720.dp
     }
 
 fun welcomeAgreementContentPlacement(layout: WelcomeAgreementContentLayout): WelcomeAgreementContentPlacement =
@@ -140,7 +141,5 @@ fun welcomeAgreementContentPlacement(layout: WelcomeAgreementContentLayout): Wel
         WelcomeAgreementContentLayout.Row -> WelcomeAgreementContentPlacement.Center
         WelcomeAgreementContentLayout.Column -> WelcomeAgreementContentPlacement.Top
     }
-
-fun shouldScrollWelcomeAgreementContent(): Boolean = true
 
 fun canContinueWelcomeAgreement(agreementAccepted: Boolean): Boolean = agreementAccepted

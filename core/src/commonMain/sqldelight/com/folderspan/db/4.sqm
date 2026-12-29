@@ -1,0 +1,30 @@
+CREATE TABLE IF NOT EXISTS McpOperation (
+    operationId TEXT NOT NULL PRIMARY KEY,
+    tokenLookupId TEXT NOT NULL,
+    generation INTEGER NOT NULL,
+    requestHash TEXT,
+    planHash TEXT NOT NULL,
+    action TEXT NOT NULL,
+    status TEXT NOT NULL,
+    createdAt INTEGER NOT NULL,
+    updatedAt INTEGER NOT NULL,
+    expiresAt INTEGER,
+    detailsJson TEXT NOT NULL,
+    UNIQUE(tokenLookupId, generation, requestHash)
+);
+
+CREATE INDEX IF NOT EXISTS McpOperationOwner ON McpOperation(tokenLookupId, generation, createdAt, operationId);
+CREATE INDEX IF NOT EXISTS McpOperationExpiry ON McpOperation(expiresAt);
+CREATE INDEX IF NOT EXISTS McpOperationUpdated ON McpOperation(updatedAt);
+
+CREATE TABLE IF NOT EXISTS McpOperationLog (
+    eventId INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    operationId TEXT NOT NULL,
+    tokenLookupId TEXT NOT NULL,
+    action TEXT NOT NULL,
+    status TEXT NOT NULL,
+    createdAt INTEGER NOT NULL,
+    code TEXT
+);
+
+CREATE INDEX IF NOT EXISTS McpOperationLogTime ON McpOperationLog(createdAt, eventId);

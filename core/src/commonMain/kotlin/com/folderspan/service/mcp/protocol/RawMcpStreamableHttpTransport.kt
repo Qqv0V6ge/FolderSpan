@@ -1,7 +1,8 @@
 package com.folderspan.service.mcp.protocol
 
-import com.folderspan.service.mcp.auth.McpTokenScope
+import com.folderspan.service.mcp.auth.McpTokenPrincipal
 import com.folderspan.service.mcp.tools.McpToolRegistry
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.JsonArray
@@ -35,9 +36,9 @@ class RawMcpStreamableHttpTransport(
 ) {
     suspend fun handle(
         body: String,
-        scopes: Set<McpTokenScope>,
         session: McpProtocolSession? = null,
         stateless: Boolean = false,
+        currentCaller: suspend () -> McpTokenPrincipal?,
     ): McpTransportResult {
         val root = try {
             McpJson.parseToJsonElement(body)
@@ -52,10 +53,10 @@ class RawMcpStreamableHttpTransport(
                 if (root.isEmpty()) {
                     listOf(error(JsonNull, McpJsonRpcErrorCodes.INVALID_REQUEST, "Invalid Request"))
                 } else {
-                    root.mapNotNull { item -> handleOne(item, scopes, session, stateless) }
+                    root.mapNotNull { item -> handleOne(item, currentCaller, session, stateless) }
                 }
             }
-            else -> listOfNotNull(handleOne(root, scopes, session, stateless))
+            else -> listOfNotNull(handleOne(root, currentCaller, session, stateless))
         }
         val responseBody = when {
             responses.isEmpty() -> null
@@ -72,7 +73,7 @@ class RawMcpStreamableHttpTransport(
 
     private suspend fun handleOne(
         element: JsonElement,
-        scopes: Set<McpTokenScope>,
+        currentCaller: suspend () -> McpTokenPrincipal?,
         session: McpProtocolSession?,
         stateless: Boolean,
     ): JsonElement? {
@@ -103,7 +104,7 @@ class RawMcpStreamableHttpTransport(
                 "ping" -> success(responseId, JsonObject(emptyMap()))
                 "tools/list" -> {
                     requireReady(session, stateless)
-                    val definitions = tools.list(scopes)
+                    val definitions = currentCaller()?.let { tools.list(it) }.orEmpty()
                     success(
                         responseId,
                         McpJson.encodeToJsonElement(
@@ -119,7 +120,7 @@ class RawMcpStreamableHttpTransport(
                         responseId,
                         McpJson.encodeToJsonElement(
                             McpCallToolResult.serializer(),
-                            tools.call(call.name, call.arguments, scopes),
+                            tools.call(call.name, call.arguments, currentCaller()),
                         ),
                     )
                 }
@@ -131,6 +132,8 @@ class RawMcpStreamableHttpTransport(
             error(responseId, McpJsonRpcErrorCodes.INVALID_PARAMS, "Invalid params")
         } catch (_: IllegalArgumentException) {
             error(responseId, McpJsonRpcErrorCodes.INVALID_PARAMS, "Invalid params")
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (_: Throwable) {
             error(responseId, McpJsonRpcErrorCodes.INTERNAL_ERROR, "Internal error")
         }

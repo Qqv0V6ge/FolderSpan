@@ -33,6 +33,10 @@ function start(name) {
             if (request.method === 'OPTIONS') { response.writeHead(204, headers); response.end(); }
             else if (request.url === '/api/web-ui/bootstrap') reply({ transport: 'websocket', protocolVersion: 1 });
             else if (request.url === '/api/web-ui/logout') reply(true);
+            else if (request.url === '/api/web-ui/platform/files/content' && request.method === 'GET') {
+                response.writeHead(200, { ...headers, 'Content-Type': 'application/octet-stream' });
+                response.end(Buffer.from('fixture file'));
+            }
             else if (request.url === '/test/stats') reply({ delayedAuthStarted: runtime.delayedAuthStarted,
                 loginSockets: runtime.loginSockets.size });
             else if (request.url === '/api/web-ui/login' && request.method === 'POST') {

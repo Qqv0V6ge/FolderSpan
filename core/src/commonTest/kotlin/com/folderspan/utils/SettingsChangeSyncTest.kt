@@ -1,7 +1,6 @@
 package com.folderspan.utils
 
 import com.folderspan.test.createInMemorySettings
-import com.folderspan.ui.state.main.DrawerState
 import com.folderspan.ui.state.settings.SettingsState
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -27,18 +26,6 @@ class SettingsChangeSyncTest {
         state.setRemoteOpenDownloadDirectory("/tmp")
 
         assertEquals(listOf(SettingsUtils.KEY_FILE_SHARE_PORT), changedKeys)
-    }
-
-    @Test
-    fun drawerStateDoesNotNotifyWebRtcDrawerSettings() {
-        val changedKeys = mutableListOf<String>()
-        val drawerState = DrawerState(createInMemorySettings())
-        SettingsChangeSync.setHandler { key -> changedKeys.add(key) }
-
-        drawerState.updateShowWebRtc(true)
-        drawerState.updateShowDevice(false)
-
-        assertEquals(listOf(SettingsUtils.KEY_DRAWER_SHOW_DEVICE), changedKeys)
     }
 
     @Test

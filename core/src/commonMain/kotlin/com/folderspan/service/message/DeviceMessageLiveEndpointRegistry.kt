@@ -1,5 +1,6 @@
 package com.folderspan.service.message
 
+import com.folderspan.service.data.DeviceTransportType
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -12,6 +13,11 @@ class DeviceMessageLiveEndpointRegistry {
     private val mutableLiveEndpoints = MutableStateFlow<Set<DeviceMessageEndpointIdentity>>(emptySet())
 
     val liveEndpoints: StateFlow<Set<DeviceMessageEndpointIdentity>> = mutableLiveEndpoints.asStateFlow()
+
+    fun resolve(peerDeviceId: String, route: DeviceTransportType): DeviceMessageEndpointIdentity? =
+        liveEndpoints.value.singleOrNull {
+            it.peerDeviceId == peerDeviceId && it.transport == DeviceMessageTransport.Session && it.route == route
+        }
 
     suspend fun register(endpoint: DeviceMessageLiveEndpoint) {
         require(endpoint.identity.peerDeviceId.isNotBlank()) { "Peer device ID must not be blank" }

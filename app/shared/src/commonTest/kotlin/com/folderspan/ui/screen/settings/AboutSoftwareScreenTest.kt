@@ -291,6 +291,7 @@ class AboutSoftwareScreenTest : ChineseLocalizationTest() {
 
     @Test
     fun legalDocumentsCanBeReviewedFromAboutSoftware() = runComposeUiTest {
+        val urls = mutableListOf<String>()
         setContent {
             MaterialTheme {
                 AboutSoftwareContent(
@@ -298,17 +299,17 @@ class AboutSoftwareScreenTest : ChineseLocalizationTest() {
                     showCheck = false,
                     snapshot = AppUpdateSnapshot(),
                     onCheck = {},
-                    onOpenLink = {},
+                    onOpenLink = { urls += it },
                 )
             }
         }
 
         onNodeWithTag("about-software-user-agreement").performClick()
-        onNodeWithText(AppStrings.agreement_user_scope, substring = true).assertIsDisplayed()
-        onNodeWithText(AppStrings.ui_got_it).performClick()
-
         onNodeWithTag("about-software-privacy-policy").performClick()
-        onNodeWithText(AppStrings.agreement_privacy_scope, substring = true).assertIsDisplayed()
+        assertEquals(listOf(
+            "https://folderspan.com/legal/software-user-agreement/",
+            "https://folderspan.com/legal/software-privacy-policy/",
+        ), urls)
     }
 
     @Test

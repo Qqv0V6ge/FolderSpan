@@ -1,5 +1,6 @@
 package com.folderspan.service.message
 
+import com.folderspan.service.data.DeviceTransportType
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 
@@ -17,6 +18,7 @@ data class DeviceMessageEndpointIdentity(
     val peerDeviceId: String,
     val transport: DeviceMessageTransport,
     val connectionId: String,
+    val route: DeviceTransportType = DeviceTransportType.Session,
 )
 
 interface DeviceMessageClient {

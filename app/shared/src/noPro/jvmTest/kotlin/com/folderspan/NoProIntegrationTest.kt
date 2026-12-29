@@ -9,6 +9,7 @@ import com.folderspan.ui.components.drawer.MoreOptionsDropdown
 import com.folderspan.ui.navigation.AppRoute
 import com.folderspan.ui.navigation.AppRoutePayloadStore
 import com.folderspan.ui.navigation.MutableAppNavigator
+import com.folderspan.ui.screen.main.additionalDeviceTool
 import com.folderspan.ui.screen.main.NotificationDetailScreen
 import com.folderspan.ui.screen.main.openLocalNotification
 import com.folderspan.ui.screen.network.form.addedStorageProtocols
@@ -40,7 +41,7 @@ class NoProIntegrationTest : ChineseLocalizationTest() {
             assertEquals(notification, screen.notification)
             assertNull(proFeedbackScreen())
             assertNull(proManualDataSyncScreen())
-            assertNull(proWebRtcRoomManageScreen())
+            assertNull(additionalDeviceTool(navigator))
             assertNull(appDrawerAccountHeaderClickRoute())
         } finally {
             navigator.popToRoot()
@@ -60,13 +61,18 @@ class NoProIntegrationTest : ChineseLocalizationTest() {
 
     @Test
     fun aboutKeepsVersionAndAgreementsWithoutOnlineUpdates() = runComposeUiTest {
+        val urls = mutableListOf<String>()
         setContent {
-            MaterialTheme { LocalAboutSoftwareContent("1.2.3", false, {}) }
+            MaterialTheme { LocalAboutSoftwareContent("1.2.3", false, {}, onOpenLink = { urls += it }) }
         }
         onNodeWithText("1.2.3").assertIsDisplayed()
         onNodeWithTag("about-software-check").assertDoesNotExist()
         onNodeWithTag("about-software-history").assertDoesNotExist()
         onNodeWithTag("about-software-user-agreement").performScrollTo().performClick()
-        onNodeWithText(AppStrings.ui_got_it).assertIsDisplayed()
+        onNodeWithTag("about-software-privacy-policy").performScrollTo().performClick()
+        assertEquals(listOf(
+            "https://folderspan.com/legal/software-user-agreement/",
+            "https://folderspan.com/legal/software-privacy-policy/",
+        ), urls)
     }
 }

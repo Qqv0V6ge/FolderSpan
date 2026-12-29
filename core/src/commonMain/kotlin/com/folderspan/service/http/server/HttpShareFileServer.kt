@@ -18,13 +18,14 @@ expect class HttpShareFileServer(callbacks: PlatformHttpCallbacks) : HttpShareFi
     override fun isRunning(): Boolean
 }
 
-internal fun createHttpShareFileServer(state: FileShareState): HttpShareFileServer {
-    lateinit var dispatcher: LinkShareRouteDispatcher
-    val server = HttpShareFileServer(PlatformHttpCallbacks(
-        handle = { dispatcher.dispatch(it) },
-        configurePorts = { http, https -> dispatcher.configurePorts(http, https) },
-        running = state::updateHttpServerRunning,
-    ))
-    dispatcher = LinkShareRouteDispatcher(state, server)
-    return server
-}
+internal fun createHttpShareFileServer(state: FileShareState): HttpShareFileServerInterface =
+    ManagedShareListener(state::updateHttpServerRunning) { activity, onRunning ->
+        lateinit var dispatcher: LinkShareRouteDispatcher
+        val server = HttpShareFileServer(PlatformHttpCallbacks(
+            handle = { activity.http { dispatcher.dispatch(it) } },
+            configurePorts = { http, https -> dispatcher.configurePorts(http, https) },
+            running = onRunning,
+        ))
+        dispatcher = LinkShareRouteDispatcher(state, server)
+        server
+    }

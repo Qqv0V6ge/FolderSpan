@@ -1,50 +1,32 @@
 package com.folderspan.ui.screen.onboarding
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CloudQueue
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import com.folderspan.ui.screen.network.NetworkItemListContent
+import strings.AppStrings
+import com.folderspan.data.file.FileProtocol
 
 @Composable
 internal fun CloudDrivePageWidgetPreview(
     selectedStepIndex: Int,
+    onStepSelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (shouldShowCloudDrivePreviewNetworkSelector(selectedStepIndex)) {
-        Column(
+        PreviewDestination(
+            icon = Icons.Outlined.CloudQueue,
+            title = AppStrings.ui_my_network_disk,
+            subtitle = "WebDAV · drive.example.com",
+            onClick = { onStepSelected(1) },
             modifier = modifier,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            CloudDriveNetworkSelectorPreview()
-        }
+        )
     } else {
         RemoteFilesPageWidgetPreview(
-            selectedStepIndex = selectedStepIndex,
-            modifier = modifier
+            selectedStepIndex, onStepSelected, modifier,
+            folder = remoteFilesPreviewRemoteFolder(FileProtocol.Network),
         )
     }
-}
-
-@Composable
-private fun CloudDriveNetworkSelectorPreview() {
-    NetworkItemListContent(
-        entry = onboardingPreviewNetworkEntry(),
-        isSelected = false,
-        selectionMode = false,
-        onSelectionToggle = {},
-        isConnected = true,
-        onEdit = {},
-        onDuplicate = {},
-        onDelete = {},
-        onClick = {},
-        onDisconnect = {},
-        onTogglePinned = {},
-        onPersist = {}
-    )
 }
 
 internal fun shouldShowCloudDrivePreviewNetworkSelector(

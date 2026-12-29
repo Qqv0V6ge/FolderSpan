@@ -1,0 +1,16 @@
+CREATE TABLE IF NOT EXISTS McpTokenPolicy (
+    tokenLookupId TEXT NOT NULL PRIMARY KEY,
+    generation INTEGER NOT NULL,
+    policyJson TEXT NOT NULL,
+    FOREIGN KEY (tokenLookupId) REFERENCES McpToken(lookupId) ON DELETE CASCADE
+);
+
+selectByToken:
+SELECT * FROM McpTokenPolicy WHERE tokenLookupId = ?;
+
+save:
+INSERT OR REPLACE INTO McpTokenPolicy (tokenLookupId, generation, policyJson)
+VALUES (:tokenLookupId, :generation, :policyJson);
+
+deleteByToken:
+DELETE FROM McpTokenPolicy WHERE tokenLookupId = ?;

@@ -131,7 +131,11 @@ class NetworkState(private val database: FolderSpanDatabase) {
         return@withCredentialAccess true
     }
 
-    suspend fun addNetwork(network: Network, persist: Boolean) = DataEncryptionKey.withCredentialAccess {
+    suspend fun addNetwork(network: Network, persist: Boolean) {
+        addNetworkEntry(network, persist)
+    }
+
+    internal suspend fun addNetworkEntry(network: Network, persist: Boolean): NetworkEntry = DataEncryptionKey.withCredentialAccess {
         val entry = if (persist) {
             val id = insertNetwork(network)
             NetworkEntry(id = id, network = network, isPersisted = true)
@@ -142,6 +146,7 @@ class NetworkState(private val database: FolderSpanDatabase) {
         if (entry.isPersisted) {
             SyncSnapshotChangeNotifier.onNetworkConfigurationChanged()
         }
+        entry
     }
 
     fun connectEntry(entry: NetworkEntry) {

@@ -33,7 +33,7 @@ class StorageContentPlatformBrowserTest {
                 WebUiAttachment.target = target
                 WebUiAttachment.sessionToken = token
                 if (stores.keys.none { it.origin == target.origin }) {
-                    val settings = RuntimeScopedSettings(StorageSettings(), target.origin)
+                    val settings = RuntimeScopedSettings(StorageSettings(), "pending:${target.origin}")
                     createSettings()
                     stores[target] = settings to settings.keys.associateWith { settings.getStringOrNull(it) }
                 }
@@ -50,6 +50,11 @@ class StorageContentPlatformBrowserTest {
             }
             try {
                 attach(first, "test-session-first")
+                val oldBody = async(start = CoroutineStart.UNDISPATCHED) {
+                    runCatching { WebUiPlatformClient.exchange("GET", "$WEB_UI_PLATFORM_PATH/files/content") }
+                }
+                attach(first, "test-session-first", keepPrevious = true)
+                assertEquals("Runtime session changed", oldBody.await().exceptionOrNull()?.message)
                 val firstStatus = StorageContentPlatform.status(config).getOrThrow()
                 assertTrue(firstStatus.available && firstStatus.metadataProtectionAvailable)
                 assertFalse(firstStatus.hasKey || firstStatus.enabled || firstStatus.backupVerified || firstStatus.unlocked)

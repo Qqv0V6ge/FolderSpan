@@ -1,0 +1,3 @@
+ALTER TABLE download_task ADD COLUMN mcp_lease TEXT;
+ALTER TABLE download_task ADD COLUMN mcp_lease_id TEXT;
+CREATE UNIQUE INDEX download_lease_identity ON download_task(mcp_lease_id);

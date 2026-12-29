@@ -50,7 +50,18 @@ import com.folderspan.service.mcp.http.McpHttpService
 import com.folderspan.service.mcp.http.McpHttpServiceInterface
 import com.folderspan.service.mcp.http.mcpAdvertisedHosts
 import com.folderspan.service.mcp.protocol.RawMcpStreamableHttpTransport
+import com.folderspan.service.mcp.operations.McpApprovalQueue
+import com.folderspan.service.mcp.operations.McpOperationStore
 import com.folderspan.service.mcp.tools.McpToolRegistry
+import com.folderspan.service.mcp.tools.McpSettingsAccess
+import com.folderspan.service.mcp.tools.McpServiceAccess
+import com.folderspan.service.mcp.tools.McpDeviceAccessService
+import com.folderspan.service.mcp.tools.McpShareAccess
+import com.folderspan.service.mcp.tools.McpDownloadAccess
+import com.folderspan.service.mcp.tools.McpPluginHost
+import com.folderspan.service.mcp.tools.McpAccountHost
+import com.folderspan.service.mcp.tools.McpMaintenanceAccess
+import com.folderspan.service.mcp.tools.McpUpdateCheck
 import com.folderspan.ui.state.device.DeviceCertificateState
 import com.folderspan.ui.state.device.DevicePermissionState
 import com.folderspan.ui.state.device.DeviceRoleState
@@ -59,6 +70,7 @@ import com.folderspan.ui.state.file.*
 import com.folderspan.ui.state.main.*
 import com.folderspan.ui.state.settings.SettingsState
 import com.folderspan.utils.SettingsUtils
+import com.folderspan.utils.currentAppVersion
 import com.russhwolf.settings.Settings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -146,7 +158,9 @@ val commonScreenModule = module {
     single { DeviceCertificateState(get()) }
 
     single { McpServerSettingsStore() }
-    single { McpTokenRepository(get()) }
+    single { McpTokenRepository(get(), driver = get()) }
+    single { McpOperationStore(get(), get<SqlDriver>()) }
+    single { McpApprovalQueue(get(), get(), get<FileState>().mainScope) }
     single { FolderSpanFileEndpointResolver(get(), get()).resolver }
     single { FileContentReader(get()) }
     single { FileContentWriter(get()) }
@@ -170,8 +184,22 @@ val commonScreenModule = module {
     single { McpSyncFacade(get()) }
     single { McpFileFacade(get(), get(), get(), get(), get()) }
     single { McpAutomationFacade(get(), get(), get(), get(), get(), get()) }
-    single { McpToolRegistry(get()) }
-    single { RawMcpStreamableHttpTransport(get(), serverVersion = "1.0") }
+    single { McpSettingsAccess(get(), get<DrawerState>(), get()) }
+    single {
+        val koin = getKoin()
+        McpServiceAccess(get(), get()) { koin.get<McpHttpServiceInterface>().status() }
+    }
+    single { McpDeviceAccessService(get(), get<SqlDriver>(), get(), get(), get()) }
+    single { McpShareAccess(get(), get()) }
+    single { McpDownloadAccess(get(), get(), get()) }
+    single { McpMaintenanceAccess(get<TaskState>(), getOrNull<McpUpdateCheck>()) }
+    single {
+        McpToolRegistry(get(), operations = get(), approvals = get(), settings = get(),
+            services = get(), deviceAccess = get(), shares = get(), tokens = get(),
+            downloads = get(), plugins = getOrNull<McpPluginHost>(), account = getOrNull<McpAccountHost>(),
+            maintenance = get())
+    }
+    single { RawMcpStreamableHttpTransport(get(), serverVersion = currentAppVersion()) }
     single<McpAllowedHostProvider> {
         McpAllowedHostProvider {
             val lanAccess = get<McpServerSettingsStore>().read().lanAccess

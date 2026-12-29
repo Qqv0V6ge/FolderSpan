@@ -1,6 +1,5 @@
-# JNA dispatches libc socket options through JNI and a reflected interface.
+# JNA resolves native functions and interfaces at runtime.
 -keep class com.sun.jna.** { *; }
--keep interface com.folderspan.service.webrtc.models.SocketOptions { *; }
 
 # QuickJS JNI entry points and callback models.
 -keep class com.dokar.quickjs.** { *; }

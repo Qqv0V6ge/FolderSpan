@@ -27,6 +27,9 @@ UPDATE McpToken SET name = :name, updatedAt = :updatedAt WHERE lookupId = :looku
 updateEnabled:
 UPDATE McpToken SET enabled = :enabled, updatedAt = :updatedAt WHERE lookupId = :lookupId;
 
+updateHashEncoding:
+UPDATE McpToken SET secretHash = :secretHash WHERE lookupId = :lookupId;
+
 updateSecret:
 UPDATE McpToken
 SET secretHash = :secretHash, updatedAt = :updatedAt, lastUsedAt = NULL

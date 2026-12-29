@@ -75,12 +75,10 @@ object SettingsUtils {
     const val KEY_NETWORK_FILTER_PROTOCOL = "settings.network.filter.protocol"
     const val KEY_DRAWER_EXPAND_BOOKMARK = "settings.drawer.expand.bookmark"
     const val KEY_DRAWER_EXPAND_DEVICE = "settings.drawer.expand.device"
-    const val KEY_DRAWER_EXPAND_WEBRTC = "settings.drawer.expand.webrtc"
     const val KEY_DRAWER_EXPAND_SHARE = "settings.drawer.expand.share"
     const val KEY_DRAWER_EXPAND_NETWORK = "settings.drawer.expand.network"
     const val KEY_DRAWER_EXPAND_SYNC = "settings.drawer.expand.sync"
     const val KEY_DRAWER_SHOW_DEVICE = "settings.drawer.show.device"
-    const val KEY_DRAWER_SHOW_WEBRTC = "settings.drawer.show.webrtc"
     const val KEY_DRAWER_SHOW_NETWORK = "settings.drawer.show.network"
     const val KEY_DRAWER_SHOW_SYNC = "settings.drawer.show.sync"
     const val KEY_BOOKMARK_DEFAULT_INITIALIZED = "settings.bookmark.defaultInitialized"
@@ -90,7 +88,13 @@ object SettingsUtils {
     const val DEFAULT_APP_UPDATE_CHANNEL = "release"
     /** Device-local diagnostic capture; intentionally absent from syncableSettings. */
     const val KEY_AUTO_CAPTURE_LOGS = "settings.app.autoCaptureLogs"
-    const val KEY_WELCOME_AGREEMENT_ACCEPTED = "settings.app.welcomeAgreement.accepted"
+    const val SOFTWARE_AGREEMENT_VERSION = "2.1"
+    private const val LEGACY_SOFTWARE_ACCEPTED = "settings.app.welcomeAgreement.accepted"
+    const val KEY_WELCOME_AGREEMENT_ACCEPTED = "$LEGACY_SOFTWARE_ACCEPTED.$SOFTWARE_AGREEMENT_VERSION"
+
+    fun needsSoftwareReconfirmation(): Boolean =
+        !settings.hasKey(KEY_WELCOME_AGREEMENT_ACCEPTED) &&
+            settings.getBoolean("$LEGACY_SOFTWARE_ACCEPTED.2.0", settings.getBoolean(LEGACY_SOFTWARE_ACCEPTED, false))
     const val KEY_ONBOARDING_COMPLETED = "settings.app.onboarding.completed"
     const val KEY_SETTINGS_SYNC_LAST_TIMESTAMP = "settings.sync.lastTimestamp"
     const val KEY_SETTINGS_SYNC_ENTRY_TIMESTAMPS = "settings.sync.entryTimestamps"

@@ -86,6 +86,38 @@ class HomeNavigatorTest {
     }
 
     @Test
+    fun softwareVersionUpgradeRequiresFreshConsent() {
+        val settings = createInMemorySettings(
+            "settings.app.welcomeAgreement.accepted.2.0" to true,
+            SettingsUtils.KEY_ONBOARDING_COMPLETED to true,
+        )
+        SettingsUtils.init(settings)
+        assertTrue(shouldShowWelcomeAgreement())
+        assertFalse(SettingsUtils.isWelcomeAgreementAccepted())
+        SettingsUtils.setWelcomeAgreementAccepted(true)
+        assertFalse(shouldShowWelcomeAgreement())
+    }
+
+    @Test
+    fun legacyAgreementRequiresANewChoiceWithoutRepeatingTheGuide() {
+        val settings = createInMemorySettings(
+            "settings.app.welcomeAgreement.accepted" to true,
+            SettingsUtils.KEY_ONBOARDING_COMPLETED to true,
+        )
+        SettingsUtils.init(settings)
+        assertTrue(shouldShowWelcomeAgreement())
+        assertFalse(SettingsUtils.welcomeAgreementAccepted.value)
+        SettingsUtils.setWelcomeAgreementAccepted(false)
+        SettingsUtils.init(settings)
+        assertFalse(shouldShowWelcomeAgreement())
+        assertFalse(SettingsUtils.isWelcomeAgreementAccepted())
+        SettingsUtils.setWelcomeAgreementAccepted(true)
+        SettingsUtils.init(settings)
+        assertTrue(SettingsUtils.isWelcomeAgreementAccepted())
+        assertFalse(shouldShowStandaloneOnboarding())
+    }
+
+    @Test
     fun appRootRemembersLocalOnlyChoiceWithoutRecordingConsent() {
         SettingsUtils.init(createInMemorySettings())
         SettingsUtils.setOnboardingCompleted(true)

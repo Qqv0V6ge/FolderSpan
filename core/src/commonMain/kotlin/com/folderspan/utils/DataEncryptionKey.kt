@@ -9,7 +9,7 @@ import kotlin.io.encoding.Base64
  * 配置目标级数据包装密钥（DEK）。
  *
  * 本机保存在敏感设置金库；Pro 同步时作为 `app.secrets.dataEncryptionKey`
- * 随当前 device target 上传，以便共用该配置的设备能解开网盘/WebRTC 口令密文。
+ * 随当前 device target 上传，以便共用该配置的设备能解开网盘口令密文。
  */
 object DataEncryptionKey {
     const val SIZE_BYTES = AesGcm.KEY_BYTES

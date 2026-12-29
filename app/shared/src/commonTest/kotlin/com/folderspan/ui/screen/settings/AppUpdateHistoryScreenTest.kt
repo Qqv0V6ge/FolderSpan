@@ -1,6 +1,10 @@
 package com.folderspan.ui.screen.settings
 
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertWidthIsEqualTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,6 +27,32 @@ import kotlin.test.assertIs
 
 @OptIn(ExperimentalTestApi::class)
 class AppUpdateHistoryScreenTest {
+    @Test
+    fun resizingKeepsHistoryPositionAndExpandsTheListPastTheOldLimit() = runComposeUiTest {
+        val width = mutableStateOf(390.dp)
+        val snapshot = AppUpdateHistorySnapshot(items = List(40) { index ->
+            AppUpdate(
+                id = index.toLong(), title = "Release $index", content = "Notes",
+                version = "2.1.$index", platform = "linux", link = "", publishedAtEpochMillis = 1L,
+            )
+        })
+        setContent {
+            MaterialTheme {
+                AppUpdateHistoryContent(
+                    snapshot = snapshot, currentVersion = "2.1.0", selected = null,
+                    onSelect = {}, onRetry = {}, onLoadMore = {}, onOpenLink = {}, onDismissDetail = {},
+                    modifier = Modifier.requiredWidth(width.value),
+                )
+            }
+        }
+        val list = onNodeWithTag("about-software-history-list")
+        list.performScrollToIndex(24)
+        onNodeWithTag("about-software-history-item-24").assertIsDisplayed()
+        runOnIdle { width.value = 1200.dp }
+        onNodeWithTag("about-software-history-item-24").assertIsDisplayed()
+        list.assertWidthIsEqualTo(480.dp)
+    }
+
     @Test
     fun historyOpensDownloadFromActionButton() = runComposeUiTest {
         val opened = mutableListOf<String>()

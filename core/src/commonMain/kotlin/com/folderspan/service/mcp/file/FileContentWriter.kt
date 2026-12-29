@@ -31,6 +31,7 @@ class FileContentWriter(
         mode: FileWriteMode = FileWriteMode.Overwrite,
         expectedSize: Long? = null,
         expectedUpdatedAt: Long? = null,
+        authorizeWrite: (suspend (Boolean, FileEndpointEntry?) -> Unit)? = null,
     ): Result<FileWriteResult> = runCatching {
         validatePreconditions(expectedSize, expectedUpdatedAt)
         val bytes = decode(data, encoding)
@@ -44,6 +45,7 @@ class FileContentWriter(
         if (current != null) {
             requireWritableFile(current)
         }
+        authorizeWrite?.invoke(!probe.definitelyMissing, current)
         requireMatchingPreconditions(current, expectedSize, expectedUpdatedAt)
 
         when (mode) {

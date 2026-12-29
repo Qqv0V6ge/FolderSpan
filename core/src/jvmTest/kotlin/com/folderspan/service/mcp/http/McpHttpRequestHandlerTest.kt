@@ -30,7 +30,7 @@ import kotlin.test.assertTrue
 
 class McpHttpRequestHandlerTest {
     private val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
-    private val repository = McpTokenRepository(createMcpHttpTestDatabase(driver))
+    private val repository = McpTokenRepository(createMcpHttpTestDatabase(driver), driver = driver)
     private val registry = McpToolRegistry(
         tools = listOf(
             McpRegisteredTool(
@@ -126,6 +126,42 @@ class McpHttpRequestHandlerTest {
         )
         assertTrue(failed.bodyText().contains("internal_error"))
         assertFalse(failed.bodyText().contains("must-not-leak"))
+    }
+
+    @Test
+    fun callerIdentityIsBoundToTheRequestAndRevalidatedBetweenBatchItems() = runTest {
+        val scopes = setOf(McpTokenScope.FilesRead)
+        val first = repository.create("first", scopes)
+        val second = repository.create("second", scopes)
+        val invoked = mutableListOf<String>()
+        registry.register(
+            McpRegisteredTool(
+                definition = McpToolDefinition(
+                    name = "folderspan_observe",
+                    inputSchema = buildJsonObject { put("type", "object") },
+                ),
+                scope = McpTokenScope.FilesRead,
+            ) {
+                invoked += lookupId
+                if (lookupId == first.record.lookupId) repository.setEnabled(lookupId, false)
+                buildJsonObject { put("ok", true) }
+            },
+        )
+        val call = toolCallBody("folderspan_observe")
+        val batch = handler.handle(request("POST", "/mcp/stateless", first.token, "[$call,$call]"))
+        assertTrue(batch.bodyText().contains("permission_denied"))
+        assertFalse(batch.bodyText().contains(first.record.lookupId))
+        assertEquals(401, handler.handle(request("POST", "/mcp/stateless", first.token, call)).statusCode)
+        val initial = handler.handle(request("POST", "/mcp", second.token, initializeBody()))
+        val id = assertNotNull(initial.header(MCP_HEADER_SESSION_ID))
+        handler.handle(request("POST", "/mcp", second.token, """{"jsonrpc":"2.0","method":"notifications/initialized"}""", id))
+        assertTrue(handler.handle(request("POST", "/mcp", second.token, call, id)).bodyText().contains("ok"))
+        repository.setScopes(second.record.lookupId, setOf(McpTokenScope.BookmarksRead))
+        assertFalse(handler.handle(request("POST", "/mcp", second.token, toolsListBody(), id)).bodyText().contains("folderspan_observe"))
+        assertTrue(handler.handle(request("POST", "/mcp", second.token, call, id)).bodyText().contains("permission_denied"))
+        repository.rotate(second.record.lookupId)
+        assertEquals(401, handler.handle(request("POST", "/mcp", second.token, call, id)).statusCode)
+        assertEquals(listOf(first.record.lookupId, second.record.lookupId), invoked)
     }
 
     @Test

@@ -32,10 +32,17 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.folderspan.FolderSpanAppTheme
+import androidx.compose.runtime.snapshotFlow
+import com.folderspan.localization.AppLanguageMode
+import com.folderspan.localization.DefaultAppLanguagePlatform
+import com.folderspan.localization.resolveAppLanguage
+import io.github.skeptick.libres.LibresSettings
+import com.folderspan.ui.theme.FolderSpanTheme
+import kotlinx.coroutines.flow.first
 import com.folderspan.service.webui.WebUiAttachment
 import com.folderspan.service.webui.WebUiBrowserHttp
 import com.folderspan.service.webui.WebUiMode
@@ -70,7 +77,7 @@ fun WebUiAttachedOverlay() {
         }
     }
     // Theme and language changes can recreate their content; keep the connection above them.
-    FolderSpanAppTheme { WebUiLoginContent(client) }
+    FolderSpanTheme { WebUiLoginContent(client) }
 }
 
 @Composable
@@ -93,7 +100,8 @@ private fun WebUiLoginContent(client: WebUiRemoteClient) {
     val parsedTarget = remember(address) {
         runCatching { WebUiRuntimeAddress.parse(address, securePage = !WebUiBrowserHttp.isPlainHttp()) }
     }
-    val changingTarget = WebUiAttachment.target == null ||
+    // A new login needs a fresh dependency graph, even when the origin has been reused.
+    val changingTarget = signedIn || WebUiAttachment.stale || WebUiAttachment.target == null ||
         parsedTarget.getOrNull()?.origin != WebUiAttachment.target?.origin
     if (signedIn && connected && !showLogin) {
         return
@@ -117,6 +125,11 @@ private fun WebUiLoginContent(client: WebUiRemoteClient) {
                     style = MaterialTheme.typography.headlineSmall,
                     modifier = Modifier.semantics { heading() },
                 )
+                Text(
+                    text = AppStrings.ui_web_ui_login_host_notice,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                val addressLabel = AppStrings.ui_web_ui_runtime_address
                 OutlinedTextField(
                     value = address,
                     onValueChange = {
@@ -125,12 +138,12 @@ private fun WebUiLoginContent(client: WebUiRemoteClient) {
                         addressError = null
                         error = null
                     },
-                    label = { Text(AppStrings.ui_web_ui_runtime_address) },
+                    label = { Text(addressLabel) },
                     singleLine = true,
                     enabled = !busy,
                     isError = addressError != null,
                     supportingText = addressError?.let { message -> { Text(message) } },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = addressLabel },
                 )
                 if (WebUiAttachment.stale) {
                     Text(
@@ -166,16 +179,17 @@ private fun WebUiLoginContent(client: WebUiRemoteClient) {
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text(AppStrings.ui_web_ui_runtime_reload) }
                 } else {
+                    val secretLabel = AppStrings.ui_web_ui_login_secret
                     PasswordOutlinedTextField(
                         value = secret,
                         onValueChange = {
                             secret = it
                             error = null
                         },
-                        label = { Text(AppStrings.ui_web_ui_login_secret) },
+                        label = { Text(secretLabel) },
                         isError = error != null,
                         supportingText = error?.let { message -> { Text(message) } },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = secretLabel },
                     )
                     Button(
                         onClick = {
@@ -210,7 +224,18 @@ private fun WebUiLoginContent(client: WebUiRemoteClient) {
     }
 }
 
+/** Settings and HTTP clients capture their host when Koin creates them. */
+suspend fun awaitWebUiSession() {
+    snapshotFlow { WebUiAttachment.hasSession && WebUiAttachment.connected }.first { it }
+}
+
+// The login form is shown before the selected host's language settings are loaded.
+internal fun applyWebLoginLanguage(preferredLanguageTags: List<String>) {
+    LibresSettings.languageCode = resolveAppLanguage(AppLanguageMode.System, preferredLanguageTags).libresLanguageCode
+}
+
 suspend fun detectWebUiAttachment() {
+    applyWebLoginLanguage(DefaultAppLanguagePlatform.preferredLanguageTags())
     WebUiAttachment.mode = WebUiMode.Attached
     val address = WebUiBrowserHttp.selectedTarget()?.takeIf(String::isNotBlank)
         ?: if (WebUiBrowserHttp.probeBootstrap()) WebUiBrowserHttp.origin() else DEFAULT_WEB_UI_ADDRESS

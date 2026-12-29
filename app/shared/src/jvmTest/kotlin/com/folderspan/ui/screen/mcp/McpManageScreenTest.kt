@@ -10,20 +10,48 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import com.folderspan.db.FolderSpanDatabase
+import com.folderspan.service.createDatabase
+import com.folderspan.service.mcp.auth.McpAccessDecision
+import com.folderspan.service.mcp.auth.McpAccessPolicy
+import com.folderspan.service.mcp.auth.McpAccessRule
+import com.folderspan.service.mcp.auth.McpTokenPrincipal
 import com.folderspan.service.mcp.auth.McpTokenRecord
 import com.folderspan.service.mcp.auth.McpTokenScope
 import com.folderspan.service.mcp.http.McpAdvertisedEndpoint
+import com.folderspan.service.mcp.operations.McpApproval
+import com.folderspan.service.mcp.operations.McpOperationStore
+import com.folderspan.utils.DatabaseReady
+import io.github.skeptick.libres.LibresSettings
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import strings.AppStrings
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -64,7 +92,138 @@ class McpManageScreenTest {
         assertTrue(readOnly.all { it.value.endsWith(".read") })
         assertTrue(operator.containsAll(readOnly))
         assertTrue(McpTokenScope.FilesWrite in operator)
-        assertEquals(McpTokenScope.entries.toSet(), administrator)
+        assertEquals(17, administrator.size)
+        assertEquals(operator + McpTokenScope.FilesShare, administrator)
+        assertTrue(McpTokenScope.CapabilitiesRead !in administrator)
+        assertEquals(McpPermissionArea.Extensions, McpTokenScope.CapabilitiesRead.permissionArea())
+    }
+
+    @Test
+    fun expiryPreservesExistingInstantsAndRejectsInvalidOrPastEdits() {
+        val epoch = 1_836_320_400_125L
+        assertEquals(epoch, parseMcpExpiry(mcpExpiryText(epoch), epoch))
+        assertEquals(null, parseMcpExpiry("2030-02-30 12:00", null))
+        assertEquals(null, parseMcpExpiry("2001-01-01 12:00", null))
+        assertEquals(null, parseMcpExpiry("", epoch))
+        assertTrue(parseMcpExpiry("2099-01-02 12:00", null) != null)
+    }
+
+    @Test
+    fun narrowEditorMigratesOnlyTheSelectedTokenAndSavesFromKeyboard() {
+        val previousLanguage = LibresSettings.languageCode
+        val first = McpTokenRecord("first", "First", true, 1, 1, null, setOf(McpTokenScope.FilesRead))
+        val existingRule = McpAccessRule("files.read", "", McpAccessDecision.Allow, "Local", "/documents")
+        val second = first.copy(lookupId = "second", name = "Second", policy = McpAccessPolicy(listOf(existingRule)))
+        val policies = mutableMapOf(first.lookupId to first.policy, second.lookupId to second.policy)
+        try {
+            for ((language, token) in listOf("zhHans" to first, "en" to second)) {
+                LibresSettings.languageCode = language
+                runSkikoComposeUiTest(size = Size(360f, 800f)) {
+                    setContent {
+                        MaterialTheme {
+                            McpTokenEditorDialog(token, supportsP2p = false, onDismiss = {}) { name, scopes, policy ->
+                                assertEquals(token.name, name)
+                                assertEquals(token.scopes, scopes)
+                                policies[token.lookupId] = policy
+                                true
+                            }
+                        }
+                    }
+                    val editor = onNodeWithTag("mcp_token_editor")
+                    if (token == first) {
+                        editor.performScrollToNode(hasTestTag("mcp_policy_migrate"))
+                        onNodeWithTag("mcp_policy_migrate").assertIsDisplayed().performClick()
+                        onNodeWithText(AppStrings.ui_confirm).performClick()
+                        editor.performScrollToNode(hasTestTag("mcp_policy_add"))
+                        onNodeWithTag("mcp_policy_add").performClick()
+                        onNodeWithTag("mcp_rule_folder").performTextInput("/photos")
+                    } else {
+                        editor.performScrollToNode(hasTestTag("mcp_policy_rule_0"))
+                        onNodeWithTag("mcp_policy_rule_0").performClick()
+                        onNodeWithText(AppStrings.ui_mcp_policy_rule_state).performScrollTo().performClick()
+                    }
+                    onNodeWithTag("mcp_rule_accept").performClick()
+                    onNodeWithTag("mcp_token_save").requestFocus().performKeyInput { pressKey(Key.Enter) }
+                    waitForIdle()
+                }
+            }
+            assertEquals(McpAccessPolicy(listOf(McpAccessRule("files.list", "", McpAccessDecision.Ask, "Local", "/photos"))), policies["first"])
+            assertEquals(McpAccessPolicy(listOf(existingRule.copy(enabled = false))), policies["second"])
+        } finally {
+            LibresSettings.languageCode = previousLanguage
+        }
+    }
+
+    @Test
+    fun approvalInboxUsesTheLiveRequestAndOnlySubmitsExplicitDecisions() = runComposeUiTest {
+        val request = McpApproval("op-1", "Photo helper", "files.create", "NAS /photos", 4_000_000_000_000L)
+        val pending = mutableStateOf(listOf(request))
+        val decisions = mutableListOf<Pair<String, Boolean>>()
+        setContent {
+            MaterialTheme {
+                McpApprovalInbox(pending.value) { id, allow -> decisions.add(id to allow) }
+            }
+        }
+        for (allow in listOf(true, false)) {
+            onNodeWithTag("mcp_approval_inbox").performClick()
+            onAllNodesWithText(request.summary).assertCountEquals(0)
+            onNodeWithText(request.caller).performClick()
+            onNodeWithText(request.summary).assertIsDisplayed()
+            onNodeWithText(if (allow) AppStrings.ui_mcp_audit_allow_once else AppStrings.ui_reject).performClick()
+        }
+        onNodeWithTag("mcp_approval_inbox").performClick()
+        onNodeWithText(request.caller).performClick()
+        runOnIdle { pending.value = emptyList() }
+        onNodeWithText(AppStrings.ui_mcp_audit_expired).assertIsDisplayed()
+        onAllNodesWithText(AppStrings.ui_mcp_audit_allow_once).assertCountEquals(0)
+        assertEquals(listOf("op-1" to true, "op-1" to false), decisions)
+    }
+
+    @Test
+    fun auditShowsOnlyMetadataAndClearDoesNotEraseRequests() {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        try {
+            FolderSpanDatabase.Schema.create(driver)
+            DatabaseReady.markReady()
+            val store = McpOperationStore(createDatabase(driver), driver)
+            val caller = McpTokenPrincipal("test", "Test", setOf(McpTokenScope.FilesRead))
+            val action = "folderspan_files_list"
+            val secret = "must-not-appear"
+            runBlocking {
+                store.begin(caller, action, buildJsonObject { put("token", secret) }, "request-1")
+            }
+            runComposeUiTest {
+                setContent { MaterialTheme { McpAuditDialog(emptyList(), store) {} } }
+                onNodeWithTag("mcp_audit_entries").performScrollToNode(hasText(action))
+                onNodeWithText(action).assertIsDisplayed()
+                onAllNodesWithText(secret, substring = true).assertCountEquals(0)
+                onNodeWithText(AppStrings.ui_mcp_audit_clear).performClick()
+                onNodeWithText(AppStrings.ui_clear).performClick()
+                waitForIdle()
+            }
+            runBlocking {
+                assertTrue(store.audit().isEmpty())
+                assertEquals(1, store.list(caller).size)
+            }
+        } finally {
+            driver.close()
+        }
+    }
+
+    @Test
+    fun extendedPermissionsExplainTheReadAndTrackingScopesTheyRequire() {
+        val pairs = mapOf(
+            McpTokenScope.DownloadsCreate to McpTokenScope.FilesWrite,
+            McpTokenScope.SharesManage to McpTokenScope.SharesRead,
+            McpTokenScope.AccountDevicesManage to McpTokenScope.AccountDevicesRead,
+            McpTokenScope.MaintenanceCleanup to McpTokenScope.MaintenanceInspect,
+            McpTokenScope.PluginsInvoke to McpTokenScope.FilesRead,
+        )
+        for ((scope, required) in pairs) {
+            val implied = withImpliedMcpScopes(setOf(scope))
+            assertEquals(setOf(scope, required, McpTokenScope.OperationsRead), implied)
+            assertEquals(implied, withImpliedMcpScopes(implied))
+        }
     }
 
     @Test

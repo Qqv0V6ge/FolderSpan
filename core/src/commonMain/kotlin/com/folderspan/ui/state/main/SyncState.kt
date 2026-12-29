@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import com.folderspan.service.mcp.automation.McpAutomationException
 import com.folderspan.data.StatusEnum
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.file.FileProtocol
@@ -107,6 +108,7 @@ class SyncState(
     private val runQueue = SyncRunQueue(scope)
     internal val lifecycleMutex = Mutex()
     internal val runPreviews = mutableMapOf<Long, SyncCachedPreview>()
+    internal val pendingMcpPreviews = mutableMapOf<Long, McpSyncDelegation>()
     val taskAttention = sharedSnapshotState { mutableStateMapOf<Long, SyncTaskAttention>() }
     private var started = false
     private var automaticStarted = false
@@ -158,7 +160,8 @@ class SyncState(
         val current = getTask(taskId) ?: return
         if (selected.isEmpty() || taskId in activeStorageGroups) return
         // Retry keeps its frozen file policy while current run conditions still govern admission.
-        val execution = snapshot.copy(requireWifi = current.requireWifi, requireCharging = current.requireCharging)
+        val execution = snapshot.copy(requireWifi = current.requireWifi, requireCharging = current.requireCharging,
+            mcpDelegation = current.mcpDelegation)
         val retry = record.copy(policySnapshot = execution)
         enqueueRun(current, ignoreConditions) {
             runTaskInternal(execution, "retry", storageRetry = retry, selectedTargetKeys = selected, selectedFiles = selectedFiles)
@@ -446,6 +449,8 @@ class SyncState(
         val sourceReferenceKeys = task.selectedSources.filter { it.protocol == FileProtocol.Network && !it.isDirectory &&
             !it.storageReference?.id.isNullOrEmpty() }.mapTo(mutableSetOf(), ::syncSelectedSourceKey)
         val normalized = task.copy(
+            protectedRuleSource = existing?.protectedRuleSource ?: task.protectedRuleSource,
+            mcpDelegation = if (takeOwnership) null else task.mcpDelegation ?: existing?.mcpDelegation,
             ownerDeviceId = if (task.id <= 0 || takeOwnership || task.ownerDeviceId.isBlank()) identity.id else task.ownerDeviceId,
             ownerDeviceName = if (task.id <= 0 || takeOwnership || task.ownerDeviceId.isBlank()) identity.name else task.ownerDeviceName,
             policyVersion = if (task.destinations.isNotEmpty()) (getTask(task.id)?.policyVersion ?: 0L) + 1L else task.policyVersion,
@@ -475,14 +480,17 @@ class SyncState(
         val saved = try {
             withContext(Dispatchers.Default) {
                   taskStore.withExclusiveAccess {
-                        if (existing != null) {
-                            val persisted = taskStore.loadTasks().firstOrNull { it.id == existing.id }
-                            check(persisted != null && persisted.ownerDeviceId == existing.ownerDeviceId) { AppStrings.ui_source_endpoint_unavailable }
+                        if (normalized.id > 0L) {
+                            val persisted = taskStore.loadTasks().firstOrNull { it.id == normalized.id }
+                            check(persisted?.protectedRuleSource == existing?.protectedRuleSource &&
+                                (existing == null || persisted?.ownerDeviceId == existing.ownerDeviceId)) {
+                                AppStrings.ui_source_endpoint_unavailable
+                            }
                         }
                         taskStore.saveTask(normalized.copy(
                             sourceStorageReference = sourceLocation?.storageReference ?: normalized.sourceStorageReference,
                             targetStorageReference = targetLocation?.storageReference ?: normalized.targetStorageReference,
-                        ))
+                        ).sealMcpDefinition())
                     }
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
@@ -492,7 +500,12 @@ class SyncState(
             catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) { return Result.failure(error) }
             replaceOrAddTask(saved)
-            if (existing != null && syncPreviewFingerprint(existing) != syncPreviewFingerprint(saved)) conditionRuns.cancel(saved.id)
+            if (existing != null && (syncPreviewFingerprint(existing) != syncPreviewFingerprint(saved) ||
+                    existing.mcpDelegation != saved.mcpDelegation)) {
+                conditionRuns.cancel(saved.id)
+                pendingMcpPreviews.remove(saved.id)
+                runPreviews.remove(saved.id)
+            }
             if (existing != null && syncDefinitionFingerprint(existing) != syncDefinitionFingerprint(saved)) clearSyncNotification(saved.id)
             refreshSyncAttention(saved.id)
             notifyChanged()
@@ -615,6 +628,7 @@ class SyncState(
                 return
             }
             conditionRuns.cancel(taskId)
+            pendingMcpPreviews.remove(taskId)
             runQueue.cancel(taskId)
             runningOperationTasks[taskId]?.let { taskState.requestCancel(it) }
             tasks.removeAll { item -> item.id == taskId }
@@ -666,6 +680,7 @@ class SyncState(
 
         internal fun enqueueRun(task: SyncTask, ignoreConditions: Boolean = false, run: suspend () -> Unit): Boolean {
             if (!isTaskOwnedByCurrentDevice(task) || task.id in runningOperationTasks || task.id in activeStorageGroups || runLocks[task.id]?.isLocked == true) return false
+            if (task.mcpDelegation != null && ignoreConditions) return false
             return conditionRuns.offer(task, ignoreConditions, run)
         }
 
@@ -780,6 +795,19 @@ class SyncState(
                 runQueue.withPermit {
                     val latest = getTask(task.id) ?: return@withPermit
                     if (!isTaskOwnedByCurrentDevice(latest) || latest.ownerDeviceId != task.ownerDeviceId) return@withPermit
+                    if (task.mcpDelegation != null || latest.mcpDelegation != null) {
+                        try {
+                            if (task.mcpDelegation == null) throw McpAutomationException("permission_denied", "synchronization has a new owner")
+                            checkMcpTask(task, automatic = trigger == "schedule" || trigger == "event")
+                            if (!task.reportMcpOperation("running")) {
+                                throw McpAutomationException("invalid_state", "synchronization request is not active")
+                            }
+                        } catch (error: McpAutomationException) {
+                            task.reportMcpOperation("failed", code = error.code)
+                            updateTaskStatus(latest.id, SyncRunStatus.Failure, error.code)
+                            return@withPermit
+                        }
+                    }
                     if (scheduledAt != null) {
                         val persisted = withContext(Dispatchers.Default) {
                             taskStore.withExclusiveAccess { taskStore.loadTasks().firstOrNull { it.id == task.id } }
@@ -963,6 +991,13 @@ class SyncState(
             }
             if (taskState.isTaskCancelled(taskKey)) {
                 throw CancellationException(AppStrings.message_task_cancelled)
+            }
+            currentCoroutineContext()[SyncConditionRun]?.task?.takeIf { it.mcpDelegation != null }?.let {
+                try {
+                    checkMcpTask(it)
+                } catch (_: McpAutomationException) {
+                    throw CancellationException("synchronization authorization changed")
+                }
             }
         }
 
@@ -1790,6 +1825,7 @@ class SyncState(
                 }
             } ?: return
             conditionRun?.published = true
+            task.reportMcpResult(persisted.second, conditionsLost.isNotEmpty())
             val retainedRunIds = withContext(Dispatchers.Default) { taskStore.loadRuns(task.id).take(RUN_HISTORY_LIMIT).mapTo(mutableSetOf()) { it.runId } }
             if (retainedRunIds.isNotEmpty()) try { localStore?.pruneRunDetails(task.id, task.ownerDeviceId, retainedRunIds) }
             catch (cancelled: CancellationException) { throw cancelled }
@@ -2070,5 +2106,5 @@ internal fun SyncTaskStore.updateOwnedSyncTask(expected: SyncTask, patch: (SyncT
     withExclusiveAccess {
         val persisted = loadTasks().firstOrNull { it.id == expected.id } ?: return@withExclusiveAccess null
         if (persisted.ownerDeviceId != expected.ownerDeviceId) return@withExclusiveAccess null
-        saveTask(patch(persisted))
+        saveTask(patch(persisted).copy(protectedRuleSource = persisted.protectedRuleSource))
     }

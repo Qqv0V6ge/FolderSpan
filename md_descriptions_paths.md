@@ -156,7 +156,8 @@
 - docs/networking / 网络协议新增/维护需求清单（含 S3 Ktor 实现、iOS/网页端与断点续传）、开发态密码位置、认证追加提交、目录元数据与对象完整验证边界、有界批量读取、逻辑文件/目录操作矩阵、普通文件混用、临时空间及原生能力限制：docs/networking/network-protocol-requirements.md
 - docs/networking / iOS 原生网络依赖（FTP/SFTP/SMB）：docs/networking/ios-native-libs.md
 - docs/networking / 设备 HTTP 路由客户端 requestId、batchId 请求取消说明（远程分享使用会话，不在此范围）：docs/networking/http-client-request-cancel.md
-- docs/networking / MCP 流式 HTTP 服务（含原生生命周期与运行时客户端监听归属、令牌权限范围、本机默认监听与可选局域网、HTTP/HTTPS 端点、仅列出和连接已发现设备的工具、四数据源跨源操作、4 MiB 范围读取、512 KiB 直接写入/追加、目录创建、乐观并发条件、敏感度标记、同步任务执行设备检查与排队状态、安全说明）；含终态任务清理失败码、同 ID 重试与数据保护边界，以及同步模式、待处理状态、条件等待与确认边界：docs/networking/mcp-http-server.md
+- docs/networking / MCP 流式 HTTP 服务，覆盖监听生命周期、回环与局域网 HTTPS、旧令牌 17 项权限与普通版 34 个及 Pro 额外 2 个工具的兼容快照、P2P 别名、v2.1 资源规则与迁移、单次审批、设置读写、实际监听控制、调用跟踪与审计、数据去向、两套协议入口、按业务入口的操作与验收对照、文件保护、终态清理、同步预览、回退保护与隔离数据对照：docs/networking/mcp-http-server.md
+
 - openspec/specs/paid-plugin-online-authorization / 正式付费插件当前账号设备授权、退出切号、退款断网五秒停止、凭证免费续签与显著可访问提示规范：openspec/specs/paid-plugin-online-authorization/spec.md
 - openspec/specs/headless-management-api / WebSocket 管理与 HTTP 正文服务、宿主设备帧与直接文件流、客户端业务归属、同源与可信来源白名单、完整文件名与冲突原因、轻量递归目录统计、文件符号链接边界及资源生命周期主规范：openspec/specs/headless-management-api/spec.md
 - docs/networking / 同账号设备局域网自动连接（含本机默认关闭开关、五分钟可信快照、严格身份字段、显式授权模式、发现/连接签名证明、防重放与临时授权撤销）：docs/networking/account-device-lan-auto-connect.md

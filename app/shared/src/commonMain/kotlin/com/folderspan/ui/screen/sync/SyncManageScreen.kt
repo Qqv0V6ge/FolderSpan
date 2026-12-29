@@ -277,6 +277,12 @@ object SyncManageScreen : AppScreenRoute {
                                 Icon(Icons.Default.Checklist, contentDescription = AppStrings.ui_batch_operation)
                             }
                         }
+                        if (!selectionMode) {
+                            SyncRulesMenu(
+                                onImport = { navigator.push(SyncRuleImportScreen) },
+                                onVariables = { navigator.push(SyncRuleVariablesScreen) },
+                            )
+                        }
                         if (selectionMode && displayTasks.isNotEmpty()) {
                             TextButton(onClick = {
                                 selectedTaskIds = if (allVisibleSelected) {
@@ -453,6 +459,7 @@ object SyncManageScreen : AppScreenRoute {
                         waitingConditions = syncState.waitingRunConditions[task.id],
                         onCancelWaiting = { syncState.cancelActiveRun(task.id) },
                         onPreview = { navigator.push(SyncRunPreviewScreen(task.id)) },
+                        onExportRule = { navigator.push(SyncRuleExportScreen(task.id)) },
                         onPendingDeletions = { navigator.push(SyncRunPreviewScreen(task.id, pendingDeletionsOnly = true)) },
                     )
                 }
@@ -538,6 +545,7 @@ internal fun SyncTaskCard(
     onPreview: () -> Unit = {},
     onPendingDeletions: () -> Unit = {},
     runtime: SyncRuntimeStatistics? = null,
+    onExportRule: (() -> Unit)? = null,
 ) {
     val statusText = if (task.lastStatus == SyncRunStatus.Success && task.lastMessage == AppStrings.ui_no_changes) AppStrings.ui_no_changes else statusLabel(task.lastStatus)
     val showStatus = task.lastStatus != SyncRunStatus.Idle
@@ -715,6 +723,14 @@ internal fun SyncTaskCard(
                                 },
                                 leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) }
                             )
+                            if (ownedByCurrentDevice && onExportRule != null) {
+                                DropdownMenuItem(
+                                    text = { Text(AppStrings.sync_rule_ui_export) },
+                                    onClick = { menuExpanded = false; onExportRule() },
+                                    leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) },
+                                    modifier = Modifier.testTag("sync-rule-export-${task.id}"),
+                                )
+                            }
                             if (ownedByCurrentDevice && task.scheduleType != SyncScheduleType.Manual) {
                                 DropdownMenuItem(
                                     text = { Text(if (task.enabled) AppStrings.ui_turn_off_scheduled_execution else AppStrings.ui_enable_scheduled_execution) },

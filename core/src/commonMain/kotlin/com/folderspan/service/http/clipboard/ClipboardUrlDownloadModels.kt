@@ -71,6 +71,7 @@ class ClipboardUrlDownloadTaskConfig internal constructor(
     val capabilities: ClipboardUrlDownloadPlatformCapabilities,
     authorization: String = "",
     headers: Map<String, String> = emptyMap(),
+    internal val beforeRequest: (suspend (io.ktor.http.Url) -> Unit)? = null,
 ) {
     init {
         require(authorization.length <= 8_192 && authorization.none(::isUnsafeHeaderCharacter))

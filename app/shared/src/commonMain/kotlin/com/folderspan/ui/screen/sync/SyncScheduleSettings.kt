@@ -36,13 +36,21 @@ internal fun syncWeekdayLabels(): List<String> = listOf(AppStrings.sync_weekday_
     AppStrings.sync_weekday_wednesday, AppStrings.sync_weekday_thursday, AppStrings.sync_weekday_friday,
     AppStrings.sync_weekday_saturday, AppStrings.sync_weekday_sunday)
 
-internal fun syncScheduleLabel(task: SyncTask): String = when (task.scheduleType) {
+internal fun syncScheduleLabel(task: SyncTask): String =
+    syncScheduleLabel(task.scheduleType, task.intervalMinutes, task.scheduleTimeMinutes, task.scheduleWeekdays)
+
+internal fun syncScheduleLabel(
+    type: SyncScheduleType,
+    intervalMinutes: Long,
+    timeMinutes: Int,
+    weekdays: Int,
+): String = when (type) {
     SyncScheduleType.Manual -> AppStrings.ui_manual_execution
-    SyncScheduleType.Interval -> AppStrings.ui_every_arg0_minutes.format(arg0 = task.intervalMinutes.toString())
-    SyncScheduleType.Daily -> AppStrings.sync_schedule_daily + " " + syncScheduleTimeText(task.scheduleTimeMinutes)
+    SyncScheduleType.Interval -> AppStrings.ui_every_arg0_minutes.format(arg0 = intervalMinutes.toString())
+    SyncScheduleType.Daily -> AppStrings.sync_schedule_daily + " " + syncScheduleTimeText(timeMinutes)
     SyncScheduleType.Weekly -> AppStrings.sync_schedule_weekly + " " + syncWeekdayLabels().filterIndexed { index, _ ->
-        task.scheduleWeekdays and (1 shl index) != 0
-    }.joinToString(", ") + " " + syncScheduleTimeText(task.scheduleTimeMinutes)
+        weekdays and (1 shl index) != 0
+    }.joinToString(", ") + " " + syncScheduleTimeText(timeMinutes)
 }
 
 internal fun syncSchedulePlatformHint(platform: DeviceType = PlatformType): String = when (platform) {

@@ -1,32 +1,41 @@
 package com.folderspan.ui.screen.onboarding
 
-import strings.AppStrings
-
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.folderspan.ui.components.layout.groupedListItemShape
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.utils.SettingsUtils
+import strings.AppStrings
 
 class OnboardingScreen(
     private val forceView: Boolean = false,
@@ -59,7 +68,7 @@ class OnboardingScreen(
                         title = { Text(AppStrings.ui_boot_page) },
                         navigationIcon = {
                             IconButton(onClick = { closeGuide(markCompleted = false) }) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = AppStrings.ui_return)
                             }
                         }
                     )
@@ -129,26 +138,26 @@ private fun OnboardingPageContent(
 
     BoxWithConstraints(modifier = modifier) {
         val contentLayout = resolveOnboardingContentLayout(width = maxWidth, height = maxHeight)
-        val horizontalPadding = if (contentLayout == OnboardingContentLayout.Row) 32.dp else 20.dp
+        val horizontalPadding = if (contentLayout == OnboardingContentLayout.Row) 32.dp else 16.dp
 
         if (contentLayout == OnboardingContentLayout.Row) {
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = horizontalPadding, vertical = 24.dp),
+                    .padding(start = horizontalPadding, end = horizontalPadding, bottom = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(32.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 OnboardingTargetPreview(
                     page = page,
                     selectedStepIndex = selectedActionIndex,
+                    onStepSelected = selectStep,
                     scrollable = true,
                     contentLayout = contentLayout,
                     showHeader = shouldShowOnboardingActionHeader(contentLayout),
                     modifier = Modifier
                         .weight(1.08f)
                         .fillMaxHeight()
-                        .padding(vertical = 24.dp)
                         .heightIn(min = onboardingTargetPreviewMinHeight(contentLayout))
                 )
                 OnboardingCopy(
@@ -159,7 +168,6 @@ private fun OnboardingPageContent(
                     onStepSelected = selectStep,
                     modifier = Modifier
                         .weight(0.92f)
-                        .widthIn(max = 460.dp)
                         .verticalScroll(rememberScrollState())
                 )
             }
@@ -168,7 +176,7 @@ private fun OnboardingPageContent(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = horizontalPadding),
+                    .padding(horizontal = horizontalPadding, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(24.dp),
                 horizontalAlignment = Alignment.Start
             ) {
@@ -178,17 +186,18 @@ private fun OnboardingPageContent(
                     pageCount = pageCount,
                     selectedStepIndex = selectedActionIndex,
                     onStepSelected = selectStep,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp)
-                )
-                OnboardingTargetPreview(
-                    page = page,
-                    selectedStepIndex = selectedActionIndex,
-                    scrollable = false,
-                    contentLayout = contentLayout,
-                    showHeader = shouldShowOnboardingActionHeader(contentLayout),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = onboardingTargetPreviewMinHeight(contentLayout))
+                    modifier = Modifier.fillMaxWidth(),
+                    inlinePreview = {
+                        OnboardingTargetPreview(
+                            page = page,
+                            selectedStepIndex = selectedActionIndex,
+                            onStepSelected = selectStep,
+                            scrollable = false,
+                            contentLayout = contentLayout,
+                            showHeader = shouldShowOnboardingActionHeader(contentLayout),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    },
                 )
             }
         }
@@ -203,15 +212,16 @@ private fun OnboardingCopy(
     selectedStepIndex: Int,
     onStepSelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    inlinePreview: (@Composable () -> Unit)? = null,
 ) {
     Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.secondaryContainer,
-            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            contentColor = MaterialTheme.colorScheme.primary
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
@@ -227,27 +237,29 @@ private fun OnboardingCopy(
         }
         Text(
             text = page.title,
-            style = MaterialTheme.typography.displaySmall,
+            style = MaterialTheme.typography.headlineMedium,
+            modifier = Modifier.semantics { heading() },
             color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
         )
         Text(
             text = page.description,
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        inlinePreview?.invoke()
         if (shouldShowOnboardingStepSection()) {
             Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
                     text = onboardingStepSectionTitle(),
+                    modifier = Modifier.padding(bottom = 8.dp).semantics { heading() },
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 page.actions.forEachIndexed { index, action ->
                     OnboardingActionTextRow(
+                        shape = groupedListItemShape(index, page.actions.size),
                         index = index + 1,
                         action = action,
                         selected = index == selectedStepIndex,
@@ -281,7 +293,7 @@ internal fun resolveOnboardingActionColors(
         container = if (selected) {
             colorScheme.secondaryContainer
         } else {
-            colorScheme.surfaceVariant.copy(alpha = 0.18f)
+            colorScheme.surfaceContainerLowest
         },
         title = when {
             selected -> colorScheme.onSecondaryContainer
@@ -297,6 +309,7 @@ internal fun resolveOnboardingActionColors(
 
 @Composable
 private fun OnboardingActionTextRow(
+    shape: Shape,
     index: Int,
     action: OnboardingAction,
     selected: Boolean,
@@ -304,7 +317,6 @@ private fun OnboardingActionTextRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(16.dp)
     val colors = resolveOnboardingActionColors(
         colorScheme = MaterialTheme.colorScheme,
         selected = selected,
@@ -314,14 +326,14 @@ private fun OnboardingActionTextRow(
     Surface(
         modifier = modifier
             .clip(shape)
-            .clickable(enabled = enabled, onClick = onClick),
+            .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick),
         shape = shape,
         color = colors.container,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(10.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -344,7 +356,7 @@ private fun OnboardingActionTextRow(
             ) {
                 Text(
                     text = action.target,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = if (selected) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
                     color = colors.title,
                 )
                 Text(
@@ -361,11 +373,22 @@ private fun OnboardingActionTextRow(
 private fun OnboardingTargetPreview(
     page: OnboardingPage,
     selectedStepIndex: Int,
+    onStepSelected: (Int) -> Unit,
     scrollable: Boolean,
     contentLayout: OnboardingContentLayout,
     showHeader: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val preview = remember { BringIntoViewRequester() }
+    val visibleHeight = with(LocalDensity.current) { 96.dp.toPx() }
+    var previousStep by remember(page.key) { mutableIntStateOf(selectedStepIndex) }
+    LaunchedEffect(selectedStepIndex) {
+        if (previousStep != selectedStepIndex) {
+            previousStep = selectedStepIndex
+            // Keep the first action reachable even when the menu is taller than the viewport.
+            preview.bringIntoView(Rect(0f, 0f, 1f, visibleHeight))
+        }
+    }
     val scrollModifier = if (scrollable) {
         Modifier.verticalScroll(rememberScrollState())
     } else {
@@ -387,26 +410,24 @@ private fun OnboardingTargetPreview(
                 modifier = Modifier.fillMaxWidth()
             )
         }
-        if (shouldShowOnboardingTargetPreviewCardBackground()) {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                tonalElevation = 1.dp
-            ) {
-                OnboardingTargetPreviewContent(
-                    page = page,
-                    selectedStepIndex = selectedStepIndex,
-                    modifier = Modifier.padding(bottom = 32.dp)
-                )
-            }
-        } else {
+        if (contentLayout == OnboardingContentLayout.Row) {
+            Icon(
+                page.icon, null,
+                Modifier.size(80.dp).clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.secondaryContainer).padding(20.dp),
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+        }
+        Surface(
+            modifier = Modifier.fillMaxWidth().bringIntoViewRequester(preview).testTag("onboarding-preview"),
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        ) {
             OnboardingTargetPreviewContent(
                 page = page,
                 selectedStepIndex = selectedStepIndex,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 32.dp)
+                onStepSelected = onStepSelected,
+                modifier = Modifier.fillMaxWidth(),
             )
         }
     }
@@ -416,6 +437,7 @@ private fun OnboardingTargetPreview(
 private fun OnboardingTargetPreviewContent(
     page: OnboardingPage,
     selectedStepIndex: Int,
+    onStepSelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -449,6 +471,7 @@ private fun OnboardingTargetPreviewContent(
             ) { targetStepIndex ->
                 OnboardingTargetWidget(
                     widgetType = page.previewType,
+                    onStepSelected = onStepSelected,
                     selectedStepIndex = targetStepIndex,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -456,6 +479,7 @@ private fun OnboardingTargetPreviewContent(
         } else {
             OnboardingTargetWidget(
                 widgetType = page.previewType,
+                onStepSelected = onStepSelected,
                 selectedStepIndex = selectedStepIndex,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -475,7 +499,7 @@ private fun OnboardingActionHeader(
     ) {
         Surface(
             modifier = Modifier.size(44.dp),
-            shape = RoundedCornerShape(14.dp),
+            shape = MaterialTheme.shapes.medium,
             color = MaterialTheme.colorScheme.primaryContainer,
             contentColor = MaterialTheme.colorScheme.onPrimaryContainer
         ) {
@@ -512,7 +536,7 @@ private fun OnboardingTargetTitle(
     ) {
         Surface(
             modifier = Modifier.size(36.dp),
-            shape = RoundedCornerShape(12.dp),
+            shape = MaterialTheme.shapes.medium,
             color = MaterialTheme.colorScheme.primaryContainer,
             contentColor = MaterialTheme.colorScheme.onPrimaryContainer
         ) {
@@ -545,7 +569,7 @@ private fun OnboardingPreviewStepInfo(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.secondaryContainer,
         contentColor = MaterialTheme.colorScheme.onSecondaryContainer
     ) {
@@ -598,8 +622,6 @@ internal fun shouldAnimateOnboardingTargetPreviewContent(): Boolean = true
 internal fun onboardingTargetPreviewEnterAnimationMillis(): Int = 180
 
 internal fun onboardingTargetPreviewExitAnimationMillis(): Int = 120
-
-internal fun shouldShowOnboardingTargetPreviewCardBackground(): Boolean = false
 
 internal fun shouldShowOnboardingTargetPreviewTitle(): Boolean = false
 
@@ -665,26 +687,28 @@ private fun OnboardingBottomBar(
 ) {
     Surface(
         modifier = modifier,
-        tonalElevation = 3.dp,
-        color = MaterialTheme.colorScheme.surface
+        color = MaterialTheme.colorScheme.surfaceContainerLowest
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(PaddingValues(horizontal = 20.dp, vertical = 14.dp)),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             TextButton(onClick = onSkip) {
                 Text(skipLabel)
             }
-            Spacer(Modifier.weight(1f))
-            PageIndicator(
-                currentIndex = currentIndex,
-                pageCount = pageCount
-            )
+            BoxWithConstraints(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                val indicatorWidth = 22.dp + 16.dp * (pageCount - 1)
+                if (maxWidth >= indicatorWidth) {
+                    PageIndicator(currentIndex = currentIndex, pageCount = pageCount)
+                }
+            }
             Button(onClick = onNext) {
                 Text(nextLabel)
+                Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                Icon(Icons.AutoMirrored.Filled.ArrowForward, null, Modifier.size(ButtonDefaults.IconSize))
             }
         }
     }

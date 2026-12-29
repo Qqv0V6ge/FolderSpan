@@ -201,6 +201,11 @@ internal class DeviceSessionConnection(
                     break
                 }
             }
+        } catch (error: DeviceSessionClosedException) {
+            // A local revocation may close the session while the reader still has queued frames.
+            if (!mutex.withLock { closed }) throw error
+        } catch (error: ClosedSendChannelException) {
+            if (!mutex.withLock { closed }) throw error
         } finally {
             close()
         }

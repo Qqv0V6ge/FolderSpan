@@ -11,6 +11,7 @@ import kotlinx.serialization.EncodeDefault
 import com.folderspan.service.network.StorageReference
 import com.folderspan.service.network.StorageCapabilities
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlinx.datetime.DateTimeUnit
@@ -310,6 +311,26 @@ internal fun syncSkippedMessage(reason: String): String {
     return if (normalized.isBlank()) AppStrings.ui_skipped else AppStrings.ui_skipped_arg0.format(arg0 = normalized)
 }
 
+/** Identifies the original package for recovery. This reference alone never grants access. */
+@Serializable
+data class ProtectedRuleSource(
+    val ruleId: String,
+    val version: String,
+    val artifactId: String,
+    val accountScope: String,
+) {
+    init {
+        require(ruleId.matches(identifier) && artifactId.matches(identifier))
+        require(version.matches(versionPattern) && accountScope.matches(scopePattern))
+    }
+
+    private companion object {
+        val identifier = Regex("[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}")
+        val versionPattern = Regex("[a-zA-Z0-9][a-zA-Z0-9_.+-]{0,63}")
+        val scopePattern = Regex("[a-f0-9]{64}")
+    }
+}
+
 @Serializable
 data class SyncTask(
     @EncodeDefault val id: Long,
@@ -362,6 +383,8 @@ data class SyncTask(
     @EncodeDefault val requireCharging: Boolean = false,
     @EncodeDefault val notifyLevel: SyncNotifyLevel = SyncNotifyLevel.FailuresAndConfirmations,
     @EncodeDefault val currentSourceReferences: Map<String, StorageReference> = emptyMap(),
+    val protectedRuleSource: ProtectedRuleSource? = null,
+    @Transient val mcpDelegation: McpSyncDelegation? = null,
 )
 
 @Serializable
@@ -581,11 +604,15 @@ fun mergeSyncTaskSnapshot(
     currentDeviceId: String,
     now: Long,
 ): SyncTaskSnapshotMerge {
-    val localById = local.associateBy { it.id }
-    val remoteIds = remote.mapTo(mutableSetOf()) { it.id }
+    require(remote.none { it.protectedRuleSource != null || it.mcpDelegation != null })
+    val (protected, ordinary) = local.partition { it.protectedRuleSource != null || it.mcpDelegation != null }
+    val protectedIds = protected.mapTo(mutableSetOf()) { it.id }
+    val incomingTasks = remote.filterNot { it.id in protectedIds }
+    val localById = ordinary.associateBy { it.id }
+    val remoteIds = incomingTasks.mapTo(mutableSetOf()) { it.id }
     val deleted = localById.keys - remoteIds
     val cleared = deleted.toMutableSet()
-    val merged = remote.map { incoming ->
+    val merged = incomingTasks.map { incoming ->
         val previous = localById[incoming.id]
         val sameOwner = previous != null && previous.ownerDeviceId == incoming.ownerDeviceId
         if (previous != null && !sameOwner) cleared.add(incoming.id)
@@ -602,7 +629,7 @@ fun mergeSyncTaskSnapshot(
             nextRunAt = nextRunAt,
         )
     }
-    return SyncTaskSnapshotMerge(merged, deleted, cleared)
+    return SyncTaskSnapshotMerge(merged + protected, deleted, cleared)
 }
 
 internal enum class SyncPlanAction { CreateDirectory, Copy, RenameCopy, Unchanged, Skip }

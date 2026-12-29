@@ -12,10 +12,11 @@ import androidx.compose.ui.window.ComposeViewport
 import com.folderspan.di.initKoin
 import com.folderspan.notification.LocalNotifier
 import com.folderspan.notification.initializeWebNotificationBackend
-import com.folderspan.service.webrtc.download.WebRtcBrowserDownloadRegistry
-import com.folderspan.service.webrtc.download.WebRtcBrowserDownloadSupport
+import com.folderspan.service.browser.download.BrowserDownloadRegistry
+import com.folderspan.service.browser.download.BrowserDownloadSupport
 import com.folderspan.ui.effects.ExternalFileDropEffect
 import com.folderspan.ui.screen.webui.WebUiAttachedOverlay
+import com.folderspan.ui.screen.webui.awaitWebUiSession
 import com.folderspan.ui.screen.webui.detectWebUiAttachment
 import com.folderspan.ui.state.file.FileState
 import com.mmk.kmpnotifier.KMPNotifier
@@ -81,26 +82,31 @@ private fun WebApp() {
         WebPluginWindowApp(pluginWindow)
         return
     }
+    var targetReady by remember { mutableStateOf(false) }
     var bootstrapReady by remember { mutableStateOf(false) }
     var platformRuntimeReady by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         detectWebUiAttachment()
+        targetReady = true
+        awaitWebUiSession()
         initKoin()
         handlePluginDevelopmentLink(js("new URL(window.location.href).searchParams.get('pluginDevelopment')") as String?)
         bootstrapReady = true
     }
-    if (!bootstrapReady) return
-    WebPluginMainTab { App(
-        overlayContent = {
-            if (platformRuntimeReady) {
-                ExternalFileDropEffect(koinInject<FileState>())
-            }
-        },
-        onFirstFrameRendered = {
-            initializeWebRuntime()
-            platformRuntimeReady = true
-        },
-    ) }
+    if (!targetReady) return
+    if (bootstrapReady) {
+        WebPluginMainTab { App(
+            overlayContent = {
+                if (platformRuntimeReady) {
+                    ExternalFileDropEffect(koinInject<FileState>())
+                }
+            },
+            onFirstFrameRendered = {
+                initializeWebRuntime()
+                platformRuntimeReady = true
+            },
+        ) }
+    }
     WebUiAttachedOverlay()
 }
 
@@ -113,5 +119,5 @@ private fun initializeWebRuntime() {
     )
     initializeWebNotificationBackend()
     LocalNotifier.initialize(askPermissionOnStart = false)
-    WebRtcBrowserDownloadRegistry.install(WebRtcBrowserDownloadSupport)
+    BrowserDownloadRegistry.install(BrowserDownloadSupport)
 }

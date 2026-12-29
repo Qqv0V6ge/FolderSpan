@@ -1,5 +1,6 @@
 package com.folderspan.service.mcp.protocol
 
+import com.folderspan.service.mcp.auth.McpTokenPrincipal
 import com.folderspan.service.mcp.auth.McpTokenScope
 import com.folderspan.service.mcp.tools.McpRegisteredTool
 import com.folderspan.service.mcp.tools.McpToolRegistry
@@ -20,6 +21,13 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class RawMcpStreamableHttpTransportTest {
+    private suspend fun RawMcpStreamableHttpTransport.handle(
+        body: String,
+        scopes: Set<McpTokenScope>,
+        session: McpProtocolSession? = null,
+        stateless: Boolean = false,
+    ) = handle(body, session, stateless) { McpTokenPrincipal("token", "test", scopes) }
+
     private val tool = McpRegisteredTool(
         definition = McpToolDefinition(
             name = "folderspan_test_echo",
@@ -62,6 +70,19 @@ class RawMcpStreamableHttpTransportTest {
             val tools = result(transport.handle(pingOrTools("tools/list"), setOf(McpTokenScope.FilesRead), session).body)
             assertEquals("folderspan_test_echo", tools["tools"]?.jsonArray?.single()?.jsonObject?.get("name")?.jsonPrimitive?.content)
         }
+    }
+
+    @Test
+    fun batchDoesNotReuseTheFirstItemsAuthorization() = runTest {
+        val caller = McpTokenPrincipal("caller", "test", setOf(McpTokenScope.FilesRead))
+        var calls = 0
+        val list = pingOrTools("tools/list")
+        val response = transport.handle("[$list,$list]", stateless = true) {
+            if (calls++ == 0) caller else null
+        }
+        val results = McpJson.parseToJsonElement(assertNotNull(response.body)).jsonArray
+        assertEquals(1, results.first().jsonObject.getValue("result").jsonObject.getValue("tools").jsonArray.size)
+        assertTrue(results.last().jsonObject.getValue("result").jsonObject.getValue("tools").jsonArray.isEmpty())
     }
 
     @Test

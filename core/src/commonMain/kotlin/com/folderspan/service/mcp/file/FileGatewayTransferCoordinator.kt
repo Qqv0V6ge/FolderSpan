@@ -2,15 +2,20 @@ package com.folderspan.service.mcp.file
 
 import com.folderspan.data.StatusEnum
 import com.folderspan.data.file.FileProtocol
+import com.folderspan.service.mcp.auth.McpTokenPrincipal
+import com.folderspan.service.mcp.automation.McpAutomationException
 import com.folderspan.ui.state.main.Task
 import com.folderspan.ui.state.main.TaskState
 import com.folderspan.ui.state.main.TaskType
 import com.folderspan.utils.SensitiveFileAccessPolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlin.time.Clock
 
 @Serializable
 enum class FileConflictPolicy {
@@ -35,6 +40,8 @@ data class FileTransferItemResult(
     val status: FileTransferItemStatus,
     val errorCode: String? = null,
     val message: String? = null,
+    val sourceSize: Long? = null,
+    val sourceUpdatedAt: Long? = null,
 )
 
 @Serializable
@@ -63,9 +70,54 @@ interface FileTransferControl {
 class FileGatewayTransferCoordinator(
     private val resolver: FileEndpointResolver,
     private val chunkBytes: Int = DEFAULT_FILE_RANGE_BYTES,
+    private val delegation: McpTransferGrant? = null,
 ) {
     init {
         require(chunkBytes in 1..MAX_FILE_RANGE_BYTES)
+    }
+
+    internal fun delegated(grant: McpTransferGrant) = FileGatewayTransferCoordinator(resolver, chunkBytes, grant)
+
+    internal suspend fun freeze(
+        principal: McpTokenPrincipal, sources: List<FileLocator>, target: FileLocator?, move: Boolean, policy: FileConflictPolicy,
+    ) = resolver.freezeTransfer(principal, sources, target, move, policy)
+
+    internal suspend fun prepare(
+        grant: McpTransferGrant,
+        sources: List<FileLocator>,
+        target: FileLocator?,
+        delete: Boolean,
+        policy: FileConflictPolicy = FileConflictPolicy.Error,
+    ) {
+        grant.preflight(sources, target, delete)
+        val destination = target?.let { resolver.resolve(it) }
+        if (destination != null && !destination.first.permissions.write) {
+            throw FileEndpointException(FileEndpointErrorCode.PermissionDenied, "target endpoint does not allow writing")
+        }
+        for (source in sources) {
+            val (gateway, path) = resolver.resolve(source)
+            if (target != null && !gateway.permissions.read || delete && !gateway.permissions.delete) {
+                throw FileEndpointException(FileEndpointErrorCode.PermissionDenied, "source does not allow this operation")
+            }
+            val entry = gateway.info(path).getOrThrow()
+            grant.verify(source.copy(path = path), entry)
+            if (destination != null) {
+                val (out, parent) = destination
+                validateEndpointLeafName(entry.name)
+                val child = FileLocator(out.endpoint, joinEndpointPath(parent, entry.name, out.pathSeparator))
+                grant.check("files.create", child)
+                if (policy == FileConflictPolicy.Overwrite) {
+                    val prior = out.info(child.path).getOrElse { error ->
+                        if ((error as? FileEndpointException)?.code != FileEndpointErrorCode.NotFound) throw error
+                        null
+                    }
+                    if (prior != null) {
+                        grant.verify(child, prior)
+                        grant.check("files.overwrite", child)
+                    }
+                }
+            }
+        }
     }
 
     suspend fun copy(
@@ -89,14 +141,21 @@ class FileGatewayTransferCoordinator(
         val results = mutableListOf<FileTransferItemResult>()
         sources.forEachIndexed { index, source ->
             control.ensureActive()
+            var prior: FileEndpointEntry? = null
             val item = runCatching {
                 val (gateway, normalizedPath) = resolver.resolve(source)
                 if (!gateway.permissions.delete) {
                     throw FileEndpointException(FileEndpointErrorCode.PermissionDenied, "endpoint does not allow deletion")
                 }
-                gateway.delete(normalizedPath).getOrThrow()
+                if (delegation != null) {
+                    delegation.check("files.delete", source)
+                    prior = gateway.info(normalizedPath).getOrThrow().takeUnless { it.isDirectory }
+                }
+                deleteChecked(gateway, normalizedPath, recursive = true, control = control)
                 FileTransferItemResult(source.copy(path = normalizedPath), null, FileTransferItemStatus.Copied)
-            }.getOrElse { error -> source.failure(null, error) }
+            }.getOrElse { error ->
+                source.failure(null, error).copy(sourceSize = prior?.size, sourceUpdatedAt = prior?.updatedAt)
+            }
             results += item
             control.onProgress(index + 1, sources.size, source.path)
         }
@@ -113,7 +172,7 @@ class FileGatewayTransferCoordinator(
             control.ensureActive()
             val retryResult = runCatching {
                 val (gateway, path) = resolver.resolve(item.source)
-                gateway.delete(path).getOrThrow()
+                deleteChecked(gateway, path, expected = item)
                 item.copy(status = FileTransferItemStatus.Copied, errorCode = null, message = null)
             }.getOrElse { error ->
                 item.copy(errorCode = error.endpointCode(), message = error.safeTransferMessage())
@@ -122,6 +181,90 @@ class FileGatewayTransferCoordinator(
             control.onProgress(index + 1, retryItems.size, item.source.path)
         }
         return FileTransferReport(retained)
+    }
+
+    internal suspend fun retrySelected(
+        prior: FileTransferReport,
+        indexes: Set<Int>,
+        type: TaskType,
+        control: FileTransferControl,
+    ): FileTransferReport {
+        val results = prior.items.toMutableList()
+        for (index in indexes) {
+            control.ensureActive()
+            val item = prior.items[index]
+            results[index] = try {
+                if (item.status == FileTransferItemStatus.SourceDeleteFailed || type == TaskType.Delete) {
+                    val (gateway, path) = resolver.resolve(item.source)
+                    deleteChecked(gateway, path, expected = item)
+                    item.copy(status = FileTransferItemStatus.Copied, errorCode = null, message = null)
+                } else {
+                    val target = requireNotNull(item.target)
+                    val (out, path) = resolver.resolve(target)
+                    val (parent, name) = parentAndName(path, out.pathSeparator)
+                    val (source, sourcePath) = resolver.resolve(item.source)
+                    val grant = requireNotNull(delegation)
+                    grant.check("files.read", item.source)
+                    val entry = source.info(sourcePath).getOrThrow()
+                    grant.verify(item.source, entry)
+                    if (entry.isDirectory || entry.name != name || entry.size != item.sourceSize ||
+                        entry.updatedAt != item.sourceUpdatedAt
+                    ) throw FileEndpointException(FileEndpointErrorCode.Conflict, "retry source changed")
+                    transfer(listOf(item.source), target.copy(path = parent), FileConflictPolicy.Error, type == TaskType.Move, control)
+                        .items.single()
+                }
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                item.copy(errorCode = error.endpointCode(), message = error.safeTransferMessage())
+            }
+        }
+        return FileTransferReport(results)
+    }
+
+    private suspend fun deleteChecked(
+        gateway: FileEndpointGateway,
+        path: String,
+        recursive: Boolean = false,
+        expected: FileTransferItemResult? = null,
+        control: FileTransferControl = FileTransferControl.None,
+    ) {
+        if (!gateway.permissions.delete) {
+            throw FileEndpointException(FileEndpointErrorCode.PermissionDenied, "endpoint does not allow deletion")
+        }
+        if (delegation != null) {
+            val locator = FileLocator(gateway.endpoint, path)
+            delegation.check("files.delete", locator)
+            val entry = gateway.info(path).getOrThrow()
+            delegation.verify(locator, entry, deleting = true)
+            if (expected != null && (entry.isDirectory != (expected.sourceSize == null) ||
+                    !entry.isDirectory && (entry.size != expected.sourceSize || entry.updatedAt != expected.sourceUpdatedAt))
+            ) throw FileEndpointException(FileEndpointErrorCode.Conflict, "source changed after copying")
+            if (entry.isDirectory) {
+                delegation.check("files.delete", locator)
+                val children = gateway.list(path).getOrThrow()
+                if (recursive) {
+                    for (child in children) {
+                        control.ensureActive()
+                        validateChild(gateway, path, child)
+                        deleteChecked(gateway, child.path, recursive = true, control = control)
+                    }
+                }
+                delegation.check("files.delete", locator)
+                if (gateway.list(path).getOrThrow().isNotEmpty()) {
+                    throw FileEndpointException(FileEndpointErrorCode.Conflict, "directory changed")
+                }
+            }
+            delegation.check("files.delete", locator)
+        }
+        if (!gateway.delete(path).getOrThrow()) {
+            throw FileEndpointException(FileEndpointErrorCode.IoError, "deletion failed")
+        }
+    }
+
+    private fun validateChild(gateway: FileEndpointGateway, parent: String, child: FileEndpointEntry) {
+        if (delegation == null) return
+        validateEndpointLeafName(child.name)
+        delegation.verify(FileLocator(gateway.endpoint, joinEndpointPath(parent, child.name, gateway.pathSeparator)), child)
     }
 
     private suspend fun transfer(
@@ -136,7 +279,9 @@ class FileGatewayTransferCoordinator(
         if (!targetGateway.permissions.write) {
             throw FileEndpointException(FileEndpointErrorCode.PermissionDenied, "target endpoint does not allow writing")
         }
+        delegation?.check("files.create", targetDirectory)
         val targetInfo = targetGateway.info(targetDirectoryPath).getOrThrow()
+        delegation?.verify(targetDirectory.copy(path = targetDirectoryPath), targetInfo)
         if (!targetInfo.isDirectory) throw FileEndpointException(FileEndpointErrorCode.InvalidArgument, "target is not a directory")
 
         val results = mutableListOf<FileTransferItemResult>()
@@ -166,8 +311,17 @@ class FileGatewayTransferCoordinator(
         if (move && !sourceGateway.permissions.delete) {
             throw FileEndpointException(FileEndpointErrorCode.PermissionDenied, "source endpoint does not allow deletion")
         }
+        delegation?.check("files.read", source)
+        if (move) delegation?.check("files.delete", source)
         val sourceInfo = sourceGateway.info(sourcePath).getOrThrow()
+        if (delegation != null) {
+            delegation.verify(source.copy(path = sourcePath), sourceInfo)
+            validateEndpointLeafName(sourceInfo.name)
+        }
         val initialTarget = joinEndpointPath(targetDirectoryPath, sourceInfo.name, targetGateway.pathSeparator)
+        if (source.endpoint == targetGateway.endpoint && sourcePath == initialTarget && conflictPolicy == FileConflictPolicy.Overwrite) {
+            throw FileEndpointException(FileEndpointErrorCode.Conflict, "source and target paths are identical")
+        }
         val targetPath = resolveConflictTarget(targetGateway, initialTarget, sourceInfo.isDirectory, conflictPolicy)
             ?: return listOf(
                 FileTransferItemResult(
@@ -182,17 +336,31 @@ class FileGatewayTransferCoordinator(
         }
 
         if (!sourceInfo.isDirectory) {
-            copyFile(sourceGateway, sourceInfo, targetGateway, targetPath, control)
-            val copied = FileTransferItemResult(source.copy(path = sourcePath), targetLocator, FileTransferItemStatus.Copied)
+            try {
+                copyFile(sourceGateway, sourceInfo, targetGateway, targetPath, control)
+            } catch (error: Exception) {
+                if (delegation == null || error is CancellationException) throw error
+                return listOf(source.failure(targetLocator, error).copy(
+                    sourceSize = sourceInfo.size, sourceUpdatedAt = sourceInfo.updatedAt,
+                ))
+            }
+            val copied = FileTransferItemResult(
+                source.copy(path = sourcePath), targetLocator, FileTransferItemStatus.Copied,
+                sourceSize = sourceInfo.size.takeIf { delegation != null && move },
+                sourceUpdatedAt = sourceInfo.updatedAt.takeIf { delegation != null && move },
+            )
             if (!move) return listOf(copied)
             return listOf(deleteMovedSource(sourceGateway, copied))
         }
 
+        delegation?.check("files.create", targetLocator)
         targetGateway.createDirectory(targetPath).getOrThrow()
         val childResults = mutableListOf<FileTransferItemResult>()
+        delegation?.check("files.read", source)
         val children = sourceGateway.list(sourcePath).getOrThrow()
         children.forEach { child ->
             control.ensureActive()
+            validateChild(sourceGateway, sourcePath, child)
             if (!child.isSymbolicLinkKnown || child.isSymbolicLink) {
                 throw FileEndpointException(FileEndpointErrorCode.PermissionDenied, "symbolic links cannot be traversed")
             }
@@ -208,7 +376,7 @@ class FileGatewayTransferCoordinator(
         val directoryCopied = FileTransferItemResult(source.copy(path = sourcePath), targetLocator, FileTransferItemStatus.Copied)
         if (!move) return listOf(directoryCopied) + childResults
         val hasChildFailure = childResults.any {
-            it.status == FileTransferItemStatus.Failed || it.status == FileTransferItemStatus.SourceDeleteFailed
+            it.status != FileTransferItemStatus.Copied
         }
         return if (hasChildFailure) {
             listOf(directoryCopied.copy(status = FileTransferItemStatus.SourceDeleteFailed, message = "child move is incomplete")) + childResults
@@ -225,11 +393,14 @@ class FileGatewayTransferCoordinator(
         control: FileTransferControl,
     ) {
         val (targetParent) = parentAndName(targetPath, targetGateway.pathSeparator)
+        val target = FileLocator(targetGateway.endpoint, targetPath)
+        delegation?.check("files.create", target)
         val freeBytes = targetGateway.availableBytes(targetParent)
         if (freeBytes != null && freeBytes < source.size) {
             throw FileEndpointException(FileEndpointErrorCode.IoError, "insufficient staging disk space")
         }
         if (source.size == 0L) {
+            delegation?.check("files.create", target)
             targetGateway.createFile(targetPath).getOrThrow()
             return
         }
@@ -239,14 +410,21 @@ class FileGatewayTransferCoordinator(
             while (offset < source.size) {
                 control.ensureActive()
                 val length = minOf(chunkBytes.toLong(), source.size - offset).toInt()
+                delegation?.check("files.read", FileLocator(sourceGateway.endpoint, source.path))
                 val range = sourceGateway.readRange(source.path, offset, length).getOrThrow()
                 if (range.bytes.isEmpty()) throw FileEndpointException(FileEndpointErrorCode.IoError, "source stream ended early")
-                targetGateway.writeRange(targetPath, source.size, offset, range.bytes).getOrThrow()
+                delegation?.check("files.create", target)
+                if (!targetGateway.writeRange(targetPath, source.size, offset, range.bytes).getOrThrow()) {
+                    throw FileEndpointException(FileEndpointErrorCode.IoError, "target write failed")
+                }
                 offset += range.bytes.size
             }
             completed = true
         } finally {
-            if (!completed) targetGateway.abortWrite(targetPath)
+            if (!completed && (delegation == null || offset > 0L)) {
+                delegation?.check("files.create", target)
+                targetGateway.abortWrite(targetPath).getOrThrow()
+            }
         }
     }
 
@@ -254,7 +432,7 @@ class FileGatewayTransferCoordinator(
         sourceGateway: FileEndpointGateway,
         copied: FileTransferItemResult,
     ): FileTransferItemResult = runCatching {
-        sourceGateway.delete(copied.source.path).getOrThrow()
+        deleteChecked(sourceGateway, copied.source.path, expected = copied)
         copied
     }.getOrElse { error ->
         copied.copy(
@@ -270,12 +448,27 @@ class FileGatewayTransferCoordinator(
         isDirectory: Boolean,
         policy: FileConflictPolicy,
     ): String? {
-        if (gateway.info(initialPath).isFailure) return initialPath
+        val destination = FileLocator(gateway.endpoint, initialPath)
+        delegation?.check("files.create", destination)
+        val existing = gateway.info(initialPath).getOrElse { error ->
+            if (delegation != null && (error as? FileEndpointException)?.code != FileEndpointErrorCode.NotFound) throw error
+            delegation?.approval?.verify(destination, null)
+            return initialPath
+        }
+        delegation?.verify(destination, existing)
         return when (policy) {
             FileConflictPolicy.Error -> throw FileEndpointException(FileEndpointErrorCode.Conflict, "target already exists")
             FileConflictPolicy.Skip -> null
             FileConflictPolicy.Overwrite -> {
-                gateway.delete(initialPath).getOrThrow()
+                if (delegation != null) {
+                    delegation.check("files.overwrite", destination)
+                    if (existing.isDirectory) {
+                        throw FileEndpointException(FileEndpointErrorCode.Conflict, "cannot replace a directory implicitly")
+                    }
+                }
+                if (!gateway.delete(initialPath).getOrThrow()) {
+                    throw FileEndpointException(FileEndpointErrorCode.IoError, "target replacement failed")
+                }
                 initialPath
             }
             FileConflictPolicy.Rename -> deterministicAvailablePath(gateway, initialPath, isDirectory)
@@ -293,7 +486,11 @@ class FileGatewayTransferCoordinator(
         val extension = if (dot > 0) name.substring(dot) else ""
         for (index in 1..10_000) {
             val candidate = joinEndpointPath(parent, "$stem ($index)$extension", gateway.pathSeparator)
-            if (gateway.info(candidate).isFailure) return candidate
+            delegation?.check("files.create", FileLocator(gateway.endpoint, candidate))
+            gateway.info(candidate).exceptionOrNull()?.let { error ->
+                if (delegation != null && (error as? FileEndpointException)?.code != FileEndpointErrorCode.NotFound) throw error
+                return candidate
+            }
         }
         throw FileEndpointException(FileEndpointErrorCode.Conflict, "no deterministic target name is available")
     }
@@ -318,20 +515,121 @@ class FileGatewayTaskSubmitter(
         restrictedCoordinator: FileGatewayTransferCoordinator? = null,
     ): Long = submit(TaskType.Move, sources, target, policy, restrictedCoordinator)
 
-    fun submitDelete(sources: List<FileLocator>): Long {
+    suspend fun prepareTransferApproval(
+        principal: McpTokenPrincipal,
+        sources: List<FileLocator>,
+        target: FileLocator?,
+        move: Boolean,
+        policy: FileConflictPolicy,
+    ): McpTransferApproval = coordinator.freeze(principal, sources, target, move, policy)
+
+    suspend fun submitApproved(approval: McpTransferApproval, delegation: McpTransferGrant): Long {
+        val (sources, target) = approval.sources to approval.target
+        if (approval.caller != delegation.principal) {
+            throw McpAutomationException("permission_denied", "transfer owner changed")
+        }
+        val grant = delegation.approved(approval)
+        grant.preflight(sources, target, approval.move || target == null)
+        approval.consume(coordinator.freeze(delegation.principal, sources, target, approval.move, approval.policy))
+        return when {
+            target == null -> submitAuthorizedDelete(sources, grant)
+            approval.move -> submitAuthorizedMove(sources, target, approval.policy, grant)
+            else -> submitAuthorizedCopy(sources, target, approval.policy, grant)
+        }
+    }
+
+    suspend fun submitAuthorizedCopy(
+        sources: List<FileLocator>, target: FileLocator, policy: FileConflictPolicy, delegation: McpTransferGrant,
+    ): Long {
+        coordinator.prepare(delegation, sources, target, delete = false, policy = policy)
+        return submit(TaskType.Copy, sources.toList(), target, policy, delegation = delegation)
+    }
+
+    suspend fun submitAuthorizedMove(
+        sources: List<FileLocator>, target: FileLocator, policy: FileConflictPolicy, delegation: McpTransferGrant,
+    ): Long {
+        coordinator.prepare(delegation, sources, target, delete = true, policy = policy)
+        return submit(TaskType.Move, sources.toList(), target, policy, delegation = delegation)
+    }
+
+    suspend fun submitAuthorizedDelete(sources: List<FileLocator>, delegation: McpTransferGrant): Long {
+        coordinator.prepare(delegation, sources, target = null, delete = true)
+        return submitDelete(sources.toList(), delegation)
+    }
+
+    fun submitDelete(sources: List<FileLocator>): Long = submitDelete(sources, null)
+
+    private fun submitDelete(sources: List<FileLocator>, delegation: McpTransferGrant?): Long {
         rejectProtectedLocalPaths(sources)
-        val task = createTask(TaskType.Delete, sources, null, null)
+        val task = createTask(TaskType.Delete, sources, null, null, delegation)
         taskState.addOrUpdate(task)
         taskState.registerTaskHandler(task) {
-            executeTask(task) { control -> coordinator.delete(sources, control) }
+            val execution = delegation?.let(coordinator::delegated) ?: coordinator
+            executeTask(task) { control -> execution.delete(sources, control) }
         }
         return task.key
     }
 
-    fun retryDeleteSources(taskKey: Long): Boolean {
+    private val retryMutex = Mutex()
+
+    internal suspend fun retryAuthorizedItems(
+        taskKey: Long,
+        prior: FileTransferReport,
+        indexes: Set<Int>,
+        delegation: McpTransferGrant,
+    ): Boolean = retryMutex.withLock {
+        val task = taskState.getTask(taskKey) ?: return@withLock false
+        if (indexes.isEmpty() || task.status != StatusEnum.FAILURE ||
+            task.values["mcpCaller"] != delegation.principal.lookupId ||
+            task.values["mcpGeneration"] != delegation.principal.generation.toString() ||
+            task.values[REPORT_VALUE_KEY] != JSON.encodeToString(prior)
+        ) return@withLock false
+        for (index in indexes) {
+            val item = prior.items.getOrNull(index) ?: return@withLock false
+            if (item.sourceSize == null || (item.sourceUpdatedAt ?: 0L) <= 0L) return@withLock false
+            when (item.status) {
+                FileTransferItemStatus.SourceDeleteFailed -> delegation.check("files.delete", item.source)
+                FileTransferItemStatus.Failed -> {
+                    if (task.taskType == TaskType.Delete) delegation.check("files.delete", item.source)
+                    else {
+                        delegation.check("files.read", item.source)
+                        delegation.check("files.create", item.target ?: return@withLock false)
+                        if (task.taskType == TaskType.Move) delegation.check("files.delete", item.source)
+                    }
+                }
+                else -> return@withLock false
+            }
+        }
+        if (!taskState.updateStatus(task, StatusEnum.LOADING)) return@withLock false
+        taskState.registerTaskHandler(task) {
+            executeTask(task) { control ->
+                coordinator.delegated(delegation).retrySelected(prior, indexes, task.taskType, control)
+            }
+        }
+        true
+    }
+
+    suspend fun retryAuthorizedDeleteSources(taskKey: Long, delegation: McpTransferGrant): Boolean {
+        val task = taskState.getTask(taskKey) ?: return false
+        if (task.values["mcpCaller"] != delegation.principal.lookupId ||
+            task.values["mcpGeneration"] != delegation.principal.generation.toString()
+        ) return false
+        val failed = task.values[REPORT_VALUE_KEY]?.let { JSON.decodeFromString<FileTransferReport>(it) }
+            ?.items?.filter { it.status == FileTransferItemStatus.SourceDeleteFailed } ?: return false
+        if (failed.isEmpty()) return false
+        delegation.preflight(failed.map { it.source }, target = null, delete = true)
+        return retryDeleteSources(taskKey, delegation)
+    }
+
+    fun retryDeleteSources(taskKey: Long): Boolean = retryDeleteSources(taskKey, null)
+
+    private fun retryDeleteSources(taskKey: Long, delegation: McpTransferGrant?): Boolean {
         val task = taskState.getTask(taskKey) ?: return false
         // Scoped plugin work cannot regain the application's ordinary filesystem authority.
         if (task.values["pluginDirectoryScoped"] == "true") return false
+        if (task.values["mcpCaller"] != delegation?.principal?.lookupId ||
+            task.values["mcpGeneration"] != delegation?.principal?.generation?.toString()
+        ) return false
         val report = task.values[REPORT_VALUE_KEY]?.let { runCatching { JSON.decodeFromString<FileTransferReport>(it) }.getOrNull() }
             ?: return false
         if (report.sourceDeleteFailedCount == 0) return false
@@ -342,7 +640,8 @@ class FileGatewayTaskSubmitter(
         )
         taskState.updateStatus(task, StatusEnum.LOADING)
         taskState.registerTaskHandler(task) {
-            executeTask(task) { control -> coordinator.retryDeleteSources(report, control) }
+            val execution = delegation?.let(coordinator::delegated) ?: coordinator
+            executeTask(task) { control -> execution.retryDeleteSources(report, control) }
         }
         return true
     }
@@ -353,14 +652,15 @@ class FileGatewayTaskSubmitter(
         target: FileLocator,
         policy: FileConflictPolicy,
         restrictedCoordinator: FileGatewayTransferCoordinator? = null,
+        delegation: McpTransferGrant? = null,
     ): Long {
         rejectProtectedLocalPaths(sources + target)
-        val created = createTask(type, sources, target, policy)
+        val created = createTask(type, sources, target, policy, delegation)
         val task = if (restrictedCoordinator == null) created else created.copy(values = created.values + ("pluginDirectoryScoped" to "true"))
         taskState.addOrUpdate(task)
         taskState.registerTaskHandler(task) {
             executeTask(task) { control ->
-                val execution = restrictedCoordinator ?: coordinator
+                val execution = restrictedCoordinator ?: delegation?.let(coordinator::delegated) ?: coordinator
                 if (type == TaskType.Move) execution.move(sources, target, policy, control)
                 else execution.copy(sources, target, policy, control)
             }
@@ -405,6 +705,15 @@ class FileGatewayTaskSubmitter(
         }
         val report = operation(control)
         taskState.putValue(task, REPORT_VALUE_KEY, JSON.encodeToString(report))
+        if (!report.succeeded) {
+            taskState.putValue(task, "mcpFailedAt", Clock.System.now().toEpochMilliseconds().toString())
+            val previous = task.values["mcpFailureRevision"]?.toLongOrNull() ?: 0L
+            taskState.putValue(task, "mcpFailureRevision", (previous + 1L).toString())
+        }
+        if (task.values.containsKey(REPORT_VALUE_KEY)) {
+            report.items.filter { it.status == FileTransferItemStatus.Copied }
+                .forEach { taskState.removeResult(task, it.source.path) }
+        }
         report.items.filter { it.status == FileTransferItemStatus.Failed || it.status == FileTransferItemStatus.SourceDeleteFailed }
             .forEach { item -> taskState.putResult(task, item.source.path, item.message.orEmpty()) }
         taskState.updateStatus(task, if (report.succeeded) StatusEnum.SUCCESS else StatusEnum.FAILURE)
@@ -415,12 +724,17 @@ class FileGatewayTaskSubmitter(
         sources: List<FileLocator>,
         target: FileLocator?,
         policy: FileConflictPolicy?,
+        delegation: McpTransferGrant?,
     ): Task = Task(
         taskType = type,
         status = StatusEnum.LOADING,
         protocol = target?.endpoint?.protocol ?: sources.firstOrNull()?.endpoint?.protocol ?: FileProtocol.Local,
         protocolId = target?.endpoint?.sourceId ?: sources.firstOrNull()?.endpoint?.sourceId.orEmpty(),
         values = buildMap {
+            delegation?.let {
+                put("mcpCaller", it.principal.lookupId)
+                put("mcpGeneration", it.principal.generation.toString())
+            }
             put("mcpSources", JSON.encodeToString(sources))
             target?.let { put("mcpTarget", JSON.encodeToString(it)) }
             policy?.let { put("mcpConflictPolicy", it.name.lowercase()) }
@@ -443,7 +757,7 @@ private fun FileLocator.failure(target: FileLocator?, error: Throwable): FileTra
     )
 
 private fun Throwable.endpointCode(): String =
-    (this as? FileEndpointException)?.code?.wireValue ?: FileEndpointErrorCode.IoError.wireValue
+    (this as? FileEndpointException)?.code?.wireValue ?: (this as? McpAutomationException)?.code ?: FileEndpointErrorCode.IoError.wireValue
 
 private fun Throwable.safeTransferMessage(): String = when (this) {
     is FileEndpointException -> message.orEmpty()

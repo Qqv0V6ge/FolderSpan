@@ -12,6 +12,20 @@ notices = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(notices)
 
 
+class StandardDistributionTest(unittest.TestCase):
+    def test_shipped_notices_match_the_standard_dependency_set(self):
+        root = SCRIPT.parents[1]
+        content = notices.render_notices(root)
+        self.assertEqual((root / "THIRD_PARTY_NOTICES.txt").read_bytes(), content)
+        folded = content.lower()
+        for component in (
+            b"webrtc-kmp", b"dev.onvoid.webrtc:", b"io.github.webrtc-sdk",
+            b"webrtc-java", b"webrtc.xcframework", b"folderspan-p2p", b"rice-proto",
+        ):
+            with self.subTest(component=component):
+                self.assertFalse(component in folded, component)
+
+
 class NoticeGenerationTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

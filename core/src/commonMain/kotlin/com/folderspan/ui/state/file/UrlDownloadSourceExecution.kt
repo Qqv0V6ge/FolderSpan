@@ -13,10 +13,15 @@ internal suspend fun UrlDownloadExecution.fetchSource(engine: ClipboardUrlDownlo
     require(record.phase == UrlDownloadPhase.Download)
     val input = source ?: return UrlDownloadAction.WaitForSource
     return when (val result = engine.download(
-        input.toTaskConfig(),
+        input.toTaskConfig(record.mcpLease?.let { lease ->
+            { target ->
+                check(target.downloadOrigin() == lease.boundOrigin)
+                checkAccess(record.destination.fileName)
+            }
+        }),
         rangeStore,
         onProgress = reportSourceProgress,
-        backgroundFiles = backgroundFiles,
+        backgroundFiles = backgroundFiles.takeIf { record.mcpLease == null },
     )) {
         is ClipboardUrlDownloadResult.Success -> {
             rangeStore.retainArtifact(result.staged)
@@ -33,7 +38,9 @@ internal suspend fun UrlDownloadExecution.fetchSource(engine: ClipboardUrlDownlo
     }
 }
 
-internal fun UrlDownloadSource.toTaskConfig(): ClipboardUrlDownloadTaskConfig {
+internal fun UrlDownloadSource.toTaskConfig(
+    beforeRequest: (suspend (io.ktor.http.Url) -> Unit)? = null,
+): ClipboardUrlDownloadTaskConfig {
     val capabilities = clipboardUrlDownloadPlatformCapabilities
     return ClipboardUrlDownloadTaskConfig(
         url = url,
@@ -46,5 +53,6 @@ internal fun UrlDownloadSource.toTaskConfig(): ClipboardUrlDownloadTaskConfig {
         capabilities = capabilities,
         authorization = authorization,
         headers = headers,
+        beforeRequest = beforeRequest,
     )
 }

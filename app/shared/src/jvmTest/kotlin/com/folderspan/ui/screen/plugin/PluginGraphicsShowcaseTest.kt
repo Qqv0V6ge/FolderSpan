@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
@@ -28,11 +29,12 @@ import kotlin.test.*
 class PluginGraphicsShowcaseTest {
     @Test
     fun realChartsPublishVisiblePixelsThroughTheComposeHost() = runDesktopComposeUiTest(width = 640, height = 900) {
-        val output = Path.of("build/reports/plugin-graphics-showcase")
+        val output = System.getProperty("folderspan.showcaseReports")?.let { Path.of(it) }
+            ?: Files.createTempDirectory("plugin-graphics-showcase-")
         Files.createDirectories(output)
         Files.deleteIfExists(output.resolve("verification.json"))
         val id = "org.folderspan.sdk-showcase"
-        var page by mutableStateOf("charts-gallery")
+        var page by mutableStateOf("main")
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         lateinit var runtime: PluginRuntimeManager
         val repository = PluginRepository(PluginTestBlobStore(), { true }, { runtime.stop(it) })
@@ -102,8 +104,59 @@ class PluginGraphicsShowcaseTest {
                 runtime.initialize()
                 runtime.send(id, buildJsonObject { put("type", "pageOpen"); put("pageId", page) })
             }
-            waitUntil(timeoutMillis = 20_000) { current != null || runtime.diagnostics.value[id].orEmpty().isNotEmpty() }
-            assertNotNull(current, "${runtime.diagnostics.value[id]} ${runtime.logs.value[id]?.takeLast(3)}")
+            // Follow the showcase's own navigation. Opening the gallery as a new root
+            // combines the runtime's first Widget mount and all native charts in one slice.
+            fun awaitPage(expected: String) {
+                waitUntil(timeoutMillis = 20_000) {
+                    current?.navigation?.pageId == expected || runtime.diagnostics.value[id].orEmpty().isNotEmpty()
+                }
+                assertEquals(expected, current?.navigation?.pageId,
+                    "${runtime.diagnostics.value[id]} ${runtime.logs.value[id]?.takeLast(3)}")
+            }
+            // Skiko mouse injection runs on the test thread. Invoke each control's
+            // accessibility action on the UI thread that owns the graphics surface.
+            fun activate(label: SemanticsMatcher) {
+                onNode(hasClickAction() and (label or hasAnyDescendant(label)))
+                    .assertIsDisplayed().performSemanticsAction(SemanticsActions.OnClick)
+            }
+            awaitPage("main")
+            activate(hasText("Canvas 绘图"))
+            awaitPage("canvas-gallery")
+            waitForIdle()
+            val canvas = nodes(requireNotNull(current)).single { it.type == "Canvas" }.graphicsSurface!!
+            runOnIdle { assertNotNull(canvas.acquireFrame()).close() }
+            runOnIdle { recordHeap("canvas-open") }
+            val canvasTree = current
+            val times = mutableListOf<Long>()
+            val frames = mutableSetOf<Int>()
+            repeat(60) {
+                val before = canvas.state.value.revision
+                val started = System.nanoTime()
+                activate(hasText("仅重绘此画布"))
+                waitUntil(timeoutMillis = 10_000) { canvas.state.value.revision > before }
+                waitForIdle()
+                times += System.nanoTime() - started
+                runOnIdle {
+                    canvas.acquireFrame()!!.use { frame ->
+                        val pixels = frame.image.toPixelMap()
+                        var hash = 1
+                        for (y in 0 until pixels.height step 8) for (x in 0 until pixels.width step 8) hash = hash * 31 + pixels[x, y].value.hashCode()
+                        frames += hash
+                        if (times.size % 10 == 0) recordHeap("canvas-redraw-${times.size}")
+                    }
+                }
+            }
+            assertTrue(frames.size > 3, "Canvas invalidation did not repaint its changed geometry")
+            assertSame(canvasTree, current, "Canvas invalidation rebuilt the Widget page")
+            activate(hasContentDescription("返回目录"))
+            awaitPage("main")
+            activate(hasText("十四种图表"))
+            awaitPage("charts-gallery")
+            waitUntil(timeoutMillis = 20_000) {
+                current?.let { tree -> nodes(tree).count { it.type == "Chart" } == 16 } == true ||
+                    runtime.diagnostics.value[id].orEmpty().isNotEmpty()
+            }
+            runOnIdle { assertTrue(runtime.diagnostics.value[id].orEmpty().isEmpty(), runtime.diagnostics.value[id].toString()) }
             waitForIdle()
             val charts = nodes(requireNotNull(current)).filter { it.type == "Chart" }
             assertEquals(16, charts.size)
@@ -137,39 +190,7 @@ class PluginGraphicsShowcaseTest {
                 }
                 if (title.startsWith("热力")) Files.write(output.resolve("heatmap-visible.png"), encodeImage(onNodeWithTag("chart-gallery").captureToImage(), ImageFormat.Png).getOrThrow().bytes)
             }
-            runBlocking { runtime.send(id, buildJsonObject { put("type", "pageClose"); put("pageId", page) }) }
-            runOnIdle { page = "canvas-gallery"; current = null }
-            waitForIdle()
-            runBlocking { runtime.send(id, buildJsonObject { put("type", "pageOpen"); put("pageId", page) }) }
-            waitUntil(timeoutMillis = 20_000) { current != null || runtime.diagnostics.value[id].orEmpty().isNotEmpty() }
-            assertNotNull(current, runtime.diagnostics.value[id].toString())
-            waitForIdle()
-            val canvas = nodes(requireNotNull(current)).single { it.type == "Canvas" }.graphicsSurface!!
-            runOnIdle { assertNotNull(canvas.acquireFrame()).close() }
-            runOnIdle { recordHeap("canvas-open") }
-            val canvasTree = current
-            val times = mutableListOf<Long>()
-            val frames = mutableSetOf<Int>()
-            repeat(60) {
-                val before = canvas.state.value.revision
-                val started = System.nanoTime()
-                onNodeWithText("仅重绘此画布").performClick()
-                waitUntil(timeoutMillis = 10_000) { canvas.state.value.revision > before }
-                waitForIdle()
-                times += System.nanoTime() - started
-                runOnIdle {
-                    canvas.acquireFrame()!!.use { frame ->
-                        val pixels = frame.image.toPixelMap()
-                        var hash = 1
-                        for (y in 0 until pixels.height step 8) for (x in 0 until pixels.width step 8) hash = hash * 31 + pixels[x, y].value.hashCode()
-                        frames += hash
-                        if (times.size % 10 == 0) recordHeap("canvas-redraw-${times.size}")
-                    }
-                }
-            }
-            assertTrue(frames.size > 3, "Canvas invalidation did not repaint its changed geometry")
-            assertSame(canvasTree, current, "Canvas invalidation rebuilt the Widget page")
-            onNodeWithTag("chart-gallery").performMouseInput { moveTo(androidx.compose.ui.geometry.Offset(10f, 10f)) }
+            runOnIdle { assertTrue(runtime.diagnostics.value[id].orEmpty().isEmpty(), runtime.diagnostics.value[id].toString()) }
             runBlocking { runtime.send(id, buildJsonObject { put("type", "pageClose"); put("pageId", page) }) }
             runOnIdle { page = "canvas-exercises"; current = null }
             waitForIdle()
@@ -180,7 +201,7 @@ class PluginGraphicsShowcaseTest {
             val exerciseCanvas = nodes(requireNotNull(current)).single { it.type == "Canvas" }.graphicsSurface!!
             runOnIdle { assertNotNull(exerciseCanvas.acquireFrame(), runtime.diagnostics.value[id].toString()).close(); recordHeap("exercises-open") }
             mainClock.autoAdvance = false
-            onNodeWithText("开始显示帧").performClick()
+            activate(hasText("开始显示帧"))
             val startedRevision = exerciseCanvas.state.value.revision
             repeat(1000) {
                 mainClock.advanceTimeByFrame()
@@ -194,7 +215,7 @@ class PluginGraphicsShowcaseTest {
             heap.filter { it["phase"]?.jsonPrimitive?.content?.startsWith("animation-") == true }.forEach {
                 assertTrue(it.getValue("canvasDrawScopes").jsonPrimitive.int <= initialScopes + 1, "Private chart scopes grow with display frames: $it")
             }
-            onNodeWithText("暂停显示帧").performClick()
+            activate(hasText("暂停显示帧"))
             mainClock.advanceTimeByFrame()
             waitForIdle()
             mainClock.autoAdvance = true

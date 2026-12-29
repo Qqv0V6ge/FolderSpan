@@ -11,6 +11,7 @@ import com.folderspan.utils.ProtoBufCodec
 import okio.FileSystem
 import okio.Path
 import kotlin.uuid.Uuid
+import kotlinx.serialization.json.Json
 
 internal class UrlDownloadRecordStore(
     private val fileSystem: FileSystem,
@@ -19,7 +20,9 @@ internal class UrlDownloadRecordStore(
     driver: SqlDriver? = null,
 ) {
     private val openedDriver = lazy { driver ?: openDownloadDatabaseDriver(directory) }
-    private val database by lazy { DownloadDatabase(openedDriver.value) }
+    private val database by lazy {
+        DownloadDatabase(openedDriver.value).also { it.downloadsQueries.protectDelegatedTasks() }
+    }
     private val queries get() = database.downloadsQueries
 
     fun close() = DownloadDatabaseLock.withLock { if (openedDriver.isInitialized()) openedDriver.value.close() }
@@ -29,10 +32,12 @@ internal class UrlDownloadRecordStore(
         destination: UrlDownloadDestination,
         startImmediately: Boolean,
         source: UrlDownloadSource,
+        mcpLease: McpDownloadLease? = null,
     ): UrlDownloadRecord = DownloadDatabaseLock.withLock {
         val record = UrlDownloadRecord(
             id = id,
             destination = destination,
+            mcpLease = mcpLease,
             status = if (startImmediately) UrlDownloadStatus.Queued else UrlDownloadStatus.WaitingToStart,
             sourceRevision = Uuid.random().toString(),
         )
@@ -40,10 +45,15 @@ internal class UrlDownloadRecordStore(
         queries.insertTask(id, target.runtimeId, target.directory.protocol.name, target.directory.protocolId,
             target.directory.path, target.directory.storageReference?.let { ProtoBufCodec.encode(it) },
             target.pathNamespace, target.destinationLabel, target.fileName, target.conflictMode.name,
-            record.status.name, record.phase.name, record.sourceRevision, target.fileName.downloadSearchKey(),
-            target.destinationLabel.downloadSearchKey(), target.directory.path.downloadSearchKey())
+            record.compatibleStatus(), record.phase.name, record.sourceRevision, target.fileName.downloadSearchKey(),
+            target.destinationLabel.downloadSearchKey(), target.directory.path.downloadSearchKey(),
+            record.storedLease(), mcpLease?.leaseId)
         sources.save(record, source)
         record
+    }
+
+    fun findLease(leaseId: String): UrlDownloadRecord? = DownloadDatabaseLock.withLock {
+        queries.byLease(leaseId).executeAsOneOrNull()?.toRecord()
     }
 
     fun supplySource(id: Long, source: UrlDownloadSource): UrlDownloadRecord? = DownloadDatabaseLock.withLock {
@@ -122,8 +132,8 @@ internal class UrlDownloadRecordStore(
     }
 
     fun restore(): List<UrlDownloadRecord> = DownloadDatabaseLock.withLock {
-        queries.restoreTasks().executeAsList().map { row ->
-            val record = row.toRecord()
+        queries.restoreTasks().executeAsList().mapNotNull { row ->
+            val record = row.toRecord() ?: return@mapNotNull null
             record.afterRestart().also { recovered ->
                 if (recovered != record) write(recovered)
                 if (record.phase == UrlDownloadPhase.Delivery) sources.remove(record.id)
@@ -145,7 +155,7 @@ internal class UrlDownloadRecordStore(
             limit.toLong() + 1,
         ).executeAsList()
         val page = rows.take(limit)
-        UrlDownloadRecordPage(page.map { it.toRecord() }, page.lastOrNull()?.history_order.takeIf { rows.size > limit })
+        UrlDownloadRecordPage(page.mapNotNull { it.toRecord() }, page.lastOrNull()?.history_order.takeIf { rows.size > limit })
     }
 
     fun historyCounts(): UrlDownloadHistoryCounts = DownloadDatabaseLock.withLock {
@@ -191,35 +201,68 @@ internal class UrlDownloadRecordStore(
                 queries.nextHistoryOrder().executeAsOne()
             } else null
             queries.updateTask(
-                record.destination.conflictMode.name, record.status.name, record.phase.name, record.sourceRevision,
+                record.destination.conflictMode.name, record.compatibleStatus(), record.phase.name, record.sourceRevision,
                 receipt?.finalName, receipt?.temporaryName, receipt?.fileIdentity, receipt?.size, receipt?.sha256,
                 receipt?.replacedIdentity, if (record.stagingDiscarded) 1 else 0, if (record.nameConflict) 1 else 0,
-                (receipt?.finalName ?: record.destination.fileName).downloadSearchKey(), historyOrder, record.id,
+                (receipt?.finalName ?: record.destination.fileName).downloadSearchKey(), record.storedLease(),
+                historyOrder, record.id,
             )
         }
     }
 
-    private fun Download_task.toRecord() = UrlDownloadRecord(
-        id = id,
-        destination = UrlDownloadDestination(
-            runtimeId = runtime_id,
-            directory = TaskRuntimeEndpointRef(
-                FileProtocol.valueOf(protocol), protocol_id, target_path,
-                storage_reference?.let { ProtoBufCodec.decode<StorageReference>(it) },
+    // Legacy queues understand Cancelled but cannot start, retry or publish it. An unfinished
+    // delegated row has no history order, so it never enters legacy terminal cleanup either.
+    private fun UrlDownloadRecord.protectedActive() =
+        mcpLease != null && status != UrlDownloadStatus.Completed && status != UrlDownloadStatus.Cancelled
+
+    private fun UrlDownloadRecord.compatibleStatus() =
+        if (protectedActive()) UrlDownloadStatus.Cancelled.name else status.name
+
+    private fun UrlDownloadRecord.storedLease() = mcpLease?.let { lease ->
+        val encoded = Json.encodeToString(lease)
+        if (protectedActive()) status.name + ":" + encoded else encoded
+    }
+
+    private fun Download_task.toRecord(): UrlDownloadRecord? = try {
+        decodeRecord()
+    } catch (error: Exception) {
+        // Leave an unreadable delegation untouched on disk. Never reinterpret it as ordinary work.
+        if (mcp_lease == null && mcp_lease_id == null) throw error
+        null
+    }
+
+    private fun Download_task.decodeRecord(): UrlDownloadRecord {
+        val delegatedActive = mcp_lease != null && history_order == null
+        val rawLease = mcp_lease
+        if (delegatedActive) check(status == UrlDownloadStatus.Cancelled.name)
+        val effectiveStatus = if (delegatedActive) checkNotNull(rawLease).substringBefore(':') else status
+        val lease = rawLease?.let {
+            Json.decodeFromString<McpDownloadLease>(if (delegatedActive) it.substringAfter(':') else it)
+        }
+        check(lease?.leaseId == mcp_lease_id)
+        return UrlDownloadRecord(
+            id = id,
+            destination = UrlDownloadDestination(
+                runtimeId = runtime_id,
+                directory = TaskRuntimeEndpointRef(
+                    FileProtocol.valueOf(protocol), protocol_id, target_path,
+                    storage_reference?.let { ProtoBufCodec.decode<StorageReference>(it) },
+                ),
+                fileName = file_name,
+                pathNamespace = target_namespace,
+                destinationLabel = target_label,
+                conflictMode = DownloadConflictMode.valueOf(conflict_mode),
             ),
-            fileName = file_name,
-            pathNamespace = target_namespace,
-            destinationLabel = target_label,
-            conflictMode = DownloadConflictMode.valueOf(conflict_mode),
-        ),
-        status = UrlDownloadStatus.valueOf(status),
-        phase = UrlDownloadPhase.valueOf(phase),
-        sourceRevision = source_revision,
-        publication = final_name?.let {
-            UrlDownloadPublicationReceipt(it, checkNotNull(temporary_name), file_identity,
-                checkNotNull(file_size), checkNotNull(file_hash), replaced_identity)
-        },
-        stagingDiscarded = staging_discarded != 0L,
-        nameConflict = name_conflict != 0L,
-    )
+            status = UrlDownloadStatus.valueOf(effectiveStatus),
+            phase = UrlDownloadPhase.valueOf(phase),
+            sourceRevision = source_revision,
+            mcpLease = lease,
+            publication = final_name?.let {
+                UrlDownloadPublicationReceipt(it, checkNotNull(temporary_name), file_identity,
+                    checkNotNull(file_size), checkNotNull(file_hash), replaced_identity)
+            },
+            stagingDiscarded = staging_discarded != 0L,
+            nameConflict = name_conflict != 0L,
+        )
+    }
 }

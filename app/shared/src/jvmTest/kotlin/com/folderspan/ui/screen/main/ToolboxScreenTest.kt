@@ -28,7 +28,6 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
-import com.folderspan.PRO_AVAILABLE
 import com.folderspan.image.ImageFormat
 import com.folderspan.image.encodeImage
 import com.folderspan.plugin.*
@@ -248,13 +247,11 @@ class ToolboxScreenTest {
         }
 
         onNodeWithText(AppStrings.ui_device_management).assertIsDisplayed()
-        if (PRO_AVAILABLE) {
-            onNodeWithText(AppStrings.ui_cross_network_management).performScrollTo().performClick()
+        additionalDeviceTool(navigator)?.let { tool ->
+            onNodeWithText(tool.title).performScrollTo().performClick()
             val roomRoute = assertIs<AppRoute.Payload>(navigator.currentRoute)
             assertTrue(AppRoutePayloadStore.resolve(roomRoute)?.requiresSoftwareConsent == true)
             navigator.pop()
-        } else {
-            onNodeWithText(AppStrings.ui_cross_network_management).assertDoesNotExist()
         }
         onNodeWithText(AppStrings.ui_filter_type).performScrollTo().performClick()
         val filterRoute = assertIs<AppRoute.Payload>(navigator.currentRoute)

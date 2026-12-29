@@ -11,6 +11,7 @@ import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 
 internal const val SYNC_TASK_STORE_DIR_NAME = "sync-tasks"
+private const val MCP_TASK_PREFIX = "mcp1:"
 private const val SYNC_TASK_STORE_TASK_DIR_NAME = "tasks"
 private const val SYNC_TASK_STORE_RUN_DIR_NAME = "runs"
 private const val SYNC_TASK_STORE_META_FILE_NAME = "meta.pb64"
@@ -69,6 +70,9 @@ class TempSyncTaskStore private constructor(resolveBaseDir: () -> String) : Sync
     }
 
     override fun saveTask(task: SyncTask): SyncTask = withOperationLock {
+        require(task.mcpDelegation?.temporary != true && task.mcpDelegation?.operationId == null) {
+            "A one-time sync request cannot be stored as a scheduled delegation"
+        }
         val normalized = if (task.id > 0L) {
             ensureNextTaskIdAfter(task.id)
             task
@@ -77,7 +81,10 @@ class TempSyncTaskStore private constructor(resolveBaseDir: () -> String) : Sync
         }
         replaceTextFile(
             path = buildTaskFilePath(normalized.id),
-            content = encodeProtoLine(normalized),
+            // Store the delegation and definition atomically without exporting it in SyncTask serialization.
+            content = normalized.mcpDelegation?.let {
+                MCP_TASK_PREFIX + encodeProtoLine(it) + ":" + encodeProtoLine(normalized)
+            } ?: encodeProtoLine(normalized),
             label = AppStrings.ui_sync_tasks,
         )
         normalized
@@ -140,7 +147,13 @@ class TempSyncTaskStore private constructor(resolveBaseDir: () -> String) : Sync
             val content = PrivateFileStorage.readFile(FileAccessPermission.Allowed, path)
                 .getOrElse { failure -> throw failure }
                 .decodeToString()
-            decodeProtoLine<SyncTask>(content)
+            if (!content.startsWith(MCP_TASK_PREFIX)) decodeProtoLine<SyncTask>(content)
+            else {
+                val parts = content.removePrefix(MCP_TASK_PREFIX).split(':', limit = 2)
+                val delegation = decodeProtoLine<McpSyncDelegation>(parts[0])
+                require(!delegation.temporary)
+                decodeProtoLine<SyncTask>(parts[1]).copy(mcpDelegation = delegation)
+            }
         }.onFailure { error ->
             LogKit.e(AppStrings.ui_failed_read_synchronization_task_file_path_arg0.format(arg0 = path), error)
         }.getOrNull()
@@ -148,7 +161,13 @@ class TempSyncTaskStore private constructor(resolveBaseDir: () -> String) : Sync
 
     private fun nextTaskId(): Long {
         val meta = loadMeta()
-        val nextId = meta.nextTaskId.coerceAtLeast(1L)
+        var nextId = meta.nextTaskId.coerceAtLeast(1L)
+        // A restored data copy may lack metadata. Never overwrite a task an older reader skipped.
+        while (PrivateFileStorage.exists(FileAccessPermission.Allowed, buildTaskFilePath(nextId))) {
+            check(nextId < Long.MAX_VALUE)
+            nextId++
+        }
+        check(nextId < Long.MAX_VALUE)
         saveMeta(meta.copy(nextTaskId = nextId + 1L))
         return nextId
     }

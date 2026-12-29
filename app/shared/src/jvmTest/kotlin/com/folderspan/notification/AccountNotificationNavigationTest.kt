@@ -17,16 +17,6 @@ class AccountNotificationNavigationTest {
     private val registry = NotificationRouteRegistry(TestScreenFactory())
 
     @Test
-    fun roomRequestNotificationOpensCrossNetworkRooms() {
-        val applicationRoutes = NotificationRouteRegistry(AppNotificationRouteScreenFactory { true })
-        val route = applicationRoutes.resolve("webrtc_rooms", emptyMap())
-
-        assertEquals(true, route?.requiresAuth)
-        assertEquals("WebRtcRoomManageScreen", route?.screen?.routeKey)
-        assertNull(applicationRoutes.resolve("webrtc_rooms", mapOf("roomId" to "untrusted")))
-    }
-
-    @Test
     fun dispatchesHttpUrlAndRejectsOtherSchemes() {
         var openedUrl: String? = null
         val httpsDispatched = dispatchAccountNotificationAction(
@@ -48,13 +38,13 @@ class AccountNotificationNavigationTest {
     }
 
     @Test
-    fun notificationsCannotOpenMembershipCheckoutOrPortal() {
+    fun notificationsCannotOpenCheckoutOrSubmitPayment() {
         val targets = listOf(
-            "https://customer-portal.paddle.com/session?token=fixture",
-            "https://sandbox-customer-portal.paddle.com/session?token=fixture",
-            "https://checkout.example.test/membership?transaction_id=txn_fixture",
-            "https://%63ustomer-portal.paddle.com/session",
-            "https:////customer-portal.paddle.com/session",
+            "https://pay.example.test/api/v1/payments/checkout/fixture",
+            "https://pay.example.test/api/v1/payments/%63heckout/fixture",
+            "https://zpayz.cn/submit.php",
+            "https://%7Apayz.cn/submit.php",
+            "https:////zpayz.cn/submit.php",
         )
         for (url in targets) {
             val action = urlAction(url)

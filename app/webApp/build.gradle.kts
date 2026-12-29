@@ -71,6 +71,14 @@ kotlin {
 tasks.withType<KotlinWebpack>().matching { it.name.endsWith("ProductionWebpack") }.configureEach {
     sourceMaps = false
 }
+
+// Inline source maps make the Pro JS bundle expensive to parse before the login screen can render.
+if (findProject(":proMain") != null) {
+    val debugMaps = providers.gradleProperty("proWebSourceMaps").map { it.toBooleanStrict() }.orElse(false)
+    tasks.withType<KotlinWebpack>().matching { it.name == "jsBrowserDevelopmentWebpack" }.configureEach {
+        sourceMaps = debugMaps.get()
+    }
+}
 if (includePlugin) {
     tasks.withType<KotlinWebpack>().configureEach {
         inputs.file(rootProject.file("plugin/webpack-worker-resources.cjs"))

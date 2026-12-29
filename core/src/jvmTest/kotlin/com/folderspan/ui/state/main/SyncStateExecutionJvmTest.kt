@@ -5,7 +5,30 @@ import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.db.SqlPreparedStatement
 import com.folderspan.service.mcp.http.createMcpHttpTestDatabase
+import com.folderspan.sync.rules.RuleLocation
+import com.folderspan.sync.rules.RuleScope
+import com.folderspan.sync.rules.SyncRule
+import com.folderspan.sync.rules.SyncRuleEnvironment
+import com.folderspan.sync.rules.SyncRulePackage
+import com.folderspan.sync.rules.toSyncRuleEnvironment
+import com.russhwolf.settings.MapSettings
 import com.folderspan.service.mcp.automation.McpSyncFacade
+import com.folderspan.service.mcp.auth.McpAccessDecision
+import com.folderspan.service.mcp.auth.McpAccessPolicy
+import com.folderspan.service.mcp.auth.McpAccessRule
+import com.folderspan.service.mcp.auth.McpTokenRepository
+import com.folderspan.service.mcp.auth.McpTokenScope
+import com.folderspan.service.mcp.tools.McpToolRegistry
+import com.folderspan.service.mcp.operations.McpOperationStore
+import com.folderspan.service.mcp.tools.syncControlTools
+import com.folderspan.service.mcp.tools.syncReadTools
+import com.folderspan.notification.buildSyncRunNotification
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import com.folderspan.service.mcp.automation.McpAutomationException
 import com.folderspan.notification.RequestNotificationDispatcher
 import com.folderspan.notification.SyncNotificationEvent
@@ -78,6 +101,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlin.test.assertNull
+import kotlin.test.assertNotNull
 import kotlinx.datetime.TimeZone
 
 class SyncStateExecutionJvmTest {
@@ -104,6 +128,272 @@ class SyncStateExecutionJvmTest {
                 assertEquals("actual SFTP delivery", Files.readString(target.resolve("a.txt")))
                 assertTrue(sync.activeOperationTasks(task.id).isEmpty())
                 assertTrue(sync.taskState.transferWaitReasons(active.key).isEmpty())
+            }
+        }
+    }
+
+    @Test fun mcpRejectsConditionsAnExecutionDeviceCannotEnforce(): Unit = runBlocking {
+        fixture { sync, source, target, store ->
+            assertFalse(sync.conditionsMonitor.state.value.supportsConditions)
+            val tokens = org.koin.mp.KoinPlatform.getKoin().get<McpTokenRepository>()
+            val created = tokens.create("desktop", setOf(McpTokenScope.SyncManage), McpAccessPolicy(listOf(
+                McpAccessRule("sync.manage", "create", McpAccessDecision.Allow),
+            )))
+            val caller = assertNotNull(tokens.authenticate(created.token))
+            val create = McpToolRegistry().syncControlTools { McpSyncFacade(sync) }
+                .single { it.definition.name == "folderspan_sync_create" }
+            for (condition in listOf("requireWifi", "requireCharging")) {
+                val args = buildJsonObject {
+                    put("requestId", condition)
+                    put("name", "Unsupported")
+                    put("source", buildJsonObject { put("protocol", "Local"); put("path", source.toString()) })
+                    put("targets", buildJsonArray {
+                        add(buildJsonObject { put("protocol", "Local"); put("path", target.toString()) })
+                    })
+                    put(condition, true)
+                }
+                assertEquals("unsupported", assertFailsWith<McpAutomationException> { create.handler(caller, args) }.code)
+            }
+            assertTrue(store.loadTasks().isEmpty())
+        }
+    }
+
+    @Test fun mcpNightlyPhonePhotosWaitForWifiAndDeliverOnceToAnIsolatedNas(): Unit = runBlocking {
+        val platform = MutableStateFlow(SyncPlatformConditions(true, SyncNetworkType.Cellular, true))
+        fixture(platform = platform) { sync, source, target, _ ->
+            val photo = Files.writeString(source.resolve("camera.jpg"), "original photo")
+            withSftpTargets(sync, listOf(target)) { destinations ->
+                val nas = destinations.single().ref
+                val tokens = org.koin.mp.KoinPlatform.getKoin().get<McpTokenRepository>()
+                val allow = McpAccessDecision.Allow
+                val token = tokens.create("phone", setOf(McpTokenScope.SyncManage, McpTokenScope.SyncRun,
+                    McpTokenScope.SyncHistory, McpTokenScope.FilesRead, McpTokenScope.FilesWrite), McpAccessPolicy(listOf(
+                    McpAccessRule("sync.manage", "create", allow),
+                    McpAccessRule("sync.run", "create", allow),
+                    McpAccessRule("sync.history", "own", allow),
+                    McpAccessRule("files.list", "", allow, "Local", source.toString()),
+                    McpAccessRule("files.read", "", allow, "Local", source.toString()),
+                    McpAccessRule("files.list", nas, allow, "Network", "/"),
+                    McpAccessRule("files.create", nas, allow, "Network", "/"),
+                )))
+                val caller = assertNotNull(tokens.authenticate(token.token))
+                val args = buildJsonObject {
+                    put("requestId", "phone-photos-2200")
+                    put("name", "Phone photos")
+                    put("source", buildJsonObject { put("protocol", "Local"); put("path", source.toString()) })
+                    put("targets", buildJsonArray {
+                        add(buildJsonObject { put("protocol", "Network"); put("sourceId", nas); put("path", "/") })
+                    })
+                    put("mode", "update")
+                    put("conflictPolicy", "skip")
+                    put("schedule", "daily")
+                    put("timeMinutes", 1320)
+                    put("requireWifi", true)
+                    put("recurring", true)
+                    put("notifyLevel", "FailuresAndConfirmations")
+                }
+                val registry = McpToolRegistry()
+                val create = registry.syncControlTools { McpSyncFacade(sync) }
+                    .single { it.definition.name == "folderspan_sync_create" }
+                val created = create.handler(caller, args).jsonObject
+                val task = assertNotNull(sync.getTask(created.getValue("id").jsonPrimitive.content.toLong()))
+                assertEquals(SyncNotifyLevel.FailuresAndConfirmations, task.notifyLevel)
+                assertEquals(SyncMode.Update, task.mode)
+                assertTrue(task.enabled && task.requireWifi && task.mcpDelegation?.recurring == true)
+                withTimeout(5_000) { while (sync.conditionsMonitor.state.value.network != SyncNetworkType.Cellular) delay(1) }
+                assertEquals(setOf(SyncRunCondition.Wifi), sync.unmetRunConditions(task))
+                assertTrue(platform.value.copy(network = SyncNetworkType.Ethernet).unmetConditions(true, false).isEmpty())
+
+                // Recalculate from a fixed local clock even on a host already using the Shanghai time zone.
+                val clock = kotlin.time.Instant.parse("2025-06-01T14:00:00Z").toEpochMilliseconds()
+                val zone = TimeZone.of("Asia/Shanghai")
+                sync.checkScheduledRuns(clock - 1, TimeZone.UTC)
+                sync.checkScheduledRuns(clock - 1, zone)
+                assertEquals(clock, sync.getTask(task.id)?.nextRunAt)
+                assertTrue(sync.waitingRunConditions.isEmpty())
+                sync.checkScheduledRuns(clock, zone)
+                assertEquals(setOf(SyncRunCondition.Wifi), sync.waitingRunConditions[task.id])
+                assertFalse(Files.exists(target.resolve("camera.jpg")))
+                assertTrue(sync.recordsFor(task.id).isEmpty())
+                platform.value = platform.value.copy(network = SyncNetworkType.Wifi)
+                val result = awaitFinishedRun(sync, task.id)
+                assertEquals(SyncRunStatus.Success, result.status, result.toString())
+                assertEquals("schedule", result.trigger)
+                assertEquals("original photo", Files.readString(photo))
+                assertEquals("original photo", Files.readString(target.resolve("camera.jpg")))
+                assertNull(buildSyncRunNotification(task, SyncNotificationEvent.Completed, result))
+                assertNotNull(buildSyncRunNotification(task, SyncNotificationEvent.Failed, result.copy(status = SyncRunStatus.Failure)))
+                sync.checkScheduledRuns(clock, zone)
+                assertEquals(1, sync.recordsFor(task.id).size)
+                assertTrue(assertNotNull(sync.getTask(task.id)).nextRunAt > clock)
+
+                val reader = registry.syncReadTools { McpSyncFacade(sync) }
+                val listRuns = reader.single { it.definition.name == "folderspan_sync_runs_list" }
+                val history = listRuns.handler(caller, buildJsonObject { put("id", task.id) }).jsonObject
+                assertEquals("Success", history.getValue("items").jsonArray.single().jsonObject.getValue("status").jsonPrimitive.content)
+                val getRun = reader.single { it.definition.name == "folderspan_sync_runs_get" }
+                val details = getRun.handler(caller, buildJsonObject { put("id", task.id); put("runId", result.runId) }).jsonObject
+                assertTrue(details.getValue("items").jsonArray.isNotEmpty())
+                assertFalse(details.toString().contains(source.toString()))
+                tokens.setEnabled(caller.lookupId, false)
+                assertEquals("permission_denied", assertFailsWith<McpAutomationException> {
+                    sync.checkMcpTask(assertNotNull(sync.getTask(task.id)), automatic = true)
+                }.code)
+            }
+        }
+    }
+
+    @Test fun mcpMirrorRequestStaysPendingUntilOneTrustedConfirmationOfTheFrozenPlan(): Unit = runBlocking {
+        fixture { sync, source, target, _ ->
+            Files.writeString(source.resolve("approved.txt"), "original")
+            val task = sync.createOrUpdateTask(save(sync, source, target).copy(mode = SyncMode.Mirror)).getOrThrow()
+            val service = org.koin.mp.KoinPlatform.getKoin()
+            val tokens = service.get<McpTokenRepository>()
+            val operations = service.get<McpOperationStore>()
+            val allow = McpAccessDecision.Allow
+            val token = tokens.create("mirror", setOf(McpTokenScope.SyncRun, McpTokenScope.SyncPreview,
+                McpTokenScope.FilesRead, McpTokenScope.FilesWrite), McpAccessPolicy(listOf(
+                McpAccessRule("sync.run", task.id.toString(), allow),
+                McpAccessRule("sync.preview", task.id.toString(), allow),
+                McpAccessRule("files.list", "", allow, "Local", source.toString()),
+                McpAccessRule("files.read", "", allow, "Local", source.toString()),
+                McpAccessRule("files.list", "", allow, "Local", target.toString()),
+                McpAccessRule("files.create", "", allow, "Local", target.toString()),
+                McpAccessRule("files.overwrite", "", allow, "Local", target.toString()),
+                McpAccessRule("files.delete", "", allow, "Local", target.toString()),
+            )))
+            val caller = assertNotNull(tokens.authenticate(token.token))
+            val read = McpToolRegistry().syncReadTools { McpSyncFacade(sync) }
+                .single { it.definition.name == "folderspan_sync_preview" }
+            val preview = read.handler(caller, buildJsonObject { put("id", task.id) }).jsonObject
+            assertEquals("true", preview.getValue("requiresFirstConfirmation").jsonPrimitive.content)
+            assertTrue(sync.recordsFor(task.id).isEmpty())
+            assertFalse(Files.exists(target.resolve("approved.txt")))
+
+            val version = syncPreviewFingerprint(task)
+            val plan = buildJsonObject { put("id", task.id); put("version", version) }
+            val pending = operations.begin(caller, "folderspan_sync_run", plan, null, "pending_business").operation
+            assertEquals("invalid_state", assertFailsWith<McpAutomationException> {
+                sync.runFromMcp(task.id, caller, pending.operationId, version)
+            }.code)
+            assertEquals("pending_business", operations.get(caller, pending.operationId)?.status)
+            assertEquals(pending.operationId,
+                operations.begin(caller, "folderspan_sync_run", plan, null, "pending_business").operation.operationId)
+            val trusted = sync.createSyncPreview(task.id).getOrThrow()
+            Files.writeString(source.resolve("later.txt"), "not approved")
+            assertTrue(sync.confirmSyncPreview(trusted.token, ignoreConditions = true).isFailure)
+            assertEquals("pending_business", operations.get(caller, pending.operationId)?.status)
+            sync.confirmSyncPreview(trusted.token).getOrThrow()
+            val result = awaitFinishedRun(sync, task.id)
+            assertEquals(SyncRunStatus.Success, result.status, result.toString())
+            assertTrue(sync.confirmSyncPreview(trusted.token).isFailure)
+            assertEquals(1, sync.recordsFor(task.id).size)
+            assertEquals("original", Files.readString(target.resolve("approved.txt")))
+            assertFalse(Files.exists(target.resolve("later.txt")))
+            val finished = assertNotNull(operations.get(caller, pending.operationId))
+            assertEquals("succeeded", finished.status)
+            assertEquals(result.runId, finished.details.runId)
+        }
+    }
+
+    @Test fun mcpDefinitionChangesKeepCopiesDisabledAndRejectStaleVersions(): Unit = runBlocking {
+        fixture { sync, source, target, _ ->
+            val tokens = org.koin.mp.KoinPlatform.getKoin().get<McpTokenRepository>()
+            val allow = McpAccessDecision.Allow
+            val token = tokens.create("lifecycle", setOf(McpTokenScope.SyncManage, McpTokenScope.SyncRun,
+                McpTokenScope.FilesRead, McpTokenScope.FilesWrite), McpAccessPolicy(listOf(
+                McpAccessRule("sync.manage", "create", allow),
+                McpAccessRule("sync.manage", "own", allow),
+                McpAccessRule("sync.run", "own", allow),
+                McpAccessRule("files.list", "", allow, "Local", source.toString()),
+                McpAccessRule("files.read", "", allow, "Local", source.toString()),
+                McpAccessRule("files.list", "", allow, "Local", target.toString()),
+                McpAccessRule("files.create", "", allow, "Local", target.toString()),
+            )))
+            val caller = assertNotNull(tokens.authenticate(token.token))
+            val tools = McpToolRegistry().syncControlTools { McpSyncFacade(sync) }
+            val create = tools.single { it.definition.name == "folderspan_sync_create" }
+            val edit = tools.single { it.definition.name == "folderspan_sync_update" }
+            val control = tools.single { it.definition.name == "folderspan_sync_control" }
+            val initial = create.handler(caller, buildJsonObject {
+                put("requestId", "create")
+                put("name", "Draft")
+                put("source", buildJsonObject { put("protocol", "Local"); put("path", source.toString()) })
+                put("targets", buildJsonArray {
+                    add(buildJsonObject { put("protocol", "Local"); put("path", target.toString()) })
+                })
+            }).jsonObject
+            val id = initial.getValue("id").jsonPrimitive.content.toLong()
+            val args = buildJsonObject {
+                put("requestId", "rename")
+                put("id", id)
+                put("name", "Updated")
+                put("expectedVersion", initial.getValue("version"))
+            }
+            edit.handler(caller, args)
+            assertEquals("Updated", sync.getTask(id)?.name)
+            assertEquals("conflict", assertFailsWith<McpAutomationException> { edit.handler(caller, args) }.code)
+            suspend fun change(taskId: Long, action: String) = control.handler(caller, buildJsonObject {
+                put("requestId", action)
+                put("id", taskId)
+                put("action", action)
+                put("expectedVersion", syncPreviewFingerprint(assertNotNull(sync.getTask(taskId))))
+            }).jsonObject
+            val copy = change(id, "duplicate").getValue("id").jsonPrimitive.content.toLong()
+            assertTrue(copy != id)
+            assertFalse(assertNotNull(sync.getTask(copy)).enabled)
+            change(copy, "enable")
+            assertTrue(assertNotNull(sync.getTask(copy)).enabled)
+            change(copy, "disable")
+            assertFalse(assertNotNull(sync.getTask(copy)).enabled)
+            change(copy, "delete")
+            withTimeout(5_000) { while (sync.getTask(copy) != null) delay(1) }
+            assertEquals("Updated", sync.getTask(id)?.name)
+        }
+    }
+
+    @Test fun mcpRetriesOnlyFailuresFromOnePartiallySuccessfulRun(): Unit = runBlocking {
+        fixture { sync, source, target, _ ->
+            Files.writeString(source.resolve("bad.txt"), "retry")
+            Files.writeString(source.resolve("good.txt"), "completed")
+            var fail = true
+            withSftpTargets(sync, listOf(target), copyFailure = { file ->
+                if (fail && file.name == "bad.txt") IllegalStateException("injected transfer failure") else null
+            }) { destinations ->
+                val task = sync.createOrUpdateTask(destinations.single().applyTo(save(sync, source, target)).copy(
+                    conflictPolicy = SyncConflictPolicy.Skip, retryCount = 0,
+                )).getOrThrow()
+                val tokens = org.koin.mp.KoinPlatform.getKoin().get<McpTokenRepository>()
+                val allow = McpAccessDecision.Allow
+                val token = tokens.create("retry", setOf(McpTokenScope.SyncRetry, McpTokenScope.SyncRun,
+                    McpTokenScope.FilesRead, McpTokenScope.FilesWrite), McpAccessPolicy(listOf(
+                    McpAccessRule("sync.retry", task.id.toString(), allow),
+                    McpAccessRule("sync.run", task.id.toString(), allow),
+                    McpAccessRule("files.list", "", allow, "Local", source.toString()),
+                    McpAccessRule("files.read", "", allow, "Local", source.toString()),
+                    McpAccessRule("files.list", task.targetRef, allow, "Network", "/"),
+                    McpAccessRule("files.create", task.targetRef, allow, "Network", "/"),
+                )))
+                val caller = assertNotNull(tokens.authenticate(token.token))
+                assertNotNull(sync.runFromMcp(task.id, caller))
+                val first = awaitFinishedRun(sync, task.id)
+                assertEquals(SyncRunStatus.PartialSuccess, first.status, first.toString())
+                assertEquals("completed", Files.readString(target.resolve("good.txt")))
+                assertFalse(Files.exists(target.resolve("bad.txt")))
+                fail = false
+                Files.writeString(source.resolve("later.txt"), "outside the failed run")
+                assertFalse(sync.retryFromMcp(task.id, first.runId + 1, caller))
+                assertTrue(sync.retryFromMcp(task.id, first.runId, caller))
+                withTimeout(30_000) {
+                    while (sync.recordsFor(task.id).size < 2 || sync.hasActiveSyncRun(task.id)) delay(5)
+                }
+                val retry = sync.recordsFor(task.id).first()
+                assertEquals(first.runId, retry.retryOfRunId)
+                assertEquals(SyncRunStatus.Success, retry.status)
+                assertEquals(1, retry.copiedCount)
+                assertEquals("retry", Files.readString(target.resolve("bad.txt")))
+                assertFalse(Files.exists(target.resolve("later.txt")))
+                assertFalse(sync.retryFromMcp(task.id, retry.runId, caller))
             }
         }
     }
@@ -2086,6 +2376,216 @@ class SyncStateExecutionJvmTest {
         } finally { servers.forEach { it.stop(true) } }
     }
 
+    @Test
+    fun ruleImportPreviewsBeforePersistingAndDoesNotRebindTasks() = runBlocking {
+        fixture { sync, source, target, store ->
+            val settings = MapSettings()
+            val env = SyncRuleEnvironment("linux", "1", "x86_64", "本机", "desktop",
+                mapOf("photos" to source.toString()), "fixture")
+            var account = "alice"
+            val scope = RuleScope(env, account, settings) { account }
+            val rule = SyncRule("Photos", source = "\$photos", targets = listOf("\$backup/\$deviceName/Photos"))
+            val first = scope.preview(sync, rule, emptyMap())
+            assertEquals(setOf("backup"), first.missing)
+            assertEquals(source.toString(), first.source?.path)
+            val choices = mapOf("backup" to RuleLocation(SyncEndpointType.Local, "", target.toString()))
+            val preview = scope.preview(sync, rule, choices)
+            assertEquals(setOf(0), preview.creating)
+            assertTrue(preview.missing.isEmpty())
+            assertTrue(scope.mappings.read().isEmpty())
+            assertTrue(store.loadTasks().isEmpty())
+            assertFalse(Files.exists(target.resolve("本机")))
+            account = "bob"
+            assertTrue(scope.save(sync, rule, choices, choices.keys, false, preview, false).isFailure)
+            assertTrue(store.loadTasks().isEmpty())
+            account = "alice"
+            val receipt = scope.save(sync, rule, choices, choices.keys, false, preview, false).getOrThrow()
+            assertTrue(receipt.mappingsSaved)
+            val saved = receipt.task
+            assertFalse(saved.enabled)
+            assertEquals("fixture", saved.ownerDeviceId)
+            assertEquals(target.resolve("本机/Photos").toString(), saved.targetPath)
+            assertFalse(Files.exists(target.resolve("本机")))
+            val automatic = scope.preview(sync, rule, emptyMap())
+            assertTrue(automatic.duplicate)
+            assertEquals(preview.targets, automatic.targets)
+            val second = scope.save(sync, rule, emptyMap(), emptySet(), false, automatic, false).getOrThrow().task
+            assertTrue(second.id != saved.id)
+            scope.mappings.update("backup", null)
+            assertEquals(setOf("backup"), scope.preview(sync, rule, emptyMap()).missing)
+            assertEquals(listOf(saved.targetPath, saved.targetPath), store.loadTasks().map { it.targetPath })
+            val full = object : com.russhwolf.settings.Settings by MapSettings() {
+                override fun putString(key: String, value: String) = error("Preference storage full")
+            }
+            val constrained = RuleScope(env, account, full) { account }
+            val checked = constrained.preview(sync, rule, choices)
+            val partial = constrained.save(sync, rule, choices, choices.keys, false, checked, false).getOrThrow()
+            assertFalse(partial.mappingsSaved)
+            assertEquals(1, store.loadTasks().count { it.id == partial.task.id })
+            assertEquals(3, store.loadTasks().size)
+        }
+    }
+
+    @Test
+    fun ruleImportRequiresReverseConfirmationAndGatesAutomaticMirrorRuns() = runBlocking {
+        fixture { sync, source, target, store ->
+            val existing = save(sync, target, source)
+            val protectedFile = Files.writeString(target.resolve("keep.txt"), "not yet approved")
+            val env = SyncRuleEnvironment("linux", "1", "x86_64", "device", "desktop",
+                mapOf("photos" to source.toString(), "documents" to target.toString()), "fixture")
+            val scope = RuleScope(env, "guest", MapSettings()) { "guest" }
+            val rule = SyncRule("Mirror", source = "\$photos", targets = listOf("\$documents"),
+                mode = SyncMode.Mirror, scheduleType = SyncScheduleType.Daily)
+            val preview = scope.preview(sync, rule, emptyMap())
+            val blocked = scope.save(sync, rule, emptyMap(), emptySet(), true, preview, false)
+            assertTrue(blocked.exceptionOrNull() is SyncReverseTaskException)
+            assertEquals(existing.id, store.loadTasks().single().id)
+            val task = scope.save(sync, rule, emptyMap(), emptySet(), true, preview, true).getOrThrow().task
+            assertTrue(sync.requiresSyncPreview(task))
+            assertEquals("invalid_state", assertFailsWith<McpAutomationException> { McpSyncFacade(sync).run(task.id) }.code)
+            sync.runTaskInternal(task, "schedule")
+            assertTrue(sync.requiresSyncPreview(task))
+            assertEquals("not yet approved", Files.readString(protectedFile))
+            assertTrue(sync.recordsFor(task.id).isEmpty())
+        }
+    }
+
+    @Test
+    fun rulePhotoSampleUsesHostDirectoriesAndOnlyPromptsForTheSftpBackup() = runBlocking {
+        fixture { sync, source, target, store ->
+            val rule = SyncRulePackage.decode(Files.readAllBytes(Path.of("../docs/sync-rule-samples/photo-backup.fsrule")))
+            val host = com.folderspan.service.webui.WebUiHostInfo(
+                separator = "/", home = source.toString(), cache = "", app = "", roots = emptyList(),
+                deviceId = "fixture", deviceName = "Tablet", os = "linux", directories = mapOf("photos" to source.toString()),
+            )
+            val settings = MapSettings()
+            fun scope(info: com.folderspan.service.webui.WebUiHostInfo) =
+                RuleScope(info.toSyncRuleEnvironment(), "owner", settings) { "owner" }
+            val selectedHost = scope(host)
+            val first = selectedHost.preview(sync, rule, emptyMap())
+            assertEquals(source.toString(), first.source?.path)
+            assertEquals(setOf("backup"), first.missing)
+            withSftpTargets(sync, listOf(target)) { destinations ->
+                val selected = mapOf("backup" to destinations.single())
+                val preview = selectedHost.preview(sync, rule, selected)
+                assertEquals("/Tablet/Photos", preview.targets.single()?.path)
+                assertEquals(setOf(0), preview.creating)
+                assertTrue(store.loadTasks().isEmpty())
+                assertFalse(Files.exists(target.resolve("Tablet")))
+                val result = selectedHost.save(sync, rule, selected, selected.keys, false, preview, false).getOrThrow()
+                assertTrue(result.mappingsSaved)
+                val auto = scope(host).preview(sync, rule, emptyMap())
+                assertTrue(auto.missing.isEmpty())
+                assertEquals(preview.targets, auto.targets)
+                val revoked = scope(host.copy(directories = emptyMap())).preview(sync, rule, emptyMap())
+                assertEquals(setOf("photos"), revoked.missing)
+                assertNull(revoked.source)
+                assertFalse(Files.exists(target.resolve("Tablet")))
+            }
+        }
+    }
+
+    @Test
+    fun ruleAndroidExportRunsWithBothScopedRustHostResponses(): Unit = runBlocking {
+        val location = System.getenv("SYNC_RULE_MIGRATION_DIR")
+        org.junit.Assume.assumeTrue("Requires isolated Rust hosts and an Android export", !location.isNullOrBlank())
+        val root = Path.of(requireNotNull(location)).toRealPath()
+        val rule = SyncRulePackage.decode(Files.readAllBytes(root.resolve("android.fsrule")))
+        assertEquals(SyncRulePackage.decode(Files.readAllBytes(Path.of("../docs/sync-rule-samples/photo-backup.fsrule"))), rule)
+        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+        for (edition in listOf("public", "pro")) {
+            val dir = root.resolve(edition)
+            val host = json.decodeFromString<com.folderspan.service.webui.WebUiHostInfo>(
+                Files.readString(dir.resolve("host.json")),
+            )
+            val photos = dir.resolve("照片")
+            assertEquals(photos, photos.toRealPath())
+            assertEquals(photos.toString(), host.roots.single().path)
+            assertEquals(mapOf("photos" to photos.toString(), "pictures" to photos.toString()), host.directories)
+            assertEquals("headless", host.deviceType)
+            assertEquals("linux", host.os)
+            assertEquals("RuleHost", host.deviceName)
+            fixture { sync, _, target, store ->
+                val scope = RuleScope(host.toSyncRuleEnvironment(), "owner", MapSettings()) { "owner" }
+                val initial = scope.preview(sync, rule, emptyMap())
+                assertEquals(setOf("backup"), initial.missing)
+                assertEquals(photos.toString(), initial.source?.path)
+                withSftpTargets(sync, listOf(target)) { destinations ->
+                    val choices = mapOf("backup" to destinations.single())
+                    val preview = scope.preview(sync, rule, choices)
+                    assertNull(preview.error)
+                    assertEquals("/RuleHost/Photos", preview.targets.single()?.path)
+                    assertTrue(store.loadTasks().isEmpty())
+                    scope.save(sync, rule, choices, choices.keys, false, preview, false).getOrThrow()
+                    val task = store.loadTasks().single()
+                    assertFalse(Files.exists(target.resolve("RuleHost")))
+                    sync.runTaskInternal(task, "manual")
+                    assertEquals(SyncRunStatus.Success, awaitFinishedRun(sync, task.id).status)
+                    assertEquals("host-sample", Files.readString(target.resolve("RuleHost/Photos/example.txt")))
+                }
+            }
+        }
+    }
+
+    @Test
+    fun ruleAlreadyImportedRunsOnBothDestinationsWithoutReopeningThePackage() = runBlocking {
+        fixture { sync, source, target, store ->
+            val other = Files.createDirectory(target.resolveSibling("second"))
+            val env = SyncRuleEnvironment("linux", "1", "x86_64", "device", "desktop",
+                mapOf("photos" to source.toString(), "documents" to target.toString(), "archives" to other.toString()), "fixture")
+            val scope = RuleScope(env, "buyer", MapSettings()) { "buyer" }
+            val rule = SyncRule("Mirrorless", source = "\$photos", targets = listOf("\$documents", "\$archives"))
+            val localPreview = scope.preview(sync, rule, emptyMap())
+            assertNotNull(localPreview.error)
+            assertTrue(scope.save(sync, rule, emptyMap(), emptySet(), false, localPreview, false).isFailure)
+            assertTrue(store.loadTasks().isEmpty())
+            withSftpTargets(sync, listOf(target, other)) { destinations ->
+                val choices = mapOf("documents" to destinations[0], "archives" to destinations[1])
+                val preview = scope.preview(sync, rule, choices)
+                assertEquals(2, preview.targets.size)
+                assertNull(preview.error)
+                assertTrue(preview.missing.isEmpty(), preview.missing.toString())
+                var checks = 0
+                val receipt = scope.save(sync, rule, choices, emptySet(), false, preview, false) {
+                    check(++checks == 1)
+                    ProtectedRuleSource("rule-1", "1.0.0", "artifact-2", "a".repeat(64))
+                }.getOrThrow()
+                val task = store.loadTasks().single()
+                assertEquals(receipt.task.id, task.id)
+                assertEquals(2, task.destinations.size)
+                assertNotNull(task.protectedRuleSource)
+                Files.writeString(source.resolve("sample.txt"), "offline")
+                sync.runTaskInternal(task, "manual")
+                assertEquals(SyncRunStatus.Success, awaitFinishedRun(sync, task.id).status)
+                for (root in listOf(target, other)) assertEquals("offline", Files.readString(root.resolve("sample.txt")))
+                assertEquals(1, checks)
+            }
+        }
+    }
+
+    @Test
+    fun ruleImportRechecksDirectoryAndRejectsNestedAndLostBindings() = runBlocking {
+        fixture { sync, source, target, store ->
+            val env = SyncRuleEnvironment("linux", "1", "x86_64", "device", "desktop",
+                mapOf("photos" to source.toString(), "backup" to target.toString()), "fixture")
+            val scope = RuleScope(env, "guest", MapSettings()) { "guest" }
+            val rule = SyncRule("Photos", source = "\$photos", targets = listOf("\$backup"))
+            val checked = scope.preview(sync, rule, emptyMap())
+            assertTrue(checked.missing.isEmpty())
+            assertEquals(null, checked.error)
+            val nested = Files.createDirectory(source.resolve("nested"))
+            val override = RuleLocation(SyncEndpointType.Local, "", nested.toString())
+            assertTrue(scope.preview(sync, rule, mapOf("backup" to override)).error != null)
+            val disk = RuleLocation(SyncEndpointType.Network, "unavailable", "/", networkEntryId = 4, connectionBinding = "old")
+            scope.mappings.update("backup", disk)
+            assertEquals(setOf("backup"), scope.preview(sync, rule, emptyMap()).missing)
+            scope.mappings.update("backup", null)
+            Files.delete(target)
+            assertTrue(scope.save(sync, rule, emptyMap(), emptySet(), false, checked, false).isFailure)
+            assertTrue(store.loadTasks().isEmpty())
+        }
+    }
+
     private class Store : SyncTaskStore {
         private val tasks = linkedMapOf<Long, SyncTask>()
         private val runs = linkedMapOf<Long, MutableList<SyncRunRecord>>()
@@ -2131,6 +2631,8 @@ class SyncStateExecutionJvmTest {
             single { database }
             if (monitor != null) single { monitor }
             single { SyncLocalStore(database, driver) }
+            single { McpTokenRepository(database, driver) }
+            single { McpOperationStore(database, driver) }
             single { NetworkState(database) }
             single { taskState }
             single { DeviceState() }

@@ -93,7 +93,10 @@ class McpHttpRequestHandler(
         val body = readBody(request) ?: return response(413, "request body exceeds 1 MiB")
         if (!toolCapacity.tryAcquire()) return response(429, "too many concurrent MCP requests")
         return try {
-            val result = transport.handle(body.decodeToString(), principal.scopes, session, stateless)
+            val result = transport.handle(body.decodeToString(), session, stateless) {
+                // A previous command in the same batch may have outlived its authorization.
+                tokenRepository.current(principal.lookupId, principal.generation)
+            }
             val headers = buildList {
                 session?.takeIf { item -> item.protocolVersion != null }?.let { item ->
                     add(LinkShareHttpHeader(MCP_HEADER_SESSION_ID, item.id))

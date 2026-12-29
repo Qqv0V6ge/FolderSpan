@@ -1,6 +1,5 @@
 package com.folderspan.service.session
 
-import com.folderspan.AppBuildConfig
 
 import com.folderspan.data.main.device.DeviceType
 import com.folderspan.service.data.DeviceDiscoveryStatus
@@ -40,11 +39,6 @@ class DeviceLanBeaconTest {
         listOf(DeviceType.Android, DeviceType.IOS, DeviceType.JVM).forEach { platformType ->
             assertFalse(platformType.usesTriggeredDeviceDiscovery())
         }
-    }
-
-    @Test
-    fun browserUsesTriggeredWebRtcDiscoveryOnlyInPro() {
-        assertEquals(AppBuildConfig.WEBRTC_AVAILABLE, DeviceType.JS.usesTriggeredDeviceDiscovery())
     }
 
     @Test

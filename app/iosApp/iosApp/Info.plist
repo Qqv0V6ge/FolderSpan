@@ -43,8 +43,6 @@
 			</dict>
 		</dict>
 	</dict>
-	<key>NSCameraUsageDescription</key>
-	<string>FolderSpan includes the WebRTC library for file transfers between devices. FolderSpan does not use the camera.</string>
 	<key>UIFileSharingEnabled</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

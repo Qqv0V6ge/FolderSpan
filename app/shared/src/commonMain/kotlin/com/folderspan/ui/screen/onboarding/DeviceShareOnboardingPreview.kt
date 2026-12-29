@@ -1,12 +1,14 @@
 package com.folderspan.ui.screen.onboarding
 
-import strings.AppStrings
-
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -15,89 +17,69 @@ import com.folderspan.data.main.device.DeviceType
 import com.folderspan.notification.RequestNotificationFactory
 import com.folderspan.service.data.ConnectType
 import com.folderspan.service.data.SocketDevice
-import com.folderspan.ui.components.banner.MaterialBanner
-import com.folderspan.ui.components.file.FileCard
-import com.folderspan.ui.components.file.FileMenu
-import com.folderspan.ui.screen.file.share.ShareToDeviceListItem
+import strings.AppStrings
 
 @Composable
 internal fun DeviceSharePageWidgetPreview(
     selectedStepIndex: Int,
+    onStepSelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var fileItemMenuExpanded by remember(selectedStepIndex) {
-        mutableStateOf(shouldExpandDeviceSharePreviewFileItemMenu(selectedStepIndex))
+    val onShare = { onStepSelected(2) }
+    when {
+        shouldShowDeviceSharePreviewCardFileItem(selectedStepIndex) -> ShareExampleFile(onShare, modifier)
+        shouldShowDeviceSharePreviewInlineFileMenu(selectedStepIndex) -> LinkSharePreviewInlineFileMenu(onShare, modifier)
+        shouldShowDeviceShareToDeviceListItem(selectedStepIndex) -> PreviewDestination(
+            icon = Icons.Outlined.PhoneAndroid,
+            title = deviceSharePreviewSocketDevice().name,
+            subtitle = linkSharePreviewCardFileItem().name,
+            onClick = { onStepSelected(3) },
+            action = Icons.AutoMirrored.Filled.Send,
+            modifier = modifier,
+        )
+        shouldShowDeviceShareReceiverBanner(selectedStepIndex) ->
+            DeviceShareReceiverBannerPreview(onReplay = { onStepSelected(0) }, modifier = modifier)
     }
-    val previewFile = remember { linkSharePreviewCardFileItem() }
+}
+
+@Composable
+private fun DeviceShareReceiverBannerPreview(onReplay: () -> Unit, modifier: Modifier = Modifier) {
+    var accepted by remember { mutableStateOf<Boolean?>(null) }
+    val recipient = deviceSharePreviewSocketDevice().name
+    val decision = accepted
+    if (decision != null) {
+        PreviewResult(
+            title = if (decision) AppStrings.onboarding_share_accepted else AppStrings.onboarding_share_declined,
+            detail = recipient + " · " + linkSharePreviewCardFileItem().name,
+            declined = !decision,
+            onReplay = onReplay,
+        )
+        return
+    }
 
     Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+        modifier = modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (shouldShowDeviceSharePreviewCardFileItem(selectedStepIndex)) {
-            FileCard(
-                file = previewFile,
-                isSelected = shouldSelectLinkSharePreviewFileItem(selectedStepIndex),
-                isSelectionMode = false,
-                modifier = Modifier.fillMaxWidth(),
-                onToggleSelect = {},
-                onClick = {},
-                trailingContent = {
-                    if (shouldUseLinkSharePreviewFileItemMenu() &&
-                        shouldShowDeviceSharePreviewFileItemMenuButton(selectedStepIndex)
-                    ) {
-                        FileMenu(
-                            permission = linkSharePreviewFileItemMenuPermission(),
-                            expanded = fileItemMenuExpanded,
-                            onExpandedChange = { requestedExpanded ->
-                                fileItemMenuExpanded = resolveDeviceSharePreviewFileItemMenuExpanded(
-                                    requestedExpanded = requestedExpanded
-                                )
-                            },
-                            onShare = {},
-                            onInfo = {}
-                        )
-                    }
-                }
-            )
-        }
-        if (shouldShowDeviceSharePreviewInlineFileMenu(selectedStepIndex)) {
-            LinkSharePreviewInlineFileMenu()
-        }
-        if (shouldShowDeviceShareToDeviceListItem(selectedStepIndex)) {
-            DeviceShareToDeviceListPreview(modifier = Modifier.fillMaxWidth())
-        }
-        if (shouldShowDeviceShareReceiverBanner(selectedStepIndex)) {
-            DeviceShareReceiverBannerPreview(modifier = Modifier.fillMaxWidth())
+        Text(
+            recipient + " · " + AppStrings.ui_example,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        Text(deviceShareReceiverBannerTitle(), style = MaterialTheme.typography.titleMedium)
+        Text(
+            deviceShareReceiverBannerMessage(),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(
+            modifier = Modifier.align(Alignment.End),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            TextButton(onClick = { accepted = false }) { Text(deviceShareReceiverBannerDismissLabel()) }
+            Button(onClick = { accepted = true }) { Text(deviceShareReceiverBannerActionLabel()) }
         }
     }
-}
-
-@Composable
-private fun DeviceShareToDeviceListPreview(modifier: Modifier = Modifier) {
-    ShareToDeviceListItem(
-        device = deviceSharePreviewSocketDevice(),
-        sendStatus = null,
-        sendMessage = null,
-        onCancel = {},
-        onClick = {},
-        modifier = modifier
-    )
-}
-
-@Composable
-private fun DeviceShareReceiverBannerPreview(modifier: Modifier = Modifier) {
-    MaterialBanner(
-        title = deviceShareReceiverBannerTitle(),
-        message = deviceShareReceiverBannerMessage(),
-        onActionClick = {},
-        onDismiss = {},
-        modifier = modifier,
-        icon = Icons.Default.Info,
-        actionLabel = deviceShareReceiverBannerActionLabel(),
-        dismissLabel = deviceShareReceiverBannerDismissLabel()
-    )
 }
 
 internal fun shouldShowDeviceSharePreviewCardFileItem(
@@ -159,6 +141,6 @@ internal fun deviceShareReceiverBannerDismissLabel(): String = AppStrings.ui_rej
 
 private fun deviceShareReceiverNotification() =
     RequestNotificationFactory.buildDeviceShareNotification(
-        deviceId = deviceSharePreviewSocketDevice().id,
-        deviceName = deviceSharePreviewSocketDevice().name
+        deviceId = "laptop",
+        deviceName = "ThinkPad"
     ).notification

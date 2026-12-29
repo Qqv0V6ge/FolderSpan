@@ -1,10 +1,21 @@
 package com.folderspan.service.webui
 
+import com.folderspan.data.file.FileProtocol
+import com.folderspan.data.main.device.DeviceType
 import com.folderspan.service.http.archive.*
 import com.folderspan.service.http.server.linkshare.*
 import com.folderspan.service.session.*
 import com.folderspan.service.operation.HttpTransferStatus
 import com.folderspan.ui.state.file.copyLocalRangeToContinuousDevice
+import com.folderspan.ui.state.file.hostRelayChunkCopy
+import com.folderspan.ui.state.file.shouldUseTransferRecoveryForCopyQueue
+import com.folderspan.ui.state.main.TaskRuntimeEndpointRef
+import com.folderspan.ui.state.main.TaskRuntimeEntryKind
+import com.folderspan.ui.state.main.TaskRuntimeQueueEntry
+import com.folderspan.ui.state.main.TaskRuntimeStage
+import com.folderspan.ui.state.main.TaskRuntimeTransferCheckpoint
+import com.folderspan.ui.state.main.copyFileWithTransferCheckpoint
+import com.folderspan.ui.state.main.taskFileRecoveryMinBytes
 import com.folderspan.utils.ProtoBufCodec
 import com.folderspan.utils.SettingsUtils
 import com.russhwolf.settings.MapSettings
@@ -392,6 +403,74 @@ class WebUiDeviceStreamsTest {
     }
 
     @Test
+    fun deviceRecoveryRelaysOnlyUnconfirmedRangeWithoutManagementBody(): Unit = runBlocking {
+        withTimeout(20_000) {
+            withStreams { source ->
+                val target = StreamPair(source.scope, source.session, source.bridge)
+                try {
+                    target.start()
+                    fun client(peer: DeviceSessionPeer) = DeviceSessionClients(
+                        peer, HttpTransferStatus.default(), FolderSpanArchiveStreamCapabilities.unsupported(),
+                    )
+                    val from = client(source.browser)
+                    val to = client(target.browser)
+                    val native = client(target.native)
+                    val start = taskFileRecoveryMinBytes()
+                    val tail = byteArrayOf(7, 8, 9)
+                    val entry = TaskRuntimeQueueEntry(
+                        "relay", TaskRuntimeStage.COPY, TaskRuntimeEntryKind.FILE_COPY,
+                        TaskRuntimeEndpointRef(FileProtocol.Device, "a", "source"),
+                        TaskRuntimeEndpointRef(FileProtocol.Device, "b", "target"),
+                        size = start + tail.size,
+                    )
+                    assertFalse(entry.copy(size = start - 1).shouldUseTransferRecoveryForCopyQueue())
+                    assertTrue(entry.copy(size = start).shouldUseTransferRecoveryForCopyQueue())
+                    assertTrue(entry.shouldUseTransferRecoveryForCopyQueue())
+                    assertNull(entry.hostRelayChunkCopy(native, native, {}, { false }))
+                    assertTrue(requiresHostRelay(native, native, DeviceType.JS))
+                    assertFalse(requiresHostRelay(null, to, DeviceType.JS))
+                    assertFalse(requiresHostRelay(from, null, DeviceType.JS))
+                    val mixed = assertNotNull(entry.hostRelayChunkCopy(from, native, {}, { false }))
+                    assertTrue(mixed(1, start, entry.size).isFailure)
+
+                    // Simulate an existing prefix without allocating or transferring it.
+                    source.native.setStreamOpenHandler(DeviceSessionStreamOpenHandler { id, open ->
+                        assertEquals(DEVICE_SESSION_STREAM_READ, open.kind)
+                        assertEquals(start, open.startOffset)
+                        assertEquals(entry.size, open.endOffset)
+                        source.scope.launch {
+                            source.native.connection.sendData(id, tail)
+                            source.native.connection.sendTrailer(id)
+                        }
+                        object : DeviceSessionIncomingStream {
+                            override suspend fun onData(chunk: ByteArray) = error("unexpected write")
+                        }
+                    })
+                    var checkpoint = TaskRuntimeTransferCheckpoint(
+                        taskKey = 1, entryId = entry.entryId, destPath = entry.dest.path, fileSize = entry.size,
+                        chunkSize = start.toInt(), completedChunks = 1, createdAt = 1,
+                    )
+                    suspend fun resume(isPaused: suspend () -> Boolean) = copyFileWithTransferCheckpoint(
+                        1, entry.entryId, entry.dest.path, entry.size, checkpoint.chunkSize,
+                        loadCheckpoint = { checkpoint }, saveCheckpoint = { checkpoint = it },
+                        deleteCheckpoint = { fail("valid checkpoint lost") }, targetSize = { start },
+                        readChunk = { _, _ -> fail("browser read") },
+                        writeChunk = { _, _, _ -> fail("browser write") },
+                        ensureRunning = {},
+                        copyChunkDirectly = entry.hostRelayChunkCopy(from, to, {}, isPaused),
+                    )
+                    assertIs<CancellationException>(resume { throw CancellationException("cancel") }.exceptionOrNull())
+                    assertEquals(1, checkpoint.completedChunks)
+                    assertTrue(resume { false }.getOrThrow())
+                    assertEquals(2, checkpoint.completedChunks)
+                    assertContentEquals(tail, target.remoteFiles["target"])
+                    assertEquals(0, source.managementFileBytes + target.managementFileBytes)
+                } finally { target.close(closeSession = false) }
+            }
+        }
+    }
+
+    @Test
     fun deviceRelayUsesTwoHostConnectionsWithoutManagementBody(): Unit = runBlocking {
         withTimeout(20_000) {
             withStreams { source ->
@@ -400,10 +479,13 @@ class WebUiDeviceStreamsTest {
                     target.start()
                     val content = ByteArray(3 * 1024 * 1024 + 29) { (it % 233).toByte() }
                     source.remoteFiles["relay-source"] = content
-                    source.browser.transferHostRelay(target.browser,
-                        DeviceSessionStreamOpen(DEVICE_SESSION_STREAM_READ, "relay-source", content.size.toLong(), 0, content.size.toLong()),
-                        DeviceSessionStreamOpen(DEVICE_SESSION_STREAM_WRITE, "relay-target", content.size.toLong(), 0, content.size.toLong()),
-                        DeviceSessionHostTransfer(0, DeviceSessionHostTransferKind.Relay, "relay-source", content.size.toLong(), 0, content.size.toLong()), {})
+                    val from = DeviceSessionClients(source.browser, HttpTransferStatus.default(), FolderSpanArchiveStreamCapabilities.unsupported())
+                    val to = DeviceSessionClients(target.browser, HttpTransferStatus.default(), FolderSpanArchiveStreamCapabilities.unsupported())
+                    assertTrue(requiresHostRelay(from, to))
+                    assertTrue(relayDeviceFileRange(
+                        from, to, "relay-source", "relay-target", content.size.toLong(), 0, content.size.toLong(),
+                        onProgress = {}, isPaused = { false },
+                    ).getOrThrow())
                     assertContentEquals(content, target.remoteFiles["relay-target"])
                     val options = FolderSpanArchiveStreamOptions(FolderSpanArchiveCompressionCodec.NONE)
                     val smallFile = content.copyOf(190_003)

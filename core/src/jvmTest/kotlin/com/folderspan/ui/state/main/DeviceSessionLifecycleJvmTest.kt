@@ -162,11 +162,13 @@ class DeviceSessionLifecycleJvmTest {
 // 隔离状态操作，避免构造 DeviceState / FileState 时启动真实网络和界面服务。
 private val unsafe = Unsafe::class.java.getDeclaredField("theUnsafe").apply { isAccessible = true }.get(null) as Unsafe
 private fun <T> blank(type: Class<T>): T = type.cast(unsafe.allocateInstance(type))
+private fun declaringClass(target: Any): Class<*> =
+    if (target is DeviceState) target.javaClass.superclass else target.javaClass
 private fun setField(target: Any, name: String, value: Any) {
-    target.javaClass.getDeclaredField(name).apply { isAccessible = true }.set(target, value)
+    declaringClass(target).getDeclaredField(name).apply { isAccessible = true }.set(target, value)
 }
 private fun invoke(target: Any, name: String, vararg args: Any?): Any? =
-    target.javaClass.declaredMethods.single { it.name == name }.apply { isAccessible = true }.invoke(target, *args)
+    declaringClass(target).declaredMethods.single { it.name == name }.apply { isAccessible = true }.invoke(target, *args)
 private suspend fun invokeSuspend(target: Any, name: String, vararg args: Any?): Any? =
     suspendCoroutineUninterceptedOrReturn { continuation ->
         try { invoke(target, name, *args, continuation) }

@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.supervisorScope
+import strings.AppStrings
 
 internal const val SMALL_FILE_ARCHIVE_RELAY_CAPACITY = 2
 
@@ -124,6 +125,9 @@ internal class SmallFileArchiveTransferCoordinator(
                 }
             }
             return result
+        }
+        if (requiresHostRelay(sourceClient, targetClient)) {
+            return Result.failure(IllegalStateException(AppStrings.ui_not_supported_for_copying))
         }
         val hostClient = (if (sourceClient != null && targetClient == null) sourceClient else if (sourceClient == null) targetClient else null) as? HostDeviceFileClient
         val localPaths = if (sourceClient == null) entries.map { it.sourcePath } else listOf(destinationRootPath)

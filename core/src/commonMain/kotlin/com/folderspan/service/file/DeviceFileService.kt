@@ -424,7 +424,7 @@ class DeviceFileService(
             load = { FileUtils.getFile(FileAccessPermission.Allowed, path) }
         ).mapCatching { info ->
             if (info.isDirectory) {
-                throw IllegalArgumentException(AppStrings.webrtc_directory_stream_not_supported)
+                throw IllegalArgumentException(AppStrings.directory_stream_not_supported)
             }
             info
         }

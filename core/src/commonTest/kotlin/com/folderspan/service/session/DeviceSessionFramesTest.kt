@@ -323,6 +323,25 @@ class DeviceSessionCreditTest {
 
 class DeviceSessionConnectionTest {
     @Test
+    fun revocationWithQueuedOpenOrPingDoesNotFailTheParentScope() = runSuspendTest {
+        for (frame in listOf(
+            DeviceSessionFrame(DeviceSessionFrameType.Open, DeviceSessionFrames.clientStreamId(0)),
+            DeviceSessionFrames.ping(byteArrayOf(1)),
+        )) {
+            val incoming = Channel<DeviceSessionFrame>(1)
+            val connection = DeviceSessionConnection(
+                Channel(1), incoming, DeviceSessionCredit(DeviceSessionWindowPlan(8, 8, 1)), isClient = false,
+            )
+            incoming.send(frame)
+            incoming.close()
+            connection.close()
+            connection.run()
+            assertEquals(0, connection.activeStreamCount.value)
+            assertTrue(connection.incomingEvents.tryReceive().isClosed)
+        }
+    }
+
+    @Test
     fun cancelledWriterDoesNotConsumeAvailableCredit() = runSuspendTest {
         coroutineScope {
             val outgoing = Channel<DeviceSessionFrame>(Channel.UNLIMITED)

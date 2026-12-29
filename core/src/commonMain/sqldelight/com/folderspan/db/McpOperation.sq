@@ -1,0 +1,90 @@
+CREATE TABLE IF NOT EXISTS McpOperation (
+    operationId TEXT NOT NULL PRIMARY KEY,
+    tokenLookupId TEXT NOT NULL,
+    generation INTEGER NOT NULL,
+    requestHash TEXT,
+    planHash TEXT NOT NULL,
+    action TEXT NOT NULL,
+    status TEXT NOT NULL,
+    createdAt INTEGER NOT NULL,
+    updatedAt INTEGER NOT NULL,
+    expiresAt INTEGER,
+    detailsJson TEXT NOT NULL,
+    UNIQUE(tokenLookupId, generation, requestHash)
+);
+
+CREATE INDEX IF NOT EXISTS McpOperationOwner ON McpOperation(tokenLookupId, generation, createdAt, operationId);
+CREATE INDEX IF NOT EXISTS McpOperationExpiry ON McpOperation(expiresAt);
+CREATE INDEX IF NOT EXISTS McpOperationUpdated ON McpOperation(updatedAt);
+
+CREATE TABLE IF NOT EXISTS McpOperationLog (
+    eventId INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    operationId TEXT NOT NULL,
+    tokenLookupId TEXT NOT NULL,
+    action TEXT NOT NULL,
+    status TEXT NOT NULL,
+    createdAt INTEGER NOT NULL,
+    code TEXT
+);
+
+CREATE INDEX IF NOT EXISTS McpOperationLogTime ON McpOperationLog(createdAt, eventId);
+
+reserve:
+INSERT OR IGNORE INTO McpOperation (
+    operationId, tokenLookupId, generation, requestHash, planHash, action, status, createdAt, updatedAt, expiresAt, detailsJson
+) VALUES (
+    :operationId, :tokenLookupId, :generation, :requestHash, :planHash, :action, :status, :createdAt, :createdAt, :expiresAt, '{}'
+);
+
+byRequest:
+SELECT * FROM McpOperation
+WHERE tokenLookupId = ? AND generation = ? AND requestHash = ?;
+
+pendingPlan:
+SELECT * FROM McpOperation
+WHERE tokenLookupId = ? AND generation = ? AND requestHash IS NULL AND planHash = ?
+AND status IN ('pending_approval', 'pending_business')
+ORDER BY createdAt DESC LIMIT 1;
+
+owned:
+SELECT * FROM McpOperation
+WHERE tokenLookupId = ? AND generation = ? AND operationId = ?;
+
+ownedPage:
+SELECT * FROM McpOperation
+WHERE tokenLookupId = ? AND generation = ?
+ORDER BY createdAt DESC, operationId DESC LIMIT :pageSize OFFSET :startOffset;
+
+transition:
+UPDATE McpOperation
+SET status = :status, updatedAt = :updatedAt, expiresAt = :expiresAt, detailsJson = :detailsJson
+WHERE operationId = :operationId AND tokenLookupId = :tokenLookupId AND generation = :generation AND status = :expected;
+
+interrupted:
+SELECT * FROM McpOperation WHERE status IN ('accepted', 'queued', 'waiting_conditions', 'running', 'pending_approval', 'pending_business');
+
+expired:
+SELECT * FROM McpOperation WHERE expiresAt <= ?;
+
+prune:
+DELETE FROM McpOperation WHERE updatedAt <= ?
+AND status IN ('succeeded', 'partial', 'failed', 'denied', 'expired', 'canceled');
+
+appendLog:
+INSERT INTO McpOperationLog (operationId, tokenLookupId, action, status, createdAt, code)
+VALUES (?, ?, ?, ?, ?, ?);
+
+audit:
+SELECT * FROM McpOperationLog
+WHERE (:caller = '' OR tokenLookupId = :caller)
+AND createdAt >= :since
+AND createdAt < :beforeTime
+AND (:activity = '' OR action = :activity)
+AND (:outcome = '' OR status = :outcome)
+ORDER BY createdAt DESC, eventId DESC LIMIT :pageSize OFFSET :startOffset;
+
+pruneLog:
+DELETE FROM McpOperationLog WHERE createdAt <= ?;
+
+clearLog:
+DELETE FROM McpOperationLog;

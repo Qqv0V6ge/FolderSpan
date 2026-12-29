@@ -18,6 +18,8 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import com.folderspan.service.mcp.auth.McpTokenScope
 import com.folderspan.service.mcp.tools.McpToolRegistry
+import com.folderspan.service.mcp.tools.syncDefinition
+import com.folderspan.service.mcp.tools.describe
 import com.folderspan.service.sync.SyncRunCondition
 import kotlin.test.*
 
@@ -183,6 +185,38 @@ class McpCatalogFacadeTest {
         for (parameter in listOf("ignoreConditions", "confirmPreview")) {
             val result = registry.call("folderspan_sync_run", buildJsonObject { put("id", 1); put(parameter, true) }, setOf(McpTokenScope.SyncRun))
             assertEquals("invalid_argument", result.structuredContent!!["code"]!!.jsonPrimitive.content)
+        }
+    }
+
+    @Test
+    fun backupWithoutCleanupKeepsSourceAndHonorsDailyConditions() = runTest {
+        val state = SyncState(EmptySyncTaskStore, deviceIdentity = { SyncDeviceIdentity("this-device", "This computer") })
+        val input = Json.parseToJsonElement(
+            """{
+                "name":"Photos","source":{"protocol":"Device","sourceId":"phone","path":"/DCIM"},
+                "targets":[{"protocol":"Network","sourceId":"archive","path":"/photos"}],
+                "schedule":"daily","timeMinutes":1320,"requireWifi":true,
+                "notifyLevel":"FailuresAndConfirmations"
+            }""",
+        ).jsonObject
+        val base = SyncTask(
+            id = 0, name = "", sourceType = SyncEndpointType.Local, targetType = SyncEndpointType.Local,
+            sourcePath = "/", targetPath = "/", conflictPolicy = SyncConflictPolicy.Skip,
+        )
+        val task = syncDefinition(input, base, state)
+        assertEquals(SyncMode.Update, task.mode)
+        assertEquals(SyncConflictPolicy.Skip, task.conflictPolicy)
+        assertEquals("phone", task.sourceRef)
+        assertEquals("archive", task.targetRef)
+        assertEquals(SyncScheduleType.Daily, task.scheduleType)
+        assertEquals(22 * 60, task.scheduleTimeMinutes)
+        assertTrue(task.requireWifi)
+        val definition = McpSyncFacade(state).describe(task)
+        assertNotNull(definition["timeZone"])
+        assertFalse("mcpDelegation" in definition)
+        assertFalse("targetStorageReference" in definition)
+        assertFailsWith<McpAutomationException> {
+            syncDefinition(buildJsonObject { put("timeZone", "other/zone") }, task, state)
         }
     }
 
