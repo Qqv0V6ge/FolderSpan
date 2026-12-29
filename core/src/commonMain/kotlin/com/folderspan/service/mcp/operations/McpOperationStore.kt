@@ -160,7 +160,7 @@ class McpOperationStore(
     suspend fun recoverInterrupted() = atomic { Unit }
 
     // A retry may arrive after the first request changed or removed the resource.
-    internal suspend fun replay(
+    suspend fun replay(
         principal: McpTokenPrincipal,
         action: String,
         arguments: JsonObject,
