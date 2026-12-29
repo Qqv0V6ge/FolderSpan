@@ -5,6 +5,7 @@ import com.folderspan.data.file.FileShareHistory
 import com.folderspan.data.file.ShareHistoryDirection
 import com.folderspan.data.file.ShareHistoryInput
 import com.folderspan.data.file.ShareHistoryStore
+import com.folderspan.data.file.TempShareHistoryStore
 import com.folderspan.data.main.device.Device
 import com.folderspan.data.main.device.DeviceType
 import com.folderspan.data.main.network.Network
@@ -27,10 +28,18 @@ import com.folderspan.service.mcp.file.FileGatewayTaskSubmitter
 import com.folderspan.service.mcp.file.FileGatewayTransferCoordinator
 import com.folderspan.service.mcp.http.createMcpHttpTestDatabase
 import com.folderspan.service.mcp.operations.McpOperationStore
+import com.folderspan.service.account.AccountDeviceNonceReplayCache
+import com.folderspan.service.account.AccountDeviceTrustRefreshTrigger
+import com.folderspan.service.account.AccountDeviceTrustRegistry
+import com.folderspan.service.account.InMemoryAccountDeviceTrustRegistry
+import com.folderspan.service.account.NoOpAccountDeviceTrustRefreshTrigger
+import com.folderspan.ui.state.device.DeviceCertificateState
 import com.folderspan.ui.state.file.FileShareState
 import com.folderspan.ui.state.file.FileShareStatus
 import com.folderspan.ui.state.file.ShareTokenFingerprint
 import com.folderspan.ui.state.main.DeviceState
+import com.folderspan.ui.state.main.MainState
+import com.folderspan.ui.state.main.NotificationState
 import com.folderspan.ui.state.main.NetworkState
 import com.folderspan.ui.state.main.SyncDeviceIdentity
 import com.folderspan.ui.state.main.SyncEndpointType
@@ -55,6 +64,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -68,7 +78,7 @@ class McpNetworkManagementTest {
     private val db = createMcpHttpTestDatabase(driver)
     private val network = NetworkState(db)
     private val tasks = TaskState(TestTaskFailureResultStore(), TestTaskRuntimePersistenceStore())
-    private val devices = DeviceState()
+    private val devices by lazy { DeviceState() }
     private val root = Files.createTempDirectory("mcp-network")
     private val sync = SyncState(TempSyncTaskStore(root.toString())) { SyncDeviceIdentity("fixture", "Local") }
     private val shares = FileShareState()
@@ -83,6 +93,26 @@ class McpNetworkManagementTest {
     init {
         SettingsUtils.init(MapSettings())
         SettingsUtils.setWelcomeAgreementAccepted(true)
+    }
+
+    @BeforeTest
+    fun startFixtureKoin() {
+        org.koin.core.context.stopKoin()
+        org.koin.core.context.startKoin {
+            modules(org.koin.dsl.module {
+                single { db }
+                single { network }
+                single { tasks }
+                single { shares }
+                single { DeviceCertificateState(db) }
+                single { NotificationState() }
+                single { MainState() }
+                single<ShareHistoryStore> { TempShareHistoryStore(root.resolve("share-history").toString()) }
+                single<AccountDeviceTrustRegistry> { InMemoryAccountDeviceTrustRegistry() }
+                single<AccountDeviceTrustRefreshTrigger> { NoOpAccountDeviceTrustRefreshTrigger }
+                single { AccountDeviceNonceReplayCache() }
+            })
+        }
     }
 
     private val registry by lazy {
@@ -125,6 +155,7 @@ class McpNetworkManagementTest {
             sync.stop()
             tasks.stop()
         }
+        org.koin.core.context.stopKoin()
         driver.close()
         root.toFile().deleteRecursively()
     }
@@ -240,10 +271,6 @@ class McpNetworkManagementTest {
 
     @Test
     fun revocationRemovesLingeringAuthorizationAndLeavesOtherRecipientsIntact(): Unit = runBlocking {
-        org.koin.core.context.startKoin {
-            modules(org.koin.dsl.module { single { com.folderspan.ui.state.main.NotificationState() } })
-        }
-        try {
             val fp = ShareTokenFingerprint("127.0.0.1", "test")
             val device = Device("one", "A", "/", mutableMapOf(), DeviceType.entries.first(), "device-secret")
             val ticket = shares.issueLinkShareTicket(true, false, emptyList())
@@ -285,10 +312,7 @@ class McpNetworkManagementTest {
                 put("id", "device:two")
                 put("expectedVersion", second.getValue("version"))
             })
-            assertEquals(setOf("three"), shares.shareToDevices.keys.toSet())
-        } finally {
-            org.koin.core.context.stopKoin()
-        }
+        assertEquals(setOf("three"), shares.shareToDevices.keys.toSet())
     }
 
     @Test
