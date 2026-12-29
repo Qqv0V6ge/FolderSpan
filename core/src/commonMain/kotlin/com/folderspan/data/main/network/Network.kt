@@ -16,6 +16,8 @@ import com.folderspan.extensions.formatPercent
 import com.folderspan.extensions.formatSpeed
 import com.folderspan.extensions.fileOperationKey
 import com.folderspan.service.network.ChunkReadableNetworkClient
+import com.folderspan.service.network.KtorS3NetworkClient
+import com.folderspan.service.network.RestrictedNetworkDirectory
 import com.folderspan.service.network.CreateOnlyStorageUpload
 import com.folderspan.service.network.DropboxNetworkClient
 import com.folderspan.service.network.StorageUploadStatus
@@ -109,6 +111,13 @@ open class Network(
         }
 
     open suspend fun close() = client.close()
+
+    /** Use only on the currently connected instance, after exact directory approval. */
+    fun restrictedDirectory(root: String): RestrictedNetworkDirectory? {
+        if (protocol != NetworkProtocol.S3.name || extras.contentEncryption != null) return null
+        val source = client as? KtorS3NetworkClient ?: return null
+        return source.restrictedDirectory(root) { config -> client === source && connectionConfig() == config }
+    }
 
     private fun contentMetadataPathError(path: String): Throwable? =
         if (path.replace('\\', '/').split('/').any { it.equals(".folderspan-vault", ignoreCase = true) })
