@@ -7,7 +7,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
@@ -18,6 +21,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -33,15 +37,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.folderspan.cleanup.ApplicationDataCleanupCategory
 import com.folderspan.cleanup.ApplicationDataCleanupState
 import com.folderspan.crash.exitApp
-import com.folderspan.ui.components.showLatestSnackbar
 import com.folderspan.ui.components.grid.GridList
 import com.folderspan.ui.components.scaffold.AppScaffold
+import com.folderspan.ui.components.showLatestSnackbar
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.currentOrThrow
@@ -76,14 +81,14 @@ class ApplicationDataCleanupScreen : AppScreenRoute {
                     title = { Text(AppStrings.developer_cleanup_application_data_title) },
                     navigationIcon = {
                         IconButton(onClick = navigator::pop) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = AppStrings.ui_return)
                         }
                     },
                 )
             },
             bottomBar = {
                 if (cleanupSupported) {
-                    Surface(shadowElevation = 3.dp) {
+                    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -153,7 +158,7 @@ class ApplicationDataCleanupScreen : AppScreenRoute {
                 onDismissRequest = { showConfirmation = false },
                 title = { Text(AppStrings.developer_cleanup_application_data_confirm_title) },
                 text = {
-                    Column {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
                         Text(AppStrings.developer_cleanup_application_data_confirm_message)
                         Spacer(modifier = Modifier.height(12.dp))
                         selectedCategories.forEach { category ->
@@ -206,13 +211,18 @@ internal fun ApplicationDataCleanupOptions(
     val allSelected = availableCategories.isNotEmpty() &&
         selectedCategories.containsAll(availableCategories)
 
-    GridList(modifier = modifier) {
+    GridList(
+        modifier = modifier.padding(horizontal = 16.dp),
+        adaptiveMinCellSize = 360.dp,
+        verticalSpacing = 8.dp,
+        horizontalSpacing = 16.dp,
+    ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Text(
                 text = AppStrings.developer_cleanup_application_data_screen_description,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                modifier = Modifier.padding(horizontal = 8.dp),
             )
         }
         item(span = { GridItemSpan(maxLineSpan) }) {
@@ -226,8 +236,10 @@ internal fun ApplicationDataCleanupOptions(
                         onCheckedChange = null,
                     )
                 },
+                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .clip(MaterialTheme.shapes.large)
                     .testTag("cleanup-select-all")
                     .toggleable(
                         value = allSelected,
@@ -237,33 +249,27 @@ internal fun ApplicationDataCleanupOptions(
             )
         }
 
-        ApplicationDataCleanupCategory.entries
-            .filter(availableCategories::contains)
-            .forEach { category ->
-            item(
-                key = category.name,
-                span = { GridItemSpan(maxLineSpan) },
-            ) {
-                val selected = category in selectedCategories
-                ListItem(
-                    headlineContent = { Text(category.title()) },
-                    supportingContent = { Text(category.description()) },
-                    trailingContent = {
-                        Checkbox(
-                            checked = selected,
-                            onCheckedChange = null,
-                        )
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("cleanup-category-${category.name}")
-                        .toggleable(
-                            value = selected,
-                            role = Role.Checkbox,
-                            onValueChange = { checked -> onCategorySelected(category, checked) },
-                        ),
-                )
-            }
+        val categories = ApplicationDataCleanupCategory.entries.filter(availableCategories::contains)
+        items(categories, key = { it.name }) { category ->
+            val selected = category in selectedCategories
+            ListItem(
+                headlineContent = { Text(category.title(), style = MaterialTheme.typography.titleMedium) },
+                supportingContent = { Text(category.description()) },
+                trailingContent = { Checkbox(checked = selected, onCheckedChange = null) },
+                colors = ListItemDefaults.colors(
+                    containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer
+                    else MaterialTheme.colorScheme.surfaceContainerLowest,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(MaterialTheme.shapes.large)
+                    .testTag("cleanup-category-${category.name}")
+                    .toggleable(
+                        value = selected,
+                        role = Role.Checkbox,
+                        onValueChange = { checked -> onCategorySelected(category, checked) },
+                    ),
+            )
         }
     }
 }

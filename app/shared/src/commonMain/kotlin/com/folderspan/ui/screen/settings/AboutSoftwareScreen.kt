@@ -1,6 +1,7 @@
 package com.folderspan.ui.screen.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -20,7 +21,6 @@ import androidx.compose.material.icons.outlined.History
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -95,7 +95,7 @@ class AboutSoftwareScreen : AppScreenRoute {
                     title = { Text(AppStrings.settings_about_software_title) },
                     navigationIcon = {
                         IconButton({ navigator.pop() }) {
-                            Icon(Icons.AutoMirrored.Default.ArrowBack, null)
+                            Icon(Icons.AutoMirrored.Default.ArrowBack, AppStrings.ui_return)
                         }
                     }
                 )
@@ -195,7 +195,7 @@ private fun AboutSoftwareUpdates(
     onOpenHistory: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         if (showCheck) {
             AboutSoftwareChannelSelector(
                 channel = channel,
@@ -231,7 +231,6 @@ private fun AboutSoftwareUpdates(
                         ),
                 )
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
         AboutSoftwareHistoryItem(
             onOpenHistory = onOpenHistory,
@@ -266,6 +265,7 @@ private fun AboutSoftwareChannelSelector(
     val channels = AppUpdateChannel.entries
     Column(
         modifier = modifier
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
             .testTag("about-software-channel")
             .padding(AboutSoftwareSpacingMd),
         verticalArrangement = Arrangement.spacedBy(AboutSoftwareSpacingSm),

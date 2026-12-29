@@ -1,16 +1,15 @@
 package com.folderspan.ui.screen.settings
 
-import strings.AppStrings
-
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.folderspan.permission.PermissionAction
@@ -18,22 +17,21 @@ import com.folderspan.permission.PermissionIds
 import com.folderspan.permission.PermissionStatus
 import com.folderspan.permission.PlatformPermission
 import com.folderspan.permission.PlatformPermissionProvider
-import com.folderspan.ui.components.showLatestSnackbar
 import com.folderspan.ui.components.grid.GridList
-import com.folderspan.ui.components.scaffold.AppScaffold
+import com.folderspan.ui.components.showLatestSnackbar
 import com.folderspan.ui.effects.OnAppResumeEffect
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.currentOrThrow
+import com.folderspan.ui.state.settings.SettingsState
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
-import com.folderspan.ui.state.settings.SettingsState
+import strings.AppStrings
 
 /**
  * 权限设置页面
  */
 class PermissionSettingsScreen : AppScreenRoute {
-    @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content() {
         val navigator = LocalAppNavigator.currentOrThrow
@@ -53,31 +51,25 @@ class PermissionSettingsScreen : AppScreenRoute {
             scope.launch { permissionState.refresh(permissions) }
         }
 
-        AppScaffold(
+        SettingsScaffold(
+            title = AppStrings.ui_permissions,
+            onBack = navigator::pop,
             snackbarHost = { SnackbarHost(snackbarHostState) },
-            topBar = {
-                TopAppBar(
-                    title = { Text(AppStrings.ui_permissions) },
-                    navigationIcon = {
-                        IconButton({ navigator.pop() }) {
-                            Icon(Icons.AutoMirrored.Default.ArrowBack, null)
-                        }
-                    },
-                    actions = {
-                        TextButton(onClick = { scope.launch { permissionState.refresh(permissions) } }, enabled = !permissionState.refreshing) {
-                            Text(AppStrings.permission_refresh_action)
-                        }
-                    }
-                )
-            }
-        ) { padding ->
+            actions = {
+                TextButton(
+                    onClick = { scope.launch { permissionState.refresh(permissions) } },
+                    enabled = !permissionState.refreshing,
+                ) { Text(AppStrings.permission_refresh_action) }
+            },
+        ) { modifier ->
             GridList(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
+                modifier = modifier,
                 isEmpty = permissions.isEmpty(),
+                adaptiveMinCellSize = 400.dp,
+                horizontalSpacing = 16.dp,
+                verticalSpacing = 8.dp,
             ) {
-                items(permissions, key = { item ->  item.id }) { permission ->
+                items(permissions, key = { item -> item.id }) { permission ->
                     val status = permissionState.statuses[permission.id] ?: PermissionStatus.Unknown
                     PermissionListItem(
                         permission = permission,
@@ -157,29 +149,21 @@ internal fun PermissionListItem(
         onOpenSettings = onOpenSettings
     )
 
-    ListItem(
-        headlineContent = { Text(title) },
-        supportingContent = {
-            Column {
-                Text(description)
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = AppStrings.ui_status_arg0.format(arg0 = permissionStatusLabel(status)),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                if (permission.id == PermissionIds.Root) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = AppStrings.ui_request_root_startup_arg0.format(arg0 = if (rootStartupRequestEnabled) AppStrings.ui_already_turned else AppStrings.ui_status_closed),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        },
-        trailingContent = {
-            Column {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(
+                AppStrings.ui_status_arg0.format(arg0 = permissionStatusLabel(status)),
+                style = MaterialTheme.typography.labelLarge,
+                color = if (status == PermissionStatus.Granted) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 actionConfig?.let { config ->
                     TextButton(onClick = config.onClick, enabled = config.enabled) {
                         Text(config.label)
@@ -193,16 +177,25 @@ internal fun PermissionListItem(
                         Text(settingsLabel)
                     }
                 }
-                if (permission.id == PermissionIds.Root) {
+            }
+            if (permission.id == PermissionIds.Root) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        AppStrings.ui_request_root_startup_arg0.format(
+                            arg0 = if (rootStartupRequestEnabled) AppStrings.ui_already_turned else AppStrings.ui_status_closed,
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f),
+                    )
                     Switch(
                         checked = rootStartupRequestEnabled,
-                        onCheckedChange = onRootStartupRequestChange
+                        onCheckedChange = onRootStartupRequestChange,
+                        modifier = Modifier.semantics { contentDescription = title },
                     )
                 }
             }
-        },
-        modifier = modifier.fillMaxWidth()
-    )
+        }
+    }
 }
 
 private data class PermissionActionConfig(

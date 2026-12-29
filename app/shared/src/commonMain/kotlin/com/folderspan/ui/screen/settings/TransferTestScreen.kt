@@ -1,45 +1,40 @@
 package com.folderspan.ui.screen.settings
 
-import com.folderspan.utils.FileAccessPermission
-import strings.AppStrings
-
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.folderspan.data.StatusEnum
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.main.device.Device
 import com.folderspan.ui.components.showLatestSnackbar
-import com.folderspan.ui.components.grid.GridList
-import com.folderspan.ui.components.scaffold.AppScaffold
+import com.folderspan.ui.navigation.AppScreenRoute
+import com.folderspan.ui.navigation.LocalAppNavigator
+import com.folderspan.ui.navigation.currentOrThrow
 import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.main.DeviceState
 import com.folderspan.ui.state.main.Task
 import com.folderspan.ui.state.main.TaskType
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.PathUtils
-import com.folderspan.ui.navigation.AppScreenRoute
-import com.folderspan.ui.navigation.LocalAppNavigator
-import com.folderspan.ui.navigation.currentOrThrow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
+import strings.AppStrings
 
 /**
  * 设置 -> 开发者设置 -> 传输测试
  */
 class TransferTestScreen : AppScreenRoute {
-    @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content() {
         val navigator = LocalAppNavigator.currentOrThrow
@@ -69,168 +64,114 @@ class TransferTestScreen : AppScreenRoute {
             remoteTargetDirectories.keys.removeAll { id -> devices.none { device -> device.id == id } }
         }
 
-        AppScaffold(
-            topBar = {
-                TopAppBar(
-                    title = { Text(AppStrings.ui_transmission_test) },
-                    navigationIcon = {
-                        IconButton(onClick = navigator::pop) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+        SettingsScaffold(
+            title = AppStrings.ui_transmission_test,
+            onBack = navigator::pop,
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+        ) { modifier ->
+            SettingsColumns(
+                modifier = modifier,
+                first = {
+                    SettingsSection(AppStrings.ui_equipment, Icons.Outlined.Devices) {
+                        if (devices.isEmpty()) {
+                            Text(AppStrings.ui_no_connected_devices_yet, modifier = Modifier.padding(16.dp))
+                        }
+                        devices.forEach { device ->
+                            key(device.id) {
+                                val checked = device.id in selectedDeviceIdSnapshot
+                                SettingsRow(
+                                    title = device.name.ifBlank { device.id },
+                                    supporting = { Text("${device.type.name} · ${device.id}") },
+                                    trailing = { Checkbox(checked, onCheckedChange = null) },
+                                    modifier = Modifier.toggleable(checked, role = Role.Checkbox) {
+                                        updateDeviceSelection(selectedDeviceIds, device.id, it)
+                                    },
+                                )
+                            }
                         }
                     }
-                )
-            },
-            snackbarHost = { SnackbarHost(snackbarHostState) }
-        ) { padding ->
-            GridList(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-            ) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    SectionTitle(AppStrings.ui_equipment, includeTopPadding = false)
-                }
-                if (devices.isEmpty()) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        Text(
-                            text = AppStrings.ui_no_connected_devices_yet,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                    SettingsSection(AppStrings.ui_path, Icons.Outlined.FolderOpen) {
+                        TransferTextField(
+                            value = localSourcePaths,
+                            onValueChange = { localSourcePaths = it },
+                            label = AppStrings.ui_local_source_file_path,
+                            supportingText = AppStrings.ui_one_path_per_line_separated_commas_directory_will_traversed
+                        )
+                        TransferTextField(
+                            value = remoteSourcePaths,
+                            onValueChange = { remoteSourcePaths = it },
+                            label = AppStrings.ui_device_source_delete_path,
+                            supportingText = AppStrings.ui_one_remote_path_per_line_separated_commas_directory_will
                         )
                     }
-                } else {
-                    devices.forEach { device ->
-                        item(key = device.id, span = { GridItemSpan(maxLineSpan) }) {
-                            val checked = device.id in selectedDeviceIdSnapshot
-                            ListItem(
-                                headlineContent = {
-                                    Text(device.name.ifBlank { device.id }, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                },
-                                supportingContent = {
-                                    Text(
-                                        text = "${device.type.name} · ${device.id}",
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                },
-                                trailingContent = {
-                                    Checkbox(
-                                        checked = checked,
-                                        onCheckedChange = { selected ->
-                                            updateDeviceSelection(selectedDeviceIds, device.id, selected)
-                                        }
-                                    )
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        updateDeviceSelection(selectedDeviceIds, device.id, !checked)
-                                    }
+                },
+                second = {
+                    SettingsSection(AppStrings.ui_device_target_directory, Icons.Outlined.DriveFolderUpload) {
+                        if (selectedDevices.isEmpty()) {
+                            Text(
+                                AppStrings.ui_after_selecting_device_you_can_set_separate_copy_target,
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                             )
                         }
-                    }
-                }
-
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                }
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    SectionTitle(AppStrings.ui_path)
-                }
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    TransferTextField(
-                        value = localSourcePaths,
-                        onValueChange = { localSourcePaths = it },
-                        label = AppStrings.ui_local_source_file_path,
-        supportingText = AppStrings.ui_one_path_per_line_separated_commas_directory_will_traversed
-                    )
-                }
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    TransferTextField(
-                        value = remoteSourcePaths,
-                        onValueChange = { remoteSourcePaths = it },
-                        label = AppStrings.ui_device_source_delete_path,
-        supportingText = AppStrings.ui_one_remote_path_per_line_separated_commas_directory_will
-                    )
-                }
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    SectionTitle(AppStrings.ui_device_target_directory)
-                }
-                if (selectedDevices.isEmpty()) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        Text(
-                            text = AppStrings.ui_after_selecting_device_you_can_set_separate_copy_target,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                        selectedDevices.forEach { device ->
+                            key(device.id) {
+                                SingleLineTextField(
+                                    value = remoteTargetDirectories[device.id].orEmpty(),
+                                    onValueChange = { value -> remoteTargetDirectories[device.id] = value },
+                                    label = AppStrings.ui_arg0_target_directory.format(arg0 = device.name.ifBlank { device.id }),
+                                    supportingText = AppStrings.ui_used_when_copying_local_files_this_device
+                                )
+                            }
+                        }
+                        SingleLineTextField(
+                            value = localTargetDirectory,
+                            onValueChange = { localTargetDirectory = it },
+                            label = AppStrings.ui_local_target_directory,
+                            supportingText = AppStrings.ui_used_when_downloading_device_files_local_local_deletion_will
                         )
                     }
-                } else {
-                    selectedDevices.forEach { device ->
-                        item(key = "target-${device.id}", span = { GridItemSpan(maxLineSpan) }) {
-                            SingleLineTextField(
-                                value = remoteTargetDirectories[device.id].orEmpty(),
-                                onValueChange = { value -> remoteTargetDirectories[device.id] = value },
-                                label = AppStrings.ui_arg0_target_directory.format(arg0 = device.name.ifBlank { device.id }),
-                                supportingText = AppStrings.ui_used_when_copying_local_files_this_device
-                            )
+                    SettingsSection(AppStrings.ui_operation, Icons.Outlined.SwapHoriz) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 8.dp)
+                        ) {
+                            Button(
+                                onClick = { pendingAction = TransferTestAction.CopyLocalToDevices },
+                                enabled = !isSubmitting,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(AppStrings.ui_copy_local_files_device)
+                            }
+                            Button(
+                                onClick = { pendingAction = TransferTestAction.CopyDevicesToLocal },
+                                enabled = !isSubmitting,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(AppStrings.ui_copy_device_files_local)
+                            }
+                            OutlinedButton(
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                                onClick = { pendingAction = TransferTestAction.DeleteDeviceFiles },
+                                enabled = !isSubmitting,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(AppStrings.ui_delete_device_files)
+                            }
+                            OutlinedButton(
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                                onClick = { pendingAction = TransferTestAction.DeleteLocalTargets },
+                                enabled = !isSubmitting,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(AppStrings.ui_delete_local_test_target)
+                            }
                         }
                     }
-                }
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    SingleLineTextField(
-                        value = localTargetDirectory,
-                        onValueChange = { localTargetDirectory = it },
-                        label = AppStrings.ui_local_target_directory,
-                        supportingText = AppStrings.ui_used_when_downloading_device_files_local_local_deletion_will
-                    )
-                }
-
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                }
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    SectionTitle(AppStrings.ui_operation)
-                }
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp)
-                    ) {
-                        Button(
-                            onClick = { pendingAction = TransferTestAction.CopyLocalToDevices },
-                            enabled = !isSubmitting,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(AppStrings.ui_copy_local_files_device)
-                        }
-                        Button(
-                            onClick = { pendingAction = TransferTestAction.CopyDevicesToLocal },
-                            enabled = !isSubmitting,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(AppStrings.ui_copy_device_files_local)
-                        }
-                        OutlinedButton(
-                            onClick = { pendingAction = TransferTestAction.DeleteDeviceFiles },
-                            enabled = !isSubmitting,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(AppStrings.ui_delete_device_files)
-                        }
-                        OutlinedButton(
-                            onClick = { pendingAction = TransferTestAction.DeleteLocalTargets },
-                            enabled = !isSubmitting,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(AppStrings.ui_delete_local_test_target)
-                        }
-                    }
-                }
-            }
+                },
+            )
         }
 
         pendingAction?.let { action ->
@@ -283,24 +224,6 @@ private enum class TransferTestAction(
     DeleteLocalTargets(
         title = AppStrings.ui_delete_local_test_target,
         warning = AppStrings.ui_test_targets_derived_device_remote_source_path_local_target
-    )
-}
-
-@Composable
-private fun SectionTitle(
-    text: String,
-    includeTopPadding: Boolean = true,
-) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(
-            start = 16.dp,
-            top = if (includeTopPadding) 12.dp else 0.dp,
-            end = 16.dp,
-            bottom = 12.dp,
-        )
     )
 }
 

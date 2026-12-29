@@ -1,38 +1,31 @@
 package com.folderspan.ui.screen.settings
 
-import com.folderspan.data.file.FileSimpleInfo
-import com.folderspan.utils.FileAccessPermission
-import strings.AppStrings
-
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.folderspan.service.http.server.HttpShareFileServer
+import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.service.http.server.toServerStartFailureMessage
-import com.folderspan.ui.components.showLatestSnackbar
 import com.folderspan.ui.components.dialog.EasyFileSharePathSelectorDialog
 import com.folderspan.ui.components.dialog.TextFieldDialog
-import com.folderspan.ui.components.grid.GridList
 import com.folderspan.ui.components.model.FileSelectionUiState
-import com.folderspan.ui.components.scaffold.AppScaffold
-import com.folderspan.ui.state.file.FileShareState
-import com.folderspan.ui.state.settings.SettingsState
-import com.folderspan.utils.FileUtils
-import com.folderspan.utils.PathUtils
+import com.folderspan.ui.components.showLatestSnackbar
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.currentOrThrow
+import com.folderspan.ui.state.file.FileShareState
+import com.folderspan.ui.state.settings.SettingsState
+import com.folderspan.utils.FileAccessPermission
+import com.folderspan.utils.FileUtils
+import com.folderspan.utils.PathUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
+import strings.AppStrings
 
 /**
  * 设置 -> 快捷分享（二级页面）
@@ -40,7 +33,6 @@ import org.koin.compose.koinInject
 class EasyFileShareSettingsScreen : AppScreenRoute {
     override val requiresSoftwareConsent: Boolean get() = true
 
-    @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content() {
         val navigator = LocalAppNavigator.currentOrThrow
@@ -130,76 +122,33 @@ class EasyFileShareSettingsScreen : AppScreenRoute {
             }
         }
 
-        AppScaffold(
-            topBar = {
-                TopAppBar(
-                    title = { Text(AppStrings.ui_quick_sharing) },
-                    navigationIcon = {
-                        IconButton({ navigator.pop() }) {
-                            Icon(Icons.AutoMirrored.Default.ArrowBack, null)
-                        }
-                    }
-                )
-            },
-            snackbarHost = { SnackbarHost(snackbarHostState) }
-        ) { padding ->
-            GridList(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-            ) {
-                // 链接方式分享 - 子标题头部
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Text(
-                        text = AppStrings.ui_share_link,
-                        style = MaterialTheme.typography.titleSmall,
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-
-                // 端口设置
-                item {
-                    ListItem(
-                        headlineContent = { Text(AppStrings.ui_service_port) },
-                        supportingContent = { Text(AppStrings.ui_current_port_arg0.format(arg0 = (easyFileSharePort).toString())) },
-                        trailingContent = {
-                            IconButton(onClick = { showEditPortDialog.value = true }) {
-                                Icon(Icons.Filled.Edit, contentDescription = AppStrings.ui_edit_port)
-                            }
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp)
-                    )
-                }
-
-                // 自动启动开关
-                item {
-                    ListItem(
-                        headlineContent = { Text(AppStrings.ui_automatic_start) },
-                        supportingContent = { Text(AppStrings.ui_automatically_start_quick_sharing_service_when_application_starts) },
-                        trailingContent = {
-                            Switch(
-                                checked = easyFileShareAutoStart,
-                                onCheckedChange = { enabled ->
-                                    settingsState.setEasyFileShareAutoStart(enabled)
-                                    showAutoStartRestartRequired(enabled)
-                                }
-                            )
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp)
-                    )
-                }
-
-                if (shouldShowSharePaths) {
-                    // 默认分享路径
-                    item {
-                        ListItem(
-                            headlineContent = { Text(AppStrings.ui_default_sharing_path) },
-                            supportingContent = {
+        SettingsScaffold(
+            title = AppStrings.ui_quick_sharing,
+            onBack = navigator::pop,
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+        ) { modifier ->
+            SettingsColumns(
+                modifier = modifier,
+                first = {
+                    SettingsSection(AppStrings.ui_share_link, Icons.Outlined.Link) {
+                        SettingsEditRow(
+                            AppStrings.ui_service_port, Icons.Filled.Edit, AppStrings.ui_edit_port,
+                            onClick = { showEditPortDialog.value = true },
+                        ) { Text(AppStrings.ui_current_port_arg0.format(arg0 = easyFileSharePort.toString())) }
+                        SettingsSwitch(
+                            AppStrings.ui_automatic_start,
+                            AppStrings.ui_automatically_start_quick_sharing_service_when_application_starts,
+                            easyFileShareAutoStart,
+                            onCheckedChange = { enabled ->
+                                settingsState.setEasyFileShareAutoStart(enabled)
+                                showAutoStartRestartRequired(enabled)
+                            },
+                        )
+                        if (shouldShowSharePaths) {
+                            SettingsEditRow(
+                                AppStrings.ui_default_sharing_path, Icons.Filled.Edit, AppStrings.ui_edit_default_sharing_path,
+                                onClick = { showSharePathSelector = true },
+                            ) {
                                 if (easyFileShareSharePaths.isEmpty()) {
                                     Text(AppStrings.ui_no_default_sharing_path_selected_automatic_startup_will_fail)
                                 } else {
@@ -213,285 +162,123 @@ class EasyFileShareSettingsScreen : AppScreenRoute {
                                         }
                                     }
                                 }
-                            },
-                            trailingContent = {
-                                IconButton(onClick = { showSharePathSelector = true }) {
-                                    Icon(Icons.Filled.Edit, contentDescription = AppStrings.ui_edit_default_sharing_path)
-                                }
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 4.dp)
-                                .clickable { showSharePathSelector = true }
+                            }
+                        }
+                        SettingsSwitch(
+                            AppStrings.ui_automatically_start_when_opening_page,
+                            AppStrings.ui_start_the_service_when_opening_quick_share_mutually_exclusive_with_start,
+                            easyFileShareAutoStartOnOpen,
+                            settingsState::setEasyFileShareAutoStartOnOpen,
+                        )
+                        SettingsSwitch(
+                            AppStrings.ui_close_page_automatically_close_service,
+                            AppStrings.ui_automatically_stop_quick_sharing_service_when_leaving_sharing_page,
+                            easyFileShareAutoStopOnExit,
+                            settingsState::setEasyFileShareAutoStopOnExit,
                         )
                     }
-                }
-
-                // 打开页面自动启动
-                item {
-                    ListItem(
-                        headlineContent = { Text(AppStrings.ui_automatically_start_when_opening_page) },
-                        supportingContent = { Text(AppStrings.ui_start_the_service_when_opening_quick_share_mutually_exclusive_with_start) },
-                        trailingContent = {
-                            Switch(
-                                checked = easyFileShareAutoStartOnOpen,
-                                onCheckedChange = { enabled ->
-                                    settingsState.setEasyFileShareAutoStartOnOpen(enabled)
-                                }
-                            )
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp)
-                    )
-                }
-
-                // 离开页面自动关闭服务
-                item {
-                    ListItem(
-                        headlineContent = { Text(AppStrings.ui_close_page_automatically_close_service) },
-                        supportingContent = { Text(AppStrings.ui_automatically_stop_quick_sharing_service_when_leaving_sharing_page) },
-                        trailingContent = {
-                            Switch(
-                                checked = easyFileShareAutoStopOnExit,
-                                onCheckedChange = { enabled ->
-                                    settingsState.setEasyFileShareAutoStopOnExit(enabled)
-                                }
-                            )
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp)
-                    )
-                }
-
-                // 默认自动允许开关
-                item {
-                    ListItem(
-                        headlineContent = { Text(AppStrings.ui_automatically_allowed_default) },
-                        supportingContent = { Text(AppStrings.ui_set_auto_allow_default_state_new_connections_mutually_exclusive) },
-                        trailingContent = {
-                            Switch(
-                                checked = easyFileShareAutoApprove,
-                                onCheckedChange = { enabled ->
-                                    if (enabled) {
-                                        if (easyFileSharePasswordAccess) {
-                                            // 如果要启用自动允许，先关闭密码访问
-                                            settingsState.setEasyFileSharePasswordAccess(false)
-                                        }
-                                    }
-                                    settingsState.setEasyFileShareAutoApprove(enabled)
-                                }
-                            )
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp)
-                    )
-                }
-
-                // 默认密码访问开关
-                item {
-                    ListItem(
-                        headlineContent = { Text(AppStrings.ui_default_password_access) },
-                        supportingContent = { Text(AppStrings.ui_set_password_access_default_state_new_connections_mutually_exclusive) },
-                        trailingContent = {
-                            Switch(
-                                checked = easyFileSharePasswordAccess,
-                                onCheckedChange = { enabled ->
-                                    if (enabled && easyFileShareAutoApprove) {
-                                        // 如果要启用密码访问，先关闭自动允许
-                                        settingsState.setEasyFileShareAutoApprove(false)
-                                    }
-                                    settingsState.setEasyFileSharePasswordAccess(enabled)
-                                }
-                            )
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp)
-                    )
-                }
-
-                // 默认加密开关
-                item {
-                    ListItem(
-                        headlineContent = { Text(AppStrings.ui_encryption_enabled_default) },
-                        supportingContent = { Text(AppStrings.ui_set_default_state_encryption_option) },
-                        trailingContent = {
-                            Switch(
-                                checked = easyFileShareEncryption,
-                                onCheckedChange = { enabled ->
-                                    settingsState.setEasyFileShareEncryption(enabled)
-                                }
-                            )
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp)
-                    )
-                }
-
-                // 默认隐藏文件开关
-                item {
-                    ListItem(
-                        headlineContent = { Text(AppStrings.ui_allow_access_hidden_files_default) },
-                        supportingContent = { Text(AppStrings.ui_set_whether_allow_access_hidden_files_folders_default) },
-                        trailingContent = {
-                            Switch(
-                                checked = easyFileShareHideFile,
-                                onCheckedChange = { enabled ->
-                                    settingsState.setEasyFileShareHideFile(enabled)
-                                }
-                            )
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp)
-                    )
-                }
-
-                // 允许上传开关
-                item {
-                    ListItem(
-                        headlineContent = { Text(AppStrings.ui_allow_upload) },
-                        supportingContent = { Text(AppStrings.ui_allow_authorized_link_visitors_upload_files_folders_current_browsing) },
-                        trailingContent = {
-                            Switch(
-                                checked = easyFileShareAllowUpload,
-                                onCheckedChange = { enabled ->
-                                    settingsState.setEasyFileShareAllowUpload(enabled)
-                                    fileShareState.updateAllowUpload(enabled)
-                                }
-                            )
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp)
-                    )
-                }
-
-                // 自动更新已授权链接分享设备的文件列表
-                item {
-                    ListItem(
-                        headlineContent = { Text(AppStrings.ui_auto_update_link_share_files) },
-                        supportingContent = {
-                            Text(AppStrings.ui_auto_update_link_share_files_description)
-                        },
-                        trailingContent = {
-                            Switch(
-                                checked = easyFileShareAutoUpdateLinkShareFiles,
-                                onCheckedChange = { enabled ->
-                                    settingsState.setEasyFileShareAutoUpdateLinkShareFiles(enabled)
-                                    if (enabled) {
-                                        fileShareState.syncAuthorizedLinkShareFiles(
-                                            fileShareState.files.toList()
-                                        )
+                    SettingsSection(AppStrings.settings_link_access, Icons.Outlined.Lock) {
+                        SettingsSwitch(
+                            AppStrings.ui_automatically_allowed_default,
+                            AppStrings.ui_set_auto_allow_default_state_new_connections_mutually_exclusive,
+                            easyFileShareAutoApprove,
+                            onCheckedChange = { enabled ->
+                                if (enabled) {
+                                    if (easyFileSharePasswordAccess) {
+                                        // 如果要启用自动允许，先关闭密码访问
+                                        settingsState.setEasyFileSharePasswordAccess(false)
                                     }
                                 }
-                            )
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp)
-                    )
-                }
-
-                // 分享到其他设备 - 子标题头部
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Text(
-                        text = AppStrings.ui_share_other_devices,
-                        style = MaterialTheme.typography.titleSmall,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-
-                // 允许其他设备分享给我
-                item {
-                    ListItem(
-                        headlineContent = { Text(AppStrings.ui_allow_other_devices_share_me) },
-                        supportingContent = { Text(AppStrings.ui_when_turned_off_sharing_requests_unsaved_devices_will_automatically) },
-                        trailingContent = {
-                            Switch(
-                                checked = easyFileShareAllowDeviceShare,
-                                onCheckedChange = { enabled ->
-                                    settingsState.setEasyFileShareAllowDeviceShare(enabled)
+                                settingsState.setEasyFileShareAutoApprove(enabled)
+                            },
+                        )
+                        SettingsSwitch(
+                            AppStrings.ui_default_password_access,
+                            AppStrings.ui_set_password_access_default_state_new_connections_mutually_exclusive,
+                            easyFileSharePasswordAccess,
+                            onCheckedChange = { enabled ->
+                                if (enabled && easyFileShareAutoApprove) {
+                                    // 如果要启用密码访问，先关闭自动允许
+                                    settingsState.setEasyFileShareAutoApprove(false)
                                 }
-                            )
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp)
-                    )
-                }
-
-                // 点击设备即发送
-                item {
-                    ListItem(
-                        headlineContent = { Text(AppStrings.ui_click_device_send) },
-                        supportingContent = { Text(AppStrings.ui_after_turning_it_clicking_target_device_will_immediately_initiate) },
-                        trailingContent = {
-                            Switch(
-                                checked = easyFileShareTapToSend,
-                                onCheckedChange = { enabled ->
-                                    settingsState.setEasyFileShareTapToSend(enabled)
+                                settingsState.setEasyFileSharePasswordAccess(enabled)
+                            },
+                        )
+                        SettingsSwitch(
+                            AppStrings.ui_encryption_enabled_default,
+                            AppStrings.ui_set_default_state_encryption_option,
+                            easyFileShareEncryption,
+                            settingsState::setEasyFileShareEncryption,
+                        )
+                    }
+                },
+                second = {
+                    SettingsSection(AppStrings.settings_link_files, Icons.Outlined.FolderOpen) {
+                        SettingsSwitch(
+                            AppStrings.ui_allow_access_hidden_files_default,
+                            AppStrings.ui_set_whether_allow_access_hidden_files_folders_default,
+                            easyFileShareHideFile,
+                            settingsState::setEasyFileShareHideFile,
+                        )
+                        SettingsSwitch(
+                            AppStrings.ui_allow_upload,
+                            AppStrings.ui_allow_authorized_link_visitors_upload_files_folders_current_browsing,
+                            easyFileShareAllowUpload,
+                            onCheckedChange = { enabled ->
+                                settingsState.setEasyFileShareAllowUpload(enabled)
+                                fileShareState.updateAllowUpload(enabled)
+                            },
+                        )
+                        SettingsSwitch(
+                            AppStrings.ui_auto_update_link_share_files,
+                            AppStrings.ui_auto_update_link_share_files_description,
+                            easyFileShareAutoUpdateLinkShareFiles,
+                            onCheckedChange = { enabled ->
+                                settingsState.setEasyFileShareAutoUpdateLinkShareFiles(enabled)
+                                if (enabled) {
+                                    fileShareState.syncAuthorizedLinkShareFiles(
+                                        fileShareState.files.toList()
+                                    )
                                 }
-                            )
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp)
-                    )
-                }
-
-                // 自动更新已分享设备的文件列表
-                item {
-                    ListItem(
-                        headlineContent = { Text(AppStrings.ui_auto_update_device_share_files) },
-                        supportingContent = {
-                            Text(AppStrings.ui_auto_update_device_share_files_description)
-                        },
-                        trailingContent = {
-                            Switch(
-                                checked = easyFileShareAutoUpdateDeviceShareFiles,
-                                onCheckedChange = { enabled ->
-                                    settingsState.setEasyFileShareAutoUpdateDeviceShareFiles(enabled)
-                                    if (enabled) {
-                                        fileShareState.syncShareToDeviceFiles(
-                                            fileShareState.files.toList()
-                                        )
-                                    }
+                            },
+                        )
+                    }
+                    SettingsSection(AppStrings.ui_share_other_devices, Icons.Outlined.Devices) {
+                        SettingsSwitch(
+                            AppStrings.ui_allow_other_devices_share_me,
+                            AppStrings.ui_when_turned_off_sharing_requests_unsaved_devices_will_automatically,
+                            easyFileShareAllowDeviceShare,
+                            settingsState::setEasyFileShareAllowDeviceShare,
+                        )
+                        SettingsSwitch(
+                            AppStrings.ui_click_device_send,
+                            AppStrings.ui_after_turning_it_clicking_target_device_will_immediately_initiate,
+                            easyFileShareTapToSend,
+                            settingsState::setEasyFileShareTapToSend,
+                        )
+                        SettingsSwitch(
+                            AppStrings.ui_auto_update_device_share_files,
+                            AppStrings.ui_auto_update_device_share_files_description,
+                            easyFileShareAutoUpdateDeviceShareFiles,
+                            onCheckedChange = { enabled ->
+                                settingsState.setEasyFileShareAutoUpdateDeviceShareFiles(enabled)
+                                if (enabled) {
+                                    fileShareState.syncShareToDeviceFiles(
+                                        fileShareState.files.toList()
+                                    )
                                 }
-                            )
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp)
-                    )
-                }
-
-                // 默认隐藏文件开关（分享到其他设备）
-                item {
-                    ListItem(
-                        headlineContent = { Text(AppStrings.ui_device_allows_hidden_files_default) },
-                        supportingContent = { Text(AppStrings.ui_whether_allow_access_hidden_files_folders_when_sharing_other) },
-                        trailingContent = {
-                            Switch(
-                                checked = easyFileShareDeviceHideFile,
-                                onCheckedChange = { enabled ->
-                                    settingsState.setEasyFileShareDeviceHideFile(enabled)
-                                }
-                            )
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp)
-                    )
-                }
-            }
+                            },
+                        )
+                        SettingsSwitch(
+                            AppStrings.ui_device_allows_hidden_files_default,
+                            AppStrings.ui_whether_allow_access_hidden_files_folders_when_sharing_other,
+                            easyFileShareDeviceHideFile,
+                            settingsState::setEasyFileShareDeviceHideFile,
+                        )
+                    }
+                },
+            )
         }
-
         if (shouldShowSharePaths && showSharePathSelector) {
             val presetShareFiles by produceState<List<FileSimpleInfo>?>(null, easyFileShareSharePaths) {
                 value = easyFileShareSharePaths.mapNotNull { item -> FileUtils.getFile(FileAccessPermission.Allowed, item).getOrNull() }

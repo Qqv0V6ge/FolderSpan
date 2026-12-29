@@ -1,29 +1,27 @@
 package com.folderspan.ui.screen.settings
 
-import strings.AppStrings
-
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
 import com.folderspan.currentDeviceName
 import com.folderspan.ui.components.grid.GridList
-import com.folderspan.ui.components.scaffold.AppScaffold
-import com.folderspan.ui.state.settings.SettingsState
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.currentOrThrow
+import com.folderspan.ui.state.settings.SettingsState
 import org.koin.compose.koinInject
+import strings.AppStrings
 
 /**
  * 设置 -> 设备信息（二级页面）
  */
 class DeviceInfoScreen : AppScreenRoute {
-    @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content() {
         val navigator = LocalAppNavigator.currentOrThrow
@@ -33,45 +31,35 @@ class DeviceInfoScreen : AppScreenRoute {
         val deviceId by settingsState.deviceId.collectAsState()
         val deviceType by settingsState.deviceType.collectAsState()
 
-        AppScaffold(
-            topBar = {
-                TopAppBar(
-                    title = { Text(AppStrings.ui_device_information) },
-                    navigationIcon = {
-                        IconButton({ navigator.pop() }) {
-                            Icon(Icons.AutoMirrored.Default.ArrowBack, null)
-                        }
-                    }
-                )
-            }
-        ) { padding ->
-            GridList(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-            ) {
-                item {
-                    ListItem(
-                        headlineContent = { Text(AppStrings.ui_device_name) },
-                        supportingContent = { Text(deviceName) },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                item {
-                    ListItem(
-                        headlineContent = { Text(AppStrings.ui_device_id) },
-                        supportingContent = { Text(deviceId) },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                item {
-                    ListItem(
-                        headlineContent = { Text(AppStrings.ui_device_type) },
-                        supportingContent = { Text(deviceType) },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            }
+        SettingsScaffold(AppStrings.ui_device_information, navigator::pop) { modifier ->
+            DeviceInfoFields(deviceName, deviceId, deviceType, modifier)
         }
     }
+}
+
+@Composable
+internal fun DeviceInfoFields(name: String, id: String, type: String, modifier: Modifier = Modifier) {
+    GridList(
+        modifier = modifier,
+        adaptiveMinCellSize = 340.dp,
+        horizontalSpacing = 16.dp,
+        verticalSpacing = 8.dp,
+    ) {
+        item { DeviceField(AppStrings.ui_device_name, name, Icons.Outlined.Devices) }
+        item { DeviceField(AppStrings.ui_device_id, id, Icons.Outlined.Fingerprint) }
+        item { DeviceField(AppStrings.ui_device_type, type, Icons.Outlined.Computer) }
+    }
+}
+
+@Composable
+private fun DeviceField(label: String, value: String, icon: ImageVector) {
+    ListItem(
+        leadingContent = { Icon(icon, null, tint = MaterialTheme.colorScheme.primary) },
+        overlineContent = { Text(label, style = MaterialTheme.typography.labelLarge) },
+        headlineContent = {
+            SelectionContainer { Text(value, style = MaterialTheme.typography.titleMedium) }
+        },
+        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+        modifier = Modifier.clip(MaterialTheme.shapes.large),
+    )
 }

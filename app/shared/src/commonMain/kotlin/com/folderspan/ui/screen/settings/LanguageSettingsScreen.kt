@@ -1,11 +1,14 @@
 package com.folderspan.ui.screen.settings
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
@@ -14,11 +17,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.folderspan.localization.AppLanguageMode
 import com.folderspan.localization.AppText
-import com.folderspan.ui.components.grid.GridList
 import strings.AppStrings
 
 @Composable
@@ -27,59 +28,26 @@ internal fun LanguageOptions(
     onModeSelected: (AppLanguageMode) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    GridList(modifier = modifier) {
-        languageOptions(
-            selectedMode = selectedMode,
-            onModeSelected = onModeSelected,
-        )
-    }
-}
-
-internal fun LazyGridScope.languageOptions(
-    selectedMode: AppLanguageMode,
-    onModeSelected: (AppLanguageMode) -> Unit,
-) {
-    item(
-        key = "language-description",
-        span = { GridItemSpan(maxLineSpan) },
-    ) {
+    Column(modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
-            text = AppStrings.settings_language_screen_description,
+            AppStrings.settings_language_screen_description,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLowest).padding(16.dp),
         )
-    }
-
-    listOf(
-        AppLanguageMode.System,
-        AppLanguageMode.SimplifiedChinese,
-        AppLanguageMode.English,
-    ).forEach { mode ->
-        item(
-            key = "language-${mode.name}",
-            span = { GridItemSpan(maxLineSpan) },
-        ) {
+        listOf(AppLanguageMode.System, AppLanguageMode.SimplifiedChinese, AppLanguageMode.English).forEach { mode ->
             val selected = mode == selectedMode
             ListItem(
-                headlineContent = { Text(AppText.languageTitle(mode)) },
+                headlineContent = { Text(AppText.languageTitle(mode), style = MaterialTheme.typography.titleMedium) },
                 supportingContent = { Text(AppText.languageDescription(mode)) },
-                trailingContent = {
-                    RadioButton(
-                        selected = selected,
-                        onClick = null,
-                    )
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
+                trailingContent = { RadioButton(selected, onClick = null) },
+                colors = ListItemDefaults.colors(
+                    containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer
+                    else MaterialTheme.colorScheme.surfaceContainerLowest,
+                ),
+                modifier = Modifier.fillMaxWidth()
                     .testTag("language-option-${mode.name}")
-                    .semantics {
-                        this.selected = selected
-                    }
-                    .clickable(
-                        role = Role.RadioButton,
-                        onClick = { onModeSelected(mode) },
-                    ),
+                    .selectable(selected, role = Role.RadioButton) { onModeSelected(mode) },
             )
         }
     }

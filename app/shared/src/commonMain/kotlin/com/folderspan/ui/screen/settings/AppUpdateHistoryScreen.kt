@@ -20,7 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.NewReleases
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -274,8 +274,8 @@ private fun AppUpdateHistoryListPane(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("about-software-history-list"),
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = HistorySpacingMd),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            contentPadding = PaddingValues(start = HistorySpacingMd, end = HistorySpacingMd, bottom = HistorySpacingMd),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             itemsIndexed(
                 items = snapshot.items,
@@ -310,6 +310,9 @@ private fun AppUpdateHistoryRow(
 ) {
     val headline = update.version.ifBlank { update.title }
     ListItem(
+        leadingContent = {
+            Icon(Icons.Outlined.NewReleases, null, tint = MaterialTheme.colorScheme.primary)
+        },
         headlineContent = {
             Text(
                 headline,
@@ -342,7 +345,7 @@ private fun AppUpdateHistoryRow(
             }
         },
         trailingContent = {
-            Icon(Icons.Filled.ChevronRight, contentDescription = null)
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
         },
         colors = ListItemDefaults.colors(
             containerColor = if (selected) {

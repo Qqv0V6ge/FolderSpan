@@ -14,14 +14,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.automirrored.outlined.ManageSearch
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.LockOpen
-import androidx.compose.material.icons.outlined.ManageSearch
 import androidx.compose.material.icons.outlined.Policy
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -36,7 +36,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -79,7 +78,7 @@ internal fun AboutSoftwareAutoCaptureLogsItem(
     modifier: Modifier = Modifier,
 ) {
     ListItem(
-        leadingContent = { AboutIcon(Icons.Outlined.ManageSearch) },
+        leadingContent = { AboutIcon(Icons.AutoMirrored.Outlined.ManageSearch) },
         headlineContent = { Text(AppStrings.settings_about_software_auto_capture_logs) },
         supportingContent = { Text(AppStrings.settings_about_software_auto_capture_logs_subtitle) },
         trailingContent = {
@@ -107,7 +106,7 @@ internal fun AboutSoftwareExternalLinkItem(
 ) {
     ListItem(
         headlineContent = { Text(title, style = MaterialTheme.typography.titleMedium) },
-        leadingContent = { Icon(icon, null, tint = MaterialTheme.colorScheme.primary) },
+        leadingContent = { AboutIcon(icon) },
         trailingContent = {
             Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null)
         },
@@ -135,7 +134,7 @@ internal fun AboutSoftwareNavigationItem(
         leadingContent = { AboutIcon(icon) },
         supportingContent = { Text(supportingText) },
         trailingContent = {
-            Icon(Icons.Filled.ChevronRight, contentDescription = null)
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
         },
         colors = aboutSoftwareListItemColors(),
         modifier = modifier
@@ -148,20 +147,15 @@ internal fun AboutSoftwareNavigationItem(
 
 @Composable
 private fun AboutIcon(icon: ImageVector) {
-    Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
-        Icon(icon, null, Modifier.padding(10.dp).size(20.dp), tint = MaterialTheme.colorScheme.primary)
-    }
+    Icon(icon, null, Modifier.padding(4.dp), tint = MaterialTheme.colorScheme.primary)
 }
 
 @Composable
 private fun AboutGroup(content: @Composable () -> Unit) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        shape = MaterialTheme.shapes.extraLarge,
-    ) {
-        Column(Modifier.padding(vertical = 4.dp)) { content() }
-    }
+    Column(
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) { content() }
 }
 
 @Composable
@@ -181,7 +175,9 @@ internal fun AboutSoftwareSections(
                 .padding(start = inset, end = inset, bottom = aboutSoftwareVerticalPadding(maxHeight)),
             first = {
                 AboutGroup {
-                    AboutSoftwareIdentitySection(version, Modifier.fillMaxWidth())
+                    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                        AboutSoftwareIdentitySection(version, Modifier.fillMaxWidth())
+                    }
                     updates()
                 }
                 AboutGroup {
@@ -258,7 +254,7 @@ internal fun AboutSoftwareIdentitySection(
 
 @Composable
 internal fun aboutSoftwareListItemColors() = ListItemDefaults.colors(
-    containerColor = Color.Transparent,
+    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
 )
 
 

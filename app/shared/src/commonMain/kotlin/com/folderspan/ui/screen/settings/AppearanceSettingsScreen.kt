@@ -1,15 +1,14 @@
 package com.folderspan.ui.screen.settings
 
-import strings.AppStrings
-
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ColorLens
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -18,6 +17,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -26,16 +26,15 @@ import androidx.compose.ui.unit.dp
 import com.folderspan.PlatformType
 import com.folderspan.data.main.device.DeviceType
 import com.folderspan.ui.components.dialog.SeedColorPickerDialog
-import com.folderspan.ui.components.grid.GridList
-import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.currentOrThrow
 import com.folderspan.ui.state.settings.SettingsState
 import com.folderspan.ui.state.settings.ThemeMode
 import com.folderspan.ui.theme.parseHexColor
-import org.koin.compose.koinInject
 import kotlin.math.roundToInt
+import org.koin.compose.koinInject
+import strings.AppStrings
 
 class AppearanceSettingsScreen : AppScreenRoute {
     @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -59,159 +58,62 @@ class AppearanceSettingsScreen : AppScreenRoute {
 
         var showColorPicker by remember { mutableStateOf(false) }
 
-        AppScaffold(
-            topBar = {
-                TopAppBar(
-                    title = { Text(AppStrings.settings_appearance_language_title) },
-                    navigationIcon = {
-                        IconButton({ navigator.pop() }) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
-                        }
-                    }
-                )
-            }
-        ) { padding ->
-            GridList(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-            ) {
-                item(
-                    key = "appearance-section-header",
-                    span = { GridItemSpan(maxLineSpan) },
-                ) {
-                    Text(
-                        text = AppStrings.settings_appearance_title,
-                        style = MaterialTheme.typography.titleSmall,
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-
-                item(
-                    key = "appearance-theme-mode",
-                    span = { GridItemSpan(maxLineSpan) },
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp)
-                    ) {
-                        Text(
-                            text = AppStrings.ui_theme_mode,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        SingleChoiceSegmentedButtonRow(
-                            modifier = Modifier
-                                .fillMaxWidth()
+        SettingsScaffold(AppStrings.settings_appearance_language_title, navigator::pop) { modifier ->
+            SettingsColumns(
+                modifier = modifier,
+                first = {
+                    SettingsSection(AppStrings.settings_appearance_title, Icons.Outlined.Palette) {
+                        Column(
+                            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            ThemeMode.entries.forEachIndexed { index, mode ->
-                                SegmentedButton(
-                                    selected = mode == themeMode,
-                                    onClick = { settingsState.setThemeMode(mode) },
-                                    shape = SegmentedButtonDefaults.itemShape(index, ThemeMode.entries.size)
-                                ) {
-                                    Text(mode.title)
+                            Text(AppStrings.ui_theme_mode, style = MaterialTheme.typography.titleMedium)
+                            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                                ThemeMode.entries.forEachIndexed { index, mode ->
+                                    SegmentedButton(
+                                        selected = mode == themeMode,
+                                        onClick = { settingsState.setThemeMode(mode) },
+                                        shape = SegmentedButtonDefaults.itemShape(index, ThemeMode.entries.size),
+                                    ) { Text(mode.title) }
                                 }
                             }
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = themeMode.description,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-
-                item(
-                    key = "appearance-dynamic-color",
-                    span = { GridItemSpan(maxLineSpan) },
-                ) {
-                    ListItem(
-                        headlineContent = { Text(AppStrings.ui_dynamic_color_selection) },
-                        supportingContent = {
                             Text(
-                                if (isAndroid) AppStrings.ui_use_system_color_picker_generate_color_schemes_supported_platforms
-                                else AppStrings.ui_android_platform_support_only
-                            )
-                        },
-                        trailingContent = {
-                            Switch(
-                                checked = dynamicColorEnabled && isAndroid,
-                                onCheckedChange = { item ->
-                                    if (isAndroid) settingsState.setDynamicColorEnabled(item)
-                                },
-                                enabled = isAndroid && !customColorEnabled
-                            )
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp)
-                    )
-                }
-
-                item(
-                    key = "appearance-custom-color-toggle",
-                    span = { GridItemSpan(maxLineSpan) },
-                ) {
-                    ListItem(
-                        headlineContent = { Text(AppStrings.ui_custom_color) },
-                        supportingContent = { Text(AppStrings.ui_automatically_generate_complete_material_3_compliant_color_palette_using) },
-                        trailingContent = {
-                            Switch(
-                                checked = customColorEnabled,
-                                onCheckedChange = settingsState::setCustomColorEnabled
-                            )
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp)
-                    )
-                }
-
-                item(
-                    key = "appearance-custom-color-controls",
-                    span = { GridItemSpan(maxLineSpan) },
-                ) {
-                    CollapsibleCustomColorControls(visible = customColorEnabled) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 12.dp)
-                        ) {
-                            PresetSeedPalette(
-                                currentHex = customSeedColor
-                            ) { hex ->
-                                settingsState.setCustomSeedColor(hex)
-                            }
-                            SeedColorRow(
-                                colorHex = customSeedColor,
-                                onEdit = { showColorPicker = true }
+                                themeMode.description,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
+                        SettingsSwitch(
+                            title = AppStrings.ui_dynamic_color_selection,
+                            subtitle = if (isAndroid) AppStrings.ui_use_system_color_picker_generate_color_schemes_supported_platforms
+                            else AppStrings.ui_android_platform_support_only,
+                            checked = dynamicColorEnabled && isAndroid,
+                            enabled = isAndroid && !customColorEnabled,
+                            onCheckedChange = { settingsState.setDynamicColorEnabled(it) },
+                        )
+                        SettingsSwitch(
+                            AppStrings.ui_custom_color,
+                            AppStrings.ui_automatically_generate_complete_material_3_compliant_color_palette_using,
+                            customColorEnabled, settingsState::setCustomColorEnabled,
+                        )
+                        CollapsibleCustomColorControls(visible = customColorEnabled) {
+                            Column(
+                                Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                                    .padding(16.dp),
+                            ) {
+                                PresetSeedPalette(customSeedColor) { settingsState.setCustomSeedColor(it) }
+                                SeedColorRow(customSeedColor) { showColorPicker = true }
+                            }
+                        }
                     }
-                }
-
-                item(
-                    key = "language-section-header",
-                    span = { GridItemSpan(maxLineSpan) },
-                ) {
-                    Text(
-                        text = AppStrings.settings_language_title,
-                        style = MaterialTheme.typography.titleSmall,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-
-                languageOptions(
-                    selectedMode = selectedLanguageMode,
-                    onModeSelected = settingsState::setAppLanguageMode,
-                )
-            }
+                },
+                second = {
+                    SettingsSection(AppStrings.settings_language_title, Icons.Outlined.Language) {
+                        LanguageOptions(selectedLanguageMode, settingsState::setAppLanguageMode)
+                    }
+                },
+            )
         }
 
         if (showColorPicker) {
@@ -272,7 +174,7 @@ private fun CollapsibleCustomColorControls(
 
 private data class SeedPreset(val name: String, val hex: String)
 
-private val presetSeedColors = listOf(
+private val presetSeedColors get() = listOf(
     SeedPreset(AppStrings.ui_mu_zi, "#6750A4"),
     SeedPreset(AppStrings.ui_lake_blue, "#1E88E5"),
     SeedPreset(AppStrings.ui_fresh_orange, "#FF6F00"),
@@ -293,11 +195,10 @@ private fun PresetSeedPalette(
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        FlowRow(
+            modifier = Modifier.fillMaxWidth().selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             presetSeedColors.forEach { preset ->
                 val color = parseHexColor(preset.hex) ?: MaterialTheme.colorScheme.primary
@@ -305,7 +206,8 @@ private fun PresetSeedPalette(
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
-                        .clickable { onSelect(preset.hex) }
+                        .widthIn(min = 48.dp)
+                        .selectable(isSelected, role = Role.RadioButton) { onSelect(preset.hex) }
                 ) {
                     Surface(
                         color = color,
@@ -342,7 +244,7 @@ private fun SeedColorRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column {
+        Column(Modifier.weight(1f)) {
             Text(AppStrings.ui_manual_color_correction, style = MaterialTheme.typography.bodyMedium)
             Text(
                 text = colorHex,
