@@ -50,6 +50,17 @@ internal class KtorS3NetworkClient(
 
     override suspend fun close() { client.close() }
 
+    internal fun restrictedDirectory(root: String, bound: (NetworkConnectionConfig) -> Boolean): RestrictedNetworkDirectory? {
+        return RestrictedS3Directory.open(network, root, { client.isActive && bound(network) }) { call ->
+            val plan = buildSignedRequestPlan(
+                method = HttpMethod.parse(call.method), key = call.key, query = call.query,
+                extraHeaders = emptyMap(), signedHeaders = call.headers + (HttpHeaders.AcceptEncoding to "identity"),
+                payloadHashOverride = null, bodyBuilder = call.body?.let { bytes -> { setBody(bytes) } },
+            )
+            client.prepareRequest { applySignedRequestPlan(plan) }.execute { response -> call.receive(response) }
+        }
+    }
+
     override suspend fun list(
         path: String,
         requestId: String?,
