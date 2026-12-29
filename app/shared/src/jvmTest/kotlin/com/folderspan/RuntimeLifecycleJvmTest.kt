@@ -7,6 +7,7 @@ import com.folderspan.runtime.RuntimeServiceFailures
 import com.folderspan.runtime.acquireRuntimeLockOrNull
 import com.folderspan.runtime.installRuntimeShutdownHook
 import com.folderspan.runtime.startFolderSpanRuntime
+import com.folderspan.ui.state.settings.SettingsState
 import com.folderspan.service.webui.DEFAULT_WEB_UI_PORT
 import com.folderspan.ui.state.main.NetworkState
 import com.folderspan.ui.state.main.Task
@@ -198,6 +199,11 @@ object RuntimeLifecycleProbe {
         val exitCode = try {
             initKoin()
             com.folderspan.utils.SettingsUtils.setWelcomeAgreementAccepted(args[0] != "local")
+            // Each child owns an isolated preferences directory. Keep the fixed production port
+            // out of concurrent JVM probes so one probe cannot fail another with BindException.
+            GlobalContext.get().get<SettingsState>().setFileSharePort(
+                12040 + (ProcessHandle.current().pid() % 1000).toInt(),
+            )
             runBlocking {
                 val job = launch(Dispatchers.Default, start = CoroutineStart.LAZY) {
                     try {
