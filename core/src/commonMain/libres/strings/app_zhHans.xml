@@ -5291,4 +5291,9 @@
     <string name="plugin_package_authentication_failed">插件包认证失败。密钥可能不正确，或文件已损坏。</string>
     <string name="plugin_platform_keys_configuration_invalid">应用用于校验官方插件包的配置无效。</string>
     <string name="plugin_directory_grants_edit_conflict">目录访问授权已变化，请重新打开编辑界面再试。</string>
+
+    <string name="plugin_service_install">请安装并启用提供以下服务的插件 ${arg0}</string>
+    <string name="plugin_service_review">请重新确认以下服务的调用权限 ${arg0}</string>
+    <string name="plugin_service_missing">找不到此插件服务 ${arg0}</string>
+    <string name="plugin_service_version">服务版本不兼容。需要${arg0}</string>
 </resources>
