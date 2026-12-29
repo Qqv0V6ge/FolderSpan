@@ -1,9 +1,11 @@
 package com.folderspan.ui.screen.device
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
@@ -14,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.TextRange
@@ -31,10 +34,13 @@ import com.folderspan.service.data.SocketDevice
 import com.folderspan.service.message.DEVICE_MESSAGE_MAX_BODY_BYTES
 import com.folderspan.service.message.DeviceMessageTransferException
 import com.folderspan.ui.components.dialog.FileShareSelectFilesDialog
+import com.folderspan.ui.components.layout.groupedListItemShape
 import com.folderspan.ui.screen.file.share.canSelectDeviceShare
 import com.folderspan.ui.screen.file.share.submitDeviceShareBatch
 import com.folderspan.ui.state.file.*
 import com.folderspan.ui.state.main.DeviceState
+import com.folderspan.utils.WindowSizeClass
+import com.folderspan.utils.calculateWindowSizeClass
 import com.folderspan.utils.PathUtils
 import com.folderspan.utils.SettingsUtils
 import kotlinx.coroutines.*
@@ -272,25 +278,20 @@ internal fun DeviceSendEditor(
     )
     ModalBottomSheet(
         onDismissRequest = { if (!sending) onDismiss() }, sheetState = sheet,
-        sheetMaxWidth = 880.dp, containerColor = colors.surfaceContainerLow, dragHandle = null,
+        sheetMaxWidth = 960.dp, containerColor = colors.surfaceContainerLow, dragHandle = null,
     ) {
         Column(Modifier.fillMaxWidth().imePadding()) {
-            Row(
-                Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    if (recipient == null) title else AppStrings.transfer_send_to.format(arg0 = recipient),
-                    Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-                IconButton(onClick = onDismiss, enabled = !sending) {
-                    Icon(Icons.Default.Close, AppStrings.ui_exit_device_selection)
-                }
-            }
-            BoxWithConstraints(Modifier.fillMaxWidth().weight(1f, fill = false)) {
-                val wide = maxWidth >= 720.dp
+            TransferSheetHeader(
+                title = if (recipient == null) title else AppStrings.transfer_send_to.format(arg0 = recipient),
+                dismissLabel = AppStrings.ui_exit_device_selection,
+                onDismiss = onDismiss,
+                enabled = !sending,
+            )
+            BoxWithConstraints(Modifier.fillMaxWidth().weight(1f, fill = false).padding(top = 8.dp)) {
+                val widthClass = calculateWindowSizeClass(maxWidth, maxHeight)
                 val short = maxHeight < 320.dp
+                val wide = visible.isNotEmpty() && (widthClass >= WindowSizeClass.Expanded ||
+                    (short && widthClass == WindowSizeClass.Medium))
                 fun LazyListScope.contentItems() {
                     item {
                         SendContentField(
@@ -303,7 +304,7 @@ internal fun DeviceSendEditor(
                         item {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Text(AppStrings.transfer_selected_files.format(arg0 = files.size.toString()),
-                                    Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                                    Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleSmall)
                                 if (files.size > 3) {
                                     IconButton(onClick = { expanded = !expanded }) {
                                         Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
@@ -315,8 +316,14 @@ internal fun DeviceSendEditor(
                                     leadingIcon = if (hidden) ({ Icon(Icons.Default.Check, null, Modifier.size(18.dp)) }) else null)
                             }
                         }
-                        items(if (expanded) files else files.take(3), key = { "file:" + it.path }) { file ->
-                            SendFileRow(file, !busy) { changeFiles(files - file) }
+                        val shown = if (expanded) files else files.take(3)
+                        itemsIndexed(shown, key = { _, file -> "file:" + file.path }) { index, file ->
+                            Surface(
+                                shape = groupedListItemShape(index, shown.size),
+                                color = colors.surfaceContainerLowest,
+                            ) {
+                                SendFileRow(file, !busy) { changeFiles(files - file) }
+                            }
                         }
                     }
                     if (error != null) item {
@@ -327,14 +334,25 @@ internal fun DeviceSendEditor(
                 fun LazyListScope.targetItems() {
                     if (visible.isNotEmpty()) item {
                         Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(AppStrings.transfer_text_choose_device, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                AppStrings.transfer_text_choose_device, Modifier.weight(1f).semantics { heading() },
+                                style = MaterialTheme.typography.titleMedium,
+                            )
                             if (selectable.size > 1) TextButton(
                                 enabled = !busy,
                                 onClick = { selected = toggleAllVisibleDeviceIds(selectable, selected) },
                             ) { Text(if (hasAllVisibleDevicesSelected(selectable, selected)) AppStrings.ui_deselect_all else AppStrings.ui_select_all) }
                         }
                     }
-                    items(visible, key = { "device:" + it }) { id ->
+                    if (hasText && hasFiles && selected.any { it in nearby }) {
+                        item {
+                            Text(
+                                AppStrings.transfer_mixed_approval, Modifier.padding(bottom = 8.dp),
+                                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    itemsIndexed(visible, key = { _, id -> "device:" + id }) { index, id ->
                         val blocked = unavailable(id)
                         val status = when {
                             done(id) -> if (hasFiles) AppStrings.transfer_files_submitted else AppStrings.device_message_delivered
@@ -346,6 +364,7 @@ internal fun DeviceSendEditor(
                             else -> AppStrings.transfer_files_only
                         }
                         SendRecipientRow(
+                            shape = groupedListItemShape(index, visible.size),
                             name = recipientName(id),
                             type = types[id], status = status, error = id in failures || (blocked != null && !done(id)),
                             selected = id in selected, enabled = !busy && (id in selectable || id in selected),
@@ -356,9 +375,9 @@ internal fun DeviceSendEditor(
                         }
                     }
                 }
-                val spacing = Arrangement.spacedBy(8.dp)
+                val spacing = Arrangement.spacedBy(4.dp)
                 if (wide) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                         LazyColumn(Modifier.weight(1.1f), verticalArrangement = spacing) { contentItems() }
                         LazyColumn(Modifier.weight(1f), verticalArrangement = spacing) { targetItems() }
                     }
@@ -369,27 +388,31 @@ internal fun DeviceSendEditor(
                     ) { contentItems(); targetItems() }
                 }
             }
-            if (hasText && hasFiles && selected.any { it in nearby }) {
-                Text(AppStrings.transfer_mixed_approval, Modifier.padding(start = 20.dp, top = 6.dp, end = 16.dp),
-                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-            }
-            BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-                val wide = maxWidth >= 600.dp
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
-                    if (selected.size > 1) {
-                        Text(AppStrings.transfer_selected_count.format(count = selected.size.toString()),
-                            Modifier.weight(1f).padding(start = 4.dp), color = colors.onSurfaceVariant,
-                            style = MaterialTheme.typography.labelMedium)
-                    }
-                    TextButton(onClick = onDismiss, enabled = !sending) { Text(AppStrings.ui_cancel) }
-                    val buttonWidth = if (wide) Modifier.widthIn(min = 148.dp) else Modifier.weight(1.7f)
-                    Button(onClick = ::submit, enabled = ready, modifier = buttonWidth.heightIn(min = 48.dp)) {
-                        if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                        else Icon(Icons.AutoMirrored.Filled.Send, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(if (sending) AppStrings.device_message_sending else AppStrings.ui_send)
-                    }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            ) {
+                if (selected.size > 1) {
+                    Text(
+                        AppStrings.transfer_selected_count.format(count = selected.size.toString()),
+                        Modifier.weight(1f).padding(start = 4.dp), color = colors.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+                TextButton(onClick = onDismiss, enabled = !sending, shapes = ButtonDefaults.shapes()) {
+                    Text(AppStrings.ui_cancel)
+                }
+                Button(
+                    onClick = ::submit,
+                    enabled = ready,
+                    modifier = Modifier.widthIn(min = 120.dp).heightIn(min = 48.dp),
+                    shapes = ButtonDefaults.shapes(),
+                ) {
+                    if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    else Icon(Icons.AutoMirrored.Filled.Send, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (sending) AppStrings.device_message_sending else AppStrings.ui_send)
                 }
             }
         }
@@ -410,7 +433,7 @@ private fun SendContentField(
     onSubmit: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainerHigh) {
+    Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainerLowest) {
         Column {
             TextField(
                 value, { if (!busy) onValueChange(it) },
@@ -432,8 +455,10 @@ private fun SendContentField(
                     errorIndicatorColor = Color.Transparent, errorContainerColor = Color.Transparent,
                 ),
             )
-            HorizontalDivider(Modifier.padding(horizontal = 14.dp), color = colors.outlineVariant)
-            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 4.dp).horizontalScroll(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 TextButton(onClick = onAdd, enabled = !busy) {
                     Icon(Icons.Default.AttachFile, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
@@ -444,7 +469,6 @@ private fun SendContentField(
                     Spacer(Modifier.width(4.dp))
                     Text(AppStrings.ui_paste)
                 }
-                Spacer(Modifier.weight(1f))
                 TextButton(onClick = onClear, enabled = !busy && (value.text.isNotEmpty() || hasFiles)) {
                     Icon(Icons.Default.Clear, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
@@ -458,7 +482,7 @@ private fun SendContentField(
 @Composable
 private fun SendFileRow(file: FileSimpleInfo, enabled: Boolean, remove: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically,
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Icon(if (file.isDirectory) Icons.Default.Folder else Icons.AutoMirrored.Filled.InsertDriveFile,
@@ -474,6 +498,7 @@ private fun SendFileRow(file: FileSimpleInfo, enabled: Boolean, remove: () -> Un
 
 @Composable
 private fun SendRecipientRow(
+    shape: Shape,
     name: String?,
     type: DeviceType?,
     status: String,
@@ -485,21 +510,26 @@ private fun SendRecipientRow(
 ) {
     val colors = MaterialTheme.colorScheme
     Surface(
-        shape = MaterialTheme.shapes.large,
-        color = if (selected) colors.conversationContainer() else colors.surfaceContainer,
+        shape = shape,
+        color = if (selected) colors.conversationContainer() else colors.surfaceContainerLowest,
         contentColor = colors.onSurface,
     ) {
         Row(
             Modifier.fillMaxWidth().toggleable(selected, enabled = enabled, role = Role.Checkbox) { onSelect() }
-                .padding(start = 14.dp, top = 8.dp, end = 4.dp, bottom = 8.dp),
+                .padding(start = 16.dp, top = 8.dp, end = 4.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(type?.getIcon() ?: Icons.Default.Devices, null,
                 tint = if (selected) colors.primary else colors.onSurfaceVariant)
-            Column(Modifier.weight(1f).padding(start = 14.dp, end = 4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Column(Modifier.weight(1f).padding(start = 16.dp, end = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(name?.takeIf(String::isNotBlank) ?: AppStrings.ui_unknown_device,
-                    style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(status, style = MaterialTheme.typography.bodySmall, color = if (error) colors.error else colors.onSurfaceVariant)
+                    style = if (selected) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    status, style = MaterialTheme.typography.bodyMedium,
+                    color = if (error) colors.error else colors.onSurfaceVariant,
+                    modifier = if (error) Modifier.semantics { liveRegion = LiveRegionMode.Assertive } else Modifier,
+                )
             }
             if (cancel != null) IconButton(onClick = cancel) { Icon(Icons.Default.Close, AppStrings.ui_cancel_connection) }
             Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {

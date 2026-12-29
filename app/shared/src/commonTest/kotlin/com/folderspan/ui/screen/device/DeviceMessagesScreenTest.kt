@@ -13,6 +13,7 @@ import com.folderspan.service.message.DeviceHistoryRange
 import com.folderspan.service.message.DeviceMessageEndpointIdentity
 import com.folderspan.service.message.DeviceMessageTransport
 import com.folderspan.test.ChineseLocalizationTest
+import com.folderspan.utils.WindowSizeClass
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
@@ -40,6 +41,15 @@ class DeviceMessagesScreenTest : ChineseLocalizationTest() {
                 assertTrue((maxOf(background, value) + 0.05f) / (minOf(background, value) + 0.05f) >= 4.5f)
             }
         }
+    }
+
+    @Test
+    fun deviceRowsOnlySplitWhenBothColumnsCanShowStatusAndTime() {
+        assertEquals(1, conversationListColumns(WindowSizeClass.Compact))
+        assertEquals(1, conversationListColumns(WindowSizeClass.Medium))
+        assertEquals(1, conversationListColumns(WindowSizeClass.Expanded))
+        assertEquals(2, conversationListColumns(WindowSizeClass.Large))
+        assertEquals(2, conversationListColumns(WindowSizeClass.ExtraLarge))
     }
 
     @Test

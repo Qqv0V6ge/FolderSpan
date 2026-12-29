@@ -38,9 +38,32 @@ internal fun ColorScheme.conversationContainer(): Color {
 }
 
 @Composable
-internal fun ConversationDeviceIcon(icon: ImageVector, online: Boolean) {
+internal fun TransferSheetHeader(
+    title: String,
+    dismissLabel: String,
+    onDismiss: () -> Unit,
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier.fillMaxWidth().padding(start = 24.dp, end = 8.dp, top = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            title, Modifier.weight(1f).semantics { heading() },
+            style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,
+        )
+        IconButton(onClick = onDismiss, enabled = enabled, shapes = IconButtonDefaults.shapes()) {
+            Icon(Icons.Default.Close, dismissLabel)
+        }
+    }
+}
+
+@Composable
+internal fun ConversationDeviceIcon(icon: ImageVector, online: Boolean, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     Surface(
+        modifier = modifier,
         shape = MaterialTheme.shapes.medium,
         color = if (online) colors.secondaryContainer else colors.surfaceContainerHigh,
         contentColor = if (online) colors.onSecondaryContainer else colors.onSurfaceVariant,
@@ -196,7 +219,7 @@ internal fun DeviceMessageComposer(
                         Icon(Icons.Default.ContentPaste, AppStrings.ui_paste)
                     }
                 }
-                FilledIconButton(onClick = onSend, enabled = canSend) {
+                FilledIconButton(onClick = onSend, enabled = canSend, shapes = IconButtonDefaults.shapes()) {
                     if (sending) {
                         CircularProgressIndicator(
                             Modifier.size(20.dp).semantics {

@@ -3,7 +3,8 @@ package com.folderspan.ui.screen.device
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.filled.*
@@ -11,6 +12,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.SpanStyle
@@ -23,12 +25,11 @@ import androidx.compose.ui.window.DialogProperties
 import com.folderspan.extensions.formatFileSize
 import com.folderspan.extensions.timestampToAdaptiveDateTime
 import com.folderspan.service.message.DeviceHistoryPeriod
-import com.folderspan.service.message.DeviceMessageDirection
-import com.folderspan.service.message.DeviceMessageStatus
+import com.folderspan.service.message.DeviceMessageEndpointIdentity
 import com.folderspan.service.message.DeviceMessageFilter
 import com.folderspan.service.message.DeviceStoredMessage
+import com.folderspan.ui.components.layout.groupedListItemShape
 import com.folderspan.ui.components.pagestate.*
-import com.folderspan.ui.state.main.DeviceState
 import com.folderspan.utils.WindowSizeClass
 import com.folderspan.utils.calculateWindowSizeClass
 import kotlinx.coroutines.CancellationException
@@ -39,7 +40,6 @@ import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
-import org.koin.compose.koinInject
 import strings.AppStrings
 
 internal fun conversationPanelWidth(width: Dp, height: Dp): Dp = when (calculateWindowSizeClass(width, height)) {
@@ -53,7 +53,8 @@ internal fun conversationPanelWidth(width: Dp, height: Dp): Dp = when (calculate
 internal fun ConversationLayout(
     searching: Boolean,
     initialSearch: String,
-    revision: Long,
+    version: Pair<Long, Set<DeviceMessageEndpointIdentity>>,
+    statusLabel: (DeviceStoredMessage) -> String?,
     recent: List<DeviceStoredMessage>,
     selectedId: Long?,
     search: suspend (String, Long, DeviceMessageFilter) -> List<DeviceStoredMessage>,
@@ -67,7 +68,8 @@ internal fun ConversationLayout(
     var filter by remember { mutableStateOf(DeviceMessageFilter()) }
     val files = remember(recent) { recent.filter { it.attachment != null } }
     BoxWithConstraints(modifier) {
-        val panelWidth = conversationPanelWidth(maxWidth - separatingPaneGap, maxHeight)
+        val usableWidth = maxWidth - separatingPaneGap
+        val panelWidth = if (separatingPaneGap > 0.dp) usableWidth / 2 else conversationPanelWidth(usableWidth, maxHeight)
         val split = panelWidth > 0.dp
         val close = {
             query = ""
@@ -76,7 +78,7 @@ internal fun ConversationLayout(
         }
         val panel: @Composable () -> Unit = {
             ConversationHistory(
-                searching, files, selectedId, query, { query = it }, filter, { filter = it }, revision, search, close,
+                searching, files, selectedId, query, { query = it }, filter, { filter = it }, version, statusLabel, search, close,
                 onSelect = {
                     onSelect(it)
                     if (!split) onDismiss()
@@ -88,6 +90,8 @@ internal fun ConversationLayout(
             if (split && (searching || files.isNotEmpty())) {
                 if (separatingPaneGap > 0.dp) Spacer(Modifier.width(separatingPaneGap)) else VerticalDivider()
                 Surface(Modifier.width(panelWidth).fillMaxHeight(), content = panel)
+            } else if (separatingPaneGap > 0.dp) {
+                Spacer(Modifier.width(panelWidth + separatingPaneGap))
             }
         }
         if (searching && !split) {
@@ -107,7 +111,8 @@ private fun ConversationHistory(
     onQuery: (String) -> Unit,
     filter: DeviceMessageFilter,
     onFilter: (DeviceMessageFilter) -> Unit,
-    revision: Long,
+    version: Pair<Long, Set<DeviceMessageEndpointIdentity>>,
+    statusLabel: (DeviceStoredMessage) -> String?,
     search: suspend (String, Long, DeviceMessageFilter) -> List<DeviceStoredMessage>,
     onDismiss: () -> Unit,
     onSelect: (DeviceStoredMessage) -> Unit,
@@ -123,7 +128,7 @@ private fun ConversationHistory(
                 val keyword = query.trim()
                 key(keyword, filter) {
                     ConversationResults(
-                        keyword, filter, revision, selectedId, search, onSelect, labels,
+                        keyword, filter, version, statusLabel, selectedId, search, onSelect, labels,
                         resetFilters = { onFilter(DeviceMessageFilter()) },
                         clear = { onQuery(""); onFilter(DeviceMessageFilter()) },
                     )
@@ -132,14 +137,10 @@ private fun ConversationHistory(
         } else {
             Text(
                 AppStrings.transfer_recent_files,
-                Modifier.padding(horizontal = 16.dp, vertical = 12.dp).semantics { heading() },
+                Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp).semantics { heading() },
                 style = MaterialTheme.typography.titleMedium,
             )
-            LazyColumn {
-                items(files, key = { it.localId }) {
-                    ConversationResult(it, "", selectedId == it.localId, onSelect)
-                }
-            }
+            HistoryRows(files, "", selectedId, statusLabel, onSelect)
         }
     }
 }
@@ -148,7 +149,8 @@ private fun ConversationHistory(
 private fun ConversationResults(
     query: String,
     filter: DeviceMessageFilter,
-    revision: Long,
+    version: Pair<Long, Set<DeviceMessageEndpointIdentity>>,
+    statusLabel: (DeviceStoredMessage) -> String?,
     selectedId: Long?,
     search: suspend (String, Long, DeviceMessageFilter) -> List<DeviceStoredMessage>,
     onSelect: (DeviceStoredMessage) -> Unit,
@@ -162,8 +164,7 @@ private fun ConversationResults(
     var failure by remember { mutableStateOf<Throwable?>(null) }
     var offset by remember { mutableLongStateOf(0L) }
     var retry by remember { mutableIntStateOf(0) }
-    val live by koinInject<DeviceState>().conversationTransfers.available.collectAsState()
-    val version by rememberUpdatedState(revision to live)
+    val currentVersion by rememberUpdatedState(version)
     var loadedVersion by remember { mutableStateOf(version) }
     if (filter.period != DeviceHistoryPeriod.All) {
         LaunchedEffect(filter.period) {
@@ -178,7 +179,7 @@ private fun ConversationResults(
     }
     LaunchedEffect(offset, retry) {
         if (query.isNotEmpty() && results.isEmpty()) delay(180)
-        snapshotFlow { version }.collect { current ->
+        snapshotFlow { currentVersion }.collect { current ->
             loading = true
             failure = null
             try {
@@ -220,8 +221,7 @@ private fun ConversationResults(
             } else NoSearchResults(AppStrings.transfer_no_results, clear)
         },
     ) {
-        LazyColumn {
-            items(results, key = { it.localId }) { ConversationResult(it, query, selectedId == it.localId, onSelect) }
+        HistoryRows(results, query, selectedId, statusLabel, onSelect) {
             if (more || failure != null) item {
                 when {
                     loading -> PageAppendFooter(PageAppendState.Loading)
@@ -236,16 +236,42 @@ private fun ConversationResults(
 }
 
 @Composable
+private fun HistoryRows(
+    rows: List<DeviceStoredMessage>,
+    query: String,
+    selectedId: Long?,
+    statusLabel: (DeviceStoredMessage) -> String?,
+    onSelect: (DeviceStoredMessage) -> Unit,
+    footer: LazyListScope.() -> Unit = {},
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        itemsIndexed(rows, key = { _, item -> item.localId }) { index, message ->
+            ConversationResult(
+                message, query, selectedId == message.localId, statusLabel(message), onSelect,
+                Modifier.clip(groupedListItemShape(index, rows.size)),
+            )
+        }
+        footer()
+    }
+}
+
+@Composable
 private fun ConversationResult(
     message: DeviceStoredMessage,
     query: String,
     selected: Boolean,
+    status: String?,
     onSelect: (DeviceStoredMessage) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val item = message.attachment
     val colors = MaterialTheme.colorScheme
     val highlight = colors.tertiaryContainer
-    val text = remember(message.body, query, highlight) {
+    val text = remember(message.body, item?.name, query, highlight, colors.onTertiaryContainer) {
         val body = item?.name ?: message.body
         val start = if (query.isBlank()) -1 else body.indexOf(query, ignoreCase = true)
         val from = (start - 16).coerceAtLeast(0)
@@ -262,8 +288,8 @@ private fun ConversationResult(
         }
     }
     ListItem(
-        modifier = Modifier.clickable { onSelect(message) }.semantics { this.selected = selected },
-        colors = ListItemDefaults.colors(containerColor = if (selected) colors.conversationContainer() else colors.surface),
+        modifier = modifier.clickable(role = Role.Button) { onSelect(message) }.semantics { this.selected = selected },
+        colors = ListItemDefaults.colors(containerColor = if (selected) colors.conversationContainer() else colors.surfaceContainerLowest),
         leadingContent = {
             if (item != null) AttachmentIcon(item.name)
             else {
@@ -275,16 +301,13 @@ private fun ConversationResult(
                 }
             }
         },
-        headlineContent = { Text(text, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium) },
+        headlineContent = {
+            Text(
+                text, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                style = if (selected) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium,
+            )
+        },
         supportingContent = {
-            val status = if (item == null) {
-                message.status.takeUnless { it == DeviceMessageStatus.Received }?.let(::deviceMessageStatusLabel)
-            } else {
-                val transfers = koinInject<DeviceState>().conversationTransfers
-                val live by transfers.available.collectAsState()
-                val outgoing = message.direction == DeviceMessageDirection.Outgoing
-                attachmentStatusLabel(transfers.displayStatus(message.peerDeviceId, item, outgoing, live), outgoing)
-            }
             val details = listOfNotNull(
                 message.direction.label(),
                 item?.size?.formatFileSize(),

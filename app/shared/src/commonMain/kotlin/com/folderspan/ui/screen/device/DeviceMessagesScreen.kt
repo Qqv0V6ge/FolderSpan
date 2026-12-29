@@ -7,6 +7,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
@@ -24,6 +27,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.semantics.*
@@ -42,7 +46,7 @@ import com.folderspan.service.data.DeviceDiscoveryStatus
 import com.folderspan.service.data.SocketDevice
 import com.folderspan.service.message.*
 import com.folderspan.ui.components.showLatestSnackbar
-import com.folderspan.ui.components.grid.GridList
+import com.folderspan.ui.components.layout.groupedListItemShape
 import com.folderspan.ui.components.drawer.DeviceAddressDialog
 import com.folderspan.ui.components.drawer.DeviceConnectNewDialog
 import com.folderspan.ui.components.status.StatusWidget
@@ -53,6 +57,8 @@ import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.currentOrThrow
 import com.folderspan.ui.screen.main.NotificationScreen
 import com.folderspan.ui.state.main.DeviceState
+import com.folderspan.utils.WindowSizeClass
+import com.folderspan.utils.calculateWindowSizeClass
 import com.folderspan.utils.executeAsListAwait
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -61,7 +67,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 import strings.AppStrings
-import androidx.compose.foundation.lazy.grid.items as gridItems
 
 internal const val DEVICE_MESSAGE_PAGE_SIZE = 50L
 private const val DEVICE_MESSAGE_COLLAPSED_CHARACTER_COUNT = 480
@@ -234,7 +239,12 @@ class DeviceMessagesScreen : AppScreenRoute {
         AppScaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text(AppStrings.transfer_assistant) },
+                    title = {
+                        Text(
+                            AppStrings.transfer_assistant, Modifier.semantics { heading() },
+                            maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        )
+                    },
                     actions = {
                         if (peerIds.isNotEmpty()) {
                             ConversationFilterAction(filter) { filter = it }
@@ -260,60 +270,88 @@ class DeviceMessagesScreen : AppScreenRoute {
             },
             snackbarHost = { SnackbarHost(snackbar) },
         ) { padding ->
-            val content = Modifier.fillMaxSize().padding(padding)
-            if (lookingUp) LinearProgressIndicator(Modifier.fillMaxWidth().padding(padding))
-            if (peerIds.isEmpty()) {
-                ConversationSetup(
-                    hasRequest = hasRequest,
-                    hasDevices = deviceState.socketDevices.isNotEmpty(),
-                    onRequest = { navigator.push(NotificationScreen()) },
-                    onChoose = { navigator.push(DeviceScreen()) },
-                    onAdd = { adding = true },
-                    modifier = content,
-                    lookingUp = lookingUp,
-                )
-                return@AppScaffold
-            }
-            Column(content) {
-                ConversationListSearch(filter, { filter = it }, visible.size.takeUnless { loading })
-                if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-                if (error != null) {
-                    Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(AppStrings.transfer_search_history_failed, Modifier.weight(1f), color = MaterialTheme.colorScheme.error)
-                        TextButton(onClick = { retry++ }) { Text(AppStrings.ui_try_again) }
-                    }
+            Column(Modifier.fillMaxSize().padding(padding)) {
+                if (lookingUp) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite })
                 }
-                if (visible.isEmpty() && !loading && error == null) {
-                    NoSearchResults(AppStrings.transfer_no_devices_found) {
-                        filter = ConversationFilter()
-                    }
-                } else {
-                    GridList(modifier = Modifier.weight(1f)) {
-                        gridItems(visible, key = { it }, contentType = { "device-message-conversation" }) { id ->
-                            val displayName = devices[id]?.name ?: AppStrings.ui_unknown_device
-                            DeviceMessageConversationItem(
-                                icon = devices[id]?.type?.getIcon() ?: Icons.Default.Devices,
-                                displayName = displayName,
-                                summary = summaries[id],
-                                online = id in onlineIds,
-                                matches = matches[id],
-                                onClick = {
-                                    navigator.push(
-                                        DeviceMessageScreen(
-                                            peerDeviceId = id,
-                                            deviceName = displayName,
-                                            initialEndpoint = sessions[id]?.singleOrNull(),
-                                            initialSearch = if (id in matches) keyword else "",
-                                        ),
-                                    )
-                                },
+                if (peerIds.isNotEmpty()) {
+                    ConversationListSearch(filter, { filter = it }, visible.size.takeUnless { loading })
+                }
+                val failure = error?.let { AppStrings.transfer_search_history_failed }
+                PageStateLayout(
+                    state = resolvePageViewState(
+                        isLoading = loading,
+                        errorState = failure?.takeIf { visible.isEmpty() }?.let {
+                            PageErrorState(PageErrorType.General, it)
+                        },
+                        isEmpty = visible.isEmpty(),
+                    ),
+                    modifier = Modifier.weight(1f),
+                    onRetry = { retry++ },
+                    refreshState = failure?.let { PageRefreshState.Error(it) } ?: PageRefreshState.Idle,
+                    onRetryRefresh = { retry++ },
+                    empty = {
+                        if (peerIds.isEmpty()) {
+                            ConversationSetup(
+                                hasRequest = hasRequest,
+                                hasDevices = deviceState.socketDevices.isNotEmpty(),
+                                onRequest = { navigator.push(NotificationScreen()) },
+                                onChoose = { navigator.push(DeviceScreen()) },
+                                onAdd = { adding = true },
+                                modifier = Modifier.fillMaxSize(),
+                                lookingUp = lookingUp,
                             )
+                        } else {
+                            NoSearchResults(AppStrings.transfer_no_devices_found) { filter = ConversationFilter() }
+                        }
+                    },
+                ) {
+                    BoxWithConstraints(Modifier.fillMaxSize()) {
+                        val widthClass = calculateWindowSizeClass(maxWidth, maxHeight)
+                        val columns = conversationListColumns(widthClass)
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(columns),
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            gridItemsIndexed(visible, key = { _, id -> id }) { index, id ->
+                                val displayName = devices[id]?.name ?: AppStrings.ui_unknown_device
+                                DeviceMessageConversationItem(
+                                    icon = devices[id]?.type?.getIcon() ?: Icons.Default.Devices,
+                                    displayName = displayName,
+                                    summary = summaries[id],
+                                    online = id in onlineIds,
+                                    matches = matches[id],
+                                    wide = widthClass != WindowSizeClass.Compact,
+                                    modifier = Modifier.clip(groupedListItemShape(
+                                        index = index / columns,
+                                        count = (visible.lastIndex - index % columns) / columns + 1,
+                                    )),
+                                    onClick = {
+                                        navigator.push(
+                                            DeviceMessageScreen(
+                                                peerDeviceId = id,
+                                                deviceName = displayName,
+                                                initialEndpoint = sessions[id]?.singleOrNull(),
+                                                initialSearch = if (id in matches) keyword else "",
+                                            ),
+                                        )
+                                    },
+                                )
+                            }
                         }
                     }
                 }
             }
         }
     }
+}
+
+internal fun conversationListColumns(widthClass: WindowSizeClass): Int = when (widthClass) {
+    WindowSizeClass.Compact, WindowSizeClass.Medium, WindowSizeClass.Expanded -> 1
+    WindowSizeClass.Large, WindowSizeClass.ExtraLarge -> 2
 }
 
 @Composable
@@ -363,41 +401,57 @@ private fun DeviceMessageConversationItem(
     summary: DeviceConversationSummary?,
     online: Boolean,
     matches: Long?,
+    wide: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val unread = summary?.unreadCount ?: 0L
+    val colors = MaterialTheme.colorScheme
+    val time = summary?.lastMessageAtMillis?.timestampToAdaptiveDateTime()?.substringBeforeLast(':')
     ListItem(
-        modifier = Modifier.clickable(role = Role.Button, onClick = onClick),
+        modifier = modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick),
+        colors = ListItemDefaults.colors(containerColor = colors.surfaceContainerLowest),
+        leadingContent = { ConversationDeviceIcon(icon, online) },
         headlineContent = {
-            Text(displayName, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        },
-        supportingContent = {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                ConversationPresence(online)
-                if (matches != null) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        AppStrings.transfer_match_count.format(arg0 = matches.toString()),
-                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
+                        displayName, style = if (unread > 0) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis,
                     )
+                    if (!wide || matches != null) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                            if (!wide) ConversationPresence(online)
+                            if (matches != null) {
+                                Text(
+                                    AppStrings.transfer_match_count.format(arg0 = matches.toString()),
+                                    style = MaterialTheme.typography.labelMedium, color = colors.primary,
+                                )
+                            }
+                        }
+                    }
                 }
-                if (summary != null) {
-                    Text(
-                        summary.lastMessageAtMillis.timestampToAdaptiveDateTime().substringBeforeLast(':'),
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                if (wide) {
+                    Box(Modifier.weight(.5f)) { ConversationPresence(online) }
+                }
+                if (wide || time != null) {
+                    Box(if (wide) Modifier.weight(.4f) else Modifier, contentAlignment = Alignment.CenterEnd) {
+                        if (time != null) Text(time, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    }
                 }
             }
         },
-        leadingContent = { ConversationDeviceIcon(icon, online) },
         trailingContent = {
-            if (unread > 0L) {
-                Badge(Modifier.clearAndSetSemantics {
-                    contentDescription = AppStrings.device_message_unread_count.format(arg0 = unread.toString())
-                }) {
-                    Text(if (unread > 99) "99+" else unread.toString())
+            Box(Modifier.widthIn(min = 24.dp), contentAlignment = Alignment.Center) {
+                if (unread > 0L) {
+                    Badge(Modifier.clearAndSetSemantics {
+                        contentDescription = AppStrings.device_message_unread_count.format(arg0 = unread.toString())
+                    }) {
+                        Text(if (unread > 99) "99+" else unread.toString())
+                    }
+                } else {
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
                 }
-            } else {
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
             }
         },
     )
@@ -617,7 +671,17 @@ data class DeviceMessageScreen(
                 recent = recent,
                 selectedId = located?.localId,
                 initialSearch = initialSearch,
-                revision = revision,
+                version = revision to capable,
+                statusLabel = { message ->
+                    val item = message.attachment
+                    if (item == null) {
+                        message.status.takeUnless { it == DeviceMessageStatus.Received }?.let(::deviceMessageStatusLabel)
+                    } else {
+                        val outgoing = message.direction == DeviceMessageDirection.Outgoing
+                        val status = deviceState.conversationTransfers.displayStatus(peerDeviceId, item, outgoing, capable)
+                        attachmentStatusLabel(status, outgoing)
+                    }
+                },
                 search = { query, offset, filter ->
                     deviceState.searchDeviceMessages(peerDeviceId, query, offset, filter, DEVICE_MESSAGE_PAGE_SIZE + 1)
                 },
@@ -626,7 +690,8 @@ data class DeviceMessageScreen(
                 modifier = Modifier.fillMaxSize().padding(padding),
             ) {
                 BoxWithConstraints(Modifier.fillMaxSize().background(colors.surfaceContainerLow)) {
-                    val inset = maxOf((maxWidth - 920.dp) / 2, if (maxWidth < 600.dp) 12.dp else 24.dp)
+                    val inset = if (calculateWindowSizeClass(maxWidth, maxHeight) == WindowSizeClass.Compact) 12.dp else 24.dp
+                    val bottomInset = if (maxHeight < 300.dp) 4.dp else 12.dp
                     val previewHeight = minOf(232.dp, maxHeight * .4f)
                     Column(Modifier.fillMaxSize()) {
                         PageStateLayout(
@@ -655,7 +720,7 @@ data class DeviceMessageScreen(
                             LazyColumn(
                                 state = listState,
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(horizontal = inset, vertical = 12.dp),
+                                contentPadding = PaddingValues(start = inset, end = inset, bottom = 12.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 if (hasOlderMessages) {
@@ -686,7 +751,7 @@ data class DeviceMessageScreen(
                                         ) {
                                             Text(
                                                 message.sentAtMillis.timestampToAdaptiveDateTime().substringBeforeLast(':'),
-                                                Modifier.align(Alignment.CenterHorizontally).padding(vertical = 4.dp),
+                                                Modifier.align(Alignment.CenterHorizontally).padding(bottom = 4.dp),
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = colors.onSurfaceVariant,
                                             )
@@ -753,7 +818,7 @@ data class DeviceMessageScreen(
                                 previewHeight = previewHeight,
                                 onSent = { goTo(null) },
                                 onFeedback = feedback,
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = inset).padding(bottom = 12.dp),
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = inset).padding(bottom = bottomInset),
                             )
                         }
                     }

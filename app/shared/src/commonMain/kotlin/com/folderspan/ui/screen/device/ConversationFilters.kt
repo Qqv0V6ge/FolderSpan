@@ -1,6 +1,12 @@
 package com.folderspan.ui.screen.device
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
@@ -13,6 +19,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -20,6 +27,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -35,6 +44,7 @@ import com.folderspan.service.message.DeviceMessageKind
 import com.folderspan.ui.components.filter.FilterOptionChip
 import com.folderspan.ui.components.filter.FilterSectionCard
 import com.folderspan.ui.components.filter.FilterSheetFrame
+import com.folderspan.ui.components.filter.rememberFilterSheetState
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
@@ -59,7 +69,7 @@ private fun HistorySearchBar(
     TextField(
         value = query,
         onValueChange = onQuery,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).focusRequester(focus),
+        modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp).focusRequester(focus),
         placeholder = { Text(AppStrings.transfer_find_in_conversation, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         singleLine = true,
         shape = MaterialTheme.shapes.extraLarge,
@@ -104,11 +114,13 @@ private fun TransferFilterSheet(
     applyEnabled: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val sheetState = rememberBottomSheetState(
-        initialValue = SheetValue.Hidden,
-        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
-    )
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberFilterSheetState(),
+        dragHandle = null,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        TransferSheetHeader(title, AppStrings.ui_cancel, onDismiss)
         FilterSheetFrame(
             activeFilterCount = count,
             applyEnabled = applyEnabled,
@@ -117,10 +129,8 @@ private fun TransferFilterSheet(
             searchPlaceholder = AppStrings.transfer_find_device,
             onSearchQueryChange = onQuery ?: {},
             onReset = onReset, onApply = { onApply(); onDismiss() },
-        ) {
-            Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-            content()
-        }
+            content = content,
+        )
     }
 }
 
@@ -132,7 +142,7 @@ private fun <T> FilterChoices(
     selected: T,
     select: (T) -> Unit,
 ) {
-    FilterSectionCard(title, icon) {
+    FilterSectionCard(title, icon, Modifier.semantics { heading() }) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             choices.forEach { (value, label) -> FilterOptionChip(value == selected, label) { select(value) } }
         }
@@ -150,7 +160,9 @@ internal fun SearchSummary(count: String, applied: List<String>, reset: () -> Un
             Modifier.weight(1f).semantics { heading() }, maxLines = 2, overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        if (applied.isNotEmpty()) TextButton(onClick = reset) { Text(AppStrings.transfer_clear_filters) }
+        if (applied.isNotEmpty()) {
+            TextButton(onClick = reset) { Text(AppStrings.transfer_clear_filters) }
+        }
     }
 }
 
@@ -203,23 +215,70 @@ private fun presenceChoices() = listOf(
 )
 
 @Composable
-internal fun ConversationListSearch(
-    filter: ConversationFilter, onFilter: (ConversationFilter) -> Unit,
-    resultCount: Int?,
+private fun ConversationTabs(
+    labels: List<String>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    FlowRow(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier.horizontalScroll(rememberScrollState()).selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        presenceChoices().forEach { (online, label) ->
-            FilterOptionChip(filter.online == online && (online != null || !filter.unread), label) {
-                onFilter(filter.copy(online = online.takeUnless { it == filter.online }, unread = online != null && filter.unread))
+        labels.forEachIndexed { index, label ->
+            val active = index == selected
+            val reveal = remember { BringIntoViewRequester() }
+            LaunchedEffect(active) { if (active) reveal.bringIntoView() }
+            Tab(
+                selected = active,
+                onClick = { onSelect(index) },
+                modifier = Modifier.bringIntoViewRequester(reveal).sizeIn(minWidth = 48.dp, minHeight = 48.dp).clip(CircleShape)
+                    .background(if (active) colors.secondaryContainer else Color.Transparent),
+                selectedContentColor = colors.onSecondaryContainer,
+                unselectedContentColor = colors.onSurfaceVariant,
+            ) {
+                Text(
+                    label, Modifier.padding(horizontal = 12.dp),
+                    style = if (active) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                )
             }
         }
-        FilterOptionChip(filter.unread, AppStrings.ui_notification_filter_unread) { onFilter(filter.copy(unread = !filter.unread)) }
+    }
+}
+
+@Composable
+internal fun ConversationListSearch(
+    filter: ConversationFilter,
+    onFilter: (ConversationFilter) -> Unit,
+    resultCount: Int?,
+) {
+    val choices = presenceChoices()
+    FlowRow(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        ConversationTabs(
+            labels = choices.map { it.second },
+            selected = choices.indexOfFirst { it.first == filter.online && (it.first != null || !filter.unread) },
+            onSelect = { index ->
+                val online = choices[index].first
+                onFilter(filter.copy(online = online.takeUnless { it == filter.online }, unread = online != null && filter.unread))
+            },
+        )
+        FilterOptionChip(filter.unread, AppStrings.ui_notification_filter_unread) {
+            onFilter(filter.copy(unread = !filter.unread))
+        }
     }
     val count = resultCount?.let { AppStrings.transfer_device_count.format(arg0 = it.toString()) }
-    SearchSummary(count ?: AppStrings.ui_loading, filter.labels()) { onFilter(ConversationFilter()) }
+    val applied = filter.labels()
+    if (applied.isNotEmpty() && resultCount != 0) {
+        SearchSummary(count ?: AppStrings.ui_loading, applied) { onFilter(ConversationFilter()) }
+    } else {
+        Spacer(Modifier.height(8.dp))
+    }
 }
 
 @Composable
@@ -360,21 +419,12 @@ internal fun HistorySearch(
     val labels = filter.labels()
     HistorySearchBar(query, onQuery, labels.size, { showFilters = true }, onBack)
     val kinds = DeviceMessageKind.entries.map { it to it.label() }
-    PrimaryTabRow(selectedTabIndex = filter.kind.ordinal, containerColor = Color.Transparent) {
-        kinds.forEach { (kind, label) ->
-            Tab(
-                selected = filter.kind == kind,
-                onClick = { onFilter(filter.copy(kind = kind)) },
-                selectedContentColor = MaterialTheme.colorScheme.primary,
-                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            ) {
-                Text(
-                    label, Modifier.heightIn(min = 48.dp).wrapContentHeight(),
-                    style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
+    ConversationTabs(
+        labels = kinds.map { it.second },
+        selected = filter.kind.ordinal,
+        onSelect = { onFilter(filter.copy(kind = kinds[it].first)) },
+        modifier = Modifier.padding(horizontal = 12.dp),
+    )
     if (showFilters) {
         var draft by remember { mutableStateOf(filter) }
         val range = draft.timeRange
@@ -403,7 +453,10 @@ internal fun HistorySearch(
             if (range != null) {
                 HistoryTimeField(AppStrings.transfer_range_start, range.start) { draft = draft.copy(timeRange = range.copy(start = it)) }
                 HistoryTimeField(AppStrings.transfer_range_end, range.end) { draft = draft.copy(timeRange = range.copy(end = it)) }
-                if (!valid) Text(AppStrings.transfer_range_invalid, color = MaterialTheme.colorScheme.error)
+                if (!valid) Text(
+                    AppStrings.transfer_range_invalid, Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
+                    color = MaterialTheme.colorScheme.error,
+                )
             }
             FilterChoices(AppStrings.ui_status, Icons.Default.PendingActions,
                 DeviceHistoryStatus.entries.map { it to it.label() }, draft.status) { draft = draft.copy(status = it) }
