@@ -222,6 +222,18 @@ class McpToolRegistry(
                 })
             }
         }
+        if (action == "plugins_invoke") {
+            val host = checkNotNull(plugins)
+            val summary = "${args.requiredString("id")} · ${args.requiredString("version")} · ${args.requiredString("action")} · ${(args["files"] as? JsonArray)?.size ?: 0} files"
+            return json(checkNotNull(approvals).submit(caller, name, args, summary, args.requiredString("requestId")) { current ->
+                val result = host.invoke(current, args)
+                val status = result.string("status") ?: "succeeded"
+                McpOperationDetails(
+                    code = result.string("errorCode"),
+                    items = listOf(McpOperationItem(0, status, result.string("errorCode"))),
+                )
+            })
+        }
         if (action == "maintenance_cleanup") {
             val access = checkNotNull(maintenance)
             val plan = access.preview(caller, args)

@@ -29,7 +29,7 @@ private val pluginScope = named("pluginScope")
 val pluginModule = module {
     single(pluginScope) { CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate) }
     single { PluginConsentController() }
-    single<McpPluginHost> { McpInstalledPlugins(get(), get(), get(), get(), get(), get(), get()) }
+    single<McpPluginHost> { McpInstalledPlugins(get(), get(), get(), get(), get(), get(), get(), get()) }
     single { PluginFilePickerController() }
     single { PendingPluginDevelopmentPages() }
     single {
