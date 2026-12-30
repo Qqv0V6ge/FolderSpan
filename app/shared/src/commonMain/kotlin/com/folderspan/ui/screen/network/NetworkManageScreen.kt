@@ -45,8 +45,6 @@ import com.folderspan.utils.SettingsUtils
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.currentOrThrow
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.CoroutineExceptionHandler
 import org.koin.compose.koinInject
 
 private val NetworkEntryIdSetSaver = listSaver<Set<Long>, Long>(
@@ -63,14 +61,9 @@ class NetworkManageScreen : AppScreenRoute {
         val navigator = LocalAppNavigator.currentOrThrow
         val networkState = koinInject<NetworkState>()
         val fileState = koinInject<FileState>()
-        val notificationScope = rememberCoroutineScope()
         val colorScheme = MaterialTheme.colorScheme
         val snackbarHostState = remember { SnackbarHostState() }
-        val scope = rememberCoroutineScope {
-            CoroutineExceptionHandler { _, error ->
-                notificationScope.launch { snackbarHostState.showLatestSnackbar(error.message ?: AppStrings.ui_connection_failed) }
-            }
-        }
+        val scope = rememberCoroutineScope()
         val settings = remember { createSettings() }
         val filterSheetState = rememberBottomSheetState(
             initialValue = SheetValue.Hidden,
@@ -175,7 +168,7 @@ class NetworkManageScreen : AppScreenRoute {
         fun togglePinned(entry: NetworkEntry) {
             val network = entry.network
             val updated = copyNetworkWithPinned(network, !network.pinned)
-            scope.launch {
+            scope.launchNetworkAction(snackbarHostState) {
                 networkState.updateEntry(entry, updated)
             }
         }
@@ -320,7 +313,7 @@ class NetworkManageScreen : AppScreenRoute {
                         onBatchPin = { pendingBatchPin = true },
                         onBatchDelete = {
                             val entriesToDelete = selectedEntries.toList()
-                            scope.launch {
+                            scope.launchNetworkAction(snackbarHostState) {
                                 snackbarHostState.confirmSnackbarAction(
                                     message = AppStrings.dialog_delete_selected_network_devices.format(
                                         count = entriesToDelete.size.toString(),
@@ -376,14 +369,14 @@ class NetworkManageScreen : AppScreenRoute {
                         isConnected = entry.id in connectedIds,
                         onEdit = { navigator.push(NetworkEditScreen(entry)) },
                         onDuplicate = {
-                            scope.launch {
+                            scope.launchNetworkAction(snackbarHostState) {
                                 val copied = duplicateNetwork(entry.network)
                                 networkState.addNetwork(copied, entry.isPersisted)
                                 snackbarHostState.showLatestSnackbar(AppStrings.ui_arg0_copied.format(arg0 = copied.name))
                             }
                         },
                         onDelete = {
-                            scope.launch {
+                            scope.launchNetworkAction(snackbarHostState) {
                                 snackbarHostState.confirmSnackbarAction(
                                     message = AppStrings.dialog_delete_device.format(
                                         deviceName = entry.network.name,
@@ -404,7 +397,7 @@ class NetworkManageScreen : AppScreenRoute {
                         onClick = {
                             val isConnected = entry.id in connectedIds
                             if (isConnected) {
-                                scope.launch {
+                                scope.launchNetworkAction(snackbarHostState) {
                                     val result = snackbarHostState.showLatestSnackbar(
                                         message = AppStrings.ui_connected_arg0.format(arg0 = entry.network.name),
                                         actionLabel = AppStrings.ui_close,
@@ -422,7 +415,7 @@ class NetworkManageScreen : AppScreenRoute {
                         onTogglePinned = { togglePinned(entry) },
                         onPersist = {
                             if (!entry.isPersisted) {
-                                scope.launch {
+                                scope.launchNetworkAction(snackbarHostState) {
                                     networkState.updatePersisted(entry, true)
                                     snackbarHostState.showLatestSnackbar(AppStrings.ui_saved_arg0.format(arg0 = entry.network.name))
                                 }
@@ -466,7 +459,7 @@ class NetworkManageScreen : AppScreenRoute {
                 onDismissRequest = { pendingBatchPin = false },
                 onConfirm = {
                     pendingBatchPin = false
-                    scope.launch {
+                    scope.launchNetworkAction(snackbarHostState) {
                         selectedEntries.forEach { entry ->
                             val network = entry.network
                             if (!network.pinned) {
