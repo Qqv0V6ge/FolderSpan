@@ -32,10 +32,8 @@ import com.folderspan.utils.parseNetworkAddress
 import com.folderspan.utils.parseShareNetworkLink
 import com.folderspan.utils.parseSmbAddress
 import com.folderspan.utils.parseWebDavBaseUrl
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CoroutineExceptionHandler
-import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 
 class NetworkEditScreen(
@@ -307,7 +305,7 @@ class NetworkEditScreen(
             }
         }
         val content = rememberStorageContentFormState(protocolName,
-            if (storageForm == null) currentNetwork() else null, network)
+            if (storageForm == null && network !is NetworkShare) currentNetwork() else null, network)
         val activeContent = storageForm?.content ?: content
         var isSaving by remember { mutableStateOf(false) }
         suspend fun persist(updated: Network) {
@@ -318,11 +316,11 @@ class NetworkEditScreen(
         }
 
         val handleSaveClick: () -> Unit = save@{
+            if (isSaving || isTesting) return@save
             if (storageForm != null) {
                 storageForm.save()
                 return@save
             }
-            if (isSaving) return@save
             val updated = currentNetwork() ?: return@save
             isSaving = true
             scope.launch {
@@ -334,44 +332,21 @@ class NetworkEditScreen(
         }
 
         val handleTestClick: () -> Unit = test@{
+            if (isTesting || isSaving) return@test
             if (storageForm != null) {
                 storageForm.testConnection()
                 return@test
             }
-            if (!canTest || isTesting) return@test
+            if (!canTest) return@test
             val testNetwork = currentNetwork() ?: return@test
+            isTesting = true
             scope.launch {
-                isTesting = true
-                try {
-                    val rootPath = testNetwork.getRootPaths().firstOrNull()?.path
-                        ?: testNetwork.pathSeparator
-                    val result = withContext(Dispatchers.Default) {
-                        testNetwork.getList(rootPath)
-                    }
-                    if (result.isSuccess) content.inspect()
-                    val message = if (result.isSuccess) {
-                        AppStrings.ui_connection_successful
-                    } else {
-                        val reason = result.exceptionOrNull()?.message?.ifBlank { null }
-                        reason?.let { AppStrings.ui_connection_failed_arg0.format(arg0 = it) }
-                            ?: AppStrings.ui_connection_failed
-                    }
-                    snackbarHostState.showLatestSnackbar(message)
-                } catch (t: Throwable) {
-                    val reason = t.message?.ifBlank { null }
-                    val message = when {
-                        reason?.contains("Fail to fetch", ignoreCase = true) == true ||
-                                reason?.contains("Failed to fetch", ignoreCase = true) == true ->
-                            AppStrings.ui_connection_failed_browser_cannot_access_target_service_check_endpoint
-
-                        else -> reason?.let { AppStrings.ui_connection_failed_arg0.format(arg0 = it) }
-                            ?: AppStrings.ui_connection_failed
-                    }
-                    snackbarHostState.showLatestSnackbar(message)
+                val message = try {
+                    testNetworkConnection(testNetwork) { content.inspect() }
                 } finally {
-                    testNetwork.disconnect()
                     isTesting = false
                 }
+                snackbarHostState.showLatestSnackbar(message)
             }
         }
 
