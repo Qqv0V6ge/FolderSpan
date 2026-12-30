@@ -23,6 +23,46 @@ import kotlin.test.assertFailsWith
 
 class NetworkStateTest {
     @Test
+    fun conflictingListKeyRollsBackTheNewRow(): Unit = runBlocking {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        try {
+            val database = createInMemoryDatabase(driver)
+            val state = NetworkState(database)
+            val ftp = Network("FTP", "/", "FTP", "fixture.invalid", "", "")
+            val stale = NetworkEntry(id = 1L, network = ftp, isPersisted = true)
+            state.entries.add(stale)
+            assertFailsWith<IllegalStateException> { state.addNetwork(ftp, persist = true) }
+            assertEquals(listOf(stale), state.snapshotEntries())
+            assertEquals(0, database.networkDriveQueries.selectAll().executeAsListAwait().size)
+        } finally {
+            driver.close()
+        }
+    }
+
+    @Test
+    fun ignoredInsertCannotPublishThePreviousRowIdToTheNetworkGrid(): Unit = runBlocking {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        try {
+            val database = createInMemoryDatabase(driver)
+            val state = NetworkState(database)
+            val ftp = Network("FTP", "/", "FTP", "fixture.invalid", "", "")
+            state.addNetwork(ftp, persist = true)
+            val first = state.entries.single()
+            // SQLite 在插入被忽略时保留上一次成功插入的 rowid。
+            driver.execute(null, "CREATE TRIGGER skip_drive BEFORE INSERT ON NetworkDrive BEGIN SELECT RAISE(IGNORE); END", 0)
+            assertFailsWith<IllegalStateException> { state.addNetwork(ftp, persist = true) }
+            assertEquals(listOf(first), state.snapshotEntries())
+            driver.execute(null, "DROP TRIGGER skip_drive", 0)
+            state.addNetwork(ftp, persist = true)
+            assertEquals(2, state.entries.map { it.id }.distinct().size)
+            assertEquals(database.networkDriveQueries.selectAll().executeAsListAwait().map { it.id }.sorted(),
+                state.entries.map { it.id }.sorted())
+        } finally {
+            driver.close()
+        }
+    }
+
+    @Test
     fun savedEntriesUseTheIdsFromTheFileDatabaseBeforeReload(): Unit = runBlocking {
         val file = java.nio.file.Files.createTempFile("network-ids-", ".db")
         val driver = JdbcSqliteDriver("jdbc:sqlite:$file")

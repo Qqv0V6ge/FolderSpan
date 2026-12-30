@@ -261,13 +261,18 @@ class NetworkState(private val database: FolderSpanDatabase) {
                     pinned = if (network.pinned) 1L else 0L,
                     extras = encodeExtras(network)
                 )
+                // 管理列表用持久化 ID 作为唯一键。写入未生效时 SQLite 可能仍返回上一行的 ID。
+                fun validatedId(id: Long): Long {
+                    check(id > 0 && entries.none { it.id == id }) { AppStrings.ui_save_failed }
+                    return id
+                }
                 // The web worker owns one async connection. Native drivers need a transaction to pin the connection.
                 if (PlatformType == DeviceType.JS) {
                     insert().await()
-                    queries.lastInsertRowId().executeAsOneAwait()
+                    validatedId(queries.lastInsertRowId().executeAsOneAwait())
                 } else queries.transactionWithResult {
                     insert().value
-                    queries.lastInsertRowId().executeAsOne().also { check(it > 0) }
+                    validatedId(queries.lastInsertRowId().executeAsOne())
                 }
             }
         } catch (e: Exception) {
