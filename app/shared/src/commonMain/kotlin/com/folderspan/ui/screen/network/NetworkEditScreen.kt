@@ -32,8 +32,6 @@ import com.folderspan.utils.parseNetworkAddress
 import com.folderspan.utils.parseShareNetworkLink
 import com.folderspan.utils.parseSmbAddress
 import com.folderspan.utils.parseWebDavBaseUrl
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.CoroutineExceptionHandler
 import org.koin.compose.koinInject
 
 class NetworkEditScreen(
@@ -47,13 +45,8 @@ class NetworkEditScreen(
         val navigator = LocalAppNavigator.currentOrThrow
         val networkState = koinInject<NetworkState>()
         val fileState = koinInject<FileState>()
-        val notificationScope = rememberCoroutineScope()
         val snackbarHostState = remember { SnackbarHostState() }
-        val scope = rememberCoroutineScope {
-            CoroutineExceptionHandler { _, error ->
-                notificationScope.launch { snackbarHostState.showLatestSnackbar(error.message ?: AppStrings.ui_connection_failed) }
-            }
-        }
+        val scope = rememberCoroutineScope()
         val network = entry.network
         if (network.protocol in setOf("GoogleDrive", "Dropbox") &&
             addedStorageProtocols.none { it.name == network.protocol }
@@ -323,7 +316,7 @@ class NetworkEditScreen(
             }
             val updated = currentNetwork() ?: return@save
             isSaving = true
-            scope.launch {
+            scope.launchNetworkAction(snackbarHostState) {
                 try {
                     if (content.supportedProtocol) content.save(updated, ::persist) else persist(updated)
                     navigator.pop()
@@ -340,7 +333,7 @@ class NetworkEditScreen(
             if (!canTest) return@test
             val testNetwork = currentNetwork() ?: return@test
             isTesting = true
-            scope.launch {
+            scope.launchNetworkAction(snackbarHostState) {
                 val message = try {
                     testNetworkConnection(testNetwork) { content.inspect() }
                 } finally {

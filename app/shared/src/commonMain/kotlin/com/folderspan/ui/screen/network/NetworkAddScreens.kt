@@ -31,8 +31,6 @@ import com.folderspan.utils.parseNetworkAddress
 import com.folderspan.utils.parseShareNetworkLink
 import com.folderspan.utils.parseSmbAddress
 import com.folderspan.utils.parseWebDavBaseUrl
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.CoroutineExceptionHandler
 import org.koin.compose.koinInject
 
 class NetworkAddEntryScreen : AppScreenRoute {
@@ -43,13 +41,8 @@ class NetworkAddEntryScreen : AppScreenRoute {
     override fun Content() {
         val navigator = LocalAppNavigator.currentOrThrow
         val networkState = koinInject<NetworkState>()
-        val notificationScope = rememberCoroutineScope()
         val snackbarHostState = remember { SnackbarHostState() }
-        val scope = rememberCoroutineScope {
-            CoroutineExceptionHandler { _, error ->
-                notificationScope.launch { snackbarHostState.showLatestSnackbar(error.message ?: AppStrings.ui_connection_failed) }
-            }
-        }
+        val scope = rememberCoroutineScope()
 
         val initialProtocol = remember {
             if (PlatformType == DeviceType.JS) NetworkAddProtocol.Share else NetworkAddProtocol.FTP
@@ -302,7 +295,7 @@ class NetworkAddEntryScreen : AppScreenRoute {
             }
             val selected = currentNetwork() ?: return@save
             isSaving = true
-            scope.launch {
+            scope.launchNetworkAction(snackbarHostState) {
                 try {
                     if (content.supportedProtocol) content.save(selected) {
                         networkState.addNetwork(it, persist = true)
@@ -321,7 +314,7 @@ class NetworkAddEntryScreen : AppScreenRoute {
             if (!canTest) return@test
             val testNetwork = currentNetwork() ?: return@test
             isTesting = true
-            scope.launch {
+            scope.launchNetworkAction(snackbarHostState) {
                 val message = try {
                     testNetworkConnection(testNetwork) { content.inspect() }
                 } finally {
