@@ -99,7 +99,7 @@ val commonScreenModule = module {
     single<AccountDeviceTrustRegistry> { InMemoryAccountDeviceTrustRegistry() }
     single { AccountDeviceNonceReplayCache() }
     single<AccountDeviceAutomation> { get<DeviceState>() }
-    single { NetworkState(get()) }
+    single { NetworkState(get(), get<SqlDriver>()) }
     single { SyncState(get()) }
     single { FileState() }
     single { HomeState() }

@@ -1,5 +1,7 @@
 package com.folderspan.ui.state.main
 
+import app.cash.sqldelight.SuspendingTransacterImpl
+import app.cash.sqldelight.db.SqlDriver
 import com.folderspan.ui.state.sharedSnapshotState
 import strings.AppStrings
 import com.folderspan.PlatformType
@@ -23,7 +25,11 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.protobuf.ProtoBuf
 
-class NetworkState(private val database: FolderSpanDatabase) {
+class NetworkState(private val database: FolderSpanDatabase, driver: SqlDriver? = null) {
+    private val webTransactions = if (PlatformType == DeviceType.JS) {
+        object : SuspendingTransacterImpl(requireNotNull(driver)) {}
+    } else null
+
     private fun defaultPathSeparator(protocol: String): String {
         return if (protocol == "SMB") "\\" else "/"
     }
@@ -266,10 +272,12 @@ class NetworkState(private val database: FolderSpanDatabase) {
                     check(id > 0 && entries.none { it.id == id }) { AppStrings.ui_save_failed }
                     return id
                 }
-                // The web worker owns one async connection. Native drivers need a transaction to pin the connection.
-                if (PlatformType == DeviceType.JS) {
-                    insert().await()
-                    validatedId(queries.lastInsertRowId().executeAsOneAwait())
+                // Web 驱动必须等待异步事务结束，ID 校验失败时不能将新行写入 IndexedDB。
+                if (webTransactions != null) {
+                    webTransactions.transactionWithResult {
+                        check(insert().await() == 1L) { AppStrings.ui_save_failed }
+                        validatedId(queries.lastInsertRowId().executeAsOneAwait())
+                    }
                 } else queries.transactionWithResult {
                     insert().value
                     validatedId(queries.lastInsertRowId().executeAsOne())
